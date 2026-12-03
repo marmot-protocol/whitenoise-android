@@ -18,6 +18,7 @@ import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -47,6 +48,7 @@ internal fun WhiteNoiseAnchoredMenu(
     focusable: Boolean = true,
     canRunAction: () -> Boolean = { true },
     touchX: Float? = null,
+    onPopupMountedChange: ((Boolean) -> Unit)? = null,
 ) {
     BackHandler(enabled = expanded && !focusable, onBack = onDismissRequest)
     // A nonfocusable menu leaves keys with the activity, so its shortcuts wait for the menu.
@@ -84,6 +86,13 @@ internal fun WhiteNoiseAnchoredMenu(
         properties = PopupProperties(focusable = focusable),
         modifier = Modifier.padding(vertical = anchorSpacing),
     ) {
+        // Material keeps this content alive through the exit animation.
+        if (onPopupMountedChange != null) {
+            DisposableEffect(onPopupMountedChange) {
+                onPopupMountedChange(true)
+                onDispose { onPopupMountedChange(false) }
+            }
+        }
         DropdownMenuGroup(
             shapes = MenuDefaults.groupShapes(),
             border = amoledOutlineBorder(),

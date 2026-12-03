@@ -1893,6 +1893,22 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/KeptMessagePresentations.kt",
+      "symbol": "ConversationKeptMessagesOverlay",
+      "bindings": [
+        {
+          "case": "navigation-kept-cancel",
+          "selector": {
+            "id": "kept-message.card"
+          },
+          "scope": "The real conversation hosts the kept card after Keep on screen and retains it when the menu is dismissed.",
+          "opened_by": {
+            "text": "Keep on screen"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/KeptMessageCard.kt",
       "symbol": "KeptMessagesOverlay",
       "bindings": [

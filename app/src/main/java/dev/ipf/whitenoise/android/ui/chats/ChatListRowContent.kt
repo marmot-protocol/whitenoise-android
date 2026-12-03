@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
@@ -240,88 +241,102 @@ internal fun LazyItemScope.ChatListRowContent(
                 },
             )
         }
-        Box(Modifier.matchParentSize().padding(horizontal = 8.dp)) {
-            val hasUnread = item.effectiveHasUnread(appState.activeAccount?.accountIdHex)
+        ChatContextMenuLayout(menuToken, actionSheetChatId == rowId) { onPopupMountedChange ->
             val muted = item.engineMuted()
             val pinnedIndex = actions.pinnedIndexOf(item)
-            key(menuToken) {
-                ChatContextMenu(
-                    hasUnread = hasUnread,
-                    canMarkUnread = !item.removedFromGroup(appState.activeAccount?.accountIdHex),
-                    archived = item.group.archived,
-                    muted = muted,
-                    pinned = item.pinned(),
-                    showPinToggle = !item.group.archived,
-                    showMovePinnedUp = (pinnedIndex ?: 0) > 0,
-                    // Pins below the loaded window still count; a move at the true end leaves the row in place.
-                    showMovePinnedDown = pinnedIndex != null,
-                    onMarkRead = { chatListActions.markChatRead(item, unread = false) },
-                    onMarkUnread = { chatListActions.markChatRead(item, unread = true) },
-                    onAddToFolder = { chatListActions.openFolderPicker(listOf(item)) },
-                    onExcludeFromFolder =
-                        selectedFolder?.let { folder ->
-                            {
-                                // The menu admits the action before dismissing its token.
-                                if (menuActionsCurrent() && menuAccount != null) {
-                                    appState.chatFolderPreferences.excludeChat(
-                                        menuAccount,
-                                        folder.id,
-                                        item.group.groupIdHex,
-                                    )
-                                }
+            ChatContextMenu(
+                hasUnread = item.effectiveHasUnread(appState.activeAccount?.accountIdHex),
+                canMarkUnread = !item.removedFromGroup(appState.activeAccount?.accountIdHex),
+                archived = item.group.archived,
+                muted = muted,
+                pinned = item.pinned(),
+                showPinToggle = !item.group.archived,
+                showMovePinnedUp = (pinnedIndex ?: 0) > 0,
+                // Pins below the loaded window still count; a move at the true end leaves the row in place.
+                showMovePinnedDown = pinnedIndex != null,
+                onMarkRead = { chatListActions.markChatRead(item, unread = false) },
+                onMarkUnread = { chatListActions.markChatRead(item, unread = true) },
+                onAddToFolder = { chatListActions.openFolderPicker(listOf(item)) },
+                onExcludeFromFolder =
+                    selectedFolder?.let { folder ->
+                        {
+                            // The menu admits the action before dismissing its token.
+                            if (menuActionsCurrent() && menuAccount != null) {
+                                appState.chatFolderPreferences.excludeChat(
+                                    menuAccount,
+                                    folder.id,
+                                    item.group.groupIdHex,
+                                )
                             }
-                        },
-                    onArchiveToggle = {
-                        chatListActions.archiveChats(listOf(item), archive = !item.group.archived)
-                    },
-                    onMuteToggle = { chatListActions.toggleChatMute(item, muted) },
-                    onPinToggle = { chatListActions.toggleChatPin(item) },
-                    onMovePinned = { delta -> chatListActions.movePinnedChat(item, delta) },
-                    onSelect = {
-                        actions.clearChatSelection()
-                        selectedChatIds.addAll(enterChatListSelection(actions.visibleRowIdOf(item)))
-                    },
-                    onDelete = {
-                        pendingBulkDelete = PendingLocalChatDelete.capture(listOf(item), controller, appState)
-                    },
-                    onLeaveAndDelete =
-                        if (!item.isDm() &&
-                            !item.group.leaveRequestPending &&
-                            item.projection?.leaveRequestPending != true
-                        ) {
-                            {
-                                pendingLeaveAndDelete =
-                                    PendingChatDeparture(listOf(item), controller, appState, groupTitleCopy)
-                            }
-                        } else {
-                            null
-                        },
-                    onAbandon =
-                        ChatAbandonMenuAction(item.isDm()) {
-                            pendingAbandonment =
-                                PendingChatAbandonment.capture(item, controller, appState, groupTitleCopy)
-                        }.takeIf { item.isDm() && item.offersLocalAbandonment() },
-                    historyDeleteBlocked = item.offersLocalAbandonment(),
-                    onDismiss = {
-                        if (actionMenuOwner.isCurrent(menuToken) && actionSheetChatId == rowId) {
-                            actionSheetChatId = null
-                            actionMenuOwner.dismiss(menuToken)
                         }
                     },
-                    expanded = actionSheetChatId == rowId,
-                    touchX = actionMenuOwner.touchX,
-                    focusable = !actionMenuOwner.pointerHeld,
-                    modifier = Modifier.testTag("chat.menu.$rowId"),
-                    canRunAction = {
-                        val ownsMenu = actionSheetChatId == rowId && rowId in visibleChatIds
-                        ownsMenu &&
-                            item.group.groupIdHex !in leavingAndDeleting &&
-                            actionMenuOwner.isCurrent(menuToken) &&
-                            menuActionsCurrent()
+                onArchiveToggle = {
+                    chatListActions.archiveChats(listOf(item), archive = !item.group.archived)
+                },
+                onMuteToggle = { chatListActions.toggleChatMute(item, muted) },
+                onPinToggle = { chatListActions.toggleChatPin(item) },
+                onMovePinned = { delta -> chatListActions.movePinnedChat(item, delta) },
+                onSelect = {
+                    actions.clearChatSelection()
+                    selectedChatIds.addAll(enterChatListSelection(actions.visibleRowIdOf(item)))
+                },
+                onDelete = {
+                    pendingBulkDelete = PendingLocalChatDelete.capture(listOf(item), controller, appState)
+                },
+                onLeaveAndDelete =
+                    if (!item.isDm() &&
+                        !item.group.leaveRequestPending &&
+                        item.projection?.leaveRequestPending != true
+                    ) {
+                        {
+                            pendingLeaveAndDelete =
+                                PendingChatDeparture(listOf(item), controller, appState, groupTitleCopy)
+                        }
+                    } else {
+                        null
                     },
-                    actions = item.actions,
-                )
-            }
+                onAbandon =
+                    ChatAbandonMenuAction(item.isDm()) {
+                        pendingAbandonment =
+                            PendingChatAbandonment.capture(item, controller, appState, groupTitleCopy)
+                    }.takeIf { item.isDm() && item.offersLocalAbandonment() },
+                historyDeleteBlocked = item.offersLocalAbandonment(),
+                onDismiss = {
+                    if (actionMenuOwner.isCurrent(menuToken) && actionSheetChatId == rowId) {
+                        actionSheetChatId = null
+                        actionMenuOwner.dismiss(menuToken)
+                    }
+                },
+                expanded = actionSheetChatId == rowId,
+                onPopupMountedChange = onPopupMountedChange,
+                touchX = actionMenuOwner.touchX,
+                focusable = !actionMenuOwner.pointerHeld,
+                modifier = Modifier.testTag("chat.menu.$rowId"),
+                canRunAction = {
+                    val ownsMenu = actionSheetChatId == rowId && rowId in visibleChatIds
+                    ownsMenu &&
+                        item.group.groupIdHex !in leavingAndDeleting &&
+                        actionMenuOwner.isCurrent(menuToken) &&
+                        menuActionsCurrent()
+                },
+                actions = item.actions,
+            )
+        }
+    }
+}
+
+/** Mounts the row's popup only while opening or until Material finishes its exit. */
+@Composable
+@Suppress("FunctionNaming")
+private fun BoxScope.ChatContextMenuLayout(
+    token: Any?,
+    expanded: Boolean,
+    content: @Composable ((Boolean) -> Unit) -> Unit,
+) {
+    var popupMounted by remember(token) { mutableStateOf(false) }
+    if (expanded || popupMounted) {
+        Box(Modifier.matchParentSize().padding(horizontal = 8.dp)) {
+            key(token) { content { popupMounted = it } }
         }
     }
 }

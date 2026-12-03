@@ -43,8 +43,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -406,7 +405,7 @@ internal fun MessageBubble(
                 }
             }
     val actionAnchorBoundsModifier =
-        Modifier.onGloballyPositioned { coordinates -> pressState.messageCoordinates[0] = coordinates }
+        Modifier.onPlaced { coordinates -> pressState.messageCoordinates[0] = coordinates }
     val swipeSettings = appState.swipePreferences.state
     val swipeRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeAccount = controller.boundAccountRef
@@ -435,7 +434,7 @@ internal fun MessageBubble(
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val messageTextCopy = rememberMessageTextCopy()
-    val messageTextSelectionState = rememberSelectionState()
+    val messageTextSelectionState = if (textSelectionMode) rememberSelectionState() else null
     val textSelectionClipboard =
         rememberExitOnCopyClipboard { onTextSelectionModeChange(false) }
     MessageBubbleTextSelectionEffects(
@@ -458,22 +457,8 @@ internal fun MessageBubble(
         )
 
     val composerSendMotion = LocalComposerSendMotion.current
-    val plainTextSelectionModifier =
-        Modifier.onGloballyPositioned { coordinates ->
-            composerSendMotion?.destinationText(item.presentationId, coordinates)
-            textLayouts.plainTextLayoutTracker.coordinates = coordinates
-            textSelection.reportPlainTextLayoutIfReady()
-        }
-    val textSelectionBoundsModifier =
-        if (textSelectionMode) {
-            Modifier.onGloballyPositioned {
-                val bounds = it.boundsInWindow()
-                textLayouts.textSelectionBoundsInWindow = bounds
-                onTextSelectionBoundsChange(bounds)
-            }
-        } else {
-            Modifier
-        }
+    val textPlacement = messageTextPlacement(textLayouts, textSelection, composerSendMotion, item.presentationId, mine)
+    val selectionBounds = messageTextSelectionBounds(textSelectionMode, textLayouts, onTextSelectionBoundsChange)
     // The prototype speaks in the first person whenever this account is
     // responsible for the removal — because it authored the message, or because
     // it hid the message locally — and in the passive voice otherwise.
@@ -630,30 +615,19 @@ internal fun MessageBubble(
     val ttsSentenceLayoutReporter = ttsPresentation.ttsSentenceLayoutReporter
     val effectiveTtsReadAloudProgress = ttsPresentation.effectiveTtsReadAloudProgress
     val ttsBodyExpanded = ttsPresentation.ttsBodyExpanded
-    val forwardNowSeconds = (System.currentTimeMillis() / 1000L).toULong()
-    val forwardEligibility =
-        remember(
-            record,
+    val forward =
+        rememberMessageBubbleForwardAvailability(
+            item,
             editState,
             deleted,
             invalidated,
             persistedFailure,
-            mediaReferences,
-            item.status,
-            isActionMenuOpen,
-            forwardNowSeconds,
-        ) {
-            messageBubbleForwardEligibility(
-                item = item,
-                editState = editState,
-                deleted = deleted,
-                invalidated = invalidated,
-                persistedFailure = persistedFailure,
-                attachments = messageAttachments,
-                controller = controller,
-                nowSeconds = forwardNowSeconds,
-            )
-        }
+            messageAttachments,
+            controller,
+            appState,
+        )
+    val forwardEligibility =
+        if (isActionMenuOpen || surfaces.forwardSheetOpen) forward.eligibility.value else null
     val forwardPayload = (forwardEligibility as? ForwardEligibility.Eligible)?.payload
     // Text is self-contained; a media snapshot still needs its live source.
     val openForwardPayload =
@@ -717,7 +691,7 @@ internal fun MessageBubble(
             deleted = deleted,
             actionsReadOnly = actionsReadOnly,
             deleteCapability = deleteCapability,
-            forwardPayload = forwardPayload,
+            resolveForwardPayload = forward.resolvePayload,
             visibleTranslation = visibleTranslation,
             displayedBody = displayedBody,
             messageTextCopy = messageTextCopy,
@@ -931,15 +905,11 @@ internal fun MessageBubble(
         val replySwipeUnavailable = deleted || actionsReadOnly || textSelectionMode || selectionMode
 
         /** An unavailable menu command must not claim a swipe or show a misleading cue. */
-        fun availableSwipe(action: SwipeAction): SwipeAction =
-            when {
-                replySwipeUnavailable -> SwipeAction.Off
-                action == SwipeAction.Forward && forwardPayload == null -> SwipeAction.Off
-                else -> action
-            }
+        fun availableSwipe(action: SwipeAction): SwipeAction = if (replySwipeUnavailable) SwipeAction.Off else action
         val leftSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageLeft, swipeRtl))
         val rightSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageRight, swipeRtl))
         val swipeAction = if (swipeDirection < 0) leftSwipe else rightSwipe
+        val canRecognizeSwipe = rememberForwardSwipeRecognition(swipeOwner, leftSwipe, rightSwipe, forward)
 
         /** Re-resolves the retained row and owner before reusing the normal reply/chooser handlers. */
         @Suppress("ReturnCount") // Separate missing target, owner and eligibility rejection boundaries.
@@ -1033,7 +1003,7 @@ internal fun MessageBubble(
                 ),
                 MessageRowAction(
                     stringResource(R.string.forward),
-                    !deleted && !actionsReadOnly && forwardPayload != null,
+                    { !deleted && !actionsReadOnly && forward.eligibility.value is ForwardEligibility.Eligible },
                     messageActions::beginForward,
                 ),
                 MessageRowAction(
@@ -1216,6 +1186,7 @@ internal fun MessageBubble(
                             },
                             onRelease = { direction -> replySwipe.release { commitSwipe(direction) } },
                             onCancel = replySwipe::cancel,
+                            canRecognize = canRecognizeSwipe,
                         ),
                     ).then(
                         Modifier.observeMessageTextDoubleTap(
@@ -1282,9 +1253,8 @@ internal fun MessageBubble(
                             }
                         },
                     )
-                    // Keep the row transform itself: clipped bounds are not the
-                    // row's local origin when a message is partially off-screen.
-                    .onGloballyPositioned { pressState.rowCoordinates[0] = it },
+                    // Keep the un-clipped row transform for gesture coordinates.
+                    .onPlaced { pressState.rowCoordinates[0] = it },
             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1876,7 +1846,7 @@ internal fun MessageBubble(
                             remember(context) { systemReadAloudProcessTextKeyIds(context) }
                         CompositionLocalProvider(LocalClipboard provides textSelectionClipboard) {
                             SelectionContainer(
-                                state = messageTextSelectionState,
+                                state = checkNotNull(messageTextSelectionState),
                                 modifier =
                                     Modifier.appendSpeakAloudTextContextMenuAction(
                                         enabled = canSpeakAloud && !deleted,
@@ -2054,7 +2024,7 @@ internal fun MessageBubble(
                                 mentionedSelf = mentionedSelf,
                                 mentionedYouLabel = mentionedYouLabel,
                                 alignEnd = mine,
-                                contentModifier = textSelectionBoundsModifier,
+                                contentModifier = selectionBounds,
                                 media = {
                                     LookaheadScope {
                                         Column(
@@ -2108,7 +2078,7 @@ internal fun MessageBubble(
                                     markdownLinkLayoutReporter = textLayouts.markdownLinkLayoutReporter,
                                     onCopyMarkdownLink = messageActions::copyMarkdownLink,
                                     deferMarkdownLinkActivation = deferMarkdownLinkActivation,
-                                    plainTextSelectionModifier = plainTextSelectionModifier,
+                                    plainTextSelectionModifier = textPlacement,
                                     onPlainTextLayout = onPlainTextLayout,
                                     ttsLeafHighlightResolver = ttsLeafHighlightResolver,
                                     ttsSentenceActions = ttsSentenceActions,
@@ -2200,7 +2170,7 @@ internal fun MessageBubble(
                                     markdownLinkLayoutReporter = textLayouts.markdownLinkLayoutReporter,
                                     onCopyMarkdownLink = messageActions::copyMarkdownLink,
                                     deferMarkdownLinkActivation = deferMarkdownLinkActivation,
-                                    plainTextSelectionModifier = plainTextSelectionModifier,
+                                    plainTextSelectionModifier = textPlacement,
                                     onPlainTextLayout = onPlainTextLayout,
                                     ttsLeafHighlightResolver = ttsLeafHighlightResolver,
                                     ttsSentenceActions = ttsSentenceActions,
@@ -2240,7 +2210,7 @@ internal fun MessageBubble(
                         // translates with this surface.
                         modifier =
                             Modifier
-                                .then(textSelectionBoundsModifier)
+                                .then(selectionBounds)
                                 .then(actionAnchorBoundsModifier)
                                 .composerSendDestination(
                                     item.presentationId,
@@ -2284,7 +2254,7 @@ internal fun MessageBubble(
                             markdownLinkLayoutReporter = textLayouts.markdownLinkLayoutReporter,
                             onCopyMarkdownLink = messageActions::copyMarkdownLink,
                             deferMarkdownLinkActivation = deferMarkdownLinkActivation,
-                            plainTextSelectionModifier = plainTextSelectionModifier,
+                            plainTextSelectionModifier = textPlacement,
                             onPlainTextLayout = onPlainTextLayout,
                             ttsLeafHighlightResolver = ttsLeafHighlightResolver,
                             ttsSentenceActions = ttsSentenceActions,

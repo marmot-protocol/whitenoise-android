@@ -34,7 +34,7 @@ internal fun LazyListScope.conversationLoadErrorItem(
     onRetry: () -> Unit,
 ) {
     if (error == null || placement != LoadFailurePlacement.Inline || errorEdge != targetEdge) return
-    item(key = key) {
+    item(key = key, contentType = ConversationTimelineContentType.LoadError) {
         InlineErrorBanner(
             error = error,
             onRetry = onRetry,

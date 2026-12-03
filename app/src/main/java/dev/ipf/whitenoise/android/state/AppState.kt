@@ -115,14 +115,9 @@ import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpController
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
-import dev.ipf.whitenoise.android.updates.AppSelfUpdateFlows
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import dev.ipf.whitenoise.android.updates.AppUpdateForegroundState
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
-import dev.ipf.whitenoise.android.updates.AppUpdateNotifier
-import dev.ipf.whitenoise.android.updates.AppUpdateRepository
-import dev.ipf.whitenoise.android.updates.shouldPostAppUpdateNotification
-import dev.ipf.whitenoise.android.updates.shouldStartInAppSelfUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -962,13 +957,18 @@ class WhiteNoiseAppState private constructor(
         NotificationContentInvalidations(NOTIFICATION_CONTENT_INVALIDATION_CAPACITY)
     internal val notificationReconcileLocks = Array(64) { Mutex() }
     internal val inviteNotificationIdentityRefreshStore = GroupInviteNotificationIdentityRefreshStore()
-    private val appUpdateRepository =
-        AppUpdateRepository(
-            appContext,
+
+    /** App update check, banner, notification and the in-app self-update flow. */
+    internal val updates: AppUpdates =
+        AppUpdates(
+            context = appContext,
             selfUpdateEnabled = startPlatformServices && BuildConfig.SELF_UPDATE_ENABLED,
+            host =
+                object : AppUpdatesHost {
+                    override val appInForeground get() = this@WhiteNoiseAppState.appInForeground
+                    override val notificationScope get() = this@WhiteNoiseAppState.notificationScope
+                },
         )
-    private val appUpdateNotifier = AppUpdateNotifier(appContext)
-    private val appSelfUpdateFlow = AppSelfUpdateFlows.create(appContext)
     internal val chatMutePreferences = ChatMutePreferences(appContext)
     internal val chatMuteOwner = ChatMuteOwner()
     internal val chatFolderPreferences = ChatFolderPreferences(appContext)
@@ -1405,11 +1405,9 @@ class WhiteNoiseAppState private constructor(
     var runtimeGeneration by mutableIntStateOf(0)
         private set
 
-    var appUpdateInfo by mutableStateOf(appUpdateRepository.loadInfo())
-        private set
+    val appUpdateInfo: AppUpdateInfo get() = updates.appUpdateInfo
 
-    var appSelfUpdateState by mutableStateOf<AppSelfUpdateState>(AppSelfUpdateState.Idle)
-        private set
+    val appSelfUpdateState: AppSelfUpdateState get() = updates.appSelfUpdateState
 
     private var defaultNotificationsEnableAttempted by mutableStateOf(
         preferences.getBoolean(DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY, false),
@@ -5403,100 +5401,30 @@ class WhiteNoiseAppState private constructor(
     suspend fun refreshAppUpdate(
         force: Boolean = false,
         notifyIfNewer: Boolean = false,
-    ): AppUpdateInfo {
-        val info =
-            runCatchingCancellable {
-                if (force) {
-                    appUpdateRepository.refresh()
-                } else {
-                    appUpdateRepository.refreshAutomatically() ?: appUpdateRepository.loadInfo()
-                }
-            }.onFailure {
-                appStateDebug(it) { "app update check failed: ${it.readableMessage()}" }
-            }.getOrElse {
-                appUpdateRepository.loadInfo()
-            }
-        appUpdateInfo = info
-        maybeShowAppUpdateNotification(info, notifyIfNewer)
-        return info
-    }
-
-    private fun maybeShowAppUpdateNotification(
-        info: AppUpdateInfo,
-        notifyIfNewer: Boolean,
-    ) {
-        if (shouldPostAppUpdateNotification(info, notifyIfNewer, appInForeground)) {
-            appUpdateNotifier.show(info)
-        }
-    }
+    ): AppUpdateInfo = updates.refresh(force, notifyIfNewer)
 
     /** Startup, foreground and background triggers all use automatic admission. */
-    suspend fun refreshAppUpdateIfStale(notifyIfNewer: Boolean = false): AppUpdateInfo = refreshAppUpdate(force = false, notifyIfNewer = notifyIfNewer)
+    @Suppress("MaxLineLength")
+    suspend fun refreshAppUpdateIfStale(notifyIfNewer: Boolean = false): AppUpdateInfo = updates.refreshIfStale(notifyIfNewer)
 
-    fun dismissAppUpdateBanner() {
-        appUpdateInfo = appUpdateRepository.dismissLatest()
-    }
+    fun dismissAppUpdateBanner() = updates.dismissBanner()
 
-    fun showAppUpdateBannerFromNotification() {
-        appUpdateInfo = appUpdateRepository.loadInfo()
-    }
+    fun showAppUpdateBannerFromNotification() = updates.showBannerFromNotification()
 
-    fun startAppSelfUpdate(version: String? = appUpdateInfo.latestVersion) {
-        val targetVersion = version ?: return
-        if (
-            !shouldStartInAppSelfUpdate(
-                selfUpdateEnabled = BuildConfig.SELF_UPDATE_ENABLED,
-                installedVersion = appUpdateInfo.installedVersion,
-                targetVersion = targetVersion,
-            )
-        ) {
-            return
-        }
-        appSelfUpdateFlow.start(
-            scope = notificationScope,
-            version = targetVersion,
-            onStateChanged = { appSelfUpdateState = it },
-        )
-    }
+    fun startAppSelfUpdate(version: String? = appUpdateInfo.latestVersion) = updates.startSelfUpdate(version)
 
-    fun confirmAppSelfUpdateDownload() {
-        appSelfUpdateFlow.confirmDownload(
-            scope = notificationScope,
-            onStateChanged = { appSelfUpdateState = it },
-        )
-    }
+    fun confirmAppSelfUpdateDownload() = updates.confirmSelfUpdateDownload()
 
-    fun cancelAppSelfUpdate() {
-        appSelfUpdateFlow.cancel(deleteVerifiedApk = true) { appSelfUpdateState = it }
-    }
+    fun cancelAppSelfUpdate() = updates.cancelSelfUpdate()
 
-    fun retryAppSelfUpdate() {
-        val version = appUpdateInfo.latestVersion ?: return
-        if (
-            !shouldStartInAppSelfUpdate(
-                selfUpdateEnabled = BuildConfig.SELF_UPDATE_ENABLED,
-                installedVersion = appUpdateInfo.installedVersion,
-                targetVersion = version,
-            )
-        ) {
-            return
-        }
-        appSelfUpdateFlow.retry(
-            scope = notificationScope,
-            version = version,
-            onStateChanged = { appSelfUpdateState = it },
-        )
-    }
+    fun retryAppSelfUpdate() = updates.retrySelfUpdate()
 
-    fun refreshAppSelfUpdateInstallPermission() {
-        appSelfUpdateFlow.refreshInstallPermission { appSelfUpdateState = it }
-    }
+    fun refreshAppSelfUpdateInstallPermission() = updates.refreshInstallPermission()
 
-    fun openAppSelfUpdateInstallPermissionSettings(context: Context = appContext) {
-        appSelfUpdateFlow.openInstallPermissionSettings(context)
-    }
+    @Suppress("MaxLineLength")
+    fun openAppSelfUpdateInstallPermissionSettings(context: Context = appContext) = updates.openInstallPermissionSettings(context)
 
-    fun launchVerifiedAppSelfUpdate(context: Context = appContext): Boolean = appSelfUpdateFlow.launchInstall(context) { appSelfUpdateState = it }
+    fun launchVerifiedAppSelfUpdate(context: Context = appContext): Boolean = updates.launchVerifiedSelfUpdate(context)
 
     /** Reads retained push recovery state off Main, including before an active account exists. */
     suspend fun refreshPushStorageRecovery() {
@@ -6384,7 +6312,7 @@ class WhiteNoiseAppState private constructor(
             }
             if (BuildConfig.SELF_UPDATE_ENABLED) {
                 // Off-main: sweeping stale APKs touches the cache dir (listFiles + deletes).
-                mutationsScope.launch(Dispatchers.IO) { appSelfUpdateFlow.sweepStaleApks() }
+                mutationsScope.launch(Dispatchers.IO) { updates.sweepStaleApks() }
                 notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
             }
             // Off-main: the ConnectivityManager registration + seed query are

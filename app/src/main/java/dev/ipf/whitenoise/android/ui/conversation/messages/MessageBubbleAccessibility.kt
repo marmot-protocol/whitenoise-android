@@ -32,9 +32,14 @@ import dev.ipf.whitenoise.android.ui.emojiPlainLabel
 /** One entry in a message row's screen-reader actions; unavailable entries are left out. */
 internal class MessageRowAction(
     val label: String,
-    val available: Boolean,
+    private val isAvailable: () -> Boolean,
     val perform: () -> Unit,
-)
+) {
+    /** Fixed availability for actions unrelated to the live attachment source. */
+    constructor(label: String, available: Boolean, perform: () -> Unit) : this(label, { available }, perform)
+
+    val available: Boolean get() = isAvailable()
+}
 
 /** A text action forwarded to its row. Actions with the same [key] do the same thing, such as copy one address. */
 internal class ForwardedTextAction(

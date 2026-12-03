@@ -2,20 +2,28 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.core.forwardMediaNeedsLocalBytes
 import dev.ipf.whitenoise.android.core.pollCopyText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import kotlinx.coroutines.CoroutineScope
 
 // These calculations used to sit inside MessageBubble's remember blocks, which are inlined into the bubble's own
@@ -85,6 +93,66 @@ internal fun messageBubbleCanCopyText(
         else -> displayedBody.isNotBlank()
     }
 
+/** Lazily projects eligibility for menu/accessibility and rechecks the source on gesture commit. */
+internal class MessageBubbleForwardAvailability(
+    val eligibility: State<ForwardEligibility>,
+    val resolvePayload: () -> ForwardMessagePayload?,
+)
+
+/** Deadline and cache signals invalidate eligibility only where a forward affordance actually reads it. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberMessageBubbleForwardAvailability(
+    item: TimelineMessage,
+    editState: EditState?,
+    deleted: Boolean,
+    invalidated: Boolean,
+    persistedFailure: Boolean,
+    attachments: MessageAttachmentSet,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): MessageBubbleForwardAvailability {
+    val expiry = item.record.retentionExpiresAt?.takeIf { it > 0uL }
+    val deadline =
+        if (expiry != null) rememberForwardEligibilityNowSeconds(listOf(expiry)) else 0uL
+    val messageId = item.record.messageIdHex
+    val cacheOnlyIndices =
+        remember(attachments) {
+            attachments.accepted.mapNotNull { entry ->
+                entry.index.takeIf { forwardMediaNeedsLocalBytes(entry.value) }
+            }
+        }
+    val readCache =
+        remember(messageId, cacheOnlyIndices, controller) {
+            { cacheOnlyIndices.filterTo(mutableSetOf()) { controller.hasCachedAttachment(messageId, it) } }
+        }
+    val cachedSources = remember(readCache) { mutableStateOf(readCache()) }
+    if (cacheOnlyIndices.isNotEmpty()) {
+        LaunchedEffect(readCache, appState) {
+            appState.mediaCacheRevision.collect { cachedSources.value = readCache() }
+        }
+    }
+    return remember(item, editState, deleted, invalidated, persistedFailure, attachments, readCache, deadline) {
+        fun resolve(cached: Set<Int>) =
+            messageBubbleForwardEligibility(
+                item = item,
+                editState = editState,
+                deleted = deleted,
+                invalidated = invalidated,
+                persistedFailure = persistedFailure,
+                attachments = attachments,
+                cachedAttachmentIndices = cached,
+                nowSeconds = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong(),
+            )
+        MessageBubbleForwardAvailability(
+            eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cachedSources.value) },
+            resolvePayload = { (resolve(readCache()) as? ForwardEligibility.Eligible)?.payload },
+        )
+    }
+}
+
+private const val MILLIS_PER_SECOND = 1000L
+
 /**
  * Whether a bubble can be forwarded and, when it cannot, why. A deleted, invalidated or failed committed message is
  * unsupported, and a failed send that still carries pending media is a failed attachment. A pending send forwards its
@@ -93,14 +161,14 @@ internal fun messageBubbleCanCopyText(
  * to the projector with its cached attachments.
  */
 @Suppress("LongParameterList") // Each input is supplied by the calling bubble's remember block.
-internal fun messageBubbleForwardEligibility(
+private fun messageBubbleForwardEligibility(
     item: TimelineMessage,
     editState: EditState?,
     deleted: Boolean,
     invalidated: Boolean,
     persistedFailure: Boolean,
     attachments: MessageAttachmentSet,
-    controller: ConversationController,
+    cachedAttachmentIndices: Set<Int>,
     nowSeconds: ULong,
 ): ForwardEligibility {
     val record = item.record
@@ -128,12 +196,7 @@ internal fun messageBubbleForwardEligibility(
                 message = record,
                 mediaReferences = attachments.references,
                 editedText = editState?.latestText?.takeIf { record.kind == CHAT_MESSAGE_KIND },
-                cachedAttachmentIndices =
-                    attachments.accepted
-                        .map { it.index }
-                        .filterTo(mutableSetOf()) { attachmentIndex ->
-                            controller.hasCachedAttachment(record.messageIdHex, attachmentIndex)
-                        },
+                cachedAttachmentIndices = cachedAttachmentIndices,
                 nowSeconds = nowSeconds,
             )
     }

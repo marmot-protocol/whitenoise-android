@@ -12,7 +12,17 @@
           "CHL-006",
           "CHL-011",
           "CHL-026",
-          "CHL-035"
+          "CHL-035",
+          "CHL-036"
+        ]
+      },
+      {
+        "surface": "BoxScope.ChatContextMenuLayout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListRowContent.kt",
+        "anchor": "fun BoxScope.ChatContextMenuLayout(",
+        "test_ids": [
+          "CHL-035",
+          "CHL-036"
         ]
       }
     ]

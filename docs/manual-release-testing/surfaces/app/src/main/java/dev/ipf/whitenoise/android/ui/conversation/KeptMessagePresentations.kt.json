@@ -1,0 +1,29 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/KeptMessagePresentations.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationKeptMessagesOverlay",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/KeptMessagePresentations.kt",
+        "anchor": "fun ConversationKeptMessagesOverlay(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-012"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/KeptMessagePresentations.kt",
+        "anchor": "R.string.you",
+        "test_ids": [
+          "MED-008",
+          "MSG-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

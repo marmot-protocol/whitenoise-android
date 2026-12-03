@@ -46,7 +46,7 @@ internal class MessageBubbleOverlayInputs(
     val canShare: Boolean,
     val onShare: () -> Unit,
     val onSave: () -> Unit,
-    val forwardEligibility: ForwardEligibility,
+    val forwardEligibility: ForwardEligibility?,
     val openForwardPayload: ForwardMessagePayload?,
     val forwardPickerVisible: Boolean,
     val reactionTallies: List<ReactionTally>,

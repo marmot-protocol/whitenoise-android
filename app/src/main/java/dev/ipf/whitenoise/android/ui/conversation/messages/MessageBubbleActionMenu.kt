@@ -51,7 +51,6 @@ internal fun MessageBubbleActionMenuHost(
     val deleted = actionInputs.deleted
     val actionsReadOnly = actionInputs.actionsReadOnly
     val deleteCapability = actionInputs.deleteCapability
-    val forwardPayload = actionInputs.forwardPayload
     val displayedBody = actionInputs.displayedBody
     val messageTextCopy = actionInputs.messageTextCopy
     val localReactionMotion = actionInputs.localReactionMotion
@@ -100,7 +99,7 @@ internal fun MessageBubbleActionMenuHost(
         canDelete = deleteCapability.canDeleteAtAll,
         localDeleteOnly = deleted,
         canEdit = inputs.canEdit,
-        canForward = !deleted && !actionsReadOnly && forwardPayload != null,
+        canForward = !deleted && !actionsReadOnly && forwardEligibility is ForwardEligibility.Eligible,
         forwardBlockedReason =
             if (!isPollRecord && !deleted && !actionsReadOnly) {
                 (forwardEligibility as? ForwardEligibility.Blocked)?.reason

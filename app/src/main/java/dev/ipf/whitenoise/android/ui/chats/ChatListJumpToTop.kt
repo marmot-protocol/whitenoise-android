@@ -25,14 +25,14 @@ import dev.ipf.whitenoise.android.ui.navigation.floatingDictationCapsuleClearanc
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatListJumpToTopControl(
-    visible: Boolean,
+    visible: () -> Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier) {
         val paneInset = ((maxWidth - WhiteNoiseContentMaxWidth) / 2).coerceAtLeast(0.dp)
         FloatingControlVisibility(
-            visible = visible,
+            visible = visible(),
             motionEnabled = rememberSystemAnimationsEnabled(),
             modifier =
                 Modifier
