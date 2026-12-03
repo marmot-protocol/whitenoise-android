@@ -134,7 +134,7 @@ class PersonProfileScreenshotTest {
         val state = MembershipVisitState(PersonProfileOwner { true })
         val context =
             MembershipRemovalContext(
-                PersonSharedGroupRow(fixture.fast.id, "Friends", 3),
+                PersonSharedGroupRow(fixture.fast.id, "Friends"),
                 fixture.account,
                 fixture.person,
             )
@@ -177,7 +177,7 @@ class PersonProfileScreenshotTest {
             ) {
                 WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
                     PersonGroupsInCommonContent(
-                        rows = listOf(PersonSharedGroupRow("friends", "Friends", 4)),
+                        rows = listOf(PersonSharedGroupRow("friends", "Friends")),
                         unresolved = false,
                         onBack = {},
                         onOpen = {},
@@ -311,9 +311,9 @@ class PersonProfileScreenshotTest {
 
     private val rows =
         listOf(
-            PersonSharedGroupRow("friends", "Friends", 4),
-            PersonSharedGroupRow("design", "Design", 7),
-            PersonSharedGroupRow("local", "Local community", 12),
+            PersonSharedGroupRow("friends", "Friends"),
+            PersonSharedGroupRow("design", "Design"),
+            PersonSharedGroupRow("local", "Local community"),
         )
 
     /** The followed-people list with the shown person on it when [followed], and empty otherwise. */
