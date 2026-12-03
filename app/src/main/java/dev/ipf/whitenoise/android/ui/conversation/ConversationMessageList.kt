@@ -67,7 +67,6 @@ internal fun ConversationMessageList(
     val trailingRowCount = list.trailingRowCount
     val indicatorItemCount = list.indicatorItemCount
     val hasRetentionHistoryBoundary = list.hasRetentionHistoryBoundary
-    val timelinePublication = list.timelinePublication
     val transcriptReadyToReveal = list.transcriptReadyToReveal
     val transcriptRevealReady = list.transcriptRevealReady
     var seededTailAlignmentRecoveryVisible by list.seededTailState.recoveryVisible
@@ -128,7 +127,7 @@ internal fun ConversationMessageList(
                         timelineViewport,
                         CONVERSATION_TIMELINE_TAIL_GAP,
                         overlayPadding,
-                        timelinePublication,
+                        list.timelinePublication,
                         floatingTailPadding,
                     ).trackWhiteNoiseHeader(listState)
                     .padding(horizontal = 12.dp)
@@ -274,7 +273,8 @@ internal fun ConversationMessageList(
         }
         ConversationInitialLoadingOverlay(
             visible =
-                !transcriptReadyToReveal &&
+                !transcript.chatListOpen &&
+                    !transcriptReadyToReveal &&
                     !transcriptPresentationNeedsRetry &&
                     !seededTailAlignmentRecoveryVisible,
             graceMillis = CONVERSATION_ANCHORED_LOADING_GRACE_MILLIS,

@@ -53,8 +53,6 @@ import dev.ipf.whitenoise.android.ui.keyboard.LocalHardwareShortcutRouter
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -286,14 +284,13 @@ class TwoPaneChatLayoutTest {
     }
 
     /**
-     * Beside the list, tapping another chat while its first page loads retires the open conversation but keeps it on
-     * screen until the tapped chat is ready. That retained conversation must not take Ctrl+Shift+F, even while
-     * keyboard focus stays in its composer (#4005).
+     * Beside the list, tapping another chat replaces the open conversation on the tap, even while the tapped chat's
+     * first page never loads: no retained conversation lingers and no wait precedes the route (#4688).
      */
     @Test
-    fun retainedConversationDuringAPendingOpenWithdrawsInChatSearch() {
+    fun tappingAnotherChatReplacesTheOpenConversationWithoutWaitingForItsPage() {
         val router = HardwareShortcutRouter()
-        // The tapped chat's first page never loads, so its open stays pending.
+        // The tapped chat's first page never loads.
         val fixture = ReturnFixture(otherChatTimelineGate = CompletableDeferred())
         withMountedShell(mutableStateOf(EXPANDED_WIDTH), fixture, router) { _, holder, _ ->
             openTarget(fixture, holder)
@@ -301,20 +298,8 @@ class TwoPaneChatLayoutTest {
             settle()
             assertTrue(conversationSearchAvailable(router))
 
-            // The shell gives a tapped chat CONVERSATION_PENDING_OPEN_TIMEOUT_MILLIS to load before showing it anyway,
-            // so the clock stays inside that window while the open is pending.
-            composeRule.mainClock.autoAdvance = false
-            try {
-                composeRule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").performClick()
-                composeRule.mainClock.advanceTimeBy(CONVERSATION_PENDING_OPEN_TIMEOUT_MILLIS / 3)
-
-                assertNull(composeRule.runOnIdle { holder.selectedChat.value })
-                composer().assertIsFocused()
-                assertFalse(conversationSearchAvailable(router))
-                assertFalse(composeRule.runOnIdle { router.dispatch(HardwareShortcutCommand.ConversationSearch) })
-            } finally {
-                composeRule.mainClock.autoAdvance = true
-            }
+            composeRule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").performClick()
+            awaitCondition { holder.selectedChat.value?.id == fixture.rows.first().groupIdHex }
         }
     }
 

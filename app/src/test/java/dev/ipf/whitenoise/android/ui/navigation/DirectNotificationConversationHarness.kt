@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
@@ -43,6 +44,7 @@ internal class DirectNotificationConversationHarness(
     fun create(
         liveSubscriptions: ConversationLiveSubscriptions,
         row: ChatListRowFfi = notificationChatListRow(),
+        groupRosterReader: suspend (String, String) -> GroupRosterFfi = { _, _ -> conversationTimelineGroupRoster() },
     ): DirectNotificationConversationFixture {
         val group = conversationTimelineTestGroup()
         val appState = conversationTimelineTestAppState(liveSubscriptions)
@@ -53,7 +55,7 @@ internal class DirectNotificationConversationHarness(
                 initialGroup = group,
                 initialMemberSnapshot = memberSnapshot,
                 initialChatListRow = row,
-                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                groupRosterReader = groupRosterReader,
                 startOnConstruction = true,
             )
         val chat =

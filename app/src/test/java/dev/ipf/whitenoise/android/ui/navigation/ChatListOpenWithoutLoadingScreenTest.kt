@@ -1,0 +1,314 @@
+package dev.ipf.whitenoise.android.ui.navigation
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.NotificationScenario
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.EventCardConversationFixture
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.awaitConversationCondition
+import dev.ipf.whitenoise.android.state.awaitOpenedTimelineSubscriptionsClosed
+import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
+import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
+import dev.ipf.whitenoise.android.ui.conversation.nostr.noteBech32
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Invariant gate for #4688: a chat-list tap opens the conversation route without waiting for the first page, the
+ * transcript area stays blank (no `conversation.initial_loading` indicator) until the reveal is anchored, and the
+ * reveal still lands at its owner (tail, oldest unread, search focus). A notification open keeps its overlay.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentationFixture() {
+    /** A delayed first page for a read chat keeps chrome and composer up with no indicator, then reveals at the tail. */
+    @Test
+    fun tailOpenWithDelayedPageStaysBlankThenReveals() {
+        val rows = history()
+        withDelayedPage(rows, unreadCount = 0) { open ->
+            open.mount(chatListOpen = true)
+            open.assertChromeWithoutIndicator()
+            open.releasePage()
+            open.awaitRevealed()
+            composeRule.onNodeWithTag(messageBubbleRowTestTag(rows.last().messageIdHex), useUnmergedTree = true)
+                .assertIsDisplayed()
+            assertNoIndicator()
+        }
+    }
+
+    /** An unread chat reveals at its oldest unread row and never shows the loader while its page is late. */
+    @Test
+    fun oldestUnreadOpenWithDelayedPageStaysBlankThenRevealsAtTheUnreadBoundary() {
+        val rows = history() + unreadRows()
+        withDelayedPage(rows, unreadCount = UNREAD) { open ->
+            open.mount(chatListOpen = true)
+            open.assertChromeWithoutIndicator()
+            open.releasePage()
+            open.awaitRevealed()
+            composeRule.onNodeWithTag(messageBubbleRowTestTag(FIRST_UNREAD_ID), useUnmergedTree = true)
+                .assertIsDisplayed()
+            assertNoIndicator()
+        }
+    }
+
+    /** A search-result open lands on its focused message, with no loader while the page is late. */
+    @Test
+    fun searchFocusOpenWithDelayedPageStaysBlankThenRevealsTheMatch() {
+        val rows = history()
+        val match = rows[1].messageIdHex
+        withDelayedPage(rows, unreadCount = 0) { open ->
+            open.mount(chatListOpen = true, focusMessageId = match, focusFromSearch = true)
+            open.assertChromeWithoutIndicator()
+            open.releasePage()
+            open.awaitRevealed()
+            composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true).assertIsDisplayed()
+            assertNoIndicator()
+        }
+    }
+
+    /** Without the chat-list flag, the same late page still shows the residual loader, as before. */
+    @Test
+    fun otherOpensKeepTheirLoadingIndicator() {
+        withDelayedPage(history(), unreadCount = 0) { open ->
+            open.mount(chatListOpen = false)
+            composeRule.mainClock.advanceTimeBy(INDICATOR_WAIT_MILLIS)
+            composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertExists()
+            open.releasePage()
+        }
+    }
+
+    /** A notification open keeps its overlay while the page is late. */
+    @Test
+    fun notificationOpenKeepsItsLoadingOverlay() {
+        withDelayedPage(history(), unreadCount = 0) { open ->
+            open.mount(chatListOpen = false, notificationOpenRequestId = 1L)
+            composeRule.mainClock.advanceTimeBy(INDICATOR_WAIT_MILLIS)
+            composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertExists()
+            open.releasePage()
+        }
+    }
+
+    /** A page held for its event cards reveals only after they warm, with no loader while it waits. */
+    @Test
+    fun eventCardOpenStaysBlankWhileCardsWarmThenReveals() {
+        val blocked = CountDownLatch(1)
+        val cardMessage = "d1".repeat(32)
+        val fixture =
+            EventCardConversationFixture(
+                composeRule = composeRule,
+                snapshotPage =
+                    timelinePage(
+                        timelineRecord(cardMessage, 1uL, plaintext = "nostr:${noteBech32("1".padStart(64, '0'))}"),
+                    ),
+                cacheRead = { blocked.await(GATE_SECONDS, TimeUnit.SECONDS) },
+            )
+        try {
+            val chat =
+                ChatListItem(
+                    group = conversationTimelineTestGroup(),
+                    latest = null,
+                    otherMemberAccount = null,
+                    memberCount = 1,
+                    memberSnapshot = conversationTimelineMemberSnapshot(),
+                    projection = NotificationScenario.chatListRow(groupIdHex = ConversationTimelineTestIds.GROUP_ID, unreadCount = 0),
+                )
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    ConversationScreen(
+                        appState = fixture.appState,
+                        chat = chat,
+                        controller = fixture.controller,
+                        onBack = {},
+                        chatListOpen = true,
+                    )
+                }
+            }
+            fixture.awaitIdleCondition { fixture.controller.isHoldingInitialPageForEventCards }
+            composeRule.mainClock.advanceTimeBy(INDICATOR_WAIT_MILLIS / 3)
+            composeRule.onNode(hasSetTextAction()).assertExists()
+            assertNoIndicator()
+            blocked.countDown()
+            fixture.awaitIdleCondition { fixture.controller.hasPublishedAuthoritativeTimeline }
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule.onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertNoIndicator()
+        } finally {
+            blocked.countDown()
+            fixture.close()
+        }
+    }
+
+    /** An empty chat stays blank while its roster loads, then shows its empty state, never a spinner. */
+    @Test
+    fun emptyChatWithDelayedRosterStaysBlankThenShowsItsEmptyState() {
+        val rosterGate = CompletableDeferred<Unit>()
+        withDelayedPage(emptyList(), unreadCount = 0, rosterGate = rosterGate) { open ->
+            open.mount(chatListOpen = true)
+            open.releasePage()
+            awaitConversationCondition { open.controller.hasPublishedAuthoritativeTimeline }
+            composeRule.mainClock.advanceTimeBy(INDICATOR_WAIT_MILLIS)
+            assertTrue("metadata still loading", open.controller.isLoading)
+            assertNoIndicator()
+            assertEquals(0, composeRule.onAllNodesWithText(emptyCopy()).fetchSemanticsNodes().size)
+            rosterGate.complete(Unit)
+            awaitConversationCondition { !open.controller.isLoading }
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule.onAllNodesWithText(emptyCopy()).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertNoIndicator()
+        }
+    }
+
+    private fun emptyCopy(): String =
+        ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.group_empty_only_you_title)
+
+    private fun assertNoIndicator() {
+        composeRule.onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertCountEquals(0)
+    }
+
+    private fun history(): List<TimelineMessageRecordFfi> =
+        (0 until HISTORY).map { index ->
+            timelineRecord(index.toString(16).padStart(2, '0').repeat(32), (index + 1).toULong(), "body $index")
+        }
+
+    private fun unreadRows(): List<TimelineMessageRecordFfi> =
+        (0 until UNREAD).map { index ->
+            val id = if (index == 0) FIRST_UNREAD_ID else (0xa0 + index).toString(16).repeat(32)
+            timelineRecord(id, (HISTORY + 1 + index).toULong(), plaintext = "unread $index")
+        }
+
+    /** Builds a controller whose first page blocks until released, and runs [block] against its mounted screen. */
+    private fun withDelayedPage(
+        rows: List<TimelineMessageRecordFfi>,
+        unreadCount: Int,
+        rosterGate: CompletableDeferred<Unit>? = null,
+        block: (DelayedOpen) -> Unit,
+    ) {
+        val gate = CountDownLatch(1)
+        val timeline = ScriptedConversationTimelineSubscription(timelinePage(*rows.toTypedArray()))
+        timeline.beforeSnapshotReply = { gate.await(GATE_SECONDS, TimeUnit.SECONDS) }
+        val scripted = ScriptedConversationLiveSubscriptions(listOf(timeline), conversationTimelineTestGroup())
+        val row =
+            NotificationScenario.chatListRow(
+                groupIdHex = ConversationTimelineTestIds.GROUP_ID,
+                unreadCount = unreadCount,
+                firstUnreadMessageIdHex = FIRST_UNREAD_ID.takeIf { unreadCount > 0 },
+                lastReadMessageIdHex = rows.getOrNull(HISTORY - 1)?.messageIdHex.takeIf { unreadCount > 0 },
+            )
+        val harness = DirectNotificationConversationHarness(composeRule)
+        val fixture =
+            harness.create(
+                scripted.subscriptions,
+                row,
+                groupRosterReader = { _, _ ->
+                    rosterGate?.await()
+                    conversationTimelineGroupRoster()
+                },
+            )
+        val mounted = mutableStateOf(true)
+        try {
+            block(DelayedOpen(fixture, mounted, gate))
+        } finally {
+            gate.countDown()
+            rosterGate?.complete(Unit)
+            try {
+                harness.dispose(fixture, mounted)
+            } finally {
+                awaitOpenedTimelineSubscriptionsClosed(scripted)
+            }
+        }
+    }
+
+    /** One mounted screen over a controller whose first page waits on [gate]. */
+    private inner class DelayedOpen(
+        private val fixture: DirectNotificationConversationFixture,
+        private val mounted: androidx.compose.runtime.MutableState<Boolean>,
+        private val gate: CountDownLatch,
+    ) {
+        val controller get() = fixture.controller
+
+        fun mount(
+            chatListOpen: Boolean,
+            focusMessageId: String? = null,
+            focusFromSearch: Boolean = false,
+            notificationOpenRequestId: Long = 0L,
+        ) {
+            composeRule.setContent {
+                if (mounted.value) {
+                    WhiteNoiseTheme {
+                        ConversationScreen(
+                            appState = fixture.appState,
+                            chat = fixture.chat,
+                            controller = fixture.controller,
+                            onBack = {},
+                            focusMessageId = focusMessageId,
+                            focusFromSearch = focusFromSearch,
+                            notificationOpenRequestId = notificationOpenRequestId,
+                            chatListOpen = chatListOpen,
+                        )
+                    }
+                }
+            }
+        }
+
+        /** The composer is usable and no indicator appears through well past both loader grace periods. */
+        fun assertChromeWithoutIndicator() {
+            composeRule.mainClock.advanceTimeBy(INDICATOR_WAIT_MILLIS)
+            composeRule.onNode(hasSetTextAction()).assertExists()
+            assertNoIndicator()
+            assertEquals(
+                "the transcript stays hidden until anchored",
+                0,
+                composeRule.onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).fetchSemanticsNodes().size,
+            )
+        }
+
+        fun releasePage() = gate.countDown()
+
+        fun awaitRevealed() {
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule.onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
+    private companion object {
+        const val HISTORY = 12
+        const val UNREAD = 3
+        const val INDICATOR_WAIT_MILLIS = 1_500L
+        const val GATE_SECONDS = 30L
+        const val WAIT_MILLIS = 10_000L
+        val FIRST_UNREAD_ID = "e1".repeat(32)
+    }
+}

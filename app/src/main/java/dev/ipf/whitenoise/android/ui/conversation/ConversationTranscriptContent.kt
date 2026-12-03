@@ -227,9 +227,10 @@ private fun ConversationTranscriptBody(
                 graceMillis = CONVERSATION_ANCHORED_LOADING_GRACE_MILLIS,
                 routeTransitionInProgress = routeTransitionInProgress,
             )
+        // A chat-list open stays blank here: the empty-state copy below waits for group state, never a spinner (#4688).
         renderedTimeline.isEmpty() && controller.isLoading ->
             ConversationInitialLoadingOverlay(
-                visible = true,
+                visible = !transcript.chatListOpen,
                 routeTransitionInProgress = routeTransitionInProgress,
             )
         renderedTimeline.isEmpty() &&

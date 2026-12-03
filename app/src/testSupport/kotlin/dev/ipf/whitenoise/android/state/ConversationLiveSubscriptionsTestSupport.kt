@@ -57,6 +57,9 @@ internal class ScriptedConversationTimelineSubscription(
     /** Holds a page reply while the receive loop commits an independently delivered replacement. */
     var beforeBackwardsReply: suspend () -> Unit = {}
 
+    /** Blocks the initial window read, which runs off the main thread, so a test can delay the first page. */
+    @Volatile var beforeSnapshotReply: () -> Unit = {}
+
     /** Holds an anchor reply while its controller retires the visible window owner. */
     var beforeAnchorReply: suspend () -> Unit = {}
 
@@ -90,6 +93,7 @@ internal class ScriptedConversationTimelineSubscription(
     /** Records and returns the configured initial authoritative window. */
     override fun snapshot(): TimelinePageFfi? {
         lifecycleEvents += "snapshot"
+        beforeSnapshotReply()
         return snapshotPage
     }
 

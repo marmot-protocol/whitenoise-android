@@ -109,8 +109,9 @@
       },
       {
         "surface": "Chat-list open of a conversation whose first page waits for its event cards",
-        "anchor": "controller.awaitPreparedConversationOpen()",
+        "anchor": "chatListOpen = true,",
         "test_ids": [
+          "CON-002",
           "STB-002"
         ],
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"

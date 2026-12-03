@@ -218,6 +218,7 @@ internal fun ConversationScreen(
     // Route-owned presentation changes stay frozen through the first settled
     // frame so late top/bottom chrome hydration cannot retarget the slide.
     routeTransitionInProgress: Boolean = false,
+    chatListOpen: Boolean = false,
     // Scroll position captured when the user last left this chat while reading
     // history (issue #1107). Null when none was saved or they left near-bottom.
     restoredScrollSnapshot: ConversationScrollSnapshot? = null,
@@ -231,19 +232,7 @@ internal fun ConversationScreen(
     onBroadenSearch: (GlobalSearchState) -> Unit = {},
     onStartGroupWithPeerMeasured: ((RecipientSearch.Candidate, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
 ) {
-    /** Records a conversation product observation per controller, chat, runtime and notification open. */
-    @Composable
-    fun productObservationEffect() {
-        androidx.compose.runtime.LaunchedEffect(
-            controller,
-            chat.id,
-            appState.runtimeGeneration,
-            notificationOpenRequestId,
-        ) {
-            appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.CONVERSATION)
-        }
-    }
-    productObservationEffect()
+    ConversationProductObservationEffect(controller, chat.id, appState, notificationOpenRequestId)
     WindowSecureFlag(enabled = !appState.allowChatScreenshotsInChats)
     // Protected windows and decorative pixels must disappear in the lock-producing frame.
     if (appState.appLock.screenVisible) return
@@ -2933,6 +2922,7 @@ internal fun ConversationScreen(
             accountRef = conversationAccountRef,
             scope = scope,
             notificationOpenRequestId = notificationOpenRequestId,
+            chatListOpen = chatListOpen,
             routeTransitionInProgress = routeTransitionInProgress,
             openAddMemberOnDetailsState = openAddMemberOnDetailsState,
             showDetailsState = presentationState.showDetails,

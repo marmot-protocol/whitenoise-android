@@ -25,6 +25,8 @@ internal data class ConversationOpenContext(
     val focusMessageRequestId: Long = 0L,
     val ttsFocusSessionId: Long? = null,
     val notificationOpenRequestId: Long = 0L,
+    // A chat-list or search-result tap. Its transcript stays blank until anchored, with no loading screen (#4688).
+    val chatListOpen: Boolean = false,
     val notificationRouteTraceRequestId: Long? = null,
     // Message notification taps advance this cursor only after the destination
     // freezes its pre-read unread projection. Back commits it immediately when

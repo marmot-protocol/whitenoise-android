@@ -1496,14 +1496,7 @@ internal fun MainShell(
         if (!controller.group.groupIdHex.equals(request.item.group.groupIdHex, ignoreCase = true)) {
             return@LaunchedEffect
         }
-        controller.awaitPreparedConversationOpen()
-        if (pendingConversationOpen?.requestId != request.requestId) return@LaunchedEffect
-        // A normal cached open reaches the ready state before this deadline and
-        // keeps its spinner-free transition. A first page held for its event
-        // cards may extend the wait by the card budget, never more. A stuck local
-        // read must not make a tap look ignored indefinitely; after the bound,
-        // the destination owns the existing loading/error surfaces while the
-        // same controller continues.
+        // No wait for the first page: it overlaps the route motion and the transcript reveals once anchored (#4688).
         // A chat-list open names a message to focus only for a search result, so its focus lands as one (#1945).
         val openContext =
             ConversationOpenContext(
@@ -1511,6 +1504,7 @@ internal fun MainShell(
                 focusMessageId = request.focusMessageId?.let(::canonicalMessageId),
                 focusFromSearch = request.focusMessageId != null,
                 activationBounds = request.activationBounds,
+                chatListOpen = true,
             )
         selectedChatJustCreated = request.justCreated
         selectedChatOpenedAsDmHint = request.justCreated
@@ -1850,7 +1844,7 @@ internal fun MainShell(
                                         if (!alreadyOpen) {
                                             if (twoPane) {
                                                 // A pending open waits for a closed selection. Retire the open
-                                                // conversation first; it stays on screen until the tap is ready.
+                                                // conversation first; the tapped chat replaces it on the next frame.
                                                 transitionContent?.let(::backOutOfConversation)
                                             }
                                             commitExplicitConversationOpen(item.group.groupIdHex)
@@ -2060,6 +2054,7 @@ internal fun MainShell(
                                     focusMessageRequestId = content.openContext.focusMessageRequestId,
                                     ttsFocusSessionId = content.openContext.ttsFocusSessionId,
                                     notificationOpenRequestId = content.openContext.notificationOpenRequestId,
+                                    chatListOpen = content.openContext.chatListOpen,
                                     notificationReadThroughMessageId =
                                         content.openContext.notificationReadThroughMessageId,
                                     notificationLandingTarget = content.openContext.notificationTarget,
