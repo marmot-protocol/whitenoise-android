@@ -11,9 +11,7 @@ import kotlinx.coroutines.launch
  * Resolves the native Join call while every retry remains fenced to the
  * same rendered Welcome and controller owner.
  */
-internal suspend fun ConversationController.resolveInviteAcceptance(
-    attempt: InviteAcceptanceAttempt,
-): AppGroupRecordFfi? =
+private suspend fun ConversationController.resolveInviteAttempt(attempt: InviteAcceptanceAttempt): AppGroupRecordFfi? =
     runCatching {
         retryIdempotentRuntimeMutation(
             onTransientFailure = { attemptNumber ->
@@ -96,7 +94,7 @@ suspend fun ConversationController.acceptInvite(
         appState.applyLocalGroupUpdate(optimisticGroup, account)
         val attempt =
             InviteAcceptanceAttempt(account, generation, inviteConfirmationAuthority.revision)
-        val acceptedGroup = resolveInviteAcceptance(attempt)
+        val acceptedGroup = resolveInviteAttempt(attempt)
         if (acceptedGroup == null) return@withMutationLockResult false
         if (
             !ownsInviteAttempt(attempt) ||
