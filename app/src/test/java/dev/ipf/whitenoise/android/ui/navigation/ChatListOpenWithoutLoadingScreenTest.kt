@@ -5,8 +5,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
@@ -25,8 +25,8 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
-import dev.ipf.whitenoise.android.ui.conversation.nostr.noteBech32
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.conversation.nostr.noteBech32
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -58,7 +58,8 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             open.assertChromeWithoutIndicator()
             open.releasePage()
             open.awaitRevealed()
-            composeRule.onNodeWithTag(messageBubbleRowTestTag(rows.last().messageIdHex), useUnmergedTree = true)
+            composeRule
+                .onNodeWithTag(messageBubbleRowTestTag(rows.last().messageIdHex), useUnmergedTree = true)
                 .assertIsDisplayed()
             assertNoIndicator()
         }
@@ -73,7 +74,8 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             open.assertChromeWithoutIndicator()
             open.releasePage()
             open.awaitRevealed()
-            composeRule.onNodeWithTag(messageBubbleRowTestTag(FIRST_UNREAD_ID), useUnmergedTree = true)
+            composeRule
+                .onNodeWithTag(messageBubbleRowTestTag(FIRST_UNREAD_ID), useUnmergedTree = true)
                 .assertIsDisplayed()
             assertNoIndicator()
         }
@@ -162,8 +164,10 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             blocked.countDown()
             fixture.awaitIdleCondition { fixture.controller.hasPublishedAuthoritativeTimeline }
             composeRule.waitUntil(WAIT_MILLIS) {
-                composeRule.onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
-                    .fetchSemanticsNodes().isNotEmpty()
+                composeRule
+                    .onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
             }
             assertNoIndicator()
         } finally {
@@ -306,8 +310,10 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
 
         fun awaitRevealed() {
             composeRule.waitUntil(WAIT_MILLIS) {
-                composeRule.onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
-                    .fetchSemanticsNodes().isNotEmpty()
+                composeRule
+                    .onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
             }
         }
     }
