@@ -92,10 +92,7 @@ class RetainedAvatarNavigationCoverageTest {
         }
 
         assertRetired {
-            WhiteNoiseAppState::class.java
-                .getDeclaredMethod("notifyProfilesChanged")
-                .apply { isAccessible = true }
-                .invoke(state)
+            state.profiles.notifyProfilesChanged()
         }
         assertRetired { AvatarImageLoader.clear() }
         assertRetired { replaceRuntime() }

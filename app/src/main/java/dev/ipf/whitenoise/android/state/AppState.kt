@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.text.input.TextFieldValue
@@ -69,7 +68,6 @@ import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import dev.ipf.whitenoise.android.core.MessageProjector
@@ -148,11 +146,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -164,7 +160,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -1248,7 +1243,72 @@ class WhiteNoiseAppState private constructor(
         private set
 
     private val accountScopedCaches = ScopedCacheRegistry()
-    internal val profilePresentationLock = Any()
+
+    /** Profile names, avatars and npubs for presentation, materialized off-main and scoped to the account caches. */
+    internal val profiles =
+        AppProfilePresentations(
+            appContext = appContext,
+            registry = accountScopedCaches,
+            marmotIoDispatcher = marmotIoDispatcher,
+            accountIdHexResolver = accountIdHexResolver,
+            profileReader = profileReader,
+            profileDisplayNameReader = profileDisplayNameReader,
+            npubPresentationReader = npubPresentationReader,
+            profileRefreshRequest = profileRefreshRequest,
+            host =
+                object : AppProfilePresentationHost {
+                    override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
+                    override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
+                    override val profileScope: CoroutineScope get() = this@WhiteNoiseAppState.profileScope
+                    override val profileCacheLifetime: StalenessGuard
+                        get() = this@WhiteNoiseAppState.profileCacheLifetime
+
+                    override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
+
+                    @Suppress("MaxLineLength")
+                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
+
+                    override suspend fun <T> marmotIo(
+                        traceSection: String,
+                        block: suspend MarmotInterface.() -> T,
+                    ): T = this@WhiteNoiseAppState.marmotIo(traceSection, block)
+
+                    override fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt =
+                        this@WhiteNoiseAppState.beginHostPerformance(operation)
+
+                    override fun onProfilePresentationChanged(
+                        accountIdHex: String,
+                        presentation: ProfilePresentation,
+                    ) {
+                        scheduleInviteNotificationIdentityRefresh(accountIdHex, presentation)
+                        refreshProfileNotificationChannelLabels(accountIdHex, presentation.displayName)
+                        val viewers =
+                            accounts.filter { !it.signedOut && contactPictureStore.hasChoice(it.label, accountIdHex) }
+                        viewers.forEach { account ->
+                            mutationsScope.launch { refreshPrivateContactPresentation(account.label, accountIdHex) }
+                        }
+                    }
+                },
+        )
+
+    internal val profilePresentationLock: Any get() = profiles.lock
+
+    // staleness-exempt: observable profile versions invalidate narrowly keyed Compose projections.
+    internal var profileRevision: Int
+        get() = profiles.profileRevision
+        set(value) {
+            profiles.profileRevision = value
+        }
+    private val profileAccountRevisions: ProfileAccountRevisions get() = profiles.profileAccountRevisions
+
+    @Suppress("MaxLineLength")
+    internal fun profileAccountRevisionForCompose(accountIdHex: String): ProfileAccountRevision = profiles.profileAccountRevisionForCompose(accountIdHex)
+
+    internal fun bumpProfileAccountRevision(accountIdHex: String) = profileAccountRevisions.bump(accountIdHex)
+
+    internal val profilePresentations: ScopedCache<String, ProfilePresentation> get() = profiles.profilePresentations
+    internal val notificationDisplayNameHints: ScopedCache<String, String> get() = profiles.notificationDisplayNameHints
+
     private val groupMemberSnapshotLock = Any()
 
     internal val globalBubbleColors =
@@ -1390,16 +1450,8 @@ class WhiteNoiseAppState private constructor(
     )
         private set
 
-    private val npubs =
-        BoundedNpubCache(
-            registry = accountScopedCaches,
-            maxEntries = BoundedNpubCache.DEFAULT_MAX_ENTRIES,
-        )
-
-    // staleness-exempt: observable profile versions invalidate narrowly keyed Compose projections.
-    internal var profileRevision by mutableIntStateOf(0)
+    // staleness-exempt: observable nickname versions invalidate narrowly keyed Compose projections.
     private var contactNicknameRevision by mutableIntStateOf(0)
-    private val profileAccountRevisions = ProfileAccountRevisions(MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
     /**
      * Read-only Compose-tracked snapshot of profile-presentation invalidations
@@ -1411,56 +1463,6 @@ class WhiteNoiseAppState private constructor(
     internal val profileRevisionForCompose: ProfilePresentationRevision
         get() = ProfilePresentationRevision(profileRevision, contactNicknameRevision)
 
-    internal fun profileAccountRevisionForCompose(accountIdHex: String) = profileAccountRevisions.revision(accountIdHex)
-
-    internal fun bumpProfileAccountRevision(accountIdHex: String) = profileAccountRevisions.bump(accountIdHex)
-
-    internal val profilePresentations =
-        ScopedCache<String, ProfilePresentation>(
-            registry = accountScopedCaches,
-            name = "profile-presentations",
-            maxEntries = MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
-            lock = profilePresentationLock,
-        )
-    internal val notificationDisplayNameHints =
-        ScopedCache<String, String>(
-            registry = accountScopedCaches,
-            name = "notification-display-name-hints",
-            maxEntries = MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
-            lock = profilePresentationLock,
-        )
-
-    // Materialized profile metadata, populated off-main by [refreshProfile].
-    // Read accessors serve from here so composition never crosses the FFI.
-    private val userProfiles =
-        ScopedCache<String, UserProfileMetadataFfi>(
-            registry = accountScopedCaches,
-            name = "user-profiles",
-            maxEntries = MAX_USER_PROFILE_CACHE_ENTRIES,
-            lock = profilePresentationLock,
-        )
-
-    // Profile ids whose avatar image was requested by a recent/live conversation
-    // projection. Kept separate from general profile materialization so opening a
-    // large roster does not trigger unsolicited image-host traffic.
-    private val pendingAvatarPreWarmAccountIds =
-        ScopedSet<String>(
-            registry = accountScopedCaches,
-            name = "pending-avatar-prewarms",
-            maxEntries = MAX_PENDING_AVATAR_PREWARMS,
-            lock = profilePresentationLock,
-        )
-
-    // Completion shared by lazy and awaited local materialization paths. Keeping
-    // the reservation account-scoped prevents duplicate FFI reads while also
-    // ensuring account switches cannot expose an old account's in-flight work.
-    private val profileMaterializations =
-        ScopedCache<String, CompletableDeferred<Unit>>(
-            registry = accountScopedCaches,
-            name = "profile-materializations",
-            maxEntries = MAX_MATERIALIZING_PROFILES,
-            lock = profilePresentationLock,
-        )
     private val groupMemberSnapshots =
         ScopedCache<String, GroupMemberSnapshot>(
             registry = accountScopedCaches,
@@ -1564,10 +1566,6 @@ class WhiteNoiseAppState private constructor(
 
     internal val profileScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
-    private val nostrEntityAccountIds = NostrEntityAccountIdCache()
-    private val mentionProfileRequests =
-        MentionProfileRequests(defer = { profileScope.launch(Dispatchers.Main) { it() } }, fetch = ::requestProfile)
-    private val profileRefreshFanoutGate = Semaphore(PROFILE_REFRESH_FANOUT)
     internal val mutationsScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
     private val hostPerformance =
@@ -2017,7 +2015,6 @@ class WhiteNoiseAppState private constructor(
             groupIdHex = groupIdHex,
         )
 
-    private val profileRefreshGate = ProfileRefreshGate(PROFILE_REFRESH_RETRY_COOLDOWN_MILLIS)
     internal var chatsController: ChatsController? = null
     private val conversationControllerLock = Any()
     private val conversationControllers = linkedSetOf<ConversationController>()
@@ -3959,7 +3956,7 @@ class WhiteNoiseAppState private constructor(
             this,
             ::activateCreatedIdentity,
             ::configurePrivacyRuntime,
-            ::warmProfile,
+            profiles::warmProfile,
         ) { phase = AppPhase.Ready }
 
     /** Process-owned resume receipt and coordinator for the Developer Tools conversation demo. */
@@ -4198,7 +4195,7 @@ class WhiteNoiseAppState private constructor(
                     phase = AppPhase.Ready
                     presentTransient(R.string.toast_identity_imported)
                 },
-                warmProfile = { warmProfile(summary.accountIdHex) },
+                warmProfile = { profiles.warmProfile(summary.accountIdHex) },
             )
         }
     }
@@ -4601,7 +4598,7 @@ class WhiteNoiseAppState private constructor(
 
         /** Warms only the activated account's existing self-profile cache. */
         override suspend fun warmAccountProfile(label: String) {
-            accounts.firstOrNull { it.label == label }?.accountIdHex?.let { warmProfile(it) }
+            accounts.firstOrNull { it.label == label }?.accountIdHex?.let { profiles.warmProfile(it) }
         }
 
         /** Applies the existing native privacy runtime configuration. */
@@ -5400,7 +5397,7 @@ class WhiteNoiseAppState private constructor(
             reloadMediaAutoDownloadMatrix()
             phase = if (next == null) AppPhase.Onboarding else AppPhase.Ready
             next?.let { label ->
-                refreshedAccounts.firstOrNull { it.label == label }?.accountIdHex?.let { warmProfile(it) }
+                refreshedAccounts.firstOrNull { it.label == label }?.accountIdHex?.let { profiles.warmProfile(it) }
             }
             networkNotificationRecoverySuppressed = false
             if (restartNotifications) startNotificationListener()
@@ -6536,23 +6533,83 @@ class WhiteNoiseAppState private constructor(
     /** The active account's name for [accountIdHex]: its private nickname, else its network display name. */
     fun displayName(accountIdHex: String): String = displayNameForAccount(activeAccountRef, accountIdHex)
 
-    /** The account's published or local name, or its short npub when only the key can name it. */
-    fun networkDisplayName(accountIdHex: String): String {
-        val name = networkDisplayNameOrNull(accountIdHex)
-        return name ?: shortNpub(accountIdHex)
-    }
+    fun networkDisplayName(accountIdHex: String): String = profiles.networkDisplayName(accountIdHex)
 
-    /** The published or local account name for [accountIdHex], or null when only its public key could name it. */
-    fun networkDisplayNameOrNull(accountIdHex: String): String? {
-        profileDisplayName(accountIdHex)?.let { return it }
-        requestProfile(accountIdHex)
-        val accountLabel = accounts.firstOrNull { it.accountIdHex == accountIdHex }?.label
-        return networkDisplayNameFallback(accountLabel, accountIdHex) { "" }.takeIf(String::isNotEmpty)
-    }
+    fun networkDisplayNameOrNull(accountIdHex: String): String? = profiles.networkDisplayNameOrNull(accountIdHex)
+
+    fun chatMemberTitleCached(accountIdHex: String): String = profiles.chatMemberTitleCached(accountIdHex)
+
+    @Suppress("MaxLineLength")
+    internal fun accountDisplayNameCached(accountIdHex: String): String = profiles.accountDisplayNameCached(accountIdHex)
+
+    fun shortNpub(accountIdHex: String): String = profiles.shortNpub(accountIdHex)
+
+    @Suppress("MaxLineLength")
+    internal fun cachedShortNpubOrUnknown(accountIdHex: String): String = profiles.cachedShortNpubOrUnknown(accountIdHex)
+
+    fun npubForDisplay(accountIdHex: String): String = profiles.npubForDisplay(accountIdHex)
+
+    fun npub(accountIdHex: String): String = profiles.npub(accountIdHex)
+
+    suspend fun accountIdHex(reference: String): String? = profiles.accountIdHex(reference)
+
+    internal suspend fun resolveAccountIdHex(reference: String): String? = profiles.resolveAccountIdHex(reference)
+
+    @Suppress("MaxLineLength")
+    internal fun userProfileCached(accountIdHex: String): UserProfileMetadataFfi? = profiles.userProfileCached(accountIdHex)
+
+    fun userProfile(accountIdHex: String): UserProfileMetadataFfi? = profiles.userProfile(accountIdHex)
+
+    suspend fun loadUserProfile(accountIdHex: String): UserProfileMetadataFfi? = profiles.loadUserProfile(accountIdHex)
+
+    fun avatarUrl(accountIdHex: String): String? = profiles.avatarUrl(accountIdHex)
+
+    @Suppress("MaxLineLength")
+    internal fun isProfilePresentationUnresolved(accountIdHex: String): Boolean = profiles.isProfilePresentationUnresolved(accountIdHex)
+
+    internal val profilePresentationEpochForCompose: Int get() = profiles.profilePresentationEpochForCompose
+
+    internal fun preWarmProfileAvatar(
+        accountIdHex: String,
+        domain: dev.ipf.whitenoise.android.media.MediaTrustDomain = AvatarImageLoader.publicProfiles(),
+    ) = profiles.preWarmProfileAvatar(accountIdHex, domain)
+
+    fun requestProfile(accountIdHex: String) = profiles.requestProfile(accountIdHex)
+
+    fun requestProfiles(accountIdHexes: Iterable<String>) = profiles.requestProfiles(accountIdHexes)
+
+    @Suppress("MaxLineLength")
+    suspend fun warmProfilePresentationsBlocking(accountIdHexes: Iterable<String>) = profiles.warmProfilePresentationsBlocking(accountIdHexes)
+
+    suspend fun refreshProfile(
+        accountIdHex: String,
+        epoch: Long = profileCacheLifetime.capture(),
+    ) = profiles.refreshProfile(accountIdHex, epoch)
+
+    fun mentionDisplayName(bech32: String): String? = profiles.mentionDisplayName(bech32)
+
+    val unknownMentionSpeech: String get() = profiles.unknownMentionSpeech
+
+    fun mentionSpeechName(bech32: String): String? = profiles.mentionSpeechName(bech32)
+
+    fun accountIdHexForMention(bech32: String): String? = profiles.accountIdHexForMention(bech32)
+
+    fun profileReferenceAccountIdHex(reference: String): String? = profiles.profileReferenceAccountIdHex(reference)
+
+    fun isRosterMember(
+        bech32: String,
+        members: List<AppGroupMemberRecordFfi>,
+    ): Boolean = profiles.isRosterMember(bech32, members)
+
+    @Suppress("MaxLineLength")
+    internal suspend fun loadAccountSwitchProfileSeed(id: String): AccountSwitchProfileSeed = profiles.loadAccountSwitchProfileSeed(id)
+
+    @Suppress("MaxLineLength")
+    internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) = profiles.applyAccountSwitchProfileSeed(seed)
 
     fun chatMemberTitle(accountIdHex: String): String {
         contactNicknameFor(activeAccountRef, accountIdHex)?.let { return it }
-        profileDisplayName(accountIdHex)?.let { return it }
+        profiles.profileDisplayName(accountIdHex)?.let { return it }
         requestProfile(accountIdHex)
         return cachedShortNpubOrUnknown(accountIdHex)
     }
@@ -6612,26 +6669,6 @@ class WhiteNoiseAppState private constructor(
 
     private fun isLocalAccount(accountIdHex: String): Boolean = isLocalContactAccount(accounts, accountIdHex)
 
-    // Pure read for use inside remember{}: returns the cached display name or the
-    // short npub. Reads the presentation map directly (not profilePresentation(),
-    // whose lazy ensureProfileMaterialized is a side effect); touches
-    // profileRevision only for Compose invalidation. Callers drive the prefetch
-    // from a LaunchedEffect (e.g. requestProfiles over the roster).
-    private fun chatMemberNameCached(accountIdHex: String): String? {
-        profileRevision
-        return synchronized(profilePresentationLock) {
-            resolvedProfileDisplayName(
-                profileDisplayName = profilePresentations[accountIdHex]?.displayName,
-                notificationDisplayNameHint = notificationDisplayNameHints[accountIdHex],
-            )
-        }
-    }
-
-    fun chatMemberTitleCached(accountIdHex: String): String {
-        val cachedName = chatMemberNameCached(accountIdHex)
-        return cachedName ?: cachedShortNpubOrUnknown(accountIdHex)
-    }
-
     internal fun contactDisplayNameCachedOrNull(accountIdHex: String): String? =
         contactDisplayNameCachedOrNull(
             accountRef = activeAccountRef,
@@ -6643,7 +6680,7 @@ class WhiteNoiseAppState private constructor(
         accountIdHex: String,
     ): String? {
         contactNicknameFor(accountRef, accountIdHex)?.let { return it }
-        return chatMemberNameCached(accountIdHex)
+        return profiles.chatMemberNameCached(accountIdHex)
     }
 
     fun contactDisplayNameCached(accountIdHex: String): String {
@@ -6651,125 +6688,10 @@ class WhiteNoiseAppState private constructor(
         return cachedName ?: cachedShortNpubOrUnknown(accountIdHex)
     }
 
-    /**
-     * Presentation-only account title for composition. Unlike [displayName],
-     * this never performs a synchronous Marmot fallback when the npub cache is
-     * cold; callers can request profile hydration from a side effect.
-     */
-    internal fun accountDisplayNameCached(accountIdHex: String): String {
-        chatMemberNameCached(accountIdHex)?.let { return it }
-        val accountLabel = accounts.firstOrNull { it.accountIdHex == accountIdHex }?.label
-        return networkDisplayNameFallback(accountLabel, accountIdHex, ::cachedShortNpubOrUnknown)
-    }
-
     internal fun contactDisplayNameCached(
         accountRef: String?,
         accountIdHex: String,
     ): String = contactDisplayNameCachedOrNull(accountRef, accountIdHex) ?: cachedShortNpubOrUnknown(accountIdHex)
-
-    private fun profileDisplayName(accountIdHex: String): String? =
-        resolvedProfileDisplayName(
-            profileDisplayName = profilePresentation(accountIdHex).displayName,
-            notificationDisplayNameHint = notificationDisplayNameHints[accountIdHex],
-        )
-
-    fun shortNpub(accountIdHex: String): String {
-        val npub = npubForDisplay(accountIdHex)
-        if (npub.isEmpty()) return ""
-        return IdentityFormatter.short(npub, prefix = 10, suffix = 8)
-    }
-
-    /**
-     * Main-thread presentation fallbacks may consult only the in-memory
-     * encoding cache. A cold cache must not synchronously cross the
-     * Marmot/UniFFI boundary; notification enrichment and UI side effects can
-     * resolve the canonical identity later.
-     */
-    internal fun cachedShortNpubOrUnknown(accountIdHex: String): String =
-        npubs
-            .get(accountIdHex)
-            ?.takeIf(String::isNotBlank)
-            ?.let { IdentityFormatter.short(it, prefix = 10, suffix = 8) }
-            ?: appContext.getString(R.string.unknown)
-
-    /** Returns a canonical npub for presentation, or empty rather than exposing raw hex. */
-    fun npubForDisplay(accountIdHex: String): String {
-        val cached = npubs.get(accountIdHex)
-        return npubPresentation(accountIdHex, cached) {
-            marmot().npub(accountIdHex)
-        }.also { resolved ->
-            if (resolved.isNotEmpty() && cached == null) {
-                npubs.put(accountIdHex, resolved)
-            }
-        }
-    }
-
-    /**
-     * Returns a non-empty operational identity reference. This intentionally
-     * falls back to [accountIdHex] when encoding fails; UI must use
-     * [npubForDisplay] or [shortNpub] instead.
-     */
-    fun npub(accountIdHex: String): String {
-        val cached = npubs.get(accountIdHex)
-        val resolved =
-            operationalNpub(accountIdHex, cached) {
-                marmot().npub(accountIdHex)
-            }
-        if (cached == null && resolved.startsWith("npub1")) {
-            npubs.put(accountIdHex, resolved)
-        }
-        return resolved
-    }
-
-    suspend fun accountIdHex(reference: String): String? {
-        accountIdHexResolver?.invoke(reference)?.let { return it }
-        return runCatchingCancellable { marmotIo { accountIdHex(reference) } }.getOrNull()
-    }
-
-    internal suspend fun resolveAccountIdHex(reference: String): String? {
-        accountIdHexResolver?.invoke(reference)?.let { return it }
-        return marmotIo { accountIdHex(reference) }
-    }
-
-    // Pure profile-record read for Compose remember blocks. The caller owns prefetching.
-    internal fun userProfileCached(accountIdHex: String): UserProfileMetadataFfi? {
-        profileRevision
-        return cachedUserProfile(accountIdHex)
-    }
-
-    fun userProfile(accountIdHex: String): UserProfileMetadataFfi? {
-        // Observe profile cache invalidations for Compose callers.
-        profileRevision
-        return cachedUserProfile(accountIdHex) ?: run {
-            ensureProfileMaterialized(accountIdHex)
-            requestProfile(accountIdHex)
-            null
-        }
-    }
-
-    suspend fun loadUserProfile(accountIdHex: String): UserProfileMetadataFfi? {
-        val hostAttempt = beginHostPerformance(HostPerformanceOperationFfi.PROFILE_READ)
-        val profile =
-            try {
-                runCatchingCancellable {
-                    marmotIo(MarmotTraceSection.PROFILE_READ) { userProfile(accountIdHex) }
-                }.fold(
-                    onSuccess = { value ->
-                        if (value == null) hostAttempt.unavailable() else hostAttempt.success()
-                        value
-                    },
-                    onFailure = {
-                        hostAttempt.failure()
-                        null
-                    },
-                )
-            } catch (cancel: CancellationException) {
-                hostAttempt.cancel()
-                throw cancel
-            }
-        if (profile == null) requestProfile(accountIdHex)
-        return profile
-    }
 
     /**
      * Pure cache snapshot used at the final Android write, including a cleared private choice. Without private pixels
@@ -6957,128 +6879,6 @@ class WhiteNoiseAppState private constructor(
         return existing.groupIdHex to contactIcon
     }
 
-    /** Public profile picture URL for display, requesting the profile once when no avatar is known yet. */
-    fun avatarUrl(accountIdHex: String): String? {
-        val avatar = profilePresentation(accountIdHex).avatarUrl
-        if (avatar == null) requestProfile(accountIdHex)
-        return avatar
-    }
-
-    /** Distinguishes a pending local profile read from a resolved profile without a picture. */
-    internal fun isProfilePresentationUnresolved(accountIdHex: String): Boolean =
-        synchronized(profilePresentationLock) { !profilePresentations.containsKey(accountIdHex) }
-
-    /** Profile publication or account-cache reset invalidates last-drawn top-bar pixels. */
-    internal val profilePresentationEpochForCompose: Int get() = profileAccountRevisions.epoch
-
-    /**
-     * Start local profile materialization and image decoding without waiting for
-     * either. Chat/message projections call this before notification delivery,
-     * and [applyProfilePresentation] queues the image as soon as local storage (or
-     * a relay refresh) yields a sanitized URL. The decode runs in [domain], the
-     * caller's account's public profiles. Only the active account's caller queues
-     * that later warm, which runs in the active account's worker.
-     */
-    internal fun preWarmProfileAvatar(
-        accountIdHex: String,
-        domain: dev.ipf.whitenoise.android.media.MediaTrustDomain = AvatarImageLoader.publicProfiles(),
-    ) {
-        val id = accountIdHex.trim().takeIf { it.isNotEmpty() } ?: return
-        val deferrable = domain == AvatarImageLoader.publicProfiles()
-        val cachedAvatar =
-            synchronized(profilePresentationLock) {
-                val avatar = profilePresentations[id]?.avatarUrl
-                if (avatar != null) {
-                    pendingAvatarPreWarmAccountIds.remove(id)
-                } else if (deferrable) {
-                    // Reinsert to keep the set in recent-conversation order, so a
-                    // live sender never sits behind old avatarless profiles.
-                    pendingAvatarPreWarmAccountIds.remove(id)
-                    pendingAvatarPreWarmAccountIds.add(id)
-                }
-                avatar
-            }
-        AvatarImageLoader.preWarm(cachedAvatar, domain)
-        // Starts an ungated local materialization on a miss and observes its
-        // revision; applyProfilePresentation consumes the pending warm above once
-        // the URL lands. The relay refresh remains independently cooldown-gated.
-        profilePresentation(id)
-        requestProfile(id)
-    }
-
-    /** Starts a latest-wins profile refresh for one account presentation. */
-    fun requestProfile(accountIdHex: String) {
-        val id = accountIdHex.trim().takeIf { it.isNotEmpty() } ?: return
-        // Always materialize the local SQLite record independently of relay freshness.
-        // This only schedules off-main binding work; render/timeline callers stay non-blocking.
-        ensureProfileMaterialized(id, includeMissingIdentity = true)
-        if (!profileRefreshGate.tryStart(id, System.currentTimeMillis())) return
-        // Snapshot the cache epoch now, before the job is queued. A switch or
-        // sign-out can clear the caches in the gap before this coroutine starts,
-        // so the staleness check must compare against the epoch at request time,
-        // not whatever it has become by the time the body runs.
-        val requestEpoch = profileCacheLifetime.capture()
-        profileScope.launch {
-            profileRefreshFanoutGate.withPermit {
-                refreshProfile(id, requestEpoch)
-            }
-        }
-    }
-
-    fun requestProfiles(accountIdHexes: Iterable<String>) {
-        accountIdHexes.forEach { requestProfile(it) }
-    }
-
-    /**
-     * Eagerly materialize the *local* profile presentation (display name +
-     * avatar URL) for each id from on-device storage, ahead of any row asking
-     * for it. The lazy path ([profilePresentation] → [ensureProfileMaterialized])
-     * only fires when a composable first reads `displayName`/`avatarUrl` during
-     * its initial paint, so for a chat whose history is already on device the
-     * sender name + avatar slot render empty for a few frames and then pop in
-     * once the off-main local read lands and bumps [profileRevision] (#609).
-     * This suspends until every sender's presentation is materialized into the
-     * caches, so a caller that awaits it before publishing a timeline page
-     * guarantees the first composition observes a populated presentation rather
-     * than [ProfilePresentation.Empty] — closing the per-row hydration flicker
-     * entirely (rather than just narrowing it, as a fire-and-forget warm would:
-     * a launch-and-return warm races the synchronous publish and can still lose,
-     * leaving rows blank on the first frame).
-     *
-     * The reads run off the main thread via [marmotIo]; only cache writes touch
-     * the main thread. This is *not* a new Android-owned data cache: it reuses
-     * the existing in-memory presentation materialization, just scheduled
-     * proactively and awaited. The gated relay refresh for freshness stays the
-     * job of [requestProfile]/[requestProfiles].
-     */
-    suspend fun warmProfilePresentationsBlocking(accountIdHexes: Iterable<String>) {
-        val ids =
-            synchronized(profilePresentationLock) {
-                profilePresentationIdsNeedingWarm(
-                    accountIdHexes = accountIdHexes,
-                    hasCachedPresentation = profilePresentations::containsKey,
-                    hasMaterialization = profileMaterializations::containsKey,
-                )
-            }
-        if (ids.isEmpty()) return
-        val gate = Semaphore(PROFILE_PRESENTATION_WARM_FANOUT)
-        coroutineScope {
-            ids
-                .map { id ->
-                    async {
-                        gate.withPermit {
-                            val reservation = reserveProfileMaterialization(id) ?: return@withPermit
-                            if (reservation.ownsRead) {
-                                completeProfileMaterialization(id, reservation.completion)
-                            } else {
-                                reservation.completion.await()
-                            }
-                        }
-                    }
-                }.awaitAll()
-        }
-    }
-
     fun cachedGroupMemberSnapshot(
         accountRef: String?,
         groupIdHex: String,
@@ -7125,87 +6925,6 @@ class WhiteNoiseAppState private constructor(
                     GroupProjector.membersWithoutActiveAccount(current.members, activeAccountIdHex),
                 ),
             )
-        }
-    }
-
-    /** Publishes refreshed profile data only inside the active account-cache lifetime. */
-    suspend fun refreshProfile(
-        accountIdHex: String,
-        epoch: Long = profileCacheLifetime.capture(),
-    ) {
-        val profile =
-            try {
-                val result =
-                    runCatching {
-                        if (profileReader != null) {
-                            profileRefreshRequest?.invoke(accountIdHex)
-                            profileReader.invoke(accountIdHex)
-                        } else {
-                            marmotIo {
-                                val activeAccountRelays =
-                                    activeAccountRef
-                                        ?.let { runCatchingCancellable { accountNip65Relays(it) }.getOrNull() }
-                                        .orEmpty()
-                                val relays =
-                                    profileLookupRelays(
-                                        bootstrapRelays = MarmotClient.bootstrapRelays,
-                                        activeAccountRelays = activeAccountRelays,
-                                    )
-                                refreshProfile(accountIdHex, relays)
-                                userProfile(accountIdHex)
-                            }
-                        }
-                    }
-                // Don't let runCatching swallow cancellation: rethrow so the
-                // profileScope job actually stops. finish() still runs in finally,
-                // so the refresh gate is released either way (no stuck in-flight).
-                result.exceptionOrNull()?.let(::rethrowIfCancellation)
-                result.getOrNull()
-            } finally {
-                profileRefreshGate.finish(accountIdHex, System.currentTimeMillis())
-            }
-        val rawDisplayName = readRefreshedProfileDisplayName(accountIdHex, profile)
-        val canonicalNpub = readNpubPresentation(accountIdHex)
-        val hasProfileData = profile != null || rawDisplayName != null
-        if (hasProfileData || canonicalNpub != null) {
-            // Drop the result if an account switch / sign-out cleared the caches
-            // while this refresh was in flight, so we don't repopulate them with
-            // the previous account's data.
-            withContext(Dispatchers.Main.immediate) {
-                if (profileCacheLifetime.isCurrent(epoch)) {
-                    publishNpubPresentation(accountIdHex, canonicalNpub)
-                    if (!hasProfileData) return@withContext
-                    val current =
-                        synchronized(profilePresentationLock) {
-                            profilePresentations[accountIdHex] ?: ProfilePresentation.Empty
-                        }
-                    applyProfilePresentation(
-                        accountIdHex = accountIdHex,
-                        profile = profile,
-                        presentation = refreshedProfilePresentation(current, profile, rawDisplayName),
-                    )
-                }
-            }
-        }
-    }
-
-    /** A missing relay result leaves the shared local materialization in charge of the name. */
-    private suspend fun readRefreshedProfileDisplayName(
-        accountIdHex: String,
-        profile: UserProfileMetadataFfi?,
-    ): String? {
-        // A total miss is not an authoritative deletion and must not blank a
-        // first-frame value while relay/local refresh is pending (#2094).
-        val localReadInFlight =
-            synchronized(profilePresentationLock) { profileMaterializations.containsKey(accountIdHex) }
-        return if (profile == null && localReadInFlight) {
-            null // The shared local materialization owns this read.
-        } else if (profileDisplayNameReader != null) {
-            runCatchingCancellable { profileDisplayNameReader.invoke(accountIdHex) }.getOrNull()
-        } else {
-            runCatchingCancellable {
-                marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(accountIdHex) }
-            }.getOrNull()
         }
     }
 
@@ -7292,76 +7011,14 @@ class WhiteNoiseAppState private constructor(
         relationshipRevision += 1L
     }
 
-    /** Mention (npub/nprofile) display name or null; reads only that account's revision. A miss defers a fetch. */
-    fun mentionDisplayName(bech32: String): String? {
-        val accountIdHex = nostrEntityAccountIdHex(bech32) ?: return null
-        profileAccountRevisionForCompose(accountIdHex)
-        val name = Snapshot.withoutReadObservation { profileDisplayName(accountIdHex) }
-        if (name == null) mentionProfileRequests.request(accountIdHex)
-        return name
-    }
-
-    /**
-     * Mention names for speech. A bubble can fall back to a shortened key
-     * because it is readable, selectable, and tappable; read aloud, that key is
-     * a minute of spelled base32. Naming the person generically keeps the
-     * mention audible without reciting it, and keeps the sentence intact - an
-     * omitted mention on a line of its own leaves nothing to speak.
-     *
-     * Both the speaking side and the bubble's projection must resolve names the
-     * same way, or their projection ids differ and the highlight is dropped.
-     */
-    val unknownMentionSpeech: String by lazy { appContext.getString(R.string.group_system_someone) }
-
-    fun mentionSpeechName(bech32: String): String? = mentionDisplayName(bech32) ?: unknownMentionSpeech
-
     /**
      * In-app route for a tapped nostr profile entity in a message body. The
      * tap must never become an ACTION_VIEW nostr: intent — identity taps stay
      * in the app's own profile sheet. Unresolvable references no-op.
      */
     fun presentNostrProfile(bech32: String) {
-        val accountIdHex = nostrEntityAccountIdHex(bech32) ?: return
+        val accountIdHex = profiles.nostrEntityAccountIdHex(bech32) ?: return
         presentProfile(npub(accountIdHex))
-    }
-
-    private fun nostrEntityAccountIdHex(bech32: String): String? =
-        nostrEntityAccountIds.resolve(bech32.trim(), rememberMisses = accountIdHexResolver == null) { trimmed ->
-            runCatching { marmot().accountIdHex(trimmed) }.getOrNull()
-                ?: accountIdHexResolver?.let { resolve -> runBlocking { resolve(trimmed) } }
-        }
-
-    /**
-     * Public bech32 (npub/nprofile) → hex pubkey resolver for the renderer's
-     * self-mention detection (#414). Pure FFI/local encoding (no storage read),
-     * so it's safe to call from the receiver-bubble path; returns null when the
-     * reference doesn't normalize to a pubkey.
-     */
-    fun accountIdHexForMention(bech32: String): String? = nostrEntityAccountIdHex(bech32)
-
-    /**
-     * Same pure decode for surfaces that must know the identity on their first
-     * composed frame. The profile sheet uses it so its height is settled before
-     * the open animation starts (#1432); callers still need [accountIdHex] for
-     * references this can't normalize locally.
-     */
-    fun profileReferenceAccountIdHex(reference: String): String? = nostrEntityAccountIdHex(reference)
-
-    /**
-     * Whether a mention/profile [bech32] (npub/nprofile) resolves to an account
-     * that is in [members] — the active group's roster snapshot for this
-     * message render. Roster membership is separate from profile-name
-     * presentation: external profile references use the same username styling.
-     * Pure FFI/local encoding + roster comparison (case-insensitive, as hex
-     * casing round-trips through the FFI); an unresolvable reference is never a
-     * member.
-     */
-    fun isRosterMember(
-        bech32: String,
-        members: List<AppGroupMemberRecordFfi>,
-    ): Boolean {
-        val hex = nostrEntityAccountIdHex(bech32)?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-        return members.any { it.memberIdHex.equals(hex, ignoreCase = true) }
     }
 
     fun clearPresentedProfile() {
@@ -7472,7 +7129,7 @@ class WhiteNoiseAppState private constructor(
                         publishUserProfile(account, profile, profileRelays, bootstrapRelays)
                         profileRelays.size
                     }
-                notifyProfilesChanged()
+                profiles.notifyProfilesChanged()
                 presentTransient(
                     AppText.Resource(R.string.toast_profile_published),
                     AppText.Resource(R.string.toast_profile_published_detail, listOf(profileRelayCount)),
@@ -7611,212 +7268,6 @@ class WhiteNoiseAppState private constructor(
     private suspend fun MarmotInterface.configurePrivacyRuntime() =
         configureAndroidPrivacyRuntime(this, auditUploadConsent, auditLogSettingsMutex) { configureTelemetryRuntime() }
 
-    private fun warmProfile(accountIdHex: String) {
-        userProfile(accountIdHex)
-        requestProfile(accountIdHex)
-    }
-
-    private fun cachedUserProfile(accountIdHex: String): UserProfileMetadataFfi? = synchronized(profilePresentationLock) { userProfiles[accountIdHex] }
-
-    private fun profilePresentation(accountIdHex: String): ProfilePresentation {
-        profileRevision
-        synchronized(profilePresentationLock) {
-            profilePresentations[accountIdHex]?.let { return it }
-        }
-        // Cache miss: never cross the FFI on the caller's thread — these
-        // accessors run during composition. Materialize from local storage
-        // off-main (instant, ungated — survives an account-switch cache clear)
-        // and return an empty presentation; it bumps [profileRevision] to
-        // recompose once resolved. The relay refresh for freshness is the
-        // wrappers' job (displayName/avatarUrl call requestProfile). See #4, #49.
-        ensureProfileMaterialized(accountIdHex)
-        return ProfilePresentation.Empty
-    }
-
-    /**
-     * Populate the profile caches from *local* storage off the main thread.
-     * `displayName`/`userProfile` are local reads (no relay/network), so this is
-     * cheap and deliberately ungated — unlike the relay refresh, it must always
-     * run after a cache clear (e.g. account switch) so names re-resolve at once
-     * instead of waiting on a gated network round-trip.
-     */
-    private fun ensureProfileMaterialized(
-        accountIdHex: String,
-        includeMissingIdentity: Boolean = false,
-    ) {
-        val id = accountIdHex.trim().takeIf { it.isNotEmpty() } ?: return
-        val reservation = reserveProfileMaterialization(id, includeMissingIdentity)
-        if (reservation?.ownsRead == true) {
-            profileScope.launch {
-                completeProfileMaterialization(id, reservation.completion)
-            }
-        }
-    }
-
-    /**
-     * Join or own [id]'s in-flight local materialization. Both the lazy path and
-     * the blocking first-frame warm use this reservation, so they perform at
-     * most one user-profile/display-name read for an uncached id.
-     */
-    private fun reserveProfileMaterialization(
-        id: String,
-        includeMissingIdentity: Boolean = false,
-    ): ProfileMaterializationReservation? =
-        synchronized(profilePresentationLock) {
-            val needsIdentity =
-                includeMissingIdentity && npubs.get(id) == null && profilePresentations[id]?.displayName.isNullOrBlank()
-            profileMaterializations[id]?.let { running ->
-                ProfileMaterializationReservation(running, ownsRead = false)
-            } ?: if (profilePresentations.containsKey(id) && !needsIdentity) {
-                null
-            } else {
-                CompletableDeferred<Unit>().let { completion ->
-                    profileMaterializations.put(id, completion)
-                    ProfileMaterializationReservation(completion, ownsRead = true)
-                }
-            }
-        }
-
-    private suspend fun completeProfileMaterialization(
-        id: String,
-        completion: CompletableDeferred<Unit>,
-    ) {
-        try {
-            materializeProfileLocally(id)
-        } finally {
-            synchronized(profilePresentationLock) {
-                if (profileMaterializations[id] === completion) {
-                    profileMaterializations.remove(id)
-                }
-            }
-            completion.complete(Unit)
-        }
-    }
-
-    /**
-     * Read the *local* presentation (display name + avatar URL) for [id] off the
-     * main thread and publish it into the caches, dropping the result if an
-     * account switch / sign-out cleared the caches mid-read (epoch guard).
-     *
-     * This is the single source of truth for the local materialization that both
-     * the lazy async path ([ensureProfileMaterialized]) and the blocking warm
-     * path ([warmProfilePresentationsBlocking]) run, so they can never diverge.
-     * Reservation bookkeeping is owned by [completeProfileMaterialization], so
-     * every caller shares the same in-flight local read.
-     */
-    private suspend fun materializeProfileLocally(id: String) {
-        val epoch = profileCacheLifetime.capture()
-        // Account-switch seeds can already own the profile while identity encoding is still cold.
-        // Reuse the same flight without rereading or replacing that authoritative presentation.
-        val hasProfile = synchronized(profilePresentationLock) { profilePresentations.containsKey(id) }
-        val seed = if (hasProfile) null else loadAccountSwitchProfileSeed(id)
-        val localName =
-            seed?.displayName ?: synchronized(profilePresentationLock) { profilePresentations[id]?.displayName }
-        val canonicalNpub = if (localName.isNullOrBlank()) readNpubPresentation(id) else null
-        withContext(Dispatchers.Main.immediate) {
-            if (profileCacheLifetime.isCurrent(epoch)) {
-                publishNpubPresentation(id, canonicalNpub)
-                seed?.let(::applyAccountSwitchProfileSeed)
-            }
-        }
-    }
-
-    /** Uses the existing materialization/refresh owners; identity encoding never runs in name composition. */
-    private suspend fun readNpubPresentation(accountIdHex: String): String? =
-        runCatchingCancellable {
-            val cached = npubs.get(accountIdHex)
-            val encoded =
-                cached ?: if (npubPresentationReader != null) {
-                    withContext(marmotIoDispatcher) { npubPresentationReader.invoke(accountIdHex) }
-                } else {
-                    marmotIo { this.npub(accountIdHex) }
-                }
-            npubPresentation(accountIdHex, encoded) { null }.takeIf(String::isNotEmpty)
-        }.getOrNull()
-
-    /** Canonical encoding is presentation-only; publish its revision behind the caller's lifetime fence. */
-    private fun publishNpubPresentation(
-        accountIdHex: String,
-        canonicalNpub: String?,
-    ) {
-        if (canonicalNpub == null || npubs.get(accountIdHex) == canonicalNpub) return
-        npubs.put(accountIdHex, canonicalNpub)
-        profileRevision += 1
-        profileAccountRevisions.bump(accountIdHex)
-    }
-
-    /** Read one persisted profile without mutating the active account caches. */
-    internal suspend fun loadAccountSwitchProfileSeed(id: String): AccountSwitchProfileSeed =
-        readLocalAccountProfileSeed(
-            id = id,
-            readProfile = profileReader ?: { marmotIo(MarmotTraceSection.PROFILE_READ) { userProfile(it) } },
-            readDisplayName =
-                profileDisplayNameReader ?: { marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(it) } },
-        )
-
-    /** Publishes sanitized authoritative metadata, including explicit profile-field removal. */
-    internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) {
-        applyProfilePresentation(
-            accountIdHex = seed.accountIdHex,
-            profile = seed.profile,
-            presentation =
-                ProfilePresentation(
-                    displayName = seed.displayName,
-                    avatarUrl = seed.avatarUrl,
-                ),
-        )
-    }
-
-    /**
-     * Store a freshly-resolved [presentation] and bump [profileRevision] if it
-     * changed. Pure in-memory state work, no FFI — safe on the main thread.
-     * The blocking FFI reads are the caller's job to run off-main (see
-     * [refreshProfile]).
-     */
-    private fun applyProfilePresentation(
-        accountIdHex: String,
-        profile: UserProfileMetadataFfi?,
-        presentation: ProfilePresentation,
-    ) {
-        assertMainThread { "applyProfilePresentation" }
-        val (changed, shouldPreWarm) =
-            synchronized(profilePresentationLock) {
-                val profileChanged = profile?.let { userProfiles.put(accountIdHex, it) != it } ?: false
-                val presentationChanged = profilePresentations.put(accountIdHex, presentation) != presentation
-                val changed = profileChanged || presentationChanged
-                if (presentation.displayName != null) notificationDisplayNameHints.remove(accountIdHex)
-                val shouldPreWarm =
-                    presentation.avatarUrl != null && pendingAvatarPreWarmAccountIds.remove(accountIdHex)
-                changed to shouldPreWarm
-            }
-        if (shouldPreWarm) {
-            AvatarImageLoader.preWarm(presentation.avatarUrl, AvatarImageLoader.publicProfiles())
-        }
-        if (changed) {
-            profileRevision += 1
-            profileAccountRevisions.bump(accountIdHex)
-            scheduleInviteNotificationIdentityRefresh(accountIdHex, presentation)
-            refreshProfileNotificationChannelLabels(accountIdHex, presentation.displayName)
-            val viewers = accounts.filter { !it.signedOut && contactPictureStore.hasChoice(it.label, accountIdHex) }
-            viewers.forEach { account ->
-                mutationsScope.launch { refreshPrivateContactPresentation(account.label, accountIdHex) }
-            }
-        }
-    }
-
-    /** Drops every cached profile presentation so each surface re-reads identity from the engine. */
-    private fun notifyProfilesChanged() {
-        assertMainThread { "notifyProfilesChanged" }
-        synchronized(profilePresentationLock) {
-            profilePresentations.clear()
-            userProfiles.clear()
-            pendingAvatarPreWarmAccountIds.clear()
-            profileMaterializations.clear()
-        }
-        profileRevision += 1
-        profileAccountRevisions.reset()
-    }
-
     // Keep platform callbacks at the end of instance initialization. These
     // coroutines can execute immediately on another thread and must not observe
     // fields declared later in this class before their initializers have run.
@@ -7879,15 +7330,9 @@ class WhiteNoiseAppState private constructor(
         private const val DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY = "default_notifications_enable_attempted"
         private const val DISAPPEARING_TOOLTIP_SHOWN_KEY = "disappearing_tooltip_shown"
 
-        private const val PROFILE_REFRESH_RETRY_COOLDOWN_MILLIS = 60_000L
         internal const val PROFILE_PRESENTATION_WARM_FANOUT = 6
-        private const val PROFILE_REFRESH_FANOUT = 6
         private const val NOTIFICATION_ENRICHMENT_FANOUT = 4
 
-        private const val MAX_PROFILE_PRESENTATION_CACHE_ENTRIES = 4096
-        private const val MAX_USER_PROFILE_CACHE_ENTRIES = 4096
-        private const val MAX_PENDING_AVATAR_PREWARMS = 64
-        private const val MAX_MATERIALIZING_PROFILES = 4096
         private const val MAX_GROUP_MEMBER_SNAPSHOT_CACHE_ENTRIES = 1024
         private const val MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES = 4096
         private const val NOTIFICATION_CONTENT_INVALIDATION_CAPACITY = 512

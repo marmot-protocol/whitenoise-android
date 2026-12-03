@@ -76,6 +76,7 @@ class StalenessGuardCoverageTest {
     @Test
     fun awaitThenPublishPathsAreGuardedOrExplicitlyExempt() {
         val appState = productionSource("AppState.kt")
+        val profilePresentations = productionSource("AppProfilePresentations.kt")
         val notificationContent = productionSource("AppStateNotificationContent.kt")
         val notificationDelivery = productionSource("NotificationDeliveryController.kt")
         val chats = productionSource("ChatsController.kt")
@@ -111,9 +112,9 @@ class StalenessGuardCoverageTest {
                     listOf("accountListLifetime.isCurrent", "stillCurrent = accountListIsCurrent"),
                 "AppState.kt:refreshPinnedConversationPresentation" to
                     listOf("isPublicationCurrent(publicationGeneration)", "runtimeGeneration == runtime"),
-                "AppState.kt:refreshProfile" to
+                "AppProfilePresentations.kt:refreshProfile" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
-                "AppState.kt:materializeProfileLocally" to
+                "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppStateNotificationContent.kt:processNotificationUpdate" to
                     listOf(
@@ -380,6 +381,7 @@ class StalenessGuardCoverageTest {
         val guardedNames = guardedPaths.keys
         val candidates =
             asyncPublicationCandidates("AppState.kt", appState) +
+                asyncPublicationCandidates("AppProfilePresentations.kt", profilePresentations) +
                 asyncPublicationCandidates(
                     "AppStateNotificationContent.kt",
                     appState,
@@ -420,12 +422,12 @@ class StalenessGuardCoverageTest {
                         "mediaCacheRevisionState",
                         "relationshipRevision",
                         "runtimeGeneration",
-                        "profileRevision",
                         "contactNicknameRevision",
                         "attachmentDownloadPolicyRevision",
                         "draftHydrationRevision",
                         "notificationDrainSequence",
                     ),
+                "AppProfilePresentations.kt" to listOf("profileRevision"),
                 "TransientNotices.kt" to listOf("transientNoticeSequence"),
                 "ProfilePresentationNames.kt" to
                     listOf("profileAccountRevisionEpoch", "profileAccountRevisionSequence"),
@@ -590,6 +592,7 @@ class StalenessGuardCoverageTest {
         listOf(
             "StalenessGuard.kt",
             "AppState.kt",
+            "AppProfilePresentations.kt",
             "NotificationDeliveryController.kt",
             "ChatsController.kt",
             "ConversationController.kt",
