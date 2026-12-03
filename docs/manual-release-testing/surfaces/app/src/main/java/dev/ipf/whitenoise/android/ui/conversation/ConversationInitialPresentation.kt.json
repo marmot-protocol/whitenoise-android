@@ -14,14 +14,6 @@
         ]
       },
       {
-        "surface": "ConversationProductObservationEffect",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationInitialPresentation.kt",
-        "anchor": "fun ConversationProductObservationEffect(",
-        "test_ids": [
-          "CON-002"
-        ]
-      },
-      {
         "surface": "SeededConversationAnchorBaselineEffect",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationInitialPresentation.kt",
         "anchor": "fun SeededConversationAnchorBaselineEffect(",

@@ -20,9 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ProductObservation
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.recordProductObservation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -307,17 +304,3 @@ internal fun ConversationInitialLoadingOverlay(
 internal const val CONVERSATION_INITIAL_LOADING_TEST_TAG = "conversation.initial_loading"
 private const val CONVERSATION_INITIAL_LOADING_GRACE_MILLIS = 150L
 internal const val CONVERSATION_ANCHORED_LOADING_GRACE_MILLIS = 300L
-
-/** Records a conversation product observation per controller, chat and runtime. */
-@Composable
-@Suppress("FunctionNaming")
-internal fun ConversationProductObservationEffect(
-    controller: ConversationController,
-    chatId: String,
-    appState: WhiteNoiseAppState,
-    notificationOpenRequestId: Long,
-) {
-    LaunchedEffect(controller, chatId, appState.runtimeGeneration, notificationOpenRequestId) {
-        appState.recordProductObservation(ProductObservation.CONVERSATION)
-    }
-}

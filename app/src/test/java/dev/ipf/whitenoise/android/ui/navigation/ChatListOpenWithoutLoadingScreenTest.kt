@@ -49,7 +49,7 @@ import java.util.concurrent.TimeUnit
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentationFixture() {
-    /** A delayed first page for a read chat keeps chrome and composer up with no indicator, then reveals at the tail. */
+    /** A delayed first page for a read chat keeps the composer up with no indicator, then reveals at the tail. */
     @Test
     fun tailOpenWithDelayedPageStaysBlankThenReveals() {
         val rows = history()
@@ -138,7 +138,11 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                     otherMemberAccount = null,
                     memberCount = 1,
                     memberSnapshot = conversationTimelineMemberSnapshot(),
-                    projection = NotificationScenario.chatListRow(groupIdHex = ConversationTimelineTestIds.GROUP_ID, unreadCount = 0),
+                    projection =
+                        NotificationScenario.chatListRow(
+                            groupIdHex = ConversationTimelineTestIds.GROUP_ID,
+                            unreadCount = 0,
+                        ),
                 )
             composeRule.setContent {
                 WhiteNoiseTheme {
@@ -190,7 +194,9 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     }
 
     private fun emptyCopy(): String =
-        ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.group_empty_only_you_title)
+        ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+            .getString(R.string.group_empty_only_you_title)
 
     private fun assertNoIndicator() {
         composeRule.onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertCountEquals(0)
@@ -289,7 +295,10 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             assertEquals(
                 "the transcript stays hidden until anchored",
                 0,
-                composeRule.onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).fetchSemanticsNodes().size,
+                composeRule
+                    .onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
+                    .fetchSemanticsNodes()
+                    .size,
             )
         }
 
