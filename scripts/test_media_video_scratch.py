@@ -149,10 +149,11 @@ constexpr std::array<int, 4> kLightLevelSrgbRed{255, 25, 0, 255};
  * Convert into an exact width * height * 4 heap buffer, so ASan rejects any write past the packed rows,
  * and require every pixel to match the expected colour.
  */
-void expectPixels(VideoConversion& conversion, const AVFrame* source, int width, int height, bool playbackColors,
+void expectPixels(ConversionFixture& conversion, const AVFrame* source, int width, int height, bool playbackColors,
                   const std::array<int, 4>& expected, const char* label) {
     auto out = std::make_unique<uint8_t[]>(size_t(width) * height * 4);
-    convertToRgba(conversion, source, width, height, playbackColors, 1, out.get());
+    conversion.playbackColors = playbackColors;
+    convertToRgba(conversion, source, width, height, out.get());
     for (int pixel = 0; pixel < width * height; ++pixel) {
         const uint8_t* rgba = out.get() + int64_t(pixel) * 4;
         for (int channel = 0; channel < 4; ++channel) {
@@ -165,7 +166,7 @@ void expectPixels(VideoConversion& conversion, const AVFrame* source, int width,
 }
 
 /** The RGBA scratch carries only the sRGB-or-BT.709 output encoding, never source side data. */
-void expectRgbaOutput(const VideoConversion& conversion, int width, int height,
+void expectRgbaOutput(const ConversionFixture& conversion, int width, int height,
                       AVColorTransferCharacteristic transfer) {
     const AVFrame* rgba = conversion.rgbaScratch;
     assert(rgba && rgba->format == AV_PIX_FMT_RGBA && rgba->width == width && rgba->height == height);
@@ -175,7 +176,7 @@ void expectRgbaOutput(const VideoConversion& conversion, int width, int height,
 }
 
 /** The downscale keeps the source encoding and colour properties at the target size. */
-void expectScaledSource(const VideoConversion& conversion, const AVFrame* source, int width, int height) {
+void expectScaledSource(const ConversionFixture& conversion, const AVFrame* source, int width, int height) {
     const AVFrame* scaled = conversion.scaledScratch;
     assert(scaled && scaled->format == source->format && scaled->width == width && scaled->height == height);
     assert(scaled->color_range == source->color_range && scaled->colorspace == source->colorspace);
@@ -184,7 +185,7 @@ void expectScaledSource(const VideoConversion& conversion, const AVFrame* source
     assert(scaled->sample_aspect_ratio.num == 1 && scaled->sample_aspect_ratio.den == 1);
 }
 
-void expectPackedRows(VideoConversion& conversion, AVFrame* source) {
+void expectPackedRows(ConversionFixture& conversion, AVFrame* source) {
     const int width = source->width, height = source->height;
     const size_t rowBytes = size_t(width) * 4;
     // Alternate source luma so repeating one scratch row cannot pass the packed-output check.
@@ -192,7 +193,8 @@ void expectPackedRows(VideoConversion& conversion, AVFrame* source) {
         std::memset(source->data[0] + row * source->linesize[0], 128, width);
     }
     auto out = std::make_unique<uint8_t[]>(rowBytes * height);
-    convertToRgba(conversion, source, width, height, true, 1, out.get());
+    conversion.playbackColors = true;
+    convertToRgba(conversion, source, width, height, out.get());
     const auto* rgba = conversion.rgbaScratch;
     assert(size_t(rgba->linesize[0]) > rowBytes);
     assert(std::memcmp(rgba->data[0], rgba->data[0] + rgba->linesize[0], rowBytes) != 0);
@@ -203,7 +205,7 @@ void expectPackedRows(VideoConversion& conversion, AVFrame* source) {
 }
 
 void replayConversion() {
-    VideoConversion conversion;
+    ConversionFixture conversion;
     // Odd width and height at source size: no scale context or scaled scratch, packed rows only.
     auto odd = redBt709(101, 75);
     expectPixels(conversion, odd.get(), 101, 75, false, kSrgbRed, "same size");
@@ -241,16 +243,41 @@ int main() {
 
 
 def replay_source():
-    """Build a translation unit with the decoder's own conversion state, helper bodies and alignment constant."""
+    """Compile the decoder's conversion statements with only the session fields they use."""
     decoder = (ROOT / "native/media-decoder/media_decoder.cpp").read_text()
     alignment = re.search(r"^constexpr int kConversionAlignment = \d+;$", decoder, re.MULTILINE)
-    state = re.search(r"^struct VideoConversion \{$.*?^\};$", decoder, re.MULTILINE | re.DOTALL)
-    if not alignment or not state:
-        raise ValueError("Missing decoder conversion alignment or VideoConversion")
-    # From the scaler factory through convertToRgba, stopping at the JNI-facing video() documentation.
-    start = decoder.rindex("/**", 0, decoder.index("SwsContext* dynamicScaler("))
-    end = decoder.rindex("/**", start, decoder.index("jlongArray video("))
-    return "\n".join((HEADERS, alignment[0], state[0], decoder[start:end], REPLAY))
+    if not alignment:
+        raise ValueError("Missing decoder conversion alignment")
+
+    # Use the same slot ownership and release code as the decoder's Session.
+    session = decoder.index("struct Session {")
+    fields_start = decoder.index("    SwsContext* scale", session)
+    fields_end = decoder.index("    SwrContext* resample", fields_start)
+    cleanup_start = decoder.index("    ~Session() {", fields_end)
+    cleanup_start = decoder.index("\n", decoder.index("av_frame_free(&prerollVideo);", cleanup_start)) + 1
+    cleanup_end = decoder.index("        swr_free(&resample);", cleanup_start)
+    fixture = (
+        "struct ConversionFixture {\n"
+        "    bool playbackColors = false;\n"
+        "    const int threads = 1;\n"
+        + decoder[fields_start:fields_end]
+        + "    ~ConversionFixture() {\n"
+        + decoder[cleanup_start:cleanup_end]
+        + "    }\n};\n"
+    )
+
+    helpers_start = decoder.index("SwsContext* dynamicScaler(")
+    helpers_end = decoder.index("/** Convert one validated video frame", helpers_start)
+    video = decoder.index("jlongArray video(", helpers_end)
+    conversion_start = decoder.index("    const AVFrame* colorSource = frame;", video)
+    conversion_end = decoder.index("    return longs(env,", conversion_start)
+    # The fixture supplies the fitted dimensions and output buffer normally obtained through JNI.
+    conversion = (
+        "void convertToRgba(ConversionFixture& s, const AVFrame* frame, int width, int height, uint8_t* out) {\n"
+        + decoder[conversion_start:conversion_end]
+        + "}\n"
+    )
+    return "\n".join((HEADERS, alignment[0], fixture, decoder[helpers_start:helpers_end], conversion, REPLAY))
 
 
 LIBRARIES = ("libswscale/libswscale.a", "libavutil/libavutil.a")
@@ -325,7 +352,7 @@ def main():
         )
         environment = dict(os.environ)
         if platform.system() == "Linux":
-            # LeakSanitizer proves VideoConversion and the scratch slots release every context and frame.
+            # LeakSanitizer checks the decoder's conversion cleanup and the scratch slot teardown.
             environment["ASAN_OPTIONS"] = ":".join(filter(None, (environment.get("ASAN_OPTIONS"), "detect_leaks=1")))
         subprocess.run([str(binary)], check=True, env=environment)
     print("Video scratch reuse, metadata reset, writable ownership, resize, format change, RGBA conversion "

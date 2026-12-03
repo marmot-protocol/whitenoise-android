@@ -218,8 +218,9 @@ The script verifies the archive against the decoder lock and builds host
 `libswscale.a` and `libavutil.a`. Pass a configured, built tree from the same
 FFmpeg pin as a positional argument to reuse it.
 
-The replay compiles the decoder's `VideoConversion`, scratch helpers and
-JNI-free `convertToRgba` under AddressSanitizer, with LeakSanitizer on Linux.
+The replay compiles the decoder's scratch helpers, conversion statements and
+conversion cleanup under AddressSanitizer, with LeakSanitizer on Linux. It
+supplies the fitted dimensions and output buffer that JNI provides on Android.
 It checks scratch reuse, side-data reset, replacement of a shared buffer,
 resolution and pixel-format changes, and teardown. It also converts saturated
 limited-range BT.709 red at source size and after a 2x downscale, and compares

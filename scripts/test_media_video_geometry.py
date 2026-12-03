@@ -207,12 +207,25 @@ class MediaVideoGeometryTests(unittest.TestCase):
         self.assertNotIn("sws_init_context", SOURCE)
         self.assertNotIn("sws_scale(", SOURCE)
 
-    def test_scaler_contexts_use_perceptual_intent_stable_backends_and_session_threads(self):
-        """Scaler settings the host conversion replay cannot observe in its output pixels."""
+    def test_perceptual_cms_follows_bounded_same_encoding_scale_and_emits_srgb(self):
+        """Perceptual cms follows bounded same encoding scale and emits srgb."""
+        video = SOURCE.split("jlongArray video(", 1)[1].split("void configureResampler", 1)[0]
+        self.assertIn("av_frame_copy_props(scaled, frame)", video)
+        self.assertLess(video.index("sws_scale_frame(dynamicScaler(s.scale, s.threads)"),
+                        video.index("sws_scale_frame(dynamicScaler(s.colors, s.threads)"))
+        self.assertNotIn("av_frame_copy_props(rgba", video)
+        self.assertIn("s.scaledScratch, frame->format, width, height", video)
+        self.assertIn("s.rgbaScratch, AV_PIX_FMT_RGBA, width, height", video)
+        for field, value in (("color_range", "AVCOL_RANGE_JPEG"),
+                             ("colorspace", "AVCOL_SPC_RGB"), ("color_primaries", "AVCOL_PRI_BT709"),
+                             ("color_trc", "AVCOL_TRC_IEC61966_2_1")):
+            self.assertIn("rgba->" + field + " = " + value, video)
         for setting in ("context->intent = SWS_INTENT_PERCEPTUAL", "context->threads = threads",
                         "context->backends = SWS_BACKEND_STABLE"):
             self.assertIn(setting, SOURCE)
         self.assertNotIn("SWS_UNSTABLE", SOURCE)
+        self.assertIn("rgba->linesize[0]", video)
+        self.assertIn("size_t(width) * 4", video)
 
     def test_only_explicit_playback_threads_video_decode_and_conversion(self):
         """Explicit playback threads video decode and conversion up to four; automatic reads and audio stay single."""
