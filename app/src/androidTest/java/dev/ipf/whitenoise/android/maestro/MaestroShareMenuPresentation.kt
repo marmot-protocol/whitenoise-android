@@ -13,9 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.core.ProfileLink
-import dev.ipf.whitenoise.android.ui.profile.ProfileQrSheet
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectContent
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectProfile
+import dev.ipf.whitenoise.android.ui.settings.ShareConnectScreen
 
 /** Real public-profile share menus; bounded callbacks/intents never launch an external app. */
 @Composable
@@ -89,6 +89,6 @@ private fun ProfileQrMenuPresentation(fixture: MaestroPresentationFixture) {
             }
         }
     CompositionLocalProvider(LocalContext provides context) {
-        ProfileQrSheet(fixture.appState, account, onDismiss = { fixture.finish("dismiss") }, showScan = false)
+        ShareConnectScreen(fixture.appState, onBack = { fixture.finish("dismiss") })
     }
 }

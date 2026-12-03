@@ -6,6 +6,7 @@ name: presentation-surface-profile-qr-cancel
     text: Maestro Alice
 - assertVisible:
     text: npub.*
-- back
+- tapOn:
+    id: whitenoise.topbar.back
 - assertVisible:
     id: presentation.complete
