@@ -38,4 +38,20 @@ class ReleaseLoggingCoverageTest {
             groupCreation.indexOf(gated) in 0 until groupCreation.indexOf("Log.i("),
         )
     }
+
+    @Test
+    fun releaseWarningsLeaveOutExceptionDetails() {
+        val recorder = appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/VoiceRecorder.kt")
+        val consent = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AuditUploadConsent.kt")
+
+        assertTrue(
+            "the recorder warning must pass its exception only in debug builds",
+            "discarding partial recording\", t.takeIf { BuildConfig.DEBUG })" in recorder,
+        )
+        assertTrue(
+            "the diagnostics cleanup warning must pass its exception only in debug builds",
+            "val detail = failure.takeIf { BuildConfig.DEBUG }" in consent &&
+                "retrying at next start\", detail)" in consent,
+        )
+    }
 }
