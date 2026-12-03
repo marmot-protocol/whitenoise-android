@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.work.NetworkType
 import androidx.work.WorkManager
@@ -103,7 +102,6 @@ import dev.ipf.whitenoise.android.notifications.PushStorageRecovery
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.notifications.clearPendingRestore
-import dev.ipf.whitenoise.android.notifications.hasLegacyContactShortcuts
 import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
 import dev.ipf.whitenoise.android.share.ShareInboundStager
 import dev.ipf.whitenoise.android.share.ShareStagingStore
@@ -139,7 +137,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -147,7 +144,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -951,7 +947,7 @@ class WhiteNoiseAppState private constructor(
     internal val localNotificationPresenter =
         LocalNotificationPresenter(
             appContext,
-            contactAvatarOverride = ::contactAvatarOverrideForScope,
+            contactAvatarOverride = { scope, contact -> contactDetails.contactAvatarOverrideForScope(scope, contact) },
         )
     internal val notificationContentInvalidations =
         NotificationContentInvalidations(NOTIFICATION_CONTENT_INVALIDATION_CAPACITY)
@@ -1276,7 +1272,9 @@ class WhiteNoiseAppState private constructor(
                         val viewers =
                             accounts.filter { !it.signedOut && contactPictureStore.hasChoice(it.label, accountIdHex) }
                         viewers.forEach { account ->
-                            mutationsScope.launch { refreshPrivateContactPresentation(account.label, accountIdHex) }
+                            mutationsScope.launch {
+                                contactDetails.refreshPrivateContactPresentation(account.label, accountIdHex)
+                            }
                         }
                     }
                 },
@@ -1424,8 +1422,35 @@ class WhiteNoiseAppState private constructor(
     )
         private set
 
-    // staleness-exempt: observable nickname versions invalidate narrowly keyed Compose projections.
-    private var contactNicknameRevision by mutableIntStateOf(0)
+    /** Private contact nicknames and pictures, read live from the active account and profile caches. */
+    @Suppress("MaxLineLength")
+    internal val contactDetails: AppContactDetails =
+        AppContactDetails(
+            appContext = appContext,
+            preferences = preferences,
+            contactPictureStore = contactPictureStore,
+            notificationContactRowPictures = notificationContactRowPictures,
+            host =
+                object : AppContactDetailsHost {
+                    override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
+                    override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
+                    override val appLockScreenVisible: Boolean get() = appLock.screenVisible
+                    override val signOutInProgress: Boolean get() = this@WhiteNoiseAppState.signOutInProgress
+                    override val wipeInProgress: Boolean get() = this@WhiteNoiseAppState.wipeInProgress
+                    override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
+                    override val profiles: AppProfilePresentations get() = this@WhiteNoiseAppState.profiles
+                    override val chatsController: ChatsController? get() = this@WhiteNoiseAppState.chatsController
+
+                    override fun isContactRefBeingCleared(accountRef: String): Boolean = this@WhiteNoiseAppState.isContactRefBeingCleared(accountRef)
+
+                    override fun refreshNotificationNickname(
+                        accountRef: String,
+                        accountIdHex: String,
+                    ) = notificationNicknameRefresh.refresh(accountRef, accountIdHex)
+
+                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
+                },
+        )
 
     /**
      * Read-only Compose-tracked snapshot of profile-presentation invalidations
@@ -1435,7 +1460,7 @@ class WhiteNoiseAppState private constructor(
      * (e.g. the chat-list search filter must re-evaluate its visible title).
      */
     internal val profileRevisionForCompose: ProfilePresentationRevision
-        get() = ProfilePresentationRevision(profileRevision, contactNicknameRevision)
+        get() = ProfilePresentationRevision(profileRevision, contactDetails.contactNicknameRevision)
 
     private val groupMemberSnapshots =
         ScopedCache<String, GroupMemberSnapshot>(
@@ -4431,7 +4456,7 @@ class WhiteNoiseAppState private constructor(
                 cleared
             }
         if (nicknamesCleared) {
-            contactNicknameRevision += 1
+            contactDetails.bumpContactNicknameRevision()
             profileAccountRevisions.reset()
         }
     }
@@ -5649,170 +5674,46 @@ class WhiteNoiseAppState private constructor(
     fun setContactNickname(
         accountIdHex: String,
         nickname: String,
-    ) {
-        val account = contactNicknameAccountRefForAccess(activeAccountRef, accounts, accountIdHex) ?: return
-        // Reject instead of racing an in-flight sign-out clear: a write landing
-        // after the clearing commit would resurrect the account's contact data.
-        if (isContactRefBeingCleared(account)) return
-        if (ContactNicknamePreferences.writeNickname(preferences, account, accountIdHex, nickname)) {
-            contactNicknameRevision += 1
-            profileAccountRevisions.bump(accountIdHex)
-            notificationNicknameRefresh.refresh(account, accountIdHex)
-        }
-    }
+    ) = contactDetails.setContactNickname(accountIdHex, nickname)
 
-    fun contactNotes(accountIdHex: String): String? {
-        val account = contactNicknameAccountRefForAccess(activeAccountRef, accounts, accountIdHex) ?: return null
-        return ContactNotesPreferences.readNotes(preferences, account, accountIdHex)
-    }
+    fun contactNotes(accountIdHex: String): String? = contactDetails.contactNotes(accountIdHex)
 
     fun setContactNotes(
         accountIdHex: String,
         notes: String,
-    ) {
-        val account = contactNicknameAccountRefForAccess(activeAccountRef, accounts, accountIdHex) ?: return
-        if (isContactRefBeingCleared(account)) return
-        ContactNotesPreferences.writeNotes(preferences, account, accountIdHex, notes)
-    }
+    ) = contactDetails.setContactNotes(accountIdHex, notes)
 
     internal fun displayNameForAccount(
         accountRef: String?,
         accountIdHex: String,
-    ): String {
-        contactNicknameFor(accountRef, accountIdHex)?.let { return it }
-        return networkDisplayName(accountIdHex)
-    }
+    ): String = contactDetails.displayNameForAccount(accountRef, accountIdHex)
 
     /** Reads a private nickname for the explicitly captured account that owns an asynchronous UI result. */
     internal fun contactNicknameFor(
         accountRef: String?,
         accountIdHex: String,
-    ): String? {
-        // Intentional Compose snapshot read: cached title helpers are often
-        // called from remember{} blocks that otherwise wouldn't observe local
-        // nickname edits.
-        contactNicknameRevision
-        val account = contactNicknameAccountRefForAccess(accountRef, accounts, accountIdHex) ?: return null
-        return ContactNicknamePreferences.readNickname(preferences, account, accountIdHex)
-    }
+    ): String? = contactDetails.contactNicknameFor(accountRef, accountIdHex)
 
-    private fun isLocalAccount(accountIdHex: String): Boolean = isLocalContactAccount(accounts, accountIdHex)
-
-    internal fun contactDisplayNameCachedOrNull(accountIdHex: String): String? =
-        contactDisplayNameCachedOrNull(
-            accountRef = activeAccountRef,
-            accountIdHex = accountIdHex,
-        )
+    @Suppress("MaxLineLength")
+    internal fun contactDisplayNameCachedOrNull(accountIdHex: String): String? = contactDetails.contactDisplayNameCachedOrNull(accountIdHex)
 
     internal fun contactDisplayNameCachedOrNull(
         accountRef: String?,
         accountIdHex: String,
-    ): String? {
-        contactNicknameFor(accountRef, accountIdHex)?.let { return it }
-        return profiles.chatMemberNameCached(accountIdHex)
-    }
+    ): String? = contactDetails.contactDisplayNameCachedOrNull(accountRef, accountIdHex)
 
-    fun contactDisplayNameCached(accountIdHex: String): String {
-        val cachedName = contactDisplayNameCachedOrNull(accountIdHex)
-        return cachedName ?: cachedShortNpubOrUnknown(accountIdHex)
-    }
+    fun contactDisplayNameCached(accountIdHex: String): String = contactDetails.contactDisplayNameCached(accountIdHex)
 
     internal fun contactDisplayNameCached(
         accountRef: String?,
         accountIdHex: String,
-    ): String = contactDisplayNameCachedOrNull(accountRef, accountIdHex) ?: cachedShortNpubOrUnknown(accountIdHex)
-
-    /**
-     * Pure cache snapshot used at the final Android write, including a cleared private choice. Without private pixels
-     * in memory, as after a Clear, the choice shows what the chat row shows: the public picture, or the row's stored
-     * copy (#3635), and only then the monogram. The app lock always shows the monogram.
-     */
-    @Suppress("ReturnCount") // Reject ineligible or revoked owners before accessing private pixels.
-    internal fun contactAvatarOverride(
-        account: String,
-        contact: String,
-    ): Pair<Boolean, android.graphics.Bitmap?> {
-        if (isContactRefBeingCleared(account)) return true to null
-        if (contactNicknameAccountRefForAccess(account, accounts, contact) == null ||
-            !contactPictureStore.hasChoice(account, contact)
-        ) {
-            return false to null
-        }
-        if (appLock.screenVisible) return true to null
-        val private = contactPictureStore.reference(account, contact)?.cacheKey?.let(AvatarImageLoader::cachedImage)
-        val published = synchronized(profilePresentationLock) { profilePresentations[contact]?.avatarUrl }
-        return true to
-            (
-                private?.asAndroidBitmap()
-                    ?: AvatarImageLoader.peekBitmap(published)
-                    ?: contactRowPicture(account, contact)
-            )
-    }
-
-    /**
-     * #3635: the stored picture [account]'s chat rows show for [contact], archived ones included, when the chat list
-     * already decoded it, else the one a notification's late refresh last decoded for their row, such as for a push
-     * into a dead process or an account whose chat list is not open.
-     */
-    private fun contactRowPicture(
-        account: String,
-        contact: String,
-    ): android.graphics.Bitmap? =
-        chatsController
-            ?.takeIf { it.boundAccountRef == account }
-            ?.let { it.items + it.archivedItems }
-            ?.readyContactRowPicture(account, contact)
-            ?: notificationContactRowPictures.ready(account, contact)
-
-    /** Bounded local file decode shares the first-post deadline; it can never acquire a public URL. */
-    internal suspend fun warmPrivateContactAvatar(
-        account: String,
-        contact: String,
-    ) {
-        val eligible = contactNicknameAccountRefForAccess(account, accounts, contact) != null
-        if (!eligible || isContactRefBeingCleared(account)) return
-        val ref = contactPictureStore.reference(account, contact) ?: return
-        val lifetime = AvatarImageLoader.currentCacheLifetime()
-        runCatchingCancellable {
-            val domain =
-                dev.ipf.whitenoise.android.media.MediaTrustDomain
-                    .local(account)
-            AvatarImageLoader.loadStored(ref.cacheKey, lifetime, domain) {
-                withContext(Dispatchers.IO) { contactPictureStore.read(ref) }
-            }
-        }
-    }
+    ): String = contactDetails.contactDisplayNameCached(accountRef, accountIdHex)
 
     /** Display-only private avatar handle; public profile and export callers keep using [avatarUrl]. */
-    @Suppress("ReturnCount") // Every ineligible/private-missing state preserves the public identity fallback.
     fun contactAvatarSource(
         accountIdHex: String,
         accountRef: String? = activeAccountRef,
-    ): String? {
-        contactNicknameRevision
-        val publicUrl = avatarUrl(accountIdHex)
-        val account = contactNicknameAccountRefForAccess(accountRef, accounts, accountIdHex) ?: return publicUrl
-        if (isContactRefBeingCleared(account) || accounts.none { it.label == account && !it.signedOut }) {
-            return publicUrl
-        }
-        val picture = contactPictureStore.reference(account, accountIdHex) ?: return publicUrl
-        return dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-            .source(picture, publicUrl)
-    }
-
-    /** Resolves platform-owned opaque metadata only against currently signed-in local identities. */
-    private fun contactAvatarOverrideForScope(
-        scope: String,
-        contact: String,
-    ): Pair<Boolean, android.graphics.Bitmap?> {
-        val owner =
-            accounts.firstOrNull {
-                !it.signedOut &&
-                    dev.ipf.whitenoise.android.notifications
-                        .conversationShortcutAccountScope(it.label) == scope
-            } ?: return false to null
-        return contactAvatarOverride(owner.label, contact)
-    }
+    ): String? = contactDetails.contactAvatarSource(accountIdHex, accountRef)
 
     /** Commits one captured editor atomically and invalidates every account-owned identity presentation. */
     internal suspend fun saveContactPrivateDetails(
@@ -5822,91 +5723,7 @@ class WhiteNoiseAppState private constructor(
         notes: String,
         picture: ContactPictureChange,
         ownerIsCurrent: () -> Boolean,
-    ): Boolean {
-        val saved =
-            withContext(Dispatchers.IO) {
-                contactPictureStore.save(account, contact, nickname, notes, picture) {
-                    ownerIsCurrent() &&
-                        activeAccountRef == account &&
-                        !signOutInProgress &&
-                        !wipeInProgress &&
-                        !isContactRefBeingCleared(account) &&
-                        !isLocalAccount(contact)
-                }
-            }
-        if (saved) {
-            // The editor's scope may already be cancelled by a configuration change while the record has landed.
-            withContext(NonCancellable) {
-                // A nickname-only Save changes no pixels, so every cached avatar stays decoded. A picture change
-                // retires only this contact's private pixels, so the stored chat row picture a Clear falls back to
-                // stays decoded (#3635).
-                val retired = ContactPictureStore.cacheKeyPrefix(account, contact)
-                if (picture !is ContactPictureChange.Keep && retired != null) {
-                    AvatarImageLoader.clearStoredAvatarsWithPrefix(retired)
-                }
-                warmPrivateContactAvatar(account, contact)
-                contactNicknameRevision += 1
-                profileAccountRevisions.bump(contact)
-                mutationsScope.launch { refreshPrivateContactPresentation(account, contact, adoptLegacy = true) }
-            }
-        }
-        return saved
-    }
-
-    /** Reconciles existing platform pixels from the current cache without starting a public image fetch. */
-    private suspend fun refreshPrivateContactPresentation(
-        account: String,
-        contact: String,
-        adoptLegacy: Boolean = false,
-    ) {
-        notificationNicknameRefresh.refresh(account, contact)
-        // An evicted private bitmap must not downgrade a current platform icon to its monogram.
-        warmPrivateContactAvatar(account, contact)
-        withContext(Dispatchers.IO) {
-            runCatchingCancellable {
-                val platform =
-                    dev.ipf.whitenoise.android.notifications
-                        .ContactPictureShortcutPlatform(appContext)
-                val legacy =
-                    if (adoptLegacy && platform.hasLegacyContactShortcuts(account)) {
-                        withTimeoutOrNull(1_500L) { legacyPrivatePictureConversation(account, contact) }
-                    } else {
-                        null
-                    }
-                dev.ipf.whitenoise.android.notifications.refreshContactPictureShortcuts(
-                    appContext,
-                    account,
-                    contact,
-                    currentAvatar = { contactAvatarOverride(account, contact).second },
-                    isCurrent = {
-                        val signedIn = accounts.any { it.label == account && !it.signedOut }
-                        signedIn && !isContactRefBeingCleared(account)
-                    },
-                    platform = platform,
-                    legacyConversationId = legacy?.first,
-                    legacyConversationIcon = legacy?.second ?: false,
-                )
-            }
-        }
-    }
-
-    /** At most two local native reads adopt the canonical DM without scanning or caching the account's chats. */
-    @Suppress("ReturnCount") // Fail closed at each unavailable or mismatched native ownership boundary.
-    private suspend fun legacyPrivatePictureConversation(
-        account: String,
-        contact: String,
-    ): Pair<String, Boolean>? {
-        val existing = marmotIo { existingDirectConversation(account, contact) }?.takeIf { it.reusable } ?: return null
-        val row = marmotIo { presentedChatListRow(account, existing.groupIdHex) } ?: return null
-        val owner = accounts.firstOrNull { it.label == account }?.accountIdHex
-        val item = chatListItemFromProjection(row.row, row.presentation, row.avatarAsset, activeAccountIdHex = owner)
-        val peer =
-            item.avatarAccount
-        if (peer != contact || row.row.groupIdHex != existing.groupIdHex) return null
-        val contactIcon =
-            !GroupProjector.ownsGroupPicture(item.group, row.avatarAsset, row.presentation.avatarSource.isPeerSourced())
-        return existing.groupIdHex to contactIcon
-    }
+    ): Boolean = contactDetails.saveContactPrivateDetails(account, contact, nickname, notes, picture, ownerIsCurrent)
 
     fun cachedGroupMemberSnapshot(
         accountRef: String?,

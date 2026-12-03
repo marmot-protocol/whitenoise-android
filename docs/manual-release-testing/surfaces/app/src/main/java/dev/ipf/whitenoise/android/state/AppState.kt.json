@@ -4,14 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "private_contact_policy",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "fun contactAvatarSource(",
-        "test_ids": [
-          "PRO-008"
-        ]
-      },
-      {
         "surface": "private_contact_cleanup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "suspend fun clearContactPrivateDetailsForAccount(",
