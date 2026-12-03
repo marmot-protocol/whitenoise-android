@@ -1,0 +1,41 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PendingProfileSheet.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Profile opened from a link",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PendingProfileSheet.kt",
+        "anchor": "fun presentProfilePayload(",
+        "test_ids": [
+          "SYS-006"
+        ]
+      },
+      {
+        "surface": "Profile opened from an in-app control",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PendingProfileSheet.kt",
+        "anchor": "fun presentProfileWithContour(",
+        "test_ids": [
+          "ACC-001"
+        ]
+      },
+      {
+        "surface": "Profile opened from directory results",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PendingProfileSheet.kt",
+        "anchor": "fun presentDiscoveredProfile(",
+        "test_ids": [
+          "ACC-001"
+        ]
+      },
+      {
+        "surface": "Dismiss the presented profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PendingProfileSheet.kt",
+        "anchor": "fun clearPresentedProfile()",
+        "test_ids": [
+          "ACC-001",
+          "SYS-006"
+        ]
+      }
+    ]
+  }
+}
