@@ -202,7 +202,7 @@ internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): A
                 else -> AutomaticPolicyAccount.SignedIn
             },
         paused = attachmentDownloadIntents.isAutomaticPaused(accountRef),
-        matrix = loadMediaAutoDownloadMatrix(accountRef),
+        matrix = settings.loadMediaAutoDownloadMatrix(accountRef),
         networks = activeNetworkTypes(),
         validatedInternet = hasValidatedInternet(),
     )
@@ -1185,6 +1185,7 @@ internal fun WhiteNoiseAppState.launchNotificationListenerLoop(): Job =
  * also retracts removed notification content, and each open reconciles the cards already shown (#3323). It also
  * tells the active account about a group change MDK could not make, while the stream that reported it stays open,
  * and tells any signed-in account once when a chat could not return to its latest state and needs a restart.
+ * A loop cancelled before its first pass still destroys [initial], so the startup subscription is never leaked.
  */
 internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
     marmot: MarmotInterface,
@@ -1260,6 +1261,7 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
         delay(backoffMillis)
         backoffMillis = nextRetryBackoffMillis(backoffMillis, NOTIFICATION_RETRY_MAX_BACKOFF_MILLIS)
     }
+    if (preopened != null) runCatching { preopened?.destroy() }
 }
 
 /**
@@ -1346,11 +1348,9 @@ internal fun WhiteNoiseAppState.takeStartupReceiptSubscription(marmot: MarmotInt
     }
 
 internal suspend fun WhiteNoiseAppState.runNotificationListenerLoop(marmot: MarmotInterface) {
-    // Restart the subscription on any failure (or clean end-of-stream)
-    // with exponential backoff, so a transient relay/binding error
-    // doesn't permanently silence notifications. Backoff resets after
-    // each received update; cancellation propagates and stops the loop.
-    // See #56.
+    // Restart the subscription on any failure (or clean end-of-stream) with exponential backoff, so a transient
+    // relay/binding error doesn't permanently silence notifications. Backoff resets after each received update,
+    // cancellation propagates and stops the loop. See #56.
     var backoffMillis = NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS
     var receiptLoop: Job? = null
     while (currentCoroutineContext().isActive) {

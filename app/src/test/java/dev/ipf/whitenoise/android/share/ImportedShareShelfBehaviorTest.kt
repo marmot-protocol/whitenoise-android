@@ -5,10 +5,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
+import dev.ipf.whitenoise.android.ui.conversation.ImportedShareComposerShelf
+import dev.ipf.whitenoise.android.ui.conversation.ImportedShareIdentity
 import dev.ipf.whitenoise.android.ui.conversation.RestoredConversationAttachments
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import dev.ipf.whitenoise.android.ui.conversation.mergeReconciledComposerAttachments
 import dev.ipf.whitenoise.android.ui.conversation.mergeRestoredComposerAttachments
+import dev.ipf.whitenoise.android.ui.conversation.reconcilePersistedDraftAttachments
 import dev.ipf.whitenoise.android.ui.conversation.restoreImportedComposerAttachments
+import dev.ipf.whitenoise.android.ui.conversation.stagedDocumentAttachmentId
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
@@ -81,10 +88,12 @@ class ImportedShareShelfBehaviorTest {
         try {
             if (draftFirst) restoreOrdinary()
             composeRule.setContent {
+                val projection =
+                    ImportedShareShelfProjection(media.value.map { it.uri } + documents.value, documents.value)
                 ImportedShareShelf(
                     account = "restore-account",
                     group = "restore-chat",
-                    uris = media.value.map { it.uri } + documents.value,
+                    projection = projection,
                     revision = 0,
                 ) {
                     val staging = it.getOrThrow()
@@ -130,7 +139,8 @@ class ImportedShareShelfBehaviorTest {
         var blocker: Thread? = null
         try {
             composeRule.setContent {
-                ImportedShareShelf("race-account", "race-chat", visible.value, revision.value) { result ->
+                val projection = ImportedShareShelfProjection(visible.value, visible.value)
+                ImportedShareShelf("race-account", "race-chat", projection, revision.value) { result ->
                     result.onSuccess { staging ->
                         outcomes += staging
                         visible.value = staging.documentUris
@@ -187,7 +197,8 @@ class ImportedShareShelfBehaviorTest {
         val outcomes = mutableListOf<Result<ShareStreamStaging>>()
         try {
             composeRule.setContent {
-                ImportedShareShelf("account", "chat", visible.value, 0) { outcomes += it }
+                val projection = ImportedShareShelfProjection(visible.value, visible.value)
+                ImportedShareShelf("account", "chat", projection, 0) { outcomes += it }
                 Text("Items: ${visible.value.size}")
             }
             composeRule.waitUntil(10_000) { outcomes.any { it.isSuccess } }
@@ -219,5 +230,194 @@ class ImportedShareShelfBehaviorTest {
             files.leases.saveShelf("account", "chat", emptyList())
             files.leases.releaseRequest("storage-failure")
         }
+    }
+
+    /** Recomposition while disk I/O is blocked must deliver the restored shelf to the latest callback. */
+    @Test
+    fun delayedShelfRestoreInvokesLatestRecomposedCallback() {
+        val context = RuntimeEnvironment.getApplication()
+        val files = PrivateShareFiles(context)
+        val (uri, file) = files.newFile()
+        file.writeBytes(byteArrayOf(1))
+        files.finish(uri, "doc.pdf", "application/pdf", 1)
+        files.leases.saveShelf("callback-account", "callback-chat", listOf(uri))
+        val callbackGeneration = mutableStateOf(0)
+        val observed = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        var blocker: Thread? = null
+        try {
+            blocker =
+                Thread {
+                    synchronized(privateShareLock) {
+                        entered.countDown()
+                        check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                    }
+                }.apply { start() }
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            composeRule.setContent {
+                val capturedGeneration = callbackGeneration.value
+                val projection = ImportedShareShelfProjection(emptyList())
+                ImportedShareShelf("callback-account", "callback-chat", projection, 0) { result ->
+                    if (result.isSuccess) observed += capturedGeneration
+                }
+                Text("Gen: $capturedGeneration")
+            }
+            composeRule.onNodeWithText("Gen: 0").assertExists()
+            composeRule.runOnIdle { callbackGeneration.value = 1 }
+            composeRule.onNodeWithText("Gen: 1").assertExists()
+            release.countDown()
+            composeRule.waitUntil(10_000) { observed.isNotEmpty() }
+            assertEquals(listOf(1), observed.toList())
+        } finally {
+            release.countDown()
+            blocker?.join(5_000)
+            files.leases.saveShelf("callback-account", "callback-chat", emptyList())
+        }
+    }
+
+    /** Removing the PDF from a mixed share preserves document classification when native restore finishes first. */
+    @Test
+    fun mixedShareRemovingPdfPreservesDocumentClassificationWhenNativeRestoresFirst() {
+        assertMixedShareAfterPdfRemovalPreservesDocumentShelf(nativeFirst = true)
+    }
+
+    /** Removing the PDF from a mixed share preserves document classification when shelf restore finishes first. */
+    @Test
+    fun mixedShareRemovingPdfPreservesDocumentClassificationWhenShelfRestoresFirst() {
+        assertMixedShareAfterPdfRemovalPreservesDocumentShelf(nativeFirst = false)
+    }
+
+    /** Sharing an image and later sharing a PDF into the same chat keeps each item on its original shelf on reload. */
+    @Test
+    fun sequentialImageThenPdfSharePreservesSeparateShelvesOnColdStart() {
+        val context = RuntimeEnvironment.getApplication()
+        val files = PrivateShareFiles(context)
+        val imageUri = stageFile(files, "photo.jpg", "image/jpeg", byteArrayOf(1, 2))
+        val pdfUri = stageFile(files, "doc.pdf", "application/pdf", byteArrayOf(3, 4))
+        try {
+            runBlocking {
+                assertTrue(
+                    retainShareAtDestination(
+                        context,
+                        "seq-account",
+                        listOf("seq-chat"),
+                        SharePayload(null, listOf(imageUri), "image/jpeg", importReady = true),
+                    ) { true },
+                )
+                assertTrue(
+                    retainShareAtDestination(
+                        context,
+                        "seq-account",
+                        listOf("seq-chat"),
+                        SharePayload(null, listOf(pdfUri), "application/pdf", importReady = true),
+                    ) { true },
+                )
+            }
+            val restored = files.leases.loadShelfSnapshot("seq-account", "seq-chat").toStaging { "" }
+            assertEquals(listOf(imageUri), restored.mediaUris)
+            assertEquals(listOf(pdfUri), restored.documentUris)
+        } finally {
+            files.leases.saveShelf("seq-account", "seq-chat", emptyList())
+        }
+    }
+
+    private fun assertMixedShareAfterPdfRemovalPreservesDocumentShelf(nativeFirst: Boolean) {
+        val context = RuntimeEnvironment.getApplication()
+        val files = PrivateShareFiles(context)
+        val imageUri = stageFile(files, "photo.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+        val pdfUri = stageFile(files, "doc.pdf", "application/pdf", byteArrayOf(4, 5, 6))
+        val account = "mixed-account"
+        val group = "mixed-chat-$nativeFirst"
+        val docId = stagedDocumentAttachmentId("account", group, imageUri.toString())
+        val media = mutableStateOf<List<PendingMediaSlot>>(emptyList())
+        val documents = mutableStateOf<List<Uri>>(emptyList())
+        val docIds = mutableStateOf<Map<String, String>>(emptyMap())
+        val shelf = ImportedShareComposerShelf(media, documents, docIds, "account", group)
+        var shelfRestored = false
+        try {
+            runBlocking {
+                val payload = SharePayload(null, listOf(imageUri, pdfUri), "*/*", importReady = true)
+                assertTrue(retainShareAtDestination(context, account, listOf(group), payload) { true })
+            }
+            files.leases.changeShelf(account, group, listOf(imageUri, pdfUri), listOf(imageUri), setOf(imageUri))
+            if (nativeFirst) {
+                val nativeDocUri = Uri.parse("content://native/$docId")
+                documents.value = listOf(nativeDocUri)
+                docIds.value = mapOf(nativeDocUri.toString() to docId)
+            }
+            composeRule.setContent {
+                val allUris = media.value.map { it.uri } + documents.value
+                val projection = ImportedShareShelfProjection(allUris, documents.value)
+                ImportedShareShelf(account, group, projection, 0) { result ->
+                    shelf.restore(result.getOrThrow(), files)
+                    shelfRestored = true
+                }
+                Text("Media:${media.value.size} Docs:${documents.value.size}")
+            }
+            composeRule.waitUntil(10_000) { shelfRestored }
+            composeRule.waitForIdle()
+            if (!nativeFirst) {
+                composeRule.runOnIdle { assertShelfFirstReconcilesNativeDocument(shelf, files, docId) }
+            }
+            composeRule.onNodeWithText("Media:0 Docs:1").assertExists()
+            assertTrue(media.value.isEmpty())
+            assertEquals(listOf(imageUri), documents.value)
+        } finally {
+            files.leases.saveShelf(account, group, emptyList())
+        }
+    }
+
+    private fun assertShelfFirstReconcilesNativeDocument(
+        shelf: ImportedShareComposerShelf,
+        files: PrivateShareFiles,
+        docId: String,
+    ) {
+        val identity = ImportedShareIdentity("account", shelf.groupIdHex, shelf.documentDraftIds.value)
+        val idsByUri =
+            shelf.documentUris.value.associate { uri ->
+                uri.toString() to requireNotNull(identity.documentAttachmentId(uri))
+            }
+        val nativeAttachment =
+            MessageDraftAttachmentFfi(
+                docId,
+                "photo.jpg",
+                "image/jpeg",
+                byteArrayOf(1, 2, 3),
+                null,
+                null,
+                null,
+                emptyList(),
+            )
+        val reconciliation =
+            reconcilePersistedDraftAttachments(
+                "account",
+                shelf.groupIdHex,
+                shelf.mediaSlots.value.map(PendingMediaSlot::id),
+                idsByUri,
+                listOf(nativeAttachment),
+            )
+        assertTrue(reconciliation.unmatched.isEmpty())
+        val merged =
+            mergeReconciledComposerAttachments(
+                shelf.mediaSlots.value,
+                shelf.documentUris.value,
+                RestoredConversationAttachments(emptyList(), shelf.documentUris.value),
+                files::owns,
+            )
+        shelf.mediaSlots.value = merged.mediaSlots
+        shelf.documentUris.value = merged.documentUris
+    }
+
+    private fun stageFile(
+        files: PrivateShareFiles,
+        name: String,
+        mime: String,
+        bytes: ByteArray,
+    ): Uri {
+        val (uri, file) = files.newFile()
+        file.writeBytes(bytes)
+        files.finish(uri, name, mime, bytes.size.toLong())
+        return uri
     }
 }

@@ -27,7 +27,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 class ConversationWidgetConfigureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,6 +123,7 @@ class ConversationWidgetConfigureActivity : ComponentActivity() {
         }
     }
 
+    /** Persists [choice] for widget [id] only while its account is still listed and the runtime is unchanged. */
     private suspend fun saveWidget(
         id: Int,
         application: WhiteNoiseApplication,
@@ -132,16 +132,7 @@ class ConversationWidgetConfigureActivity : ComponentActivity() {
         choice: ConversationWidgetChoice,
     ) {
         val generation = state?.runtimeGeneration
-        val valid =
-            if (widgetUnlocked(state, keyguard)) {
-                runCatching {
-                    withTimeout(WIDGET_READ_TIMEOUT_MS) {
-                        state?.marmotIo { listAccounts().any { it.label == choice.account } } == true
-                    }
-                }.getOrDefault(false)
-            } else {
-                false
-            }
+        val valid = ConversationWidgets.availableAccounts(state, keyguard)?.contains(choice.account) == true
         if (valid && widgetUnlocked(state, keyguard) && generation == state?.runtimeGeneration) {
             val saved =
                 withContext(Dispatchers.IO) {

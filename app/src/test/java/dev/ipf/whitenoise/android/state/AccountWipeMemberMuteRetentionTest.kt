@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -78,31 +79,6 @@ class AccountWipeMemberMuteRetentionTest {
     private var nativeWipeTarget: Any? = null
 
     @Volatile private var heldAccountRead: HeldAccountRead? = null
-
-    /** Stops the next account read inside the runtime, once it is [reached], until the test supplies its [listing]. */
-    private class HeldAccountRead {
-        val reached = CompletableDeferred<Unit>()
-        val listing = CompletableFuture<List<AccountSummaryFfi>>()
-    }
-
-    /** Builds a locally signing account summary whose id is derived from the label hash. */
-    private fun localAccount(
-        label: String,
-        signedOut: Boolean = false,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex =
-            label
-                .hashCode()
-                .toUInt()
-                .toString(16)
-                .padStart(8, '0'),
-        localSigning = true,
-        externalSigning = false,
-        signedOut = signedOut,
-        running = !signedOut,
-        unlinked = false,
-    )
 
     /** The accounts MDK lists while the unlinked copy is still on this device. */
     private fun unlinkedListing(): List<AccountSummaryFfi> {
@@ -477,8 +453,8 @@ class AccountWipeMemberMuteRetentionTest {
     fun unlinkClearsOnlyTheUnlinkedAccountsShortcuts() =
         runBlocking {
             savedUnlinked = true
-            val removed = publishConversationShortcut(WIPED_ACCOUNT)
-            val kept = publishConversationShortcut(SURVIVING_ACCOUNT)
+            val removed = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
+            val kept = publishConversationShortcut(context, SURVIVING_ACCOUNT, GROUP)
 
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
 
@@ -487,12 +463,69 @@ class AccountWipeMemberMuteRetentionTest {
             assertTrue("the other account's shortcut must stay", kept in left)
         }
 
+    /**
+     * A handler cancelled while it reads the account list, or while its cleanup waits for the account lifetime,
+     * still takes the unlinked account's cards and shortcuts down, and the cancelled handler itself stops at once.
+     */
+    @Test
+    fun unlinkCleanupFinishesWhenItsHandlerIsCancelled() =
+        runBlocking {
+            for (cancelDuringRead in listOf(true, false)) {
+                savedUnlinked = true
+                val shortcut = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
+                val card = postMessageCard(context, WIPED_ACCOUNT)
+                val state = appState(active = SURVIVING_ACCOUNT)
+                val read = HeldAccountRead().takeIf { cancelDuringRead }?.also { heldAccountRead = it }
+                val release = CompletableDeferred<Unit>()
+                val held = CompletableDeferred<Unit>().apply { if (cancelDuringRead) complete(Unit) }
+                val holder =
+                    launch {
+                        if (cancelDuringRead) return@launch
+                        state.withAccountLifetime {
+                            held.complete(Unit)
+                            release.await()
+                        }
+                    }
+                held.await()
+                val handler = launch(start = CoroutineStart.UNDISPATCHED) { state.presentDeviceUnlinked(WIPED_ACCOUNT) }
+                withTimeout(PAUSED_READ_TIMEOUT_MS) {
+                    if (read != null) read.reached.await()
+                    while (read == null && state.toast?.unlinkedAccount != WIPED_ACCOUNT) delay(HANDLER_POLL_MS)
+                }
+                delay(HANDLER_POLL_MS)
+
+                withTimeout(PAUSED_READ_TIMEOUT_MS) { handler.cancelAndJoin() }
+                read?.listing?.complete(unlinkedListing())
+                release.complete(Unit)
+                holder.join()
+
+                awaitUnlinkCleanup(context, shortcut, card)
+            }
+        }
+
+    /** An unlink the listener accepted is cleaned up even when the listener stops before its queued notice runs. */
+    @Test
+    fun unlinkCleanupSurvivesAListenerCancelledBeforeItsNoticeRuns() =
+        runBlocking {
+            savedUnlinked = true
+            val shortcut = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
+            val card = postMessageCard(context, WIPED_ACCOUNT)
+            val state = appState(active = SURVIVING_ACCOUNT)
+            val listener = Job()
+            val scope = CoroutineScope(listener)
+
+            state.presentEventNotices(MarmotEventFfi.DeviceUnlinked("id", WIPED_ACCOUNT), marmot, scope, scope)
+            listener.cancel()
+
+            awaitUnlinkCleanup(context, shortcut, card)
+        }
+
     /** An account listed as linked again when the handler reads it was signed in again; its shortcuts stay. */
     @Test
     fun unlinkKeepsTheShortcutsOfAnAccountSignedInAgain() =
         runBlocking {
             savedUnlinked = false
-            val kept = publishConversationShortcut(WIPED_ACCOUNT)
+            val kept = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
 
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
 
@@ -514,57 +547,17 @@ class AccountWipeMemberMuteRetentionTest {
             val importance = NotificationManager.IMPORTANCE_DEFAULT
             manager.createNotificationChannel(NotificationChannel(legacy, "Chat", importance))
             manager.createNotificationChannel(NotificationChannel(parent, "Messages", importance))
-            postInviteCard(manager, legacy, id = 41, account = WIPED_ACCOUNT)
-            postInviteCard(manager, legacy, id = 42, account = SURVIVING_ACCOUNT)
+            postInviteCard(context, manager, legacy, id = 41, account = WIPED_ACCOUNT, group = GROUP)
+            postInviteCard(context, manager, legacy, id = 42, account = SURVIVING_ACCOUNT, group = GROUP)
             // A message card on the shared channel names its account and another group only in its tag.
             val messageKeys = listOf(WIPED_ACCOUNT, SURVIVING_ACCOUNT).map { conversationDismissalKey(it, "cc33dd44") }
-            messageKeys.forEach { manager.notify(it.tag, it.id, card(parent)) }
+            messageKeys.forEach { manager.notify(it.tag, it.id, card(context, parent)) }
 
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
 
             val left = manager.activeNotifications.map { it.tag to it.id }.toSet()
             assertEquals(setOf("invite-42" to 42, messageKeys[1].tag to messageKeys[1].id), left)
         }
-
-    /** Posts an invite card for [GROUP] that names [account] in its dismissal metadata. */
-    private fun postInviteCard(
-        manager: NotificationManager,
-        channel: String,
-        id: Int,
-        account: String,
-    ) {
-        val extras =
-            Bundle().apply {
-                putString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF, account)
-                putString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID, GROUP)
-            }
-        manager.notify("invite-$id", id, card(channel, extras))
-    }
-
-    private fun card(
-        channel: String,
-        extras: Bundle = Bundle(),
-    ) = NotificationCompat
-        .Builder(context, channel)
-        .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle("Chat")
-        .addExtras(extras)
-        .build()
-
-    /** Publishes [account]'s conversation shortcut for [GROUP] the way notifications scope it, and returns its id. */
-    private fun publishConversationShortcut(account: String): String {
-        val id = checkNotNull(conversationShortcutId(account, GROUP))
-        val shortcut =
-            ShortcutInfoCompat
-                .Builder(context, id)
-                .setShortLabel("Chat")
-                .setIntent(Intent(Intent.ACTION_VIEW))
-                .setLongLived(true)
-                .setExtras(checkNotNull(conversationShortcutAccountExtras(account)))
-                .build()
-        ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
-        return id
-    }
 
     /**
      * The unlink handler re-reads the accounts before it speaks. A removal that finishes while that read is paused
@@ -761,3 +754,109 @@ class AccountWipeMemberMuteRetentionTest {
         const val HANDLER_POLL_MS = 10L
     }
 }
+
+/** Posts an invite card for [group] that names [account] in its dismissal metadata. */
+private fun postInviteCard(
+    context: Context,
+    manager: NotificationManager,
+    channel: String,
+    id: Int,
+    account: String,
+    group: String,
+) {
+    val extras =
+        Bundle().apply {
+            putString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF, account)
+            putString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID, group)
+        }
+    manager.notify("invite-$id", id, card(context, channel, extras))
+}
+
+/** Builds a minimal chat card on [channel] carrying [extras]. */
+private fun card(
+    context: Context,
+    channel: String,
+    extras: Bundle = Bundle(),
+) = NotificationCompat
+    .Builder(context, channel)
+    .setSmallIcon(android.R.drawable.stat_notify_chat)
+    .setContentTitle("Chat")
+    .addExtras(extras)
+    .build()
+
+/** Publishes [account]'s conversation shortcut for [group] the way notifications scope it, and returns its id. */
+private fun publishConversationShortcut(
+    context: Context,
+    account: String,
+    group: String,
+): String {
+    val id = checkNotNull(conversationShortcutId(account, group))
+    val shortcut =
+        ShortcutInfoCompat
+            .Builder(context, id)
+            .setShortLabel("Chat")
+            .setIntent(Intent(Intent.ACTION_VIEW))
+            .setLongLived(true)
+            .setExtras(checkNotNull(conversationShortcutAccountExtras(account)))
+            .build()
+    ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+    return id
+}
+
+/** Posts a message card for [account] on the shared messages channel and returns its notification tag. */
+private fun postMessageCard(
+    context: Context,
+    account: String,
+): String {
+    val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+    val parent = NotificationChannelSpec.entries.first().id
+    manager.createNotificationChannel(NotificationChannel(parent, "Messages", NotificationManager.IMPORTANCE_DEFAULT))
+    val key = conversationDismissalKey(account, "cc33dd44")
+    manager.notify(key.tag, key.id, card(context, parent))
+    return key.tag
+}
+
+/** Waits until the unlinked account's [shortcut] and its card [tag] are both gone. */
+private suspend fun awaitUnlinkCleanup(
+    context: Context,
+    shortcut: String,
+    tag: String,
+) {
+    val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+    withTimeout(UNLINK_CLEANUP_TIMEOUT_MS) {
+        while (shortcut in ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id } ||
+            manager.activeNotifications.any { it.tag == tag }
+        ) {
+            shadowOf(Looper.getMainLooper()).idle()
+            delay(UNLINK_CLEANUP_POLL_MS)
+        }
+    }
+}
+
+private const val UNLINK_CLEANUP_TIMEOUT_MS = 10_000L
+private const val UNLINK_CLEANUP_POLL_MS = 10L
+
+/** Stops the next account read inside the runtime, once it is [reached], until the test supplies its [listing]. */
+private class HeldAccountRead {
+    val reached = CompletableDeferred<Unit>()
+    val listing = CompletableFuture<List<AccountSummaryFfi>>()
+}
+
+/** Builds a locally signing account summary whose id is derived from the label hash. */
+private fun localAccount(
+    label: String,
+    signedOut: Boolean = false,
+) = AccountSummaryFfi(
+    label = label,
+    accountIdHex =
+        label
+            .hashCode()
+            .toUInt()
+            .toString(16)
+            .padStart(8, '0'),
+    localSigning = true,
+    externalSigning = false,
+    signedOut = signedOut,
+    running = !signedOut,
+    unlinked = false,
+)

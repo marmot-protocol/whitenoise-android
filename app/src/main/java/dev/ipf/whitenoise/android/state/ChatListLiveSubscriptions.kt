@@ -184,18 +184,19 @@ internal class ChatListLiveSubscriptions(
         /** Binds the seam to the production MarmotKit runtime. */
         fun bind(appState: WhiteNoiseAppState): ChatListLiveSubscriptions =
             ChatListLiveSubscriptions(
+                // Each native handle stays owned while marmotIo carries it back, so a cancelled open closes it (#4221).
                 openChatListWindow = { account, view ->
-                    appState.marmotIo {
+                    appState.marmotIoOwned(ChatListWindowHandle::close) {
                         FfiChatListWindowHandle(openChatListWindow(account, view, CHAT_LIST_WINDOW_INITIAL_ROWS))
                     }
                 },
                 openChats = { account, includeArchived ->
-                    appState.marmotIo {
+                    appState.marmotIoOwned(ChatsSubscriptionHandle::close) {
                         FfiChatsSubscriptionHandle(subscribeChats(account, includeArchived))
                     }
                 },
                 openPresentedChatList = { account ->
-                    appState.marmotIo {
+                    appState.marmotIoOwned(ChatListWindowHandle::close) {
                         val subscription = openPresentedChatList(account, true)
                         PresentedChatListWindowHandle(
                             snapshotOnce = subscription::snapshot,
@@ -221,7 +222,7 @@ internal class ChatListLiveSubscriptions(
                     }
                 },
                 openChatListQueryWindow = { account, query ->
-                    appState.marmotIo {
+                    appState.marmotIoOwned(ChatListWindowHandle::close) {
                         FfiChatListWindowHandle(openChatListQueryWindow(account, query, CHAT_LIST_WINDOW_INITIAL_ROWS))
                     }
                 },

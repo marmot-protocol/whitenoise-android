@@ -70,14 +70,15 @@ internal fun WhiteNoiseAppState.startUnlinkedAccountWipeIfChosen(
     accountRef: String,
     copy: Long,
     name: String?,
+    cleanup: UnlinkedAccountCleanup? = null,
 ): Boolean {
     if (!unlinkedAccountWipeDue(accountRef, copy)) return false
     mutationsScope.launch {
         if (awaitUnlinkedAccountWipeClaim(accountRef, copy)) {
-            finishUnlinkedAccountWipe(accountRef, copy, name)
+            finishUnlinkedAccountWipe(accountRef, copy, name, cleanup)
         } else {
             if (!wipeWhenUnlinked) keepUnlinkedAccount(accountRef)
-            announceDeviceUnlinked(accountRef, copy, name)
+            announceDeviceUnlinked(accountRef, copy, name, cleanup)
         }
     }
     return true
@@ -146,10 +147,11 @@ private suspend fun WhiteNoiseAppState.finishUnlinkedAccountWipe(
     accountRef: String,
     copy: Long,
     name: String?,
+    cleanup: UnlinkedAccountCleanup? = null,
 ) {
     val detail =
         when (wipeUnlinkedAccount(accountRef)) {
-            UnlinkedWipe.KEPT -> return announceDeviceUnlinked(accountRef, copy, name)
+            UnlinkedWipe.KEPT -> return announceDeviceUnlinked(accountRef, copy, name, cleanup)
             UnlinkedWipe.WIPED -> R.string.device_unlinked_wiped_detail
             UnlinkedWipe.WIPED_CLEANUP_UNFINISHED -> R.string.device_unlinked_wiped_partial_detail
             UnlinkedWipe.WIPED_WITH_REPORT -> null

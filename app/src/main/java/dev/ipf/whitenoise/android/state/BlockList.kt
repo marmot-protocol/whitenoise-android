@@ -137,7 +137,7 @@ internal class BlockListMirror {
         blockedIds = users.mapTo(hashSetOf()) { it.publicKey.lowercase(Locale.ROOT) }
     }
 
-    // A failing list must never take the screen down; it is shown as unavailable instead.
+    /** Mirrors the account's block list until it ends, and shows a failing list as unavailable, not a crash. */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun receive(
         accountRef: String,
@@ -145,7 +145,10 @@ internal class BlockListMirror {
     ) {
         val subscription =
             try {
-                withContext(Dispatchers.IO) { open(accountRef) }
+                // A cancellation as the IO context returns would otherwise drop the opened handle unreleased (#3718).
+                openOwnedAcrossDispatch(close = ::closeBlockListSubscription) { deliver ->
+                    withContext(Dispatchers.IO) { deliver(open(accountRef)) }
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Throwable) {
@@ -165,9 +168,14 @@ internal class BlockListMirror {
             appStateDebug(failure) { "block list mirror ended" }
             markUnavailable()
         } finally {
-            withContext(NonCancellable + Dispatchers.IO) { runCatching { (subscription as? AutoCloseable)?.close() } }
+            withContext(NonCancellable + Dispatchers.IO) { runCatching { closeBlockListSubscription(subscription) } }
         }
     }
+}
+
+/** Closes a block-list subscription when its binding is closeable, the production one always is. */
+private fun closeBlockListSubscription(subscription: BlockListSubscriptionInterface) {
+    (subscription as? AutoCloseable)?.close()
 }
 
 /** Binds the runtime block-list mirror to [accountRef] using the live MarmotKit subscription. */

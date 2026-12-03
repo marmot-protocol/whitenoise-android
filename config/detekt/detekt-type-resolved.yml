@@ -1,0 +1,20 @@
+# Rules that need type resolution. Plain :app:detekt cannot report them, so CI runs
+# :app:detektDevZapstoreDebug with only this file (no default config) and its own baseline.
+# Prepared MarmotKit bindings stay in the analyzed sources so their types resolve, but generated code is not reported.
+coroutines:
+  active: true
+  SuspendFunInFinallySection:
+    active: true
+    excludes: ['**/marmotkit/**']
+  SuspendFunSwallowedCancellation:
+    active: true
+    excludes: ['**/marmotkit/**']
+
+potential-bugs:
+  active: true
+  MissingUseCall:
+    active: true
+    excludes: ['**/marmotkit/**']
+    ignoreClass:
+      - 'java.io.ByteArrayInputStream'
+      - 'java.io.ByteArrayOutputStream'

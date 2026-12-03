@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkNative
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.subscribeEventsOwned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -39,7 +40,7 @@ internal suspend fun WhiteNoiseAppState.followEventsWhileStarted(
 ) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         while (true) {
-            val subscription = runCatchingCancellable { marmotIo { subscribeEvents() } }.getOrNull()
+            val subscription = runCatchingCancellable { subscribeEventsOwned() }.getOrNull()
             try {
                 runCatchingCancellable {
                     follow(subscription?.let { stream -> { withContext(Dispatchers.IO) { stream.next() } } })

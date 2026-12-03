@@ -135,7 +135,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -864,7 +863,7 @@ class WhiteNoiseAppState private constructor(
                         if (evaluatedNetwork != null) {
                             nativeAttachmentPermissions.noteNetworkEvaluation(revision, runtime, evaluatedNetwork)
                         }
-                        loadMediaAutoDownloadMatrix(account).nativePermission(
+                        settings.loadMediaAutoDownloadMatrix(account).nativePermission(
                             evaluatedNetwork?.networkTypes ?: activeNetworkTypes(),
                             evaluatedNetwork?.hasValidatedInternet ?: hasValidatedInternet(),
                             attachmentDownloadIntents.isAutomaticPaused(account),
@@ -1185,18 +1184,40 @@ class WhiteNoiseAppState private constructor(
     var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))
         private set
 
-    var developerMode by mutableStateOf(preferences.getBoolean(DEVELOPER_MODE_KEY, false))
-        private set
+    private val hostPreferenceCommitMutex = Mutex()
 
-    /**
-     * Developer-only streaming-debug toggle. When ON, the conversation renders
-     * MLS-signaling and other non-chat kinds as debug rows inline. Stored
-     * independently, but only takes effect through
-     * [streamingDebugEnabled], which also requires [developerMode] — turning
-     * developer mode off suppresses the debug rows without clearing this value.
-     */
-    var streamingDebugMode by mutableStateOf(preferences.getBoolean(STREAMING_DEBUG_MODE_KEY, false))
-        private set
+    // Constructed here so the media auto-download matrix reads `accounts`, `activeAccountRef` and `preferences`
+    // after they are initialized; every other host member is only read lazily, after construction.
+    @Suppress("MaxLineLength")
+    internal val settings =
+        AppHostSettings(
+            preferences,
+            hostPreferenceCommitMutex,
+            object : AppHostSettingsHost {
+                override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
+                override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
+
+                override fun accountIdHex(accountRef: String): String? = accounts.firstOrNull { it.label == accountRef }?.accountIdHex
+
+                override fun persistHostSetting(edit: SharedPreferences.Editor.() -> Unit) = this@WhiteNoiseAppState.persistHostSetting(edit)
+
+                override fun beginHostPerformance(operation: HostPerformanceOperationFfi) = this@WhiteNoiseAppState.beginHostPerformance(operation)
+
+                override fun refreshNativeAttachmentPermissions() = this@WhiteNoiseAppState.refreshNativeAttachmentPermissions()
+
+                override fun notifyAllowChatScreenshotsChanged(enabled: Boolean) {
+                    onAllowChatScreenshotsChanged?.invoke(enabled)
+                }
+
+                override fun presentTransient(
+                    titleRes: Int,
+                    kind: TransientNoticeKind,
+                ) = this@WhiteNoiseAppState.presentTransient(titleRes, kind = kind)
+            },
+        )
+
+    val developerMode: Boolean get() = settings.developerMode
+    val streamingDebugMode: Boolean get() = settings.streamingDebugMode
 
     // Set while a sign-out / sign-out-and-wipe teardown is running so the UI can
     // show a blocking spinner. Lives here (not in the screen) because the wipe
@@ -1216,52 +1237,16 @@ class WhiteNoiseAppState private constructor(
     var pendingWipeReport by mutableStateOf<WipeReport?>(null)
     internal val eraseAllAppData = EraseAllAppDataState()
 
-    /**
-     * True only when both developer mode and the streaming-debug toggle are on.
-     * The conversation timeline must read this (never [streamingDebugMode]
-     * alone) so debug rows never leak when developer mode is off.
-     */
-    val streamingDebugEnabled: Boolean
-        get() = developerMode && streamingDebugMode
-
-    /**
-     * Force the IME into incognito mode for every text field in the app (#405).
-     * Default ON to match the app's privacy positioning: messages typed in an
-     * E2EE chat must not leak back out through keyboard learning / cloud sync.
-     * This is an Android platform preference (UI behavior), not Marmot protocol
-     * data, so SharedPreferences is the correct home per AGENTS.md.
-     */
-    var forceIncognitoKeyboard by mutableStateOf(preferences.getBoolean(FORCE_INCOGNITO_KEYBOARD_KEY, true))
-        private set
-
-    /**
-     * User override for chat-surface FLAG_SECURE (#800, #1091). Default ON
-     * permits chat screenshots and real Recents thumbnails; turning the
-     * "Hide app preview in Recents" setting ON clears this and keeps the flag
-     * set only for message surfaces. Identity / secret-key surfaces stay secure
-     * unconditionally at their call sites.
-     */
-    var allowChatScreenshotsInChats by mutableStateOf(ChatScreenshotPreferences.readAllowChatScreenshots(preferences))
-        private set
+    val streamingDebugEnabled: Boolean get() = settings.streamingDebugEnabled
+    val forceIncognitoKeyboard: Boolean get() = settings.forceIncognitoKeyboard
+    val allowChatScreenshotsInChats: Boolean get() = settings.allowChatScreenshotsInChats
 
     var onAllowChatScreenshotsChanged: ((Boolean) -> Unit)? = null
 
-    var themeMode by mutableStateOf(AppThemeMode.fromPreference(preferences.getString(THEME_MODE_KEY, null)))
-        private set
+    val themeMode: AppThemeMode get() = settings.themeMode
 
-    /**
-     * In-app font-size step (#403). Multiplies the theme typography's sp
-     * sizes on top of the OS font scale. Android platform preference (UI
-     * behavior), so SharedPreferences is the correct home per AGENTS.md.
-     */
-    var fontScale by mutableStateOf(AppFontScale.fromPreference(preferences.getString(FONT_SCALE_KEY, null)))
-        private set
-
-    private var durableFontScale = fontScale
-    private var fontScaleSaveRevision = 0L
-
-    var appFont by mutableStateOf(AppFont.fromPreference(preferences.getString(APP_FONT_KEY, null)))
-        private set
+    val fontScale: AppFontScale get() = settings.fontScale
+    val appFont: AppFont get() = settings.appFont
 
     private val accountScopedCaches = ScopedCacheRegistry()
 
@@ -1354,24 +1339,10 @@ class WhiteNoiseAppState private constructor(
             observable = true,
         )
 
-    /**
-     * Per-account media auto-download matrix (issue #407). Reloaded whenever
-     * the active account changes (see [reloadMediaAutoDownloadMatrix]); the
-     * bubble call sites key their gate `remember` on this so flipping a toggle
-     * re-gates undownloaded media immediately.
-     */
-    var mediaAutoDownloadMatrix by mutableStateOf(loadMediaAutoDownloadMatrix(activeAccountRef))
-        private set
+    val mediaAutoDownloadMatrix: MediaAutoDownloadMatrix get() = settings.mediaAutoDownloadMatrix
 
-    var mediaQuality by mutableStateOf(
-        MediaQuality.fromPreference(preferences.getString(MEDIA_QUALITY_KEY, null)),
-    )
-        private set
-
-    var enterKeyBehavior by mutableStateOf(
-        EnterKeyBehavior.fromPreference(preferences.getString(ENTER_KEY_BEHAVIOR_KEY, null)),
-    )
-        private set
+    val mediaQuality: MediaQuality get() = settings.mediaQuality
+    val enterKeyBehavior: EnterKeyBehavior get() = settings.enterKeyBehavior
 
     /** App-wide preference owner, retained across account changes and reset by erased app preferences. */
     internal val quickAccountSwitchingPreference = QuickAccountSwitchingPreference(preferences)
@@ -1382,8 +1353,7 @@ class WhiteNoiseAppState private constructor(
         ComposerToolbarPreference(preferences, mutationsScope, hostPreferenceCommitMutex)
     }
 
-    var languageTag by mutableStateOf(preferences.getString(APP_LANGUAGE_TAG_KEY, null).orEmpty())
-        private set
+    val languageTag: String get() = settings.languageTag
 
     var toast by mutableStateOf<ToastMessage?>(null)
         private set
@@ -1595,7 +1565,6 @@ class WhiteNoiseAppState private constructor(
                 recorder.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
             }
         }
-    private val hostPreferenceCommitMutex = Mutex()
     internal val appLock =
         AppLockController(
             context = appContext,
@@ -2728,7 +2697,7 @@ class WhiteNoiseAppState private constructor(
                     runtimeMirrors.groupSync.invalidateRead(accountRef)
                     val prepared = prepareDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState())
                     applyDestructiveWipeRuntimeState(prepared)
-                    reloadMediaAutoDownloadMatrix()
+                    settings.reloadMediaAutoDownloadMatrix()
                 },
                 closeControllers = {
                     oldChats?.closeLiveSubscriptionsForAccountTeardown(accountRef)
@@ -2744,7 +2713,7 @@ class WhiteNoiseAppState private constructor(
     ) {
         val restored = restoreFailedDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState(), accountRef)
         applyDestructiveWipeRuntimeState(restored)
-        reloadMediaAutoDownloadMatrix()
+        settings.reloadMediaAutoDownloadMatrix()
         configurePrivacyRuntime()
         diagnostics.refresh(marmot())
         refreshLocalNotificationSettings()
@@ -4036,7 +4005,7 @@ class WhiteNoiseAppState private constructor(
         if (!firstRun) firstRunChats.complete()
         preferences.edit().putString(ACTIVE_ACCOUNT_KEY, summary.label).apply()
         notificationDelivery.localNotificationSettings = null
-        reloadMediaAutoDownloadMatrix()
+        settings.reloadMediaAutoDownloadMatrix()
     }
 
     /** Runs post-create enrichment without delaying the accepted identity or actionable route. */
@@ -4615,7 +4584,7 @@ class WhiteNoiseAppState private constructor(
             firstRunChats.complete(label)
             preferences.edit().putString(ACTIVE_ACCOUNT_KEY, label).apply()
             recordAccountSwitchMark("published", label)
-            reloadMediaAutoDownloadMatrix()
+            settings.reloadMediaAutoDownloadMatrix()
         }
 
         /** Warms only the activated account's existing self-profile cache. */
@@ -5221,7 +5190,7 @@ class WhiteNoiseAppState private constructor(
         // Do not advance handoff here: an explicit selection queued after admission must remain newer.
         activeAccountRef = null
         preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
-        reloadMediaAutoDownloadMatrix()
+        settings.reloadMediaAutoDownloadMatrix()
         phase = AppPhase.Onboarding
         wipeSignedOutMedia(account)
         notificationDelivery.settleFcmAfterSignOut(next, refreshed)
@@ -5408,7 +5377,7 @@ class WhiteNoiseAppState private constructor(
                 .apply {
                     if (next == null) remove(ACTIVE_ACCOUNT_KEY) else putString(ACTIVE_ACCOUNT_KEY, next)
                 }.apply()
-            reloadMediaAutoDownloadMatrix()
+            settings.reloadMediaAutoDownloadMatrix()
             phase = if (next == null) AppPhase.Onboarding else AppPhase.Ready
             next?.let { label ->
                 refreshedAccounts.firstOrNull { it.label == label }?.accountIdHex?.let { profiles.warmProfile(it) }
@@ -5440,26 +5409,13 @@ class WhiteNoiseAppState private constructor(
         persistHostSetting(preferences, hostPreferenceCommitMutex, edit)
     }
 
-    fun updateDeveloperMode(enabled: Boolean) {
-        developerMode = enabled
-        persistHostSetting { putBoolean(DEVELOPER_MODE_KEY, enabled) }
-    }
+    fun updateDeveloperMode(enabled: Boolean) = settings.updateDeveloperMode(enabled)
 
-    fun updateStreamingDebugMode(enabled: Boolean) {
-        streamingDebugMode = enabled
-        persistHostSetting { putBoolean(STREAMING_DEBUG_MODE_KEY, enabled) }
-    }
+    fun updateStreamingDebugMode(enabled: Boolean) = settings.updateStreamingDebugMode(enabled)
 
-    fun updateForceIncognitoKeyboard(enabled: Boolean) {
-        forceIncognitoKeyboard = enabled
-        persistHostSetting { putBoolean(FORCE_INCOGNITO_KEYBOARD_KEY, enabled) }
-    }
+    fun updateForceIncognitoKeyboard(enabled: Boolean) = settings.updateForceIncognitoKeyboard(enabled)
 
-    fun updateAllowChatScreenshotsInChats(enabled: Boolean) {
-        allowChatScreenshotsInChats = enabled
-        persistHostSetting { ChatScreenshotPreferences.editAllowChatScreenshots(this, enabled) }
-        onAllowChatScreenshotsChanged?.invoke(enabled)
-    }
+    fun updateAllowChatScreenshotsInChats(enabled: Boolean) = settings.updateAllowChatScreenshotsInChats(enabled)
 
     /** Refreshes device-scoped native receipts and the independent diagnostic log choice. */
     suspend fun refreshSecurityPrivacySettings() {
@@ -5566,86 +5522,11 @@ class WhiteNoiseAppState private constructor(
             false
         }
 
-    fun updateThemeMode(mode: AppThemeMode) {
-        themeMode = mode
-        persistHostSetting { putString(THEME_MODE_KEY, mode.preferenceValue) }
-    }
+    fun updateThemeMode(mode: AppThemeMode) = settings.updateThemeMode(mode)
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    fun updateFontScale(scale: AppFontScale) {
-        if (fontScale == scale) return
-        fontScale = scale
-        val revision = ++fontScaleSaveRevision
-        val attempt = beginHostPerformance(HostPerformanceOperationFfi.SETTINGS_SAVE)
-        mutationsScope
-            .launch(start = CoroutineStart.ATOMIC) {
-                var reconciled = false
-                try {
-                    hostPreferenceCommitMutex.withLock {
-                        var committed = false
-                        var commitAttempted = false
-                        try {
-                            withContext(Dispatchers.IO) {
-                                runCatchingCancellable {
-                                    val editor = preferences.edit().putString(FONT_SCALE_KEY, scale.preferenceValue)
-                                    commitAttempted = true
-                                    completeHostPreferenceCommit(attempt) { editor.commit().also { committed = it } }
-                                }.onFailure { attempt.failure() }
-                            }
-                        } finally {
-                            // The dispatcher may discard a completed IO result on cancellation.
-                            // Finalize the actual commit while still owning its serialization lock.
-                            withContext(NonCancellable) {
-                                if (committed) {
-                                    durableFontScale = scale
-                                } else {
-                                    if (commitAttempted) {
-                                        // A failed disk commit can still change SharedPreferences' memory map.
-                                        withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                preferences
-                                                    .edit()
-                                                    .putString(FONT_SCALE_KEY, durableFontScale.preferenceValue)
-                                                    .commit()
-                                            }
-                                        }
-                                    }
-                                    restoreDurableFontScaleIfCurrent(revision, reportFailure = commitAttempted)
-                                }
-                                reconciled = true
-                            }
-                        }
-                    }
-                } finally {
-                    if (!reconciled) {
-                        // Cancellation before acquiring the mutex must wait for prior saves to settle.
-                        withContext(NonCancellable) {
-                            hostPreferenceCommitMutex.withLock {
-                                restoreDurableFontScaleIfCurrent(revision, reportFailure = false)
-                            }
-                        }
-                    }
-                }
-            }.invokeOnCompletion { cause ->
-                if (cause is CancellationException) attempt.cancel()
-            }
-    }
+    fun updateFontScale(scale: AppFontScale) = settings.updateFontScale(scale)
 
-    private fun restoreDurableFontScaleIfCurrent(
-        revision: Long,
-        reportFailure: Boolean,
-    ) {
-        if (revision != fontScaleSaveRevision) return
-        fontScale = durableFontScale
-        if (reportFailure) {
-            presentTransient(R.string.font_size_save_failed, kind = TransientNoticeKind.Information)
-        }
-    }
-
-    fun updateAppFont(font: AppFont) {
-        appFont = font
-        persistHostSetting { putString(APP_FONT_KEY, font.preferenceValue) }
-    }
+    fun updateAppFont(font: AppFont) = settings.updateAppFont(font)
 
     fun acknowledgeTtsTrustWarning(enginePackage: String) = readAloud.acknowledgeTtsTrustWarning(enginePackage)
 
@@ -5653,54 +5534,19 @@ class WhiteNoiseAppState private constructor(
 
     suspend fun refreshTtsAvailability() = readAloud.refreshTtsAvailability()
 
-    /**
-     * Toggle one cell of the active account's auto-download matrix, persist it
-     * immediately, and update the observable state so open bubbles re-gate.
-     */
     fun setMediaAutoDownload(
         type: MediaAutoDownloadType,
         network: MediaAutoDownloadNetwork,
         enabled: Boolean,
-    ) {
-        val updated = mediaAutoDownloadMatrix.withToggle(type, network, enabled)
-        if (updated == mediaAutoDownloadMatrix) return
-        mediaAutoDownloadMatrix = updated
-        // Don't persist to the shared "default" bucket when the active account's
-        // hex can't be resolved yet (early bootstrap, or right after a switch
-        // before refreshAccounts) — that silently diverges from the per-account
-        // value. The in-memory matrix still updates so the UI reflects the toggle;
-        // a later toggle once the account resolves persists it to the right bucket.
-        val key = mediaAutoDownloadPrefKeyOrNull(activeAccountRef) ?: return
-        persistHostSetting { editMediaAutoDownloadMatrix(this, key, updated) }
-        refreshNativeAttachmentPermissions()
-    }
+    ) = settings.setMediaAutoDownload(type, network, enabled)
 
-    fun updateEnterKeyBehavior(behavior: EnterKeyBehavior) {
-        enterKeyBehavior = behavior
-        persistHostSetting { putString(ENTER_KEY_BEHAVIOR_KEY, behavior.preferenceValue) }
-    }
+    fun updateEnterKeyBehavior(behavior: EnterKeyBehavior) = settings.updateEnterKeyBehavior(behavior)
 
-    /** Sets the clock system for every time label (#3602); Automatic follows Android and the region. */
-    fun updateTimeFormat(format: TimeFormatPreference) {
-        DateTimeFormatState.timeFormat = format
-        persistHostSetting { putString(TIME_FORMAT_KEY, format.preferenceValue) }
-    }
+    fun updateTimeFormat(format: TimeFormatPreference) = settings.updateTimeFormat(format)
 
-    /** Sets the numeric date order for compact date labels (#3602); Automatic follows the region. */
-    fun updateDateFormat(format: DateFormatPreference) {
-        DateTimeFormatState.dateFormat = format
-        persistHostSetting { putString(DATE_FORMAT_KEY, format.preferenceValue) }
-    }
+    fun updateDateFormat(format: DateFormatPreference) = settings.updateDateFormat(format)
 
-    /**
-     * Update the outgoing-media quality ceiling (image downscale/JPEG quality
-     * and voice-note bitrate). Persists immediately so the selection survives
-     * process death; the next send reads [mediaQuality] directly.
-     */
-    fun updateMediaQuality(quality: MediaQuality) {
-        mediaQuality = quality
-        persistHostSetting { putString(MEDIA_QUALITY_KEY, quality.preferenceValue) }
-    }
+    fun updateMediaQuality(quality: MediaQuality) = settings.updateMediaQuality(quality)
 
     /**
      * Whether an incoming attachment of [type] should be fetched/decrypted
@@ -5709,7 +5555,7 @@ class WhiteNoiseAppState private constructor(
      */
     fun shouldAutoDownloadMedia(type: MediaAutoDownloadType): Boolean =
         !automaticAttachmentDownloadsPaused() &&
-            mediaAutoDownloadMatrix.shouldAutoDownload(type, activeNetworkTypes())
+            settings.mediaAutoDownloadMatrix.shouldAutoDownload(type, activeNetworkTypes())
 
     /**
      * True when the device currently has an active network connection. See
@@ -5793,77 +5639,7 @@ class WhiteNoiseAppState private constructor(
     /** Refresh [connectivitySignals] from relay health. See [AppNetworkConnectivity.refreshRelayConnectivity]. */
     suspend fun refreshRelayConnectivity() = network.refreshRelayConnectivity()
 
-    /**
-     * Refreshes [mediaAutoDownloadMatrix] for the current active account.
-     * Called whenever [activeAccountRef] changes so per-account toggles follow
-     * an account switch, sign-out, or cold-start bind.
-     */
-    private fun reloadMediaAutoDownloadMatrix() {
-        mediaAutoDownloadMatrix = loadMediaAutoDownloadMatrix(activeAccountRef)
-    }
-
-    /**
-     * Loads (or seeds) the matrix for [accountRef]. A never-before-seen account
-     * is seeded from [MediaAutoDownloadMatrix.DEFAULT], migrating any value the
-     * device still carries under the legacy 3-state key. The seeded matrix is
-     * persisted so subsequent reads are stable.
-     */
-    internal fun loadMediaAutoDownloadMatrix(accountRef: String?): MediaAutoDownloadMatrix {
-        val account = accountRef?.let { ref -> accounts.firstOrNull { it.label == ref }?.accountIdHex }
-        val key = mediaAutoDownloadPrefKeyOrNull(accountRef)
-        val stored = key?.let { preferences.getString(it, null) }
-        if (key != null && stored != null) {
-            // An untouched pre-#2699 default becomes the metered-safe one exactly once.
-            return migratedMediaAutoDownloadMatrix(preferences, key, MediaAutoDownloadMatrix.fromPreference(stored))
-        }
-        // Only consume the legacy global key once a real account is bound, so
-        // the migrated value lands on the user's account rather than the
-        // transient pre-bootstrap "default" bucket.
-        val seeded = if (account != null) migratedDefaultMatrix() else MediaAutoDownloadMatrix.DEFAULT
-        // Don't seed the shared "default" bucket when the account is unresolved;
-        // keep DEFAULT in memory and persist once a real account key exists.
-        if (key != null) persistMediaAutoDownloadMatrix(preferences, key, seeded)
-        return seeded
-    }
-
-    /**
-     * One-time migration from the legacy [MEDIA_AUTO_DOWNLOAD_KEY] 3-state
-     * policy: Always -> all cells ON, Never -> all cells OFF, WifiOnly/absent
-     * -> [MediaAutoDownloadMatrix.DEFAULT]. The legacy key is dropped once read.
-     */
-    private fun migratedDefaultMatrix(): MediaAutoDownloadMatrix {
-        val legacy = preferences.getString(MEDIA_AUTO_DOWNLOAD_KEY, null)
-        if (legacy != null) preferences.edit().remove(MEDIA_AUTO_DOWNLOAD_KEY).apply()
-        return when (legacy) {
-            "always" -> allCellsMatrix(on = true)
-            "never" -> allCellsMatrix(on = false)
-            else -> MediaAutoDownloadMatrix.DEFAULT
-        }
-    }
-
-    private fun allCellsMatrix(on: Boolean): MediaAutoDownloadMatrix {
-        var matrix = MediaAutoDownloadMatrix(emptySet())
-        for (type in MediaAutoDownloadType.entries) {
-            for (network in MediaAutoDownloadNetwork.entries) {
-                matrix = matrix.withToggle(type, network, on)
-            }
-        }
-        return matrix
-    }
-
-    // Null when the account hex can't be resolved, so the load and write paths
-    // can decline to touch the shared "default" bucket.
-    private fun mediaAutoDownloadPrefKeyOrNull(accountRef: String?): String? {
-        val account = accountRef?.let { ref -> accounts.firstOrNull { it.label == ref }?.accountIdHex } ?: return null
-        return "$MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX$account"
-    }
-
-    fun updateLanguageTag(tag: String) {
-        val normalized = tag.trim()
-        languageTag = normalized
-        persistHostSetting { putString(APP_LANGUAGE_TAG_KEY, normalized) }
-        applyApplicationLanguageTag(normalized)
-    }
+    fun updateLanguageTag(tag: String) = settings.updateLanguageTag(tag)
 
     /** Applies the Activity visibility boundary immediately and schedules native lifecycle work off-main. */
     fun setAppInForeground(
@@ -7033,8 +6809,8 @@ class WhiteNoiseAppState private constructor(
     // fields declared later in this class before their initializers have run.
     init {
         // DateTimeFormatState owns the live values every formatter reads; this state persists them.
-        val storedTimeFormat = preferences.getString(TIME_FORMAT_KEY, null)
-        val storedDateFormat = preferences.getString(DATE_FORMAT_KEY, null)
+        val storedTimeFormat = preferences.getString(AppHostSettings.TIME_FORMAT_KEY, null)
+        val storedDateFormat = preferences.getString(AppHostSettings.DATE_FORMAT_KEY, null)
         DateTimeFormatState.timeFormat = TimeFormatPreference.fromPreference(storedTimeFormat)
         DateTimeFormatState.dateFormat = DateFormatPreference.fromPreference(storedDateFormat)
         if (startPlatformServices) {
@@ -7071,22 +6847,6 @@ class WhiteNoiseAppState private constructor(
 
     companion object {
         internal const val ACTIVE_ACCOUNT_KEY = "active_account"
-        private const val DEVELOPER_MODE_KEY = "developer_mode"
-        private const val STREAMING_DEBUG_MODE_KEY = "streaming_debug_mode"
-        private const val FORCE_INCOGNITO_KEYBOARD_KEY = "force_incognito_keyboard"
-        private const val THEME_MODE_KEY = "theme_mode"
-        private const val FONT_SCALE_KEY = "font_scale"
-        private const val APP_FONT_KEY = "app_font"
-        private const val MEDIA_AUTO_DOWNLOAD_KEY = "media_auto_download"
-
-        // Per-account matrix prefs (issue #407), keyed by accountIdHex (or a
-        // "default" bucket when no account is bound). Distinct from the legacy
-        // 3-state key, which this migrates from on first per-account load.
-        private const val MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX = "media_auto_download_matrix:"
-        private const val MEDIA_QUALITY_KEY = "media_quality"
-        private const val ENTER_KEY_BEHAVIOR_KEY = "enter_key_behavior"
-        private const val TIME_FORMAT_KEY = "time_format"
-        private const val DATE_FORMAT_KEY = "date_format"
         private const val DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY = "default_notifications_enable_attempted"
         private const val DISAPPEARING_TOOLTIP_SHOWN_KEY = "disappearing_tooltip_shown"
 

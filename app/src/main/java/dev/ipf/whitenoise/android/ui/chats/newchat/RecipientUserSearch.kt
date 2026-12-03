@@ -22,10 +22,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.SearchUpdateTriggerFfi
 import dev.ipf.marmotkit.UserDirectorySearchResultFfi
+import dev.ipf.marmotkit.UserSearchSubscription
 import dev.ipf.marmotkit.UserSearchUpdateFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.withLocalRecipientDisplayNames
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.marmotIoOwned
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import kotlinx.coroutines.CancellationException
@@ -245,7 +247,8 @@ private suspend fun consumeRecipientSearch(
 ) {
     withClosedRecipientSearchSubscription(
         open = {
-            appState.marmotIo {
+            // A cancellation as marmotIo returns would otherwise drop the opened search unclosed (#3718).
+            appState.marmotIoOwned(UserSearchSubscription::close) {
                 searchUsers(
                     accountIdHex = activeAccountIdHex,
                     query = query,

@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.app.NotificationManager
 import android.service.notification.StatusBarNotification
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -26,6 +28,27 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], shadows = [StreamOpenSnapshotNotificationManager::class])
 class NotificationStreamOpenDisposalTest {
+    /** A receipt loop cancelled before its first pass still destroys the startup subscription it was handed. */
+    @Test
+    fun aLoopCancelledBeforeItsFirstPassDestroysTheStartupSubscription() =
+        runBlocking {
+            val context: Application = RuntimeEnvironment.getApplication()
+            val fixture = NotificationBootstrapTestFixture(context = context, emitStartupNotification = false)
+            try {
+                val loop =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        cancel()
+                        fixture.runReceiptLoopWithStartupSubscription()
+                    }
+                withTimeout(5_000L) { loop.join() }
+
+                assertEquals(1, fixture.eventsSubscriptions.get())
+                assertEquals("the startup subscription must not leak", 1, fixture.destroyedEventSubscriptions.get())
+            } finally {
+                fixture.close()
+            }
+        }
+
     /** Cancellation during the first platform snapshot still destroys the opened subscription exactly once. */
     @Test
     fun cancellationDuringTheOpenSnapshotDisposesTheSubscription() =
