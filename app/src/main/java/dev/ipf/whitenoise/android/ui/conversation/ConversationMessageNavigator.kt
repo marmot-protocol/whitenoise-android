@@ -1,12 +1,18 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalDensity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.core.ReplyNavigation
@@ -52,6 +58,7 @@ internal class ConversationMessageNavigator(
     private val currentTimelineListIndex: (String) -> Int?,
     private val currentScrollAnchor: () -> ConversationScrollAnchor,
     private val resolveScrollAnchorIndex: (ConversationScrollAnchor) -> Int?,
+    private val searchFocusPositioning: ConversationSearchFocusPositioning,
 ) {
     /**
      * Heights of the message bubbles currently on screen, used to estimate the
@@ -220,12 +227,15 @@ internal class ConversationMessageNavigator(
         try {
             snapshotFlow { initialTimelineAnchored.value }.first { it }
             if (!request.isCurrent()) return
-            val intent = scrollCoordinator.intentToken
+            val revision = scrollCoordinator.intentToken.revision
             val before = scrollCoordinator.bookmark(currentScrollAnchor())
+            val needsReplacementWindow = currentTimelineListIndex(target) == null
+
+            fun ownsScrollIntent() = request.isCurrent() && scrollCoordinator.intentToken.revision == revision
 
             landSearchResult(
                 SearchResultLandingSteps(
-                    isCurrent = { request.isCurrent() && scrollCoordinator.intentToken.revision == intent.revision },
+                    isCurrent = ::ownsScrollIntent,
                     ownsNavigation = request::isCurrent,
                     hidden = {
                         appState
@@ -234,9 +244,8 @@ internal class ConversationMessageNavigator(
                     },
                     loadWindow = { controller.loadMessageAvailability(target) },
                     loadedRecord = { controller.timeline.firstOrNull { it.record.messageIdHex == target }?.projected },
-                    center = {
-                        val index = currentTimelineListIndex(target)
-                        index != null && centerTimelineItemAt(target, index, ConversationScrollReason.FocusMessage)
+                    center = { isUnavailable ->
+                        searchFocusPositioning.center(target, needsReplacementWindow, request::isCurrent, isUnavailable)
                     },
                     highlight = {
                         currentCoroutineContext().ensureActive()
@@ -245,7 +254,11 @@ internal class ConversationMessageNavigator(
                     },
                     unavailable = { appState.present(R.string.search_result_unavailable) },
                     failed = { navigationState.focusTargetRetry.failed(request) },
-                    restoreAnchor = { restoreReader(before, request::isCurrent) },
+                    restoreAnchor = {
+                        fun stillOwnsRestore(): Boolean = ownsScrollIntent() && !scrollCoordinator.mode.ownsListMovement
+
+                        if (stillOwnsRestore()) restoreReader(before, ::stillOwnsRestore)
+                    },
                 ),
             )
         } finally {
@@ -419,6 +432,7 @@ internal class ConversationMessageNavigator(
  * screen's remembered updated state, read when a landing returns to the newest edge.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 @Suppress("LongParameterList")
 internal fun rememberConversationMessageNavigator(
     appState: WhiteNoiseAppState,
@@ -434,8 +448,18 @@ internal fun rememberConversationMessageNavigator(
     currentTimelineListIndex: (String) -> Int?,
     currentScrollAnchor: () -> ConversationScrollAnchor,
     resolveScrollAnchorIndex: (ConversationScrollAnchor) -> Int?,
-): ConversationMessageNavigator =
-    remember(
+    freezeRoutePresentation: Boolean,
+): ConversationMessageNavigator {
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    val imeTarget = WindowInsets.imeAnimationTarget
+    val searchGeometryReady =
+        rememberUpdatedState { needsReplacementWindow: Boolean ->
+            // A hit in the first page can reveal inside the entrance transition once the IME has settled.
+            val routeReady = !needsReplacementWindow || !freezeRoutePresentation
+            routeReady && ime.getBottom(density) == imeTarget.getBottom(density)
+        }
+    return remember(
         appState,
         controller,
         scope,
@@ -460,5 +484,13 @@ internal fun rememberConversationMessageNavigator(
             currentTimelineListIndex = currentTimelineListIndex,
             currentScrollAnchor = currentScrollAnchor,
             resolveScrollAnchorIndex = resolveScrollAnchorIndex,
+            searchFocusPositioning =
+                ConversationSearchFocusPositioning(
+                    controller,
+                    scrollCoordinator,
+                    timelineViewport,
+                    currentTimelineListIndex,
+                ) { searchGeometryReady.value(it) },
         )
     }
+}

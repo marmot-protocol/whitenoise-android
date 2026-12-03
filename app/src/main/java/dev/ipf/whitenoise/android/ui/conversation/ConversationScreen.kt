@@ -521,8 +521,7 @@ internal fun ConversationScreen(
                 )
             }
         }
-    val acceptedSendRevealedTranscriptState =
-        remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
+    val acceptedSendRevealedTranscriptState = remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
     var acceptedSendRevealedTranscript by acceptedSendRevealedTranscriptState
     // A completed empty page has no row to anchor. Commit that presentation
     // directly, but keep every loading, error, ownership, and roster gate.
@@ -554,9 +553,10 @@ internal fun ConversationScreen(
     val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
+    val emptyPresented = transcriptReadyToReveal && authoritativeEmptyPresentationReady && !transcriptRoutedAway
     SideEffect {
         if (!transcriptReadyToReveal) ConversationTranscriptDrawProbe.retire(controller)
-        if (transcriptReadyToReveal && authoritativeEmptyPresentationReady && !transcriptRoutedAway) navigationState.markTranscriptPresented()
+        if (emptyPresented) navigationState.markTranscriptPresented()
     }
 
     /**
@@ -1550,6 +1550,7 @@ internal fun ConversationScreen(
             currentTimelineListIndex = ::currentTimelineListIndex,
             currentScrollAnchor = ::currentScrollAnchor,
             resolveScrollAnchorIndex = ::resolveScrollAnchorIndex,
+            freezeRoutePresentation = freezeRoutePresentation,
         )
 
     /** Persists the chosen quick-reaction emojis. */

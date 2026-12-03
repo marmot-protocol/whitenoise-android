@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -90,11 +91,11 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
 
     /** A search-result open lands on its focused message, with no loader while the page is late. */
     @Test
-    fun searchFocusOpenWithDelayedPageStaysBlankThenRevealsTheMatch() {
+    fun searchFocusInTheFirstPageRevealsTheMatchWhileTheRouteIsMoving() {
         val rows = history()
         val match = rows[1].messageIdHex
         withDelayedPage(rows, unreadCount = 0) { open ->
-            open.mount(chatListOpen = true, focusMessageId = match, focusFromSearch = true)
+            open.mount(chatListOpen = true, focusMessageId = match, focusFromSearch = true, routeInMotion = true)
             open.assertChromeWithoutIndicator()
             open.releasePage()
             open.awaitRevealed()
@@ -243,13 +244,8 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             latestRow.assertIsDisplayed()
             assertNoIndicator()
             open.releaseJump(attempt = 2)
-            composeRule.waitUntil(WAIT_MILLIS) {
-                composeRule
-                    .onAllNodesWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true)
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-            }
-            composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true).assertIsDisplayed()
+            val searchHit = composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true)
+            awaitCondition { searchHit.isDisplayed() }
         }
     }
 
@@ -391,7 +387,8 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         val gate = CountDownLatch(1)
         val timeline =
             ScriptedConversationTimelineSubscription(
-                timelinePage(*rows.toTypedArray()).copy(hasMoreBefore = jumpOutcomes.isNotEmpty()),
+                // This fixture controls exact jumps. Keep edge prefetch from replacing its short page.
+                timelinePage(*rows.toTypedArray()),
                 jumpOutcomes = jumpOutcomes.toMutableList(),
             )
         val jumpGates = List(jumpOutcomes.size) { CompletableDeferred<Unit>() }
@@ -448,6 +445,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             focusMessageId: String? = null,
             focusFromSearch: Boolean = false,
             notificationOpenRequestId: Long = 0L,
+            routeInMotion: Boolean = false,
         ) {
             focus.value = focusMessageId
             focusIsFromSearch.value = focusFromSearch
@@ -464,6 +462,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                             focusMessageRequestId = focusRequestId.longValue,
                             notificationOpenRequestId = notificationOpenRequestId,
                             chatListOpen = chatListOpen,
+                            routeTransitionInProgress = routeInMotion,
                         )
                     }
                 }
@@ -496,13 +495,26 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         fun releasePage() = gate.countDown()
 
         fun awaitJumpRequested(attempt: Int) {
-            composeRule.waitUntil(WAIT_MILLIS) { timeline.jumpCallCount >= attempt }
+            awaitCondition(
+                failureMessage = {
+                    "Expected search window request $attempt; saw ${timeline.jumpCallCount}. " +
+                        "Authoritative page=${controller.hasPublishedAuthoritativeTimeline}, " +
+                        "rows=${controller.timeline.size}, load error=${controller.error != null}."
+                },
+            ) {
+                timeline.jumpCallCount >= attempt
+            }
         }
 
         fun releaseJump(attempt: Int) = jumpGates[attempt - 1].complete(Unit)
 
         fun awaitRevealed() {
-            composeRule.waitUntil(WAIT_MILLIS) {
+            awaitCondition(
+                failureMessage = {
+                    "Transcript did not reveal. Authoritative page=${controller.hasPublishedAuthoritativeTimeline}, " +
+                        "rows=${controller.timeline.size}, load error=${controller.error != null}."
+                },
+            ) {
                 if (!composeRule.mainClock.autoAdvance) composeRule.mainClock.advanceTimeByFrame()
                 composeRule
                     .onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)

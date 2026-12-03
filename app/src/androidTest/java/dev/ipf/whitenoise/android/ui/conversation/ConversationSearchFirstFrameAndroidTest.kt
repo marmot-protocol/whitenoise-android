@@ -2,17 +2,23 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
+import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
@@ -45,6 +51,8 @@ class ConversationSearchFirstFrameAndroidTest {
         val activity = composeRule.activity
         val fixture = composeRule.runOnUiThread { OlderSearchHitFixture() }
         val mounted = mutableStateOf(true)
+        val routeInMotion = mutableStateOf(false)
+        val searchChromeInset = mutableStateOf(240.dp)
         try {
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.latestWindowReady }
             composeRule.runOnUiThread { ConversationTranscriptDrawProbe.observer = fixture::recordFirstDraw }
@@ -52,32 +60,44 @@ class ConversationSearchFirstFrameAndroidTest {
                 if (mounted.value) {
                     fixture.ObserveRootDraws()
                     WhiteNoiseTheme {
-                        ConversationScreen(
-                            appState = fixture.appState,
-                            chat = fixture.chat,
-                            controller = fixture.controller,
-                            onBack = {},
-                            focusMessageId = fixture.targetId,
-                            focusFromSearch = true,
-                            chatListOpen = true,
-                        )
+                        Box(Modifier.fillMaxSize().padding(bottom = searchChromeInset.value)) {
+                            ConversationScreen(
+                                appState = fixture.appState,
+                                chat = fixture.chat,
+                                controller = fixture.controller,
+                                onBack = {},
+                                focusMessageId = fixture.targetId,
+                                focusFromSearch = true,
+                                chatListOpen = true,
+                                routeTransitionInProgress = routeInMotion.value,
+                            )
+                        }
                     }
                 }
             }
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.jumpRequested.isCompleted }
-            // Require a real window draw while the target window is still held.
-            val drawsBeforeCheckpoint =
-                composeRule.runOnUiThread {
-                    activity.window.decorView.invalidate()
-                    fixture.startedRootDraws
-                }
-            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.completedRootDraws.get() > drawsBeforeCheckpoint }
-            assertTrue("the transcript must stay hidden while the target window is held", fixture.firstDraw.get() == null)
+            awaitRootDraw(activity, fixture)
+            assertTrue("the pinned target window still hides the transcript", fixture.firstDraw.get() == null)
 
-            fixture.jumpReply.complete(Unit)
+            composeRule.runOnUiThread {
+                routeInMotion.value = true
+                fixture.jumpReply.complete(Unit)
+            }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.targetWindowReady }
+            awaitRootDraw(activity, fixture)
+            assertTrue("the transcript stays hidden while the destination is moving", fixture.firstDraw.get() == null)
+
+            // Let the measured viewport grow after the older page arrives, as when the search keyboard closes.
+            composeRule.runOnUiThread {
+                searchChromeInset.value = 0.dp
+                routeInMotion.value = false
+            }
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.firstDraw.get() != null }
             val first = checkNotNull(fixture.firstDraw.get())
-            assertTrue("the first painted viewport must contain the older search hit", "msg:${fixture.targetId}" in first.visibleItemKeys)
+            assertTrue(
+                "the first painted viewport must contain the older search hit",
+                "msg:${fixture.targetId}" in first.visibleItemKeys,
+            )
         } finally {
             composeRule.runOnUiThread {
                 mounted.value = false
@@ -85,6 +105,20 @@ class ConversationSearchFirstFrameAndroidTest {
                 fixture.controller.onCleared()
                 fixture.jumpReply.cancel()
             }
+        }
+    }
+
+    private fun awaitRootDraw(
+        activity: ComponentActivity,
+        fixture: OlderSearchHitFixture,
+    ) {
+        val drawsBeforeCheckpoint =
+            composeRule.runOnUiThread {
+                activity.window.decorView.invalidate()
+                fixture.startedRootDraws
+            }
+        composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+            fixture.completedRootDraws.get() > drawsBeforeCheckpoint
         }
     }
 }
@@ -96,31 +130,40 @@ private class OlderSearchHitFixture {
     private val group = conversationTimelineTestGroup()
     private val members = conversationTimelineMemberSnapshot()
     private val rows =
-        (1..48).map { index ->
+        (1..53).map { index ->
             timelineRecord(index.toString(16).padStart(64, '0'), index.toULong(), "Fixture message $index")
         }
-    val targetId = rows[5].messageIdHex
+    val targetId = rows.first().messageIdHex
     val jumpRequested = CompletableDeferred<Unit>()
     val jumpReply = CompletableDeferred<Unit>()
+    private val olderPage = TimelinePageOutcome.Advanced(timelinePage(*rows.toTypedArray()))
     private val window =
         ScriptedConversationTimelineSubscription(
-            snapshotPage = timelinePage(*rows.takeLast(30).toTypedArray()).copy(hasMoreBefore = true),
-            jumpOutcomes = mutableListOf(ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(timelinePage(*rows.toTypedArray())))),
+            snapshotPage = timelinePage(*rows.takeLast(50).toTypedArray()).copy(hasMoreBefore = true),
+            backwardsOutcomes =
+                mutableListOf(TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, null)),
+            jumpOutcomes = mutableListOf(ConversationJumpOutcome.Window(olderPage)),
         ).apply {
             beforeJumpReply = {
                 jumpRequested.complete(Unit)
                 jumpReply.await()
             }
         }
+    private val liveSubscriptions = ScriptedConversationLiveSubscriptions(listOf(window), group).subscriptions
     val appState =
-        conversationTimelineTestAppState(ScriptedConversationLiveSubscriptions(listOf(window), group).subscriptions).also {
+        conversationTimelineTestAppState(liveSubscriptions).also {
             WhiteNoiseAppState::class.java
                 .getDeclaredMethod("setPhase", AppPhase::class.java)
                 .apply { isAccessible = true }
                 .invoke(it, AppPhase.Ready)
         }
     private val chatRow =
-        notificationChatListRow().copy(lastMessage = null, unreadCount = 0uL, hasUnread = false, firstUnreadMessageIdHex = null)
+        notificationChatListRow().copy(
+            lastMessage = null,
+            unreadCount = 0uL,
+            hasUnread = false,
+            firstUnreadMessageIdHex = null,
+        )
     val chat = ChatListItem(group, null, null, 1, members, projection = chatRow)
     val controller =
         ConversationController(
@@ -132,7 +175,10 @@ private class OlderSearchHitFixture {
             startOnConstruction = true,
         )
     val latestWindowReady: Boolean
-        get() = controller.hasPublishedAuthoritativeTimeline && !controller.isLoading && controller.timeline.isNotEmpty()
+        get() =
+            controller.hasPublishedAuthoritativeTimeline && !controller.isLoading && controller.timeline.isNotEmpty()
+    val targetWindowReady: Boolean
+        get() = controller.timeline.any { it.record.messageIdHex == targetId }
 
     var startedRootDraws = 0
         private set

@@ -2110,16 +2110,20 @@ class ConversationScrollCoordinatorTest {
     @Test
     fun failedFocusTargetSharesExistingLocalizedRetryActions() {
         val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
-        val focus =
-            screen
-                .substringAfter("// Lands a global-search result")
-                .substringBefore("// A settled visible anchor")
+        val recoveryEffect =
+            "searchTargetRetryRecoveryEffect(navigationState.focusTargetRetry, controller.error != null)"
+        val focus = screen.substringAfter(recoveryEffect).substringBefore("// A settled visible anchor")
         assertTrue("explicit Retry must restart the focus effect", "focusTargetRetry.generation" in focus)
-        assertTrue("a newer target must clear the earlier failed request", "focusTargetRetry.clear()" in focus)
-        assertEquals(2, Regex("focusTargetRetry.failed\\(navigationRequest\\)").findAll(focus).count())
         assertTrue(
-            "searchTargetRetryRecoveryEffect(navigationState.focusTargetRetry, controller.error != null)" in screen,
+            "a newer focus must acquire navigation ownership, which clears the earlier failed request",
+            "navigationState.targetNavigation.begin()" in focus &&
+                "MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)" in screen,
         )
+        assertTrue(
+            "speech failures share the focus retry state",
+            "if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)" in focus,
+        )
+        assertTrue(recoveryEffect in screen)
         assertTrue(
             "unavailable speech targets keep the existing localized notice",
             "toast_original_message_unavailable" in focus,

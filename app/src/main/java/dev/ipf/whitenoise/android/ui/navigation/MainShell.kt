@@ -403,8 +403,8 @@ internal fun MainShell(
         visibleActiveListHead: ChatListReturnHead? = null,
         activationBounds: Rect? = null,
     ) {
-        val focusRequestId =
-            if (focusMessageId != null) shellStateHolder.selectedChatOpenContext.value.focusMessageRequestId + 1L else 0L
+        val previousFocusRequestId = shellStateHolder.selectedChatOpenContext.value.focusMessageRequestId
+        val focusRequestId = if (focusMessageId != null) previousFocusRequestId + 1L else 0L
         val openContext =
             ConversationOpenContext(
                 focusMessageId = focusMessageId?.let(::canonicalMessageId),
@@ -501,14 +501,9 @@ internal fun MainShell(
         if (!inChats || (!scopedGlobalSearchState.isOpen && selectedChat == null)) {
             globalSearch.finishConversationSearch()
             selectedChatListFolderId = origin.previousFolderId
-            if (inChats &&
-                ownsChatListRoute() &&
-                !routingNotification &&
-                !routingShare &&
-                !routingAppUpdate &&
-                !inboundChatLinkPending &&
-                appState.pendingProfileNpub == null
-            ) {
+            val inboundRoutePending = routingNotification || routingShare || routingAppUpdate
+            val routeOccupied = inboundRoutePending || inboundChatLinkPending || appState.pendingProfileNpub != null
+            if (inChats && ownsChatListRoute() && !routeOccupied) {
                 chatsController.chatItemForGroup(origin.groupId)?.let { openChatFromList(it) }
             }
         }
@@ -1794,7 +1789,8 @@ internal fun MainShell(
                                                 selectedConversationSurfaceState.showDetails.value = false
                                                 selectedConversationSurfaceState.showComposerSettings.value = false
                                                 shellNav(ShellNavEvent.CloseChatDetailsScreens)
-                                                finishAbandonedNotificationOpen(selectedChatOpenContext.notificationRouteTraceRequestId)
+                                                val traceId = selectedChatOpenContext.notificationRouteTraceRequestId
+                                                finishAbandonedNotificationOpen(traceId)
                                             } else if (twoPane) {
                                                 transitionContent?.let(::backOutOfConversation)
                                             }

@@ -461,10 +461,7 @@ internal class ReturnFixture(
                         ),
                     )
                 "groupDetails" -> groupDetails(args?.getOrNull(1) as? String)
-                "timelineMessages" -> {
-                    val search = (args!![1] as TimelineMessageQueryFfi).search
-                    timelinePage(*searchableMessages.filter { search != null && it.plaintext.contains(search, true) }.toTypedArray())
-                }
+                "timelineMessages" -> searchMessages((args!![1] as TimelineMessageQueryFfi).search)
                 "chatListRow" -> {
                     val groupIdHex = args?.getOrNull(1) as String
                     beforeChatListRow(groupIdHex)
@@ -479,10 +476,21 @@ internal class ReturnFixture(
                     operation.startCoroutine(args.last() as Continuation<List<AvatarBytesFfi>>)
                     COROUTINE_SUSPENDED
                 }
-                "requestAvatarAssets" -> avatarRequests.incrementAndGet().let { emptyList<AvatarAssetFfi>() }
+                "requestAvatarAssets" -> {
+                    avatarRequests.incrementAndGet()
+                    emptyList<AvatarAssetFfi>()
+                }
                 else -> objectMethod(proxy, method.name, args)
             }
         } as MarmotInterface
+
+    private fun searchMessages(search: String?) =
+        if (search == null) {
+            emptyTimelinePage()
+        } else {
+            val matches = searchableMessages.filter { it.plaintext.contains(search, ignoreCase = true) }
+            timelinePage(*matches.toTypedArray())
+        }
 
     /** Implements object identity without disguising unexpected native enrichment calls. */
     private fun objectMethod(

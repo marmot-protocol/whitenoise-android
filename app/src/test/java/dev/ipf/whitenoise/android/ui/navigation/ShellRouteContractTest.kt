@@ -277,13 +277,17 @@ class ShellRouteContractTest {
             openTarget(fixture, holder)
             awaitCondition { fixture.appState.activeConversationGroupIdHex == fixture.target.groupIdHex }
             composeRule.onNodeWithContentDescription("Search chats").performClick()
-            composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))).performTextInput(SEARCH_MESSAGE)
+            val inList = hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))
+            composeRule.onNode(hasSetTextAction() and inList).performTextInput(SEARCH_MESSAGE)
             awaitCondition { composeRule.onAllNodesWithTag(searchResultTag(fixture)).fetchSemanticsNodes().size == 1 }
             exercise(fixture, holder)
         }
     }
 
-    private fun searchResultTag(fixture: ReturnFixture) = "global.search.result.${globalSearchKey(fixture.target.groupIdHex, SEARCH_MESSAGE_ID)}"
+    private fun searchResultTag(fixture: ReturnFixture): String {
+        val key = globalSearchKey(fixture.target.groupIdHex, SEARCH_MESSAGE_ID)
+        return "global.search.result.$key"
+    }
 
     private fun searchResult(fixture: ReturnFixture) = composeRule.onNodeWithTag(searchResultTag(fixture))
 
