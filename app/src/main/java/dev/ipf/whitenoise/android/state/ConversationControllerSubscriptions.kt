@@ -44,7 +44,7 @@ internal suspend fun ConversationController.runStart(account: String) {
             // rescheduled by timeline/group-state publishes; when there is no
             // loaded row near expiry it falls back to the old slow cadence.
             val foregroundSweepJob = launch { runForegroundDisappearingMessageSweep(account) }
-            val convergenceEventsJob = launch { runGroupConvergenceEventLoop(account) }
+            val convergenceEventsJob = launch { groupRecovery.runGroupConvergenceEventLoop(account) }
             try {
                 runConversationSubscriptionLoop(account)
             } finally {
@@ -218,10 +218,10 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
                             groupStream.snapshot()
                         }
                     groupSnapshot?.let(::applyGroupState)
-                    refreshGroupRecoveryStatus()
+                    groupRecovery.refreshGroupRecoveryStatus()
                     refreshMembersAfterGroupState(prefetchedRoster = rosterPrefetch)
                     isLoading = false
-                    groupConvergenceOpenSettled.complete(Unit)
+                    groupRecovery.markOpenSettled()
                     subscriptionError = null
                     connected = true
                     initialMetadataReady.complete(Unit)
@@ -284,7 +284,7 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
         observedBlockedLeave = false
         cancelledLeaveAwaitingRoster = false
     }
-    groupRecoveryLifetime.advance()
+    groupRecovery.advanceLifetime()
     val previousRetention = group.disappearingMessageSecs
     mutationPresentation.authoritativeGroupApplied()
     val reconciled =
@@ -326,7 +326,7 @@ private suspend fun ConversationController.runGroupStateSubscriptionLoop(groupSt
             } ?: break
         val previousGroup = group
         applyGroupState(update)
-        refreshGroupRecoveryStatus()
+        groupRecovery.refreshGroupRecoveryStatus()
         if (groupStateUpdateRemovesSelf(previousGroup, update)) {
             conversationAccountRef?.let(::markActiveAccountRemovedFromMembers)
         }
