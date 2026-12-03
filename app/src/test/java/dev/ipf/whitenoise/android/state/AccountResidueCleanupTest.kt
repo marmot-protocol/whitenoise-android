@@ -3,8 +3,10 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -273,12 +275,20 @@ class AccountResidueCleanupTest {
     private fun seedNotificationAction(account: String) {
         val action = testNotificationAction(NotificationActionKind.REPLY, accountRef = account)
         val sealed = EncryptedNotificationReply(ByteArray(12), ByteArray(32))
-        val work = NotificationReplyWorker.notificationReplyRequest(action, UUID.randomUUID(), sealed)
-        manager.enqueue(work).result.get()
-        NotificationActionRetryStore.create(context).recordOperationFailureAttempt(work.id.toString())
-        val completionKey = NotificationReplyWorker.notificationReplyCompletionKey(work.id)
-        NotificationReplyCompletionStore.create(context).markCompleted(completionKey)
-        queued[account] = queued[account].orEmpty() + work.id
+        val tagged = NotificationReplyWorker.notificationReplyRequest(action, UUID.randomUUID(), sealed)
+        // The previous release wrote the same reply input without an account tag.
+        val legacy =
+            OneTimeWorkRequestBuilder<NotificationReplyWorker>()
+                .setInputData(NotificationReplyWorker.notificationReplyInputData(action, sealed))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+        listOf(tagged, legacy).forEach { work ->
+            manager.enqueue(work).result.get()
+            NotificationActionRetryStore.create(context).recordOperationFailureAttempt(work.id.toString())
+            val completionKey = NotificationReplyWorker.notificationReplyCompletionKey(work.id)
+            NotificationReplyCompletionStore.create(context).markCompleted(completionKey)
+            queued[account] = queued[account].orEmpty() + work.id
+        }
     }
 
     private fun seedFinishedRecords(account: String) {
