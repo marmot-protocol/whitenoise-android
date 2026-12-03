@@ -205,3 +205,18 @@ service must retain its independent hard watchdog, callback revocation and exact
 process-death barrier. `nativeClose` cannot interrupt a call holding the JNI
 mutex. Host fixture tests validate build guards and recipes; Android compilation,
 format fidelity, seek, lifecycle and resource recovery require exact-APK CI tests.
+
+### Replaying scratch frame reuse on the host
+
+Configure the pinned FFmpeg source with
+`./configure --disable-everything --disable-all --enable-avutil --disable-asm --disable-autodetect --disable-doc`
+and build `make libavutil/libavutil.a`. From the app repository run:
+
+```sh
+python3 scripts/test_media_video_scratch.py /path/to/configured/ffmpeg
+```
+
+The replay compiles the decoder's scratch helpers under AddressSanitizer and
+checks reuse, side-data reset, replacement of a shared buffer, resolution and
+pixel-format changes, and teardown. The Android emulator suite covers actual
+video decoding and playback.
