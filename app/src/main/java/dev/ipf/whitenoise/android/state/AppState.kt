@@ -1188,6 +1188,7 @@ class WhiteNoiseAppState private constructor(
 
     // Constructed here so the media auto-download matrix reads `accounts`, `activeAccountRef` and `preferences`
     // after they are initialized; every other host member is only read lazily, after construction.
+    @Suppress("MaxLineLength")
     internal val settings =
         AppHostSettings(
             preferences,
@@ -1196,17 +1197,13 @@ class WhiteNoiseAppState private constructor(
                 override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
                 override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
 
-                override fun accountIdHex(accountRef: String): String? =
-                    accounts.firstOrNull { it.label == accountRef }?.accountIdHex
+                override fun accountIdHex(accountRef: String): String? = accounts.firstOrNull { it.label == accountRef }?.accountIdHex
 
-                override fun persistHostSetting(edit: SharedPreferences.Editor.() -> Unit) =
-                    this@WhiteNoiseAppState.persistHostSetting(edit)
+                override fun persistHostSetting(edit: SharedPreferences.Editor.() -> Unit) = this@WhiteNoiseAppState.persistHostSetting(edit)
 
-                override fun beginHostPerformance(operation: HostPerformanceOperationFfi) =
-                    this@WhiteNoiseAppState.beginHostPerformance(operation)
+                override fun beginHostPerformance(operation: HostPerformanceOperationFfi) = this@WhiteNoiseAppState.beginHostPerformance(operation)
 
-                override fun refreshNativeAttachmentPermissions() =
-                    this@WhiteNoiseAppState.refreshNativeAttachmentPermissions()
+                override fun refreshNativeAttachmentPermissions() = this@WhiteNoiseAppState.refreshNativeAttachmentPermissions()
 
                 override fun notifyAllowChatScreenshotsChanged(enabled: Boolean) {
                     onAllowChatScreenshotsChanged?.invoke(enabled)
