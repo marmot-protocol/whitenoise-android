@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsStartFailure
+import dev.ipf.whitenoise.android.ui.settings.settingsSearchEligibilitySnapshot
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +38,16 @@ class TtsStartFailureMessageTest {
             .edit()
             .clear()
             .commit()
+    }
+
+    /** Searching for a speech setting can open its screen without discovering engines in the search snapshot. */
+    @Test
+    fun unresolvedSpeechSettingsRemainSearchable() {
+        val appState = testAppState()
+        val eligibility = settingsSearchEligibilitySnapshot(appState, pushAvailable = false)
+        assertFalse(appState.ttsDiscoveryComplete)
+        assertFalse("TextToSpeech.engine" in eligibility.hiddenIds)
+        assertFalse("TextToSpeech.voice" in eligibility.hiddenIds)
     }
 
     /** With several engines and none chosen, Speak stays offered and its refusal asks for an engine. */

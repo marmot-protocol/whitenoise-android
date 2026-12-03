@@ -3,12 +3,14 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import android.os.SystemClock
+import androidx.compose.runtime.snapshotFlow
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -36,23 +38,38 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AppLockTimestampPersistenceTest {
-    /** The first foreground keeps routes covered until Android reports whether the saved lock is usable. */
+    /** The first foreground only releases its cover once the current credential check completes. */
     @Test
-    fun initialCredentialProbeCoversTheAppWhilePending() =
+    fun initialCredentialProbeSurvivesForegroundReentry() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)
-            val state = baselineState(dispatcher, credentialAvailable = false) {}
             try {
-                state.appLock.onAppForegrounded()
+                for (available in listOf(false, true)) {
+                    val state = baselineState(dispatcher, credentialAvailable = available) {}
+                    val lock = state.appLock
+                    val expired = System.currentTimeMillis() + AppLockDelay.OneMinute.delayMillis
+                    try {
+                        lock.onAppForegrounded(expired)
+                        assertTrue(lock.screenVisible)
+                        assertTrue(lock.evaluationPending)
+                        assertFalse(lock.notificationActionsAllowed)
+                        assertEquals(0L, lock.promptRequestId)
 
-                assertTrue(state.appLock.screenVisible)
-                assertTrue(state.appLock.evaluationPending)
-                assertFalse(state.appLock.notificationActionsAllowed)
-                assertEquals(0L, state.appLock.promptRequestId)
+                        lock.onAppBackgrounded()
+                        assertTrue(lock.screenVisible)
+                        assertTrue(lock.evaluationPending)
+                        lock.onAppForegrounded(expired)
+                        snapshotFlow { lock.evaluationPending }.first { !it }
+
+                        assertEquals(available, lock.screenVisible)
+                        assertEquals(available, lock.promptRequestId > 0L)
+                    } finally {
+                        state.mutationsScope.cancel()
+                        state.mutationsScope.coroutineContext[Job]!!.join()
+                    }
+                }
             } finally {
-                state.mutationsScope.cancel()
-                state.mutationsScope.coroutineContext[Job]!!.join()
                 Dispatchers.resetMain()
             }
         }

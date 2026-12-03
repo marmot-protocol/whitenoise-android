@@ -63,12 +63,14 @@ internal fun settingsSearchEligibilitySnapshot(
     val engineChoice = appState.ttsEngineChoice()
     val hidden =
         buildSet {
-            if (!(engineChoice.showEngineChooser || engineChoice.engines.size > 1) ||
-                engineChoice.engines.isEmpty()
-            ) {
-                add("TextToSpeech.engine")
+            if (appState.ttsDiscoveryComplete) {
+                if (!(engineChoice.showEngineChooser || engineChoice.engines.size > 1) ||
+                    engineChoice.engines.isEmpty()
+                ) {
+                    add("TextToSpeech.engine")
+                }
+                if (!showTtsVoicePicker(appState.ttsVoiceResolution)) add("TextToSpeech.voice")
             }
-            if (!showTtsVoicePicker(appState.ttsVoiceResolution)) add("TextToSpeech.voice")
             if (!mediaMixEnabled) add("TextToSpeech.mix_volume")
             if (appState.appLock.credentialAvailable) add("Privacy.security_settings")
             if (!(appState.appLock.credentialAvailable && appState.appLock.required)) add("Privacy.auto_lock")
