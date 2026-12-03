@@ -121,9 +121,11 @@ class AttachmentDownloadWorker : CoroutineWorker {
             if (foreground) {
                 try {
                     setForeground(attachmentWorkForegroundInfo(applicationContext, request))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (failure: IllegalStateException) {
-                    // A background retry may be denied foreground-service startup.
-                    // WorkManager can still run this durable request as ordinary work.
+                    // A background retry may be denied foreground-service startup (a stopped run, also an
+                    // IllegalStateException, rethrows above). WorkManager can still run it as ordinary work.
                     Log.w(TAG, "attachment_foreground_unavailable type=${failure.javaClass.simpleName}")
                 }
             }
@@ -185,9 +187,8 @@ class AttachmentDownloadWorker : CoroutineWorker {
             Log.i(TAG, "attachment_work_permission_pending run_attempt=$runAttemptCount")
             Result.retry()
         } catch (cancel: CancellationException) {
-            // A cancelled shared fetch does not mean WorkManager stopped this
-            // worker. Finish that transfer so its foreground notification and
-            // interactive intent cannot linger. Scheduler cancellation still
+            // A cancelled shared fetch does not mean WorkManager stopped this worker. Finish that transfer so its
+            // foreground notification and interactive intent cannot linger. Scheduler cancellation still
             // propagates and retains intent for the next run.
             if (!currentCoroutineContext().isActive) {
                 val reason =
@@ -209,10 +210,8 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 intentStore.spendTransientRetry(request)
                 Result.retry()
             } else {
-                // A terminal worker must not leave an identity permanently
-                // immune to a later automatic-backlog stop. The durable open
-                // intent remains; returning to the bubble can explicitly
-                // promote and retry it again.
+                // A terminal worker must not leave an identity permanently immune to a later automatic-backlog
+                // stop. The durable open intent remains, returning to the bubble can promote and retry it again.
                 intentStore.setInteractive(request, interactive = false)
                 intentStore.resetTransientRetry(request)
                 Result.failure()

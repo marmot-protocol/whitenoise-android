@@ -24,6 +24,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
 
 internal object ConversationWidgets {
@@ -103,15 +104,15 @@ internal object ConversationWidgets {
         ids.forEach { id -> manager.updateAppWidget(id, conversationWidgetViews(context, id, emptyList(), null)) }
     }
 
-    private suspend fun availableAccounts(
+    /** Account labels the widget may read, or null when locked, slow or failing. Cancellation propagates. */
+    internal suspend fun availableAccounts(
         state: WhiteNoiseAppState?,
         keyguard: KeyguardManager?,
     ): Set<String>? =
         if (state != null && widgetUnlocked(state, keyguard)) {
             try {
-                withTimeout(WIDGET_READ_TIMEOUT_MS) { state.marmotIo { listAccounts().map { it.label }.toSet() } }
-            } catch (_: TimeoutCancellationException) {
-                null
+                // The lookup's own deadline yields null, an enclosing deadline or cancellation still propagates.
+                withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) { state.marmotIo { listAccounts().map { it.label }.toSet() } }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

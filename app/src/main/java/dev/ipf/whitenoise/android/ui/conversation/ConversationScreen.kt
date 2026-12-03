@@ -88,7 +88,6 @@ import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerforma
 import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
@@ -120,7 +119,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerS
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlotListSaver
 import dev.ipf.whitenoise.android.ui.conversation.media.UriListSaver
-import dev.ipf.whitenoise.android.ui.conversation.media.appendPendingMediaSlots
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
@@ -1252,26 +1250,29 @@ internal fun ConversationScreen(
             dev.ipf.whitenoise.android.share
                 .PrivateShareFiles(context)
         }
+    // Keyboard Send and dictation Send share this one claim, so only the first send captures the staged shelf.
+    val attachmentSendClaim = remember(controller, chat.id) { StagedAttachmentSendClaim() }
+    val importedShareShelf =
+        ImportedShareComposerShelf(
+            pendingMediaSlotsState,
+            pendingDocumentUrisState,
+            documentDraftIdsState,
+            conversationAccountRef,
+            chat.group.groupIdHex,
+        )
+    val activeMediaDraftState = remember { arrayOfNulls<ConversationMediaDraftState>(1) }
     val exitConversation = {
         scrollCoordinator.cancelForegroundRestoreForUserIntent()
         dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
             dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.NavigationRequested,
         )
-        val exitingUris = (pendingMediaSlots.map { it.uri } + pendingDocumentUris).filter(importedShareFiles::owns)
-        pendingMediaSlots = pendingMediaSlots.filterNot { importedShareFiles.owns(it.uri) }
-        pendingDocumentUris = pendingDocumentUris.filterNot(importedShareFiles::owns)
-        appState.launchMutation {
-            runCatchingCancellable {
-                withContext(Dispatchers.IO) {
-                    importedShareFiles.leases.changeShelf(
-                        importedShareAccount,
-                        chat.group.groupIdHex,
-                        exitingUris,
-                        emptyList(),
-                    )
-                }
-            }.onFailure { appState.present(R.string.share_import_storage) }
-        }
+        importedShareShelf.exit(
+            appState,
+            importedShareFiles,
+            importedShareAccount,
+            activeMediaDraftState[0],
+            attachmentSendClaim.isHeld,
+        )
         exitConversationRoute()
     }
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
@@ -1284,7 +1285,10 @@ internal fun ConversationScreen(
         dev.ipf.whitenoise.android.share.ImportedShareShelf(
             importedShareAccount,
             chat.group.groupIdHex,
-            pendingMediaSlots.map { it.uri } + pendingDocumentUris,
+            dev.ipf.whitenoise.android.share.ImportedShareShelfProjection(
+                pendingMediaSlots.map { it.uri } + pendingDocumentUris,
+                pendingDocumentUris,
+            ),
             appState.inboundShareRevision,
         ) { restored ->
             val staging =
@@ -1292,15 +1296,7 @@ internal fun ConversationScreen(
                     appState.present(R.string.share_import_storage)
                     return@ImportedShareShelf
                 }
-            val recovered =
-                restoreImportedComposerAttachments(
-                    pendingMediaSlots,
-                    pendingDocumentUris,
-                    staging,
-                    importedShareFiles::owns,
-                )
-            pendingMediaSlots = recovered.mediaSlots
-            pendingDocumentUris = recovered.documentUris
+            importedShareShelf.restore(staging, importedShareFiles)
         }
         LaunchedEffect(chat.id, appState.inboundShareRevision, pendingMediaSlots.size, pendingDocumentUris.size) {
             val capped =
@@ -1311,12 +1307,7 @@ internal fun ConversationScreen(
                     maxItems = MEDIA_PICKER_MAX_ITEMS,
                 ) ?: return@LaunchedEffect
             val staged = capped.accepted
-            if (staged.mediaUris.isNotEmpty()) {
-                pendingMediaSlots = appendPendingMediaSlots(pendingMediaSlots, staged.mediaUris, MEDIA_PICKER_MAX_ITEMS)
-            }
-            if (staged.documentUris.isNotEmpty()) {
-                pendingDocumentUris = (pendingDocumentUris + staged.documentUris).distinct()
-            }
+            importedShareShelf.appendInbound(staged, MEDIA_PICKER_MAX_ITEMS)
             val acceptedCount = staged.mediaUris.size + staged.documentUris.size
             appState.presentAttachmentAdmission(context, acceptedCount, acceptedCount + capped.droppedCount)
         }
@@ -2289,6 +2280,7 @@ internal fun ConversationScreen(
             mediaSlots = pendingMediaSlots,
             documentShelf = DraftDocumentShelf(pendingDocumentUris, documentDraftIds),
         )
+    SideEffect { activeMediaDraftState[0] = mediaDraftState }
 
     val nativeComposerCleanupRevision =
         appState.nativeComposerCleanupRevision(controller.boundAccountRef, controller.group.groupIdHex)
@@ -2323,8 +2315,6 @@ internal fun ConversationScreen(
             mutableStateOf<dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection?>(null)
         }
     var stagedDocument by stagedDocumentState
-    // Keyboard Send and dictation Send share this one claim, so only the first send captures the staged shelf.
-    val attachmentSendClaim = remember(controller, chat.id) { StagedAttachmentSendClaim() }
 
     stagedDocument?.let { selected ->
         val account = conversationAccountRef

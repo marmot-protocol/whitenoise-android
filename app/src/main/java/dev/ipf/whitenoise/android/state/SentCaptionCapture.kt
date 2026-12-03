@@ -83,3 +83,15 @@ internal fun WhiteNoiseAppState.sendOwnedDraftIds(
         if (owner == null || owner.replyTarget != null) emptyList() else owner.draftAttachmentIds
     }
 }
+
+/** Whether an active or retrying retained media reply still depends on this chat's native draft revision. */
+internal fun WhiteNoiseAppState.hasActiveRetainedReplyDraft(
+    account: String,
+    group: String,
+): Boolean {
+    val uploads = retainedMediaUploads(account, group)
+    return activeUploadKeys(account, group).any { key ->
+        val owner = uploads.get(key)
+        owner != null && (owner.replyTarget != null || owner.replyRevision != null)
+    }
+}

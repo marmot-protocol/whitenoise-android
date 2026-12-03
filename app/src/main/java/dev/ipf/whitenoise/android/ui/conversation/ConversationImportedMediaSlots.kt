@@ -9,6 +9,24 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.appendPendingMediaSlots
+import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
+
+/** Appends imported media URIs without duplicating slots already present by URI or deterministic ID. */
+internal fun appendUniqueImportedMediaSlots(
+    current: List<PendingMediaSlot>,
+    uris: List<Uri>,
+    maxItems: Int,
+    identity: ImportedShareIdentity? = null,
+): List<PendingMediaSlot> {
+    val existingIds = current.mapTo(HashSet(), PendingMediaSlot::id)
+    val existingUris = current.mapTo(HashSet(), PendingMediaSlot::uri)
+    val added =
+        uris.filterNot { uri ->
+            uri in existingUris || identity?.mediaSlotId(uri)?.let { it in existingIds } == true
+        }
+    val createSlot = identity?.let { owner -> owner::mediaSlot } ?: ::newPendingMediaSlot
+    return appendPendingMediaSlots(current, added, maxItems, createSlot)
+}
 
 /** Restores imported ordering while preserving edited occurrence identities and ordinary picker positions. */
 internal fun restoreImportedMediaSlots(
@@ -16,10 +34,27 @@ internal fun restoreImportedMediaSlots(
     restored: List<Uri>,
     maxItems: Int,
     owns: (Uri) -> Boolean,
+    identity: ImportedShareIdentity? = null,
 ): List<PendingMediaSlot> {
-    val retained = current.filter { !owns(it.uri) || it.uri in restored }
-    val added = restored.filterNot { uri -> retained.any { it.uri == uri } }
-    val appended = appendPendingMediaSlots(retained, added, maxItems)
+    val restoredById =
+        if (identity == null) {
+            emptyMap()
+        } else {
+            restored.mapNotNull { uri -> identity.mediaSlotId(uri)?.let { it to uri } }.toMap()
+        }
+    val ownedUris = current.filter { owns(it.uri) }.mapTo(HashSet(), PendingMediaSlot::uri)
+    val retained =
+        current.mapNotNull { slot ->
+            when {
+                !owns(slot.uri) -> {
+                    val rebound = restoredById[slot.id]?.takeUnless { it in ownedUris }
+                    if (rebound != null) slot.copy(uri = rebound) else slot
+                }
+                slot.uri in restored -> slot
+                else -> null
+            }
+        }
+    val appended = appendUniqueImportedMediaSlots(retained, restored, maxItems, identity)
     val importedInOrder = appended.filter { owns(it.uri) }.sortedBy { restored.indexOf(it.uri) }.iterator()
     return appended.map { slot -> if (owns(slot.uri)) importedInOrder.next() else slot }
 }
@@ -30,16 +65,68 @@ internal fun restoreImportedComposerAttachments(
     currentDocuments: List<Uri>,
     staging: ShareStreamStaging,
     owns: (Uri) -> Boolean,
+    identity: ImportedShareIdentity? = null,
 ): RestoredConversationAttachments {
-    val allRestored = (staging.mediaUris + staging.documentUris).toSet()
-    val existingMedia = currentMedia.filter { owns(it.uri) && it.uri in allRestored }.map { it.uri }
-    val existingDocuments = currentDocuments.filter { owns(it) && it in allRestored }
-    val media = (staging.mediaUris.filterNot { it in existingDocuments } + existingMedia).distinct()
-    val documents = (staging.documentUris.filterNot { it in existingMedia } + existingDocuments).distinct()
+    val allRestored = (staging.mediaUris + staging.documentUris).distinct()
+    val allRestoredSet = allRestored.toSet()
+    val existingMedia = currentMedia.filter { owns(it.uri) && it.uri in allRestoredSet }.map { it.uri }
+    val existingDocuments = currentDocuments.filter { owns(it) && it in allRestoredSet }
+    val ownedSet = (existingMedia + existingDocuments).toSet()
+    val (reboundToMedia, reboundDocsByNative) =
+        reboundImportedNativeEntries(
+            currentMedia,
+            currentDocuments,
+            allRestored.filterNot(ownedSet::contains),
+            owns,
+            identity,
+        )
+    val mediaExcluded = (existingDocuments + reboundDocsByNative.values).toSet()
+    val documentExcluded = (existingMedia + reboundToMedia).toSet()
+    val media = (staging.mediaUris.filterNot(mediaExcluded::contains) + existingMedia + reboundToMedia).distinct()
+    val documents =
+        (staging.documentUris.filterNot(documentExcluded::contains) + existingDocuments + reboundDocsByNative.values)
+            .distinct()
+    val retainedDocuments = currentDocuments.filterNot(owns).map { uri -> reboundDocsByNative[uri] ?: uri }
+    val addedDocuments = documents.filterNot(retainedDocuments::contains)
     return RestoredConversationAttachments(
-        restoreImportedMediaSlots(currentMedia, media, Int.MAX_VALUE, owns),
-        (currentDocuments.filterNot(owns) + documents).distinct(),
+        restoreImportedMediaSlots(currentMedia, media, Int.MAX_VALUE, owns, identity),
+        (retainedDocuments + addedDocuments).distinct(),
     )
+}
+
+private fun reboundImportedNativeEntries(
+    currentMedia: List<PendingMediaSlot>,
+    currentDocuments: List<Uri>,
+    unbound: List<Uri>,
+    owns: (Uri) -> Boolean,
+    identity: ImportedShareIdentity?,
+): Pair<Set<Uri>, Map<Uri, Uri>> {
+    if (identity == null || unbound.isEmpty()) return emptySet<Uri>() to emptyMap()
+    val restoredMediaById =
+        buildMap {
+            for (uri in unbound) {
+                val id = identity.mediaSlotId(uri)
+                if (id != null) put(id, uri)
+            }
+        }
+    val restoredDocById =
+        buildMap {
+            for (uri in unbound) {
+                val id = identity.documentAttachmentId(uri)
+                if (id != null) put(id, uri)
+            }
+        }
+    val reboundToMedia =
+        currentMedia.filterNot { owns(it.uri) }.mapNotNull { slot -> restoredMediaById[slot.id] }.toSet()
+    val reboundDocs =
+        buildMap {
+            for (uri in currentDocuments) {
+                val nativeId = if (owns(uri)) null else identity.documentDraftIds[uri.toString()]
+                val matched = if (nativeId == null) null else restoredDocById[nativeId]
+                if (matched != null && matched !in reboundToMedia) put(uri, matched)
+            }
+        }
+    return reboundToMedia to reboundDocs
 }
 
 /** An over-limit recovery requires explicit removal; it must never silently drop a saved source. */

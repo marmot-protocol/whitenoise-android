@@ -138,7 +138,8 @@ class MainThreadConfinementCoverageTest {
     @Test
     fun intentionallyOffMainReadsRemainOutsideTheAssertionBoundary() {
         val source = appStateSource().readText()
-        val networkRegistration = source.functionSection("registerActiveNetworkListener")
+        val networkRegistration =
+            sourceFile("AppNetworkConnectivity.kt").readText().functionSection("registerActiveNetworkListener")
         assertFalse("ConnectivityManager Binder work intentionally runs off-main", "assertMainThread" in networkRegistration)
 
         val profiles = profilePresentationsSource().readText()

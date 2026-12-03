@@ -106,7 +106,14 @@ internal fun ConversationController.expiryOrderFor(item: TimelineMessage): Map<S
     return firstMessageOrder(loadedTimelineMessagesInDisplayOrder().map { it.record.messageIdHex })
 }
 
-/** Builds expiry input without consulting the group's mutable policy. */
+/**
+ * Builds expiry input without consulting the group's mutable policy (#797). Send-time deferral ends for a received
+ * row at or before the read cursor the visit opened with, or once this visit anchored the row's read. That cursor never
+ * moves during the visit, and anchors are written only after `markTimelineMessageRead` succeeds, so a pending, failed
+ * or cancelled read never ends deferral. An anchored row without a pinned retention duration falls back to its engine
+ * deadline. Accepted costs: a row read this visit whose anchor was trimmed with the window stays visible when it loads
+ * again until it is viewed again, and a read on another device does not end deferral until the chat is reopened.
+ */
 internal fun ConversationController.localExpiryRow(
     message: TimelineMessage,
     messageOrder: Map<String, Int>,
@@ -128,10 +135,11 @@ internal fun ConversationController.localExpiryRow(
         // The account's own message from another device expires like its own sends, with no read deferral.
         deferSendTimeExpiry =
             !message.fromOtherOwnDevice &&
+                readAnchoredAtSeconds[record.messageIdHex] == null &&
                 isDisappearingSendTimeExpiryDeferred(
                     record = record,
-                    lastReadMessageId = lastReadMessageId,
-                    lastReadTimelineAt = persistedLastReadTimelineAt,
+                    lastReadMessageId = visitStartRead.value?.messageId,
+                    lastReadTimelineAt = visitStartRead.value?.timelineAt,
                     messageOrder = messageOrder,
                 ),
     )

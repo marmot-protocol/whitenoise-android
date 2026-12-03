@@ -3,9 +3,17 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.activeNotificationGroupIds
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.ContinuationInterceptor
 
 /**
  * The profile [event] says was unlinked from its account by another of the account's devices, or null for any
@@ -29,13 +37,14 @@ internal fun deviceUnlinkedAccount(event: MarmotEventFfi) = (event as? MarmotEve
 internal suspend fun WhiteNoiseAppState.presentDeviceUnlinked(
     accountRef: String,
     copy: Long = accountSession.copyLifetimes.capture(accountRef),
+    cleanup: UnlinkedAccountCleanup? = null,
 ) {
     val name = accounts.firstOrNull { it.label == accountRef }?.accountIdHex?.let(::unlinkedAccountName)
-    if (startUnlinkedAccountWipeIfChosen(accountRef, copy, name)) return
+    if (startUnlinkedAccountWipeIfChosen(accountRef, copy, name, cleanup)) return
     // With the setting off the user keeps the account, so turning it on later leaves it. With it on, the user kept
     // the account earlier or its copy is gone.
     if (!wipeWhenUnlinked) keepUnlinkedAccount(accountRef)
-    announceDeviceUnlinked(accountRef, copy, name)
+    announceDeviceUnlinked(accountRef, copy, name, cleanup)
 }
 
 /** The notice, account switch and notification cleanup of [presentDeviceUnlinked] for a copy that stays here. */
@@ -43,9 +52,19 @@ internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
     accountRef: String,
     copy: Long,
     name: String?,
+    cleanup: UnlinkedAccountCleanup? = null,
 ) {
     val copies = accountSession.copyLifetimes
-    val listed = readWithRetries { runCatchingCancellable { refreshAccounts() }.isSuccess }
+    // The event listener hands the privacy cleanup over when it accepts the unlink. Any other caller starts it here,
+    // before this handler first suspends, so a handler cancelled at any point cannot stop it either.
+    val owned =
+        cleanup ?: startUnlinkedAccountCleanup(
+            accountRef,
+            copy,
+            currentCoroutineContext()[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Main,
+            CoroutineStart.UNDISPATCHED,
+        )
+    val listed = owned.listed.await()
     val active = activeAccountRef == accountRef
     val next = signOutOutcome(accounts, accountRef).nextActiveRef
     val gone = unlinkedCopyGone(listed, accountListLoaded, isListed = accounts.any { it.label == accountRef })
@@ -60,16 +79,41 @@ internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
             )
         }
     }
-    // Beginning a switch supersedes one the user has pending, so an outdated handler must not begin it at all, and
-    // the switch is decided before the cleanup below suspends, so it cannot override a choice the user makes meanwhile.
-    // A switch that fails still leaves the account's notifications to clear.
-    try {
-        if (active && next != null && copies.isCurrent(accountRef, copy)) {
-            setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) })
-        }
-    } finally {
-        clearUnlinkedAccountNotifications(accountRef, copy, listed)
+    // Beginning a switch supersedes one the user has pending, so an outdated handler must not begin it at all. The
+    // switch never waits on the cleanup, so it cannot override a choice the user makes while the cleanup runs, and a
+    // switch that fails still leaves the cleanup to finish.
+    if (active && next != null && copies.isCurrent(accountRef, copy)) {
+        setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) })
     }
+    owned.done.join()
+}
+
+/** The unlinked account's shared account-list read and its privacy cleanup, both owned by the mutation scope. */
+internal class UnlinkedAccountCleanup(
+    val listed: Deferred<Boolean>,
+    val done: Job,
+)
+
+/**
+ * Starts [accountRef]'s privacy cleanup on the app's mutation scope, which is never cancelled, so no listener or
+ * handler cancelled later can stop it. It re-reads the account list once, shares that read through
+ * [UnlinkedAccountCleanup.listed], and rechecks the copy under the account lifetime before clearing anything.
+ */
+internal fun WhiteNoiseAppState.startUnlinkedAccountCleanup(
+    accountRef: String,
+    copy: Long,
+    dispatcher: CoroutineDispatcher,
+    start: CoroutineStart = CoroutineStart.DEFAULT,
+): UnlinkedAccountCleanup {
+    val listed =
+        mutationsScope.async(dispatcher, start) {
+            readWithRetries { runCatchingCancellable { refreshAccounts() }.isSuccess }
+        }
+    val done =
+        mutationsScope.launch(dispatcher, start) {
+            clearUnlinkedAccountNotifications(accountRef, copy, listed.await())
+        }
+    return UnlinkedAccountCleanup(listed, done)
 }
 
 /**
