@@ -45,23 +45,23 @@ internal val LOCAL_DELETE_GROUP = "b1".repeat(16)
 internal fun runLocalGroupDeleteTest(
     controllers: List<ChatsController>,
     block: suspend TestScope.() -> Unit,
-) =
-    runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+) = runTest {
+    Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+    try {
+        block()
+    } finally {
         try {
-            block()
-        } finally {
-            try {
-                withContext(NonCancellable) {
-                    controllers.forEach { controller ->
-                        controller.appState.mutationsScope.coroutineContext.job.cancelAndJoin()
-                    }
+            withContext(NonCancellable) {
+                controllers.forEach { controller ->
+                    val mutations = controller.appState.mutationsScope
+                    mutations.coroutineContext.job.cancelAndJoin()
                 }
-            } finally {
-                Dispatchers.resetMain()
             }
+        } finally {
+            Dispatchers.resetMain()
         }
     }
+}
 
 /** The real app state and chat list over a fake native runtime that records every call by name. */
 internal data class LocalGroupDeleteFixture(
