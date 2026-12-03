@@ -51,6 +51,7 @@ internal fun ChatContextMenu(
     onAbandon: ChatAbandonMenuAction? = null,
     historyDeleteBlocked: Boolean = false,
     touchX: Float? = null,
+    onPopupMountedChange: ((Boolean) -> Unit)? = null,
 ) {
     val items =
         buildList {
@@ -150,15 +151,7 @@ internal fun ChatContextMenu(
                         R.drawable.ic_person_remove,
                         "Abandon",
                         destructive = true,
-                        explanation =
-                            chatsExplanation(
-                                groupAbandonmentActionLabel(onAbandon.isDm),
-                                if (onAbandon.isDm) {
-                                    R.string.explanation_chat_actions_abandon_dm
-                                } else {
-                                    R.string.explanation_chat_actions_abandon_group
-                                },
-                            ),
+                        explanation = chatAbandonExplanation(onAbandon.isDm),
                         beforeShow = onDismiss,
                     ) { onAbandon.onClick() },
                 )
@@ -200,8 +193,16 @@ internal fun ChatContextMenu(
         touchX = touchX,
         focusable = focusable,
         canRunAction = canRunAction,
+        onPopupMountedChange = onPopupMountedChange,
     )
 }
+
+/** Matches the explanation to the conversation's abandonment action. */
+private fun chatAbandonExplanation(isDm: Boolean): Explanation =
+    chatsExplanation(
+        groupAbandonmentActionLabel(isDm),
+        if (isDm) R.string.explanation_chat_actions_abandon_dm else R.string.explanation_chat_actions_abandon_group,
+    )
 
 /** Command labels stay localized and expose one stable action target to semantics and gesture tests. */
 @Composable

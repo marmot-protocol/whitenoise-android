@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.core.forwardMediaNeedsLocalBytes
 import dev.ipf.whitenoise.android.core.pollCopyText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
@@ -118,7 +119,7 @@ internal fun rememberMessageBubbleForwardAvailability(
     val cacheOnlyIndices =
         remember(attachments) {
             attachments.accepted.mapNotNull { entry ->
-                entry.index.takeIf { entry.value.sourceEpoch != 0uL && entry.value.locators.isEmpty() }
+                entry.index.takeIf { forwardMediaNeedsLocalBytes(entry.value) }
             }
         }
     val readCache =

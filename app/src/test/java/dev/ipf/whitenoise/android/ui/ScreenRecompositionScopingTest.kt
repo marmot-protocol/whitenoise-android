@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -85,25 +86,8 @@ class ScreenRecompositionScopingTest {
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
         val controller = ChatsController(appState)
         controller.items = (0 until CHAT_ROW_COUNT).map(::chatItem)
-        lateinit var searchViewport: GlobalSearchViewport
         try {
-            composeRule.setContent {
-                val viewport = rememberGlobalSearchViewport()
-                searchViewport = viewport
-                WhiteNoiseTheme {
-                    Surface {
-                        ChatsScreen(
-                            appState = appState,
-                            controller = controller,
-                            onOpenSettings = {},
-                            onOpenGroup = { _, _, _, _ -> },
-                            searchViewport = viewport,
-                        )
-                    }
-                }
-            }
-            composeRule.onNodeWithTag("chats.list").assertExists()
-
+            val searchViewport = mountScrollableChats(appState, controller)
             val listState = searchViewport.listState(showArchived = false)
             // Start inside the row so the trace measures offset changes without the transition off the list head.
             val initialOffset = PIXEL_SCROLL_OFFSETS.first()
@@ -130,6 +114,66 @@ class ScreenRecompositionScopingTest {
             composeRule.runOnIdle { controller.onCleared() }
             cancelAppStateScope(appState)
         }
+    }
+
+    /** An actual pointer drag starts the list gesture without recomposing the ChatsScreen body. */
+    @Test
+    @Config(application = Application::class)
+    fun startingListDragDoesNotRecomposeChatsScreen() {
+        val appState = createChatsAppState()
+        appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
+        val controller = ChatsController(appState)
+        controller.items = (0 until CHAT_ROW_COUNT).map(::chatItem)
+        try {
+            lateinit var viewport: GlobalSearchViewport
+            val mountRuns = countComposableRuns("ChatsScreen") { viewport = mountScrollableChats(appState, controller) }
+            assertTrue("The tracer must see ChatsScreen during mount", mountRuns > 0)
+            val list = composeRule.onNodeWithTag("chats.list")
+            val listState = viewport.listState(showArchived = false)
+            val trace = mutableMapOf<String, Int>()
+            try {
+                val dragRuns =
+                    countComposableRuns("ChatsScreen", trace) {
+                        list.performTouchInput {
+                            down(center)
+                            moveBy(Offset(0f, -32f))
+                        }
+                        composeRule.runOnIdle { assertTrue(listState.isScrollInProgress) }
+                    }
+                assertEquals("Starting a list drag recomposed ChatsScreen: $trace", 0, dragRuns)
+            } finally {
+                list.performTouchInput { up() }
+            }
+        } finally {
+            composeRule.runOnIdle { controller.onCleared() }
+            cancelAppStateScope(appState)
+        }
+    }
+
+    /** Mounts the real recent list and exposes its viewport for the scroll regression tests. */
+    private fun mountScrollableChats(
+        appState: WhiteNoiseAppState,
+        controller: ChatsController,
+    ): GlobalSearchViewport {
+        lateinit var searchViewport: GlobalSearchViewport
+        composeRule.setContent {
+            val viewport = rememberGlobalSearchViewport()
+            searchViewport = viewport
+            WhiteNoiseTheme {
+                Surface {
+                    ChatsScreen(
+                        appState = appState,
+                        controller = controller,
+                        onOpenSettings = {},
+                        onOpenGroup = { _, _, _, _ -> },
+                        searchViewport = viewport,
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("chats.list").assertExists()
+        composeRule.waitForIdle()
+        return searchViewport
     }
 
     /** A profile update on the plain recent list leaves the ChatsScreen body alone; rows track their own titles. */

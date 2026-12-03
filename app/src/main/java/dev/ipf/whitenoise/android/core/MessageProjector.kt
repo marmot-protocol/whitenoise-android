@@ -520,9 +520,7 @@ object MessageProjector {
                 mediaReferences.isEmpty() || mediaReferences.size != mediaTagCount ->
                     ForwardBlockedReason.MalformedAttachment
                 mediaReferences.withIndex().any { (index, reference) ->
-                    reference.sourceEpoch != 0uL &&
-                        reference.locators.isEmpty() &&
-                        index !in cachedAttachmentIndices
+                    forwardMediaNeedsLocalBytes(reference) && index !in cachedAttachmentIndices
                 } -> ForwardBlockedReason.UnavailableAttachment
                 mediaCaption(message, editedText ?: message.plaintext)
                     ?.let { exceedsOutgoingMessageLimit(it.trim()) } == true -> ForwardBlockedReason.TooLong
