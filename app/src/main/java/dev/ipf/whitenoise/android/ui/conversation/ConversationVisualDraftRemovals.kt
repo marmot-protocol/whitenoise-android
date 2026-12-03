@@ -12,7 +12,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Owns explicit visual removals until the app-scoped native write has settled. */
+/** Tracks explicit visual removals on Main, including the app-scoped cleanup after the screen closes. */
 internal class ConversationVisualDraftRemovals(
     private val appState: WhiteNoiseAppState,
     private val groupIdHex: String,
@@ -28,7 +28,8 @@ internal class ConversationVisualDraftRemovals(
     ): Boolean {
         if ((accountRef to slot.id) in pending) return true
         val removedIds = tombstones.attachmentIds(accountRef, groupIdHex)
-        return removedIds.isNotEmpty() && visualDraftAttachmentIds(accountRef, groupIdHex, slot).any(removedIds::contains)
+        return removedIds.isNotEmpty() &&
+            visualDraftAttachmentIds(accountRef, groupIdHex, slot).any(removedIds::contains)
     }
 
     fun remove(
@@ -42,7 +43,7 @@ internal class ConversationVisualDraftRemovals(
         val attachmentId = backed?.attachment?.id ?: prepared?.attachment?.id
         val removal = Removal(attachmentId, backed?.sourceLeaseId)
         pending[key] = removal
-        val candidates = if (attachmentId == null) visualDraftAttachmentIds(accountRef, groupIdHex, slot) else setOf(attachmentId)
+        val candidates = attachmentId?.let(::setOf) ?: visualDraftAttachmentIds(accountRef, groupIdHex, slot)
         candidates.forEach { fence(accountRef, removal, it) }
         refresh(accountRef)
         val runtime = appState.runtimeGeneration
@@ -50,7 +51,8 @@ internal class ConversationVisualDraftRemovals(
             try {
                 val result = preparationMutex.withLock { delete(accountRef, removal) }
                 val failed =
-                    result !is MessageDraftMutationResult.Success && result != MessageDraftMutationResult.MissingAttachment
+                    result !is MessageDraftMutationResult.Success &&
+                        result != MessageDraftMutationResult.MissingAttachment
                 if (failed && runtime == appState.runtimeGeneration && accountRef == appState.activeAccountRef) {
                     appState.presentConversationTransient(
                         accountRef,

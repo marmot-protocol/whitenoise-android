@@ -68,11 +68,14 @@ class ConversationDraftRestorationPlanTest {
         val video = attachment(id, "video/mp4")
         val inputs = emptyInputs().copy(slots = listOf(removed, fresh))
 
-        val plan = planDraftRestoration(inputs, "account", "group", listOf(video), setOf(id))
+        // The native copy can still be preparing or already deleted while the tombstone remains active.
+        for (attachments in listOf(listOf(video), emptyList())) {
+            val plan = planDraftRestoration(inputs, "account", "group", attachments, setOf(id))
 
-        assertEquals(listOf(fresh), plan.retainedSlots)
-        assertTrue(plan.reconciliation.unmatched.isEmpty())
-        assertTrue(plan.reconciliation.mediaBySlotId.isEmpty())
+            assertEquals(listOf(fresh), plan.retainedSlots)
+            assertTrue(plan.reconciliation.unmatched.isEmpty())
+            assertTrue(plan.reconciliation.mediaBySlotId.isEmpty())
+        }
     }
 
     /** A restored document removed from the native draft leaves the shelf and its prepared bytes. */

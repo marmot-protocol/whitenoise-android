@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
+@file:Suppress("FunctionNaming", "MatchingDeclarationName") // This file owns the draft state and its Compose hosts.
 
 package dev.ipf.whitenoise.android.ui.conversation
 
@@ -70,6 +70,7 @@ internal class ConversationMediaDraftState(
 ) {
     // Every inspection, preview and render names its pick's draft's outgoing domain per call.
     private val renderer = PhotoEditorRenderer()
+    private val groupIdHex get() = controller.group.groupIdHex
 
     /** The outgoing domain of one pick's draft, by slot id or document URI, for previews that hold no controller. */
     fun pickedMediaDomain(pick: String?): MediaTrustDomain = controller.outgoingMediaTrustDomain(pick)
@@ -109,7 +110,7 @@ internal class ConversationMediaDraftState(
     private var inputsRevision = 0L
     private var editsRevision = 0L
     private val preparationMutex = Mutex()
-    private val visualRemovals = ConversationVisualDraftRemovals(appState, controller.group.groupIdHex, stager, preparationMutex)
+    private val visualRemovals = ConversationVisualDraftRemovals(appState, groupIdHex, stager, preparationMutex)
     private val documentOwnerFence = DraftDocumentOwnerFence()
     private var documentRemovalFence = DraftDocumentRemovalFence()
 
@@ -256,7 +257,10 @@ internal class ConversationMediaDraftState(
                         )
                     if (ownsSlot(slot.id, accountRef)) {
                         backedPhotos += slot.id to updated
-                    } else if (!visualRemovals.isRemoving(accountRef, slot) && !keepsNativeDraft(accountRef, updated.attachment.id)) {
+                    } else if (
+                        !visualRemovals.isRemoving(accountRef, slot) &&
+                        !keepsNativeDraft(accountRef, updated.attachment.id)
+                    ) {
                         stager.remove(accountRef, controller.group.groupIdHex, updated)
                     }
                 } else if (ownsSlot(slot.id, accountRef)) {
@@ -269,8 +273,8 @@ internal class ConversationMediaDraftState(
     }
 
     /** Revokes send ownership immediately, including removal before background preparation has completed. */
-    fun releasePreparedPhoto(slotId: String) {
-        val slot = currentSlots.firstOrNull { it.id == slotId } ?: return
+    fun releasePreparedPhoto(slot: PendingMediaSlot) {
+        val slotId = slot.id
         clearRequestedEditor(slotId)
         activeEditor?.takeIf { it.slot.id == slotId }?.let(::dismissEditor)
         editsRevision += 1L
@@ -410,7 +414,7 @@ internal class ConversationMediaDraftState(
                         ?.mediaAttachments
                         ?.firstOrNull { it.id == attachmentId }
                         ?.let { DraftPreparedPhoto(it, it.editorDigest()) }
-                if (removed != null) stager.removeAttachment(accountRef, groupId, removed.attachment.id, removed.attachmentDigest)
+                removed?.let { stager.removeAttachment(accountRef, groupId, attachmentId, it.attachmentDigest) }
                 appState.draftAttachmentRemovalTombstones.complete(sharedRemoval)
                 removalFence.completeRemoval(ownedRemoval.removal)
                 val currentUris = currentDocumentUris.map(Uri::toString)
@@ -605,8 +609,10 @@ internal class ConversationMediaDraftState(
         when (result) {
             is PhotoDraftStageResult.Success -> handleStagedPhoto(slot, accountRef, result.photo)
             is PhotoDraftStageResult.NotEditable -> {
-                if (ownsSlot(slot.id, accountRef)) markNotEditable(slot.id, result)
-                stageVisualAttachment(slot, accountRef)
+                if (ownsSlot(slot.id, accountRef)) {
+                    markNotEditable(slot.id, result)
+                    stageVisualAttachment(slot, accountRef)
+                }
             }
             is PhotoDraftStageResult.PreparedOnly -> {
                 publishPreparedVisual(slot, accountRef, result.photo, sourceUnavailable = true)
@@ -625,18 +631,10 @@ internal class ConversationMediaDraftState(
         slot: PendingMediaSlot,
         accountRef: String,
     ) {
-        val pending =
-            slot.takeUnless { visualRemovals.isRemoving(accountRef, it) }
-                ?.let { attachmentReader.readVisualDraft(it.uri, it.id, toFile = true) }
-                ?: return
         val prepared =
-            stageVisualDraft(
-                appState.messageDraftRepository,
-                controller.group.groupIdHex,
-                accountRef,
-                slot,
-                pending,
-            ) ?: return
+            attachmentReader.stageVisualDraft(appState.messageDraftRepository, groupIdHex, accountRef, slot) {
+                ownsSlot(slot.id, accountRef) && !visualRemovals.isRemoving(accountRef, slot)
+            } ?: return
         publishPreparedVisual(slot, accountRef, prepared)
     }
 
@@ -655,7 +653,7 @@ internal class ConversationMediaDraftState(
                 showUnavailableIfRequested(slot.id)
             }
         } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
-            stager.removeAttachment(accountRef, controller.group.groupIdHex, prepared.attachment.id, prepared.attachmentDigest)
+            stager.removeAttachment(accountRef, groupIdHex, prepared.attachment.id, prepared.attachmentDigest)
         }
     }
 
@@ -675,9 +673,7 @@ internal class ConversationMediaDraftState(
             val prepared =
                 stageGenericAttachment(
                     appState.messageDraftRepository,
-                    controller.group.groupIdHex,
-                    accountRef,
-                    attachmentId,
+                    DraftAttachmentTarget(accountRef, controller.group.groupIdHex, attachmentId),
                     pending,
                 ) ?: return
             val currentUris = currentDocumentUris.map(Uri::toString)
@@ -685,7 +681,7 @@ internal class ConversationMediaDraftState(
             if (stillSelected && canPublishDocument(uri.toString(), currentUris, owner, removalFence)) {
                 preparedDocuments += uri to prepared
             } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
-                stager.removeAttachment(accountRef, controller.group.groupIdHex, prepared.attachment.id, prepared.attachmentDigest)
+                stager.removeAttachment(accountRef, groupIdHex, prepared.attachment.id, prepared.attachmentDigest)
             }
         } finally {
             preparingSlotIds -= attachmentId
@@ -710,9 +706,9 @@ internal class ConversationMediaDraftState(
         photo: DraftBackedPhoto,
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
-        if (visualRemovals.acceptPrepared(accountRef, slot.id, photo.attachment.id, photo.sourceLeaseId)) return
-        if (!ownsSlot(slot.id, accountRef)) {
-            if (!keepsNativeDraft(accountRef, photo.attachment.id)) {
+        val accepted = visualRemovals.acceptPrepared(accountRef, slot.id, photo.attachment.id, photo.sourceLeaseId)
+        if (accepted || !ownsSlot(slot.id, accountRef)) {
+            if (!accepted && !keepsNativeDraft(accountRef, photo.attachment.id)) {
                 stager.remove(accountRef, controller.group.groupIdHex, photo)
             }
             clearRequestedEditor(slot.id)
@@ -881,7 +877,7 @@ internal fun ConversationMediaDraftContent(
                         if (onClosePreview != null) {
                             onClosePreview()
                         } else {
-                            mediaSlots.forEach { state.releasePreparedPhoto(it.id) }
+                            mediaSlots.forEach(state::releasePreparedPhoto)
                             documentUris.forEach(state::releasePreparedDocument)
                             onMediaSlotsChange(emptyList())
                             onDocumentUrisChange(emptyList())
@@ -912,7 +908,7 @@ internal fun ConversationMediaDraftContent(
                         )
                     },
                     onRemoveAt = { index ->
-                        mediaSlots.getOrNull(index)?.id?.let(state::releasePreparedPhoto)
+                        mediaSlots.getOrNull(index)?.let(state::releasePreparedPhoto)
                         onMediaSlotsChange(mediaSlots.filterIndexed { itemIndex, _ -> itemIndex != index })
                     },
                     onRemoveDocumentAt = { index ->
@@ -938,7 +934,7 @@ internal fun ConversationMediaDraftContent(
                     nonEditableMediaDescriptions = state.nonEditableDescriptions,
                     onCollectionChange = { order ->
                         val keptIds = order.media.mapTo(mutableSetOf()) { it.id }
-                        mediaSlots.filterNot { it.id in keptIds }.forEach { state.releasePreparedPhoto(it.id) }
+                        mediaSlots.filterNot { it.id in keptIds }.forEach(state::releasePreparedPhoto)
                         documentUris.filterNot { it in order.documents }.forEach(state::releasePreparedDocument)
                         onMediaSlotsChange(order.media)
                         onDocumentUrisChange(order.documents)

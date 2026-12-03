@@ -13,11 +13,13 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 
+private val restoreFixtureBytes = "draft fixture".encodeToByteArray()
+
 internal fun nativeAttachment(
     id: String,
     name: String,
     mediaType: String,
-    bytes: ByteArray = byteArrayOf(1, 2, 3),
+    bytes: ByteArray = restoreFixtureBytes.copyOf(),
 ): MessageDraftAttachmentFfi =
     MessageDraftAttachmentFfi(
         id,

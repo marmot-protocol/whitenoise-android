@@ -27,19 +27,23 @@ import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
+import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureDraftForSend
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.composerVisualAttachmentWidth
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -57,6 +61,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Exercises the real composer owner while a controlled native read returns a stale snapshot. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -79,8 +85,10 @@ class ConversationDraftRestoreRemovalTest {
                 val context = ApplicationProvider.getApplicationContext<Context>()
                 val group = conversationTimelineTestGroup()
                 val photos = cleanupAttachments(group.groupIdHex)
-                val gateway = DraftRestoreRemovalGateway(MessageDraftFfi(group.groupIdHex, "caption", null, photos, 1L, 1L))
-                val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
+                val gateway =
+                    DraftRestoreRemovalGateway(MessageDraftFfi(group.groupIdHex, "caption", null, photos, 1L, 1L))
+                val repository =
+                    MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
                 val app = appForRestore(context, repository)
                 val controller = ConversationController(appState = app, initialGroup = group)
                 val owner =
@@ -103,11 +111,7 @@ class ConversationDraftRestoreRemovalTest {
                 gateway.beforeReadReturns = { error("transient native read failure") }
                 val restored = requireNotNull(owner.restorePersistedAttachments())
                 assertEquals(2, restored.mediaSlots.size)
-                val newerPick =
-                    PendingMediaSlot(
-                        "new-picker-occurrence",
-                        newPhotoUri(context),
-                    )
+                val newerPick = PendingMediaSlot("new-picker-occurrence", newPhotoUri(context))
                 val shareRevision = app.inboundShareRevision
                 val pendingClear = requireNotNull(app.captureDraftForSend("account", group.groupIdHex))
                 app.clearDraftAfterSuccessfulSend(pendingClear)
@@ -179,8 +183,10 @@ class ConversationDraftRestoreRemovalTest {
                 val context = ApplicationProvider.getApplicationContext<Context>()
                 val group = conversationTimelineTestGroup()
                 val photo = nativeAttachment("saved-photo", "saved.jpg", "image/jpeg")
-                val gateway = DraftRestoreRemovalGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(photo), 1L, 1L))
-                val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
+                val gateway =
+                    DraftRestoreRemovalGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(photo), 1L, 1L))
+                val repository =
+                    MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
                 val app = appForRestore(context, repository)
                 val owner =
                     ConversationMediaDraftState(
@@ -465,8 +471,10 @@ class ConversationDraftRestoreRemovalTest {
                         null,
                         emptyList(),
                     )
-                val gateway = DraftRestoreRemovalGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
-                val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
+                val gateway =
+                    DraftRestoreRemovalGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+                val repository =
+                    MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
                 val app = appForRestore(context, repository)
                 val controller = ConversationController(appState = app, initialGroup = group)
                 val owner =
@@ -496,18 +504,22 @@ class ConversationDraftRestoreRemovalTest {
         }
 
     @Test
-    fun removingPreparedPhotoRejectsAReplacementComposersStaleRead() =
-        verifyVisualRemoval("image/jpeg", prepared = true)
+    fun removingPreparedPhotoFencesAReplacementComposersRead() = verifyVisualRemoval("image/jpeg", prepared = true)
 
     @Test
     fun failedRemovalOfAnUnpreparedSavedVideoReconcilesAndReportsFailure() =
         verifyVisualRemoval("video/mp4", prepared = false, writeFailure = IllegalStateException("native write failed"))
 
+    @Suppress("LongMethod") // Keeps the restore, explicit removal, queued write and retry in execution order.
     private fun verifyVisualRemoval(
         mediaType: String,
         prepared: Boolean,
         writeFailure: RuntimeException? = null,
     ) = runTest {
+        val readStarted = CountDownLatch(1)
+        val finishRead = CountDownLatch(1)
+        val writeStarted = CountDownLatch(1)
+        val finishWrite = CountDownLatch(1)
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
@@ -517,46 +529,105 @@ class ConversationDraftRestoreRemovalTest {
             val slot = PendingMediaSlot("saved-picker", Uri.parse("content://picker/saved"))
             val nativeId = stagedPhotoAttachmentId("account", groupId, slot.id)
             val attachment = nativeAttachment(nativeId, "saved.${mediaType.substringAfter('/')}", mediaType)
-            val gateway = DraftRestoreRemovalGateway(MessageDraftFfi(groupId, "caption", null, listOf(attachment), 1L, 1L))
-            val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
+            val unrelated = nativeAttachment("other-photo", "other.jpg", "image/jpeg")
+            val otherSlot = savedNativeSlots(listOf(unrelated)).single()
+            val saved = listOf(attachment, unrelated)
+            val gateway = DraftRestoreRemovalGateway(MessageDraftFfi(groupId, "caption", null, saved, 1L, 1L))
+            val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings))
             val app = appForRestore(context, repository)
             val controller = ConversationController(appState = app, initialGroup = group)
             val messages = PhotoEditorMessages("", "", "", "")
             val owner = ConversationMediaDraftState(app, controller, context, backgroundScope, messages)
             val replacement = ConversationMediaDraftState(app, controller, context, backgroundScope, messages)
-            owner.updateInputs(listOf(slot), emptyList(), "account")
-            if (prepared) assertEquals(listOf(slot), owner.restorePersistedAttachments()?.mediaSlots)
-            val newerPick = slot.copy(id = "new-occurrence")
-            replacement.updateInputs(listOf(newerPick), emptyList(), "account")
-            gateway.writeFailure = writeFailure
-            gateway.beforeReadReturns = {
-                owner.releasePreparedPhoto(slot.id)
-                assertTrue(nativeId in app.draftAttachmentRemovalTombstones.attachmentIds("account", groupId))
-                assertTrue(app.draftAttachmentRemovalTombstones.attachmentIds("other-account", groupId).isEmpty())
-                assertTrue(app.draftAttachmentRemovalTombstones.attachmentIds("account", "other-group").isEmpty())
+            owner.updateInputs(listOf(slot, otherSlot), emptyList(), "account")
+            if (prepared) {
+                assertEquals(listOf(slot, otherSlot), owner.restorePersistedAttachments()?.mediaSlots)
+                owner.updateInputs(listOf(otherSlot), emptyList(), "account")
             }
+            val newerPick = slot.copy(id = "new-occurrence")
+            replacement.updateInputs(listOf(slot, newerPick, otherSlot), emptyList(), "account")
+            gateway.writeFailure = writeFailure
+            gateway.beforeSave = {
+                writeStarted.countDown()
+                check(finishWrite.await(10, TimeUnit.SECONDS)) { "fixture draft write was never released" }
+            }
+            val beforeRemoval = app.nativeComposerCleanupRevision("account", groupId)
+            gateway.beforeReadReturns = {
+                readStarted.countDown()
+                check(finishRead.await(10, TimeUnit.SECONDS)) { "fixture native read was never released" }
+            }
+            val staleRead = async { replacement.restorePersistedAttachments() }
+            withContext(Dispatchers.IO) {
+                assertTrue("native read did not start", readStarted.await(5, TimeUnit.SECONDS))
+            }
+            owner.releasePreparedPhoto(slot)
+            assertTrue(nativeId in app.draftAttachmentRemovalTombstones.attachmentIds("account", groupId))
+            assertTrue(app.draftAttachmentRemovalTombstones.attachmentIds("other-account", groupId).isEmpty())
+            assertTrue(app.draftAttachmentRemovalTombstones.attachmentIds("account", "other-group").isEmpty())
+            finishRead.countDown()
 
-            assertNull(replacement.restorePersistedAttachments())
-            advanceUntilIdle()
+            assertNull(staleRead.await())
+            withContext(Dispatchers.IO) {
+                assertTrue("draft write did not start", writeStarted.await(5, TimeUnit.SECONDS))
+            }
+            val pendingRevision = app.nativeComposerCleanupRevision("account", groupId)
+            assertTrue(pendingRevision > beforeRemoval)
+            assertEquals(saved, gateway.current?.mediaAttachments)
+            val pending = requireNotNull(replacement.restorePersistedAttachments())
+            assertEquals(listOf(newerPick, otherSlot), pending.mediaSlots)
+            replacement.updateInputs(pending.mediaSlots, emptyList(), "account")
+            assertEquals(saved, gateway.current?.mediaAttachments)
+
+            finishWrite.countDown()
+            requireNotNull(app.mutationsScope.coroutineContext[Job]).children.toList().joinAll()
 
             assertTrue(app.draftAttachmentRemovalTombstones.attachmentIds("account", groupId).isEmpty())
+            assertTrue(app.nativeComposerCleanupRevision("account", groupId) > pendingRevision)
             val reconciled = requireNotNull(replacement.restorePersistedAttachments())
             assertEquals("caption", gateway.current?.content)
             if (writeFailure == null) {
-                assertTrue(gateway.current?.mediaAttachments.orEmpty().isEmpty())
-                assertEquals(listOf(newerPick), reconciled.mediaSlots)
+                assertEquals(listOf(unrelated), gateway.current?.mediaAttachments)
+                assertEquals(listOf(newerPick, otherSlot), reconciled.mediaSlots)
                 assertNull(app.transientNotice)
             } else {
-                assertEquals(listOf(attachment), gateway.current?.mediaAttachments)
-                assertEquals(listOf(newerPick.id, nativeId), reconciled.mediaSlots.map { it.id })
+                assertEquals(saved, gateway.current?.mediaAttachments)
+                assertEquals(listOf(newerPick.id, otherSlot.id, nativeId), reconciled.mediaSlots.map { it.id })
                 assertEquals(AppText.Resource(R.string.toast_draft_save_failed), app.transientNotice?.title)
                 assertEquals(ConversationNoticeDestination("account", groupId), app.transientNotice?.conversation)
             }
         } finally {
+            finishRead.countDown()
+            finishWrite.countDown()
             closeFixtureJobs()
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun visualStagingDropsTheTemporaryCopyWhenTheSlotIsRemovedDuringNativeLookup() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val copy = File.createTempFile("visual-draft", ".mp4", context.cacheDir)
+            try {
+                val gateway = DraftRestoreRemovalGateway(null)
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val repository =
+                    MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
+                val slot = PendingMediaSlot("video", Uri.parse("content://picker/video"))
+                val source = StagedUploadSource(copy, copy.length())
+                val pending = PendingAttachment(ByteArray(0), "video/mp4", "clip.mp4", sourceFile = source)
+                var selected = true
+                gateway.beforeReadReturns = { selected = false }
+
+                assertNull(stageVisualDraft(repository, "group", "account", slot, pending) { selected })
+
+                assertFalse(selected)
+                assertFalse(copy.exists())
+                assertNull(gateway.current)
+            } finally {
+                copy.delete()
+            }
+        }
 
     /** A late bubble Retry clears an unchanged shelf, but never a new occurrence of the same document URI. */
     @Test
@@ -568,7 +639,8 @@ class ConversationDraftRestoreRemovalTest {
                 val context = ApplicationProvider.getApplicationContext<Context>()
                 val group = conversationTimelineTestGroup()
                 val gateway = DraftRestoreRemovalGateway(null)
-                val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
+                val repository =
+                    MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
                 val app = appForRestore(context, repository)
                 val controller = ConversationController(appState = app, initialGroup = group)
                 val owner =

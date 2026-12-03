@@ -161,7 +161,7 @@ internal suspend fun PhotoEditorCommitter.commitPhoto(
     groupIdHex: String,
     photo: DraftBackedPhoto,
     edit: DraftPhotoEdit,
-    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    domain: MediaTrustDomain,
 ): PhotoEditorCommitResult =
     commit(
         accountRef = accountRef,

@@ -56,7 +56,8 @@ class ConversationVisualDraftRemovalDeviceTest {
     fun removedPhotoStaysOffTheReopenedShelfWhileItsDraftWriteIsPending() {
         val group = conversationTimelineTestGroup()
         val attachment = nativeAttachment(UUID.randomUUID().toString(), "fixture.png", "image/png", photoBytes())
-        val gateway = DraftRestoreRemovalGateway(MessageDraftFfi(group.groupIdHex, CAPTION, null, listOf(attachment), 1L, 1L))
+        val gateway =
+            DraftRestoreRemovalGateway(MessageDraftFfi(group.groupIdHex, CAPTION, null, listOf(attachment), 1L, 1L))
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         gateway.beforeSave = {
@@ -107,7 +108,9 @@ class ConversationVisualDraftRemovalDeviceTest {
             key(currentOpening) {
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
-                val owner = remember { ConversationMediaDraftState(app, controller, context, scope, PhotoEditorMessages("", "", "", "")) }
+                val messages = PhotoEditorMessages("", "", "", "")
+                val owner =
+                    remember { ConversationMediaDraftState(app, controller, context, scope, messages) }
                 var slots by remember { mutableStateOf(emptyList<PendingMediaSlot>()) }
                 val revision = app.nativeComposerCleanupRevision(accountRef, controller.group.groupIdHex)
                 LaunchedEffect(owner, revision) {
@@ -125,7 +128,7 @@ class ConversationVisualDraftRemovalDeviceTest {
                             prepared = owner.preparedPreviews(),
                             onPreview = {},
                             onRemoveMedia = { slot ->
-                                owner.releasePreparedPhoto(slot.id)
+                                owner.releasePreparedPhoto(slot)
                                 slots = slots.filterNot { it.id == slot.id }
                             },
                             onRemoveDocument = {},
