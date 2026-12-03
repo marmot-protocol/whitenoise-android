@@ -100,7 +100,10 @@ class MainShellShareRoutingCoverageTest {
                 .substringAfter("        } else {", missingDelimiterValue = "")
                 .substringBefore("private fun StagedShareOpenEffect(", missingDelimiterValue = "")
         val pendingOpenEffect =
-            stagedOpen.substringAfter("    LaunchedEffect(\n        pendingStagedShareOpen,", missingDelimiterValue = "")
+            stagedOpen.substringAfter(
+                "    LaunchedEffect(\n        pendingStagedShareOpen,",
+                missingDelimiterValue = "",
+            )
 
         assertTrue(
             "picker callback must forward its chosen account",
