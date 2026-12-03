@@ -48,6 +48,14 @@
           "SCR-003",
           "SCR-005"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ScrollEdgeFade.kt",
+        "surface": "A link laid out again never clips a scrolling viewport",
+        "anchor": "private fun ScrollEdgeSource.paintsBand(",
+        "test_ids": [
+          "SCR-002"
+        ]
       }
     ]
   },
