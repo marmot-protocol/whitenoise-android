@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.AuditLogSettingsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import kotlinx.coroutines.CancellationException
@@ -63,7 +64,8 @@ internal class AuditUploadConsent(
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
-            Log.w("WhiteNoiseAudit", "Could not delete unshared diagnostic logs; retrying at next start", failure)
+            val detail = failure.takeIf { BuildConfig.DEBUG }
+            Log.w("WhiteNoiseAudit", "Could not delete unshared diagnostic logs; retrying at next start", detail)
         }
     }
 

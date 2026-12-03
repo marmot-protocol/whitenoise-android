@@ -21,6 +21,14 @@
         "test_ids": [
           "SEC-009"
         ]
+      },
+      {
+        "surface": "Release builds write diagnostics to logcat only while technical log sharing is on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/DictationDiagnostics.kt",
+        "anchor": "if (enabled || BuildConfig.DEBUG) Log.i(\"WNDictation\", correlated)",
+        "test_ids": [
+          "SEC-008"
+        ]
       }
     ]
   },
