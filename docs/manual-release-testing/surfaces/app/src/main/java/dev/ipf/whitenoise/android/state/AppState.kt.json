@@ -4,28 +4,11 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "private_contact_policy",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "fun contactAvatarSource(",
-        "test_ids": [
-          "PRO-008"
-        ]
-      },
-      {
         "surface": "private_contact_cleanup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "suspend fun clearContactPrivateDetailsForAccount(",
         "test_ids": [
           "PRO-008"
-        ]
-      },
-      {
-        "surface": "ConversationDictationAcceptedSend",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "fun sendDictationTranscriptIfOriginUnchanged(",
-        "test_ids": [
-          "CON-017",
-          "DIC-002"
         ]
       },
       {
@@ -165,24 +148,6 @@
         ]
       },
       {
-        "surface": "Dictation reply-aware durable send",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "replyToMessageIdHex",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "Completed non-reply dictation delivery after the conversation screen detaches",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "internal suspend fun sendDictationTranscriptIfOriginUnchanged(",
-        "test_ids": [
-          "DIC-002",
-          "DIC-010",
-          "DIC-018"
-        ]
-      },
-      {
         "surface": "R.string.toast_couldnt_login_amber",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "R.string.toast_couldnt_login_amber",
@@ -214,14 +179,6 @@
         "anchor": "private fun clearCrossAccountCaches()",
         "test_ids": [
           "TTS-001"
-        ]
-      },
-      {
-        "surface": "Explicit dictation Send failure remains visible as Not sent while composer recovery completes",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "onSendBlocked =",
-        "test_ids": [
-          "DIC-002"
         ]
       },
       {

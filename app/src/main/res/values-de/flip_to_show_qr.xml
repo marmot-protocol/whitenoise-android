@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="flip_to_show_qr_setting">Zum Anzeigen des QR-Codes kippen</string>
-    <string name="flip_to_show_qr_detail">Kippe in Unterhaltungen die Oberkante deines Telefons von dir weg, um deinen QR-Code anzuzeigen</string>
+    <string name="flip_to_show_qr_detail">Kippe dein Telefon nach vorne, um den QR-Code deines Profils anzuzeigen</string>
     <string name="flip_to_show_qr_unavailable">Auf diesem Telefon nicht verfügbar</string>
-    <string name="explanation_gestures_flip_to_show_qr">Halte dein Telefon in Unterhaltungen aufrecht und kippe dann die Oberkante von dir weg, bis der Bildschirm zur anderen Person zeigt. Halte es kurz so, dann öffnet sich der QR-Code deines Profils. Zurück führt wieder zu Unterhaltungen. Das funktioniert nur, solange Unterhaltungen auf einem entsperrten Telefon geöffnet ist, und Bewegungsdaten bleiben auf diesem Gerät.</string>
+    <string name="explanation_gestures_flip_to_show_qr">Halte dein Telefon bei geöffnetem und entsperrtem White Noise aufrecht und kippe die Oberkante von dir weg. Kippe es weiter, bis die Oberkante nach unten und der Bildschirm zur anderen Person zeigt. Dabei zeigt der Bildschirm kurz nach oben. Halte das Telefon kurz in dieser Position, um den QR-Code deines Profils zu öffnen. Mit Zurück gelangst du wieder zur vorherigen Ansicht. Bewegungsdaten bleiben auf diesem Gerät.</string>
 </resources>

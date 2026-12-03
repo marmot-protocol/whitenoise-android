@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pi mark from https://raw.githubusercontent.com/badlogic/pi-mono/d5ff95279767e90664e474060fe094d89a2c5434/apps/p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg. Trademark of its owner; used to identify the project. Repository license MIT. Three source colours merged into one solid colour. Tinted by the caller. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="560"
+    android:viewportHeight="560">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M560 560H420V280H560V560Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M420 0V280H280V140H0V0H420Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M140 560H0V140H140V280H280V420H140V560Z" />
+</vector>

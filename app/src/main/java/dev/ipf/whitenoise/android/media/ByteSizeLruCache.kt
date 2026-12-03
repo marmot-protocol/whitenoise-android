@@ -17,9 +17,9 @@ package dev.ipf.whitenoise.android.media
  * a single coroutine scope on the main dispatcher.
  */
 class ByteSizeLruCache<K : Any, V : Any>(
-    private val maxBytes: Long,
+    private var maxBytes: Long,
     private val sizeOf: (V) -> Int,
-    private val maxEntryBytes: Long? = null,
+    private var maxEntryBytes: Long? = null,
     private val onEntryRemoved: (V) -> Unit = {},
     private val onEvicted: (V) -> Unit = {},
     // Entries whose removal frees no counted heap can opt out of capacity eviction; they still leave
@@ -104,6 +104,17 @@ class ByteSizeLruCache<K : Any, V : Any>(
 
     /** Bytes currently counted against the cap. */
     fun residentBytes(): Long = residentBytes
+
+    /** Raises a conservative startup budget while preserving the existing entries and LRU order. */
+    internal fun increaseCapacity(
+        totalBytes: Long,
+        entryBytes: Long,
+    ) {
+        require(totalBytes >= maxBytes)
+        require(maxEntryBytes?.let { entryBytes >= it } == true)
+        maxBytes = totalBytes
+        maxEntryBytes = entryBytes
+    }
 
     /** Applies normal capacity eviction after insertion. */
     private fun evictUntilUnderCap() {

@@ -79,7 +79,7 @@ class ConversationHeaderShortcutCoverageTest {
     fun headerAndDetailsShareTheReadAloudOverride() {
         assertContains(conversation, "toggleHeaderReadAloud(appState, controller, on)")
         for (source in listOf(accountActions, details)) {
-            assertContains(source, "appState.ttsHasUsableEngine")
+            assertContains(source, "appState.ttsCanOfferPlayback")
             assertContains(source, "appState.setConversationAutoReadOverride(")
         }
         assertContains(accountActions, "resolveConversationAutoRead(")

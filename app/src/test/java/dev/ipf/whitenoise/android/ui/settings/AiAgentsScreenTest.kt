@@ -2,11 +2,18 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,9 +21,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MemberRefFfi
@@ -26,7 +31,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,8 +40,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Contract of AI agents: the prompt is reviewable before it is copied, it carries only the active public key,
- * and without that key every setup action is disabled and explained.
+ * Contract of AI agents: the one setup prompt carries only the active public key, the harness list is
+ * informational, and without that key every setup action is disabled and explained.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")
@@ -104,195 +109,17 @@ class AiAgentsScreenTest {
         assertEquals(AgentKeyCheck.Valid(TEST_NPUB), checkAgentKey("marmot://profile/nprofile1agent", "own", normalize))
     }
 
-    /** Claude Code joins the existing connectors without changing the Codex row's position. */
+    /** The primary button copies the one setup prompt, carrying the complete active public key, and announces it. */
     @Test
-    fun agentConnectorsAppendClaudeAfterCodex() {
-        assertEquals(7, agentConnectors.size)
-        assertEquals("codex", agentConnectors[3].id)
-        assertEquals("claude", agentConnectors[4].id)
-        assertEquals("pi", agentConnectors[5].id)
-        assertEquals("goose", agentConnectors[6].id)
-    }
-
-    /** Every connector prompt carries the account's npub and links to the current documentation. */
-    @Test
-    fun everyConnectorPromptIncludesPublicKeyAndMarmotAgentsGuide() {
-        agentConnectors.forEach { connector ->
-            val prompt = app.getString(connector.promptRes, TEST_NPUB)
-            assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
-            assertFalse(prompt.contains("<USER_NPUB>"))
-            assertTrue(prompt.contains(WhiteNoiseUrls.AGENT_CONNECTOR_DOCS))
-            assertTrue(prompt.contains("Choose an unused --name."))
-        }
-    }
-
-    /** The Codex prompt interpolates the key once and still points at the harness guide and its checks. */
-    @Test
-    fun codexPromptInterpolatesNpubOnceAndReferencesHarnessGuide() {
-        val prompt = app.getString(R.string.agent_connector_codex_prompt, TEST_NPUB)
-
-        assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
-        assertFalse(prompt.contains("<USER_NPUB>"))
-        assertTrue(prompt.contains("install/codex.sh --from-source --owner"))
-        assertTrue(prompt.contains("git rev-parse HEAD"))
-        assertTrue(prompt.contains("--cwd"))
-        assertTrue(prompt.contains("--name"))
-        assertFalse(prompt.contains("install-codex-marmot.sh"))
-        assertTrue(prompt.contains("send a test message"))
-        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
-        assertTrue(prompt.contains("device verification required"))
-    }
-
-    /** Profile binding and a phone round trip must be explicit before Hermes pairing is complete. */
-    @Test
-    fun hermesPromptRequiresProfileConfirmationAndPhoneVerification() {
-        val prompt = app.getString(R.string.agent_connector_hermes_prompt, TEST_NPUB)
-
-        assertTrue(prompt.contains("confirm the intended Hermes profile"))
-        assertTrue(prompt.contains("do not assume the default profile or overwrite another installation"))
-        assertTrue(prompt.contains("Distinguish invite authorization from message-sender authorization"))
-        assertTrue(
-            prompt.contains("verify that the selected profile replies in White Noise before calling pairing complete"),
-        )
-    }
-
-    /** Claude setup is available in-app and copying carries the active public key and harness guide. */
-    @Test
-    fun claudeSetupCopiesTheExactActiveAccountPrompt() {
-        render()
-        openSetupSheet("claude")
-
-        val name = app.getString(R.string.agent_connector_claude_name)
-        val prompt = app.getString(R.string.agent_connector_claude_prompt, TEST_NPUB)
-        composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_title, name)).assertExists()
-        composeRule.onNodeWithTag("ai_agents.copy.claude").performClick()
-        composeRule.runOnIdle {
-            assertEquals(listOf(app.getString(R.string.ai_agents_setup_title, name) to prompt), copies)
-        }
-        assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
-        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
-    }
-
-    /** First-time setup identifies the real host and preserves approval and pairing boundaries. */
-    @Test
-    fun claudePromptExplainsHostPrerequisitesAndSourceSetup() {
-        val prompt = app.getString(R.string.agent_connector_claude_prompt, TEST_NPUB)
-
-        assertTrue(prompt.contains("Claude Code in a terminal on the computer where the agent will run"))
-        assertTrue(prompt.contains("cloud sessions cannot install the connector on that computer"))
-        assertTrue(prompt.contains("https://code.claude.com/docs/en/setup"))
-        val prerequisiteApproval = prompt.indexOf("ask for my approval before any host changes")
-        assertTrue(prerequisiteApproval > prompt.indexOf("https://code.claude.com/docs/en/setup"))
-        assertTrue(prerequisiteApproval < prompt.indexOf("including installing Claude Code"))
-        assertTrue(prompt.contains("changing PATH or sign-in setup"))
-        assertTrue(prompt.contains("check on my phone"))
-        assertFalse(prompt.contains("this machine uses the same public relay set as my phone"))
-        val approval = prompt.indexOf("ask for my approval before making any changes")
-        val install = prompt.indexOf("install/claude-code.sh --from-source --owner")
-        val invite = prompt.indexOf("invite it and send a test message from White Noise")
-        assertTrue(approval > prerequisiteApproval)
-        assertTrue(install > approval)
-        assertTrue(invite > install)
-        assertTrue(prompt.contains("--cwd to the project folder we chose"))
-        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
-    }
-
-    /** Pi copies the exact active-account prompt and names its installer and the no-confirmation limit. */
-    @Test
-    fun piSetupCopiesTheExactActiveAccountPrompt() {
-        render()
-        openSetupSheet("pi")
-        val name = app.getString(R.string.agent_connector_pi_name)
-        val prompt = app.getString(R.string.agent_connector_pi_prompt, TEST_NPUB)
-        composeRule.onNodeWithTag("ai_agents.copy.pi").performClick()
-        composeRule.runOnIdle {
-            assertEquals(listOf(app.getString(R.string.ai_agents_setup_title, name) to prompt), copies)
-        }
-        assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
-        assertTrue(prompt.contains("install/pi.sh --from-source --owner"))
-        assertTrue(prompt.contains("--cwd"))
-        assertTrue(prompt.contains("asks nobody before it runs a tool"))
-        assertTrue(prompt.contains("anything I can do on this machine, not only in the project folder"))
-        assertTrue(prompt.contains("--container"))
-        assertFalse(prompt.contains("acts with my rights in the project folder"))
-        assertFalse(prompt.contains("install-pi-marmot.sh"))
-        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
-    }
-
-    /** Goose copies only the active public key and explains the harness's execution limitations. */
-    @Test
-    fun gooseSetupCopiesTheExactActiveAccountPrompt() {
-        render()
-        openSetupSheet("goose")
-        composeRule.onNodeWithTag("ai_agents.copy.goose").performClick()
-        val prompt = app.getString(R.string.agent_connector_goose_prompt, TEST_NPUB)
-        composeRule.runOnIdle { assertEquals(prompt, copies.single().second) }
-        assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
-        assertTrue(prompt.contains("Check the current installation guide for prerequisites"))
-        assertFalse(Regex("""\b\d+\.\d+(?:\.\d+)?\b""").containsMatchIn(prompt))
-        val approval = prompt.indexOf("ask for approval before changing anything")
-        val install = prompt.indexOf("install/goose.sh --from-source --owner")
-        assertTrue(approval >= 0)
-        assertTrue(install > approval)
-        assertTrue(prompt.contains("--goose-mode approve"))
-        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
-    }
-
-    /** An account change closes the old setup sheet before its public-key prompt can be copied. */
-    @Test
-    fun accountChangeClosesClaudeSetupBeforeCopy() {
-        val npub = mutableStateOf(TEST_NPUB)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AiAgentsContent(
-                    npub = npub.value,
-                    onBack = {},
-                    onCopy = { label, value ->
-                        copies += label to value
-                        copySucceeds
-                    },
-                    onOpenDocs = { true },
-                )
-            }
-        }
-        openSetupSheet("claude")
-        val replacement = "npub1" + "b".repeat(58)
-        composeRule.runOnIdle { npub.value = replacement }
-        composeRule.onNodeWithTag("ai_agents.setup_content").assertDoesNotExist()
-        openSetupSheet("claude")
-        composeRule.onNodeWithTag("ai_agents.copy.claude").performClick()
-        composeRule.runOnIdle {
-            assertEquals(app.getString(R.string.agent_connector_claude_prompt, replacement), copies.single().second)
-        }
-    }
-
-    /** A connector row opens its setup sheet, which names the agent and shows the formatted prompt. */
-    @Test
-    fun connectorRowOpensASetupSheetWithTheFormattedPrompt() {
+    fun copySetupPromptWritesThePromptWithTheActiveKey() {
         render()
 
-        openSetupSheet("codex")
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsEnabled().performClick()
 
-        composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_title, "Codex")).assertExists()
-        composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_instruction, "Codex")).assertExists()
-        composeRule.onNodeWithTag("ai_agents.prompt.codex").assertExists()
-        composeRule.onNodeWithText(app.getString(R.string.agent_connector_codex_prompt, TEST_NPUB)).assertExists()
-        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertDoesNotExist()
-    }
-
-    /** Copy hands the exact prompt to the caller under the sheet's own title and announces the result. */
-    @Test
-    fun copyPromptWritesTheExactPromptAndAnnouncesIt() {
-        render()
-
-        openSetupSheet("hermes")
-        composeRule.onNodeWithTag("ai_agents.copy.hermes").performClick()
-
-        val prompt = app.getString(R.string.agent_connector_hermes_prompt, TEST_NPUB)
-        composeRule.runOnIdle {
-            assertEquals(listOf(app.getString(R.string.ai_agents_setup_title, "Hermes") to prompt), copies)
-        }
-        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
+        val prompt = app.getString(R.string.ai_agents_setup_prompt, TEST_NPUB, WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW)
+        assertTrue(prompt.contains(TEST_NPUB))
+        composeRule.runOnIdle { assertEquals(listOf(app.getString(R.string.ai_agents) to prompt), copies) }
+        composeRule.onNodeWithTag("ai_agents.feedback").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertExists()
     }
 
@@ -301,14 +128,13 @@ class AiAgentsScreenTest {
     fun failedPromptCopyAfterSuccessClearsTheCopiedLabel() {
         render()
 
-        openSetupSheet("codex")
-        composeRule.onNodeWithTag("ai_agents.copy.codex").performClick()
-        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
+        composeRule.onNodeWithTag("ai_agents.feedback").assertExists()
 
         copySucceeds = false
-        composeRule.onNodeWithTag("ai_agents.copy.codex").performClick()
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
 
-        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertDoesNotExist()
+        composeRule.onNodeWithTag("ai_agents.feedback").assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(2, copies.size) }
     }
 
@@ -327,31 +153,14 @@ class AiAgentsScreenTest {
         composeRule.runOnIdle { assertEquals(2, copies.size) }
     }
 
-    /** The prompt card is itself a copy button: one tap hands over the exact prompt and shows the same feedback. */
-    @Test
-    fun tappingThePromptCopiesItWithTheSameFeedbackAsTheButton() {
-        render()
-
-        openSetupSheet("codex")
-        val card = composeRule.onNodeWithTag("ai_agents.prompt.codex")
-        assertEquals(Role.Button, card.fetchSemanticsNode().config[SemanticsProperties.Role])
-        card.performClick()
-
-        val prompt = app.getString(R.string.agent_connector_codex_prompt, TEST_NPUB)
-        composeRule.runOnIdle {
-            assertEquals(listOf(app.getString(R.string.ai_agents_setup_title, "Codex") to prompt), copies)
-        }
-        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
-        composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertExists()
-    }
-
-    /** Manual setup copies the complete key while the row itself only shows its abbreviation. */
+    /** Copy public key writes the complete key while the row shows it once, abbreviated. */
     @Test
     fun copyPublicKeyWritesTheCompleteKeyWhileTheRowStaysShort() {
         render()
 
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_public_key"))
         composeRule.onNodeWithText(ABBREVIATED_NPUB).assertExists()
+        composeRule.onNodeWithText(TEST_NPUB, substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag("ai_agents.copy_public_key").performClick()
 
         composeRule.runOnIdle {
@@ -360,7 +169,30 @@ class AiAgentsScreenTest {
         composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertExists()
     }
 
-    /** The documentation row is a button that states whether the hand-off started or failed. */
+    /** Works with names all nine harnesses on a quiet surface that offers no action. */
+    @Test
+    fun worksWithListsEveryHarnessWithoutActions() {
+        render()
+
+        assertEquals(
+            listOf("Claude Code", "Codex", "Cursor", "OpenCode", "Hermes", "OpenClaw", "Goose", "Pi", "Antigravity"),
+            agentHarnesses.map { it.name },
+        )
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.works_with"))
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_works_with)).assertExists()
+        agentHarnesses.forEach { harness ->
+            composeRule
+                .onNodeWithTag("settings.list")
+                .performScrollToNode(hasTestTag("ai_agents.works_with.${harness.id}"))
+            composeRule.onNodeWithText(harness.name).assertExists()
+        }
+        composeRule
+            .onAllNodes(hasAnyAncestor(hasTestTag("ai_agents.works_with")).and(hasClickAction()))
+            .assertCountEquals(0)
+        composeRule.onNodeWithTag("ai_agents.works_with").assertHasNoClickAction()
+    }
+
+    /** The guide row is a button that states whether the hand-off started or failed. */
     @Test
     fun documentationHandOffStatesBothOutcomes() {
         render()
@@ -369,21 +201,74 @@ class AiAgentsScreenTest {
         val docs = composeRule.onNodeWithTag("ai_agents.docs").fetchSemanticsNode()
         assertEquals(Role.Button, docs.config[SemanticsProperties.Role])
         assertEquals(
-            listOf(
-                app.getString(R.string.ai_agents_connector_docs_title),
-                app.getString(R.string.ai_agents_connector_docs_subtitle),
-            ),
+            listOf(app.getString(R.string.ai_agents_setup_guide)),
             docs.config[SemanticsProperties.Text].map { it.text },
         )
 
         composeRule.onNodeWithTag("ai_agents.docs").performClick()
-        composeRule.onNodeWithText(app.getString(R.string.ai_agents_docs_opened)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_guide_opened)).assertExists()
 
         documentationOpens = false
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
         composeRule.onNodeWithTag("ai_agents.docs").performClick()
-        composeRule.onNodeWithText(app.getString(R.string.ai_agents_docs_failed)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_guide_failed)).assertExists()
         composeRule.runOnIdle { assertEquals(2, documentationHandOffs) }
+    }
+
+    /**
+     * On a phone-height screen at font scale 2.0, each outcome appears on screen under the control that caused it,
+     * including a guide failure under the last row.
+     */
+    @Test
+    @Config(qualifiers = "en-w360dp-h780dp-mdpi")
+    fun outcomesStayOnScreenAtLargeFontOnAPhoneHeightScreen() {
+        render(fontScale = 2f)
+
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
+        assertWhollyInList(composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)))
+
+        documentationOpens = false
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
+        composeRule.onNodeWithTag("ai_agents.docs").performClick()
+        assertWhollyInList(composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_guide_failed)))
+
+        // The guide's outcome replaced the prompt's: back at the prompt button, no confirmation remains.
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_setup_prompt"))
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertDoesNotExist()
+    }
+
+    /** The whole node, not only its top, lies inside the list's viewport. */
+    private fun assertWhollyInList(node: SemanticsNodeInteraction) {
+        node.assertIsDisplayed()
+        val bounds = node.getUnclippedBoundsInRoot()
+        val list = composeRule.onNodeWithTag("settings.list").getUnclippedBoundsInRoot()
+        assertTrue("$bounds inside $list", bounds.top >= list.top && bounds.bottom <= list.bottom)
+    }
+
+    /** A repeated tap re-creates the polite live region, so TalkBack announces the same outcome again. */
+    @Test
+    fun repeatedCopyReplacesTheAnnouncedOutcome() {
+        render()
+        val button = composeRule.onNodeWithTag("ai_agents.copy_setup_prompt")
+
+        button.performClick()
+        val first = composeRule.onNodeWithTag("ai_agents.feedback").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, first.config[SemanticsProperties.LiveRegion])
+        button.performClick()
+        val second = composeRule.onNodeWithTag("ai_agents.feedback").fetchSemanticsNode()
+
+        assertNotEquals(first.id, second.id)
+        assertEquals(LiveRegionMode.Polite, second.config[SemanticsProperties.LiveRegion])
+    }
+
+    /** Columns are counted in whole pixels, so each cell fits the widest name word on any density. */
+    @Test
+    fun harnessColumnsKeepEveryCellWideEnough() {
+        assertEquals(3, harnessColumns(availablePx = 300, cellPx = 96, spacingPx = 6))
+        assertEquals(2, harnessColumns(availablePx = 300, cellPx = 97, spacingPx = 6))
+        assertEquals(1, harnessColumns(availablePx = 100, cellPx = 97, spacingPx = 6))
+        assertEquals(1, harnessColumns(availablePx = 50, cellPx = 97, spacingPx = 6))
     }
 
     /** Without a usable public key the screen explains recovery and no setup action can run. */
@@ -393,14 +278,14 @@ class AiAgentsScreenTest {
 
         composeRule.onNodeWithTag("ai_agents.public_key_unavailable").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_public_key_unavailable)).assertExists()
-        composeRule.onNodeWithTag("ai_agents.connector.hermes").assertIsNotEnabled().performClick()
-        composeRule.onNodeWithTag("ai_agents.setup_content").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.connector.claude"))
-        composeRule.onNodeWithTag("ai_agents.connector.claude").assertIsNotEnabled().performClick()
-        composeRule.onNodeWithTag("ai_agents.setup_content").assertDoesNotExist()
-
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsNotEnabled().performClick()
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_public_key"))
         composeRule.onNodeWithTag("ai_agents.copy_public_key").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.review_key"))
+        composeRule.onNodeWithTag("ai_agents.review_key").assertIsNotEnabled()
+        // SET-017: the guide needs no identity, so it stays available.
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
+        composeRule.onNodeWithTag("ai_agents.docs").assertIsEnabled()
         composeRule.runOnIdle { assertTrue(copies.isEmpty()) }
         composeRule.onNodeWithTag("ai_agents.feedback").assertDoesNotExist()
     }
@@ -415,31 +300,7 @@ class AiAgentsScreenTest {
         composeRule.runOnIdle { assertEquals(1, backCount) }
     }
 
-    /** Connector subtitles stay fully readable at the narrowest supported width. */
-    @Test
-    @Config(qualifiers = "en-w360dp-h780dp-mdpi")
-    fun connectorSubtitlesAreFullyVisibleAtCompactWidth() {
-        render()
-
-        agentConnectors.forEach { connector ->
-            val subtitle = app.getString(connector.subtitleRes)
-            composeRule
-                .onNodeWithTag("settings.list")
-                .performScrollToNode(hasTestTag("ai_agents.connector.${connector.id}"))
-            val layouts = mutableListOf<TextLayoutResult>()
-            composeRule
-                .onNodeWithText(subtitle, useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action -> action(layouts) }
-
-            val layout = layouts.single()
-            assertFalse(
-                "Connector subtitle is ellipsized: $subtitle",
-                (0 until layout.lineCount).any(layout::isLineEllipsized),
-            )
-        }
-    }
-
-    /** The setup sheet copies the active account prompt, then asks Settings to open the key review page. */
+    /** The screen copies the active account's prompt to the system clipboard and opens the key review page. */
     @Test
     fun screenCopiesTheReviewedPromptToTheSystemClipboard() {
         clearClipboard()
@@ -450,19 +311,25 @@ class AiAgentsScreenTest {
             }
         }
 
-        openSetupSheet("codex")
-        composeRule.onNodeWithTag("ai_agents.copy.codex").performClick()
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
         composeRule.waitForIdle()
 
-        assertEquals(app.getString(R.string.agent_connector_codex_prompt, TEST_NPUB), clipboardText())
-        composeRule.onNodeWithTag("ai_agents.continue_setup").performClick()
+        assertEquals(
+            app.getString(R.string.ai_agents_setup_prompt, TEST_NPUB, WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW),
+            clipboardText(),
+        )
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.review_key"))
+        composeRule.onNodeWithTag("ai_agents.review_key").performClick()
         composeRule.runOnIdle { assertEquals(1, reviewRequests) }
     }
 
     /** Composes the surface under test with the given fixture. */
-    private fun render(npub: String? = TEST_NPUB) {
+    private fun render(
+        npub: String? = TEST_NPUB,
+        fontScale: Float = 1f,
+    ) {
         composeRule.setContent {
-            WhiteNoiseTheme {
+            WhiteNoiseTheme(fontScale = fontScale) {
                 AiAgentsContent(
                     npub = npub,
                     onBack = { backCount++ },
@@ -477,15 +344,6 @@ class AiAgentsScreenTest {
                 )
             }
         }
-    }
-
-    /** Opens setup sheet. */
-    private fun openSetupSheet(connectorId: String) {
-        composeRule
-            .onNodeWithTag("settings.list")
-            .performScrollToNode(hasTestTag("ai_agents.connector.$connectorId"))
-        composeRule.onNodeWithTag("ai_agents.connector.$connectorId").performClick()
-        composeRule.waitForIdle()
     }
 
     private fun appStateWithNpub(npub: String): WhiteNoiseAppState {

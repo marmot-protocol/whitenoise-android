@@ -1,0 +1,37 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: connectors-setup-prompt
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible: "Maestro group"
+- runFlow: ../fixtures/open-settings.yaml
+- assertVisible: "Settings"
+- scrollUntilVisible:
+    element:
+      text: "AI agents"
+    direction: DOWN
+- tapOn: "AI agents"
+- assertVisible:
+    id: "ai_agents.copy_setup_prompt"
+    enabled: true
+- assertVisible:
+    id: "ai_agents.copy_public_key"
+- tapOn:
+    id: "ai_agents.copy_setup_prompt"
+- assertVisible:
+    id: "ai_agents.feedback"
+- scrollUntilVisible:
+    element:
+      id: "ai_agents.works_with"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      text: "Antigravity"
+    direction: DOWN
+- assertVisible: "Claude Code"
+- assertVisible: "Hermes"
+- tapOn: "Hermes"
+- assertVisible:
+    id: "ai_agents.works_with"
+- assertVisible: "AI agents"
+- tapOn: "Back"
+- assertVisible: "Settings"

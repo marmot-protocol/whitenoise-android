@@ -29,7 +29,7 @@ internal fun rememberConversationHeaderAccountActions(
 ): ConversationHeaderAccountActions {
     val headerSettingsOwner = controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)
     val readAloudOn =
-        if (headerSettingsOwner && HeaderShortcut.ReadAloud in headerShortcuts && appState.ttsHasUsableEngine) {
+        if (headerSettingsOwner && HeaderShortcut.ReadAloud in headerShortcuts && appState.ttsCanOfferPlayback) {
             val autoRead by appState.ttsAutoReadPreferences.state.collectAsState()
             controller.boundAccountRef?.let {
                 resolveConversationAutoRead(

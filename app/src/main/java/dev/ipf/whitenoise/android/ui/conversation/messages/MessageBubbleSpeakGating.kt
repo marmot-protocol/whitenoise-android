@@ -9,11 +9,11 @@ internal fun messageBubbleCanSpeak(
     editedText: String?,
     deleted: Boolean,
     invalidated: Boolean,
-    ttsHasUsableEngine: Boolean,
+    ttsCanOfferPlayback: Boolean,
 ): Boolean =
     !deleted &&
         !invalidated &&
-        ttsHasUsableEngine &&
+        ttsCanOfferPlayback &&
         MessageProjector.canSpeak(
             record,
             editedText = editedText,

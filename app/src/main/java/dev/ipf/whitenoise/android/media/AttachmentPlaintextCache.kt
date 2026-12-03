@@ -28,8 +28,6 @@ internal object AttachmentPlaintextCache {
     // before deleting shared files, and a size trim does not evict the newest of them sooner.
     internal const val SHARED_READER_WINDOW_MILLIS: Long = 10L * 60L * 1000L
 
-    private val trimLock = Any()
-
     // Path refcounts of files being published or held in use. Concurrent, so a hold taken on the main thread never
     // waits for a trim deleting large files, and a trim reads it again just before each deletion.
     private val activePublicationPathCounts = ConcurrentHashMap<String, Int>()
@@ -55,7 +53,7 @@ internal object AttachmentPlaintextCache {
 
     /** Releases publication protection and trims without exposing a race between the two operations. */
     internal fun finishPublication(finalFile: File) {
-        synchronized(trimLock) {
+        synchronized(trimLock(finalFile.parentFile)) {
             unprotectPublicationFile(finalFile)
             onPublished(finalFile)
         }
@@ -65,7 +63,7 @@ internal object AttachmentPlaintextCache {
         file: File,
         nowMillis: Long = System.currentTimeMillis(),
     ) {
-        synchronized(trimLock) {
+        synchronized(trimLock(file.parentFile)) {
             if (file.isFile) runCatching { file.setLastModified(nowMillis) }
         }
     }
@@ -80,7 +78,7 @@ internal object AttachmentPlaintextCache {
      * finished, so a file found present is kept until the hold is released, even when the hold landed while that
      * trim was deciding what to delete. Call it off the main thread.
      */
-    internal fun isHeldFilePresent(file: File): Boolean = synchronized(trimLock) { file.isFile }
+    internal fun isHeldFilePresent(file: File): Boolean = synchronized(trimLock(file.parentFile)) { file.isFile }
 
     /**
      * Adds one publication or in-use hold on [file]'s path, which no trim that starts afterwards evicts until it is
@@ -112,7 +110,7 @@ internal object AttachmentPlaintextCache {
      * never loses a file it is using and the file still does not outlive it. Call it off the main thread.
      */
     internal fun deleteNowOrOnRelease(file: File) {
-        synchronized(trimLock) {
+        synchronized(trimLock(file.parentFile)) {
             val path = file.absolutePath
             if (activePublicationPathCounts.containsKey(path)) {
                 purgeOnReleasePaths += path
@@ -127,7 +125,7 @@ internal object AttachmentPlaintextCache {
 
     /** Removes abandoned flat-directory files while respecting exact active publication/capture holds. */
     internal fun clearUnheldFiles(directory: File) {
-        synchronized(trimLock) {
+        synchronized(trimLock(directory)) {
             directory.listFiles()?.filter(File::isFile)?.forEach { file ->
                 if (!activePublicationPathCounts.containsKey(file.absolutePath)) file.delete()
             }
@@ -163,7 +161,7 @@ internal object AttachmentPlaintextCache {
         keepOversized: Boolean = true,
         nowMillis: Long = System.currentTimeMillis(),
     ): Long =
-        synchronized(trimLock) {
+        synchronized(trimLock(directory)) {
             if (maxBytes < 0L || !directory.isDirectory) return@synchronized 0L
             // One snapshot of each file's size and age, so the order cannot shift while it is sorted.
             val entries =
@@ -196,6 +194,20 @@ internal object AttachmentPlaintextCache {
             evictInOrder(ordered, totalBytes, cap) { entry -> !pinned(entry) }
         }
 }
+
+private val voiceTrimLock = Any()
+private val videoTrimLock = Any()
+private val sharedTrimLock = Any()
+private val otherTrimLock = Any()
+
+/** Publication, holds and trims coordinate in the same directory without waiting on unrelated caches. */
+private fun trimLock(directory: File?): Any =
+    when (directory?.name) {
+        MediaCacheDirs.VOICE -> voiceTrimLock
+        MediaCacheDirs.VIDEO -> videoTrimLock
+        MediaCacheDirs.SHARED -> sharedTrimLock
+        else -> otherTrimLock
+    }
 
 /** The byte cap of a playback copy [directory] (voice or video), or null for any other directory. */
 private fun maximumDirectoryBytes(directory: File?): Long? =

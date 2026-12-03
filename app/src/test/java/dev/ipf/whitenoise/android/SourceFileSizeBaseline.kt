@@ -8,7 +8,7 @@ package dev.ipf.whitenoise.android
  */
 internal val sourceFileSizeBaseline: Map<String, Int> =
     mapOf(
-        "dev/ipf/whitenoise/android/MainActivity.kt" to 850,
+        "dev/ipf/whitenoise/android/MainActivity.kt" to 832,
         "dev/ipf/whitenoise/android/amber/AmberActivityCoordinator.kt" to 857,
         "dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt" to 672,
         "dev/ipf/whitenoise/android/audio/ConversationDictationController.kt" to 1193,
@@ -21,7 +21,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/core/MessageProjector.kt" to 730,
         "dev/ipf/whitenoise/android/core/SafeHttpsGet.kt" to 722,
         "dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt" to 695,
-        "dev/ipf/whitenoise/android/media/DiskByteCache.kt" to 1466,
+        "dev/ipf/whitenoise/android/media/DiskByteCache.kt" to 1440,
         "dev/ipf/whitenoise/android/media/MediaPipeline.kt" to 1404,
         "dev/ipf/whitenoise/android/media/editor/MessageDraftRepository.kt" to 618,
         "dev/ipf/whitenoise/android/media/sandbox/IsolatedAnimationSession.kt" to 611,
@@ -34,7 +34,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/notifications/LocalNotificationPresenter.kt" to 1472,
         "dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt" to 706,
         "dev/ipf/whitenoise/android/state/AppReviewDemo.kt" to 773,
-        "dev/ipf/whitenoise/android/state/AppState.kt" to 6364,
+        "dev/ipf/whitenoise/android/state/AppState.kt" to 5808,
         "dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt" to 1819,
         "dev/ipf/whitenoise/android/state/AttachmentDownloadWorker.kt" to 623,
         "dev/ipf/whitenoise/android/state/ChatFolderPreferences.kt" to 742,
@@ -85,7 +85,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt" to 852,
         "dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt" to 622,
         "dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt" to 926,
-        "dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt" to 730,
+        "dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt" to 729,
         "dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt" to 713,
         "dev/ipf/whitenoise/android/ui/share/ShareChatPickerFullScreen.kt" to 651,
     )

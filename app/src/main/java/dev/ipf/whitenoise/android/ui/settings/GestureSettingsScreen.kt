@@ -22,9 +22,9 @@ import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.state.SwipePreferenceState
 import dev.ipf.whitenoise.android.state.SwipePreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.chats.hasFlipToShowQrSensor
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.qr.hasFlipToShowQrSensor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 
 /** The swipe-action choice dialog, which Maestro and Compose tests find without depending on its row content. */

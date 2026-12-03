@@ -23,8 +23,10 @@ import java.io.File
 class AppStateSendLockCoverageTest {
     @Test
     fun dictationSendRecordsTiming() {
-        val body = appStateFunctionBody("sendDictationTranscriptIfOriginUnchanged")
-        val mountedControllerBody = appStateFunctionBody("sendDictationThroughMountedController")
+        val body = appStateFunctionBody("sendDictationTranscriptIfOriginUnchanged", conversationDictationSource())
+        val mountedControllerBody =
+            appStateFunctionBody("sendDictationThroughMountedController", conversationDictationSource())
+        val appStateSource = appStateSource().readText()
 
         assertTrue(
             "Mounted dictation must dispatch through the ordinary controller path",
@@ -34,6 +36,19 @@ class AppStateSendLockCoverageTest {
                         """onSendSettled\s*=\s*request\.onTextSendSettled,\s*onAccepted\s*=\s*\{""" +
                         """[^{}]*pendingShown\s*=\s*true[^{}]*request\.onPendingShown\(\)\s*\},?\s*\)""",
                 ).containsMatchIn(mountedControllerBody),
+        )
+        assertTrue(
+            "AppState must forward the dictation send entry point to the dictation owner",
+            "dictation.sendDictationTranscriptIfOriginUnchanged(request)" in appStateSource,
+        )
+        assertTrue(
+            "The dictation host must forward both send callbacks to AppState's ordinary conversation send",
+            "host.sendConversationText(" in mountedControllerBody &&
+                Regex(
+                    """override\s+suspend\s+fun\s+sendConversationText\([\s\S]*?\)\s*:\s*Boolean\s*=\s*""" +
+                        """this@WhiteNoiseAppState\.sendConversationText\(\s*controller\s*,\s*text\s*,\s*""" +
+                        """onSendSettled\s*=\s*onSendSettled\s*,\s*onAccepted\s*=\s*onAccepted\s*,?\s*\)""",
+                ).containsMatchIn(appStateSource),
         )
         assertTrue(
             "The ordinary text publisher must record its marmotIo timing section",
@@ -709,6 +724,13 @@ class AppStateSendLockCoverageTest {
 
     private fun notificationDeliveryFunctionBody(functionName: String): String =
         controllerFunctionBody(functionName, controllerFileName = "NotificationDeliveryController.kt")
+
+    private fun conversationDictationSource(): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt"),
+        ).firstOrNull { it.exists() }
+            ?: error("Missing AppConversationDictation.kt source file")
 
     private fun appStateSource(): File =
         listOf(

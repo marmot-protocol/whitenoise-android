@@ -280,7 +280,7 @@ class AppStateContactPictureTest {
     private fun WhiteNoiseAppState.contactAvatarChoice(
         account: String,
         contact: String,
-    ): Pair<Boolean, Bitmap?> = contactAvatarOverride(account, contact)
+    ): Pair<Boolean, Bitmap?> = contactDetails.contactAvatarOverride(account, contact)
 
     /** MDK's ready stored copy of the peer's picture, under its own [reference]. */
     private fun storedAsset(reference: String) =

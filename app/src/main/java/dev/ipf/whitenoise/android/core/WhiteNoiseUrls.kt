@@ -14,7 +14,9 @@ internal object WhiteNoiseUrls {
     const val MARMOT_APPS = "https://marmot.build/apps.html"
     const val DOWNLOAD = "https://www.whitenoise.chat/download"
 
-    // Follow the latest reviewed connector guidance without requiring an Android release.
-    const val AGENT_CONNECTOR_DOCS =
-        "https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent"
+    // Follow the latest reviewed agent setup guidance without requiring an Android release. People read the
+    // rendered guide; the setup prompt points the agent at the raw text of the same file.
+    const val AGENT_SETUP_GUIDE = "https://github.com/marmot-protocol/marmot-agents/blob/canary/INSTALL.md"
+    const val AGENT_SETUP_GUIDE_RAW =
+        "https://raw.githubusercontent.com/marmot-protocol/marmot-agents/canary/INSTALL.md"
 }

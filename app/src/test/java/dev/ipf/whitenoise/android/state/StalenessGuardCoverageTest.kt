@@ -78,6 +78,8 @@ class StalenessGuardCoverageTest {
         val appState = productionSource("AppState.kt")
         val profilePresentations = productionSource("AppProfilePresentations.kt")
         val launcherShortcuts = productionSource("AppLauncherShortcuts.kt")
+        val contactDetails = productionSource("AppContactDetails.kt")
+        val identityImport = productionSource("AppIdentityImport.kt")
         val notificationContent = productionSource("AppStateNotificationContent.kt")
         val notificationDelivery = productionSource("NotificationDeliveryController.kt")
         val chats = productionSource("ChatsController.kt")
@@ -285,13 +287,14 @@ class StalenessGuardCoverageTest {
                 // Identity creation is an accepted engine mutation, not a replaceable cache read.
                 "AppState.kt:createIdentity" to "authoritative identity command result",
                 // A successful import receipt owns its policy qualification and activation sequence.
-                "AppState.kt:activateImportedIdentity" to "authoritative imported identity command result",
+                "AppIdentityImport.kt:activateImportedIdentity" to "authoritative imported identity command result",
                 // One external-signer login completion creates and activates its own account.
-                "AppState.kt:loginWithAmber" to "authoritative identity command result",
+                "AppIdentityImport.kt:loginWithAmber" to "authoritative identity command result",
                 // Durable per-account clears are idempotent and fenced against later contact writes.
                 "AppState.kt:clearContactPrivateDetailsForAccount" to "idempotent account-private clear",
                 // Commits check editor/account ownership under the cleanup lock; refreshes reread current pixels.
-                "AppState.kt:saveContactPrivateDetails" to "serialized private command with current-state refresh",
+                "AppContactDetails.kt:saveContactPrivateDetails" to
+                    "serialized private command with current-state refresh",
                 // Sign-out completion is an accepted destructive command whose engine result is authoritative.
                 "AppState.kt:signOutActiveAccount" to "authoritative destructive command result",
                 // The wipe owns a cancellation-safe lifecycle bracket and serialized native-push teardown.
@@ -384,6 +387,8 @@ class StalenessGuardCoverageTest {
             asyncPublicationCandidates("AppState.kt", appState) +
                 asyncPublicationCandidates("AppProfilePresentations.kt", profilePresentations) +
                 asyncPublicationCandidates("AppLauncherShortcuts.kt", launcherShortcuts) +
+                asyncPublicationCandidates("AppContactDetails.kt", contactDetails) +
+                asyncPublicationCandidates("AppIdentityImport.kt", identityImport) +
                 asyncPublicationCandidates(
                     "AppStateNotificationContent.kt",
                     appState,
@@ -424,12 +429,12 @@ class StalenessGuardCoverageTest {
                         "mediaCacheRevisionState",
                         "relationshipRevision",
                         "runtimeGeneration",
-                        "contactNicknameRevision",
                         "attachmentDownloadPolicyRevision",
                         "draftHydrationRevision",
                         "notificationDrainSequence",
                     ),
                 "AppProfilePresentations.kt" to listOf("profileRevision"),
+                "AppContactDetails.kt" to listOf("contactNicknameRevision"),
                 "TransientNotices.kt" to listOf("transientNoticeSequence"),
                 "ProfilePresentationNames.kt" to
                     listOf("profileAccountRevisionEpoch", "profileAccountRevisionSequence"),
@@ -596,6 +601,8 @@ class StalenessGuardCoverageTest {
             "AppState.kt",
             "AppProfilePresentations.kt",
             "AppLauncherShortcuts.kt",
+            "AppContactDetails.kt",
+            "AppIdentityImport.kt",
             "NotificationDeliveryController.kt",
             "ChatsController.kt",
             "ConversationController.kt",

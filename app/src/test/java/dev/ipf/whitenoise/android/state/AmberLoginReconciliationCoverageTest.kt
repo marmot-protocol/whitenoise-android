@@ -11,7 +11,7 @@ class AmberLoginReconciliationCoverageTest {
     /** Accepted interactive checkpoints return to setup before either legacy login or account activation. */
     @Test
     fun interactiveAmberSetupTakesOwnershipBeforeLegacyActivation() {
-        val source = appStateSource().readText()
+        val source = identityImportSource().readText()
         val start = source.indexOf("suspend fun loginWithAmber()")
         val end = source.indexOf("private suspend fun loginAmberFallback(", start)
         val body = source.substring(start, end)
@@ -31,7 +31,7 @@ class AmberLoginReconciliationCoverageTest {
     /** Amber shares imported-identity completion only after its stable signer has been reconciled. */
     @Test
     fun externalSignerIsReconciledBeforeTheAccountIsExposed() {
-        val source = appStateSource().readText()
+        val source = identityImportSource().readText()
         val loginStart = source.indexOf("suspend fun loginWithAmber()")
         val nextFunction = source.indexOf("private suspend fun loginAmberFallback(", loginStart)
         require(loginStart >= 0 && nextFunction > loginStart) { "Missing Amber login function" }
@@ -67,7 +67,7 @@ class AmberLoginReconciliationCoverageTest {
     /** Production nsec imports must not turn arbitrary onboarding failures into legacy login attempts. */
     @Test
     fun productionNsecFallbackCatchesOnlyExplicitLegacyRefusal() {
-        val source = appStateSource().readText()
+        val source = identityImportSource().readText()
         val start = source.indexOf("private suspend fun beginIdentitySetup(")
         val end = source.indexOf("private suspend fun engineLogin(", start)
         require(start >= 0 && end > start) { "Missing nsec setup boundary" }
@@ -84,10 +84,10 @@ class AmberLoginReconciliationCoverageTest {
         assertTrue("explicit legacy refusal must leave setup for the old login path", fallback.contains("null"))
     }
 
-    private fun appStateSource(): File =
+    private fun identityImportSource(): File =
         listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
+            File("src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt"),
         ).firstOrNull(File::exists)
-            ?: error("Missing AppState.kt")
+            ?: error("Missing AppIdentityImport.kt")
 }

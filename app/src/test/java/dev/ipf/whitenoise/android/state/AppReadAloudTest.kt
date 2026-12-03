@@ -74,6 +74,29 @@ class AppReadAloudTest {
         host.close()
     }
 
+    /** Concurrent first demand shares the initial resolution and keeps the same live handle. */
+    @Test
+    fun firstDemandDiscoversOnce() =
+        runBlocking {
+            val playback = CountingVoiceTextToSpeech(Voice("Offline", Locale.US, 300, 100, false, emptySet()))
+            readAloud = AppReadAloud(context, host, ttsEngineResolver = speechResolver(playback))
+            host.readAloud = readAloud
+
+            assertFalse(readAloud.ttsDiscoveryComplete)
+            try {
+                val first = async { readAloud.refreshTtsAvailability(onlyIfUnresolved = true) }
+                val second = async { readAloud.refreshTtsAvailability(onlyIfUnresolved = true) }
+                first.await()
+                second.await()
+
+                assertTrue(readAloud.ttsDiscoveryComplete)
+                assertSame(playback, readAloud.attachedTtsHandle?.textToSpeech)
+            } finally {
+                readAloud.ttsController.detachEngine()
+                readAloud.attachedTtsHandle?.release()
+            }
+        }
+
     /** Refresh keeps a live same-package adapter but replaces it once its catalogue call stalls. */
     @Test
     fun refreshReplacesTheStalledVoiceCatalogueWithoutSpeakingTheOldQueue() =

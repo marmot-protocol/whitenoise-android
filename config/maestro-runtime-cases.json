@@ -149,7 +149,7 @@
       "manual_ids": [
         "SET-016"
       ],
-      "assertions": "AI Agents shows the connector list and opens key review with an empty input and disabled Check key action. Toolbar Back returns through AI Agents and Settings to Chats.",
+      "assertions": "AI Agents shows the Copy setup prompt button and opens key review with an empty input and disabled Check key action. Toolbar Back returns through AI Agents and Settings to Chats.",
       "postcondition": "none"
     },
     "settings-help": {
@@ -385,44 +385,13 @@
       "assertions": "Emoji sets opens from Custom emoji with its search field and Find sets action, and Back returns to Custom emoji.",
       "postcondition": "none"
     },
-    "connectors-hermes": {
+    "connectors-setup-prompt": {
       "suite": "connectors",
       "manual_ids": [
-        "SET-016"
+        "SET-016",
+        "SET-097"
       ],
-      "assertions": "hermes setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-openclaw": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "openclaw setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-opencode": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "opencode setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-codex": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "codex setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-claude": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "claude setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
+      "assertions": "AI Agents shows the enabled Copy setup prompt button above Copy public key, copying the prompt shows its confirmation, and Works with lists the harness names; tapping a harness opens nothing. Back returns to Settings without installing anything or opening a browser.",
       "postcondition": "none"
     },
     "groups-details-return": {
@@ -3962,6 +3931,7 @@
     "presentation-modal-key-feedback-expired":{"suite":"modals","manual_ids":["ACC-013","ACC-014"],"assertions":"Actual expired key-export feedback title/consequence, OK/Close/Back/reopen and exact clearing callback. No secret/export/SAF/external delivery proof.","postcondition":"presentation-checked","presentation":"modal-key-feedback-expired","presentation_actions":["key-expired-dismiss","key-expired-dismiss","done"],"layer":"production-presentation-ui"},
     "presentation-modal-share-connect-url":{"suite":"modals","manual_ids":["ACC-003","PRO-008"],"assertions":"Actual connect Share menu, both advertised options, Back/reopen and exact url public-profile handoff. No external application delivery.","postcondition":"presentation-checked","presentation":"modal-share-connect-url","presentation_actions":["share-url"],"layer":"production-presentation-ui"},
     "presentation-modal-share-connect-picture":{"suite":"modals","manual_ids":["ACC-003","PRO-008"],"assertions":"Actual connect Share menu, both advertised options, Back/reopen and exact picture public-profile handoff. No external application delivery.","postcondition":"presentation-checked","presentation":"modal-share-connect-picture","presentation_actions":["share-picture"],"layer":"production-presentation-ui"},
+    "presentation-modal-share-connect-flip":{"suite":"modals","manual_ids":["CHL-044","CHL-045"],"assertions":"Production flip QR dialog shows the active profile QR and dismisses on Back. The fixture opens the dialog directly and physical gesture recognition remains a device check.","postcondition":"presentation-checked","presentation":"modal-share-connect-flip","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-modal-share-qr-url":{"suite":"modals","manual_ids":["ACC-003","PRO-008"],"assertions":"Actual qr Share menu, both advertised options, Back/reopen and exact url public-profile handoff. No external application delivery.","postcondition":"presentation-checked","presentation":"modal-share-qr-url","presentation_actions":["qr-url-handoff"],"layer":"production-presentation-ui"},
     "presentation-modal-share-qr-picture":{"suite":"modals","manual_ids":["ACC-003","PRO-008"],"assertions":"Actual qr Share menu, both advertised options, Back/reopen and exact picture public-profile handoff. No external application delivery.","postcondition":"presentation-checked","presentation":"modal-share-qr-picture","presentation_actions":["qr-picture-handoff"],"layer":"production-presentation-ui"},
     "presentation-modal-share-connect-gallery-select":{"suite":"modals","manual_ids":["PRO-011","ACC-003"],"assertions":"Production ShareConnect UI: enabled Save to Gallery reaches its exact callback once; rejects URL, picture, copy and camera callbacks. Controlled export-completion ports; actual PNG decoding, MediaStore persistence, permission and hardware validation remain separate.","postcondition":"presentation-checked","presentation":"modal-share-connect-gallery-select","presentation_actions":["gallery-handoff"],"layer":"production-presentation-ui"},

@@ -51,7 +51,10 @@ class WorkManagerStartupInitializationTest {
         val handoff = activity.substringAfter("private fun holdSplashThroughBootstrap(")
         val postFrame = activity.substringAfter("private fun schedulePeriodicWorkAfterFirstFrame()")
 
-        assertFalse(application.functionBody("onCreate").contains("ensurePeriodicWorkScheduled()"))
+        val onCreate = application.functionBody("onCreate")
+        assertFalse(onCreate.contains("ensurePeriodicWorkScheduled()"))
+        val recoveryOnIo = Regex("""launch\(Dispatchers\.IO\)\s*\{\s*PushWakeRecoveryScheduler\.schedule\(""")
+        assertTrue("the push recovery marker check must run on IO", recoveryOnIo.containsMatchIn(onCreate))
         assertTrue(handoff.contains("schedulePeriodicWorkAfterFirstFrame()"))
         assertTrue(postFrame.contains("window.decorView.postOnAnimation"))
         assertTrue(postFrame.contains("(application as WhiteNoiseApplication).ensurePeriodicWorkScheduled()"))

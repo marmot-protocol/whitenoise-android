@@ -45,7 +45,7 @@ internal class AppLockController(
         private set
     var lockDelay by mutableStateOf(AppLockDelay.fromPreference(preferences.getString(APP_LOCK_DELAY_KEY, null)))
         private set
-    var credentialAvailable by mutableStateOf(isAppLockCredentialAvailable(context))
+    var credentialAvailable by mutableStateOf(required)
         private set
     var screenVisible by mutableStateOf(false)
         private set
@@ -92,13 +92,19 @@ internal class AppLockController(
     private var lastUnlockBaseline: AppLockBaseline? = null
     private val timestampWriteMutex = Mutex()
     private var ttsBoundaryJob: Job? = null
+    private var initialCredentialProbePending = required
+    private var foregroundEvaluation: Job? = null
 
     fun refreshCredentialAvailability() {
         credentialAvailable = isAppLockCredentialAvailable(context)
+        initialCredentialProbePending = false
         if (!credentialAvailable) clearLock()
     }
 
     fun updateRequired(enabled: Boolean) {
+        foregroundEvaluation?.cancel()
+        evaluationPending = false
+        initialCredentialProbePending = false
         refreshCredentialAvailability()
         if (enabled && !credentialAvailable) {
             required = false
@@ -120,9 +126,21 @@ internal class AppLockController(
         persistSetting { putString(APP_LOCK_DELAY_KEY, delay.preferenceValue) }
     }
 
-    fun requestUnlock() {
+    /** Refreshes the device credential only when a lock decision actually needs it. */
+    private fun refreshRequiredCredential(): Boolean {
+        if (!required) return false
         refreshCredentialAvailability()
-        if (!required || !credentialAvailable) return
+        return credentialAvailable
+    }
+
+    fun requestUnlock() {
+        if (evaluationPending) return
+        if (!refreshRequiredCredential()) return
+        beginUnlockWithKnownCredential()
+    }
+
+    /** Starts authentication after the current lock decision has already checked the device credential. */
+    private fun beginUnlockWithKnownCredential() {
         showScreen()
         if (sessions.begin()) unlockError = null
     }
@@ -133,6 +151,7 @@ internal class AppLockController(
         dismissRetainedVisibleConversation: Boolean = true,
         nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     ) {
+        initialCredentialProbePending = false
         val baseline = AppLockBaseline(nowMillis.coerceAtLeast(0L), nowElapsedRealtime)
         lastUnlockBaseline = baseline
         persistTimestamp(baseline)
@@ -163,17 +182,20 @@ internal class AppLockController(
         nowMillis: Long = System.currentTimeMillis(),
         nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     ) {
-        refreshCredentialAvailability()
-        // Skip timestamp work when app lock is disabled or the device credential is unavailable.
-        if (!required || !credentialAvailable) return
+        if (required && (initialCredentialProbePending || evaluationPending)) {
+            deferForegroundDecision(nowMillis)
+            return
+        }
+        if (!refreshRequiredCredential()) return
         val promptActive = sessions.activeSessionId != null
         if (promptActive) showScreen()
-        if (promptActive || sessions.consumeForegroundReturn(nowElapsedRealtime)) return
-        val knownLastUnlock = lastUnlockBaseline
-        if (knownLastUnlock == null) {
-            deferDecisionUntilTimestampLoads(nowMillis)
-        } else if (shouldShowAt(knownLastUnlock, nowMillis, nowElapsedRealtime)) {
-            requestUnlock()
+        if (!promptActive && !sessions.consumeForegroundReturn(nowElapsedRealtime)) {
+            val knownLastUnlock = lastUnlockBaseline
+            if (knownLastUnlock == null) {
+                deferForegroundDecision(nowMillis)
+            } else if (shouldShowAt(knownLastUnlock, nowMillis, nowElapsedRealtime)) {
+                beginUnlockWithKnownCredential()
+            }
         }
     }
 
@@ -183,9 +205,10 @@ internal class AppLockController(
         nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     ) {
         foregroundEvaluated = false
+        foregroundEvaluation?.cancel()
         sessions.clearForegroundReturn()
         notificationBackgroundedAt = null
-        refreshCredentialAvailability()
+        if (required && !initialCredentialProbePending && !evaluationPending) refreshCredentialAvailability()
         if (
             !shouldRefreshAppLockDelayBaselineOnBackground(
                 requireUnlock = required,
@@ -262,24 +285,43 @@ internal class AppLockController(
             nowElapsedRealtime = nowElapsedRealtime,
         )
 
-    private fun deferDecisionUntilTimestampLoads(nowMillis: Long) {
-        if (evaluationPending) return
+    /** Keeps the screen covered until the first credential check and any unlock-time read finish on IO. */
+    private fun deferForegroundDecision(nowMillis: Long) {
+        if (foregroundEvaluation?.isActive == true) return
+        val checkCredential = initialCredentialProbePending || evaluationPending
         evaluationPending = true
         showScreen()
-        scope.launch {
-            val loaded = withContext(Dispatchers.IO) { AppLockPreferences.readUnlockBaseline(context) }
-            val lastUnlock = lastUnlockBaseline ?: loaded.also { lastUnlockBaseline = it }
-            evaluationPending = false
-            // Re-read the clocks after IO so a grace period that expired during loading cannot dismiss the lock.
-            val decisionNowMillis = maxOf(nowMillis, System.currentTimeMillis())
-            if (shouldShowAt(lastUnlock, decisionNowMillis, SystemClock.elapsedRealtime())) {
-                requestUnlock()
-            } else {
-                screenVisible = false
-                resumeForegroundWork()
-                resumeDeferredWork()
+        val cachedBaseline = lastUnlockBaseline
+        foregroundEvaluation =
+            scope.launch {
+                val (available, loaded) =
+                    withContext(persistenceDispatcher) {
+                        val available = !checkCredential || isAppLockCredentialAvailable(context)
+                        val baseline =
+                            if (available) cachedBaseline ?: AppLockPreferences.readUnlockBaseline(context) else null
+                        available to baseline
+                    }
+                if (checkCredential) {
+                    initialCredentialProbePending = false
+                    credentialAvailable = available
+                }
+                evaluationPending = false
+                if (loaded == null) {
+                    clearLock()
+                    resumeForegroundWork()
+                    return@launch
+                }
+                val lastUnlock = lastUnlockBaseline ?: loaded.also { lastUnlockBaseline = it }
+                // Re-read the clocks after IO so a grace period that expired during loading cannot dismiss the lock.
+                val decisionNowMillis = maxOf(nowMillis, System.currentTimeMillis())
+                if (shouldShowAt(lastUnlock, decisionNowMillis, SystemClock.elapsedRealtime())) {
+                    beginUnlockWithKnownCredential()
+                } else {
+                    screenVisible = false
+                    resumeForegroundWork()
+                    resumeDeferredWork()
+                }
             }
-        }
     }
 
     /** Capture on Main; serialize before dispatch so a slower old write cannot overtake a newer event. */

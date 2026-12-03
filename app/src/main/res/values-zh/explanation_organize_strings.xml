@@ -112,10 +112,9 @@
     <string name="explanation_organize_share_gallery">将带二维码的个人资料名片图片保存到此设备的相册。当另一项导出正在进行，或不支持保存时，此功能不可用。</string>
     <string name="explanation_organize_share_scan">打开相机，扫描他人的个人资料二维码，以便你与对方建立联系。只有在扫描器打开期间才会使用相机权限。</string>
     <string name="explanation_organize_copy_public_key">将你的公钥复制到剪贴板。你的公钥是他人用来找到你并与你建立联系的地址，因此可以安全地分享。它绝不包含你的私钥。</string>
-    <string name="explanation_organize_ai_connector">显示为此智能体准备好的设置提示词。你先查看它，在你选择之前不会复制任何内容。提示词只包含你的公钥。</string>
+    <string name="explanation_organize_ai_setup_prompt">复制给你的 AI 代理的设置提示。它只包含你的公钥，并要求代理先说明计划，在做任何更改之前等待你的批准。复制不会改变应用中的任何内容。</string>
     <string name="explanation_organize_ai_copy_public_key">复制你的公钥，以便你手动交给智能体或工具。它是公开信息，绝不包含你的私钥。如果没有可用的公钥，此功能不可用。</string>
-    <string name="explanation_organize_ai_docs">在你的浏览器中打开智能体连接器文档。如果没有浏览器能打开它，界面会告诉你。</string>
-    <string name="explanation_organize_ai_copy_prompt">将上方显示的设置提示词复制到剪贴板，以便你粘贴到你的智能体中。它只包含你的公钥，并要求智能体在安装前征得你的同意。复制不会改变应用中的任何内容。</string>
+    <string name="explanation_organize_ai_setup_guide">在你的浏览器中打开设置指南。如果没有浏览器能打开它，界面会告诉你。</string>
     <string name="explanation_organize_dev_mode">开启额外的开发者信息，例如诊断和 MLS 内部信息（用于群组的加密协议）。它只改变此应用在此设备上显示的内容。关闭后会再次隐藏它们。</string>
     <string name="explanation_organize_dev_diagnostics">打开诊断，其中有中继状况和 MLS 内部信息（用于群组的加密协议）。它用于故障排查，只显示信息；不会更改任何设置。</string>
     <string name="explanation_organize_dev_seed_fixture">打开一个测试工具，从此账号向你选择的聊天发送带编号的合成消息。该聊天的每位成员都会收到这些消息，因此只能在私有测试群组中使用。</string>

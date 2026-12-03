@@ -6,12 +6,20 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
-class NotificationTapTokens(
-    private val preferences: SharedPreferences,
+class NotificationTapTokens internal constructor(
+    openPreferences: () -> SharedPreferences,
     private val randomBytes: (ByteArray) -> Unit = secureRandom::nextBytes,
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
-    private val boundTap = NotificationBoundTap(preferences)
+    /** Uses the provided storage for the lifetime of the token store. */
+    constructor(
+        preferences: SharedPreferences,
+        randomBytes: (ByteArray) -> Unit = secureRandom::nextBytes,
+        nowMillis: () -> Long = System::currentTimeMillis,
+    ) : this({ preferences }, randomBytes, nowMillis)
+
+    private val preferences by lazy(openPreferences)
+    private val boundTap by lazy { NotificationBoundTap(preferences) }
 
     /** A signing/storage failure disables mutable draft handoff without preventing the ordinary notification tap. */
     internal fun signatureFor(
@@ -105,10 +113,11 @@ class NotificationTapTokens(
         private val secureRandom = SecureRandom()
         private val tokenMutationLock = Any()
 
-        fun create(context: Context): NotificationTapTokens =
-            NotificationTapTokens(
-                context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
-            )
+        /** Opens token preferences only when an issued or received notification actually needs them. */
+        fun create(context: Context): NotificationTapTokens {
+            val appContext = context.applicationContext
+            return NotificationTapTokens({ appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) })
+        }
 
         internal fun storageKey(notificationKey: String): String = TOKEN_KEY_PREFIX + sha256Hex(notificationKey)
 

@@ -380,7 +380,7 @@ internal class ReturnFixture(
                 ),
             )
         }
-    val target = rows.last()
+    val target: ChatListRowFfi get() = rows.last()
     val activeWindow = ReturnWindow(ChatListViewFfi.CHATS, rows, avatarAssetForRow)
     private val timelineOpens = AtomicInteger()
     private val liveSubscriptions =
