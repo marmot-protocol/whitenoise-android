@@ -152,16 +152,18 @@ class FolderDragStateTest {
         val b = composeRule.onNodeWithTag("b").fetchSemanticsNode().boundsInRoot
         val c = composeRule.onNodeWithTag("c").fetchSemanticsNode().boundsInRoot
         val d = composeRule.onNodeWithTag("d").fetchSemanticsNode().boundsInRoot
-        publishChange {
-            drag.start("c")
-            drag.drag(0f)
-        }
+        // An active drag polls edge scrolling every frame, so the clock advances by hand.
+        composeRule.mainClock.autoAdvance = false
+        publishChange { drag.start("c") }
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         publishChange { assertEquals("c", drag.targetId) }
         publishChange { drag.drag(d.center.y - c.center.y) }
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         publishChange { assertEquals("d", drag.targetId) }
         publishChange { drag.drag(b.center.y - d.center.y) }
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         publishChange { assertEquals("b", drag.targetId) }
         assertEquals(
@@ -173,6 +175,7 @@ class FolderDragStateTest {
             1f,
         )
         publishChange { drag.cancel() }
+        composeRule.mainClock.autoAdvance = true
     }
 
     /** Publishes direct fixture writes before the caller advances its paused composition clock. */
