@@ -51,13 +51,14 @@ class ComposeHotPathCoverageTest {
     fun composerTextReadsStayInsideEditorOrDictationGesture() {
         val composer = source("conversation/composer/ComposerBar.kt").readText()
         val recovery = source("conversation/composer/ConversationDictationComposerRecovery.kt").readText()
-        val editor = composer.indexOf("    BoxWithConstraints(")
-        val text = composer.indexOf("val text = textFieldValue.text")
-        val emoji = composer.indexOf("rememberComposerEmoji(text,")
+        val editor = source("conversation/composer/ComposerDraftContent.kt").readText().functionBody("ComposerDraftEditor")
         assertTrue(
-            "text and emoji reads belong inside the editor subcomposition",
-            editor >= 0 && text > editor && emoji > text,
+            "the editor, rather than BoxWithConstraints or toolbar content, reads the complete field",
+            "ComposerDraftEditor(textState," in composer &&
+                "val field = textState.valueState.value" in editor &&
+                "rememberComposerEmoji(field.text," in editor,
         )
+        assertFalse("the bar must not read the complete field before creating the editor", "val text = textFieldValue.text" in composer)
         assertTrue("the dictation callback receives a live field reader", "draft = { textFieldValue }" in composer)
         val action = recovery.functionBody("rememberComposerDictationAction")
         val click = action.indexOf("return {")

@@ -16,6 +16,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -65,7 +67,7 @@ class ComposerKeystrokeRecompositionTest {
             }
         }
 
-        println("composer keystroke counts: $counts")
+        assertEquals("Same-line typing must not restart ComposerBar: $counts", 0, counts.getOrDefault("ComposerBar", 0))
         assertEquals("Hello" + "a".repeat(TYPED_CHARACTERS), text.valueState.value.text)
         val pillRuns = counts.getOrDefault("ComposerPill", 0)
         assertEquals("ComposerPill must recompose once per character: $counts", TYPED_CHARACTERS, pillRuns)
@@ -74,6 +76,31 @@ class ComposerKeystrokeRecompositionTest {
             "Each toolbar slot recomposes at most once per character: $counts",
             actionRuns <= TYPED_CHARACTERS * TOOLBAR_SLOTS,
         )
+    }
+
+    /** Moves the caret on the production input and checks that the bar and send slot stay idle. */
+    @Test
+    fun caretMoveOnlyRestartsDraftContent() {
+        render()
+        val field = composeRule.onNode(hasSetTextAction())
+        field.performClick()
+        field.performTextInput("Hello")
+        composeRule.waitForIdle()
+
+        val counts = mutableMapOf<String, Int>()
+        val selection = TextRange(2)
+        countComposableRuns(counts) {
+            field.performTextInputSelection(selection)
+            composeRule.waitForIdle()
+        }
+
+        assertEquals(selection, text.valueState.value.selection)
+        assertTrue(
+            "The editor must render the new selection: $counts",
+            counts.getOrDefault("ComposerDraftEditor", 0) > 0,
+        )
+        assertEquals("Caret movement must leave ComposerBar idle: $counts", 0, counts.getOrDefault("ComposerBar", 0))
+        assertEquals("Caret movement must leave Send idle: $counts", 0, counts.getOrDefault("ComposerSendSlot", 0))
     }
 
     /** Checks that the automatic composer still grows for a second and a third line. */
