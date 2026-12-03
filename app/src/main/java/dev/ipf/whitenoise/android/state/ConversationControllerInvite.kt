@@ -147,6 +147,8 @@ private suspend fun ConversationController.declinePendingInvite(
  * Declines the rendered Welcome in one native operation. If MDK requires a separate admin step-down,
  * the controller asks for consent before changing roles.
  */
-internal suspend fun ConversationController.declineInvite(rendered: InviteAcceptanceGeneration): Boolean {
-    return declineInviteWithConsent(null, rendered)
-}
+internal suspend fun ConversationController.declineInvite(rendered: InviteAcceptanceGeneration) =
+    declineInviteWithConsent(
+        stepDownConsent = null,
+        rendered = rendered,
+    )
