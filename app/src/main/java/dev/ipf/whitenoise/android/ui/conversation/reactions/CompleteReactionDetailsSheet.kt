@@ -51,7 +51,10 @@ internal fun CompleteReactionDetailsSheet(
                     hasSnapshot = details.participants != null,
                     onRetry = { retry++ },
                     viewerAccountId = controller.boundAccountIdHex,
-                    tallyArtworkIds = remember(tallies) { tallies.orEmpty().associate { it.emoji to it.reactionMessageIdHex } },
+                    tallyArtworkIds =
+                        remember(tallies) {
+                            tallies.orEmpty().associate { it.emoji to it.reactionMessageIdHex }
+                        },
                 ),
             onRemoveOwnReaction = onRemoveOwnReaction,
             onDismissRequest = onDismissRequest,

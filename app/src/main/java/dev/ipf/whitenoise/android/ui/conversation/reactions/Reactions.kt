@@ -14,13 +14,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,18 +29,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.CustomEmojiSet
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.EmojiShortcodes
-import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
@@ -351,26 +344,6 @@ private fun ReactionParticipantRow(
             supportingContent = supporting,
             trailingContent = trailing,
             content = headline,
-        )
-    }
-}
-
-/** Displays a reaction's own artwork before the reader's same-code custom emoji, as in the transcript. */
-@Composable
-@Suppress("FunctionNaming")
-private fun ReactionDetailsEmoji(
-    emoji: String,
-    reactionMessageIdHex: String?,
-    suffix: String = "",
-    style: TextStyle = LocalTextStyle.current,
-) {
-    val received = rememberReactionReceivedEmoji(emoji, reactionMessageIdHex)
-    val library = if (received.art.isEmpty()) LocalCustomEmoji.current else CustomEmojiSet.Empty
-    CompositionLocalProvider(LocalCustomEmoji provides library) {
-        Text(
-            text = EmojiShortcodes.annotate(AnnotatedString(emoji + suffix)),
-            inlineContent = EmojiShortcodes.content(received),
-            style = style,
         )
     }
 }

@@ -22,6 +22,14 @@
         ]
       },
       {
+        "surface": "ReactionDetailsEmoji",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionArtworkSource.kt",
+        "anchor": "fun ReactionDetailsEmoji(",
+        "test_ids": [
+          "MSG-035"
+        ]
+      },
+      {
         "surface": "Conversation reaction artwork source",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionArtworkSource.kt",
         "anchor": "internal fun conversationReactionArtwork(",
