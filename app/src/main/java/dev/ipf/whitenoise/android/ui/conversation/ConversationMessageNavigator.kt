@@ -224,6 +224,7 @@ internal class ConversationMessageNavigator(
         initialTimelineAnchored: State<Boolean>,
     ) {
         val firstReveal = navigationState.initialSearchReveal
+        val landingContext = currentCoroutineContext()
         try {
             snapshotFlow { initialTimelineAnchored.value }.first { it }
             if (!request.isCurrent()) return
@@ -248,7 +249,7 @@ internal class ConversationMessageNavigator(
                         searchFocusPositioning.center(target, needsReplacementWindow, request::isCurrent, isUnavailable)
                     },
                     highlight = {
-                        currentCoroutineContext().ensureActive()
+                        landingContext.ensureActive()
                         firstReveal?.settled = true
                         showTransientMessageHighlight(target)
                     },
@@ -263,7 +264,7 @@ internal class ConversationMessageNavigator(
             )
         } finally {
             // A replacement route cancels this effect and keeps ownership of the first reveal.
-            if (currentCoroutineContext().isActive) firstReveal?.settled = true
+            if (landingContext.isActive) firstReveal?.settled = true
         }
     }
 
