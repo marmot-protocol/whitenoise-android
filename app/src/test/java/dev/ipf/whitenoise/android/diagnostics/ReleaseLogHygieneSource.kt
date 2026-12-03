@@ -74,11 +74,16 @@ private fun String.statementEnd(start: Int): Int {
                 '(' -> index + kotlinBlockFrom(index, "statement call", '(', ')').length
                 '[' -> index + kotlinBlockFrom(index, "statement index", '[', ']').length
                 '{' -> index + kotlinBlockFrom(index, "statement lambda").length
-                '"' -> STRING_LITERAL.matchAt(this, index)?.range?.last?.plus(1) ?: (index + 1)
+                '"' -> stringEnd(index)
                 else -> index + 1
             }
     }
     return index
+}
+
+private fun String.stringEnd(start: Int): Int {
+    val literal = STRING_LITERAL.matchAt(this, start) ?: return start + 1
+    return literal.range.last + 1
 }
 
 private fun String.endsStatementAt(index: Int): Boolean {
