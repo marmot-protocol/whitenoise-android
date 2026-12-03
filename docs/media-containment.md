@@ -26,6 +26,10 @@ Debug instrumentation may pass the exact path of an existing synthetic `media-co
 - Automatic A/V: one retained process owner, with 8-second probe and 40-second waveform host deadlines. An independent worker watchdog kills probe work at 6 seconds and waveform work at 30 seconds. Each native call also has an interrupt deadline. Account reset revokes publication and retains the exact worker until calibrated kernel PID disappearance and parent-resource cleanup are confirmed. Binder death, elapsed time and unbind alone leave admission held. Confirmed source refusals have bounded revision-specific cooldowns. The software decoder limits a decoded surface to 16 million pixels. A 64 MiB per-allocation ceiling applies to FFmpeg's allocation API; it is not a process-wide or aggregate native-memory limit. Dav1d internal allocations and runtime overhead are separate. Playback and transcription use separate isolated stream lanes; their current-source runtime qualification remains pending.
 - Failed source revisions have bounded in-memory quarantine. Account teardown retires the image worker, media delivery and pending reply capabilities; host cache-generation checks remain authoritative for UI publication.
 
+Automatic A/V retirement checks process absence at 10 ms intervals for its first
+four scheduled observations, then applies the regular backoff. The exact PID
+witness and cleanup acknowledgments still govern result publication and admission.
+
 If an automatic A/V worker disconnects before the parent establishes its kernel
 process identity, that lane remains held in the app process. No selected input
 was sent, but that does not prove the worker exited. Binder death, successful

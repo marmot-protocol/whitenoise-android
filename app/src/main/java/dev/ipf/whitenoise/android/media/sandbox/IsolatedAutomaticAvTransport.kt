@@ -339,7 +339,7 @@ internal class IsolatedAutomaticAvTransport(
             } else {
                 if (!selected.observationScheduled) {
                     selected.observationScheduled = true
-                    val delay = AutomaticAvIdentity.observationDelay(selected.observationPolls++)
+                    val delay = AutomaticAvIdentity.automaticObservationDelay(selected.observationPolls++)
                     handler.postDelayed({
                         synchronized(bindingLock) { selected.observationScheduled = false }
                         disposeAutomatic(selected)
