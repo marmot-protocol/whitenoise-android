@@ -18,7 +18,6 @@ import dev.ipf.whitenoise.android.ui.conversation.reactions.CompleteReactionDeta
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionArtworkSource
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionArtworkSource
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -29,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /** Exercises the shared sheet with a real controller and a native transport returning more than the preview. */
 @RunWith(RobolectricTestRunner::class)
