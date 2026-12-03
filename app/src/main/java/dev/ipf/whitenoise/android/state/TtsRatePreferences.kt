@@ -19,8 +19,9 @@ class TtsRatePreferences(
     private val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
-    private val _rateOverride = MutableStateFlow(readStoredOverride())
-    val rateOverride: StateFlow<Float?> = _rateOverride.asStateFlow()
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
+    private val _rateOverride by lazy { MutableStateFlow(readStoredOverride()) }
+    val rateOverride: StateFlow<Float?> by lazy { _rateOverride.asStateFlow() }
 
     fun setRateOverride(rate: Float?) {
         val normalized =

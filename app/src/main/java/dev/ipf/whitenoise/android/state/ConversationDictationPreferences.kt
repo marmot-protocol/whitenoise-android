@@ -28,8 +28,9 @@ internal class ConversationDictationPreferences(
     private val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
-    private val _state = MutableStateFlow(readState())
-    val state: StateFlow<ConversationDictationPreferenceState> = _state.asStateFlow()
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
+    private val _state by lazy { MutableStateFlow(readState()) }
+    val state: StateFlow<ConversationDictationPreferenceState> by lazy { _state.asStateFlow() }
 
     /** Returns the immutable values that a newly created dictation target must capture. */
     fun current(): ConversationDictationPreferenceState = readState().also { _state.value = it }

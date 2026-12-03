@@ -16,8 +16,9 @@ class TtsMediaMixPreferences(
     private val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
-    private val _state = MutableStateFlow(readState())
-    val state: StateFlow<TtsMediaMixState> = _state.asStateFlow()
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
+    private val _state by lazy { MutableStateFlow(readState()) }
+    val state: StateFlow<TtsMediaMixState> by lazy { _state.asStateFlow() }
 
     /** Enables media mixing without changing the saved volume preset. */
     fun setEnabled(enabled: Boolean) {

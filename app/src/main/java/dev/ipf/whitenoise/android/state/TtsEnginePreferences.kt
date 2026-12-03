@@ -15,8 +15,9 @@ class TtsEnginePreferences(
     private val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
-    private val _selectedEnginePackage = MutableStateFlow(preferences.getString(KEY_SELECTED_ENGINE, null))
-    val selectedEnginePackage: StateFlow<String?> = _selectedEnginePackage.asStateFlow()
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
+    private val _selectedEnginePackage by lazy { MutableStateFlow(preferences.getString(KEY_SELECTED_ENGINE, null)) }
+    val selectedEnginePackage: StateFlow<String?> by lazy { _selectedEnginePackage.asStateFlow() }
 
     fun selectedEngine(): String? = _selectedEnginePackage.value?.trim()?.takeIf { it.isNotEmpty() }
 

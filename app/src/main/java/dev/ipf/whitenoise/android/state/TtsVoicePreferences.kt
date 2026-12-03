@@ -13,8 +13,9 @@ class TtsVoicePreferences(
     private val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
-    private val _selectedVoices = MutableStateFlow(readAll())
-    val selectedVoices: StateFlow<Map<String, TtsVoiceKey>> = _selectedVoices.asStateFlow()
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
+    private val _selectedVoices by lazy { MutableStateFlow(readAll()) }
+    val selectedVoices: StateFlow<Map<String, TtsVoiceKey>> by lazy { _selectedVoices.asStateFlow() }
 
     /** Returns only a key that still belongs to the requested engine. */
     fun selectedVoice(enginePackage: String): TtsVoiceKey? {

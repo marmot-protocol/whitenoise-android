@@ -17,8 +17,11 @@ class TtsAutoReadPreferences(
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
     private val mutationLock = Any()
-    private val _state = MutableStateFlow(loadStateLocked())
-    val state: StateFlow<TtsAutoReadPreferenceState> = _state.asStateFlow()
+
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this. The
+    // load takes the mutation lock, so it shares that lock rather than a second one a writer could invert.
+    private val _state by lazy(mutationLock) { MutableStateFlow(loadStateLocked()) }
+    val state: StateFlow<TtsAutoReadPreferenceState> by lazy { _state.asStateFlow() }
 
     fun isConversationAutoRead(
         accountRef: String,
