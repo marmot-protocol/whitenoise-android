@@ -36,6 +36,14 @@
         ]
       },
       {
+        "surface": "GroupDisbandOverviewStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
+        "anchor": "fun GroupDisbandOverviewStatus(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
         "surface": "GroupDisbandStatus",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
         "anchor": "fun GroupDisbandStatus(",

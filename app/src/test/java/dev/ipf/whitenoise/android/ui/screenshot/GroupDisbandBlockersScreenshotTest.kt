@@ -41,7 +41,12 @@ class GroupDisbandBlockersScreenshotTest {
                 disbandingBlockers = listOf(firstId, secondId),
             )
         show {
-            GroupDisbandStatus(management, displayName = { names.getValue(it) }) {}
+            GroupDisbandStatus(
+                management = management,
+                isCurrentAdmin = true,
+                displayName = { names.getValue(it) },
+                requestProfiles = {},
+            ) {}
         }
         compose.onNodeWithText("Waiting for Bob and Carol to use an app that supports group disbanding.").assertExists()
         compose.onNodeWithText(firstId, substring = true).assertDoesNotExist()
@@ -58,11 +63,38 @@ class GroupDisbandBlockersScreenshotTest {
                 ownAccountBlocksDisbanding = true,
             )
         show(dark = true, rtl = true) {
-            GroupDisbandStatus(management, displayName = { error("A member has no blocker names to resolve") }) {}
+            GroupDisbandStatus(
+                management = management,
+                isCurrentAdmin = false,
+                displayName = { error("A member has no blocker names to resolve") },
+                requestProfiles = { error("A member has no blocker profiles to request") },
+            ) {}
         }
         compose.onNodeWithText("Your account is blocking disbanding. Check for app updates on your devices.")
             .assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/group_disband_blockers_member_amoled_rtl.png")
+    }
+
+    /** A stale admin snapshot cannot expose other blockers after the viewer loses the role. */
+    @Test
+    fun demotedAdminOnlySeesOwnBlocker() {
+        val management =
+            groupConversationSnapshotFixture("Weekend hikers", admin = true).managementState.copy(
+                hasDisbandingBlockers = true,
+                ownAccountBlocksDisbanding = true,
+                disbandingBlockers = listOf("b".repeat(64)),
+            )
+        show {
+            GroupDisbandStatus(
+                management = management,
+                isCurrentAdmin = false,
+                displayName = { error("A former admin has no blocker names to resolve") },
+                requestProfiles = { error("A former admin has no blocker profiles to request") },
+            ) {}
+        }
+        compose.onNodeWithText("Your account is blocking disbanding. Check for app updates on your devices.")
+            .assertExists()
+        compose.onNodeWithText("Waiting for", substring = true).assertDoesNotExist()
     }
 
     /** Uses the Group Info theme with a narrow, enlarged RTL state for the member notice. */
