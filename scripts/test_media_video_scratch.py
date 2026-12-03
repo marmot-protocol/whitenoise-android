@@ -40,13 +40,23 @@ void check(bool condition, const char* message) {
 """
 
 REPLAY = r"""
-/** Check each plane fits its buffer, then write its last byte so ASan also rejects undersized storage. */
+/**
+ * Check every plane is present, wide enough and ends before the next plane (FFmpeg 9.0.2 packs all
+ * planes in order into buf[0]), then write its last byte so ASan also rejects undersized storage.
+ */
 void touchLastRow(AVFrame* frame) {
-    const auto* end = frame->buf[0]->data + frame->buf[0]->size;
-    for (int plane = 0; plane < AV_NUM_DATA_POINTERS && frame->data[plane]; ++plane) {
-        int rows = plane == 0 || frame->format == AV_PIX_FMT_RGBA ? frame->height : (frame->height + 1) / 2;
-        assert(frame->data[plane] + int64_t(rows) * frame->linesize[plane] <= end);
-        frame->data[plane][int64_t(rows - 1) * frame->linesize[plane] + frame->linesize[plane] - 1] = 1;
+    bool rgba = frame->format == AV_PIX_FMT_RGBA;
+    int planes = rgba ? 1 : 3;
+    assert(frame->buf[0] && !frame->buf[1] && !frame->data[planes]);
+    const uint8_t* end = frame->buf[0]->data + frame->buf[0]->size;
+    for (int plane = 0; plane < planes; ++plane) {
+        int rows = plane == 0 || rgba ? frame->height : (frame->height + 1) / 2;
+        int rowBytes = rgba ? frame->width * 4 : plane == 0 ? frame->width : (frame->width + 1) / 2;
+        const uint8_t* start = frame->data[plane];
+        const uint8_t* limit = plane + 1 < planes ? frame->data[plane + 1] : end;
+        assert(start && frame->linesize[plane] >= rowBytes && start >= frame->buf[0]->data && limit > start);
+        assert(int64_t(rows) * frame->linesize[plane] <= limit - start);
+        frame->data[plane][int64_t(rows) * frame->linesize[plane] - 1] = 1;
     }
 }
 
@@ -85,10 +95,12 @@ int main() {
     touchLastRow(frame);
     frame = prepareVideoScratch(slot, AV_PIX_FMT_YUV420P, 320, 160, "heighten");
     assert(frame->width == 320 && frame->height == 160 && frame->linesize[0] >= 320);
-    assert(frame->data[1] && frame->data[2]);
+    touchLastRow(frame);
+    frame = prepareVideoScratch(slot, AV_PIX_FMT_YUV420P, 320, 161, "odd height");
+    assert(frame->width == 320 && frame->height == 161);
     touchLastRow(frame);
 
-    frame = prepareVideoScratch(slot, AV_PIX_FMT_RGBA, 320, 160, "change format");
+    frame = prepareVideoScratch(slot, AV_PIX_FMT_RGBA, 320, 161, "change format");
     assert(frame->format == AV_PIX_FMT_RGBA && frame->linesize[0] >= 320 * 4 && !frame->data[1]);
     touchLastRow(frame);
     av_frame_free(&slot);
@@ -149,6 +161,9 @@ def main():
         include = work / "include"
         include.mkdir()
         (include / "libavutil").symlink_to(ffmpeg / "libavutil", target_is_directory=True)
+        for header in ("avconfig.h", "avutil.h", "frame.h", "pixfmt.h"):
+            if not (include / "libavutil" / header).is_file():
+                parser.error(f"Missing pinned FFmpeg header: libavutil/{header}")
         source = work / "video_scratch.cpp"
         source.write_text(replay_source())
         binary = work / "video_scratch"
