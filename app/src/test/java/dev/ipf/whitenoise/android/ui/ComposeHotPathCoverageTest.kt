@@ -102,6 +102,46 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** Cache revisions reach the selection and kept-card owners outside the screen scope. */
+    @Test
+    fun conversationPassesMediaCacheStateToScopedOwners() {
+        val conversation =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+                .functionBody("ConversationScreen")
+        val composerVisibility =
+            source("conversation/ConversationComposerPresentation.kt")
+                .readText()
+                .substringAfter("fun ConversationSurfaceState.hasVisibleComposer(", "")
+                .substringBefore("\n/**")
+
+        assertFalse(
+            "ConversationScreen must only pass the cache state through",
+            Regex("""\bmediaCacheRevision\s+by\b|\bmediaCacheRevisionState\s*\.\s*value\b""")
+                .containsMatchIn(conversation),
+        )
+        assertTrue(
+            "The shell's composer visibility must follow the same derived selection flag as the screen",
+            "presentationState.hasSelectedMessages" in conversation &&
+                "!hasSelectedMessages" in composerVisibility &&
+                "selectedMessages" !in composerVisibility,
+        )
+        val transcript = source("conversation/ConversationTranscriptContent.kt").readText()
+        assertTrue(
+            "kept thumbnails must observe the cache in their own overlay",
+            "ConversationKeptMessagesOverlay(" in transcript && "mediaCacheRevisionState.value" !in transcript,
+        )
+        assertTrue(
+            "batch selection must refresh cache eligibility outside composition",
+            "observeBatchSelectionCache(" in conversation,
+        )
+        val messageList = source("conversation/ConversationMessageList.kt").readText()
+        assertTrue(
+            "lazy row reuse must use the bubble shape",
+            "rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)" in messageList &&
+                "contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) }" in messageList,
+        )
+    }
+
     /** Chat list scroll and row search work are isolated from screen composition. */
     @Test
     fun chatListScrollAndRowSearchWorkAreIsolatedFromScreenComposition() {

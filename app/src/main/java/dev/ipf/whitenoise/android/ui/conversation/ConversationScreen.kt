@@ -128,7 +128,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChrom
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedResultLauncher
 import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
-import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
@@ -687,17 +686,11 @@ internal fun ConversationScreen(
             renderedTimeline.map { it.presentationId to it.record.messageIdHex }
         }
     val mediaCacheRevisionState = appState.mediaCacheRevision.collectAsState()
-    val mediaCacheRevision by mediaCacheRevisionState
     val forwardEligibilityExpiries =
         remember(renderedTimeline) {
             renderedTimeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
         }
     val eligibilityNowSeconds = rememberForwardEligibilityNowSeconds(forwardEligibilityExpiries)
-    // The cache revision moves on every attachment download or eviction in any chat, and only forward
-    // eligibility depends on it, which is read for selected messages alone. Reading it only while a
-    // selection exists keeps those bumps from re-running this whole-timeline pass while reading. Entering
-    // and leaving selection each re-key it once, and the reconcile effect below refreshes selected entries.
-    val selectionMediaCacheRevision = if (selectedMessages.isNotEmpty()) mediaCacheRevision else null
     val selectableMessageProjections =
         remember(
             renderedTimeline,
@@ -709,7 +702,6 @@ internal fun ConversationScreen(
             controller.isSelfAdmin,
             controller.canSendMessages,
             controller.group.pendingConfirmation,
-            selectionMediaCacheRevision,
             eligibilityNowSeconds,
         ) {
             projectSelectableMessages(renderedTimeline, controller, eligibilityNowSeconds)
@@ -828,37 +820,36 @@ internal fun ConversationScreen(
                 .toSet()
         }
     LaunchedEffect(
+        controller,
+        selectedMessages,
         selectableMessages,
+        renderedTimeline,
+        eligibilityNowSeconds,
         invalidVisibleMessageIds,
         controller.deletedMessageIds,
         controller.pendingTimelineRemovedMessageIds,
     ) {
         val pendingTimelineRemovals = controller.pendingTimelineRemovedMessageIds
-        val reconciled =
-            reconcileBatchSelections(
-                selected = selectedMessages,
-                selectableVisible = selectableMessages,
-                deletedMessageIds = controller.deletedMessageIds,
-                pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
-                invalidVisibleMessageIds = invalidVisibleMessageIds,
-            )
-        selectedMessages.keys
-            .toList()
-            .filterNot(reconciled::containsKey)
-            .forEach(selectedMessages::remove)
-        reconciled.forEach { (messageId, selection) ->
-            if (selectedMessages[messageId] != selection) selectedMessages[messageId] = selection
+        if (pendingTimelineRemovals.isNotEmpty()) {
+            translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
         }
-        translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
-        if (selectedMessages.isEmpty()) {
-            batchForwardSnapshot = null
-            showBatchDeleteConfirm = false
-        }
+        observeBatchSelectionCache(
+            controller = controller,
+            selectedMessages = selectedMessages,
+            selectableVisible = selectableMessages,
+            renderedTimeline = renderedTimeline,
+            invalidVisibleMessageIds = invalidVisibleMessageIds,
+            pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
+            eligibilityNowSeconds = eligibilityNowSeconds,
+            mediaCacheRevisionState = mediaCacheRevisionState,
+        )
     }
-    val selectionMode = selectedMessages.isNotEmpty()
+    val selectionMode = presentationState.hasSelectedMessages
     LaunchedEffect(selectionMode) {
         if (selectionMode) clearTextSelection()
         if (!selectionMode) {
+            batchForwardSnapshot = null
+            showBatchDeleteConfirm = false
             batchInfoSelection = null
             batchDeleteRetryState = null
         }
@@ -2720,9 +2711,6 @@ internal fun ConversationScreen(
     }
 
     val openDetailsDescription = stringResource(R.string.details)
-    LaunchedEffect(batchSelectionUi.forwardPayloads.isEmpty()) {
-        batchForwardSnapshot = batchForwardSnapshotFor(batchForwardSnapshot, batchSelectionUi.forwardPayloads)
-    }
     val presentedImeBottom = presentedMenuImeBottom(settingsMotion.outgoingImeBottom, displayedMenuImeBottom)
     // The top and bottom bars read the screen's state through these holders where they use it.
     val barActions =
@@ -2757,13 +2745,14 @@ internal fun ConversationScreen(
     val batch =
         ConversationBatchSelection(
             selectionMode = selectionMode,
-            ui = batchSelectionUi,
+            uiState = batchSelectionUi,
             selectedMessages = selectedMessages,
             actionStates = batchActionStates,
             deleteStates = batchDeleteStates,
             clipboard = clipboard,
             documentSaveFallback = documentSaveFallback,
         )
+    BatchForwardSnapshotEffect(batch)
     val search =
         ConversationBarSearch(
             navigationState = navigationState,
@@ -3062,13 +3051,12 @@ internal fun ConversationScreen(
         }
 
         if (showBatchDeleteConfirm) {
-            BatchMessageDeleteConfirmation(
-                selectedCount = batchSelectionUi.actionItems.size,
-                breakdown = batchSelectionUi.deleteBreakdown,
+            ConversationBatchDeleteConfirmation(
+                uiState = batchSelectionUi,
                 deleteInFlight = batchDeleteInFlight,
-                onDelete = { scope ->
+                onDelete = { selections, scope ->
                     startBatchDelete(
-                        attempts = batchDeleteAttempts(batchSelectionUi.selections, scope),
+                        attempts = batchDeleteAttempts(selections, scope),
                         priorRetryState = null,
                     )
                 },
