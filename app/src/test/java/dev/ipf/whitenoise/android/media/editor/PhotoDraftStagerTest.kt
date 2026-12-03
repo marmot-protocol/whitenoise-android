@@ -90,7 +90,12 @@ class PhotoDraftStagerTest {
                 ) as PhotoDraftStageResult.Success
             assertEquals(nativeId, restaged.photo.attachment.id)
             assertEquals(1, encodes)
-            assertEquals(listOf(nativeId), fixture.gateway.current?.mediaAttachments?.map { it.id })
+            assertEquals(
+                listOf(nativeId),
+                fixture.gateway.current
+                    ?.mediaAttachments
+                    ?.map { it.id },
+            )
         }
 
     @Test
@@ -131,7 +136,12 @@ class PhotoDraftStagerTest {
                     quality = MediaQuality.Standard,
                 ) as PhotoDraftStageResult.PreparedOnly
             assertEquals(foreign.id, recoveredForeign.photo.attachment.id)
-            assertEquals(listOf(foreign.id), fixture.gateway.current?.mediaAttachments?.map { it.id })
+            assertEquals(
+                listOf(foreign.id),
+                fixture.gateway.current
+                    ?.mediaAttachments
+                    ?.map { it.id },
+            )
         }
 
     private val app: Application = ApplicationProvider.getApplicationContext()
