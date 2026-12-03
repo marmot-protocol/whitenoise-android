@@ -14,11 +14,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,14 +32,17 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.CustomEmojiSet
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
@@ -94,6 +99,7 @@ internal data class ReactionDetailsReadState(
     val hasSnapshot: Boolean = true,
     val viewerAccountId: String? = null,
     val onRetry: () -> Unit = {},
+    val tallyArtworkIds: Map<String, String?> = emptyMap(),
 )
 
 /** Shows every reactor, starting on [initialEmoji]'s filter when given and on All otherwise. */
@@ -165,6 +171,7 @@ internal fun ReactionDetailsContent(
                     selectedEmoji = selectedEmoji,
                     emojiCounts = emojiCounts,
                     participantCount = participants.size,
+                    tallyArtworkIds = readState.tallyArtworkIds,
                     onSelectedEmoji = { selectedEmoji = it },
                 )
             }
@@ -231,6 +238,7 @@ private fun ReactionFilterChips(
     selectedEmoji: String?,
     emojiCounts: List<Pair<String, Int>>,
     participantCount: Int,
+    tallyArtworkIds: Map<String, String?>,
     onSelectedEmoji: (String?) -> Unit,
 ) {
     FlowRow(
@@ -247,10 +255,7 @@ private fun ReactionFilterChips(
                 selected = selectedEmoji == emoji,
                 onClick = { onSelectedEmoji(emoji) },
                 label = {
-                    Text(
-                        text = EmojiShortcodes.annotate(AnnotatedString("$emoji $count")),
-                        inlineContent = EmojiShortcodes.content(dev.ipf.whitenoise.android.ui.ReceivedEmoji.None),
-                    )
+                    ReactionDetailsEmoji(emoji, tallyArtworkIds[emoji], suffix = " $count")
                 },
             )
         }
@@ -314,9 +319,9 @@ private fun ReactionParticipantRow(
         )
     }
     val trailing: @Composable () -> Unit = {
-        Text(
-            text = EmojiShortcodes.annotate(AnnotatedString(participant.emoji)),
-            inlineContent = EmojiShortcodes.content(dev.ipf.whitenoise.android.ui.ReceivedEmoji.None),
+        ReactionDetailsEmoji(
+            participant.emoji,
+            participant.reactionMessageIdHex,
             style = MaterialTheme.typography.headlineSmall,
         )
     }
@@ -346,6 +351,26 @@ private fun ReactionParticipantRow(
             supportingContent = supporting,
             trailingContent = trailing,
             content = headline,
+        )
+    }
+}
+
+/** Displays a reaction's own artwork before the reader's same-code custom emoji, as in the transcript. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ReactionDetailsEmoji(
+    emoji: String,
+    reactionMessageIdHex: String?,
+    suffix: String = "",
+    style: TextStyle = LocalTextStyle.current,
+) {
+    val received = rememberReactionReceivedEmoji(emoji, reactionMessageIdHex)
+    val library = if (received.art.isEmpty()) LocalCustomEmoji.current else CustomEmojiSet.Empty
+    CompositionLocalProvider(LocalCustomEmoji provides library) {
+        Text(
+            text = EmojiShortcodes.annotate(AnnotatedString(emoji + suffix)),
+            inlineContent = EmojiShortcodes.content(received),
+            style = style,
         )
     }
 }
