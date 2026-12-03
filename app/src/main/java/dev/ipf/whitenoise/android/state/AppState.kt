@@ -5540,7 +5540,7 @@ class WhiteNoiseAppState private constructor(
 
     fun selectTtsEngine(enginePackage: String) = readAloud.selectTtsEngine(enginePackage)
 
-    suspend fun refreshTtsAvailability() = readAloud.refreshTtsAvailability()
+    suspend fun refreshTtsAvailability(ifNeeded: Boolean = false) = readAloud.refreshTtsAvailability(ifNeeded)
 
     fun setMediaAutoDownload(
         type: MediaAutoDownloadType,

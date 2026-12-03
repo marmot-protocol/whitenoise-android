@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -50,6 +51,7 @@ internal fun GroupDetailsOverviewActions(
     var showAutoReadPicker by inputs.pickers.showAutoReadPickerState
     var showTranslationPicker by inputs.pickers.showTranslationPickerState
     var showDisappearingPicker by inputs.pickers.showDisappearingPickerState
+    LaunchedEffect(appState) { appState.refreshTtsAvailability(ifNeeded = true) }
     SettingsSection(stringResource(if (isDm) R.string.chat_actions else R.string.advanced))
     SettingsGroup(modifier = Modifier.testTag("chat_info.actions")) {
         row("pin_shortcut") { rowContext ->
@@ -88,7 +90,7 @@ internal fun GroupDetailsOverviewActions(
                 leading = { SettingsLeadingIcon(R.drawable.ic_wrap_text) },
             )
         }
-        if (appState.ttsCanOfferPlayback) {
+        if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback) {
             row("auto_read") { rowContext ->
                 TtsAutoReadGroupActionRow(
                     context = rowContext,
