@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
@@ -39,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import kotlinx.coroutines.launch
+import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineContentType as TimelineContentType
 
 /**
  * The transcript's message list with its scroll indicator, loading and recovery overlays, day ribbon and
@@ -75,6 +75,7 @@ internal fun ConversationMessageList(
     val stickyDayLabelState = list.stickyDayLabelState
     val rows = list.rows
     val renderedTimelineNewestFirst = rows.renderedTimelineNewestFirst
+    val timelineContentTypes = rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)
     val selectionMode = rows.selectionMode
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
@@ -201,7 +202,7 @@ internal fun ConversationMessageList(
             controller.pendingMembershipActivity?.let { activity ->
                 item(
                     key = "pending-membership:${activity.id}",
-                    contentType = "pendingMembership",
+                    contentType = TimelineContentType.PendingMembership,
                 ) {
                     PendingGroupMembershipRow(
                         activity = activity,
@@ -221,16 +222,12 @@ internal fun ConversationMessageList(
             itemsIndexed(
                 renderedTimelineNewestFirst,
                 key = { _, item -> item.presentationId },
-                // Pool layouts by category so Compose can reuse
-                // structurally similar rows across scroll.
-                contentType = { _, item ->
-                    if (MessageProjector.isGroupSystem(item.record)) "system" else "message"
-                },
+                contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
             ) { index, item ->
                 ConversationTimelineItem(index, item, appState, controller, rows)
             }
             if (controller.hasMoreBefore || controller.isLoadingOlder) {
-                item(key = "older-messages-loading") {
+                item(key = "older-messages-loading", contentType = TimelineContentType.OlderMessages) {
                     Box(
                         Modifier.fillMaxWidth().height(40.dp),
                         contentAlignment = Alignment.Center,
@@ -249,7 +246,7 @@ internal fun ConversationMessageList(
                 }
             }
             if (hasRetentionHistoryBoundary) {
-                item(key = "retention-history-boundary") {
+                item(key = "retention-history-boundary", contentType = TimelineContentType.RetentionBoundary) {
                     ConversationHistoryBoundary(controller.group.disappearingMessageSecs)
                 }
             }
@@ -269,11 +266,11 @@ internal fun ConversationMessageList(
                 },
             )
             if (controller.conversationGroupRecoveryRowVisible()) {
-                item(key = "group-recovery") {
+                item(key = "group-recovery", contentType = TimelineContentType.GroupRecovery) {
                     ConversationGroupRecoveryCard(controller, appState)
                 }
             }
-            item(key = "top-spacer") { Spacer(Modifier.height(4.dp)) }
+            item(key = "top-spacer", contentType = TimelineContentType.TopSpacer) { Spacer(Modifier.height(4.dp)) }
         }
         ConversationInitialLoadingOverlay(
             visible =

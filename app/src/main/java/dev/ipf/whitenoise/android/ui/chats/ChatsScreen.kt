@@ -29,7 +29,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -629,11 +628,11 @@ internal fun ChatsScreen(
     val edgeFadeMotion = rememberScrollEdgeFadeMotion(appState.activeAccountRef to appState.runtimeGeneration)
     val folderArrival =
         rememberChatFolderArrival(appState.activeAccountRef to appState.runtimeGeneration, selectedFolderId)
-    val userGestureGeneration = rememberChatListUserGestureGeneration(chatListState)
+    val gestureGeneration = rememberChatListUserGestureGeneration(chatListState)
     actionMenuOwner.AnchorViewportEffect(chatListState, actionSheetChatIdState)
     val programmaticViewportGenerationState = remember(chatListState) { mutableLongStateOf(0L) }
     var programmaticViewportGeneration by programmaticViewportGenerationState
-    val viewportGeneration = userGestureGeneration + programmaticViewportGeneration
+    val viewportGeneration = { gestureGeneration.longValue + programmaticViewportGeneration }
     val completeSearchSections =
         rememberCompleteChatSearchSections(
             appState = appState,
@@ -1007,7 +1006,7 @@ internal fun ChatsScreen(
         userHeadDemotionSettled = pendingHeadDemotionSettled,
         userHeadDemotionTargetIndex = pendingHeadDemotionTargetIndex,
         viewportGeneration = viewportGeneration,
-        userGestureGeneration = userGestureGeneration,
+        userGestureGeneration = { gestureGeneration.longValue },
         onUserHeadDemotionConsumed = { consumed ->
             if (pendingHeadDemotion == consumed) pendingHeadDemotion = null
         },
@@ -1025,7 +1024,7 @@ internal fun ChatsScreen(
             scrollCorrectionInProgress = headScrollCorrectionInProgress,
             resumeBaseline = resumeBaseline,
         )
-    SideEffect { pinFollow.currentScope = ChatPinFollowScope(chatListDatasetKey, userGestureGeneration) }
+    SideEffect { pinFollow.scopeSource = { ChatPinFollowScope(chatListDatasetKey, gestureGeneration.longValue) } }
     val unpinnedVisibleIds =
         remember(visibleItems) {
             visibleItems.filterNot { it.pinned() }.mapTo(mutableSetOf()) { chatPinFollowId(it.id) }
@@ -1034,7 +1033,7 @@ internal fun ChatsScreen(
         listState = chatListState,
         request = pinFollow.request,
         datasetKey = chatListDatasetKey,
-        userGestureGeneration = userGestureGeneration,
+        userGestureGeneration = { gestureGeneration.longValue },
         unpinnedVisibleIds = unpinnedVisibleIds,
         motionSettled = !headScrollCorrectionInProgress && !headReorderInProgress && pendingHeadDemotion == null,
         hasEarlierRows = { !unreadOnly && !advancedFolder && controller.hasEarlierChats(chatListWindowView) },
@@ -1050,20 +1049,14 @@ internal fun ChatsScreen(
         onScrollStarted = { programmaticViewportGeneration += 1L },
         onConsumed = pinFollow::consume,
     )
-    val headPromotionMotionEligible by
-        remember(chatListState, ordinaryActiveList) {
-            derivedStateOf {
-                ordinaryActiveList &&
-                    chatListState.firstVisibleItemIndex == 0 &&
-                    !chatListState.isScrollInProgress
-            }
-        }
     val rowPlacementDurationMillis =
         rememberChatListRowPlacementDurationMillis(
             orderedRowIds = if (searchActive) emptyList() else orderedVisibleChatIds,
             pinnedBoundaryIndex = pinnedBoundary.takeUnless { searchActive },
             datasetKey = chatListDatasetKey,
-            headPromotionEligible = headPromotionMotionEligible,
+            headPromotionEligible = {
+                ordinaryActiveList && chatListState.firstVisibleItemIndex == 0 && !chatListState.isScrollInProgress
+            },
             resumeBaseline = resumeBaseline,
         )
     val rowPlacementInProgress =
@@ -1714,7 +1707,7 @@ internal fun ChatsScreen(
                             else -> Unit
                         }
                         ChatListJumpToTopControl(
-                            visible = jumpToTopVisible && !selectionMode,
+                            visible = { jumpToTopVisible && !selectionMode },
                             modifier = Modifier.matchParentSize(),
                             onClick = {
                                 scope.launch {

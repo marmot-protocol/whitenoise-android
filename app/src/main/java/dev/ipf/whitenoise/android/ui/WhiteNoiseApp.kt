@@ -34,8 +34,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -215,8 +213,6 @@ internal fun WhiteNoiseApp(
             mainShellStateHolder,
             inboundShareRequest,
         )
-    val dictationFocusManager = LocalFocusManager.current
-    val dictationKeyboard = LocalSoftwareKeyboardController.current
     val activity = remember(context) { context.findActivity() }
     val scope = rememberCoroutineScope()
     val dictation = appState.conversationDictation
@@ -247,7 +243,6 @@ internal fun WhiteNoiseApp(
         !inboundRoutePending &&
             appState.pendingWipeReport == null &&
             appState.appSelfUpdateState == AppSelfUpdateState.Idle
-    val dictationImeVisible = rememberDictationImeVisible()
     val firstUsefulFrameReady =
         mainShellStateHolder.prepareFirstUsefulFrame(
             phase = appState.phase,
@@ -462,26 +457,8 @@ internal fun WhiteNoiseApp(
             }
         }
     }
-    LaunchedEffect(dictationProviderActivityRequestId, dictationImeVisible) {
-        if (
-            dictationProviderActivityRequestId > 0L &&
-            dictation.state is ConversationDictationState.ProviderActivityRequired
-        ) {
-            if (dictationImeVisible) {
-                dictationFocusManager.clearFocus(force = true)
-                dictationKeyboard?.hide()
-                return@LaunchedEffect
-            }
-            // Let the bounded readiness state draw before provider UI backgrounds White Noise.
-            withFrameNanos { }
-            if (dictation.beginProviderActivityLaunch(dictationProviderActivityRequestId)) {
-                runCatching {
-                    dictationProviderActivityLauncher.launch(dictation.providerActivityIntent())
-                }.onFailure {
-                    dictation.onProviderActivityLaunchFailed(dictationProviderActivityRequestId)
-                }
-            }
-        }
+    dictationProviderActivityLaunchEffect(dictation, dictationProviderActivityRequestId) {
+        dictationProviderActivityLauncher.launch(it)
     }
     LaunchedEffect(appState.appLock.screenVisible) {
         if (appState.appLock.screenVisible) {

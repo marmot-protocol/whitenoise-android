@@ -768,7 +768,7 @@ internal fun ChatListHeadReorderMotionHarness(
         userHeadDemotion = userHeadDemotion,
         userHeadDemotionSettled = userHeadDemotionSettled,
         userHeadDemotionTargetIndex = userHeadDemotionTargetIndex,
-        viewportGeneration = viewportGeneration,
+        viewportGeneration = { viewportGeneration.longValue },
         onUserHeadDemotionConsumed = onUserHeadDemotionConsumed,
         onHeadReorderInProgressChange = {
             if (it && !scrollCorrectionInProgress) onHeadScrollCorrectionStarted()
@@ -789,8 +789,7 @@ internal fun ChatListHeadReorderMotionHarness(
             orderedRowIds = itemIds,
             pinnedBoundaryIndex = pinnedCount,
             datasetKey = datasetKey,
-            headPromotionEligible =
-                listState.firstVisibleItemIndex == 0 && !listState.isScrollInProgress,
+            headPromotionEligible = { listState.firstVisibleItemIndex == 0 && !listState.isScrollInProgress },
             resumeBaseline = resumeBaseline,
         )
     val rowPlacementInProgress =

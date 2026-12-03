@@ -141,3 +141,11 @@ internal fun uniqueDiskCacheTempFile(
     kind: String,
     suffix: String,
 ): File = File(directory, "$baseName-$kind-${diskCacheTempCounter.incrementAndGet()}-${System.nanoTime()}$suffix")
+
+internal const val DISK_CACHE_LEGACY_TAG_SUFFIX = ".tag"
+
+/** Locates a metadata sidecar left by the pre-#1373 two-file cache format. */
+internal fun legacyTagFileFor(
+    dataFile: File,
+    dataSuffix: String,
+): File = File(dataFile.parentFile, dataFile.name.removeSuffix(dataSuffix) + DISK_CACHE_LEGACY_TAG_SUFFIX)

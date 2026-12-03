@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 
 private class ChatListRowMotionHistory {
@@ -24,7 +25,7 @@ internal fun rememberChatListRowPlacementDurationMillis(
     orderedRowIds: List<String>,
     pinnedBoundaryIndex: Int?,
     datasetKey: ChatListDatasetKey,
-    headPromotionEligible: Boolean,
+    headPromotionEligible: () -> Boolean,
     resumeBaseline: ChatListResumeBaseline = ChatListResumeBaseline.None,
 ): Int {
     val history =
@@ -41,7 +42,7 @@ internal fun rememberChatListRowPlacementDurationMillis(
                 previousOrder = previousOrder,
                 currentOrder = currentOrder,
                 pinnedBoundaryIndex = pinnedBoundaryIndex,
-                headPromotionEligible = headPromotionEligible,
+                headPromotionEligible = Snapshot.withoutReadObservation(headPromotionEligible),
             )
         }
 

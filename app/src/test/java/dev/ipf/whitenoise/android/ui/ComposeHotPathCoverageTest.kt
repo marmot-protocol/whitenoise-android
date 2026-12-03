@@ -18,7 +18,7 @@ class ComposeHotPathCoverageTest {
         val replyStart = source.indexOf(replyMarker)
         require(replyStart >= 0) { "Reply branch marker missing" }
         val replyBodyStart = replyStart + replyMarker.length
-        val mentionPickerMarker = "// #414: live @-mention picker"
+        val mentionPickerMarker = "ComposerSuggestions("
         val mentionPickerStart = source.indexOf(mentionPickerMarker, replyBodyStart)
         require(mentionPickerStart >= 0) { "Mention picker marker missing" }
         val replyBlock = source.substring(replyBodyStart, mentionPickerStart)
@@ -43,6 +43,49 @@ class ComposeHotPathCoverageTest {
         assertFalse(
             "the composer must not subscribe to profile revisions without a reply preview",
             "profileRevisionForCompose" in source.substring(0, replyStart),
+        )
+    }
+
+    /** Styling and dictation snapshot the live field in the editor and the click handler, respectively. */
+    @Test
+    fun composerTextReadsStayInsideEditorOrDictationGesture() {
+        val composer = source("conversation/composer/ComposerBar.kt").readText()
+        val recovery = source("conversation/composer/ConversationDictationComposerRecovery.kt").readText()
+        val editor =
+            source("conversation/composer/ComposerDraftContent.kt").readText().functionBody("ComposerDraftEditor")
+        assertTrue(
+            "the editor, rather than BoxWithConstraints or toolbar content, reads the complete field",
+            "ComposerDraftEditor(textState," in composer &&
+                "val field = textState.valueState.value" in editor &&
+                "rememberComposerEmoji(field.text," in editor,
+        )
+        assertFalse(
+            "the bar must not read the complete field before creating the editor",
+            "val text = textFieldValue.text" in composer,
+        )
+        assertTrue("the dictation callback receives a live field reader", "draft = { textFieldValue }" in composer)
+        val action = recovery.functionBody("rememberComposerDictationAction")
+        val click = action.indexOf("return {")
+        assertTrue("dictation reads the field only after a tap", click >= 0 && action.indexOf("draft()") > click)
+    }
+
+    /** Keep live viewport observations in the action and motion scopes that need them. */
+    @Test
+    fun chatDragAndPlacementSamplesStayInTheirOwners() {
+        val chats = source("chats/ChatsScreen.kt").readText()
+        val headMotion = source("chats/ChatListHeadReorderMotion.kt").readText()
+        val placement = source("chats/ChatListRowMotionDuration.kt").readText()
+        assertTrue(
+            "the screen forwards the viewport clock without reading it",
+            "val viewportGeneration = { gestureGeneration.longValue + programmaticViewportGeneration }" in chats,
+        )
+        assertTrue(
+            "anchor validation samples the live clock",
+            "demotion.viewportGeneration == viewportGeneration()" in headMotion,
+        )
+        assertTrue(
+            "a new target samples the placement predicate without observing subsequent scroll changes",
+            "Snapshot.withoutReadObservation(headPromotionEligible)" in placement,
         )
     }
 
@@ -99,6 +142,46 @@ class ComposeHotPathCoverageTest {
             "Row-scoped TTS subscription must filter playback updates per message",
             "produceState" in timelineRowTtsSource &&
                 "distinctUntilChanged()" in timelineRowTtsSource,
+        )
+    }
+
+    /** Cache revisions reach the selection and kept-card owners outside the screen scope. */
+    @Test
+    fun conversationPassesMediaCacheStateToScopedOwners() {
+        val conversation =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+                .functionBody("ConversationScreen")
+        val composerVisibility =
+            source("conversation/ConversationComposerPresentation.kt")
+                .readText()
+                .substringAfter("fun ConversationSurfaceState.hasVisibleComposer(", "")
+                .substringBefore("\n/**")
+
+        assertFalse(
+            "ConversationScreen must only pass the cache state through",
+            Regex("""\bmediaCacheRevision\s+by\b|\bmediaCacheRevisionState\s*\.\s*value\b""")
+                .containsMatchIn(conversation),
+        )
+        assertTrue(
+            "The shell's composer visibility must follow the same derived selection flag as the screen",
+            "presentationState.hasSelectedMessages" in conversation &&
+                "!hasSelectedMessages" in composerVisibility &&
+                "selectedMessages" !in composerVisibility,
+        )
+        val transcript = source("conversation/ConversationTranscriptContent.kt").readText()
+        assertTrue(
+            "kept thumbnails must observe the cache in their own overlay",
+            "ConversationKeptMessagesOverlay(" in transcript && "mediaCacheRevisionState.value" !in transcript,
+        )
+        assertTrue(
+            "batch selection must refresh cache eligibility outside composition",
+            "observeBatchSelectionCache(" in conversation,
+        )
+        val messageList = source("conversation/ConversationMessageList.kt").readText()
+        assertTrue(
+            "lazy row reuse must use the bubble shape",
+            "rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)" in messageList &&
+                "contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) }" in messageList,
         )
     }
 
@@ -199,16 +282,19 @@ class ComposeHotPathCoverageTest {
         val appBody =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt")
                 .functionBody("WhiteNoiseApp")
-        val imeHelper =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseAppDictationIme.kt")
-                .functionBody("rememberDictationImeVisible")
+        val imeSource = source("WhiteNoiseAppDictationIme.kt").readText()
+        val imeHelper = imeSource.functionBody("rememberDictationImeVisible")
+        val providerLaunch = imeSource.functionBody("dictationProviderActivityLaunchEffect")
         assertFalse(
             "WhiteNoiseApp must not read WindowInsets.ime.getBottom directly in its root body",
             "WindowInsets.ime.getBottom(" in appBody,
         )
         assertTrue(
-            "WhiteNoiseApp must collapse dictation IME visibility via rememberDictationImeVisible",
-            "rememberDictationImeVisible()" in appBody && "derivedStateOf" in imeHelper,
+            "Only the provider launch scope should observe the derived IME visibility",
+            "rememberDictationImeVisible()" !in appBody &&
+                "dictationProviderActivityLaunchEffect(" in appBody &&
+                "rememberDictationImeVisible()" in providerLaunch &&
+                "derivedStateOf" in imeHelper,
         )
 
         val folderPillsBody =
@@ -291,9 +377,9 @@ class ComposeHotPathCoverageTest {
         // Each callback body must be exactly one coordinate assignment, so any bounds read added to it fails here.
         val placementOnlyCallbacks =
             mapOf(
-                "ChatRow open-motion origin" to (chatRow to ".onGloballyPositioned { activatingCoordinates[0] = it },"),
+                "ChatRow open-motion origin" to (chatRow to ".onPlaced { activatingCoordinates[0] = it },"),
                 "ChatRow drag-selection row" to
-                    (chatRow to "}.onGloballyPositioned { rowCoordinates[0] = it } } else {"),
+                    (chatRow to "}.onPlaced { rowCoordinates[0] = it } } else {"),
                 "measured control" to (control to "Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
                 "settings route row" to
                     (settingsRoute to "return Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
@@ -301,18 +387,18 @@ class ComposeHotPathCoverageTest {
                     (
                         swipe to
                             "fun Modifier.swipeRow(state: MessageReplySwipeState) = " +
-                            "onGloballyPositioned { state.rowCoordinates = it } "
+                            "onPlaced { state.rowCoordinates = it } "
                     ),
                 "reply-swipe bubble" to
                     (
                         swipe to
                             "fun Modifier.swipeBubble(state: MessageReplySwipeState) = " +
-                            "onGloballyPositioned { state.bubbleCoordinates = it } "
+                            "onPlaced { state.bubbleCoordinates = it } "
                     ),
                 "message action anchor" to
                     (
                         bubble to
-                            "val actionAnchorBoundsModifier = Modifier.onGloballyPositioned { coordinates -> " +
+                            "val actionAnchorBoundsModifier = Modifier.onPlaced { coordinates -> " +
                             "pressState.messageCoordinates[0] = coordinates } val "
                     ),
             )

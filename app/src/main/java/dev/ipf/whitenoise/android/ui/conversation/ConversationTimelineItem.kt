@@ -67,7 +67,6 @@ internal fun ConversationTimelineItem(
     var acceptedSendRevealedTranscript by rows.acceptedSendRevealedTranscriptState
     val bodyExpansionPosition = rows.bodyExpansionPosition
     val collapseLongMessages = rows.collapseLongMessages
-    val ttsQuickTransportViewportLock = rows.ttsQuickTransportViewportLock
     val actions = rows.actions
     val barActions = rows.barActions
 
@@ -76,6 +75,7 @@ internal fun ConversationTimelineItem(
             controller.editingMessageId == null &&
             controller.replyingTo == null
     val messageId = item.record.messageIdHex
+    val presentationId = item.presentationId
     val membershipFrameModifier =
         if (
             item.projected?.groupSystem?.systemType in MEMBERSHIP_FRAME_EVENT_TYPES
@@ -101,7 +101,7 @@ internal fun ConversationTimelineItem(
                     .timelineReadingExposure(timelineViewport)
                     .conversationTailEntranceMotion(
                         tailEntrance,
-                        item.presentationId,
+                        presentationId,
                         claimedSendPresentation,
                     ).then(membershipFrameModifier),
             item = item,
@@ -150,7 +150,7 @@ internal fun ConversationTimelineItem(
                 messageId in selectableMessages &&
                     batchDeleteRetryState == null &&
                     !batchDeleteInFlight,
-            selected = selectedMessages.containsKey(messageId),
+            selected = rememberBatchMessageSelected(selectedMessages, messageId),
             onToggleSelection = {
                 if (batchDeleteRetryState == null && !batchDeleteInFlight) {
                     if (selectedMessages.containsKey(messageId)) {
@@ -163,7 +163,7 @@ internal fun ConversationTimelineItem(
                 }
             },
             rangeDragActive =
-                messageDragSelection.dragAnchorTimelineId == item.presentationId,
+                messageDragSelection.dragAnchorTimelineId == presentationId,
             onDragSelectionStart = { pointerWindowY ->
                 openActionMenuId = null
                 actions.clearSelectedText()
@@ -171,7 +171,7 @@ internal fun ConversationTimelineItem(
                 scrollCoordinator.onUserGestureStarted(barActions.scrollAnchor())
                 controller.onOlderPagingGestureStarted()
                 messageDragSelection.startMessageDrag(
-                    timelineId = item.presentationId,
+                    timelineId = presentationId,
                     pointerWindowY = pointerWindowY,
                 )
             },
@@ -190,7 +190,7 @@ internal fun ConversationTimelineItem(
             quickReactionEmojis = quickReactionEmojis,
             recentEmojis = recentEmojiRecentsOwner.recents,
             onEmojiUsed = { recentEmojiRecentsOwner.onEmojiUsed(it) },
-            isActionMenuOpen = openActionMenuId == item.presentationId,
+            isActionMenuOpen = openActionMenuId == presentationId,
             onActionMenuOpenChange = { open ->
                 if (open) actions.clearSelectedText()
                 if (open) {
@@ -222,8 +222,8 @@ internal fun ConversationTimelineItem(
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
                     }
-                    openActionMenuId = item.presentationId
-                } else if (openActionMenuId == item.presentationId) {
+                    openActionMenuId = presentationId
+                } else if (openActionMenuId == presentationId) {
                     openActionMenuId = null
                 }
             },
@@ -264,7 +264,7 @@ internal fun ConversationTimelineItem(
                 bodyExpansionPosition.preserveReadingPositionOnCollapse(item)
             },
             collapseLongMessages = collapseLongMessages,
-            ttsQuickTransportViewportLock = ttsQuickTransportViewportLock,
+            ttsQuickTransportViewportLock = rows.ttsQuickTransportViewportLock,
             ttsSentenceLayoutSink = readAloudFollow.sentenceLayouts,
             onTtsSentenceSeek = { state -> readAloudFollow.onSentenceSeek(state) },
         )

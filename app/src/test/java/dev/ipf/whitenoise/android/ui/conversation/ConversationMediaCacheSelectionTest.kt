@@ -52,8 +52,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * App-wide media cache changes reach the conversation screen only where they matter: the whole-timeline selection
- * pass while a selection exists, and media-viewer forwarding where a payload is built (#3523).
+ * App-wide media cache changes refresh the affected selected messages, kept media cards, and viewer actions
+ * without invalidating the conversation root.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -103,18 +103,33 @@ class ConversationMediaCacheSelectionTest {
         assertEquals("ConversationScreen.kt scopes re-ran for unrelated cache changes: $traceDetails", 0, screenRuns)
     }
 
-    /** A selected media message without a locator becomes forwardable once its bytes reach the cache. */
+    /** Cached bytes refresh the selected actions while leaving the transcript's row highlights idle. */
     @Test
     fun selectedMediaMessageBecomesForwardableWhenItsBytesAreCached() {
         val surface = ConversationSurfaceState()
-        val conversation = mountScreen(surface)
+        lateinit var conversation: ConversationController
+        val mountCounts = mutableMapOf<String, Int>()
+        countCompositions(SCREEN_SOURCE, mountCounts, ROW_SOURCE) { conversation = mountScreen(surface) }
+        for (source in listOf(SCREEN_SOURCE, ROW_SOURCE)) {
+            assertTrue("the tracer must see $source while mounting", mountCounts.keys.any { source in it })
+        }
         selectMediaThroughItsActions()
         composeRule.waitUntil(5_000) {
             surface.selectedMessages[MEDIA_ID]?.action?.forwardBlockedReason ==
                 ForwardBlockedReason.UnavailableAttachment
         }
-        composeRule.runOnIdle { cacheMediaBytes(conversation) }
-        composeRule.waitUntil(5_000) { surface.selectedMessages[MEDIA_ID]?.action?.forwardPayload != null }
+        composeRule.mainClock.autoAdvance = false
+        settleCompositions(SCREEN_SOURCE)
+        settleCompositions(ROW_SOURCE)
+        composeRule.mainClock.autoAdvance = true
+        val updateCounts = mutableMapOf<String, Int>()
+        val transcriptRuns =
+            countCompositions(SCREEN_SOURCE, updateCounts, ROW_SOURCE) {
+                composeRule.runOnIdle { cacheMediaBytes(conversation) }
+                composeRule.waitUntil(5_000) { surface.selectedMessages[MEDIA_ID]?.action?.forwardPayload != null }
+                composeRule.waitForIdle()
+            }
+        assertEquals("forward eligibility invalidated transcript scopes: $updateCounts", 0, transcriptRuns)
         assertNull(surface.selectedMessages[MEDIA_ID]?.action?.forwardBlockedReason)
     }
 
@@ -298,6 +313,7 @@ class ConversationMediaCacheSelectionTest {
     private fun countCompositions(
         source: String,
         traceCounts: MutableMap<String, Int>? = null,
+        alsoSource: String? = null,
         block: () -> Unit,
     ): Int {
         var runs = 0
@@ -313,7 +329,7 @@ class ConversationMediaCacheSelectionTest {
                     dirty2: Int,
                     info: String,
                 ) {
-                    if (source in info) {
+                    if (source in info || alsoSource?.let { it in info } == true) {
                         runs++
                         traceCounts?.let { it[info] = it.getOrDefault(info, 0) + 1 }
                     }
@@ -333,6 +349,7 @@ class ConversationMediaCacheSelectionTest {
 
     private companion object {
         const val SCREEN_SOURCE = "(ConversationScreen.kt:"
+        const val ROW_SOURCE = "(ConversationTimelineItem.kt:"
         const val QUIET_FRAMES = 4
         const val MAX_SETTLE_FRAMES = 80
         const val SETTLE_PAUSE_MS = 25L

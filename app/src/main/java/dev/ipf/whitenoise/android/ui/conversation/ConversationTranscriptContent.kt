@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.isLoadingPage
@@ -40,11 +39,8 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalVoiceTranscription
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberVoiceTranscription
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationSearchMarking
-import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessagesOverlay
-import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessagesOverlayState
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalConversationSearchMarking
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalKeptMessages
-import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessageEntries
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionArtworkSource
 import dev.ipf.whitenoise.android.ui.conversation.reactions.conversationReactionArtwork
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
@@ -84,7 +80,6 @@ internal fun ConversationTranscriptContent(
     val conversationAccountRef = transcript.accountRef
     val settingsMotion = transcript.chrome.settingsMotion
     val renderedTimeline = transcript.list.renderedTimeline
-    val mediaCacheRevision by transcript.mediaCacheRevisionState
     val messageNavigator = transcript.list.rows.messageNavigator
     val composerAttachmentSheet = transcript.attachments.sheet
     val reactionArtwork = remember(appState, controller) { conversationReactionArtwork(appState, controller) }
@@ -133,33 +128,13 @@ internal fun ConversationTranscriptContent(
         ) {
             ConversationTranscriptBody(transcript, overlayPaddingState, floatingTailPadding)
             conversationAccountRef?.let { keptAccountRef ->
-                val keptEntries =
-                    rememberKeptMessageEntries(keptMessagesController, keptAccountRef) { key ->
-                        controller.timeline.firstOrNull { row ->
-                            key.groupIdHex == controller.group.groupIdHex &&
-                                row.record.messageIdHex == key.messageIdHex &&
-                                !MessageProjector.isDeleted(
-                                    row.record.messageIdHex,
-                                    controller.deletedMessageIds,
-                                )
-                        }
-                    }
-                val youLabel = stringResource(R.string.you)
-                val keptPresentations =
-                    keptMessagePresentations(
-                        entries = keptEntries,
-                        chatTitle = controller.title,
-                        youLabel = youLabel,
-                        isMine = controller::isMessageMine,
-                        senderName = appState::displayName,
-                        controller = controller,
-                        // Without kept cards, a cache bump must not recompose this transcript scope.
-                        thumbnailRevision = if (keptEntries.isEmpty()) 0L else mediaCacheRevision,
-                    )
-                KeptMessagesOverlay(
-                    state = KeptMessagesOverlayState(keptEntries, keptMessagesController, keptAccountRef),
+                ConversationKeptMessagesOverlay(
+                    keptMessagesController = keptMessagesController,
+                    accountRef = keptAccountRef,
+                    controller = controller,
+                    appState = appState,
+                    mediaCacheRevisionState = transcript.mediaCacheRevisionState,
                     composerHeight = overlayPadding,
-                    presentation = { entry -> keptPresentations.getValue(entry.key) },
                     onOpenMessage = { key -> messageNavigator.jumpToKeptMessage(key.messageIdHex) },
                 )
             }

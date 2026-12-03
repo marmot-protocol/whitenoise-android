@@ -15,14 +15,17 @@ class AppUpdateAdmissionCoverageTest {
     @Test
     fun lifecycleAndStartupUseAutomaticAdmission() {
         val state = source("state/AppState.kt")
-        val refresh = state.functionBody("refreshAppUpdate")
+        val updates = source("state/AppUpdates.kt")
+        val refresh = updates.functionBody("refresh")
         assertTrue("if (force)" in refresh)
-        assertTrue("appUpdateRepository.refreshAutomatically()" in refresh)
+        assertTrue("repository.refreshAutomatically()" in refresh)
         assertFalse("shouldCheck(" in refresh)
-        assertEquals(1, Regex("appUpdateRepository\\.refresh\\(").findAll(state).count())
+        assertEquals(1, Regex("repository\\.refresh\\(").findAll(updates).count())
         assertTrue(
-            "refreshAppUpdate(force = false, notifyIfNewer = notifyIfNewer)" in state,
+            "refresh(force = false, notifyIfNewer = notifyIfNewer)" in updates,
         )
+        assertTrue("updates.refresh(force, notifyIfNewer)" in state)
+        assertTrue("updates.refreshIfStale(notifyIfNewer)" in state)
         assertEquals(
             3,
             Regex("notificationScope\\.launch \\{ refreshAppUpdateIfStale\\(").findAll(state).count(),
@@ -33,8 +36,11 @@ class AppUpdateAdmissionCoverageTest {
     @Test
     fun fixturePlatformOptOutAlsoDisablesLifecycleUpdateFetches() {
         val state = source("state/AppState.kt")
-        val repository = state.propertyInitializerCall("appUpdateRepository")
+        val repository = state.propertyInitializerCall("updates")
         assertTrue("selfUpdateEnabled = startPlatformServices && BuildConfig.SELF_UPDATE_ENABLED" in repository)
+        val ownerSource = source("state/AppUpdates.kt")
+        assertTrue("AppUpdateRepository(" in ownerSource)
+        assertTrue("selfUpdateEnabled = selfUpdateEnabled" in ownerSource.propertyInitializerCall("repository"))
         assertTrue("class WhiteNoiseAppState private constructor(" in state)
         assertTrue("constructor(context: Context)" in state)
         assertTrue("internal constructor(" in state)

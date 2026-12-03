@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBatchSelection.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "BatchForwardSnapshotEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBatchSelection.kt",
+        "anchor": "fun BatchForwardSnapshotEffect(",
+        "test_ids": [
+          "MSG-012"
+        ]
+      },
+      {
+        "surface": "ConversationBatchDeleteConfirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBatchSelection.kt",
+        "anchor": "fun ConversationBatchDeleteConfirmation(",
+        "test_ids": [
+          "MSG-012"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

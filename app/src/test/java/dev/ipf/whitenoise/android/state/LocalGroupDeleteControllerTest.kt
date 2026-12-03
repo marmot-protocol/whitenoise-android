@@ -160,7 +160,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun exhaustedNativeDeleteRestoresRowAndReportsItsPhase() =
-        runLocalGroupDeleteTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture("deleteGroupLocal")
             assertFalse(fixture.controller.deleteGroupLocalFromChatList(GROUP))
             // Publish the debounced row on the fixture's Main dispatcher.
@@ -210,7 +210,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun successfulRetryRetiresItsWarningAndKeepsTheSafePresenceCheck() =
-        runLocalGroupDeleteTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture("deleteGroupLocal")
             assertFalse(fixture.controller.deleteGroupLocalFromChatList(GROUP))
             assertNotNull(

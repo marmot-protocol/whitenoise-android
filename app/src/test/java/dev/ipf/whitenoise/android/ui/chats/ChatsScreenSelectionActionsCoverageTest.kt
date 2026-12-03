@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -239,11 +240,15 @@ class ChatsScreenSelectionActionsCoverageTest {
     @Test
     fun longPressSheetReusesPinAndManualOrderMutations() {
         val source = chatsScreenSource().motionOwnerSource()
-
+        val row = source.functionBody("ChatListRowContent")
+        val menu = row.indexOf("ChatContextMenu(")
+        require(menu >= 0) { "Missing long-press menu in ChatListRowContent" }
         val actionSheet =
-            source.requiredSection(
-                start = "ChatContextMenu(",
-                end = "\n                )\n            }",
+            row.kotlinBlockFrom(
+                openDelimiter = menu + "ChatContextMenu".length,
+                description = "ChatContextMenu arguments",
+                opening = '(',
+                closing = ')',
             )
         assertTrue(
             "the long-press sheet must expose the same unarchived pin toggle",
@@ -256,7 +261,7 @@ class ChatsScreenSelectionActionsCoverageTest {
                 "showMovePinnedDown" in actionSheet &&
                 "onMovePinned = { delta -> chatListActions.movePinnedChat(item, delta) }" in actionSheet,
         )
-        val singleMove = source.requiredSection(start = "fun movePinnedChat(", end = "\n    }\n")
+        val singleMove = source.functionBody("movePinnedChat")
         assertTrue(
             "a single-row move submits through the complete native pin order, not the loaded window (#3709)",
             "movePinnedChats(setOf(" in singleMove && "pinnedOrderedIds" !in singleMove,

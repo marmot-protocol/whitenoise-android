@@ -101,7 +101,7 @@ class MessageBubbleActionsConfirmedTargetTest {
                         deleted = false,
                         actionsReadOnly = false,
                         deleteCapability = MessageDeleteCapability(canDeleteForMe = true, canDeleteForEveryone = true),
-                        forwardPayload = null,
+                        resolveForwardPayload = { null },
                         visibleTranslation = null,
                         displayedBody = "Original",
                         messageTextCopy = TEXT_COPY,

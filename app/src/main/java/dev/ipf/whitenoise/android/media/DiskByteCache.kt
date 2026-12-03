@@ -109,25 +109,28 @@ internal class DiskByteCache(
     /** Installs one authenticated cold-start index unless a concurrent clear supersedes it. */
     private fun ensureHydrated() {
         if (synchronized(this) { hydrated && legacyPlaintextWiped }) return
-        synchronized(hydrationLock) {
-            cacheDir.mkdirs()
-            val legacyCleanupComplete = wipeLegacyPlaintext()
-            val generationAtStart =
-                synchronized(this) {
-                    if (legacyCleanupComplete) legacyPlaintextWiped = true
-                    if (hydrated) null else cacheLifetime.capture()
-                } ?: return
-            val snapshot = buildHydratedIndex(generationAtStart)
-            synchronized(this) install@{
-                if (hydrated || !cacheLifetime.isCurrent(generationAtStart)) return@install
-                index.clear()
-                index.putAll(snapshot.index)
-                unresolvedEnvelopes.clear()
-                unresolvedEnvelopes.addAll(snapshot.unresolvedEnvelopes)
-                residentBytes = snapshot.residentBytes
-                hydrated = true
+        val installedEntries =
+            synchronized(hydrationLock) {
+                cacheDir.mkdirs()
+                val legacyCleanupComplete = wipeLegacyPlaintext()
+                val generationAtStart =
+                    synchronized(this) {
+                        if (legacyCleanupComplete) legacyPlaintextWiped = true
+                        if (hydrated) null else cacheLifetime.capture()
+                    } ?: return
+                val snapshot = buildHydratedIndex(generationAtStart)
+                synchronized(this) install@{
+                    if (hydrated || !cacheLifetime.isCurrent(generationAtStart)) return@install false
+                    index.clear()
+                    index.putAll(snapshot.index)
+                    unresolvedEnvelopes.clear()
+                    unresolvedEnvelopes.addAll(snapshot.unresolvedEnvelopes)
+                    residentBytes = snapshot.residentBytes
+                    hydrated = true
+                    index.isNotEmpty()
+                }
             }
-        }
+        if (installedEntries) onMutation()
     }
 
     /**
@@ -635,7 +638,8 @@ internal class DiskByteCache(
                         indexed
                     }
                 }
-            wipeDiskCacheDirectory(cacheDir, files, listOf(SUFFIX, LEGACY_SUFFIX, TMP_SUFFIX, TAG_SUFFIX), onFailure)
+            val suffixes = listOf(SUFFIX, LEGACY_SUFFIX, TMP_SUFFIX, DISK_CACHE_LEGACY_TAG_SUFFIX)
+            wipeDiskCacheDirectory(cacheDir, files, suffixes, onFailure)
         }
         onMutation()
     }
@@ -766,7 +770,7 @@ internal class DiskByteCache(
         }
         // The envelope is authoritative now; every legacy `.tag` is stale.
         allFiles
-            .filter { it.name.endsWith(TAG_SUFFIX) }
+            .filter { it.name.endsWith(DISK_CACHE_LEGACY_TAG_SUFFIX) }
             .forEach { tagFile ->
                 deleteHydrationArtifactsIfGenerationMatches(
                     generationAtStart,
@@ -798,12 +802,6 @@ internal class DiskByteCache(
         fileBytes > Int.MAX_VALUE ||
             plaintextBytes !in 1L..entryByteLimit ||
             fileBytes != expectedEnvelopeBytes(envelope, plaintextBytes)
-
-    /** Locates a metadata sidecar left by the pre-#1373 two-file cache format. */
-    private fun legacyTagFileFor(
-        dataFile: File,
-        dataSuffix: String,
-    ): File = File(dataFile.parentFile, dataFile.name.removeSuffix(dataSuffix) + TAG_SUFFIX)
 
     private data class EnvelopeHeader(
         val ciphertextTag: String?,
@@ -1408,7 +1406,6 @@ internal class DiskByteCache(
         const val SUFFIX = ".enc"
         const val LEGACY_SUFFIX = ".bin"
         const val TMP_SUFFIX = ".tmp"
-        const val TAG_SUFFIX = ".tag"
         const val LEGACY_ENVELOPE_VERSION: Byte = 2
         const val CHUNKED_ENVELOPE_VERSION: Byte = 3
         const val MAX_TAG_BYTES = 255
