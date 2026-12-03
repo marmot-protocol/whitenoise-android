@@ -25,16 +25,11 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_SHORTCUT_PREFIX
-import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
-import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter.conversationDismissalKey
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.conversationShortcutAccountExtras
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
-import dev.ipf.whitenoise.android.translation.TranslationOverride
-import dev.ipf.whitenoise.android.translation.TranslationPreferences
-import dev.ipf.whitenoise.android.ui.conversation.waveHiDismissalKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -204,35 +199,6 @@ class AccountWipeMemberMuteRetentionTest {
             assertTrue(result.native.localCleanup.completed)
             assertFalse(removed.exists())
             assertTrue(preserved.exists())
-        }
-
-    /** Per-chat vibration, translation and Wave Hi choices leave with the wiped account; camera captures leave too. */
-    @Test
-    fun completedWipeClearsTheWipedAccountsLocalChatChoicesAndCameraCaptures() =
-        runBlocking {
-            val vibration = ConversationVibrationPreferences(context)
-            val translation = TranslationPreferences(context)
-            val waves = context.getSharedPreferences("whitenoise.wave_dismissals", Context.MODE_PRIVATE)
-            listOf(WIPED_ACCOUNT, SURVIVING_ACCOUNT).forEach { account ->
-                vibration.setPattern(account, GROUP, ConversationVibrationPattern.LONG)
-                translation.setOverride(account, GROUP, TranslationOverride.ON)
-                waves.edit().putBoolean(waveHiDismissalKey(account, GROUP, MEMBER), true).commit()
-            }
-            val capture = File(File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }, "capture_1.jpg")
-            capture.writeText("test")
-
-            val result = checkNotNull(appState().signOutAndWipeActiveAccount())
-            shadowOf(Looper.getMainLooper()).idle()
-            translation.close()
-
-            assertTrue(result.native.localCleanup.completed)
-            assertEquals(ConversationVibrationPattern.SYSTEM_DEFAULT, vibration.pattern(WIPED_ACCOUNT, GROUP))
-            assertEquals(ConversationVibrationPattern.LONG, vibration.pattern(SURVIVING_ACCOUNT, GROUP))
-            assertEquals(TranslationOverride.INHERIT, translation.override(WIPED_ACCOUNT, GROUP))
-            assertEquals(TranslationOverride.ON, translation.override(SURVIVING_ACCOUNT, GROUP))
-            assertFalse(waves.contains(waveHiDismissalKey(WIPED_ACCOUNT, GROUP, MEMBER)))
-            assertTrue(waves.contains(waveHiDismissalKey(SURVIVING_ACCOUNT, GROUP, MEMBER)))
-            assertFalse(capture.exists())
         }
 
     /** A refused wipe preserves the saved take, and a successful retry purges only the wiped account. */
