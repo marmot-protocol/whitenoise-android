@@ -182,8 +182,8 @@ class StalenessGuardCoverageTest {
                         "val confirmed =",
                         "applyPinState(ChatPinStateFfi(confirmed))",
                     ),
-                "ChatsController.kt:schedulePendingMemberFetches" to
-                    listOf("bindEpoch", "memberCacheEpoch", "memberCacheLifetime.isCurrent"),
+                "ChatsControllerMemberFetches.kt:schedulePendingMemberFetches" to
+                    listOf("host.bindEpoch", "host.memberCacheEpoch", "host.memberCacheLifetime.isCurrent"),
                 "ChatsController.kt:applyFetchedMemberSnapshot" to
                     listOf("isActiveBindEpoch(epoch)", "memberCacheLifetime.isCurrent"),
                 "DirectChatResolution.kt:resolveDirectChatGroup" to
