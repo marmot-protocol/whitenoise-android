@@ -942,9 +942,7 @@ internal class NotificationBootstrapTestFixture(
 
     /** Advances the private network identity through the same generation owner used by production fences. */
     fun advanceNetworkIdentity() {
-        val field = appState.javaClass.getDeclaredField("connectivitySignalOwner")
-        field.isAccessible = true
-        (field.get(appState) as ConnectivitySignalOwner).noteNetworkIdentityChange()
+        appState.network.connectivitySignalOwner.noteNetworkIdentityChange()
     }
 
     /** Replaces only durable push bookkeeping for storage-race tests. */

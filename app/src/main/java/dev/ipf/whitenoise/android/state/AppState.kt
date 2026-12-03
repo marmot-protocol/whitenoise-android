@@ -61,7 +61,6 @@ import dev.ipf.whitenoise.android.audio.tts.TtsVoiceResolution
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.AvatarLoadRecovery
 import dev.ipf.whitenoise.android.core.DateFormatPreference
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
@@ -118,7 +117,6 @@ import dev.ipf.whitenoise.android.share.ShareShortcutPublisher
 import dev.ipf.whitenoise.android.share.ShareStagingStore
 import dev.ipf.whitenoise.android.share.shareResolveMime
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
-import dev.ipf.whitenoise.android.ui.chats.relaysConnectedFromHealth
 import dev.ipf.whitenoise.android.ui.conversation.media.ReceivedVoiceTranscripts
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
@@ -778,12 +776,35 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
+    /** Device-network snapshots, connectivity signals and the usable-internet recovery edge. */
+    internal val network =
+        AppNetworkConnectivity(
+            context = appContext,
+            host =
+                object : AppNetworkConnectivityHost {
+                    override val appInForeground get() = this@WhiteNoiseAppState.appInForeground
+
+                    override suspend fun readRelayHealth() = marmotIo { relayHealth() }
+
+                    @Suppress("MaxLineLength")
+                    override fun schedulePendingPushWakeCatchUpDrain() = pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()
+
+                    @Suppress("MaxLineLength")
+                    override fun requestNetworkPermissionRefresh() = this@WhiteNoiseAppState.requestNetworkPermissionRefresh()
+
+                    override fun onUsableInternetRestoring() = pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
+
+                    @Suppress("MaxLineLength")
+                    override fun onUsableInternetRestored(generation: Long) = notificationNetworkRecovery.noteNetworkRestored(generation)
+                },
+        )
+
     /** Detached platform facts used for both network-only evaluation and its equivalence key. */
     private fun attachmentPermissionNetworkSnapshot(): AttachmentPermissionNetworkSnapshot =
         AttachmentPermissionNetworkSnapshot(
-            defaultNetworkHandle = activeDefaultNetwork.identitySnapshot(),
-            validatedNetworkHandles = validatedInternetNetworks.identitySnapshot(),
-            hasActiveNetwork = hasActiveNetworkSnapshot,
+            defaultNetworkHandle = network.activeDefaultNetwork.identitySnapshot(),
+            validatedNetworkHandles = network.validatedInternetNetworks.identitySnapshot(),
+            hasActiveNetwork = network.hasActiveNetworkSnapshot,
             hasValidatedInternet = hasValidatedInternet(),
             networkTypes = activeNetworkTypes().toSet(),
         )
@@ -1886,13 +1907,14 @@ class WhiteNoiseAppState private constructor(
                     override val networkNotificationRecoverySuppressed
                         get() = this@WhiteNoiseAppState.networkNotificationRecoverySuppressed
                     override val validatedConnectivityRecoveryGeneration
-                        get() = validatedConnectivityRecoveryGenerationMutable.value
+                        get() = network.validatedConnectivityRecoveryGenerationMutable.value
                     override val networkRecoveryActive get() = notificationNetworkRecovery.isActive()
 
-                    override fun captureNetworkGeneration(): Long = connectivitySignalOwner.captureNetworkGeneration()
+                    @Suppress("MaxLineLength")
+                    override fun captureNetworkGeneration(): Long = network.connectivitySignalOwner.captureNetworkGeneration()
 
                     @Suppress("MaxLineLength")
-                    override fun isNetworkGenerationCurrent(generation: Long): Boolean = connectivitySignalOwner.isNetworkGenerationCurrent(generation)
+                    override fun isNetworkGenerationCurrent(generation: Long): Boolean = network.connectivitySignalOwner.isNetworkGenerationCurrent(generation)
 
                     override fun recordStartupRelayCatchUpReady() {
                         this@WhiteNoiseAppState.recordStartupRelayCatchUpReady()
@@ -5698,70 +5720,27 @@ class WhiteNoiseAppState private constructor(
             mediaAutoDownloadMatrix.shouldAutoDownload(type, activeNetworkTypes())
 
     /**
-     * True when the device currently has an active network connection. Used to
-     * pick a "couldn't verify (no network)" message over a generic resolution
-     * failure when an online validation (e.g. lud16, issue #795) fails. Reads
-     * the callback-maintained snapshot — no binder IPC on the caller's thread.
+     * True when the device currently has an active network connection. See
+     * [AppNetworkConnectivity.hasActiveNetwork].
      */
-    fun hasActiveNetwork(): Boolean = hasActiveNetworkSnapshot
+    fun hasActiveNetwork(): Boolean = network.hasActiveNetwork()
 
-    /**
-     * True when Android currently exposes a validated non-VPN internet
-     * upstream. This is stricter than [hasActiveNetwork]: an app-default VPN
-     * can remain present (and retain stale validation) after airplane mode
-     * removes its Wi-Fi/cellular upstream. Network-gated setup uses this signal
-     * so it fails fast without rejecting a healthy VPN whose upstream remains
-     * validated. The active-default bit is also required because OEM network
-     * stacks can briefly retain a validated physical handle after its route is
-     * gone; such a handle cannot make setup reachable on its own.
-     */
-    fun hasValidatedInternet(): Boolean =
-        hasUsableValidatedInternet(
-            hasActiveDefaultNetwork = hasActiveNetworkSnapshot,
-            hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet(),
-        )
+    /** True when a validated non-VPN internet upstream is usable. See [AppNetworkConnectivity.hasValidatedInternet]. */
+    fun hasValidatedInternet(): Boolean = network.hasValidatedInternet()
 
     internal fun publicJpegPreviewNetworkAllowed(): Boolean =
         hasValidatedInternet() &&
-            activeNetworkTypesSnapshot == setOf(MediaAutoDownloadNetwork.WiFi) &&
+            network.activeNetworkTypes() == setOf(MediaAutoDownloadNetwork.WiFi) &&
             shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
 
-    /**
-     * Every [MediaAutoDownloadNetwork] the active connection currently matches.
-     * A single connection can match several at once (e.g. cellular that is both
-     * roaming and metered). An empty set (no/unknown connection) makes the
-     * decision conservatively fall to "do not auto-download".
-     *
-     * Reads the snapshot maintained by [registerActiveNetworkListener]: the
-     * gate runs during bubble composition, and querying ConnectivityManager
-     * inline (getSystemService/activeNetwork/getNetworkCapabilities) is three
-     * synchronous binder IPCs per call (#984).
-     */
-    internal fun activeNetworkTypes(): Set<MediaAutoDownloadNetwork> = activeNetworkTypesSnapshot
+    /** Network types the active connection matches. See [AppNetworkConnectivity.activeNetworkTypes]. */
+    internal fun activeNetworkTypes(): Set<MediaAutoDownloadNetwork> = network.activeNetworkTypes()
 
-    private val previewNetworkTypesMutable = MutableStateFlow<Set<MediaAutoDownloadNetwork>>(emptySet())
-    internal val publicJpegPreviewNetworkTypes = previewNetworkTypesMutable.asStateFlow()
-
-    // Callback-maintained mirror of the default network's state, volatile so
-    // composition-time reads see the connectivity thread's latest write.
-    @Volatile
-    private var activeNetworkTypesSnapshot: Set<MediaAutoDownloadNetwork> = emptySet()
-        set(value) {
-            field = value
-            previewNetworkTypesMutable.value = value
-        }
-
-    @Volatile
-    private var hasActiveNetworkSnapshot = false
-
-    private val activeDefaultNetwork = ActiveDefaultNetworkTracker()
-    private val validatedInternetNetworks = ValidatedInternetNetworkTracker()
-    private val usableValidatedInternetRecovery = UsableValidatedInternetRecoveryTracker()
-    private val validatedConnectivityRecoveryGenerationMutable = MutableStateFlow(0L)
+    internal val publicJpegPreviewNetworkTypes get() = network.publicJpegPreviewNetworkTypes
 
     /** Monotonic usable-internet recovery edge consumed by pending foreground sends. */
-    internal val validatedConnectivityRecoveryGeneration: StateFlow<Long> =
-        validatedConnectivityRecoveryGenerationMutable.asStateFlow()
+    internal val validatedConnectivityRecoveryGeneration: StateFlow<Long>
+        get() = network.validatedConnectivityRecoveryGeneration
 
     /** Coordinates retained receiver-gated catch-up outside the main state source. */
     private val notificationNetworkRecovery =
@@ -5812,226 +5791,15 @@ class WhiteNoiseAppState private constructor(
     internal val recoveryDiagnostics: NotificationNetworkRecoveryCoordinator
         get() = notificationNetworkRecovery
 
-    /**
-     * Reactive active-default-route availability, Android internet validation,
-     * and aggregate relay fallback inputs for the chat-list connectivity banner.
-     * Foreground readiness and relay sampling use the active route even when
-     * OS validation probes fail. Active-account attempt and
-     * application-readiness phases live in [ChatsController]; neither a local
-     * subscription nor this device-wide relay count can mark that account
-     * ready. The pool count is retained only to trigger an active-account
-     * re-check when no relay is currently available.
-     */
-    private val connectivitySignalOwner = ConnectivitySignalOwner()
-    val connectivitySignals = connectivitySignalOwner.signals
+    /** Reactive connectivity inputs for the chat-list banner; see [AppNetworkConnectivity.connectivitySignals]. */
+    val connectivitySignals get() = network.connectivitySignals
 
     /** Process-owned, bounded send tracing that survives conversation-screen disposal. */
     internal val pendingSendDiagnostics =
         createPendingSendDiagnosticTracker(mutationsScope) { connectivitySignals.value.toPerformanceConnectivity() }
 
-    private fun updateConnectivitySignals(
-        hasValidatedInternet: Boolean? = null,
-        relaysConnected: Boolean? = null,
-        hasActiveNetwork: Boolean? = null,
-    ) = connectivitySignalOwner.update(hasValidatedInternet, relaysConnected, hasActiveNetwork)
-
-    /**
-     * Refresh [connectivitySignals] from the engine's relay-health snapshot.
-     * No-op while backgrounded or without an active default route; OS internet
-     * validation is not required. A failed read keeps the previous value rather
-     * than flashing a guess, and a snapshot that straddled a
-     * network transition is discarded via [connectivityNetworkGeneration].
-     * The banner only changes state on evidence from the current network.
-     */
-    suspend fun refreshRelayConnectivity() {
-        // No active default route needs no sample: the write clamp already pinned
-        // the signal false, and pool counts read without a route are stale.
-        if (!appInForeground || !connectivitySignals.value.hasAppNetwork) return
-        val generation = connectivitySignalOwner.captureNetworkGeneration()
-        val health = runCatchingCancellable { marmotIo { relayHealth() } }.getOrNull()
-        // A snapshot that straddled a network transition describes the wrong
-        // network; drop it — the next poll is ≤2s out.
-        if (health == null || !connectivitySignalOwner.isNetworkGenerationCurrent(generation)) return
-        updateConnectivitySignals(
-            relaysConnected =
-                relaysConnectedFromHealth(
-                    connectedRelays = health.connected.toInt(),
-                    totalRelays = health.totalRelays.toInt(),
-                ),
-        )
-    }
-
-    /**
-     * Register the process-lifetime default-network callback that keeps
-     * [activeNetworkTypesSnapshot]/[hasActiveNetworkSnapshot] current. Runs off
-     * the main thread (see `init`): registration and the one-shot seed query
-     * are themselves binder IPCs. The callback is never unregistered because
-     * [WhiteNoiseAppState] has no teardown — it lives as long as the process.
-     */
-    private fun registerActiveNetworkListener() {
-        val cm =
-            appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-                ?: return
-        // Seed before registering so the first composition doesn't read an
-        // empty snapshot while the callback's initial dispatch is in flight;
-        // that dispatch then overwrites the seed with the same current state.
-        runCatchingCancellable {
-            val network = cm.activeNetwork
-            hasActiveNetworkSnapshot = activeDefaultNetwork.seed(network?.networkHandle)
-            updateConnectivitySignals(
-                hasValidatedInternet = hasValidatedInternet(),
-                hasActiveNetwork = hasActiveNetworkSnapshot,
-            )
-            activeNetworkTypesSnapshot =
-                network?.let { cm.getNetworkCapabilities(it) }?.let(::networkTypesFor) ?: emptySet()
-            if (network != null) pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()
-        }.onFailure {
-            // Restricted profiles can throw from the connectivity queries; the
-            // empty snapshots are the same conservative offline default the
-            // callback path falls back to.
-            appStateDebug(it) { "network snapshot seed failed: ${it.readableMessage()}" }
-        }
-        runCatchingCancellable {
-            cm.registerDefaultNetworkCallback(
-                object : android.net.ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: android.net.Network) {
-                        // A new identity waits conservatively for capabilities. A duplicate announcement
-                        // preserves capabilities already known for this same default network.
-                        val update = activeDefaultNetwork.available(network.networkHandle)
-                        if (update.identityChanged) connectivitySignalOwner.noteNetworkIdentityChange()
-                        noteActiveNetworkSnapshot(
-                            isOnline = true,
-                            networkTypes = if (update.identityChanged) emptySet() else activeNetworkTypesSnapshot,
-                        )
-                    }
-
-                    override fun onCapabilitiesChanged(
-                        network: android.net.Network,
-                        networkCapabilities: android.net.NetworkCapabilities,
-                    ) {
-                        if (!activeDefaultNetwork.isCurrent(network.networkHandle)) return
-                        noteActiveNetworkSnapshot(
-                            isOnline = true,
-                            networkTypes = networkTypesFor(networkCapabilities),
-                        )
-                    }
-
-                    override fun onLost(network: android.net.Network) {
-                        val replacement = runCatching { cm.activeNetwork }.getOrNull()?.takeUnless { it == network }
-                        val update =
-                            activeDefaultNetwork.lost(
-                                networkHandle = network.networkHandle,
-                                replacementNetworkHandle = replacement?.networkHandle,
-                            ) ?: return
-                        if (update.identityChanged) connectivitySignalOwner.noteNetworkIdentityChange()
-                        noteActiveNetworkSnapshot(isOnline = update.hasActiveNetwork)
-                    }
-                },
-            )
-        }.onFailure {
-            // Too many callbacks / SecurityException: keep the seeded snapshot
-            // rather than crash; it just won't track later connectivity changes.
-            appStateDebug(it) { "default network callback registration failed: ${it.readableMessage()}" }
-        }
-        registerValidatedInternetListener(cm)
-    }
-
-    /**
-     * Track validated physical upstreams independently from the app-default
-     * network. A VPN is allowed to remain the default network, but it cannot by
-     * itself prove that packets can leave the device: a stranded tunnel may
-     * keep stale INTERNET/VALIDATED capabilities after losing its upstream.
-     *
-     * VALIDATED is mutable, so it is inspected in capability callbacks instead
-     * of being placed in the request. NOT_VPN selects the Wi-Fi/cellular/etc.
-     * upstream beneath a healthy tunnel and excludes the stale tunnel itself.
-     */
-    @Suppress("DEPRECATION") // Only platform API that can seed every non-default upstream before callbacks arrive.
-    private fun registerValidatedInternetListener(cm: android.net.ConnectivityManager) {
-        val request =
-            android.net.NetworkRequest
-                .Builder()
-                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                .build()
-        val callback =
-            object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onCapabilitiesChanged(
-                    network: android.net.Network,
-                    networkCapabilities: android.net.NetworkCapabilities,
-                ) {
-                    validatedInternetNetworks.update(
-                        networkHandle = network.networkHandle,
-                        available = networkCapabilities.providesValidatedNonVpnInternet(),
-                    )
-                    noteUsableValidatedInternetSnapshot()
-                }
-
-                override fun onLost(network: android.net.Network) {
-                    validatedInternetNetworks.remove(network.networkHandle)
-                    noteUsableValidatedInternetSnapshot()
-                }
-            }
-        runCatchingCancellable {
-            validatedInternetNetworks.seedAtomically {
-                // Register before reading the snapshot so no transition can be
-                // missed. Callback mutations block on the tracker's monitor and
-                // are applied after this seed, so a concurrent loss cannot be
-                // overwritten by stale capabilities from allNetworks.
-                cm.registerNetworkCallback(request, callback)
-                cm.allNetworks.associate { network ->
-                    network.networkHandle to
-                        (cm.getNetworkCapabilities(network)?.providesValidatedNonVpnInternet() == true)
-                }
-            }
-            usableValidatedInternetRecovery.seed(
-                hasActiveDefaultNetwork = hasActiveNetworkSnapshot,
-                hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet(),
-            )
-            noteUsableValidatedInternetSnapshot()
-        }.onFailure {
-            // Conservative failure mode: setup stays gated rather than treating
-            // an unverified or VPN-only network as usable internet.
-            appStateDebug(it) { "validated internet callback registration failed: ${it.readableMessage()}" }
-        }
-    }
-
-    private fun noteActiveNetworkSnapshot(
-        isOnline: Boolean,
-        networkTypes: Set<MediaAutoDownloadNetwork>? = null,
-    ) {
-        if (!isOnline) {
-            hasActiveNetworkSnapshot = false
-            activeNetworkTypesSnapshot = emptySet()
-            HistoryBackupConditions.report()
-            noteUsableValidatedInternetSnapshot()
-            return
-        }
-        hasActiveNetworkSnapshot = true
-        activeNetworkTypesSnapshot = networkTypes ?: emptySet()
-        HistoryBackupConditions.report()
-        noteUsableValidatedInternetSnapshot()
-        pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()
-    }
-
-    /** Publish aggregate connectivity and wake retry owners on a genuine recovery edge. */
-    private fun noteUsableValidatedInternetSnapshot() {
-        val recovery =
-            usableValidatedInternetRecovery.update(
-                hasActiveDefaultNetwork = hasActiveNetworkSnapshot,
-                hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet(),
-            )
-        updateConnectivitySignals(
-            hasValidatedInternet = recovery.hasUsableInternet,
-            hasActiveNetwork = hasActiveNetworkSnapshot,
-        )
-        requestNetworkPermissionRefresh()
-        if (!recovery.restored) return
-        pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
-        AvatarLoadRecovery.onNetworkRestored()
-        validatedConnectivityRecoveryGenerationMutable.update { generation -> generation + 1 }
-        notificationNetworkRecovery.noteNetworkRestored(validatedConnectivityRecoveryGenerationMutable.value)
-    }
+    /** Refresh [connectivitySignals] from relay health. See [AppNetworkConnectivity.refreshRelayConnectivity]. */
+    suspend fun refreshRelayConnectivity() = network.refreshRelayConnectivity()
 
     /**
      * Refreshes [mediaAutoDownloadMatrix] for the current active account.
@@ -7292,7 +7060,7 @@ class WhiteNoiseAppState private constructor(
             // binder IPCs and this constructor runs on the main thread. Until the
             // seed lands, the snapshot reads as offline/no-networks — the same
             // conservative answer the auto-download gate gives for "unknown".
-            mutationsScope.launch(Dispatchers.IO) { registerActiveNetworkListener() }
+            mutationsScope.launch(Dispatchers.IO) { network.registerActiveNetworkListener() }
             // Wipe pre-encryption cache entries promptly after upgrade without doing
             // directory I/O in this main-thread constructor.
             mutationsScope.launch(Dispatchers.IO) {

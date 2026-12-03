@@ -979,26 +979,9 @@ class IncomingAttachmentAutoDownloadTest {
         types: Set<MediaAutoDownloadNetwork>,
         validated: Boolean = true,
     ) {
-        setField(state, "hasActiveNetworkSnapshot", true)
-        setField(state, "activeNetworkTypesSnapshot", types)
-        val tracker =
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("validatedInternetNetworks")
-                .apply { isAccessible = true }
-                .get(state) as ValidatedInternetNetworkTracker
-        tracker.update(1L, available = validated)
-    }
-
-    /** Writes one private AppState field. */
-    private fun setField(
-        target: Any,
-        name: String,
-        value: Any,
-    ) {
-        WhiteNoiseAppState::class.java
-            .getDeclaredField(name)
-            .apply { isAccessible = true }
-            .set(target, value)
+        state.network.hasActiveNetworkSnapshot = true
+        state.network.activeNetworkTypesSnapshot = types
+        state.network.validatedInternetNetworks.update(1L, available = validated)
     }
 
     /** The same receipt, delivered to [account]. */

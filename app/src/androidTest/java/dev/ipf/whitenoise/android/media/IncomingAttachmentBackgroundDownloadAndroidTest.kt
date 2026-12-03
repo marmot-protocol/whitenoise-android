@@ -589,10 +589,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
             }
         withContext(Dispatchers.IO) {
             // The injected constructor skips process callbacks; register the unchanged real listener explicitly.
-            WhiteNoiseAppState::class.java
-                .getDeclaredMethod("registerActiveNetworkListener")
-                .apply { isAccessible = true }
-                .invoke(receiverState)
+            receiverState.network.registerActiveNetworkListener()
         }
         state = receiverState
         restoreApplication = PlatformBackgroundAttachmentProbe.bindGeneratedApplication(context, receiverState)
