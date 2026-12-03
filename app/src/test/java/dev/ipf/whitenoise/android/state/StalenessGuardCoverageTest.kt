@@ -87,6 +87,7 @@ class StalenessGuardCoverageTest {
         val nativePushFallback = productionSource("NativePushFallbackRuntime.kt")
         val directChatResolution = productionSource("DirectChatResolution.kt")
         val timelineSession = productionSource("ConversationTimelineSession.kt")
+        val groupRecovery = productionSource("ConversationControllerGroupRecovery.kt")
         val mutationPresentation = productionSource("ConversationMutationPresentation.kt")
         val guardedPaths =
             mapOf(
@@ -220,28 +221,28 @@ class StalenessGuardCoverageTest {
                     listOf("shouldAcceptMediaUploadForAccount", "mediaUploadSessionEpoch"),
                 "ConversationController.kt:refreshManagementState" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
-                "ConversationController.kt:runGroupConvergenceEventLoop" to
+                "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to
                     listOf(
-                        "val runtime = conversationRuntimeGeneration",
+                        "val runtime = host.conversationRuntimeGeneration",
                         "ownsGroupRecoveryRead(account, groupId, runtime)",
-                        "synchronized(timelineSession.lock)",
-                        "if (owned) accountDevicesGroupRevision++",
+                        "synchronized(host.timelineSessionLock)",
+                        "if (owned) host.advanceAccountDevicesGroupRevision()",
                         "if (!invalidateEligibility()) return",
                         "watchGroupConvergenceEvents(stream, account, groupId, ::ownsStream, ::invalidateEligibility)",
                     ),
-                "ConversationController.kt:watchGroupConvergenceEvents" to
+                "ConversationControllerGroupRecovery.kt:watchGroupConvergenceEvents" to
                     listOf("stream.next()", "if (!invalidateEligibility()) return", "requestGroupConvergenceRead()"),
-                "ConversationController.kt:refreshGroupRecoveryStatus" to
+                "ConversationControllerGroupRecovery.kt:refreshGroupRecoveryStatus" to
                     listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
-                "ConversationController.kt:confirmGroupRejoin" to
+                "ConversationControllerGroupRecovery.kt:confirmGroupRejoin" to
                     listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
-                "ConversationController.kt:dismissGroupHistoryNotices" to
+                "ConversationControllerGroupRecovery.kt:dismissGroupHistoryNotices" to
                     listOf(
                         "groupRecoveryLifetime.capture",
                         "groupRecoveryLifetime.runIfCurrent",
                         "ownsGroupRecoveryGroup",
                     ),
-                "ConversationController.kt:declineGroupRejoin" to
+                "ConversationControllerGroupRecovery.kt:declineGroupRejoin" to
                     listOf(
                         "groupRecoveryLifetime.capture",
                         "groupRecoveryLifetime.runIfCurrent",
@@ -409,6 +410,7 @@ class StalenessGuardCoverageTest {
                     conversation,
                     controllerFunctionSections(conversationControllerFiles()),
                 ) +
+                asyncPublicationCandidates("ConversationControllerGroupRecovery.kt", groupRecovery) +
                 asyncPublicationCandidates("DirectChatResolution.kt", directChatResolution) +
                 asyncPublicationCandidates("ConversationTimelineSession.kt", timelineSession) +
                 asyncPublicationCandidates("ConversationMutationPresentation.kt", mutationPresentation)

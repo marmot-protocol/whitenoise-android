@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
-import dev.ipf.whitenoise.android.state.ownsGroupRecoveryRead
 import dev.ipf.whitenoise.android.state.queuedInviteesWithoutRow
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.toRecord
@@ -61,7 +60,7 @@ internal fun rememberGroupInviteDeliveries(
                     rosterIds = { controller.members.map { it.memberIdHex } },
                     owns = {
                         appState.activeAccountRef == account &&
-                            controller.ownsGroupRecoveryRead(account, groupIdHex, runtimeGeneration)
+                            controller.groupRecovery.ownsGroupRecoveryRead(account, groupIdHex, runtimeGeneration)
                     },
                 )
             }
