@@ -8,8 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberSnapshotCache.kt",
         "anchor": "fun read(",
         "test_ids": [
-          "GRP-010",
-          "CHL-023"
+          "GRP-010"
         ]
       },
       {
@@ -17,8 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberSnapshotCache.kt",
         "anchor": "fun store(",
         "test_ids": [
-          "GRP-010",
-          "CHL-023"
+          "GRP-010"
         ]
       },
       {
