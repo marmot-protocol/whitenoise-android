@@ -860,7 +860,7 @@ internal fun WhiteNoiseAppState.lateRowIdentity(
             null
         } else {
             {
-                if (!appLock.screenVisible) contact?.let { warmPrivateContactAvatar(account, it) }
+                if (!appLock.screenVisible) contact?.let { contactDetails.warmPrivateContactAvatar(account, it) }
                 stored?.takeUnless { appLock.screenVisible }?.let { row ->
                     val picture =
                         durableAvatar(row.asset, account, acquireMissing = false, domain = row.domain)
@@ -884,7 +884,7 @@ internal fun WhiteNoiseAppState.contactPictureOverride(
     item: ChatListItem,
 ): Pair<Boolean, Bitmap?> {
     val contact = item.privatePictureContact() ?: return false to null
-    return contactAvatarOverride(account, contact)
+    return contactDetails.contactAvatarOverride(account, contact)
 }
 
 /**
@@ -1512,7 +1512,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
         if (shouldPost && !appLock.screenVisible) {
             notificationFirstPostContentCoordinator.resolve(stage) {
                 // Every card draws its sender, in a group too (#3635), so their private picture is warmed.
-                warmPrivateContactAvatar(update.accountRef, update.sender.accountIdHex)
+                contactDetails.warmPrivateContactAvatar(update.accountRef, update.sender.accountIdHex)
                 notificationContentResolution.firstPost.resolve(update, localOnly = true)
             }
         } else {

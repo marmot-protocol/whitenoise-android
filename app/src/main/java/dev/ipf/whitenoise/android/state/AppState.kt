@@ -1425,7 +1425,7 @@ class WhiteNoiseAppState private constructor(
 
     /** Private contact nicknames and pictures, read live from the active account and profile caches. */
     @Suppress("MaxLineLength")
-    internal val contactDetails =
+    internal val contactDetails: AppContactDetails =
         AppContactDetails(
             appContext = appContext,
             preferences = preferences,
