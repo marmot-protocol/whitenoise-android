@@ -115,7 +115,8 @@ class AutomaticAvPairDeviceTest {
                 requests.forEach { it.second.get(15, TimeUnit.SECONDS) }
                 check(witnesses.all { it.confirmedGone() })
                 val count = witnesses.size - 1
-                android.util.Log.i("AutomaticAvPair", "files=2 workers=$count ms=${SystemClock.elapsedRealtime() - started}")
+                val elapsed = SystemClock.elapsedRealtime() - started
+                android.util.Log.i("AutomaticAvPair", "files=2 workers=$count ms=$elapsed")
                 return count
             }
         } finally {
@@ -171,5 +172,8 @@ class AutomaticAvPairDeviceTest {
         account: String,
         chat: String,
         sender: Char,
-    ): AutomaticAvDomain = checkNotNull(AutomaticAvDomain.received(MediaTrustDomain.Conversation(account, chat), sender.toString().repeat(64)))
+    ): AutomaticAvDomain {
+        val scope = MediaTrustDomain.Conversation(account, chat)
+        return checkNotNull(AutomaticAvDomain.received(scope, sender.toString().repeat(64)))
+    }
 }

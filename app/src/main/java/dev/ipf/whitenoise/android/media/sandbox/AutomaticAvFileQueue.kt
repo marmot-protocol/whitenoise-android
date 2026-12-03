@@ -43,7 +43,8 @@ internal class AutomaticAvFileQueue {
             if (waiting.isEmpty()) enqueued.awaitNanos(TimeUnit.MILLISECONDS.toNanos(COLLECT_MS))
             val next =
                 waiting.firstOrNull()?.takeIf {
-                    it.session === call.session && it.domain == call.domain && it.request.operation == call.request.operation
+                    val sameOperation = it.request.operation == call.request.operation
+                    it.session === call.session && it.domain == call.domain && sameOperation
                 }
             if (next != null) {
                 waiting.removeFirst()

@@ -254,7 +254,11 @@ internal class AutomaticAvRequests(
     ): T? =
         ticket.session.mediaRefusals.attempt(
             key,
-            { check(transport.current(ticket) && transport.remaining(ticket) > 0) { "Media session retired or expired" } },
+            {
+                check(transport.current(ticket) && transport.remaining(ticket) > 0) {
+                    "Media session retired or expired"
+                }
+            },
             { ticket.workerRefused },
             block,
         )

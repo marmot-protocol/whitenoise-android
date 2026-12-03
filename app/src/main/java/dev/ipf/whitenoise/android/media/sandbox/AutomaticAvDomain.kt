@@ -15,15 +15,14 @@ internal data class AutomaticAvDomain private constructor(
         fun received(
             scope: MediaTrustDomain,
             sender: String,
-        ): AutomaticAvDomain? =
-            if (scope is MediaTrustDomain.Conversation &&
-                sender.length == PUBKEY_HEX_LENGTH &&
-                sender.all { it in '0'..'9' || it in 'a'..'f' }
-            ) {
+        ): AutomaticAvDomain? {
+            val isHex = sender.all { it in '0'..'9' || it in 'a'..'f' }
+            return if (scope is MediaTrustDomain.Conversation && sender.length == PUBKEY_HEX_LENGTH && isHex) {
                 AutomaticAvDomain(scope, sender)
             } else {
                 null
             }
+        }
 
         /** Restrict local voice notes to the authenticated account's own recordings in one conversation. */
         fun voiceReview(

@@ -112,12 +112,7 @@ class MediaAvDecodeService : Service() {
             val output = data.getParcelable<SharedMemory>("output") ?: return result
             output.use {
                 if (data.getInt("version") != MediaDecodePolicy.VERSION) return result
-                val playbackColors =
-                    when (data.getInt("operation")) {
-                        MediaDecodePolicy.PROBE -> data.getBoolean("playbackColors")
-                        MediaDecodePolicy.WAVEFORM -> false
-                        else -> return result
-                    }
+                val playbackColors = playbackColorsFor(data) ?: return result
                 if (data.getLong("positionUs") !in
                     0..TimeUnit.MILLISECONDS.toMicros(MAX_MEDIA_DURATION_MS)
                 ) {
@@ -280,6 +275,14 @@ class MediaAvDecodeService : Service() {
         const val MAX_READS = 500000
     }
 }
+
+/** Accept only automatic AV operations and read the color intent after validating the request kind. */
+private fun playbackColorsFor(data: Bundle): Boolean? =
+    when (data.getInt("operation")) {
+        MediaDecodePolicy.PROBE -> data.getBoolean("playbackColors")
+        MediaDecodePolicy.WAVEFORM -> false
+        else -> null
+    }
 
 /** Leave the final watchdog armed through receipt acknowledgment and process retirement. */
 private fun ScheduledExecutorService.armWatchdog(limit: Long): ScheduledFuture<*> =
