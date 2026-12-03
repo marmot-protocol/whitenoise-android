@@ -36,6 +36,27 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AppLockTimestampPersistenceTest {
+    /** The first foreground keeps routes covered until Android reports whether the saved lock is usable. */
+    @Test
+    fun initialCredentialProbeCoversTheAppWhilePending() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val state = baselineState(dispatcher, credentialAvailable = false) {}
+            try {
+                state.appLock.onAppForegrounded()
+
+                assertTrue(state.appLock.screenVisible)
+                assertTrue(state.appLock.evaluationPending)
+                assertFalse(state.appLock.notificationActionsAllowed)
+                assertEquals(0L, state.appLock.promptRequestId)
+            } finally {
+                state.mutationsScope.cancel()
+                state.mutationsScope.coroutineContext[Job]!!.join()
+                Dispatchers.resetMain()
+            }
+        }
+
     /** A blocked real worker must leave authentication completion and the live grace period usable. */
     @Test
     fun blockedTimestampStorageDoesNotHoldUnlockOrItsLiveGracePeriod() =
@@ -239,12 +260,13 @@ class AppLockTimestampPersistenceTest {
 
     private fun baselineState(
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        credentialAvailable: Boolean = true,
         write: (AppLockBaseline) -> Unit,
     ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Shadow
             .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
-            .setCanAuthenticate(true)
+            .setCanAuthenticate(credentialAvailable)
         val preferences = context.getSharedPreferences("app-lock-timestamp-test", Context.MODE_PRIVATE)
         preferences
             .edit()

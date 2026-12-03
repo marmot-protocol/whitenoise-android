@@ -557,8 +557,8 @@ class WhiteNoiseAppState private constructor(
      */
     private val mediaThumbnailCache =
         dev.ipf.whitenoise.android.media.ByteSizeLruCache<String, dev.ipf.whitenoise.android.media.MediaThumbnail>(
-            maxBytes = mediaThumbnailCacheMaxBytes(context),
-            maxEntryBytes = mediaThumbnailCacheMaxBytes(context),
+            maxBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
+            maxEntryBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
             sizeOf = { it.bitmap.allocationByteCount },
         )
 
@@ -1147,7 +1147,7 @@ class WhiteNoiseAppState private constructor(
     internal fun publishTtsResolution(resolution: TtsResolutionResult?) = readAloud.publishTtsResolution(resolution)
 
     val ttsDiscoveryComplete: Boolean get() = readAloud.ttsDiscoveryComplete
-    val ttsHasUsableEngine: Boolean get() = readAloud.ttsHasUsableEngine
+    val ttsCanOfferPlayback: Boolean get() = !ttsDiscoveryComplete || readAloud.ttsHasUsableEngine
 
     /** Tests inject a scripted store; production seals push state in the Keystore-backed default. */
     private val pushTokenStore = pushTokenStoreOverride ?: PushTokenStore.create(appContext)
@@ -6849,7 +6849,7 @@ class WhiteNoiseAppState private constructor(
             mutationsScope.launch(Dispatchers.IO) { conversationNotificationRouting }
             mutationsScope.launch(Dispatchers.IO) { conversationAlertPreferences }
             appLock.prewarmUnlockTimestamp()
-            mutationsScope.launch { refreshTtsAvailability() }
+            mutationsScope.launch { loadMediaThumbnailCacheBudget(appContext, mediaThumbnailCache) }
         }
     }
 

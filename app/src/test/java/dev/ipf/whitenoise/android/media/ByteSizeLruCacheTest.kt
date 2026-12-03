@@ -7,6 +7,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ByteSizeLruCacheTest {
+    /** The device budget admits larger entries without dropping thumbnails loaded before the probe. */
+    @Test
+    fun largerDeviceBudgetKeepsStartupEntries() {
+        val cache = ByteSizeLruCache<String, ByteArray>(100, { it.size }, maxEntryBytes = 100)
+        cache.put("startup", ByteArray(40))
+        assertNull(cache.put("large", ByteArray(120)))
+        assertNull(cache.get("large"))
+
+        cache.increaseCapacity(totalBytes = 200, entryBytes = 200)
+        cache.put("large", ByteArray(120))
+
+        assertEquals(listOf("startup", "large"), cache.keysSnapshot())
+        assertEquals(160L, cache.residentBytes())
+    }
+
     /** Active holds can exceed a trim target while unheld LRU entries are still released. */
     @Test
     fun trimKeepsHeldKeysAndReleasesThemOnTheNextUnheldTrim() {

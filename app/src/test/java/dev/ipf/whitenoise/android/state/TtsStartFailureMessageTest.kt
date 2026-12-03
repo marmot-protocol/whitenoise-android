@@ -45,7 +45,7 @@ class TtsStartFailureMessageTest {
         val appState = testAppState()
         publishEngines(appState, VENDOR_A, VENDOR_B)
 
-        assertTrue(appState.ttsHasUsableEngine)
+        assertTrue(appState.ttsCanOfferPlayback)
         assertFalse(startMessageSpeech(appState, "Hello there."))
         assertEquals(TtsStartFailure.EngineUnavailable, appState.ttsController.lastStartFailure)
         assertEquals(R.string.speech_choose_engine, appState.ttsStartFailureMessage())

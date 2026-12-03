@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import android.app.ActivityManager
 import android.content.Context
+import dev.ipf.whitenoise.android.media.ByteSizeLruCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // 24 MiB cap on decrypted attachment bytes resident in memory — roughly ten
 // 1920px JPEGs. Persists across conversation re-entry.
@@ -22,7 +25,7 @@ private const val MEDIA_THUMBNAIL_CACHE_MEMORY_SHARE = 16L
  * The decoded-thumbnail budget for this device, read once: a sixteenth of its RAM within the floor and ceiling, and the
  * floor on a low-RAM device. [mediaThumbnailTrimTargetBytes] limits what survives once the UI is hidden.
  */
-internal fun mediaThumbnailCacheMaxBytes(context: Context): Long =
+private fun mediaThumbnailCacheMaxBytes(context: Context): Long =
     mediaThumbnailCacheBytes.takeIf { it > 0L } ?: run {
         val manager = context.getSystemService(ActivityManager::class.java)
         val memory = ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }
@@ -30,6 +33,15 @@ internal fun mediaThumbnailCacheMaxBytes(context: Context): Long =
             mediaThumbnailCacheBytes = it
         }
     }
+
+/** Probes RAM away from the UI and applies the budget on the cache's owning dispatcher. */
+internal suspend fun loadMediaThumbnailCacheBudget(
+    context: Context,
+    cache: ByteSizeLruCache<*, *>,
+) {
+    val budget = withContext(Dispatchers.IO) { mediaThumbnailCacheMaxBytes(context) }
+    cache.increaseCapacity(budget, budget)
+}
 
 /**
  * The thumbnail bytes a memory trim keeps. Hiding the UI keeps half the floor, the warm share of the former fixed

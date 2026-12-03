@@ -143,7 +143,7 @@ internal fun ConversationTtsAutoReadEffects(
 
     suspend fun autoReadBacklogEntries(): List<TtsSpeakableEntry> {
         val ready =
-            appState.ttsHasUsableEngine &&
+            appState.ttsCanOfferPlayback &&
                 appState.isConversationAutoRead(controller.group.groupIdHex) &&
                 entryUnreadCount > 0
         val start =
@@ -230,7 +230,7 @@ internal fun ConversationTtsAutoReadEffects(
         // cancelled visible attempt cannot resurrect after another hide/reveal.
         handledAutoReadResumeGeneration = autoReadResumeGeneration
         if (!transcriptReadyToReveal) return@LaunchedEffect
-        if (!appState.ttsHasUsableEngine) return@LaunchedEffect
+        if (!appState.ttsCanOfferPlayback) return@LaunchedEffect
         if (!appState.isConversationAutoRead(controller.group.groupIdHex)) return@LaunchedEffect
         val canCommit = captureAutoReadOwner()
         if (!canCommit()) return@LaunchedEffect

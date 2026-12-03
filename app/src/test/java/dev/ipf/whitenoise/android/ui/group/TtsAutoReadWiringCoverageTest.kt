@@ -35,8 +35,8 @@ class TtsAutoReadWiringCoverageTest {
             "setConversationAutoReadOverride(controller.group.groupIdHex" in body,
         )
         assertTrue(
-            "auto-read row must hide without a usable engine",
-            "if (appState.ttsHasUsableEngine)" in body,
+            "auto-read stays available until discovery confirms no usable engine",
+            "if (appState.ttsCanOfferPlayback)" in body,
         )
     }
 

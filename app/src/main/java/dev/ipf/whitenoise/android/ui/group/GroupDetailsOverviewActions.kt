@@ -88,7 +88,7 @@ internal fun GroupDetailsOverviewActions(
                 leading = { SettingsLeadingIcon(R.drawable.ic_wrap_text) },
             )
         }
-        if (appState.ttsHasUsableEngine) {
+        if (appState.ttsCanOfferPlayback) {
             row("auto_read") { rowContext ->
                 TtsAutoReadGroupActionRow(
                     context = rowContext,

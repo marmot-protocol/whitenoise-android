@@ -569,7 +569,7 @@ internal fun MessageBubble(
             editedText = editState?.latestText,
             deleted = deleted,
             invalidated = invalidated,
-            ttsHasUsableEngine = appState.ttsHasUsableEngine,
+            ttsCanOfferPlayback = appState.ttsCanOfferPlayback,
         )
     val speakAloudLabel = stringResource(R.string.speak_aloud)
     val ttsSpeakableSource =

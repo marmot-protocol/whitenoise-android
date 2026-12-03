@@ -31,8 +31,16 @@ class AppLockPersistenceThreadingCoverageTest {
     /** App Lock being disabled skips biometric IPC at launch and on lifecycle transitions. */
     @Test
     fun disabledAppLockSkipsLifecycleCredentialProbes() {
-        val initialProbe = "mutableStateOf(required && isAppLockCredentialAvailable(context))"
-        assertTrue("initial credential probe must short-circuit", initialProbe in controller)
+        assertTrue("startup must provisionally protect a configured lock", "mutableStateOf(required)" in controller)
+        assertFalse(
+            "construction must not probe device credentials",
+            "mutableStateOf(required && isAppLockCredentialAvailable" in controller,
+        )
+        val firstDecision = controller.functionBody("deferForegroundDecision")
+        val cover = firstDecision.indexOf("showScreen()")
+        val io = firstDecision.indexOf("withContext(Dispatchers.IO)")
+        val check = firstDecision.indexOf("isAppLockCredentialAvailable(context)")
+        assertTrue(cover >= 0 && io > cover && check > io)
         val refresh = controller.functionBody("refreshRequiredCredential")
         val guard = refresh.indexOf("if (!required) return false")
         val probe = refresh.indexOf("refreshCredentialAvailability()")
@@ -41,7 +49,8 @@ class AppLockPersistenceThreadingCoverageTest {
             assertTrue("if (!refreshRequiredCredential()) return" in controller.functionBody(name))
         }
         assertTrue(
-            "if (required) refreshCredentialAvailability()" in controller.functionBody("onAppBackgrounded"),
+            "if (required && !initialCredentialProbePending && !evaluationPending) refreshCredentialAvailability()" in
+                controller.functionBody("onAppBackgrounded"),
         )
     }
 
