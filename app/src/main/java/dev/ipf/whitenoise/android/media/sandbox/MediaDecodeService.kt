@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
@@ -20,7 +21,11 @@ class MediaDecodeService : Service() {
     private val watchdog = Executors.newSingleThreadScheduledExecutor()
     private val messenger = Messenger(Handler(Looper.getMainLooper(), ::accept))
 
-    override fun onBind(intent: Intent) = messenger.binder
+    /** Installs the process filter before returning the only endpoint that can deliver untrusted input. */
+    override fun onBind(intent: Intent): IBinder {
+        MediaProcessRestriction.install()
+        return messenger.binder
+    }
 
     /** Handles one control message: RETIRE ends this process, a DECODE runs on the codec thread under the watchdog. */
     @Suppress("ReturnCount") // Invalid control messages never enter the codec queue.
