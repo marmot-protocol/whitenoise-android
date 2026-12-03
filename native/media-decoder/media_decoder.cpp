@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -15,6 +16,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 // This filter stacks restrictions on Android's existing filter; it never replaces it.
 #include <cstddef>
@@ -356,6 +358,8 @@ struct Session {
     bool wantAudio = false;
     SwsContext* scale = nullptr;
     SwsContext* colors = nullptr;
+    AVFrame* scaledScratch = nullptr;
+    AVFrame* rgbaScratch = nullptr;
     SwrContext* resample = nullptr;
     AVChannelLayout resampleInput{};
     int resampleRate = 0;
@@ -374,6 +378,8 @@ struct Session {
         av_frame_free(&prerollVideo);
         sws_free_context(&scale);
         sws_free_context(&colors);
+        av_frame_free(&scaledScratch);
+        av_frame_free(&rgbaScratch);
         swr_free(&resample);
         av_channel_layout_uninit(&resampleInput);
         av_packet_free(&packet);
@@ -662,12 +668,45 @@ SwsContext* dynamicScaler(SwsContext*& context, int threads) {
     return context;
 }
 
-struct ConversionFrames {
-    AVFrame* scaled = av_frame_alloc();
-    AVFrame* rgba = av_frame_alloc();
-    /** Free both temporary conversion frames on every normal or exceptional exit. */
-    ~ConversionFrames() { av_frame_free(&scaled); av_frame_free(&rgba); }
-};
+/**
+ * Reset per-frame color metadata and FFmpeg side data while retaining the aligned video allocation.
+ * These slots contain only software video planes allocated by av_frame_get_buffer.
+ */
+void resetVideoScratchProperties(AVFrame* frame) {
+    std::array<AVBufferRef*, AV_NUM_DATA_POINTERS> buffers{};
+    std::array<uint8_t*, AV_NUM_DATA_POINTERS> data{};
+    std::array<int, AV_NUM_DATA_POINTERS> strides{};
+    for (size_t plane = 0; plane < buffers.size(); ++plane) {
+        buffers[plane] = std::exchange(frame->buf[plane], nullptr);
+        data[plane] = frame->data[plane];
+        strides[plane] = frame->linesize[plane];
+    }
+    av_frame_unref(frame);
+    frame->extended_data = frame->data;
+    for (size_t plane = 0; plane < buffers.size(); ++plane) {
+        frame->buf[plane] = buffers[plane];
+        frame->data[plane] = data[plane];
+        frame->linesize[plane] = strides[plane];
+    }
+}
+
+/** Prepares one session-owned scratch frame, retaining compatible writable pixel storage. */
+AVFrame* prepareVideoScratch(AVFrame*& slot, int format, int width, int height, const char* allocationError) {
+    if (!slot) slot = av_frame_alloc();
+    check(slot, "pixel_frame_allocation_refused");
+    const bool reusable = slot->format == format && slot->width == width && slot->height == height &&
+        av_frame_is_writable(slot) && slot->extended_data == slot->data && slot->nb_extended_buf == 0;
+    if (reusable) {
+        resetVideoScratchProperties(slot);
+    } else {
+        av_frame_unref(slot);
+    }
+    slot->format = format;
+    slot->width = width;
+    slot->height = height;
+    if (!reusable) check(av_frame_get_buffer(slot, kConversionAlignment) >= 0, allocationError);
+    return slot;
+}
 
 /** Convert one validated video frame to bounded packed RGBA and copy only the declared output rows. */
 jlongArray video(JNIEnv* env, Session& s, jobject destination, AVFrame* frame) {
@@ -685,29 +724,25 @@ jlongArray video(JNIEnv* env, Session& s, jobject destination, AVFrame* frame) {
     auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(destination));
     check(out && env->GetDirectBufferCapacity(destination) >= bytes && bytes <= int64_t(kMaxAllocation),
           "video_output_capacity_refused");
-    ConversionFrames converted;
-    check(converted.scaled && converted.rgba, "pixel_frame_allocation_refused");
     const AVFrame* colorSource = frame;
     if (frame->width != width || frame->height != height) {
         // Downscale in the unchanged source encoding first: CMS otherwise allocates at full source dimensions.
-        check(av_frame_copy_props(converted.scaled, frame) >= 0, "pixel_properties_allocation_refused");
-        converted.scaled->format = frame->format;
-        converted.scaled->width = width; converted.scaled->height = height;
-        converted.scaled->sample_aspect_ratio = {1, 1};
-        converted.scaled->crop_left = converted.scaled->crop_right = 0;
-        converted.scaled->crop_top = converted.scaled->crop_bottom = 0;
-        check(av_frame_get_buffer(converted.scaled, kConversionAlignment) >= 0, "pixel_scale_allocation_refused");
-        check(sws_scale_frame(dynamicScaler(s.scale, s.threads), converted.scaled, frame) >= 0, "pixel_scale_failed");
-        colorSource = converted.scaled;
+        auto* scaled = prepareVideoScratch(
+            s.scaledScratch, frame->format, width, height, "pixel_scale_allocation_refused");
+        check(av_frame_copy_props(scaled, frame) >= 0, "pixel_properties_allocation_refused");
+        scaled->sample_aspect_ratio = {1, 1};
+        scaled->crop_left = scaled->crop_right = 0;
+        scaled->crop_top = scaled->crop_bottom = 0;
+        check(sws_scale_frame(dynamicScaler(s.scale, s.threads), scaled, frame) >= 0, "pixel_scale_failed");
+        colorSource = scaled;
     }
     // Do not copy source HDR side data onto this SDR destination.
-    converted.rgba->format = AV_PIX_FMT_RGBA;
-    converted.rgba->width = width; converted.rgba->height = height;
-    converted.rgba->sample_aspect_ratio = {1, 1};
-    converted.rgba->color_range = AVCOL_RANGE_JPEG;
-    converted.rgba->colorspace = AVCOL_SPC_RGB;
-    converted.rgba->color_primaries = AVCOL_PRI_BT709;
-    converted.rgba->color_trc = AVCOL_TRC_IEC61966_2_1;
+    auto* rgba = prepareVideoScratch(s.rgbaScratch, AV_PIX_FMT_RGBA, width, height, "pixel_rgba_allocation_refused");
+    rgba->sample_aspect_ratio = {1, 1};
+    rgba->color_range = AVCOL_RANGE_JPEG;
+    rgba->colorspace = AVCOL_SPC_RGB;
+    rgba->color_primaries = AVCOL_PRI_BT709;
+    rgba->color_trc = AVCOL_TRC_IEC61966_2_1;
     // Playing frames and player posters retain the transfer of explicitly tagged SDR BT.709.
     // Matrix and range conversion still produce packed RGB.
     const bool displayReferredBt709 = s.playbackColors && frame->format == AV_PIX_FMT_YUV420P &&
@@ -717,14 +752,13 @@ jlongArray video(JNIEnv* env, Session& s, jobject destination, AVFrame* frame) {
         !av_frame_get_side_data(frame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA) &&
         !av_frame_get_side_data(frame, AV_FRAME_DATA_DYNAMIC_HDR_PLUS) &&
         !av_frame_get_side_data(frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
-    if (displayReferredBt709) converted.rgba->color_trc = AVCOL_TRC_BT709;
-    converted.rgba->flags = frame->flags & (AV_FRAME_FLAG_INTERLACED | AV_FRAME_FLAG_TOP_FIELD_FIRST);
-    check(av_frame_get_buffer(converted.rgba, kConversionAlignment) >= 0, "pixel_rgba_allocation_refused");
-    check(sws_scale_frame(dynamicScaler(s.colors, s.threads), converted.rgba, colorSource) >= 0, "pixel_color_conversion_failed");
+    if (displayReferredBt709) rgba->color_trc = AVCOL_TRC_BT709;
+    rgba->flags = frame->flags & (AV_FRAME_FLAG_INTERLACED | AV_FRAME_FLAG_TOP_FIELD_FIRST);
+    check(sws_scale_frame(dynamicScaler(s.colors, s.threads), rgba, colorSource) >= 0, "pixel_color_conversion_failed");
     // Copy only packed pixel bytes; SIMD/aligned AVFrame padding never crosses the shared-output boundary.
     for (int row = 0; row < height; ++row) {
         std::memcpy(out + int64_t(row) * width * 4,
-                    converted.rgba->data[0] + int64_t(row) * converted.rgba->linesize[0], size_t(width) * 4);
+                    rgba->data[0] + int64_t(row) * rgba->linesize[0], size_t(width) * 4);
     }
     return longs(env, {1, width, height, 0, 0, timestamp(s, s.video, frame), bytes});
 }
