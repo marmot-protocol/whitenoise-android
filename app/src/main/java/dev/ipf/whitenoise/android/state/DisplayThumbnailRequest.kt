@@ -27,12 +27,12 @@ internal enum class DisplayThumbnailEvent {
 }
 
 /**
- * Emits only when the device operator opts in with log.tag.DisplayThumbnailStats=DEBUG. It logs at INFO because
+ * Emits only when the device operator opts in with log.tag.DisplayThumbnailStats=DEBUG. It uses Log.println because
  * release builds strip Log.d, and release-like builds are where these counters are qualified.
  */
 internal fun recordDisplayThumbnailEvent(event: DisplayThumbnailEvent) {
     if (Log.isLoggable(DISPLAY_THUMBNAIL_STATS_TAG, Log.DEBUG)) {
-        Log.i(DISPLAY_THUMBNAIL_STATS_TAG, event.name)
+        Log.println(Log.DEBUG, DISPLAY_THUMBNAIL_STATS_TAG, event.name)
     }
 }
 
