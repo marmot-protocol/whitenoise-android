@@ -241,7 +241,7 @@ internal fun LazyItemScope.ChatListRowContent(
                 },
             )
         }
-        RetainedChatContextMenu(menuToken, actionSheetChatId == rowId) { onPopupMountedChange ->
+        ChatContextMenuLayout(menuToken, actionSheetChatId == rowId) { onPopupMountedChange ->
             val muted = item.engineMuted()
             val pinnedIndex = actions.pinnedIndexOf(item)
             ChatContextMenu(
@@ -327,7 +327,7 @@ internal fun LazyItemScope.ChatListRowContent(
 
 /** Mounts the row's popup only while opening or until Material finishes its exit. */
 @Composable
-private fun BoxScope.RetainedChatContextMenu(
+private fun BoxScope.ChatContextMenuLayout(
     token: Any?,
     expanded: Boolean,
     content: @Composable ((Boolean) -> Unit) -> Unit,

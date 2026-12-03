@@ -17,9 +17,9 @@
         ]
       },
       {
-        "surface": "BoxScope.RetainedChatContextMenu",
+        "surface": "BoxScope.ChatContextMenuLayout",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListRowContent.kt",
-        "anchor": "fun BoxScope.RetainedChatContextMenu(",
+        "anchor": "fun BoxScope.ChatContextMenuLayout(",
         "test_ids": [
           "CHL-035",
           "CHL-036"

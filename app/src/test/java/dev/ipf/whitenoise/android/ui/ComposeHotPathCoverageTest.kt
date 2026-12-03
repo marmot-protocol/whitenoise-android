@@ -18,7 +18,7 @@ class ComposeHotPathCoverageTest {
         val replyStart = source.indexOf(replyMarker)
         require(replyStart >= 0) { "Reply branch marker missing" }
         val replyBodyStart = replyStart + replyMarker.length
-        val mentionPickerMarker = "// #414: live @-mention picker"
+        val mentionPickerMarker = "ComposerSuggestions("
         val mentionPickerStart = source.indexOf(mentionPickerMarker, replyBodyStart)
         require(mentionPickerStart >= 0) { "Mention picker marker missing" }
         val replyBlock = source.substring(replyBodyStart, mentionPickerStart)

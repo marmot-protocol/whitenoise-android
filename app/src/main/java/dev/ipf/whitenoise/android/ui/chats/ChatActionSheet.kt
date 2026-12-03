@@ -198,6 +198,7 @@ internal fun ChatContextMenu(
 }
 
 /** Matches the explanation to the conversation's abandonment action. */
+@Composable
 private fun chatAbandonExplanation(isDm: Boolean): Explanation =
     chatsExplanation(
         groupAbandonmentActionLabel(isDm),
