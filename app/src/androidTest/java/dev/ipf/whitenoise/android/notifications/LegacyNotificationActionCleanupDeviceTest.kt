@@ -56,5 +56,8 @@ class LegacyNotificationActionCleanupDeviceTest {
                 .build()
         }
 
-    private fun WorkManager.state(request: OneTimeWorkRequest) = getWorkInfoById(request.id).get(10, TimeUnit.SECONDS)?.state
+    private fun WorkManager.state(request: OneTimeWorkRequest): WorkInfo.State? =
+        getWorkInfoById(request.id)
+            .get(10, TimeUnit.SECONDS)
+            ?.state
 }
