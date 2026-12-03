@@ -18,10 +18,9 @@ disclosure, coverage and prevention rules this skill applies.
 - Read the linked issue, the PR description, CI results and every review,
   thread and comment.
 - Choose the scope:
-  - If a [covering review](#covering-reviews) exists, run a
-    [follow-up](#follow-up-reviews).
-  - Otherwise, or when someone asked for an independent or full review,
-    review `<merge base>..<head>`.
+  - If someone asked for an independent or full review, or no
+    [covering review](#covering-reviews) exists, review `<merge base>..<head>`.
+  - Otherwise run a [follow-up](#follow-up-reviews).
 
 ## Covering reviews
 
@@ -64,10 +63,12 @@ CodeRabbit's, still count for their findings.
 A follow-up reviews only the commits no covering review has read and keeps
 earlier findings visible until they are resolved.
 
-1. Take `<last reviewed>` from the latest covering review. If it equals the
-   head and nobody asked for an independent review, stop without posting.
-2. Review `<last reviewed>..<head>`, plus any earlier PR commit that no
+1. Take `<last reviewed>` from the latest covering review. The commits to
+   review are `<last reviewed>..<head>` plus any earlier PR commit that no
    covering review read.
+2. If that set is empty, post only the status of earlier findings when the
+   author replied to them or asked for a follow-up since the last review.
+   Otherwise stop without posting.
 3. If a force push removed `<last reviewed>`, compare the old and new series
    with `git range-diff` and review only what changed. If nothing can be
    compared, review `<merge base>..<head>` and say why.

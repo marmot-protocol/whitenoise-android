@@ -88,8 +88,9 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   and the effort it ran at, for example `Model: claude-opus-5-5, effort: xhigh`.
   When the runtime does not expose the effort, the person who ran the agent
   states it.
-- Review with [pr-review](.agents/skills/pr-review/SKILL.md). Do not review
-  code that another review already covered: a
+- Review with [pr-review](.agents/skills/pr-review/SKILL.md). Unless someone
+  asks for an independent or full review, do not review code that another
+  review already covered: a
   [follow-up](.agents/skills/pr-review/SKILL.md#follow-up-reviews) covers only
   commits no [covering review](.agents/skills/pr-review/SKILL.md#covering-reviews)
   has read, and carries earlier findings until they are resolved.
