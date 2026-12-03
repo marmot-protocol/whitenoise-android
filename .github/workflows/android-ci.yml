@@ -329,7 +329,7 @@ jobs:
             .github/workflows/android-ci.yml; then
             exit 0
           fi
-          ffmpeg_sha=$(jq -er '.ffmpeg.sha256 | select(test("^[a-f0-9]{64}$"))' native/media-decoder/lock.json)
+          ffmpeg_sha=$(jq -er '.ffmpeg.sha256 | select(test("\\A[a-f0-9]{64}\\z"))' native/media-decoder/lock.json)
           printf 'ffmpeg-sha=%s\n' "$ffmpeg_sha" >> "$GITHUB_OUTPUT"
 
       - name: Restore pinned FFmpeg archive
@@ -347,7 +347,10 @@ jobs:
         run: python3 scripts/test_media_video_scratch.py
 
       - name: Save pinned FFmpeg archive
-        if: steps.video-replay.outputs.ffmpeg-sha != '' && steps.ffmpeg-replay-cache.outputs.cache-hit != 'true'
+        if: >-
+          (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') &&
+          steps.video-replay.outputs.ffmpeg-sha != '' &&
+          steps.ffmpeg-replay-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/video-replay-archive
