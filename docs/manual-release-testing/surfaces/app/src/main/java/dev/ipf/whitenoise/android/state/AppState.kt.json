@@ -341,6 +341,14 @@
         "test_ids": [
           "CON-011"
         ]
+      },
+      {
+        "surface": "Sign out and wipe removes the wiped account's per-chat choices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+        "anchor": "clearAccountWaveHiDismissals(appContext, wipedRef)",
+        "test_ids": [
+          "ACC-014"
+        ]
       }
     ]
   },
