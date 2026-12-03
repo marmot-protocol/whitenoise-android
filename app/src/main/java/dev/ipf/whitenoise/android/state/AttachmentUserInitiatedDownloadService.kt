@@ -125,6 +125,10 @@ internal object AttachmentUserInitiatedDownloads {
         AttachmentDownloadJobEvents.changed()
     }
 
+    /** Every transfer this app holds as a pending user-initiated job. */
+    fun pendingRequests(context: Context): List<AttachmentTransferRequest> =
+        scheduler(context)?.allPendingJobs.orEmpty().mapNotNull { decodeAttachmentJobExtras(it.extras) }
+
     private fun scheduler(context: Context): JobScheduler? {
         val systemScheduler = context.getSystemService(JobScheduler::class.java)
         return systemScheduler?.forNamespace(JOB_NAMESPACE)

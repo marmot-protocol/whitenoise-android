@@ -614,7 +614,6 @@
     <ID>MaxLineLength:ConversationController.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerAdministration.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerExpirySweep.kt:internal</ID>
-    <ID>MaxLineLength:ConversationControllerInvite.kt:internal suspend</ID>
     <ID>MaxLineLength:ConversationControllerInvite.kt:private</ID>
     <ID>MaxLineLength:ConversationControllerOptimisticSend.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerReactions.kt:internal</ID>

@@ -2,10 +2,13 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.state.AccountResidueMatch
+import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
+/** Tap tokens, each stored with the digest of the account whose notification or widget it opens. */
 class NotificationTapTokens internal constructor(
     openPreferences: () -> SharedPreferences,
     private val randomBytes: (ByteArray) -> Unit = secureRandom::nextBytes,
@@ -25,7 +28,10 @@ class NotificationTapTokens internal constructor(
     internal fun signatureFor(
         notificationKey: String,
         target: NotificationTarget,
-    ): String? = runCatching { boundTap.sign(notificationKey, tokenFor(notificationKey), target) }.getOrNull()
+    ): String? =
+        runCatching {
+            boundTap.sign(notificationKey, tokenFor(notificationKey, target.accountRef), target)
+        }.getOrNull()
 
     /** Require both this card's live token and its authenticated account/chat/message/kind destination. */
     internal fun isValidTarget(
@@ -37,31 +43,46 @@ class NotificationTapTokens internal constructor(
         return boundTap.matches(notificationKey, token, target, signature)
     }
 
-    fun tokenFor(notificationKey: String): String =
+    fun tokenFor(
+        notificationKey: String,
+        accountRef: String,
+    ): String =
         synchronized(tokenMutationLock) {
             val key = storageKey(notificationKey)
             val timeKey = storageTimeKey(notificationKey)
+            val owner = attachmentIdentityDigest(accountRef)
+            val stamp = preferences.edit().putLong(timeKey, nowMillis()).putString(ownerKeyFor(key), owner)
             preferences.getString(key, null)?.takeIf { isPlausibleToken(it) }?.let {
-                preferences.edit().putLong(timeKey, nowMillis()).apply()
+                stamp.apply()
                 return@synchronized it
             }
             val token = newToken()
-            preferences
-                .edit()
-                .putString(key, token)
-                .putLong(timeKey, nowMillis())
-                .apply()
+            stamp.putString(key, token).apply()
             pruneIfNeeded()
             token
         }
 
     fun remove(notificationKey: String) {
         synchronized(tokenMutationLock) {
-            preferences
-                .edit()
-                .remove(storageKey(notificationKey))
-                .remove(storageTimeKey(notificationKey))
-                .apply()
+            preferences.edit().apply { removeToken(storageKey(notificationKey)) }.apply()
+        }
+    }
+
+    /**
+     * Drops the tokens of accounts [match] accepts. On Sign Out & Wipe, tokens issued before tokens recorded their
+     * account go too, so a notification posted before that by another account opens as a plain launch.
+     */
+    internal fun removeAccounts(match: AccountResidueMatch) {
+        synchronized(tokenMutationLock) {
+            val stored = preferences.all
+            val gone =
+                stored.keys.filter(::isTokenStorageKey).filter { key ->
+                    val owner = stored[ownerKeyFor(key)] as? String
+                    owner?.let(match::labelToken) ?: match.departed
+                }
+            val editor = preferences.edit()
+            gone.forEach { editor.removeToken(it) }
+            check(editor.commit()) { "tap token cleanup not saved" }
         }
     }
 
@@ -90,10 +111,14 @@ class NotificationTapTokens internal constructor(
         val overflow = tokenKeys.size - MAX_STORED_TOKENS
         if (overflow <= 0) return
         val editor = preferences.edit()
-        tokenKeys.take(overflow).forEach { (key, _) ->
-            editor.remove(key).remove(timeStorageKeyForTokenStorageKey(key))
-        }
+        tokenKeys.take(overflow).forEach { (key, _) -> editor.removeToken(key) }
         editor.apply()
+    }
+
+    private fun SharedPreferences.Editor.removeToken(key: String) {
+        remove(key)
+        remove(timeStorageKeyForTokenStorageKey(key))
+        remove(ownerKeyFor(key))
     }
 
     private fun newToken(): String {
@@ -106,6 +131,9 @@ class NotificationTapTokens internal constructor(
         private const val PREFERENCES_NAME = "notification_tap_tokens"
         private const val TOKEN_KEY_PREFIX = "tap_"
         private const val TOKEN_TIME_KEY_PREFIX = "tap_time_"
+
+        // Not under `tap_`, which marks a token key.
+        private const val OWNER_KEY_PREFIX = "owner_"
         private const val TOKEN_BYTES = 24
         private const val TOKEN_ENCODED_LENGTH = 32
         internal const val MAX_STORED_TOKENS = 512
@@ -134,6 +162,8 @@ class NotificationTapTokens internal constructor(
                 }
 
         private fun isTokenStorageKey(key: String): Boolean = key.startsWith(TOKEN_KEY_PREFIX) && !key.startsWith(TOKEN_TIME_KEY_PREFIX)
+
+        private fun ownerKeyFor(tokenKey: String): String = OWNER_KEY_PREFIX + tokenKey.removePrefix(TOKEN_KEY_PREFIX)
 
         private fun timeStorageKeyForTokenStorageKey(key: String): String = TOKEN_TIME_KEY_PREFIX + key.removePrefix(TOKEN_KEY_PREFIX)
 

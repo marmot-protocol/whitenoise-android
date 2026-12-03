@@ -63,6 +63,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
+import dev.ipf.whitenoise.android.ui.navigation.floatingDictationFooter
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsRouteClick
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
@@ -426,7 +427,7 @@ private fun ShareChatPickerFooter(
     enabled: Boolean,
     onStage: () -> Unit,
 ) {
-    StickyFormActionBar {
+    StickyFormActionBar(Modifier.floatingDictationFooter()) {
         Button(
             onClick = onStage,
             enabled = enabled,
@@ -442,11 +443,7 @@ private fun ShareChatPickerFooter(
                 if (selectedCount == 0) {
                     stringResource(R.string.share)
                 } else {
-                    pluralStringResource(
-                        R.plurals.share_to_chats_count,
-                        selectedCount,
-                        selectedCount,
-                    )
+                    pluralStringResource(R.plurals.share_to_chats_count, selectedCount, selectedCount)
                 },
             )
         }

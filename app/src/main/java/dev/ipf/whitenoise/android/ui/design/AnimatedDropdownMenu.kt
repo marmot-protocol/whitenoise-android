@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -16,7 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,6 +46,7 @@ internal fun AnimatedDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
     offset: DpOffset = DpOffset.Zero,
     scrollState: ScrollState = rememberScrollState(),
     shape: Shape = MenuDefaults.shape,
@@ -71,7 +75,7 @@ internal fun AnimatedDropdownMenu(
             border = border,
         ) {
             Column(
-                Modifier
+                contentModifier
                     .padding(vertical = 8.dp)
                     .boundedIntrinsicWidth(IntrinsicSize.Max)
                     .verticalScroll(scrollState),
@@ -105,11 +109,7 @@ internal fun AnimatedDropdownMenu(
                         excludeFromSystemGesture = false,
                     ),
             ) {
-                androidx.compose.foundation.layout.Box(
-                    Modifier.fillMaxSize().pointerInput(surface) {
-                        detectTapGestures { surface.dismiss() }
-                    },
-                )
+                Box(rememberDropdownScrimModifier(surface.dismiss))
             }
         }
         Popup(
@@ -122,9 +122,17 @@ internal fun AnimatedDropdownMenu(
                     excludeFromSystemGesture = !keyboardPreserving,
                 ),
         ) {
-            androidx.compose.foundation.layout
-                .Box(surface.modifier()) { body(surface) }
+            Box(surface.modifier()) { body(surface) }
         }
+    }
+}
+
+/** Keeps an outside tap active while the menu's dismiss callback changes. */
+@Composable
+private fun rememberDropdownScrimModifier(onDismiss: () -> Unit): Modifier {
+    val dismiss by rememberUpdatedState(onDismiss)
+    return Modifier.fillMaxSize().pointerInput(Unit) {
+        detectTapGestures { dismiss() }
     }
 }
 

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.state.AccountResidueMatch
 
 internal data class NotificationReplyRecoveryBoundary(
     val timelineAt: ULong,
@@ -13,8 +14,10 @@ internal enum class NotificationReplyAbandonedOutcome {
     Failure,
 }
 
+/** Reply receipts; each one written with an [owner], the reply's account digest, can be removed by account. */
 internal class NotificationReplyCompletionStore(
     private val preferences: SharedPreferences,
+    private val owner: String? = null,
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     fun isCompleted(key: String): Boolean = completedAt(key) != null
@@ -83,6 +86,7 @@ internal class NotificationReplyCompletionStore(
                     .remove(abandonedStorageKey(key))
                     .remove(abandonedOutcomeStorageKey(key))
                     .remove(committedMessageIdStorageKey(key))
+                    .owned(key)
                     .commit()
             if (persisted) {
                 pruneUnneededRecoveryStates()
@@ -116,7 +120,11 @@ internal class NotificationReplyCompletionStore(
         val canonicalMessageId = messageIdHex.lowercase()
         return synchronized(STATE_LOCK) {
             if (!hasStarted(key)) return@synchronized false
-            preferences.edit().putString(committedMessageIdStorageKey(key), canonicalMessageId).commit()
+            preferences
+                .edit()
+                .putString(committedMessageIdStorageKey(key), canonicalMessageId)
+                .owned(key)
+                .commit()
         }
     }
 
@@ -129,6 +137,7 @@ internal class NotificationReplyCompletionStore(
                 .remove(abandonedStorageKey(key))
                 .remove(abandonedOutcomeStorageKey(key))
                 .remove(startedStorageKey(key))
+                .owned(key)
                 .commit()
             // Keep the recovery boundary until no older active request needs it
             // as an upper fence.
@@ -150,12 +159,66 @@ internal class NotificationReplyCompletionStore(
                     .putString(abandonedOutcomeStorageKey(key), outcome.name)
                     .remove(startedStorageKey(key))
                     .remove(committedMessageIdStorageKey(key))
+                    .owned(key)
             if (!retainRecoveryFence) editor = removeRecoveryState(editor, key)
             val persisted = editor.commit()
             if (persisted) pruneUnneededRecoveryStates()
             persisted
         }
     }
+
+    /**
+     * Forgets every record of cancelled replies, including their recovery message ids, then drops recovery fences
+     * that no remaining active reply needs.
+     */
+    fun forget(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        synchronized(STATE_LOCK) {
+            val editor = preferences.edit()
+            keys.forEach { key ->
+                removeRecoveryState(editor, key)
+                    .remove(completedStorageKey(key))
+                    .remove(abandonedStorageKey(key))
+                    .remove(abandonedOutcomeStorageKey(key))
+                    .removeRecordOwner(key)
+            }
+            check(editor.commit()) { "reply cleanup not saved" }
+            pruneUnneededRecoveryStates()
+        }
+    }
+
+    /**
+     * Forgets the replies owned by accounts [match] accepts, whether or not WorkManager still holds their work. On
+     * Sign Out & Wipe, finished replies written before owners were recorded go too once past the stale horizon;
+     * an unfinished one keeps its receipt, which may belong to another account's live reply.
+     */
+    fun removeAccounts(match: AccountResidueMatch) {
+        synchronized(STATE_LOCK) {
+            val stored = preferences.all
+            forget(ownedRecordKeys(stored, match))
+            if (match.departed) forgetStaleUnowned(stored)
+        }
+    }
+
+    private fun forgetStaleUnowned(stored: Map<String, *>) {
+        val staleBefore = nowMillis() - NotificationActionRetryStore.STALE_ENTRY_MAX_AGE_MILLIS
+        val finished =
+            stored.mapNotNull { (storageKey, at) ->
+                val key = TERMINAL_KEY_PREFIXES.map(storageKey::removePrefix).minBy { it.length }
+                key.takeIf { it != storageKey && at is Long && at < staleBefore && !stored.isOwned(it) }
+            }
+        val editor = preferences.edit()
+        finished.filterNot(::hasStarted).forEach { key ->
+            editor
+                .remove(completedStorageKey(key))
+                .remove(abandonedStorageKey(key))
+                .remove(abandonedOutcomeStorageKey(key))
+        }
+        check(editor.commit()) { "reply cleanup not saved" }
+        pruneUnneededRecoveryStates()
+    }
+
+    private fun SharedPreferences.Editor.owned(key: String) = putRecordOwner(key, owner)
 
     private fun strictlyLaterBoundary(
         scope: String,
@@ -305,15 +368,21 @@ internal class NotificationReplyCompletionStore(
         private const val RECOVERY_SEQUENCE_KEY_PREFIX = "recovery_sequence_"
         private const val COMMITTED_MESSAGE_ID_KEY_PREFIX = "committed_message_id_"
         private const val NEXT_RECOVERY_SEQUENCE_KEY = "next_recovery_sequence"
+        private val TERMINAL_KEY_PREFIXES = listOf(COMPLETED_KEY_PREFIX, ABANDONED_KEY_PREFIX)
         private const val MISSING_TIMESTAMP = Long.MIN_VALUE
         private const val MISSING_SEQUENCE = Long.MIN_VALUE
         private val MESSAGE_ID = Regex("[0-9a-fA-F]{64}")
         private val MAX_MESSAGE_ID = "f".repeat(64)
         private val STATE_LOCK = Any()
 
-        fun create(context: Context): NotificationReplyCompletionStore =
+        /** Opens the store; receipts it writes carry [ownerToken], the digest of the reply's account, when known. */
+        fun create(
+            context: Context,
+            ownerToken: String? = null,
+        ): NotificationReplyCompletionStore =
             NotificationReplyCompletionStore(
                 context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+                ownerToken,
             )
 
         internal fun completedStorageKey(key: String): String = COMPLETED_KEY_PREFIX + key
