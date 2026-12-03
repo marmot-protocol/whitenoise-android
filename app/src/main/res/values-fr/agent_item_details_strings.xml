@@ -23,9 +23,9 @@
     <string name="agent_warning_too_large">Une mise à jour était trop volumineuse pour être envoyée</string>
     <string name="agent_warning_not_delivered">Non remis : une mise à jour n’a peut-être pas atteint la discussion</string>
     <string name="agent_model_changed_reason">Motif : %1$s</string>
-    <string name="agent_cut_field">%1$s : raccourci pour respecter la limite de taille</string>
+    <string name="agent_cut_field">%1$s : contenu raccourci pour respecter la limite de taille</string>
     <string name="agent_cut_item">Élément trop volumineux pour être affiché (%1$s)</string>
-    <string name="agent_cut_left_out">%1$s omis (%2$s)</string>
+    <string name="agent_cut_left_out">%1$s : contenu omis (%2$s)</string>
     <string name="agent_cut_name_text">Texte</string>
     <string name="agent_cut_name_title">Titre</string>
     <string name="agent_cut_name_command">Commande</string>

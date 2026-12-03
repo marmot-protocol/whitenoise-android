@@ -23,9 +23,9 @@
     <string name="agent_warning_too_large">Un aggiornamento era troppo grande per essere inviato</string>
     <string name="agent_warning_not_delivered">Non consegnato: un aggiornamento potrebbe non essere arrivato nella chat</string>
     <string name="agent_model_changed_reason">Motivo: %1$s</string>
-    <string name="agent_cut_field">%1$s: accorciato per rispettare il limite di dimensione</string>
+    <string name="agent_cut_field">%1$s: contenuto accorciato per rispettare il limite di dimensione</string>
     <string name="agent_cut_item">Elemento troppo grande da mostrare (%1$s)</string>
-    <string name="agent_cut_left_out">%1$s omesso (%2$s)</string>
+    <string name="agent_cut_left_out">%1$s: contenuto omesso (%2$s)</string>
     <string name="agent_cut_name_text">Testo</string>
     <string name="agent_cut_name_title">Titolo</string>
     <string name="agent_cut_name_command">Comando</string>

@@ -24,6 +24,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +64,20 @@ class AgentItemDetailsScreenshotTest {
             AgentTurnLine(turn(started = "user", input = 12_345, output = 340), actions(), startedByName = "Alice")
         }
         capture("agent_item_details_turns_dark")
+    }
+
+    /** A turn row keeps its cut note, and an error that only names its request still opens. */
+    @Test
+    fun turnCutNoteAndRequestOnlyError() {
+        show(dark = false) {
+            AgentTurnLine(
+                turn(started = "user", input = null, output = null).copy(cuts = listOf(AgentItemCut("item", 70_000))),
+                actions(),
+            )
+        }
+        composeRule.onNodeWithText("Item too large to show", substring = true).assertExists()
+        assertTrue(agentActivityExpandable(error("Failed", AgentItemBody.Error(null, "req-1", willRetry = null))))
+        assertFalse(agentActivityExpandable(error("Failed", AgentItemBody.Error(null, " ", willRetry = null))))
     }
 
     private fun capture(name: String) = composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")

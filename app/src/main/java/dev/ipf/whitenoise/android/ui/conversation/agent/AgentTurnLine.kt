@@ -89,6 +89,7 @@ internal fun AgentTurnLine(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (showMeta) AgentCutNoteLines(item)
         }
         if (item.state.isOpen && actions.enabled) AgentStopButton(actions)
     }

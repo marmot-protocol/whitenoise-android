@@ -122,7 +122,8 @@ private fun bodyExpandable(item: AgentItem): Boolean =
         is AgentItemBody.Approval, is AgentItemBody.Question -> false
         is AgentItemBody.Reasoning -> item.text.isNotBlank()
         is AgentItemBody.Plan -> body.entries.isNotEmpty() || !body.text.isNullOrBlank()
-        is AgentItemBody.Error -> item.text.isNotBlank() || body.code != null || body.willRetry != null
+        is AgentItemBody.Error ->
+            item.text.isNotBlank() || body.code != null || body.willRetry != null || !body.request.isNullOrBlank()
         is AgentItemBody.Notice -> noticeExpandable(item, body)
         is AgentItemBody.Unknown -> item.text.isNotBlank() && item.text != item.title
         else -> item.text.lines().size > 1

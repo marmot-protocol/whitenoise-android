@@ -25,7 +25,7 @@
     <string name="agent_model_changed_reason">Причина: %1$s</string>
     <string name="agent_cut_field">%1$s: сокращено из-за ограничения размера</string>
     <string name="agent_cut_item">Элемент слишком велик для показа (%1$s)</string>
-    <string name="agent_cut_left_out">%1$s пропущено (%2$s)</string>
+    <string name="agent_cut_left_out">%1$s: пропущено (%2$s)</string>
     <string name="agent_cut_name_text">Текст</string>
     <string name="agent_cut_name_title">Заголовок</string>
     <string name="agent_cut_name_command">Команда</string>
