@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
     private val appUnlockHostId = appUnlockHostIds.incrementAndGet()
     private val appUnlockPromptHostState: AppUnlockPromptHostState by viewModels()
     private var attachedAppUnlockHostId: Long? = null
-    private var appLockBackgroundSecureFlagRetained = false
+    private val appLockBackgroundSecureFlag = AppLockBackgroundSecureFlag { window }
     private var recentsPreferenceSecureFlagRetained = false
     private val foregroundConversationDismissal = ForegroundConversationDismissalCoordinator()
     private val allowChatScreenshotsCallback: (Boolean) -> Unit = { enabled ->
@@ -263,6 +263,7 @@ class MainActivity : AppCompatActivity() {
             }
             val notificationPending = inboundRouteOwnsForeground()
             SideEffect { syncHostReadiness(notificationPending) }
+            AppLockBackgroundSecureFlagRelease(appLockBackgroundSecureFlag) { state.appLock.screenVisible }
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
                 amoled = state.themeMode.isAmoled,
@@ -516,7 +517,7 @@ class MainActivity : AppCompatActivity() {
             // the Activity restarted, so settle directly at the lifecycle boundary in that case.
             foregroundHostReady.successIf(appState.phase == AppPhase.Ready)
             applyRecentsPreferenceSecureFlag(appState.allowChatScreenshotsInChats)
-            if (!appState.appLock.screenVisible) releaseAppLockBackgroundSecureFlag()
+            appLockBackgroundSecureFlag.releaseUnless(appState.appLock.screenVisible)
         }
     }
 
@@ -536,7 +537,7 @@ class MainActivity : AppCompatActivity() {
                 appState.dismissRetainedVisibleConversationNotifications()
             }
             applyRecentsPreferenceSecureFlag(appState.allowChatScreenshotsInChats)
-            if (!appState.appLock.screenVisible) releaseAppLockBackgroundSecureFlag()
+            appLockBackgroundSecureFlag.releaseUnless(appState.appLock.screenVisible)
         }
     }
 
@@ -554,7 +555,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         WarmResumeTrace.lifecycle(warmResumeTraceToken, "activity-destroyed")
         if (::amberSignerLauncher.isInitialized) AmberActivityCoordinator.detach(amberSignerLauncher)
-        releaseAppLockBackgroundSecureFlag()
+        appLockBackgroundSecureFlag.release()
         if (::appState.isInitialized && appState.onAllowChatScreenshotsChanged === allowChatScreenshotsCallback) {
             appState.onAllowChatScreenshotsChanged = null
         }
@@ -735,7 +736,7 @@ class MainActivity : AppCompatActivity() {
                                 attachedAppUnlockSessionId = null
                                 attachedAppUnlockHostId = null
                                 traceAppUnlock(sessionId, "prompt-succeeded")
-                                releaseAppLockBackgroundSecureFlag()
+                                appLockBackgroundSecureFlag.release()
                             } else {
                                 traceAppUnlock(sessionId, "stale-success-ignored")
                             }
@@ -790,21 +791,10 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    /** Secures the window for the Recents snapshot, which is captured while the Activity pauses or stops. */
     private fun retainAppLockBackgroundSecureFlagIfNeeded() {
-        if (!::appState.isInitialized || !appState.appLock.shouldSecureWindowWhileBackgrounded()) return
-        // Recents snapshots are captured while the activity is pausing/stopping,
-        // before Compose can draw the app-lock surface on the next foreground.
-        if (!appLockBackgroundSecureFlagRetained) {
-            window.retainSecureFlag()
-            appLockBackgroundSecureFlagRetained = true
-        }
-    }
-
-    private fun releaseAppLockBackgroundSecureFlag() {
-        if (appLockBackgroundSecureFlagRetained) {
-            window.releaseSecureFlag()
-            appLockBackgroundSecureFlagRetained = false
-        }
+        if (!::appState.isInitialized) return
+        appLockBackgroundSecureFlag.retainIf(appState.appLock.shouldSecureWindowWhileBackgrounded())
     }
 
     private fun applyRecentsPreferenceSecureFlag(allowChatScreenshots: Boolean) {
