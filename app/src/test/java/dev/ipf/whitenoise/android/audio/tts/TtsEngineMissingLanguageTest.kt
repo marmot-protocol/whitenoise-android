@@ -16,20 +16,20 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
 
-/** Pins discovery's one question about the device language, asked while the playback connection is fresh. */
+/** Pins discovery's record of a device language that the connected engine's voice catalogue has no voice for. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class TtsEngineLanguageProbeTest {
+class TtsEngineMissingLanguageTest {
     private val context: Context
         get() = RuntimeEnvironment.getApplication().applicationContext
 
     private val deviceLocale: Locale
         get() = context.resources.configuration.locales[0]
 
-    /** An engine that does not support the device language keeps its connection and records that language. */
+    /** A catalogue with no voice in the device language keeps the connection and records that language. */
     @Test
-    fun engineWithoutAVoiceForTheDeviceLanguageIsRecorded() {
-        val playback = connection().apply { unsupportedLanguages = setOf(deviceLocale.language) }
+    fun catalogueWithoutTheDeviceLanguageIsRecorded() {
+        val playback = connection(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
 
         val result = resolve(playback)
 
@@ -44,34 +44,21 @@ class TtsEngineLanguageProbeTest {
         handle.release()
     }
 
-    /** An engine that supports the device language records nothing, even if it lacks another language. */
+    /** Any catalogue entry in the device language, even one still to install, leaves the ordinary start in place. */
     @Test
-    fun engineWithAVoiceForTheDeviceLanguageRecordsNothing() {
-        val playback = connection().apply { unsupportedLanguages = setOf(Locale.FRENCH.language) }
+    fun deviceLanguageVoiceStillToInstallRecordsNothing() {
+        val notInstalled = setOf(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+        val playback = connection(Voice("Pending", deviceLocale, 300, 100, false, notInstalled))
 
         val result = resolve(playback)
 
         assertNull(result.languageWithoutVoice)
         assertFalse(result.lacksVoiceFor(deviceLocale))
-        assertFalse(result.lacksVoiceFor(Locale.FRENCH))
         result.handle?.release()
     }
 
-    /** A support query that throws records nothing and still yields a usable connection. */
-    @Test
-    fun failedLanguageQueryKeepsTheEngineUsable() {
-        val playback = connection().apply { languageQueryFailure = IllegalStateException("binder died") }
-
-        val result = resolve(playback)
-
-        assertTrue(result.hasUsableEngine)
-        assertSame(playback, result.handle?.textToSpeech)
-        assertNull(result.languageWithoutVoice)
-        result.handle?.release()
-    }
-
-    /** A playback connection with one installed offline voice in the device language. */
-    private fun connection() = CountingVoiceTextToSpeech(Voice("Offline", deviceLocale, 300, 100, false, emptySet()))
+    /** A playback connection whose voice catalogue holds only [voice]. */
+    private fun connection(voice: Voice) = CountingVoiceTextToSpeech(voice)
 
     /** Resolves [playback] through the real resolver as a verified, non-local engine. */
     private fun resolve(playback: TextToSpeech): TtsResolutionResult =

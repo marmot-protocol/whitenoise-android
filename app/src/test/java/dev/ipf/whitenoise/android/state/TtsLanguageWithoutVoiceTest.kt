@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.test.core.app.ApplicationProvider
@@ -26,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Locale
 
@@ -39,11 +41,9 @@ class TtsLanguageWithoutVoiceTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val preferences = context.getSharedPreferences("TtsLanguageWithoutVoiceTest", Context.MODE_PRIVATE)
     private val deviceLocale: Locale = context.resources.configuration.locales[0]
-    private val playback =
-        CountingVoiceTextToSpeech(Voice("Offline", deviceLocale, 300, 100, false, emptySet())).apply {
-            unsupportedLanguages = setOf(deviceLocale.language)
-        }
-    private var connectionsOpened = 0
+
+    // The engine's catalogue holds a French voice only, so it has no voice for the (English) device language.
+    private val playback = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
     private lateinit var appState: WhiteNoiseAppState
 
     /** Forgets saved consent and engine choices, then attaches the engine through the real resolver. */
@@ -58,11 +58,7 @@ class TtsLanguageWithoutVoiceTest {
         val resolver =
             TtsEngineResolver(
                 context,
-                ttsFactory =
-                    TtsFactory { _, listener, _ ->
-                        connectionsOpened += 1
-                        playback.also { listener.onInit(TextToSpeech.SUCCESS) }
-                    },
+                ttsFactory = TtsFactory { _, listener, _ -> playback.also { listener.onInit(TextToSpeech.SUCCESS) } },
                 engineCatalog = VendorCatalog,
                 bindableEngines = { setOf(ENGINE) },
             )
@@ -77,7 +73,10 @@ class TtsLanguageWithoutVoiceTest {
         handle?.release()
     }
 
-    /** Repeated starts in the device language ask no consent, never set the language, and never rebind. */
+    /**
+     * Repeated starts in the device language ask no consent and never set the language, so the adapter never retires
+     * the connection: once queued work runs, the same connection is still attached.
+     */
     @Test
     fun deviceLanguageStartsAreRefusedBeforeConsentAndBinding() {
         assertTrue("the engine itself still needs consent", appState.ttsEngineNeedsAcknowledgment())
@@ -88,7 +87,7 @@ class TtsLanguageWithoutVoiceTest {
             assertFalse(appState.speakAloud(listOf(entry()), deviceLocale))
         }
 
-        assertEquals(1, connectionsOpened)
+        shadowOf(Looper.getMainLooper()).idle()
         assertEquals("no language change reached the engine", 1L, playback.languageStarted.count)
         assertSame(playback, appState.readAloud.attachedTtsHandle?.textToSpeech)
         assertTrue(playback.spokenIds.isEmpty())

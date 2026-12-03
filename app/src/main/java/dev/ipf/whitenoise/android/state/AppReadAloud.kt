@@ -521,7 +521,7 @@ internal class AppReadAloud(
         }
     }
 
-    /** Discovers a connection and keeps a healthy same-package handle and its current speech. */
+    /** Discovers a connection, keeping a healthy same-package handle, and its speech, when its voice report matches. */
     suspend fun refreshTtsAvailability(onlyIfUnresolved: Boolean = false) =
         ttsRefreshMutex.withLock {
             if (onlyIfUnresolved && ttsDiscoveryComplete) return@withLock
@@ -555,10 +555,7 @@ internal class AppReadAloud(
                     }
 
                 val published =
-                    if (previousHandle != null &&
-                        previousHandle.enginePackage == replacement.handle?.enginePackage &&
-                        !previousHandle.connectionHealth.stalled
-                    ) {
+                    if (keepsPreviousHandle(previousHandle, replacement)) {
                         replacement.copy(handle = previousHandle)
                     } else {
                         replacement
@@ -575,4 +572,17 @@ internal class AppReadAloud(
                 }
             }
         }
+
+    /**
+     * Whether a refresh keeps [previous], and its speech, in place of [candidate]'s connection: the same engine,
+     * healthy, and the same voice report. A changed report comes from the candidate's own connection, so it wins.
+     */
+    private fun keepsPreviousHandle(
+        previous: TtsEngineHandle?,
+        candidate: TtsResolutionResult,
+    ): Boolean {
+        if (previous == null || previous.connectionHealth.stalled) return false
+        return previous.enginePackage == candidate.handle?.enginePackage &&
+            ttsResolution?.languageWithoutVoice == candidate.languageWithoutVoice
+    }
 }

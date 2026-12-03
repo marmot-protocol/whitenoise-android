@@ -121,9 +121,10 @@ data class TtsResolutionResult(
     val defaultEnginePackage: String?,
     val handle: TtsEngineHandle?,
     /**
-     * The device language [handle]'s engine reported no voice for, asked while its connection was fresh, or null.
-     * Setting that language on a start retires the connection, so read-aloud refuses it up front instead. Only the
-     * device language is asked, so other languages keep the ordinary start.
+     * The device language for which [handle]'s voice catalogue, read as it connected, lists no voice at all, or null.
+     * Android's language change looks its default voice up in that catalogue, so it would refuse that language and the
+     * start would retire the connection; read-aloud refuses it up front instead. Only the device language is checked,
+     * so other languages keep the ordinary start.
      */
     val languageWithoutVoice: Locale? = null,
 ) {
@@ -346,7 +347,8 @@ class TtsEngineResolver(
             status = status,
             engines = engines,
             defaultEnginePackage = defaultEnginePackage,
-            languageWithoutVoice = locale.takeIf { lacksVoiceOnFreshConnection(tts, it) },
+            // Read from a catalogue Android returned, not from a failure value that a silent rebind can also produce.
+            languageWithoutVoice = locale.takeIf { voiceResolution.options.isEmpty() },
             handle =
                 TtsEngineHandle(
                     textToSpeech = tts,
@@ -376,16 +378,6 @@ class TtsEngineResolver(
         val configuredLocales = appContext.resources.configuration.locales
         return if (configuredLocales.isEmpty) Locale.getDefault() else configuredLocales[0]
     }
-
-    /**
-     * Asks the engine whether it supports [locale] at all. Android answers the same way when the call itself fails,
-     * which is why a start that gets this answer retires its connection; asked here, on a connection that has only
-     * just bound, the answer describes the engine. A thrown call records nothing.
-     */
-    private fun lacksVoiceOnFreshConnection(
-        tts: TextToSpeech,
-        locale: Locale,
-    ): Boolean = runCatching { tts.isLanguageAvailable(locale) }.getOrNull() == TextToSpeech.LANG_NOT_SUPPORTED
 
     /** Applies a valid saved voice or the deterministic installed offline fallback for [locale]. */
     private fun configureResolvedEngine(
