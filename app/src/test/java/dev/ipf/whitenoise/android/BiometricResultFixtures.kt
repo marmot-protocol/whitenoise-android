@@ -13,7 +13,9 @@ internal fun frameworkAuthenticationResult(
         .getConstructor(BiometricPrompt.CryptoObject::class.java, Int::class.javaPrimitiveType)
         .newInstance(cipher?.let(BiometricPrompt::CryptoObject), authenticationType)
 
-/** An initialized software AES/GCM cipher standing in for a Keystore cipher, since Robolectric has no AndroidKeyStore. */
+/**
+ * An initialized software AES/GCM cipher standing in for a Keystore cipher, since Robolectric has no AndroidKeyStore.
+ */
 internal fun softwareGcmCipher(): Cipher {
     val key = KeyGenerator.getInstance("AES").apply { init(128) }.generateKey()
     return Cipher.getInstance(SOFTWARE_GCM_TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }

@@ -401,8 +401,8 @@ internal fun deviceLinkCredentialCallback(
     CipherBoundAuthenticationCallback(
         expectedCipher = expectedCipher,
         onVerified = { result ->
-            val credential = BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL
-            finish(if (result.authenticationType == credential) CredentialOutcome.Verified else CredentialOutcome.Cancelled)
+            val verified = result.authenticationType == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL
+            finish(if (verified) CredentialOutcome.Verified else CredentialOutcome.Cancelled)
         },
         onRejected = { finish(CredentialOutcome.Cancelled) },
         onError = { errorCode ->
@@ -443,9 +443,11 @@ private class DeviceLinkCredentialPrompt(
                 .setTitle(host.getString(R.string.link_consent_unlock))
                 .setAllowedAuthenticators(DEVICE_CREDENTIAL)
                 .build()
-                .authenticateWithCipher(DEVICE_LINK_CIPHER_GATE::createCipher, session, host.mainExecutor) { expectedCipher ->
-                    deviceLinkCredentialCallback(expectedCipher, ::finish)
-                }
+                .authenticateWithCipher(
+                    createCipher = DEVICE_LINK_CIPHER_GATE::createCipher,
+                    cancellation = session,
+                    executor = host.mainExecutor,
+                ) { expectedCipher -> deviceLinkCredentialCallback(expectedCipher, ::finish) }
         }.onFailure { finish(CredentialOutcome.Unavailable) }
     }
 

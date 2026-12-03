@@ -9,7 +9,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import javax.crypto.Cipher
 
-/** Device linking is verified only by a device-credential success carrying the prompt's own authenticated cipher (#4619). */
+/**
+ * Device linking is verified only by a device-credential success that carries the prompt's own authenticated
+ * cipher (#4619).
+ */
 @RunWith(RobolectricTestRunner::class)
 class DeviceLinkCredentialCallbackTest {
     private val outcomes = mutableListOf<CredentialOutcome>()
@@ -59,5 +62,5 @@ class DeviceLinkCredentialCallbackTest {
         )
     }
 
-    private fun callback(expected: Cipher = softwareGcmCipher()) = deviceLinkCredentialCallback(expected) { outcomes += it }
+    private fun callback(cipher: Cipher = softwareGcmCipher()) = deviceLinkCredentialCallback(cipher, outcomes::add)
 }

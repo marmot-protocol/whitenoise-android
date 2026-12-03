@@ -17,7 +17,7 @@ import org.junit.Test
  * commented-out call can neither satisfy nor hide from the gate.
  */
 class BiometricPromptCryptoObjectCoverageTest {
-    /** Every production prompt call passes a CryptoObject; a new call must use authenticateWithCipher or be allow-listed. */
+    /** Every production prompt call passes a CryptoObject; new calls use authenticateWithCipher or are allow-listed. */
     @Test
     fun everyProductionPromptPassesACryptoObject() {
         val calls = mainSources().flatMap { (path, code) -> authenticateCalls(code).map { Triple(path, code, it) } }
@@ -39,24 +39,30 @@ class BiometricPromptCryptoObjectCoverageTest {
             }
         assertEquals(listOf(GATE_PATH), frameworkCalls)
         val gate = mainSource(GATE_PATH)
-        val helper = gate.functionBody("authenticateWithCipher")
-        assertTrue("val cipher = createCipher()" in helper)
-        assertTrue("authenticate(BiometricPrompt.CryptoObject(cipher), cancellation, executor, callback(cipher))" in helper)
+        val helper = gate.functionBody("authenticateWithCipher").compact()
+        assertTrue("valcipher=createCipher()" in helper)
+        val launch = "authenticate(BiometricPrompt.CryptoObject(cipher),cancellation,executor,callback(cipher))"
+        assertTrue(launch in helper)
         assertTrue(
             "the helper must accept only a verifying callback",
-            "callback: (expectedCipher: Cipher) -> CipherBoundAuthenticationCallback" in gate,
+            "callback:(expectedCipher:Cipher)->CipherBoundAuthenticationCallback" in gate.compact(),
         )
     }
 
-    /** Raw key export, protected actions and device linking release only through their tested cipher-bound callbacks. */
+    /** Raw key export, protected actions and device linking release only through their cipher-bound callbacks. */
     @Test
     fun rawKeyExportAndDeviceLinkingBindTheirPromptsToKeystoreCrypto() {
         listOf(
             PromptWiring(RAW_KEY_PATH, "PROTECTED_ACTION_CIPHER_GATE", "protectedActionCallback(", "onUnavailable()"),
-            PromptWiring(DEVICE_LINK_PATH, "DEVICE_LINK_CIPHER_GATE", "deviceLinkCredentialCallback(", "finish(CredentialOutcome.Unavailable)"),
+            PromptWiring(
+                path = DEVICE_LINK_PATH,
+                gate = "DEVICE_LINK_CIPHER_GATE",
+                callback = "deviceLinkCredentialCallback(",
+                failClosed = "finish(CredentialOutcome.Unavailable)",
+            ),
         ).forEach { wiring ->
-            val code = mainSource(wiring.path)
-            val launch = ".authenticateWithCipher(${wiring.gate}::createCipher,"
+            val code = mainSource(wiring.path).compact()
+            val launch = ".authenticateWithCipher(createCipher=${wiring.gate}::createCipher,"
             assertTrue("${wiring.path} must authenticate with ${wiring.gate}", launch in code)
             val launchAt = code.indexOf(launch)
             val callbackAt = code.indexOf(wiring.callback, launchAt)
@@ -64,16 +70,15 @@ class BiometricPromptCryptoObjectCoverageTest {
             val failure = code.indexOf(".onFailure", callbackAt)
             assertTrue("${wiring.path} must fail closed when no prompt can be shown", failure > callbackAt)
             assertTrue(wiring.failClosed in code.substring(failure, code.indexOf('}', failure)))
-            assertFalse("${wiring.path} must not keep an unverified framework callback", "AuthenticationCallback()" in code)
+            assertFalse("${wiring.path} must not keep an unverified callback", "AuthenticationCallback()" in code)
         }
     }
 
     /** The credential-only device-link prompt uses a key only the device credential can authorize. */
     @Test
     fun deviceLinkKeyAcceptsOnlyTheDeviceCredential() {
-        val gate = mainSource(DEVICE_LINK_PATH).propertyInitializerCall("DEVICE_LINK_CIPHER_GATE")
-        assertTrue(gate, "\"white_noise_device_link_v1\"" in gate)
-        assertTrue(gate, Regex("""keyAuthenticators\s*=\s*KeyProperties\.AUTH_DEVICE_CREDENTIAL\s*\)$""").containsMatchIn(gate))
+        val gate = mainSource(DEVICE_LINK_PATH).propertyInitializerCall("DEVICE_LINK_CIPHER_GATE").compact()
+        assertEquals("(\"white_noise_device_link_v1\",keyAuthenticators=KeyProperties.AUTH_DEVICE_CREDENTIAL)", gate)
         val rawKey = mainSource(RAW_KEY_PATH).propertyInitializerCall("PROTECTED_ACTION_CIPHER_GATE")
         assertEquals("(\"white_noise_protected_action_v1\")", rawKey)
     }
@@ -83,23 +88,28 @@ class BiometricPromptCryptoObjectCoverageTest {
     fun brokenKeysAreRecreatedAndEveryUseNeedsFreshAuthentication() {
         val gate = mainSource(GATE_PATH)
         // createCipher has an expression body, so slice it up to the next declaration rather than its first block.
-        val create = gate.substring(gate.indexOf("fun createCipher(): Cipher ="), gate.indexOf("private fun recreateCipher("))
-        val invalid = create.indexOf("catch (error: InvalidKeyException)")
+        val createStart = gate.indexOf("fun createCipher(): Cipher =")
+        val create = gate.substring(createStart, gate.indexOf("fun recreateCipher(")).compact()
+        val invalid = create.indexOf("catch(error:InvalidKeyException)")
         assertTrue("an invalidated key must be replaced", invalid >= 0)
-        val notAuthenticated = create.indexOf("if (error is UserNotAuthenticatedException) throw error", invalid)
+        val notAuthenticated = create.indexOf("if(errorisUserNotAuthenticatedException)throwerror", invalid)
         val recreate = create.indexOf("recreateCipher()", invalid)
-        assertTrue("an unauthenticated key must stay closed, not be replaced", notAuthenticated in invalid until recreate)
-        assertTrue("an unreadable key must be replaced", "catch (_: UnrecoverableKeyException) {\nrecreateCipher()" in create.squashed())
-        assertTrue("keyStore().deleteEntry(keyAlias)" in gate.functionBody("recreateCipher"))
-        val secretKey = gate.functionBody("secretKey")
-        assertTrue("an entry with no secret key must be replaced", "if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)" in secretKey)
+        assertTrue("an unauthenticated key must stay closed", notAuthenticated in invalid until recreate)
+        assertTrue("an unreadable key is replaced", "catch(_:UnrecoverableKeyException){recreateCipher()" in create)
+        assertTrue("keyStore().deleteEntry(keyAlias)" in gate.functionBody("recreateCipher").compact())
+        val secretKey = gate.functionBody("secretKey").compact()
+        assertTrue(
+            "an entry with no secret key must be replaced",
+            "if(keyStore.containsAlias(keyAlias))keyStore.deleteEntry(keyAlias)" in secretKey,
+        )
         assertTrue(".setUserAuthenticationRequired(true)" in secretKey)
-        assertTrue("each operation needs fresh authentication", ".setUserAuthenticationParameters(0, keyAuthenticators)" in secretKey)
+        assertTrue("each use needs fresh auth", ".setUserAuthenticationParameters(0,keyAuthenticators)" in secretKey)
         assertTrue(
             "App Lock and protected actions keep biometric or device-credential keys",
-            "keyAuthenticators: Int = KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL" in gate,
+            DEFAULT_AUTHENTICATORS in gate.compact(),
         )
-        assertTrue("App Lock must share the gate", "AuthenticatedCipherGate(APP_UNLOCK_KEY_ALIAS)" in mainSource(APP_UNLOCK_PATH))
+        val appUnlock = mainSource(APP_UNLOCK_PATH)
+        assertTrue("App Lock must share the gate", "AuthenticatedCipherGate(APP_UNLOCK_KEY_ALIAS)" in appUnlock)
     }
 
     /** Comment stripping keeps code and strings, and removes line, block and nested block comments. */
@@ -185,7 +195,8 @@ class BiometricPromptCryptoObjectCoverageTest {
 
     private fun mainSource(path: String): String = appModuleSource("src/main/$path").withoutComments()
 
-    private fun String.squashed(): String = lines().joinToString("\n") { it.trim() }
+    /** The code with all whitespace removed, so assertions do not depend on line wrapping. */
+    private fun String.compact(): String = filterNot(Char::isWhitespace)
 
     private companion object {
         const val PACKAGE = "java/dev/ipf/whitenoise/android"
@@ -195,6 +206,8 @@ class BiometricPromptCryptoObjectCoverageTest {
         const val DEVICE_LINK_PATH = "$PACKAGE/ui/devices/DeviceLinkConsent.kt"
         const val FRAMEWORK_ARGUMENTS = 4
         const val ANDROIDX_ARGUMENTS = 2
+        const val DEFAULT_AUTHENTICATORS =
+            "keyAuthenticators:Int=KeyProperties.AUTH_BIOMETRIC_STRONGorKeyProperties.AUTH_DEVICE_CREDENTIAL"
 
         /** `path:(arguments)` to the reason a prompt may run without a CryptoObject. Keep empty unless unavoidable. */
         val ALLOWED_WITHOUT_CRYPTO_OBJECT = emptyMap<String, String>()
@@ -251,13 +264,14 @@ private fun String.literalEnd(
     escapes: Boolean,
 ): Int {
     var index = start + quote.length
-    while (index < length) {
+    var end = -1
+    while (end < 0 && index < length) {
         when {
             escapes && this[index] == '\\' -> index += 2
-            startsWith(quote, index) -> return index + quote.length
-            this[index] == '\n' && quote.length == 1 -> return index
+            startsWith(quote, index) -> end = index + quote.length
+            this[index] == '\n' && quote.length == 1 -> end = index
             else -> index++
         }
     }
-    return length
+    return if (end < 0) length else end
 }

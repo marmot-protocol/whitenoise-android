@@ -101,8 +101,16 @@ private class RawKeyExportPrompt(
                 .setTitle(host.getString(title))
                 .setAllowedAuthenticators(APP_LOCK_ALLOWED_AUTHENTICATORS)
                 .build()
-                .authenticateWithCipher(PROTECTED_ACTION_CIPHER_GATE::createCipher, request, host.mainExecutor) { expectedCipher ->
-                    protectedActionCallback(expectedCipher, finish = { finish(request) }, onAuthenticated = onAuthenticated)
+                .authenticateWithCipher(
+                    createCipher = PROTECTED_ACTION_CIPHER_GATE::createCipher,
+                    cancellation = request,
+                    executor = host.mainExecutor,
+                ) { expectedCipher ->
+                    protectedActionCallback(
+                        expectedCipher = expectedCipher,
+                        finish = { finish(request) },
+                        onAuthenticated = onAuthenticated,
+                    )
                 }
         }.onFailure {
             if (finish(request)) request.cancel()
@@ -126,9 +134,9 @@ private class RawKeyExportPrompt(
 }
 
 /**
- * The prompt callback for a protected action. [onAuthenticated] runs only when the result carries [expectedCipher], that
- * cipher completes, and [finish] confirms the challenge is still the current one. A forged or mismatched success and
- * every error only retire the challenge.
+ * The prompt callback for a protected action. [onAuthenticated] runs only when the result carries [expectedCipher],
+ * that cipher completes, and [finish] confirms the challenge is still the current one. A forged or mismatched success
+ * and every error only retire the challenge.
  */
 internal fun protectedActionCallback(
     expectedCipher: Cipher,

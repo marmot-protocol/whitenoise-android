@@ -25,9 +25,10 @@ internal class AuthenticatedCipherGate(
     private val keyAuthenticators: Int = KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
 ) {
     /**
-     * A fresh cipher for one prompt. A key that a new biometric enrollment or lock-screen change invalidated, or whose
-     * entry can no longer be read, is detected here and replaced before this prompt is shown, so it never locks the user
-     * out. A key invalidated while its prompt is open fails that prompt closed and is replaced on the next attempt.
+     * A fresh cipher for one prompt. A key that a new biometric enrollment or lock-screen change invalidated, or
+     * whose entry can no longer be read, is detected here and replaced before this prompt is shown, so it never locks
+     * the user out. A key invalidated while its prompt is open fails that prompt closed and is replaced on the next
+     * attempt.
      */
     fun createCipher(): Cipher =
         try {
@@ -112,7 +113,8 @@ internal class CipherBoundAuthenticationCallback(
 }
 
 /**
- * Shows this prompt bound to a fresh per-use cipher from [createCipher], normally [AuthenticatedCipherGate.createCipher].
+ * Shows this prompt bound to a fresh per-use cipher from [createCipher], normally
+ * [AuthenticatedCipherGate.createCipher].
  * A key creation failure propagates before any callback exists or any prompt is shown, so the caller fails closed.
  */
 internal fun BiometricPrompt.authenticateWithCipher(
