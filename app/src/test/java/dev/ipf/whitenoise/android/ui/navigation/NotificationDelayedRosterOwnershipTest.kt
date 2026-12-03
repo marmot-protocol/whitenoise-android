@@ -405,14 +405,14 @@ abstract class NotificationDelayedRosterFixture {
         }
         awaitCondition { fixture.handled.get() }
         awaitCondition {
-            fixture.appState.attachedConversationControllersForTest().singleOrNull()?.let { controller ->
+            fixture.appState.attachedConversationControllers().singleOrNull()?.let { controller ->
                 controller.hasPublishedAuthoritativeTimeline && timelineMessageIds(controller) == listOf(MESSAGE_ID)
             } == true
         }
         awaitCondition(failureMessage = { "target roster read did not start" }) {
             fixture.gate.targetRosterStarted.count == 0L
         }
-        return fixture.appState.attachedConversationControllersForTest().single()
+        return fixture.appState.attachedConversationControllers().single()
     }
 
     /** Proves a withheld transcript owns neither notification suppression nor attachment routing. */
@@ -451,7 +451,7 @@ abstract class NotificationDelayedRosterFixture {
         fixture: DelayedRosterFixture,
         controller: ConversationController,
     ) {
-        assertSame(controller, fixture.appState.attachedConversationControllersForTest().single())
+        assertSame(controller, fixture.appState.attachedConversationControllers().single())
         assertEquals(2, controller.memberCount)
         assertFalse(controller.isDm)
         composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertIsDisplayed()
@@ -476,12 +476,12 @@ abstract class NotificationDelayedRosterFixture {
         try {
             try {
                 composeRule.runOnIdle {
-                    fixture.appState.attachedConversationControllersForTest().forEach(fixtureControllers::addByIdentity)
+                    fixture.appState.attachedConversationControllers().forEach(fixtureControllers::addByIdentity)
                     fixture.shellMounted.value = false
                 }
                 composeRule.waitForIdle()
             } finally {
-                fixture.appState.attachedConversationControllersForTest().forEach(fixtureControllers::addByIdentity)
+                fixture.appState.attachedConversationControllers().forEach(fixtureControllers::addByIdentity)
                 fixtureControllers.forEach { controller ->
                     fixture.appState.detachConversationController(controller)
                     controller.onCleared()
@@ -850,23 +850,6 @@ private object NoopDraftPersistence : DraftPersistence {
 /** Clears only this subsystem's test preferences so speech policy cannot leak between cases. */
 private fun Context.clearDelayedRosterAutoReadPreferences() {
     getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-}
-
-/** Reads attached route controllers under the same lock used by production state. */
-@Suppress("UNCHECKED_CAST")
-private fun WhiteNoiseAppState.attachedConversationControllersForTest(): List<ConversationController> {
-    val lock =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("conversationControllerLock")
-            .apply { isAccessible = true }
-            .get(this)
-            .let(::requireNotNull)
-    val controllers =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("conversationControllers")
-            .apply { isAccessible = true }
-            .get(this) as Set<ConversationController>
-    return synchronized(lock) { controllers.toList() }
 }
 
 /** Retains each fixture controller once using lifecycle identity rather than value equality. */
