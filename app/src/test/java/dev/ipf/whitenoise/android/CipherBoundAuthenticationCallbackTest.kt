@@ -1,12 +1,18 @@
 package dev.ipf.whitenoise.android
 
+import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.security.KeyStoreException
+import java.util.concurrent.Executor
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 
 /**
  * The framework callback shared by private-key export, protected-action and device-linking prompts accepts a success
@@ -19,37 +25,37 @@ class CipherBoundAuthenticationCallbackTest {
 
     @Test
     fun forgedSuccessWithoutCryptoObjectIsRejected() {
-        val callback = callback(initializedCipher())
+        val callback = callback(softwareGcmCipher())
 
-        callback.onAuthenticationSucceeded(result(crypto = null))
+        callback.onAuthenticationSucceeded(frameworkAuthenticationResult(cipher = null))
 
         assertEquals(listOf("rejected"), events)
     }
 
     @Test
     fun forgedSuccessWithAnotherCipherIsRejected() {
-        val callback = callback(initializedCipher())
+        val callback = callback(softwareGcmCipher())
 
-        callback.onAuthenticationSucceeded(result(BiometricPrompt.CryptoObject(initializedCipher())))
+        callback.onAuthenticationSucceeded(frameworkAuthenticationResult(softwareGcmCipher()))
 
         assertEquals(listOf("rejected"), events)
     }
 
     @Test
     fun successWithUnusableExpectedCipherIsRejected() {
-        val uninitialized = Cipher.getInstance(TRANSFORMATION)
+        val uninitialized = Cipher.getInstance(SOFTWARE_GCM_TRANSFORMATION)
         val callback = callback(uninitialized)
 
-        callback.onAuthenticationSucceeded(result(BiometricPrompt.CryptoObject(uninitialized)))
+        callback.onAuthenticationSucceeded(frameworkAuthenticationResult(uninitialized))
 
         assertEquals(listOf("rejected"), events)
     }
 
     @Test
     fun successWithTheExpectedCipherIsVerifiedOnce() {
-        val expected = initializedCipher()
+        val expected = softwareGcmCipher()
         val callback = callback(expected)
-        val authenticated = result(BiometricPrompt.CryptoObject(expected))
+        val authenticated = frameworkAuthenticationResult(expected)
 
         callback.onAuthenticationSucceeded(authenticated)
         // The cipher's single authenticated operation is spent; a replay of the same result cannot release again.
@@ -60,11 +66,36 @@ class CipherBoundAuthenticationCallbackTest {
 
     @Test
     fun errorsAreReportedWithTheirCode() {
-        val callback = callback(initializedCipher())
+        val callback = callback(softwareGcmCipher())
 
         callback.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL, "none")
 
         assertEquals(listOf("error:${BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL}"), events)
+    }
+
+    /** A key that cannot be created fails before any callback exists, so no prompt result can release the action. */
+    @Test
+    fun keyCreationFailureShowsNoPromptAndBuildsNoCallback() {
+        var callbacksBuilt = 0
+        val prompt =
+            BiometricPrompt
+                .Builder(ApplicationProvider.getApplicationContext())
+                .setTitle("title")
+                .setAllowedAuthenticators(DEVICE_CREDENTIAL)
+                .build()
+
+        assertThrows(KeyStoreException::class.java) {
+            prompt.authenticateWithCipher(
+                createCipher = { throw KeyStoreException("keystore unavailable") },
+                cancellation = CancellationSignal(),
+                executor = Executor(Runnable::run),
+            ) {
+                callbacksBuilt++
+                callback(it)
+            }
+        }
+        assertEquals(0, callbacksBuilt)
+        assertTrue(events.isEmpty())
     }
 
     private fun callback(expected: Cipher) =
@@ -74,19 +105,4 @@ class CipherBoundAuthenticationCallbackTest {
             onRejected = { events += "rejected" },
             onError = { code -> events += "error:$code" },
         )
-
-    /** The framework result constructor is hidden from the SDK stubs, so build it the way the system would. */
-    private fun result(crypto: BiometricPrompt.CryptoObject?): BiometricPrompt.AuthenticationResult =
-        BiometricPrompt.AuthenticationResult::class.java
-            .getConstructor(BiometricPrompt.CryptoObject::class.java, Int::class.javaPrimitiveType)
-            .newInstance(crypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL)
-
-    private fun initializedCipher(): Cipher {
-        val key = KeyGenerator.getInstance("AES").apply { init(128) }.generateKey()
-        return Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
-    }
-
-    private companion object {
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-    }
 }

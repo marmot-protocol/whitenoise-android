@@ -9,6 +9,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.media.AudioManager
 import android.os.CancellationSignal
 import android.os.SystemClock
+import android.security.keystore.KeyProperties
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import javax.crypto.Cipher
 
 internal const val DEVICE_LINK_WITH_ME_TAG = "device_link.consent.with_me"
 internal const val DEVICE_LINK_DID_NOT_START_TAG = "device_link.consent.did_not_start"
@@ -374,14 +376,45 @@ private fun AudioManager?.isInCall(): Boolean =
         else -> false
     }
 
-private enum class CredentialOutcome {
+internal enum class CredentialOutcome {
     Verified,
     Cancelled,
     Unavailable,
 }
 
-/** Device linking is released only by a cipher this per-use Keystore key authenticated for that one prompt. */
-private val DEVICE_LINK_CIPHER_GATE = AuthenticatedCipherGate("white_noise_device_link_v1")
+/**
+ * Device linking is released only by a cipher this per-use Keystore key authenticated for that one prompt. The key
+ * accepts only the device credential, matching the credential-only prompt.
+ */
+private val DEVICE_LINK_CIPHER_GATE =
+    AuthenticatedCipherGate("white_noise_device_link_v1", keyAuthenticators = KeyProperties.AUTH_DEVICE_CREDENTIAL)
+
+/**
+ * The device-link prompt callback. Only a device-credential result carrying [expectedCipher], whose operation then
+ * completes, is [CredentialOutcome.Verified]; a forged, mismatched or biometric success is cancelled, and a missing
+ * screen lock is reported as unavailable.
+ */
+internal fun deviceLinkCredentialCallback(
+    expectedCipher: Cipher,
+    finish: (CredentialOutcome) -> Unit,
+): CipherBoundAuthenticationCallback =
+    CipherBoundAuthenticationCallback(
+        expectedCipher = expectedCipher,
+        onVerified = { result ->
+            val credential = BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL
+            finish(if (result.authenticationType == credential) CredentialOutcome.Verified else CredentialOutcome.Cancelled)
+        },
+        onRejected = { finish(CredentialOutcome.Cancelled) },
+        onError = { errorCode ->
+            finish(
+                if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) {
+                    CredentialOutcome.Unavailable
+                } else {
+                    CredentialOutcome.Cancelled
+                },
+            )
+        },
+    )
 
 /** A system challenge scoped to this presentation. A retired or superseded callback cannot reveal a code. */
 private class DeviceLinkCredentialPrompt(
@@ -410,30 +443,8 @@ private class DeviceLinkCredentialPrompt(
                 .setTitle(host.getString(R.string.link_consent_unlock))
                 .setAllowedAuthenticators(DEVICE_CREDENTIAL)
                 .build()
-                .authenticateWithCipher(DEVICE_LINK_CIPHER_GATE, session, host.mainExecutor) { expectedCipher ->
-                    CipherBoundAuthenticationCallback(
-                        expectedCipher = expectedCipher,
-                        onVerified = { result ->
-                            val credential = BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL
-                            val outcome =
-                                if (result.authenticationType == credential) {
-                                    CredentialOutcome.Verified
-                                } else {
-                                    CredentialOutcome.Cancelled
-                                }
-                            finish(outcome)
-                        },
-                        onRejected = { finish(CredentialOutcome.Cancelled) },
-                        onError = { errorCode ->
-                            finish(
-                                if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) {
-                                    CredentialOutcome.Unavailable
-                                } else {
-                                    CredentialOutcome.Cancelled
-                                },
-                            )
-                        },
-                    )
+                .authenticateWithCipher(DEVICE_LINK_CIPHER_GATE::createCipher, session, host.mainExecutor) { expectedCipher ->
+                    deviceLinkCredentialCallback(expectedCipher, ::finish)
                 }
         }.onFailure { finish(CredentialOutcome.Unavailable) }
     }

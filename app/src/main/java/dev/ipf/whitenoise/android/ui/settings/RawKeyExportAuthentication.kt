@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
 import dev.ipf.whitenoise.android.ui.findActivity
+import javax.crypto.Cipher
 
 /** A fresh, one-shot challenge for any private-key action: reveal, copy, raw export or encrypted export. */
 internal fun interface RawKeyExportAuthentication {
@@ -100,13 +101,8 @@ private class RawKeyExportPrompt(
                 .setTitle(host.getString(title))
                 .setAllowedAuthenticators(APP_LOCK_ALLOWED_AUTHENTICATORS)
                 .build()
-                .authenticateWithCipher(PROTECTED_ACTION_CIPHER_GATE, request, host.mainExecutor) { expectedCipher ->
-                    CipherBoundAuthenticationCallback(
-                        expectedCipher = expectedCipher,
-                        onVerified = { if (finish(request)) onAuthenticated() },
-                        onRejected = { finish(request) },
-                        onError = { finish(request) },
-                    )
+                .authenticateWithCipher(PROTECTED_ACTION_CIPHER_GATE::createCipher, request, host.mainExecutor) { expectedCipher ->
+                    protectedActionCallback(expectedCipher, finish = { finish(request) }, onAuthenticated = onAuthenticated)
                 }
         }.onFailure {
             if (finish(request)) request.cancel()
@@ -128,6 +124,23 @@ private class RawKeyExportPrompt(
         return true
     }
 }
+
+/**
+ * The prompt callback for a protected action. [onAuthenticated] runs only when the result carries [expectedCipher], that
+ * cipher completes, and [finish] confirms the challenge is still the current one. A forged or mismatched success and
+ * every error only retire the challenge.
+ */
+internal fun protectedActionCallback(
+    expectedCipher: Cipher,
+    finish: () -> Boolean,
+    onAuthenticated: () -> Unit,
+): CipherBoundAuthenticationCallback =
+    CipherBoundAuthenticationCallback(
+        expectedCipher = expectedCipher,
+        onVerified = { if (finish()) onAuthenticated() },
+        onRejected = { finish() },
+        onError = { finish() },
+    )
 
 /** Gives each presentation its own consent, so reopening cannot accept a retired callback. */
 internal fun ProfileKeysUiState.openRawExport() {

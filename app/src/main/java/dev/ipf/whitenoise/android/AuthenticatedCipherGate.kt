@@ -4,8 +4,10 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.security.keystore.UserNotAuthenticatedException
 import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import java.util.concurrent.Executor
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -16,22 +18,32 @@ import javax.crypto.SecretKey
  *
  * A callback alone is not proof of local authentication: a hooked process can invoke it directly. A protected action
  * therefore runs only after the exact [Cipher] handed to the prompt completes an operation, which Keystore allows only
- * after a fresh biometric or device-credential authentication for that operation.
+ * after a fresh authentication of a type in [keyAuthenticators] for that operation.
  */
 internal class AuthenticatedCipherGate(
     private val keyAlias: String,
+    private val keyAuthenticators: Int = KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
 ) {
     /**
-     * A fresh cipher for one prompt. A key that a new biometric enrollment or lock-screen change invalidated is
-     * replaced, so the attempt after an invalidation recovers instead of locking the user out.
+     * A fresh cipher for one prompt. A key that a new biometric enrollment or lock-screen change invalidated, or whose
+     * entry can no longer be read, is detected here and replaced before this prompt is shown, so it never locks the user
+     * out. A key invalidated while its prompt is open fails that prompt closed and is replaced on the next attempt.
      */
     fun createCipher(): Cipher =
         try {
             createCipherOnce()
-        } catch (_: InvalidKeyException) {
-            keyStore().deleteEntry(keyAlias)
-            createCipherOnce()
+        } catch (error: InvalidKeyException) {
+            // A key that is merely awaiting authentication is not broken; keep that failure closed.
+            if (error is UserNotAuthenticatedException) throw error
+            recreateCipher()
+        } catch (_: UnrecoverableKeyException) {
+            recreateCipher()
         }
+
+    private fun recreateCipher(): Cipher {
+        keyStore().deleteEntry(keyAlias)
+        return createCipherOnce()
+    }
 
     private fun createCipherOnce(): Cipher =
         Cipher.getInstance(TRANSFORMATION).apply {
@@ -41,6 +53,8 @@ internal class AuthenticatedCipherGate(
     private fun secretKey(): SecretKey {
         val keyStore = keyStore()
         (keyStore.getKey(keyAlias, null) as? SecretKey)?.let { return it }
+        // An entry that yields no secret key cannot authenticate anything; replace it rather than fail forever.
+        if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
         return KeyGenerator
             .getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
             .apply {
@@ -50,10 +64,8 @@ internal class AuthenticatedCipherGate(
                         .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                         .setUserAuthenticationRequired(true)
-                        .setUserAuthenticationParameters(
-                            0,
-                            KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
-                        ).build(),
+                        .setUserAuthenticationParameters(0, keyAuthenticators)
+                        .build(),
                 )
             }.generateKey()
     }
@@ -100,15 +112,15 @@ internal class CipherBoundAuthenticationCallback(
 }
 
 /**
- * Shows this prompt bound to a fresh per-use cipher from [gate]. Key creation failures propagate so the caller fails
- * closed before any prompt is shown.
+ * Shows this prompt bound to a fresh per-use cipher from [createCipher], normally [AuthenticatedCipherGate.createCipher].
+ * A key creation failure propagates before any callback exists or any prompt is shown, so the caller fails closed.
  */
 internal fun BiometricPrompt.authenticateWithCipher(
-    gate: AuthenticatedCipherGate,
+    createCipher: () -> Cipher,
     cancellation: CancellationSignal,
     executor: Executor,
     callback: (expectedCipher: Cipher) -> CipherBoundAuthenticationCallback,
 ) {
-    val cipher = gate.createCipher()
+    val cipher = createCipher()
     authenticate(BiometricPrompt.CryptoObject(cipher), cancellation, executor, callback(cipher))
 }
