@@ -70,12 +70,12 @@ class FlipToShowQrNavigationTest {
             },
         ) { _, holder ->
             rule.onNodeWithTag("welcome.search").assertIsDisplayed()
-            val forwardPitches = List(8) { 70.0 } + List(10) { 71.0 + it * 6 } + List(7) { 125.0 }
-            sendPitches(sensors, gravity, forwardPitches, roll = 36.0)
+            val forwardPitches = List(8) { 75.0 } + List(8) { 77.0 + it * 5 } + List(7) { 112.0 }
+            sendPitches(sensors, gravity, forwardPitches, roll = 44.0)
             assertQrFacing(context, inverted = true)
-            sendPitches(sensors, gravity, listOf(108.0, 94.0, 89.0, 87.0), roll = 36.0)
+            sendPitches(sensors, gravity, listOf(108.0, 94.0, 89.0, 87.0), roll = 44.0)
             assertQrFacing(context, inverted = true)
-            sendPitches(sensors, gravity, listOf(75.0, 72.0, 70.0), roll = 36.0)
+            sendPitches(sensors, gravity, listOf(75.0), roll = 44.0)
             assertQrFacing(context, inverted = false)
             tapBackWithin(context, "share_connect.screen")
             rule.onNodeWithTag("share_connect.screen").assertDoesNotExist()

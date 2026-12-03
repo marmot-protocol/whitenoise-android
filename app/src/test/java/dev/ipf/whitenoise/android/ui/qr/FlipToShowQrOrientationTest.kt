@@ -25,4 +25,10 @@ class FlipToShowQrOrientationTest {
         assertEquals(180, sharing.update(0.6f, Surface.ROTATION_180).rotation)
         assertEquals(0, sharing.update(0.6f, Surface.ROTATION_0).rotation)
     }
+
+    @Test fun aRolledReadingPoseTurnsTheQrBackUpright() {
+        val sharing = FlipToShowQrOrientation(inverted = true, displayRotation = Surface.ROTATION_0)
+        // A pitch of 75° with 44° of wrist roll puts about 0.186 g on the vertical axis.
+        assertEquals(0, sharing.update(0.186f, Surface.ROTATION_0).rotation)
+    }
 }

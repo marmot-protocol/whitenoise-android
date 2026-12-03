@@ -14,13 +14,15 @@ internal data class FlipToShowQrThresholds(
     /** Upright portrait: from leaning slightly forward to tilted well back towards the holder. */
     val uprightMinDegrees: Float = -35f,
     val uprightMaxDegrees: Float = 75f,
-    /** Past face up, the screen is angled toward the person across from the holder. */
-    val sharingMinDegrees: Float = 120f,
+    /** A shallow hold past face up is enough to point the screen toward the person across. */
+    val sharingMinDegrees: Float = 104f,
     val sharingMaxDegrees: Float = 225f,
-    /** Largest sideways gravity share (|x| / g) during the turn, about 44° of roll. */
-    val maxTurnSidewaysRatio: Float = 0.7f,
-    /** The upright and sharing poses both need to be within about 40° of portrait. */
-    val maxPortraitSidewaysRatio: Float = 0.64f,
+    /** A hold already in progress can briefly drift below the sharing angle. */
+    val holdingMinDegrees: Float = 102f,
+    /** The reading and finished sharing poses allow about 44° of wrist roll. */
+    val maxSidewaysRatio: Float = 0.7f,
+    /** Allow about 48° of wrist roll in a turn so a brief excursion does not disarm it. */
+    val maxTurnSidewaysRatio: Float = 0.74f,
     /** A step larger than this cannot be followed reliably, so the direction is unknown. */
     val maxStepDegrees: Float = 100f,
     /** Time allowed from leaving upright until the inverted pose is reached. */
@@ -30,6 +32,11 @@ internal data class FlipToShowQrThresholds(
     /** Allow hand jitter within the dwell, but require less movement between its endpoints. */
     val holdWobbleDegrees: Float = 9f,
     val settledDriftDegrees: Float = 3f,
+    /** Near face up, establish a longer hold to distinguish sharing from slowly setting the phone down. */
+    val shallowSharingMaxDegrees: Float = 120f,
+    val shallowDwellMillis: Long = 215L,
+    val shallowPitchDriftDegrees: Float = 1.2f,
+    val shallowReturnDegrees: Float = 2.6f,
     /** A longer gap between samples clears a candidate because the motion between them is unknown. */
     val maxSampleGapMillis: Long = 300L,
     /** Readings outside this magnitude are not gravity (sensor fault or free fall) and clear the candidate. */
@@ -88,7 +95,7 @@ internal class FlipToShowQrClassifier(
         val step = wrapDegrees(pitch - lastPitch)
         lastPitch = pitch
         val upright =
-            sideways <= limits.maxPortraitSidewaysRatio &&
+            sideways <= limits.maxSidewaysRatio &&
                 pitch >= limits.uprightMinDegrees &&
                 pitch <= limits.uprightMaxDegrees
 
@@ -96,9 +103,8 @@ internal class FlipToShowQrClassifier(
             Phase.Disarmed, Phase.Fired -> if (upright) phase = Phase.Upright
             Phase.Upright ->
                 if (!upright) {
-                    // A forward step can leave the upright range by pitch or by wrist roll.
                     val forward =
-                        pitch >= limits.uprightMinDegrees &&
+                        pitch > limits.uprightMaxDegrees &&
                             step > 0f &&
                             step <= limits.maxStepDegrees &&
                             sideways <= limits.maxTurnSidewaysRatio
@@ -135,20 +141,25 @@ internal class FlipToShowQrClassifier(
         z: Float,
     ): Boolean {
         val deadline = turnStartNanos + limits.maxTurnMillis * NANOS_PER_MILLI
+        val sharingPose = turnedDegrees >= limits.sharingMinDegrees && abs(x) <= limits.maxSidewaysRatio
+        val continuingHold = phase == Phase.Holding && turnedDegrees >= limits.holdingMinDegrees
         when {
             turnedDegrees > limits.sharingMaxDegrees -> phase = Phase.Disarmed
-            turnedDegrees >= limits.sharingMinDegrees && abs(x) <= limits.maxPortraitSidewaysRatio -> {
+            sharingPose || continuingHold -> {
                 if (phase != Phase.Holding) holdSamples.clear()
                 phase = Phase.Holding
                 val latest = HoldSample(timestampNanos, turnedDegrees, x, y, z)
                 holdSamples.addLast(latest)
                 // Slide the dwell forward as the phone settles so one last moving sample cannot cost a full dwell.
-                val windowStart = timestampNanos - limits.dwellMillis * NANOS_PER_MILLI
+                val shallow =
+                    holdSamples.first().pitch < limits.shallowSharingMaxDegrees || latest.pitch < limits.shallowSharingMaxDegrees
+                val dwellMillis = if (shallow) limits.shallowDwellMillis else limits.dwellMillis
+                val windowStart = timestampNanos - dwellMillis * NANOS_PER_MILLI
                 while (holdSamples.size > 1 && holdSamples[1].timestamp <= windowStart) holdSamples.removeFirst()
                 val anchor = holdSamples.first()
                 if (anchor.timestamp > deadline) {
                     phase = Phase.Disarmed
-                } else if (anchor.timestamp <= windowStart && hasSettled(anchor, latest)) {
+                } else if (sharingPose && anchor.timestamp <= windowStart && hasSettled(anchor, latest, shallow)) {
                     phase = Phase.Fired
                     return true
                 }
@@ -162,10 +173,24 @@ internal class FlipToShowQrClassifier(
     private fun hasSettled(
         anchor: HoldSample,
         latest: HoldSample,
+        shallow: Boolean,
     ): Boolean =
         abs(latest.pitch - anchor.pitch) <= limits.settledDriftDegrees &&
             latest.dot(anchor) >= settledMinDot &&
-            holdSamples.all { abs(it.pitch - anchor.pitch) <= limits.holdWobbleDegrees && it.dot(anchor) >= holdMinDot }
+            holdSamples.all { abs(it.pitch - anchor.pitch) <= limits.holdWobbleDegrees && it.dot(anchor) >= holdMinDot } &&
+            (!shallow || shallowPitchHasSettled())
+
+    // Compare the average pitch in each half to distinguish a slow turn from isolated jitter at the endpoints.
+    private fun shallowPitchHasSettled(): Boolean {
+        val half = holdSamples.size / 2
+        val laterStart = holdSamples.size - half
+        var pitchDifference = 0f
+        for (index in 0 until half) {
+            pitchDifference += holdSamples[laterStart + index].pitch - holdSamples[index].pitch
+        }
+        val returnedDegrees = holdSamples.maxOf { it.pitch } - holdSamples.last().pitch
+        return abs(pitchDifference) <= limits.shallowPitchDriftDegrees * half && returnedDegrees <= limits.shallowReturnDegrees
+    }
 
     private class HoldSample(
         val timestamp: Long,

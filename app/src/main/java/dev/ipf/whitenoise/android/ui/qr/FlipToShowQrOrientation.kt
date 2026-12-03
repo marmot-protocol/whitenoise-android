@@ -44,8 +44,8 @@ internal data class FlipToShowQrOrientation(
     }
 
     private companion object {
-        // A 75° reading pitch with 40° of wrist roll still has about 0.2 g along the phone's vertical axis.
-        const val READABLE_VERTICAL_RATIO = 0.19f
+        // A 75° reading pitch with the maximum allowed wrist roll still has at least 0.184 g vertically.
+        const val READABLE_VERTICAL_RATIO = 0.18f
     }
 }
 
