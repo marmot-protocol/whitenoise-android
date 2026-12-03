@@ -150,7 +150,7 @@ internal fun ConversationTimelineItem(
                 messageId in selectableMessages &&
                     batchDeleteRetryState == null &&
                     !batchDeleteInFlight,
-            selected = selectedMessages.containsKey(messageId),
+            selected = rememberBatchMessageSelected(selectedMessages, messageId),
             onToggleSelection = {
                 if (batchDeleteRetryState == null && !batchDeleteInFlight) {
                     if (selectedMessages.containsKey(messageId)) {

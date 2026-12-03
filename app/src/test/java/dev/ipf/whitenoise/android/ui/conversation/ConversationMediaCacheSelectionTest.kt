@@ -38,7 +38,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
-import dev.ipf.whitenoise.android.ui.countComposableRuns
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -104,13 +103,16 @@ class ConversationMediaCacheSelectionTest {
         assertEquals("ConversationScreen.kt scopes re-ran for unrelated cache changes: $traceDetails", 0, screenRuns)
     }
 
-    /** Cached bytes make a selected message forwardable without rerunning the conversation root. */
+    /** Cached bytes refresh the selected actions while leaving the transcript's row highlights idle. */
     @Test
     fun selectedMediaMessageBecomesForwardableWhenItsBytesAreCached() {
         val surface = ConversationSurfaceState()
         lateinit var conversation: ConversationController
-        val mountRuns = countComposableRuns("ConversationScreen") { conversation = mountScreen(surface) }
-        assertTrue("the tracer must observe the conversation root during mounting", mountRuns > 0)
+        val mountCounts = mutableMapOf<String, Int>()
+        countCompositions(SCREEN_SOURCE, mountCounts, ROW_SOURCE) { conversation = mountScreen(surface) }
+        for (source in listOf(SCREEN_SOURCE, ROW_SOURCE)) {
+            assertTrue("the tracer must see $source while mounting", mountCounts.keys.any { source in it })
+        }
         selectMediaThroughItsActions()
         composeRule.waitUntil(5_000) {
             surface.selectedMessages[MEDIA_ID]?.action?.forwardBlockedReason ==
@@ -118,14 +120,16 @@ class ConversationMediaCacheSelectionTest {
         }
         composeRule.mainClock.autoAdvance = false
         settleCompositions(SCREEN_SOURCE)
+        settleCompositions(ROW_SOURCE)
         composeRule.mainClock.autoAdvance = true
-        val screenRuns =
-            countComposableRuns("ConversationScreen") {
+        val updateCounts = mutableMapOf<String, Int>()
+        val transcriptRuns =
+            countCompositions(SCREEN_SOURCE, updateCounts, ROW_SOURCE) {
                 composeRule.runOnIdle { cacheMediaBytes(conversation) }
                 composeRule.waitUntil(5_000) { surface.selectedMessages[MEDIA_ID]?.action?.forwardPayload != null }
                 composeRule.waitForIdle()
             }
-        assertEquals("the cache changed forward eligibility in the screen scope", 0, screenRuns)
+        assertEquals("forward eligibility invalidated transcript scopes: $updateCounts", 0, transcriptRuns)
         assertNull(surface.selectedMessages[MEDIA_ID]?.action?.forwardBlockedReason)
     }
 
@@ -309,6 +313,7 @@ class ConversationMediaCacheSelectionTest {
     private fun countCompositions(
         source: String,
         traceCounts: MutableMap<String, Int>? = null,
+        alsoSource: String? = null,
         block: () -> Unit,
     ): Int {
         var runs = 0
@@ -324,7 +329,7 @@ class ConversationMediaCacheSelectionTest {
                     dirty2: Int,
                     info: String,
                 ) {
-                    if (source in info) {
+                    if (source in info || alsoSource?.let { it in info } == true) {
                         runs++
                         traceCounts?.let { it[info] = it.getOrDefault(info, 0) + 1 }
                     }
@@ -344,6 +349,7 @@ class ConversationMediaCacheSelectionTest {
 
     private companion object {
         const val SCREEN_SOURCE = "(ConversationScreen.kt:"
+        const val ROW_SOURCE = "(ConversationTimelineItem.kt:"
         const val QUIET_FRAMES = 4
         const val MAX_SETTLE_FRAMES = 80
         const val SETTLE_PAUSE_MS = 25L
