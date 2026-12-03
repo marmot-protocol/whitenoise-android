@@ -1195,10 +1195,10 @@ internal fun ComposerBar(
                     } else {
                         baseAccessoryContent
                     }
-                // #414: live @-mention picker and other caret-driven suggestions.
+                val agentCommandState = remember(draftKey) { ComposerAgentCommandState() }
                 ComposerSuggestions(
                     textState,
-                    draftKey,
+                    agentCommandState,
                     composerTextEditOwnerId == editingMessageId,
                     editingMessageId == null,
                     composerExpansion.mode,

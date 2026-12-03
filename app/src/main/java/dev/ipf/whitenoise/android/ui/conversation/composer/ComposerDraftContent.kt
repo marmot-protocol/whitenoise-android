@@ -50,7 +50,7 @@ internal fun ComposerDraftTranslationSync(
 @Composable
 internal fun ComposerSuggestions(
     textState: ComposerTextState,
-    draftKey: Any?,
+    agentCommandState: ComposerAgentCommandState,
     matchesEditSession: Boolean,
     allowAgentCommands: Boolean,
     expansionMode: ComposerExpansionMode,
@@ -62,7 +62,6 @@ internal fun ComposerSuggestions(
     onValuePick: (TextFieldValue) -> Unit,
     onDismissOtherInput: () -> Unit,
 ) {
-    val agentCommandState = remember(draftKey) { ComposerAgentCommandState() }
     // A replaced edit target has not applied its prefill yet. Its old caret cannot offer suggestions.
     if (!matchesEditSession || expansionMode != ComposerExpansionMode.Automatic) return
     val field = textState.valueState.value
