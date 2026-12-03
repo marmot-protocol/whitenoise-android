@@ -2,12 +2,16 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -139,6 +143,38 @@ class FolderDragStateTest {
         }
     }
 
+    /** Wrapper layouts and content padding around a row cannot shift the drop target away from the finger. */
+    @Test
+    fun wrappedRowsTargetTheSlotUnderTheFinger() {
+        val ids = mutableStateOf(listOf("a", "b", "c", "d"))
+        lateinit var drag: FolderDragState
+        renderFolders(ids, wrapped = true) { drag = it }
+        val b = composeRule.onNodeWithTag("b").fetchSemanticsNode().boundsInRoot
+        val c = composeRule.onNodeWithTag("c").fetchSemanticsNode().boundsInRoot
+        val d = composeRule.onNodeWithTag("d").fetchSemanticsNode().boundsInRoot
+        publishChange {
+            drag.start("c")
+            drag.drag(0f)
+        }
+        composeRule.waitForIdle()
+        publishChange { assertEquals("c", drag.targetId) }
+        publishChange { drag.drag(d.center.y - c.center.y) }
+        composeRule.waitForIdle()
+        publishChange { assertEquals("d", drag.targetId) }
+        publishChange { drag.drag(b.center.y - d.center.y) }
+        composeRule.waitForIdle()
+        publishChange { assertEquals("b", drag.targetId) }
+        assertEquals(
+            b.center.y,
+            composeRule
+                .onNodeWithTag("c")
+                .fetchSemanticsNode()
+                .boundsInRoot.center.y,
+            1f,
+        )
+        publishChange { drag.cancel() }
+    }
+
     /** Publishes direct fixture writes before the caller advances its paused composition clock. */
     private fun publishChange(block: () -> Unit) {
         composeRule.runOnUiThread {
@@ -150,6 +186,7 @@ class FolderDragStateTest {
     /** Uses the production drag state and row modifier against measured, keyed, unequal-height slots. */
     private fun renderFolders(
         ids: State<List<String>>,
+        wrapped: Boolean = false,
         report: (FolderDragState) -> Unit,
     ) {
         composeRule.setContent {
@@ -159,16 +196,20 @@ class FolderDragStateTest {
             LazyColumn(
                 Modifier.size(240.dp, 300.dp),
                 state = list,
+                contentPadding = PaddingValues(top = if (wrapped) 24.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(ids.value, key = { it }) { id ->
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(if (id == "b") 80.dp else 48.dp)
-                            .then(folderDragRowModifier(id, drag))
-                            .testTag(id),
-                    )
+                    val row: @Composable () -> Unit = {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(if (id == "b") 80.dp else 48.dp)
+                                .then(folderDragRowModifier(id, drag))
+                                .testTag(id),
+                        )
+                    }
+                    if (wrapped) Column { Column(Modifier.padding(horizontal = 16.dp)) { row() } } else row()
                 }
             }
         }
