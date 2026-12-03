@@ -230,9 +230,14 @@ class NotificationIdentityImageCoverageTest {
         assertTrue("unless the group owns its picture", "GroupProjector.ownsGroupPicture(this)" in rule)
         assertTrue(
             "Direct Share applies the same rule",
-            "avatarOverride = { account, item -> contactPictureOverride(account, item) }" in appState,
+            "avatarOverride = { account, item -> host.contactPictureOverride(account, item) }" in
+                stateSource("AppLauncherShortcuts.kt"),
         )
-        val override = appState.functionBody("contactPictureOverride")
+        assertTrue(
+            "through the app state's own override",
+            "this@WhiteNoiseAppState.contactPictureOverride(account, item)" in stateSource("AppState.kt"),
+        )
+        val override = stateSource(CONTENT_SLICE).functionBody("contactPictureOverride")
         assertTrue("through the same peer", "item.privatePictureContact()" in override)
         assertTrue(
             "and drawn first, for a direct chat as for a group",

@@ -159,7 +159,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.yield
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -1537,6 +1536,7 @@ class WhiteNoiseAppState private constructor(
             shareStaging = shareStaging,
             resolveMime = { context, uri -> shareResolveMime(context, uri) },
         )
+
     /** Direct Share and pinned-conversation launcher shortcuts, bound to the active account and runtime. */
     @Suppress("MaxLineLength")
     internal val shortcuts =
