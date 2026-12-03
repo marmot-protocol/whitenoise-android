@@ -51,7 +51,10 @@ class WorkManagerStartupInitializationTest {
         val handoff = activity.substringAfter("private fun holdSplashThroughBootstrap(")
         val postFrame = activity.substringAfter("private fun schedulePeriodicWorkAfterFirstFrame()")
 
-        assertFalse(application.functionBody("onCreate").contains("ensurePeriodicWorkScheduled()"))
+        val onCreate = application.functionBody("onCreate")
+        assertFalse(onCreate.contains("ensurePeriodicWorkScheduled()"))
+        val recoveryOnIo = Regex("""launch\(Dispatchers\.IO\)\s*\{\s*PushWakeRecoveryScheduler\.schedule\(""")
+        assertTrue("the push recovery marker check must run on IO", recoveryOnIo.containsMatchIn(onCreate))
         assertTrue(handoff.contains("schedulePeriodicWorkAfterFirstFrame()"))
         assertTrue(postFrame.contains("window.decorView.postOnAnimation"))
         assertTrue(postFrame.contains("(application as WhiteNoiseApplication).ensurePeriodicWorkScheduled()"))
@@ -107,7 +110,7 @@ class WorkManagerStartupInitializationTest {
 
         val workManager = WorkManager.getInstance(context)
         assertEquals(1, workManager.getWorkInfosForUniqueWork("history_backup").get().size)
-        assertEquals(1, workManager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().size)
+        assertEquals(0, workManager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().size)
         assertEquals(
             if (BuildConfig.SELF_UPDATE_ENABLED) 1 else 0,
             workManager.getWorkInfosForUniqueWork("darkmatter-zapstore-update-check").get().size,

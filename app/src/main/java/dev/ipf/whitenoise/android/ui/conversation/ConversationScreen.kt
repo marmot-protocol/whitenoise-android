@@ -63,18 +63,14 @@ import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
-import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
-import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
-import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
 import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
@@ -116,18 +112,13 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ComposerSendMotionMediaG
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOwner
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerSessionHost
-import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
-import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlotListSaver
-import dev.ipf.whitenoise.android.ui.conversation.media.UriListSaver
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
-import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationMediaViewerSessionState
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChromeIconProvider
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedResultLauncher
-import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
@@ -1211,114 +1202,26 @@ internal fun ConversationScreen(
             quickReactionEmojis = quick
         }
     }
-    // Selected-but-not-yet-sent image attachments. The preview sheet opens
-    // when this or `pendingDocumentUris` is non-empty; the whole queue
-    // ships as one kind:9 album via `controller.sendAttachments(list, caption)`.
-    //
-    // Persist the staging shelf across process death (issue #531): capturing
-    // in landscape foregrounds the external camera app, which on low/medium
-    // memory devices gets the backgrounded host process killed. On return the
-    // activity is recreated and a plain `remember` would have wiped the shelf,
-    // dropping the just-captured image even though `cameraOutputUri` survived.
-    // The camera capture is a FileProvider URI over an app-owned cache file,
-    // so it re-opens fine post-restore. Photo Picker / GET_CONTENT / document
-    // URIs carry session-scoped read grants that DON'T survive process death;
-    // if such a URI was staged when the process died it returns as a ghost
-    // that fails to open — that degrades gracefully through the existing
-    // decode-failure toast path in `sendStagedAttachments`, which is a better
-    // outcome than silently losing the camera capture the user just accepted.
-    // Keyed on chat.id so a conversation switch still flushes the staging
-    // shelf — ConversationScreen is reused when `selectedChat` changes in
-    // place, and an unkeyed state would otherwise carry URIs from chat A into
-    // chat B (where a Send would attach them to the wrong recipient).
-    val importedShareAccount =
-        appState.accounts
-            .firstOrNull { it.label == conversationAccountRef }
-            ?.accountIdHex
-            .orEmpty()
-    val pendingMediaSlotsState =
-        rememberSaveable(conversationAccountRef, chat.id, stateSaver = PendingMediaSlotListSaver) {
-            mutableStateOf<List<PendingMediaSlot>>(emptyList())
+    // Selected-but-not-yet-sent attachments live in `staged`: an image album or documents that ship as one
+    // message via `mediaSender.sendStagedAttachments`, persisted across process death (issue #531).
+    val staged =
+        rememberConversationStagedAttachments(appState, controller, chat, mediaSender) {
+            acceptedSendRevealedTranscript = true
+            revealSentMessage()
         }
-    var pendingMediaSlots by pendingMediaSlotsState
-    val pendingDocumentUrisState =
-        rememberSaveable(conversationAccountRef, chat.id, stateSaver = UriListSaver) {
-            mutableStateOf<List<android.net.Uri>>(emptyList())
-        }
-    var pendingDocumentUris by pendingDocumentUrisState
-    val documentDraftIdsState =
-        rememberSaveable(conversationAccountRef, chat.id, stateSaver = ComposerDocumentIdsSaver) {
-            mutableStateOf<Map<String, String>>(emptyMap())
-        }
-    var documentDraftIds by documentDraftIdsState
-    val importedShareFiles =
-        remember(context) {
-            dev.ipf.whitenoise.android.share
-                .PrivateShareFiles(context)
-        }
-    // Keyboard Send and dictation Send share this one claim, so only the first send captures the staged shelf.
-    val attachmentSendClaim = remember(controller, chat.id) { StagedAttachmentSendClaim() }
-    val importedShareShelf =
-        ImportedShareComposerShelf(
-            pendingMediaSlotsState,
-            pendingDocumentUrisState,
-            documentDraftIdsState,
-            conversationAccountRef,
-            chat.group.groupIdHex,
-        )
-    val activeMediaDraftState = remember { arrayOfNulls<ConversationMediaDraftState>(1) }
     val exitConversation = {
         scrollCoordinator.cancelForegroundRestoreForUserIntent()
         dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
             dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.NavigationRequested,
         )
-        importedShareShelf.exit(
-            appState,
-            importedShareFiles,
-            importedShareAccount,
-            activeMediaDraftState[0],
-            attachmentSendClaim.isHeld,
-        )
+        staged.onExit()
         exitConversationRoute()
     }
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
     // Read the latest projections without changing every visible row callback when the timeline changes.
     val currentSelectableMessagesState = rememberUpdatedState(selectableMessages)
 
-    /** Restores and persists the imported-share shelf and stages newly shared items into this chat's draft. */
-    @Composable
-    fun importedShareEffects() {
-        dev.ipf.whitenoise.android.share.ImportedShareShelf(
-            importedShareAccount,
-            chat.group.groupIdHex,
-            dev.ipf.whitenoise.android.share.ImportedShareShelfProjection(
-                pendingMediaSlots.map { it.uri } + pendingDocumentUris,
-                pendingDocumentUris,
-            ),
-            appState.inboundShareRevision,
-        ) { restored ->
-            val staging =
-                restored.getOrElse {
-                    appState.present(R.string.share_import_storage)
-                    return@ImportedShareShelf
-                }
-            importedShareShelf.restore(staging, importedShareFiles)
-        }
-        LaunchedEffect(chat.id, appState.inboundShareRevision, pendingMediaSlots.size, pendingDocumentUris.size) {
-            val capped =
-                appState.consumeInboundShareStreamsCapped(
-                    groupIdHex = chat.group.groupIdHex,
-                    existingMediaCount = pendingMediaSlots.size,
-                    existingDocumentCount = pendingDocumentUris.size,
-                    maxItems = MEDIA_PICKER_MAX_ITEMS,
-                ) ?: return@LaunchedEffect
-            val staged = capped.accepted
-            importedShareShelf.appendInbound(staged, MEDIA_PICKER_MAX_ITEMS)
-            val acceptedCount = staged.mediaUris.size + staged.documentUris.size
-            appState.presentAttachmentAdmission(context, acceptedCount, acceptedCount + capped.droppedCount)
-        }
-    }
-    importedShareEffects()
+    ConversationImportedShareEffects(staged)
     val attachmentRuntime = appState.runtimeGeneration
     val attachmentOrigin = "$attachmentRuntime:$conversationAccountRef:${chat.group.groupIdHex}"
     val attachmentOwnerCurrent = {
@@ -1343,25 +1246,12 @@ internal fun ConversationScreen(
             // grows the staging shelf instead of clobbering whatever the user
             // already queued. Each occurrence gets its own stable slot identity
             // so selecting the same URI twice still produces independent edits.
-            val admission =
-                admitComposerAttachments(uris, pendingMediaSlots.size, pendingDocumentUris.size, MEDIA_PICKER_MAX_ITEMS)
-            pendingMediaSlots = pendingMediaSlots + admission.accepted.map(::newPendingMediaSlot)
-            appState.presentAdmission(context, admission)
+            staged.admitPickedMedia(uris)
         }
     val launchCameraCapture =
         rememberConversationCameraCapture(
             origin = "$conversationAccountRef:${chat.group.groupIdHex}",
-            onCaptured = { captured ->
-                val admission =
-                    admitComposerAttachments(
-                        listOf(captured),
-                        pendingMediaSlots.size,
-                        pendingDocumentUris.size,
-                        MEDIA_PICKER_MAX_ITEMS,
-                    )
-                pendingMediaSlots = pendingMediaSlots + admission.accepted.map(::newPendingMediaSlot)
-                admission.accepted.isNotEmpty()
-            },
+            onCaptured = staged::admitCapturedPhoto,
             onFailure = { appState.present(R.string.toast_couldnt_decode_image, copyable = true) },
             isCurrent = {
                 appState.activeAccountRef == conversationAccountRef &&
@@ -1478,11 +1368,7 @@ internal fun ConversationScreen(
         ) { uris ->
             if (uris.isEmpty()) return@rememberOriginGuardedResultLauncher
             // Every occurrence counts, a file picked twice included, so nothing leaves the pick unreported.
-            val admission =
-                admitComposerAttachments(uris, pendingMediaSlots.size, pendingDocumentUris.size, MEDIA_PICKER_MAX_ITEMS)
-            documentDraftIds = newPickerDocumentIds(documentDraftIds, pendingDocumentUris, admission.accepted)
-            pendingDocumentUris = pendingDocumentUris + admission.accepted
-            appState.presentAdmission(context, admission)
+            staged.admitPickedDocuments(uris)
         }
 
     /** Resolves a message id to its current list index after every leading structural row. */
@@ -2269,183 +2155,9 @@ internal fun ConversationScreen(
         readAnchorMessageId.takeIf { initialTimelineAnchored && !listState.isScrollInProgress }
     }
 
-    // Own prepared files above the details early return so staged media
-    // survives the round trip; its UI is rendered only on this screen.
-    val mediaDraftState =
-        rememberConversationMediaDraftState(
-            appState = appState,
-            controller = controller,
-            chatId = chat.id,
-            mediaSlots = pendingMediaSlots,
-            documentShelf = DraftDocumentShelf(pendingDocumentUris, documentDraftIds),
-        )
-    SideEffect { activeMediaDraftState[0] = mediaDraftState }
-
-    val nativeComposerCleanupRevision =
-        appState.nativeComposerCleanupRevision(controller.boundAccountRef, controller.group.groupIdHex)
-
-    /** Restores persisted media-draft attachments for the current account and chat inputs. */
-    @Composable
-    fun mediaDraftRestoreEffect() {
-        LaunchedEffect(
-            mediaDraftState,
-            controller.boundAccountRef,
-            chat.id,
-            nativeComposerCleanupRevision,
-            pendingMediaSlots,
-            pendingDocumentUris,
-        ) {
-            mediaDraftState.restoreComposerAttachments(
-                controller,
-                pendingMediaSlotsState,
-                pendingDocumentUrisState,
-                documentDraftIdsState,
-                importedShareFiles,
-            )
-        }
-    }
-    mediaDraftRestoreEffect()
+    ConversationStagedAttachmentEffects(staged, imageDropImport)
 
     val pollVotesHost = remember(controller) { PollVotesHostState() }
-    val mediaPreviewIndexState = rememberSaveable(controller.boundAccountRef, chat.id) { mutableStateOf<Int?>(null) }
-    var mediaPreviewIndex by mediaPreviewIndexState
-    val stagedDocumentState =
-        remember(controller, conversationAccountRef, chat.id, appState.runtimeGeneration) {
-            mutableStateOf<dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection?>(null)
-        }
-    var stagedDocument by stagedDocumentState
-
-    stagedDocument?.let { selected ->
-        val account = conversationAccountRef
-        val runtime = appState.runtimeGeneration
-        dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentReader(
-            selection = selected,
-            appState = appState,
-            account = account.toString(),
-            sourceIsCurrent = {
-                stagedDocument === selected &&
-                    account != null &&
-                    appState.activeAccountRef == account &&
-                    controller.boundAccountRef == account &&
-                    appState.runtimeGeneration == runtime &&
-                    selected.isCurrent(
-                        pendingDocumentUris,
-                        mediaDraftState.preparedDocuments,
-                        attachmentSendClaim.isHeld,
-                    )
-            },
-            onDismiss = { if (stagedDocument === selected) stagedDocument = null },
-        )
-    }
-
-    /** Clears the media preview selection once no staged attachments remain. */
-    @Composable
-    fun mediaPreviewResetEffect() {
-        LaunchedEffect(pendingMediaSlots.size, pendingDocumentUris.size) {
-            if (pendingMediaSlots.isEmpty() && pendingDocumentUris.isEmpty()) mediaPreviewIndex = null
-        }
-    }
-    mediaPreviewResetEffect()
-
-    /**
-     * Sends the staged attachments with [caption] as one message, reporting acceptance through [onResult].
-     *
-     * The send is claimed once here, before the shelf is captured, so a keyboard Send and a dictation Send
-     * that overlap cannot both queue the same attachments. A refused send reports false and leaves the
-     * earlier send's claim alone. [onCaptionSettled] retains independent caption ownership when a
-     * rejected attempt is later accepted through its failed bubble's Retry action.
-     */
-    fun sendStagedAttachmentsWithCaption(
-        caption: String,
-        onResult: (Boolean) -> Unit,
-        onCaptionSettled: () -> Unit = {},
-        keepPdfMetadata: Set<Uri>,
-    ) {
-        attachmentSendClaim.send(
-            onResult = onResult,
-            canStart = {
-                val withinLimit =
-                    !importedComposerExceedsLimit(
-                        pendingMediaSlots,
-                        pendingDocumentUris,
-                        MEDIA_PICKER_MAX_ITEMS,
-                        importedShareFiles::owns,
-                    )
-                val captionTooLong = exceedsOutgoingMessageLimit(caption.trim())
-                when {
-                    !withinLimit -> appState.present(R.string.share_import_recovered_limit)
-                    captionTooLong -> appState.present(R.string.toast_message_too_long)
-                }
-                withinLimit && !captionTooLong
-            },
-        ) { onAccepted, onRejected ->
-            // Clear synchronously: a refused send may release its claim before a snapshot observer runs.
-            stagedDocument = null
-            val sendingMedia = pendingMediaSlots
-            val sendingDocuments = pendingDocumentUris
-            val canSettle = mediaDraftState.captureSendSettlement()
-            mediaSender.sendStagedAttachments(
-                sendingMedia,
-                sendingDocuments,
-                caption,
-                preparedImageAttachments = mediaDraftState.preparedAttachments(),
-                preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
-                keepPdfMetadata = keepPdfMetadata,
-                onSettled = {
-                    onCaptionSettled()
-                    if (canSettle() && pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments) {
-                        val acceptedIds = sendingMedia.map { it.id }.toSet()
-                        mediaDraftState.forgetAcceptedAttachments(
-                            acceptedIds,
-                            sendingDocuments.toSet(),
-                        )
-                        pendingMediaSlots = pendingMediaSlots.filterNot { it.id in acceptedIds }
-                        pendingDocumentUris =
-                            removeAcceptedDocumentOccurrences(pendingDocumentUris, sendingDocuments)
-                    }
-                },
-                onAccepted = onAccepted,
-                onRejected = onRejected,
-                onAfterSend = {
-                    acceptedSendRevealedTranscript = true
-                    revealSentMessage()
-                },
-            )
-        }
-    }
-
-    // Dictation's Send never sees the composer's staged attachments, so it asks the controller for this
-    // same send. The updated reference keeps the registered sender on the newest media owner.
-    fun confirmAndSendStagedAttachments(
-        caption: String,
-        onResult: (Boolean) -> Unit,
-        onCaptionSettled: () -> Unit = {},
-    ) {
-        val documents = pendingDocumentUris
-        mediaSender.pdfChoices.confirmThen(documents, { onResult(false) }) { consent ->
-            if (pendingDocumentUris != documents) {
-                onResult(false)
-            } else {
-                sendStagedAttachmentsWithCaption(caption, onResult, onCaptionSettled, consent)
-            }
-        }
-    }
-    val stagedAttachmentDispatch by rememberUpdatedState<(String, (Boolean) -> Unit) -> Unit> { caption, onResult ->
-        confirmAndSendStagedAttachments(caption, onResult)
-    }
-    DisposableEffect(controller) {
-        val sender =
-            StagedAttachmentSender(
-                hasStaged = {
-                    val staged = pendingMediaSlots.isNotEmpty() || pendingDocumentUris.isNotEmpty()
-                    controller.editingMessageId == null && (staged || imageDropImport.isImporting)
-                },
-                isBusy = { attachmentSendClaim.isHeld || mediaDraftState.isPreparing || imageDropImport.isImporting },
-                dispatch = { caption, onResult -> stagedAttachmentDispatch(caption, onResult) },
-            )
-        controller.stagedAttachmentSender = sender
-        onDispose { if (controller.stagedAttachmentSender === sender) controller.stagedAttachmentSender = null }
-    }
 
     key(controller, appState.runtimeGeneration) {
         RestoredForwardRequestHost(appState = appState, controller = controller)
@@ -2730,7 +2442,7 @@ internal fun ConversationScreen(
                     caption: String,
                     onResult: (Boolean) -> Unit,
                     onCaptionSettled: () -> Unit,
-                ) = confirmAndSendStagedAttachments(caption, onResult, onCaptionSettled)
+                ) = staged.confirmAndSend(caption, onResult, onCaptionSettled)
 
                 override fun hasLocationPermission(permission: String) = hasLocationGrant(permission)
 
@@ -2814,14 +2526,14 @@ internal fun ConversationScreen(
             sheet = composerAttachmentSheet,
             origin = attachmentOrigin,
             ownerCurrent = attachmentOwnerCurrent,
-            mediaSlotsState = pendingMediaSlotsState,
-            documentUrisState = pendingDocumentUrisState,
-            stagedDocumentState = stagedDocumentState,
-            previewIndexState = mediaPreviewIndexState,
-            draftState = mediaDraftState,
+            mediaSlotsState = staged.mediaSlotsState,
+            documentUrisState = staged.documentUrisState,
+            stagedDocumentState = staged.stagedDocumentState,
+            previewIndexState = staged.mediaPreviewIndexState,
+            draftState = staged.mediaDraftState,
             sender = mediaSender,
             collectionPanels = collectionPanels,
-            sendClaim = attachmentSendClaim,
+            sendClaim = staged.sendClaim,
             imageDropImport = imageDropImport,
             imageDropImporting = imageDropImporting,
         )
@@ -3177,14 +2889,14 @@ internal fun ConversationScreen(
         PollVotesHost(pollVotesHost, controller, appState)
 
         ConversationMediaDraftContent(
-            state = mediaDraftState,
+            state = staged.mediaDraftState,
             chatId = chat.id,
-            previewIndex = mediaPreviewIndex,
-            onClosePreview = { mediaPreviewIndex = null },
-            mediaSlots = pendingMediaSlots,
-            documentUris = pendingDocumentUris,
-            onMediaSlotsChange = { if (!attachmentSendClaim.isHeld) pendingMediaSlots = it },
-            onDocumentUrisChange = { if (!attachmentSendClaim.isHeld) pendingDocumentUris = it },
+            previewIndex = staged.mediaPreviewIndex,
+            onClosePreview = { staged.mediaPreviewIndex = null },
+            mediaSlots = staged.pendingMediaSlots,
+            documentUris = staged.pendingDocumentUris,
+            onMediaSlotsChange = { if (!staged.sendClaim.isHeld) staged.pendingMediaSlots = it },
+            onDocumentUrisChange = { if (!staged.sendClaim.isHeld) staged.pendingDocumentUris = it },
             mediaSender = mediaSender,
             chatTitle = controller.title(groupTitleCopy),
             composerText = composerTextState::acceptanceToken,

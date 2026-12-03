@@ -48,20 +48,30 @@ internal object DropdownMenuWindowProbe {
         )
     }
 
+    fun clickableBounds(label: String): Rect = Rect().also(clickable(waitForText(label))::getBoundsInScreen)
+
     fun assertFirstRowPainted(density: Float) {
-        val bounds = Rect().also(clickable(waitForText("Choice 0"))::getBoundsInScreen)
+        val bounds = clickableBounds("Choice 0")
+        assertWindowPixel(bounds.left + (8 * density).toInt(), bounds.centerY(), Color.Cyan)
+    }
+
+    fun assertWindowPixel(
+        x: Int,
+        y: Int,
+        color: Color,
+    ) {
         val deadline = SystemClock.uptimeMillis() + WINDOW_TIMEOUT_MS
         var pixel = 0
         do {
             val image = checkNotNull(automation.takeScreenshot()) { "Actual window screenshot unavailable" }
             try {
-                pixel = image.getPixel(bounds.left + (8 * density).toInt(), bounds.centerY())
-                if (pixel == Color.Cyan.toArgb()) return
+                pixel = image.getPixel(x, y)
+                if (pixel == color.toArgb()) return
             } finally {
                 image.recycle()
             }
             SystemClock.sleep(50)
         } while (SystemClock.uptimeMillis() < deadline)
-        assertEquals("actual first action at $bounds must be painted cyan", Color.Cyan.toArgb(), pixel)
+        assertEquals("actual window pixel at ($x, $y)", color.toArgb(), pixel)
     }
 }

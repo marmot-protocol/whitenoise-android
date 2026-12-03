@@ -78,10 +78,7 @@ internal fun ChatsController.applyLocalGroupProjection(
     if (members != null) {
         memberCacheLifetime.advance()
         presentationMembersByGroup = presentationMembersByGroup - record.groupIdHex
-        cancelMemberSnapshotRetry(record.groupIdHex)
-        memberFetchRetryBackoffTierByGroup.remove(record.groupIdHex)
-        failedMemberFetches.remove(record.groupIdHex)
-        selfOnlyDirectGraceRetryGroups.remove(record.groupIdHex)
+        memberFetches.forget(record.groupIdHex)
         members
             .map { it.memberIdHex }
             .filter { it.isNotBlank() }
@@ -241,7 +238,7 @@ internal fun ChatsController.profileAddableGroupsState(
         items = mergeForwardTargets(currentProjectedItems(activeAccountIdHex), accountWide.items()),
         targetAccountIdHex = targetAccountIdHex,
         activeAccountIdHex = activeAccountIdHex,
-        failedGroupIds = failedMemberFetches + accountWide.failedGroupIds,
+        failedGroupIds = memberFetches.failedGroupIds + accountWide.failedGroupIds,
     ).failedWhenAccountWideReadFailed(accountWide)
 
 /** Groups [targetAccountIdHex] can be made an admin of, including those [accountWide] holds beyond the window. */
@@ -254,7 +251,7 @@ internal fun ChatsController.profilePromotableGroupsState(
         items = mergeForwardTargets(currentProjectedItems(activeAccountIdHex), accountWide.items()),
         targetAccountIdHex = targetAccountIdHex,
         activeAccountIdHex = activeAccountIdHex,
-        failedGroupIds = failedMemberFetches + accountWide.failedGroupIds,
+        failedGroupIds = memberFetches.failedGroupIds + accountWide.failedGroupIds,
     ).failedWhenAccountWideReadFailed(accountWide)
 
 /**

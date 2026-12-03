@@ -3,16 +3,24 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -36,8 +44,84 @@ class DisappearingMessageSweepWorkerTest {
     fun setUp() {
         application = ApplicationProvider.getApplicationContext()
         appContext = application.applicationContext
-        WorkManagerTestInitHelper.initializeTestWorkManager(application)
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            application,
+            Configuration
+                .Builder()
+                .setExecutor(SynchronousExecutor())
+                .setWorkerFactory(sweepWorkerFactory(sweepOverride = {}, accountOverride = { false }))
+                .build(),
+        )
     }
+
+    /**
+     * The account owner's own publication reaches the schedule with no Activity and no Compose runtime: an unknown
+     * inventory keeps persisted work, a background unlink cancels it, a failed read keeps it cancelled, and sign-in
+     * re-arms it.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun backgroundUnlinkCancelsPersistedWorkAndSignInRearmsIt() =
+        runTest {
+            val manager = WorkManager.getInstance(appContext)
+
+            fun activeWork() =
+                manager
+                    .getWorkInfosForUniqueWork("disappearing_message_sweep")
+                    .get()
+                    .filterNot { work -> work.state.isFinished }
+            DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = true).result.get()
+            val previous = activeWork().single()
+            val state = unreadInventoryAppState()
+            backgroundScope.launch {
+                DisappearingMessageSweepWorker.observeAccountInventory(
+                    appContext,
+                    state.authoritativeAccounts,
+                )
+            }
+            runCurrent()
+            assertEquals(previous.id, activeWork().single().id)
+
+            // MarmotKit persists signed-out and unlinked together before publishing the inventory.
+            val unlinked = account(signedOut = true).copy(unlinked = true)
+            state.publishRefreshedAccountList(kotlin.Result.success(listOf(unlinked)))
+            runCurrent()
+            assertEquals(emptyList<WorkInfo>(), activeWork())
+            assertEquals(WorkInfo.State.CANCELLED, manager.getWorkInfoById(previous.id).get()?.state)
+
+            state.publishRefreshedAccountList(kotlin.Result.failure(IllegalStateException("account read unavailable")))
+            runCurrent()
+            assertEquals(emptyList<WorkInfo>(), activeWork())
+
+            state.publishRefreshedAccountList(kotlin.Result.success(listOf(account())))
+            runCurrent()
+            assertNotEquals(previous.id, activeWork().single().id)
+        }
+
+    /** A failed read after a signed-in inventory is unknown, so it must not cancel the armed job. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun failedAccountReadKeepsTheArmedJob() =
+        runTest {
+            val manager = WorkManager.getInstance(appContext)
+            val state = unreadInventoryAppState()
+            backgroundScope.launch {
+                DisappearingMessageSweepWorker.observeAccountInventory(
+                    appContext,
+                    state.authoritativeAccounts,
+                )
+            }
+            state.publishRefreshedAccountList(kotlin.Result.success(listOf(account())))
+            runCurrent()
+            val armed = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
+
+            state.publishRefreshedAccountList(kotlin.Result.failure(IllegalStateException("account read unavailable")))
+            runCurrent()
+
+            val current = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
+            assertEquals(armed.id, current.id)
+            assertEquals(WorkInfo.State.ENQUEUED, current.state)
+        }
 
     /** A completed eligible sweep settles the WorkManager attempt successfully. */
     @Test
@@ -170,6 +254,16 @@ class DisappearingMessageSweepWorkerTest {
 
             assertEquals(Result.success(), worker.doWork())
         }
+
+    /** Builds the real account owner with an unread inventory, as a background process holds before its first read. */
+    private fun unreadInventoryAppState(): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = application,
+            draftStore = DraftStore.forContext(application),
+            accountIdHexResolver = { null },
+            accounts = emptyList(),
+            activeAccountRef = null,
+        )
 
     /** Builds native-shaped inventory rows with independently controlled signing and sign-out flags. */
     private fun account(

@@ -8,8 +8,9 @@ import org.junit.Test
 import java.io.File
 
 class TtsStartupDiscoveryCoverageTest {
+    /** Ordinary process startup stays unbound while the first playback request can still discover an engine. */
     @Test
-    fun constructorLaunchesTtsDiscoveryIndependentlyOfAccountBootstrap() {
+    fun startupDoesNotBindTtsAndFirstPlaybackDiscoversIt() {
         val source = appStateSource().readText()
         val classBody = source.substringAfter("class WhiteNoiseAppState")
         val initKeyword = classBody.indexOf("init {")
@@ -17,8 +18,10 @@ class TtsStartupDiscoveryCoverageTest {
         val initBody = classBody.kotlinBlockFrom(classBody.indexOf('{', initKeyword), "WhiteNoiseAppState init")
         val bootstrapBody = source.functionBody("bootstrapLocked")
 
-        assertTrue(initBody.contains("refreshTtsAvailability()"))
-        assertFalse(bootstrapBody.contains("refreshTtsAvailability()"))
+        val playback = readAloudSource().readText().functionBody("confirmTtsPlaybackTrust")
+        assertFalse(initBody.contains("refreshTtsAvailability("))
+        assertFalse(bootstrapBody.contains("refreshTtsAvailability("))
+        assertTrue(playback.contains("refreshTtsAvailability(onlyIfUnresolved = true)"))
     }
 
     /** Keeps an utterance-locale voice result when discovery reuses the attached engine handle. */

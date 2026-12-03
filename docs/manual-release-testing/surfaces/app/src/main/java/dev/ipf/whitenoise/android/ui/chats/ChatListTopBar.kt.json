@@ -37,7 +37,8 @@
         "anchor": "fun ConversationSearchNavBar(",
         "test_ids": [
           "FIND-001",
-          "FIND-011"
+          "FIND-011",
+          "FIND-024"
         ]
       },
       {

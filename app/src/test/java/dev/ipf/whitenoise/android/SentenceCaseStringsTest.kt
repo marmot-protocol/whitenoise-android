@@ -84,11 +84,6 @@ class SentenceCaseStringsTest {
         val ALLOWED_KEYS =
             setOf(
                 "add_conversation_to_home_screen",
-                "agent_connector_claude_name",
-                "agent_connector_claude_subtitle",
-                "agent_connector_codex_subtitle",
-                "agent_connector_goose_subtitle",
-                "agent_connector_hermes_subtitle",
                 "allow_chat_screenshots_subtitle",
                 "audio_transcription_provider_unavailable",
                 "dictation_finish_manual",

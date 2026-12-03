@@ -348,7 +348,7 @@ class NotificationStreamForegroundService : Service() {
     private suspend fun drainPendingNativePushRegistrationSync(appState: WhiteNoiseAppState) {
         val inMemorySyncRequested = pendingNativePushRegistrationSync
         val durableSyncPending =
-            withContext(Dispatchers.Default) {
+            withContext(Dispatchers.IO) {
                 PushTokenStore.create(applicationContext).nativePushRegistrationSyncPending()
             }
         if (!inMemorySyncRequested && !durableSyncPending) return
@@ -606,7 +606,7 @@ private fun Application.notifyCapabilityFallbackUnavailable(generations: Set<Lon
 }
 
 private suspend fun backgroundConnectionEnabledOffMain(context: Context): Boolean =
-    withContext(Dispatchers.Default) {
+    withContext(Dispatchers.IO) {
         BackgroundConnectionPreferences.isEnabled(context)
     }
 

@@ -70,8 +70,12 @@ internal class AppReadAloud(
     /** Reports whether the connected engine still requires playback consent. */
     internal fun ttsEngineNeedsAcknowledgment(): Boolean = ttsPlaybackTrust.needsAcknowledgment()
 
-    /** Checks engine consent and the playback owner before any text can be sent. */
-    internal suspend fun confirmTtsPlaybackTrust(current: () -> Boolean): Boolean = ttsPlaybackTrust.confirm(current)
+    /** Discovers the engine on demand and checks the playback owner's consent before sending text. */
+    internal suspend fun confirmTtsPlaybackTrust(current: () -> Boolean): Boolean {
+        if (!current()) return false
+        refreshTtsAvailability(onlyIfUnresolved = true)
+        return ttsPlaybackTrust.confirm(current)
+    }
 
     internal val ttsEnginePreferences = TtsEnginePreferences(appContext)
     internal val ttsRatePreferences = TtsRatePreferences(appContext)
@@ -496,9 +500,10 @@ internal class AppReadAloud(
         }
     }
 
-    /** Discovers fresh connections, keeping a healthy same-package connection and its current speech. */
-    suspend fun refreshTtsAvailability() =
+    /** Discovers a connection and keeps a healthy same-package handle and its current speech. */
+    suspend fun refreshTtsAvailability(onlyIfUnresolved: Boolean = false) =
         ttsRefreshMutex.withLock {
+            if (onlyIfUnresolved && ttsDiscoveryComplete) return@withLock
             val previousHandle = ttsResolution?.handle
             val candidateHandles = mutableListOf<TtsEngineHandle>()
             var adoptedHandle: TtsEngineHandle? = null

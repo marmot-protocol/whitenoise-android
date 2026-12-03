@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OpenCode mark from https://raw.githubusercontent.com/anomalyco/opencode/0d7474c9f4cbbb155638dc2bcd39d1b85d08c849/packages/identity/mark.svg (background tile removed; grey inner block as 40% alpha). Trademark of its owners; used to identify the project. Repository license MIT. Tinted by the caller. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="19.2dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="320">
+    <group android:translateX="-128" android:translateY="-96">
+    <path
+        android:fillColor="#66000000"
+        android:pathData="M320 224V352H192V224H320Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M384 416H128V96H384V416ZM320 160H192V352H320V160Z" />
+    </group>
+</vector>

@@ -2922,6 +2922,9 @@
          </artifact>
       </component>
       <component group="androidx.concurrent" name="concurrent-futures-ktx" version="1.1.0">
+         <artifact name="concurrent-futures-ktx-1.1.0.jar">
+            <sha256 value="1968bf52039e38636aa6f114cd17d7256919d1e8997417716fef9d1da1f24d85" origin="Independent official supplier audit" />
+         </artifact>
          <artifact name="concurrent-futures-ktx-1.1.0.module">
             <sha256 value="69b79724566d49140846700690b8d2165231c577e93e66726a443e8f976bbe19" origin="Independent official supplier audit" />
          </artifact>

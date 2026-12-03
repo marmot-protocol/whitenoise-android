@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -48,6 +49,25 @@ class DropdownMenuAndroidTest {
     fun overflowingAppMenuKeepsVisibleItemsAndReachesItsLastAction() = exerciseMenu(rows = 30, appMenu = true)
 
     @Test
+    fun scrollingKeepsThePopupSurfaceOpaque() {
+        val expanded = mutableStateOf(false)
+        render(rows = 30, appMenu = true, expanded = expanded, amoled = true) {}
+        rule.onNodeWithText("Open menu").performClick()
+        rule.onNodeWithText("Choice 0").assertIsDisplayed()
+        val firstRow = DropdownMenuWindowProbe.clickableBounds("Choice 0")
+        val topInset = with(rule.density) { 4.dp.roundToPx() }
+        val x = firstRow.centerX()
+        val y = firstRow.top - topInset
+        DropdownMenuWindowProbe.assertWindowPixel(x, y, Color.Black)
+
+        rule.onNodeWithText("Choice 29").performScrollTo().assertIsDisplayed()
+        // The fade animates independently of the scroll, so finish the fade before sampling.
+        rule.mainClock.advanceTimeBy(200)
+        rule.waitForIdle()
+        DropdownMenuWindowProbe.assertWindowPixel(x, y, Color.Black)
+    }
+
+    @Test
     fun fittingMaterialControlShowsItsItemsAndDismissesAfterSelection() = exerciseMenu(rows = 3, appMenu = false)
 
     private fun exerciseMenu(
@@ -72,11 +92,12 @@ class DropdownMenuAndroidTest {
         rows: Int,
         appMenu: Boolean,
         expanded: MutableState<Boolean>,
+        amoled: Boolean = false,
         onSelected: (Int) -> Unit,
     ) {
         rule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
+                Box(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding()) {
                     Button(onClick = { expanded.value = true }) { Text("Open menu") }
                     if (appMenu) {
                         WhiteNoiseDropdownMenu(

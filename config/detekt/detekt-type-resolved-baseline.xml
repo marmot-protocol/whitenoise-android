@@ -235,7 +235,7 @@
     <ID>SuspendFunInFinallySection:BlockList.kt:BlockListMirror$withContext</ID>
     <ID>SuspendFunInFinallySection:ChatsController.kt:ChatsController$withContext</ID>
     <ID>SuspendFunInFinallySection:ComposerImageDropImport.kt:ComposerImageDropImport$withContext</ID>
-    <ID>SuspendFunInFinallySection:ConversationControllerGroupRecovery.kt:withContext</ID>
+    <ID>SuspendFunInFinallySection:ConversationControllerGroupRecovery.kt:ConversationGroupRecovery$withContext</ID>
     <ID>SuspendFunInFinallySection:ConversationFileBackedDrafts.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:ConversationLiveSubscriptions.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:ConversationMediaSender.kt:ConversationMediaSender$withContext</ID>
@@ -290,10 +290,12 @@
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (cancel: java.util.concurrent.CancellationException) { withContext(NonCancellable) { abandonHandoff() } throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (throwable: Throwable) { Result.failure(throwable) }</ID>
     <ID>SuspendFunSwallowedCancellation:NotificationDeliveryControllerPushClears.kt:runCatching</ID>
-    <!-- SuspendFunSwallowedCancellation / RETHROWN (157): Cancellation is rethrown, after cleanup or through getOrElse/onFailure, rethrowIfCancellation, getOrThrow or a handler that does, the rule only accepts an immediate rethrow. -->
+    <!-- SuspendFunSwallowedCancellation / RETHROWN (156): Cancellation is rethrown, after cleanup or through getOrElse/onFailure, rethrowIfCancellation, getOrThrow or a handler that does, the rule only accepts an immediate rethrow. -->
     <ID>SuspendFunSwallowedCancellation:AccountSetupClient.kt:MarmotAccountSetupClient$catch (expectedFailure: Exception) { failure = expectedFailure throw expectedFailure }</ID>
     <ID>SuspendFunSwallowedCancellation:AccountWipeAndSignOut.kt:catch (error: Exception) { rethrowIfCancellation(error) onUnconfirmed(error) }</ID>
     <ID>SuspendFunSwallowedCancellation:AppAttachmentDownloads.kt:AppAttachmentDownloads$catch (cancellation: CancellationException) { queueAttempt.cancel() throw cancellation }</ID>
+    <ID>SuspendFunSwallowedCancellation:AppIdentityImport.kt:AppIdentityImport$catch (error: Throwable) { rethrowIfCancellation(error) logRedactedIdentityFailure("identity import", error) identityImportOutcome(error) }</ID>
+    <ID>SuspendFunSwallowedCancellation:AppIdentityImport.kt:AppIdentityImport$catch (error: Throwable) { rethrowIfCancellation(error) logRedactedIdentityFailure("identity setup recovery", error) identityImportOutcome(error) }</ID>
     <ID>SuspendFunSwallowedCancellation:AppProfilePresentations.kt:AppProfilePresentations$catch (cancel: CancellationException) { hostAttempt.cancel() throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:AppProfilePresentations.kt:AppProfilePresentations$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppProfileSignUp.kt:AppProfileSignUp$catch (error: Throwable) { rethrowIfCancellation(error) appState.presentFailure(R.string.toast_couldnt_create_identity, "IDENTITY_CREATE", error) }</ID>
@@ -304,9 +306,7 @@
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancel: CancellationException) { runtimeStartResult.complete(Result.failure(cancel)) throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancelled: CancellationException) { // Pinned credential cleanup may discard delivery when its IO finally returns to cancelled Main. boundaryCancellation = cancelled completedOwned ?: throw cancelled }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (error: Throwable) { if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" } // A cancelled bootstrap must release the splash before cancellation reaches its caller. phase = AppPhase.Failed(bootstrapFailure(error)) if (error is CancellationException) throw error }</ID>
-    <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (error: Throwable) { rethrowIfCancellation(error) if (error is MarmotKitException.ExternalSignerRejected) { presentTransient(R.string.toast_amber_sign_in_cancelled, kind = TransientNoticeKind.Information) } else { appStateDebug(error) { "amber login failed: ${error.readableMessage()}" } presentFailure( R.string.toast_couldnt_login_amber, "AMBER_SIGN_IN", error, detail = amberSignInFailureDetail(error), ) } }</ID>
-    <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (error: Throwable) { rethrowIfCancellation(error) logRedactedIdentityFailure("identity import", error) identityImportOutcome(error) }</ID>
-    <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (error: Throwable) { rethrowIfCancellation(error) logRedactedIdentityFailure("identity setup recovery", error) identityImportOutcome(error) }</ID>
+    <ID>SuspendFunSwallowedCancellation:AppIdentityImport.kt:AppIdentityImport$catch (error: Throwable) { rethrowIfCancellation(error) host.presentAmberSignInFailure(error) }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (error: Throwable) { val outcome = bootstrapFailureOutcome(error) recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, startedAtElapsedMs, outcome) throw error }</ID>
     <ID>SuspendFunSwallowedCancellation:AppStateAuditLogs.kt:runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppStateConversationFixtureSeeding.kt:runCatching</ID>
@@ -336,7 +336,6 @@
     <ID>SuspendFunSwallowedCancellation:ConversationController.kt:ConversationController$catch (throwable: Throwable) { handleTextSendFailure(throwable, row, publishedRecord, account, trace, sendHostAttempt, onTerminalFailure) }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationController.kt:ConversationController$catch (throwable: Throwable) { outboundVisibleAttempt.cancel() throw throwable }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationController.kt:ConversationController$catch (throwable: Throwable) { throwable.rethrowIfCancellation() Result.failure(throwable) }</ID>
-    <ID>SuspendFunSwallowedCancellation:ConversationController.kt:ConversationController$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerAdministration.kt:catch (throwable: Throwable) { diagnostic?.failed(DmCreationPhase.RECIPIENTS, throwable) throwable.rethrowIfCancellation() recordMutationFailure(R.string.toast_couldnt_add_members, "GROUP_INVITE_RESOLVE", throwable) null }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerAgentRequests.kt:catch (throwable: Throwable) { rethrowIfCancellation(throwable) Log.i("WNAgents", "event=request_result outcome=failed action=${request.logName}") appState.presentFailure(R.string.agent_request_failed, "AGENT_REQUEST", throwable) null }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerInvite.kt:runCatching</ID>

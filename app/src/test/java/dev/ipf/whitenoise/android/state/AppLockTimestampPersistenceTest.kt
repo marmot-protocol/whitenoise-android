@@ -36,6 +36,43 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AppLockTimestampPersistenceTest {
+    /** The first foreground only releases its cover once the current credential check completes. */
+    @Test
+    fun initialCredentialProbeSurvivesForegroundReentry() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                for (available in listOf(false, true)) {
+                    val state = baselineState(dispatcher, credentialAvailable = available) {}
+                    val lock = state.appLock
+                    val expired = System.currentTimeMillis() + AppLockDelay.OneMinute.delayMillis
+                    try {
+                        lock.onAppForegrounded(expired)
+                        assertTrue(lock.screenVisible)
+                        assertTrue(lock.evaluationPending)
+                        assertFalse(lock.notificationActionsAllowed)
+                        assertEquals(0L, lock.promptRequestId)
+
+                        lock.onAppBackgrounded()
+                        assertTrue(lock.screenVisible)
+                        assertTrue(lock.evaluationPending)
+                        lock.onAppForegrounded(expired)
+                        runCurrent()
+                        assertFalse(lock.evaluationPending)
+
+                        assertEquals(available, lock.screenVisible)
+                        assertEquals(available, lock.promptRequestId > 0L)
+                    } finally {
+                        state.mutationsScope.cancel()
+                        state.mutationsScope.coroutineContext[Job]!!.join()
+                    }
+                }
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
     /** A blocked real worker must leave authentication completion and the live grace period usable. */
     @Test
     fun blockedTimestampStorageDoesNotHoldUnlockOrItsLiveGracePeriod() =
@@ -239,12 +276,13 @@ class AppLockTimestampPersistenceTest {
 
     private fun baselineState(
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        credentialAvailable: Boolean = true,
         write: (AppLockBaseline) -> Unit,
     ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Shadow
             .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
-            .setCanAuthenticate(true)
+            .setCanAuthenticate(credentialAvailable)
         val preferences = context.getSharedPreferences("app-lock-timestamp-test", Context.MODE_PRIVATE)
         preferences
             .edit()

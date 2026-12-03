@@ -12,15 +12,6 @@
         ]
       },
       {
-        "surface": "ConversationDictationAcceptedSend",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "fun sendDictationTranscriptIfOriginUnchanged(",
-        "test_ids": [
-          "CON-017",
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "signout_native_status",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "private suspend fun finishOwnedSignOutLocked(",
@@ -74,12 +65,13 @@
         ]
       },
       {
-        "surface": "Private share account wipe",
+        "surface": "Wiped account residue cleanup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "purgeWipedAccountSources(wipedRef, wipedShareAccount)",
+        "anchor": "clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)",
         "test_ids": [
           "SYS-005",
-          "SET-066"
+          "SET-066",
+          "ACC-015"
         ]
       },
       {
@@ -157,24 +149,6 @@
         ]
       },
       {
-        "surface": "Dictation reply-aware durable send",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "replyToMessageIdHex",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "Completed non-reply dictation delivery after the conversation screen detaches",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "internal suspend fun sendDictationTranscriptIfOriginUnchanged(",
-        "test_ids": [
-          "DIC-002",
-          "DIC-010",
-          "DIC-018"
-        ]
-      },
-      {
         "surface": "R.string.toast_couldnt_login_amber",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "R.string.toast_couldnt_login_amber",
@@ -206,14 +180,6 @@
         "anchor": "private fun clearCrossAccountCaches()",
         "test_ids": [
           "TTS-001"
-        ]
-      },
-      {
-        "surface": "Explicit dictation Send failure remains visible as Not sent while composer recovery completes",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "onSendBlocked =",
-        "test_ids": [
-          "DIC-002"
         ]
       },
       {

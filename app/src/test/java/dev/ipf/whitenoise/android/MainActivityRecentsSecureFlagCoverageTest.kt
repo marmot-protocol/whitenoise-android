@@ -70,6 +70,22 @@ class MainActivityRecentsSecureFlagCoverageTest {
         )
     }
 
+    /** The Activity must release its App Lock reference from composition, where a cleared cover is observed. */
+    @Test
+    fun appLockReferenceIsReleasedWhenTheCoverClearsWithoutALifecycleCallback() {
+        val source = mainActivitySource().readText()
+
+        assertTrue(
+            "the content must watch the lock cover and give the App Lock reference back while resumed",
+            "AppLockBackgroundSecureFlagRelease(appLockBackgroundSecureFlag) { state.appLock.screenVisible }" in
+                source.functionBody("installComposeContent"),
+        )
+        assertTrue(
+            "pausing must take the reference through the same owner the content releases",
+            "appLockBackgroundSecureFlag.retainIf(" in source.functionBody("retainAppLockBackgroundSecureFlagIfNeeded"),
+        )
+    }
+
     @Test
     fun callbackIsNotClearedFromANewerActivityInstance() {
         val onDestroy = mainActivitySource().readText().functionBody("onDestroy")

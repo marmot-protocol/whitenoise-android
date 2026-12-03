@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.LinkedDeviceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.declineInvite
 import dev.ipf.whitenoise.android.state.inviteGeneration
 import dev.ipf.whitenoise.android.state.linkedDeviceRoster
 import dev.ipf.whitenoise.android.state.ownsRenderedDecline

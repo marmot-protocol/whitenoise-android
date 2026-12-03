@@ -28,6 +28,32 @@ class AppLockPersistenceThreadingCoverageTest {
         assertFalse(write.contains("cancel("))
     }
 
+    /** App Lock being disabled skips biometric IPC at launch and on lifecycle transitions. */
+    @Test
+    fun disabledAppLockSkipsLifecycleCredentialProbes() {
+        assertTrue("startup must provisionally protect a configured lock", "mutableStateOf(required)" in controller)
+        assertFalse(
+            "construction must not probe device credentials",
+            "mutableStateOf(required && isAppLockCredentialAvailable" in controller,
+        )
+        val firstDecision = controller.functionBody("deferForegroundDecision")
+        val cover = firstDecision.indexOf("showScreen()")
+        val io = firstDecision.indexOf("withContext(persistenceDispatcher)")
+        val check = firstDecision.indexOf("isAppLockCredentialAvailable(context)")
+        assertTrue(cover >= 0 && io > cover && check > io)
+        val refresh = controller.functionBody("refreshRequiredCredential")
+        val guard = refresh.indexOf("if (!required) return false")
+        val probe = refresh.indexOf("refreshCredentialAvailability()")
+        assertTrue("credential refresh must guard the probe", guard >= 0 && probe > guard)
+        for (name in listOf("maybeShowForForeground", "requestUnlock")) {
+            assertTrue("if (!refreshRequiredCredential()) return" in controller.functionBody(name))
+        }
+        assertTrue(
+            "if (required && !initialCredentialProbePending && !evaluationPending) refreshCredentialAvailability()" in
+                controller.functionBody("onAppBackgrounded"),
+        )
+    }
+
     /** Keep authentication decisions immediate while preserving the background eligibility gate. */
     @Test
     fun unlockAndEligibleBackgroundCallbacksPublishTheCapturedBaselineBeforeEnqueueing() {

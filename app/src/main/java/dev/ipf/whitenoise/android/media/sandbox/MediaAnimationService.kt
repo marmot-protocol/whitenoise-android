@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
@@ -26,7 +27,11 @@ class MediaAnimationService : Service() {
     private var animation: WorkerAnimation? = null
     private var idle: java.util.concurrent.ScheduledFuture<*>? = null
 
-    override fun onBind(intent: Intent) = messenger.binder
+    /** Installs the process filter before returning the only endpoint that can deliver untrusted input. */
+    override fun onBind(intent: Intent): IBinder {
+        MediaProcessRestriction.install()
+        return messenger.binder
+    }
 
     private fun accept(message: Message): Boolean {
         if (!Process.isIsolated()) return true

@@ -1,0 +1,75 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "share_import_recovered_limit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+        "anchor": "R.string.share_import_recovered_limit",
+        "test_ids": [
+          "SYS-005"
+        ]
+      },
+      {
+        "surface": "Staged attachment send claimed once for keyboard and dictation Send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+        "anchor": "states.sendClaim.send(",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "ConversationImportedShareEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+        "anchor": "fun ConversationImportedShareEffects(",
+        "test_ids": [
+          "SYS-005"
+        ]
+      },
+      {
+        "surface": "ConversationStagedAttachmentEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+        "anchor": "fun ConversationStagedAttachmentEffects(",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "ConversationStagedDocumentReader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+        "anchor": "fun ConversationStagedDocumentReader(",
+        "test_ids": [
+          "MED-056"
+        ]
+      },
+      {
+        "surface": "StagedAttachmentSenderRegistration",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+        "anchor": "fun StagedAttachmentSenderRegistration(",
+        "test_ids": [
+          "DIC-008"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Share-owned attachment discard storage recovery",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+        "anchor": "R.string.share_import_storage",
+        "test_ids": [
+          "SYS-005"
+        ]
+      },
+      {
+        "surface": "Over-limit attachment caption refused before the shelf is sent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+        "anchor": "R.string.toast_message_too_long",
+        "test_ids": [
+          "MSG-048"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -195,7 +195,7 @@ class AnimatedGroupAvatarTest {
                     rows =
                         listOf(
                             dev.ipf.whitenoise.android.ui.profile
-                                .PersonSharedGroupRow("group", "Group", 3),
+                                .PersonSharedGroupRow("group", "Group"),
                         ),
                     groupAnimation = {
                         GroupAvatarAnimation("shared-strip") {
@@ -222,7 +222,7 @@ class AnimatedGroupAvatarTest {
                     rows =
                         listOf(
                             dev.ipf.whitenoise.android.ui.profile
-                                .PersonSharedGroupRow("group", "Group", 3),
+                                .PersonSharedGroupRow("group", "Group"),
                         ),
                     unresolved = false,
                     onBack = {},

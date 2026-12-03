@@ -32,10 +32,8 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
-import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.ProductAnalyticsActivityFfi
 import dev.ipf.marmotkit.RelayTelemetrySettingsFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
 import dev.ipf.marmotkit.UsageDiagnosticsStatusFfi
@@ -45,7 +43,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.RuntimePolicyHooks
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
-import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticLifecycle
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
@@ -61,7 +58,6 @@ import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.DateFormatPreference
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupProjector
@@ -69,12 +65,10 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import dev.ipf.whitenoise.android.core.MessageProjector
-import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
-import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
@@ -112,7 +106,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpController
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
-import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import dev.ipf.whitenoise.android.updates.AppUpdateForegroundState
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
@@ -149,7 +142,6 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import dev.ipf.whitenoise.android.audio.ConversationDictationTargetValidation as TargetValidation
 
 private const val NATIVE_ATTACHMENT_PERMISSION_RETRY_LIMIT = 3
 private const val NATIVE_ATTACHMENT_PERMISSION_RETRY_DELAY_MILLIS = 500L
@@ -394,68 +386,85 @@ class WhiteNoiseAppState private constructor(
     internal val microphoneCaptureCoordinator = MicrophoneCaptureCoordinator()
     internal val voiceNotes by lazy { createVoiceNoteSessionOwner() }
     internal val voiceDraftEvictions by lazy { createVoiceDraftEvictionCleanup() }
-    private val dictationMicrophoneOwner = Any()
-    private var initializedDictation by mutableStateOf<ConversationDictationController?>(null)
+
+    /** Conversation dictation, read live from the draft, controller and app-lock state. */
+    @Suppress("MaxLineLength")
+    internal val dictation: AppConversationDictation =
+        AppConversationDictation(
+            appContext = appContext,
+            preferences = conversationDictationPreferences,
+            microphoneCaptureCoordinator = microphoneCaptureCoordinator,
+            host =
+                object : AppConversationDictationHost {
+                    override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
+                    override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
+                    override val appInForeground: Boolean get() = this@WhiteNoiseAppState.appInForeground
+                    override val appLockScreenVisible: Boolean get() = appLock.screenVisible
+                    override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending
+                    override val draftWriter: CoalescingMessageDraftWriter get() = this@WhiteNoiseAppState.draftWriter
+                    override val draftStore: DraftStore get() = this@WhiteNoiseAppState.draftStore
+                    override val composerDraftExpansionBridge: ComposerDraftExpansionBridge
+                        get() = this@WhiteNoiseAppState.composerDraftExpansionBridge
+                    override val conversationDictationMediaHandoff: ConversationDictationMediaHandoff
+                        get() = this@WhiteNoiseAppState.conversationDictationMediaHandoff
+
+                    override fun newestMatchingController(
+                        accountRef: String,
+                        groupIdHex: String,
+                    ): ConversationController? =
+                        synchronized(conversationControllerLock) {
+                            newestMatchingController(conversationControllers) {
+                                it.matchesConversation(accountRef, groupIdHex)
+                            }
+                        }
+
+                    override fun replyTargetResolution(
+                        accountRef: String,
+                        groupIdHex: String,
+                        replyToMessageIdHex: String?,
+                    ): ConversationDictationReplyTargetResolution =
+                        synchronized(conversationControllerLock) {
+                            resolveConversationDictationReplyTarget(
+                                conversationControllers,
+                                accountRef,
+                                groupIdHex,
+                                replyToMessageIdHex,
+                            )
+                        }
+
+                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
+
+                    override suspend fun sendConversationText(
+                        controller: ConversationController,
+                        text: String,
+                        onSendSettled: (durablyAccepted: Boolean) -> Unit,
+                        onAccepted: () -> Unit,
+                    ): Boolean =
+                        this@WhiteNoiseAppState.sendConversationText(
+                            controller,
+                            text,
+                            onSendSettled = onSendSettled,
+                            onAccepted = onAccepted,
+                        )
+
+                    override suspend fun sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean =
+                        this@WhiteNoiseAppState.sendDetachedDictationText(request)
+
+                    override fun presentMessageTooLong() = present(R.string.toast_message_too_long)
+
+                    override fun presentDictationSendBlocked() = presentTransient(R.string.dictation_send_blocked, kind = TransientNoticeKind.Information)
+                },
+        )
     internal val conversationDictation: ConversationDictationController
-        get() = conversationDictationOwner.value
+        get() = dictation.controller
 
     /** Lifecycle checks and the chat list observe dictation without creating a controller in an idle process. */
-    internal fun initializedConversationDictation(): ConversationDictationController? = initializedDictation
+    @Suppress("MaxLineLength")
+    internal fun initializedConversationDictation(): ConversationDictationController? = dictation.initializedController()
 
-    private val conversationDictationOwner =
-        lazy {
-            ConversationDictationController(
-                context = appContext,
-                microphoneRecoveryAllowed = { appInForeground && !appLock.screenVisible && !appLock.evaluationPending },
-                readDraft = ::conversationDictationDraftSnapshot,
-                writeDraft = ::setConversationDictationDraftIfCurrent,
-                completionWrite = ::writeCompletedDictationDraft,
-                // Chat rows are a refreshable projection, not proof that the immutable origin was removed.
-                targetAvailable = { accountRef, _ ->
-                    accounts.any { it.label == accountRef && it.signedOut != true }
-                },
-                targetReplyAvailable = { account, group, reply ->
-                    conversationDictationReplyTargetResolution(account, group, reply).available
-                },
-                targetValidator = { account, group ->
-                    val cached =
-                        synchronized(conversationControllerLock) {
-                            newestMatchingController(conversationControllers) { it.matchesConversation(account, group) }
-                        }
-                    when {
-                        accounts.none { it.label == account && it.signedOut != true } ->
-                            TargetValidation.DefinitelyRemoved
-                        cached?.membersVerified == true && cached.isSelfMember -> TargetValidation.Available
-                        cached?.membersVerified == true -> TargetValidation.DefinitelyRemoved
-                        else ->
-                            runCatchingCancellable {
-                                marmotIo {
-                                    val member =
-                                        groupDetails(account, group).group.selfMembership ==
-                                            SelfMembershipFfi.MEMBER
-                                    if (member) TargetValidation.Available else TargetValidation.DefinitelyRemoved
-                                }
-                            }.getOrDefault(TargetValidation.Indeterminate)
-                    }
-                },
-                targetValidationScope = mutationsScope,
-                onBeforeRecognition = conversationDictationMediaHandoff::beforeRecognition,
-                onAfterAudioCapture = conversationDictationMediaHandoff::afterAudioCapture,
-                tryAcquireMicrophone = { microphoneCaptureCoordinator.tryAcquire(dictationMicrophoneOwner) },
-                releaseMicrophone = { microphoneCaptureCoordinator.release(dictationMicrophoneOwner) },
-                finishAfterSilenceMillis = {
-                    conversationDictationPreferences.current().finishAfterSilenceMillis
-                },
-                pauseOtherAudio = { conversationDictationPreferences.current().pauseOtherAudio },
-                silenceDeliveryMode = {
-                    conversationDictationPreferences.current().silenceDeliveryMode
-                },
-                sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
-                onSendBlocked = {
-                    presentTransient(R.string.dictation_send_blocked, kind = TransientNoticeKind.Information)
-                },
-            ).also { initializedDictation = it }
-        }
+    /** Sends a dictated transcript only while its origin is unchanged; see [AppConversationDictation]. */
+    internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean =
+        dictation.sendDictationTranscriptIfOriginUnchanged(request)
 
     internal val legacyDraftMigrationSource by lazy { LegacyDraftMigrationSource(appContext) }
     internal val editorSourceStore: EditorSourceStore = EditorSourceStore.create(appContext)
@@ -474,13 +483,8 @@ class WhiteNoiseAppState private constructor(
     internal val draftAttachmentRemovalTombstones = DraftAttachmentRemovalTombstones()
     internal val chatMuteRepository = ChatMuteRepository(MarmotChatMuteGateway(::marmot), marmotIoDispatcher)
 
-    // Which of the two sequential signer round-trips the Amber sign-in is
-    // waiting on (1 = identity request, 2 = identity proof), or null when
-    // idle. The prompts are protocol-sequential — the proof can't be built
-    // before the signer reveals which key signs it — so the fix for the
-    // "sign-in hangs" perception is telling the user where they are.
-    var amberSignInStage by mutableStateOf<Int?>(null)
-        private set
+    /** Pending Amber signer round-trip (1 = identity request, 2 = identity proof), or null when idle. */
+    val amberSignInStage: Int? get() = identityImport.amberSignInStage
 
     /**
      * App-lifetime cache of decrypted attachment bytes, keyed by the globally
@@ -526,8 +530,8 @@ class WhiteNoiseAppState private constructor(
      */
     private val mediaThumbnailCache =
         dev.ipf.whitenoise.android.media.ByteSizeLruCache<String, dev.ipf.whitenoise.android.media.MediaThumbnail>(
-            maxBytes = mediaThumbnailCacheMaxBytes(context),
-            maxEntryBytes = mediaThumbnailCacheMaxBytes(context),
+            maxBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
+            maxEntryBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
             sizeOf = { it.bitmap.allocationByteCount },
         )
 
@@ -1128,7 +1132,7 @@ class WhiteNoiseAppState private constructor(
     internal fun publishTtsResolution(resolution: TtsResolutionResult?) = readAloud.publishTtsResolution(resolution)
 
     val ttsDiscoveryComplete: Boolean get() = readAloud.ttsDiscoveryComplete
-    val ttsHasUsableEngine: Boolean get() = readAloud.ttsHasUsableEngine
+    val ttsCanOfferPlayback: Boolean get() = !ttsDiscoveryComplete || readAloud.ttsHasUsableEngine
 
     /** Tests inject a scripted store; production seals push state in the Keystore-backed default. */
     private val pushTokenStore = pushTokenStoreOverride ?: PushTokenStore.create(appContext)
@@ -1147,16 +1151,16 @@ class WhiteNoiseAppState private constructor(
     var retainedAccountReactivationRef by mutableStateOf<String?>(null)
         private set
 
-    var accounts by mutableStateOf(initialAccounts)
+    private val accountInventory = AccountInventory(initialAccounts)
+
+    /** The last authoritative account list, published for observers that run with no Compose runtime. */
+    internal val authoritativeAccounts = accountInventory.authoritativeAccounts
+
+    var accounts by accountInventory::accounts
         private set
 
-    /**
-     * Whether the current [accounts] came from a successful account read (or the process's initial accounts), so a
-     * missing account can tell "removed" from "not read". Automatic work for an account an authoritative list lacks
-     * ends; any other waits (#3308). A failed read clears it, since the list it leaves behind says nothing about
-     * which accounts survive, so a surviving account's work is never ended by a refresh that did not complete.
-     */
-    internal var accountListLoaded by mutableStateOf(initialAccounts.isNotEmpty())
+    /** Whether [accounts] came from a successful read. See [AccountInventory.loaded]. */
+    internal var accountListLoaded by accountInventory::loaded
 
     internal val accountUnreadStore = AccountUnreadStore()
     internal val runtimeMirrors = RuntimeMirrors()
@@ -1351,27 +1355,14 @@ class WhiteNoiseAppState private constructor(
 
     internal fun currentPartialNotice(): TransientNotice? = transientNotices.partial()
 
-    /** Launch geometry belongs to this one profile presentation, never the next request. */
-    internal var pendingProfileContour: dev.ipf.whitenoise.android.ui.settings.SettingsContour? = null
-        private set
-    internal var pendingProfileOrigin by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-        private set
-    internal var pendingProfilePresentationId by mutableLongStateOf(0L)
-        private set
-    var pendingProfileNpub by mutableStateOf<String?>(null)
-        private set
-
-    /** Ephemeral metadata carried by a live user-directory result. */
-    var pendingProfileMetadata by mutableStateOf<UserProfileMetadataFfi?>(null)
-        private set
-
-    /**
-     * Whether the presented profile was opened from user search. Tracked
-     * separately from [pendingProfileMetadata], which is also the fallback for
-     * profile data generally and so cannot identify the entry point.
-     */
-    var pendingProfileFromDiscovery by mutableStateOf(false)
-        private set
+    private val pendingProfileSheet = PendingProfileSheet()
+    internal val pendingProfileContour get() = pendingProfileSheet.pendingProfileContour
+    internal val pendingProfileOrigin get() = pendingProfileSheet.pendingProfileOrigin
+    internal val pendingProfilePresentationId get() = pendingProfileSheet.pendingProfilePresentationId
+    internal val pendingProfileGroupsInCommon get() = pendingProfileSheet.pendingProfileGroupsInCommon
+    val pendingProfileNpub get() = pendingProfileSheet.pendingProfileNpub
+    val pendingProfileMetadata get() = pendingProfileSheet.pendingProfileMetadata
+    val pendingProfileFromDiscovery get() = pendingProfileSheet.pendingProfileFromDiscovery
 
     // staleness-exempt: observable relationship version consumed as a Compose key.
     var relationshipRevision by mutableLongStateOf(0L)
@@ -1404,6 +1395,63 @@ class WhiteNoiseAppState private constructor(
     // staleness-exempt: observable process identity serialized through destructive-wipe state transitions.
     var runtimeGeneration by mutableIntStateOf(0)
         private set
+
+    /** Direct identity import, setup recovery and Amber login; account activation stays here. */
+    @Suppress("MaxLineLength")
+    internal val identityImport: AppIdentityImport =
+        AppIdentityImport(
+            identityLoginCalls = identityLoginCalls,
+            amberSigner = amberSigner,
+            marmotIoDispatcher = marmotIoDispatcher,
+            host =
+                object : AppIdentityImportHost {
+                    override val runtimeGeneration get() = this@WhiteNoiseAppState.runtimeGeneration
+                    override val amberPublicKeyRequest get() = this@WhiteNoiseAppState.amberPublicKeyRequest
+                    override val accountSession get() = this@WhiteNoiseAppState.accountSession
+                    override val accountSetup get() = this@WhiteNoiseAppState.accountSetup
+
+                    override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
+
+                    override fun marmotOrNull(): MarmotInterface? = this@WhiteNoiseAppState.marmotOrNull()
+
+                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
+
+                    override suspend fun <T> withAccountLifetime(block: suspend () -> T): T = this@WhiteNoiseAppState.withAccountLifetime(block)
+
+                    override suspend fun refreshAccounts() = this@WhiteNoiseAppState.refreshAccounts()
+
+                    override suspend fun activateAccountSession(request: AccountSessionActivationRequest) =
+                        this@WhiteNoiseAppState.activateAccountSession(request)
+
+                    override suspend fun refreshLocalNotificationSettings() = this@WhiteNoiseAppState.refreshLocalNotificationSettings()
+
+                    override fun publishImportedIdentityReady() {
+                        phase = AppPhase.Ready
+                        presentTransient(R.string.toast_identity_imported)
+                    }
+
+                    override fun warmProfile(accountIdHex: String) = profiles.warmProfile(accountIdHex)
+
+                    override fun rememberRemoteSignerAccount(
+                        accountIdHex: String,
+                        remote: Boolean,
+                    ) = this@WhiteNoiseAppState.rememberRemoteSignerAccount(accountIdHex, remote)
+
+                    override fun presentAmberSignInFailure(error: Throwable) {
+                        if (error is MarmotKitException.ExternalSignerRejected) {
+                            presentTransient(R.string.toast_amber_sign_in_cancelled, kind = TransientNoticeKind.Information)
+                        } else {
+                            appStateDebug(error) { "amber login failed: ${error.readableMessage()}" }
+                            presentFailure(
+                                R.string.toast_couldnt_login_amber,
+                                "AMBER_SIGN_IN",
+                                error,
+                                detail = amberSignInFailureDetail(error),
+                            )
+                        }
+                    }
+                },
+        )
 
     val appUpdateInfo: AppUpdateInfo get() = updates.appUpdateInfo
 
@@ -2121,162 +2169,6 @@ class WhiteNoiseAppState private constructor(
         accountRef: String,
         groupIdHex: String,
     ): Long = composerDraftExpansionBridge.generation(accountRef, groupIdHex)
-
-    private fun conversationDictationDraftSnapshot(
-        accountRef: String,
-        groupIdHex: String,
-    ): ConversationDictationDraftSnapshot {
-        // A repository/attachment mutation can advance the generation from a
-        // worker while this main-thread lifecycle cache is read. Take a second
-        // generation sample and retry once so the pair normally describes one
-        // stable observation; the conditional write still fails closed if a
-        // later mutation wins the race.
-        repeat(2) {
-            val before = draftWriter.generation(accountRef, groupIdHex)
-            val value = draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
-            val after = draftWriter.generation(accountRef, groupIdHex)
-            if (before == after) return ConversationDictationDraftSnapshot(value, after.value)
-        }
-        val latest = draftWriter.generation(accountRef, groupIdHex)
-        val value = draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
-        return ConversationDictationDraftSnapshot(value, latest.value)
-    }
-
-    private fun writeCompletedDictationDraft(
-        accountRef: String,
-        groupIdHex: String,
-        expectedRevision: Long,
-        value: TextFieldValue,
-    ): dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite =
-        if (appLock.screenVisible || appLock.evaluationPending) {
-            dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite.DeferredByHost
-        } else {
-            composerDraftExpansionBridge
-                .writeDraftIfCurrent(accountRef, groupIdHex, expectedRevision, value)
-                ?.let(dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite::Written)
-                ?: dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite.Refused
-        }
-
-    private fun setConversationDictationDraftIfCurrent(
-        accountRef: String,
-        groupIdHex: String,
-        expectedRevision: Long,
-        value: TextFieldValue,
-    ): Long? =
-        writeConversationDictationDraftWhenUnlocked(appLock.screenVisible, appLock.evaluationPending) {
-            composerDraftExpansionBridge.writeDraftIfCurrent(accountRef, groupIdHex, expectedRevision, value)
-        }
-
-    /**
-     * Runs on the process mutationsScope's main dispatcher, as do composer mode changes.
-     * Origin resolution, the draft claim and mounted-controller admission have no suspension between them.
-     * Failed or unknown sends preserve their captured text instead of borrowing another editor's state.
-     */
-    internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {
-        val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
-        val initialReply =
-            conversationDictationReplyTargetResolution(
-                request.accountRef,
-                request.groupIdHex,
-                request.replyToMessageIdHex,
-            )
-        val draftMatches =
-            current.revision == request.expectedDraftRevision &&
-                current.value.text == request.expectedDraftText
-        val replyOriginAvailable =
-            when (initialReply) {
-                ConversationDictationReplyTargetResolution.Detached -> request.replyToMessageIdHex == null
-                ConversationDictationReplyTargetResolution.Mismatch -> false
-                is ConversationDictationReplyTargetResolution.Mounted -> true
-            }
-        val dispatchStarted = draftMatches && replyOriginAvailable && request.beginDispatch()
-        if (!dispatchStarted) return false
-        return when (
-            val liveReply =
-                conversationDictationReplyTargetResolution(
-                    request.accountRef,
-                    request.groupIdHex,
-                    request.replyToMessageIdHex,
-                )
-        ) {
-            ConversationDictationReplyTargetResolution.Detached ->
-                when {
-                    request.replyToMessageIdHex != null -> rejectDictationDispatchBeforeTransport(request)
-                    // No composer is mounted to refuse it, and this path sends straight to MDK.
-                    exceedsOutgoingMessageLimit(request.payload.trim()) -> {
-                        present(R.string.toast_message_too_long)
-                        rejectDictationDispatchBeforeTransport(request)
-                    }
-                    else -> sendDetachedDictationText(request)
-                }
-            ConversationDictationReplyTargetResolution.Mismatch -> rejectDictationDispatchBeforeTransport(request)
-            is ConversationDictationReplyTargetResolution.Mounted ->
-                sendDictationThroughMountedController(liveReply.controller, request)
-        }
-    }
-
-    private fun rejectDictationDispatchBeforeTransport(request: ConversationDictationSendRequest): Boolean {
-        request.onDispatchRejectedBeforeTransport()
-        return false
-    }
-
-    /** Sends through the mounted composer: with its staged attachments when it holds any, else as plain text. */
-    private suspend fun sendDictationThroughMountedController(
-        controller: ConversationController,
-        request: ConversationDictationSendRequest,
-    ): Boolean {
-        controller.stagedAttachmentSender
-            ?.takeIf(StagedAttachmentSender::hasStagedAttachments)
-            ?.let { staged -> return sendDictationWithStagedAttachments(staged, request) }
-        val replyTarget = controller.replyingTo
-        var pendingShown = false
-        var durablyAccepted = false
-        return try {
-            durablyAccepted =
-                sendConversationText(
-                    controller,
-                    request.payload,
-                    onSendSettled = request.onTextSendSettled,
-                    onAccepted = {
-                        pendingShown = true
-                        request.onPendingShown()
-                    },
-                )
-            if (!durablyAccepted && !pendingShown) rejectDictationDispatchBeforeTransport(request) else durablyAccepted
-        } finally {
-            if (!durablyAccepted && replyTarget != null && controller.replyingTo == null) {
-                controller.replyingTo = replyTarget
-            }
-        }
-    }
-
-    /**
-     * Sends the dictated text together with the composer's staged attachments, as an ordinary Send would.
-     *
-     * A refusal publishes nothing and releases the dispatch claim, so the transcript returns to the draft
-     * with the attachments still staged instead of leaving as a text-only message.
-     */
-    private suspend fun sendDictationWithStagedAttachments(
-        staged: StagedAttachmentSender,
-        request: ConversationDictationSendRequest,
-    ): Boolean {
-        if (staged.sendWithCaption(request.payload, request.onPendingShown)) return true
-        return rejectDictationDispatchBeforeTransport(request)
-    }
-
-    private fun conversationDictationReplyTargetResolution(
-        accountRef: String,
-        groupIdHex: String,
-        replyToMessageIdHex: String?,
-    ): ConversationDictationReplyTargetResolution =
-        synchronized(conversationControllerLock) {
-            resolveConversationDictationReplyTarget(
-                conversationControllers,
-                accountRef,
-                groupIdHex,
-                replyToMessageIdHex,
-            )
-        }
 
     /** Hydrates the selected composer from MDK without retaining attachment plaintext in Android state. */
     fun loadDraft(
@@ -3715,306 +3607,27 @@ class WhiteNoiseAppState private constructor(
     /** Runs post-create enrichment without delaying the accepted identity or actionable route. */
     private fun launchIdentityPostCreateWarmup(summary: AccountSummaryFfi) = profileSignUp.launchIdentityPostCreateWarmup(summary)
 
-    /**
-     * Reports how the import ended. Failures are reported to the caller (not
-     * toasted from here) so the identity-entry form can show a readable inline
-     * error next to the field — the raw engine message only goes to the debug
-     * log.
-     */
-    internal suspend fun importIdentity(identity: String): IdentityImportOutcome {
-        val trimmed = identity.trim()
-        if (!permitsDirectIdentityImport(trimmed)) return IdentityImportOutcome.Failed
-        return try {
-            // Read without requiring a runtime, so an injected login seam reaches its engine calls unchanged.
-            val originRuntime = marmotRuntime?.marmot
-            val originEpoch = runtimeGeneration
-            val originSelection = accountSession.handoff.capture()
-            val ownsOrigin = {
-                runtimeGeneration == originEpoch &&
-                    marmotRuntime?.marmot === originRuntime &&
-                    accountSession.handoff.isCurrent(originSelection)
-            }
-            val setup = beginIdentitySetup(trimmed, originRuntime, originEpoch, ownsOrigin)
-            if (setup != null) {
-                IdentityImportOutcome.SetupStarted
-            } else {
-                val summary = engineLogin(trimmed, ownsOrigin)
-                activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
-                IdentityImportOutcome.Success
-            }
-        } catch (error: Throwable) {
-            rethrowIfCancellation(error)
-            logRedactedIdentityFailure("identity import", error)
-            identityImportOutcome(error)
-        }
-    }
+    /** Reports how the import ended; see [AppIdentityImport.importIdentity]. */
+    @Suppress("MaxLineLength")
+    internal suspend fun importIdentity(identity: String): IdentityImportOutcome = identityImport.importIdentity(identity)
 
-    /**
-     * Consent-gated recovery for an account whose pre-journal setup left an
-     * ambiguous partial shape behind. Reachable only after the engine reported
-     * [IdentityImportOutcome.SetupRecoveryRequired] and the user affirmed that
-     * an already-published KeyPackage may be left orphaned — the engine refuses
-     * the rotation without that acknowledgement, so it is never inferred here.
-     *
-     * The one-call engine API clears the partial shape and retries login
-     * itself, so no separate reset step is issued.
-     */
-    internal suspend fun recoverIncompleteIdentitySetup(identity: String): IdentityImportOutcome {
-        val trimmed = identity.trim()
-        if (!permitsDirectIdentityImport(trimmed)) return IdentityImportOutcome.Failed
-        return try {
-            val originRuntime = marmotRuntime?.marmot
-            val originEpoch = runtimeGeneration
-            val originSelection = accountSession.handoff.capture()
-            val ownsOrigin = {
-                runtimeGeneration == originEpoch &&
-                    marmotRuntime?.marmot === originRuntime &&
-                    accountSession.handoff.isCurrent(originSelection)
-            }
-            val summary = engineRecoveringLogin(trimmed, ownsOrigin)
-            activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
-            IdentityImportOutcome.Success
-        } catch (error: Throwable) {
-            rethrowIfCancellation(error)
-            logRedactedIdentityFailure("identity setup recovery", error)
-            identityImportOutcome(error)
-        }
-    }
+    /** Consent-gated setup recovery; see [AppIdentityImport.recoverIncompleteIdentitySetup]. */
+    @Suppress("MaxLineLength")
+    internal suspend fun recoverIncompleteIdentitySetup(identity: String): IdentityImportOutcome = identityImport.recoverIncompleteIdentitySetup(identity)
 
-    /** The import's captured runtime, failing like any native call when the import started without one. */
-    private fun requireImportRuntime(runtime: MarmotInterface?): MarmotInterface = requireNotNull(runtime) { "Marmot is not initialized" }
-
-    /** Only MDK's explicit legacy-account refusal retains the consent-gated old login path. */
-    private suspend fun beginIdentitySetup(
-        nsec: String,
-        originRuntime: MarmotInterface?,
-        originEpoch: Int,
-        ownsOrigin: () -> Boolean,
-    ): OnboardingSnapshotFfi? {
-        identityLoginCalls?.let { calls ->
-            val snapshot =
-                withAccountLifetime {
-                    if (!ownsOrigin()) throw CancellationException("Import origin was replaced")
-                    calls.beginOnboarding(nsec)
-                }
-            snapshot?.let { accountSetup.open(it, requireImportRuntime(originRuntime), originEpoch, ownsOrigin) }
-            return snapshot
-        }
-        return try {
-            accountSetup.begin(nsec, ownsOrigin)
-        } catch (_: MarmotKitException.OnboardingActionUnavailable) {
-            // An unfinished interactive checkpoint is returned by begin, never routed here.
-            // MDK also rejects legacy login for interactive ownership as a second barrier.
-            null
-        }
-    }
-
-    /** Imports an identity with public NIP-65 defaults and White Noise key-package and inbox routes. */
-    private suspend fun engineLogin(
-        nsec: String,
-        ownsOrigin: () -> Boolean,
-    ): AccountSummaryFfi =
-        withAccountLifetime {
-            if (!ownsOrigin()) throw CancellationException("Import origin was replaced")
-            engineLoginLocked(nsec)
-        }
-
-    private suspend fun engineLoginLocked(nsec: String): AccountSummaryFfi {
-        val relays = MarmotClient.bootstrapRelays
-        val injected = identityLoginCalls
-        if (injected != null) return injected.login(nsec, whiteNoiseNip65Relays, relays)
-        return marmotIo { login(nsec, whiteNoiseNip65Relays, relays, whiteNoiseInboxRelays) }
-    }
-
-    /**
-     * Recovers an incomplete setup only after the consent prompt confirms the invitation-key risk.
-     * The acknowledgement is constant; recovery keeps the same NIP-65 and inbox defaults as login.
-     */
-    private suspend fun engineRecoveringLogin(
-        nsec: String,
-        ownsOrigin: () -> Boolean,
-    ): AccountSummaryFfi =
-        withAccountLifetime {
-            if (!ownsOrigin()) throw CancellationException("Import origin was replaced")
-            engineRecoveringLoginLocked(nsec)
-        }
-
-    private suspend fun engineRecoveringLoginLocked(nsec: String): AccountSummaryFfi {
-        val relays = MarmotClient.bootstrapRelays
-        val injected = identityLoginCalls
-        if (injected != null) {
-            return injected.loginRecoveringIncompleteSetup(
-                nsec,
-                whiteNoiseNip65Relays,
-                relays,
-                acknowledgePossibleKeyPackageOrphan = true,
-            )
-        }
-        return marmotIo {
-            loginRecoveringIncompleteSetup(
-                nsec,
-                whiteNoiseNip65Relays,
-                relays,
-                acknowledgePossibleKeyPackageOrphan = true,
-                inboxRelays = whiteNoiseInboxRelays,
-            )
-        }
-    }
-
-    /**
-     * Pending setup keeps its route; only a completed activation receipt can announce an imported identity.
-     * An import that started without a runtime fails its ownership check like any native call.
-     */
+    /** Activates an imported identity; see [AppIdentityImport.activateImportedIdentity]. */
     internal suspend fun activateImportedIdentity(
         summary: AccountSummaryFfi,
         expectedRuntime: MarmotInterface?,
         expectedEpoch: Int,
         expectedSelection: Long? = null,
-    ) {
-        val ownsRuntime = { runtimeGeneration == expectedEpoch && marmot() === expectedRuntime }
-        withAccountLifetime {
-            if (!ownsRuntime()) throw CancellationException("Import runtime was replaced")
-            marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
-        }
-        refreshAccounts()
-        if (expectedSelection != null && !accountSession.handoff.isCurrent(expectedSelection)) {
-            throw CancellationException("Import selection was replaced")
-        }
-        val receipt =
-            activateAccountSession(AccountSessionActivationRequest(summary.label, shouldActivate = ownsRuntime))
-        if (receipt != null) {
-            accountSession.finishImportedIdentity(
-                receipt = receipt,
-                refreshSettings = ::refreshLocalNotificationSettings,
-                publishReady = {
-                    phase = AppPhase.Ready
-                    presentTransient(R.string.toast_identity_imported)
-                },
-                warmProfile = { profiles.warmProfile(summary.accountIdHex) },
-            )
-        }
-    }
-
-    // The submitted nsec can surface in the engine's error text, so redact
-    // before logging (mirrors exportActiveAccountNsec) and don't pass the raw
-    // throwable to the logger, whose stack trace would echo the unredacted
-    // message.
-    private fun logRedactedIdentityFailure(
-        stage: String,
-        error: Throwable,
-    ) {
-        appStateDebug { "$stage failed: ${DiagnosticFormatter.redactError(error.readableMessage())}" }
-    }
+    ) = identityImport.activateImportedIdentity(summary, expectedRuntime, expectedEpoch, expectedSelection)
 
     /** Whether a NIP-55 external signer (Amber) is installed — gates the UI entry point. */
     fun isAmberSignerInstalled(): Boolean = amberSigner.isSignerInstalled()
 
-    /**
-     * Opens staged Amber setup or legacy login with public NIP-65 defaults and White Noise inbox routes.
-     * Re-registers the signer before exposing the account; failures keep existing accounts intact.
-     */
-    suspend fun loginWithAmber() {
-        try {
-            val runtime = marmot()
-            val epoch = runtimeGeneration
-            val selection = accountSession.handoff.capture()
-            amberSignInStage = 1
-            val reportedPubkey = withContext(Dispatchers.IO) { amberPublicKeyRequest() }
-
-            // Normalize npub/hex to the canonical hex the account is keyed by, so
-            // the login-time signer and the startup re-registration signer share
-            // the same current_user.
-            fun requireRuntime() {
-                if (
-                    runtimeGeneration != epoch ||
-                    marmot() !== runtime ||
-                    !accountSession.handoff.isCurrent(selection)
-                ) {
-                    throw CancellationException("Amber owner was replaced")
-                }
-            }
-            val pubkeyHex =
-                withAccountLifetime {
-                    requireRuntime()
-                    withContext(marmotIoDispatcher) { runtime.accountIdHex(reportedPubkey) }
-                }
-                    ?: throw MarmotKitException.Runtime("signer returned an invalid public key")
-            amberSignInStage = 2
-            val snapshot =
-                try {
-                    withAccountLifetime {
-                        requireRuntime()
-                        withContext(marmotIoDispatcher) {
-                            runtime.beginExternalSignerOnboarding(
-                                pubkeyHex,
-                                amberSigner.buildSigner(pubkeyHex),
-                                setupOptions(),
-                            )
-                        }
-                    }
-                } catch (_: MarmotKitException.OnboardingActionUnavailable) {
-                    null
-                }
-            if (snapshot != null) {
-                requireRuntime()
-                rememberRemoteSignerAccount(pubkeyHex, remote = false)
-                accountSetup.open(snapshot, runtime, epoch) { accountSession.handoff.isCurrent(selection) }
-                return
-            }
-            val summary = loginAmberFallback(runtime, pubkeyHex, ::requireRuntime)
-            rememberRemoteSignerAccount(pubkeyHex, remote = false)
-            activateImportedIdentity(summary, runtime, epoch, selection)
-        } catch (error: Throwable) {
-            rethrowIfCancellation(error)
-            if (error is MarmotKitException.ExternalSignerRejected) {
-                presentTransient(R.string.toast_amber_sign_in_cancelled, kind = TransientNoticeKind.Information)
-            } else {
-                appStateDebug(error) { "amber login failed: ${error.readableMessage()}" }
-                presentFailure(
-                    R.string.toast_couldnt_login_amber,
-                    "AMBER_SIGN_IN",
-                    error,
-                    detail = amberSignInFailureDetail(error),
-                )
-            }
-        } finally {
-            amberSignInStage = null
-        }
-    }
-
-    private suspend fun loginAmberFallback(
-        runtime: MarmotInterface,
-        pubkeyHex: String,
-        requireRuntime: () -> Unit,
-    ): AccountSummaryFfi {
-        val summary =
-            withAccountLifetime {
-                requireRuntime()
-                withContext(marmotIoDispatcher) {
-                    runtime.loginExternalSigner(
-                        pubkeyHex,
-                        amberSigner.buildSigner(pubkeyHex),
-                        whiteNoiseNip65Relays,
-                        MarmotClient.bootstrapRelays,
-                        whiteNoiseInboxRelays,
-                    )
-                }
-            }
-        // Mirror the cold-start restore barrier before exposing the main
-        // shell. loginExternalSigner creates and reconciles the account,
-        // but a fresh account's worker/relay runtime can still be replacing
-        // its setup-time signer as that call returns. Re-registering through
-        // the restore path performs one final reconciliation with a stable
-        // callback, so an immediate createGroup cannot race that transition
-        // and fail until the next process restart (issue #1551).
-        withAccountLifetime {
-            requireRuntime()
-            withContext(marmotIoDispatcher) {
-                runtime.registerExternalSigner(summary.label, amberSigner.buildSigner(pubkeyHex))
-            }
-        }
-        return summary
-    }
+    /** Opens staged Amber setup or legacy login; see [AppIdentityImport.loginWithAmber]. */
+    suspend fun loginWithAmber() = identityImport.loginWithAmber()
 
     /** Publishes the newest engine account snapshot and rejects older list reads. */
     private suspend fun refreshAccountSnapshot(): List<AccountSummaryFfi> =
@@ -4050,7 +3663,7 @@ class WhiteNoiseAppState private constructor(
                 reconcilePendingForwardOwners(refreshedAccounts, requestToken)
                 launchMutation { refreshSignInReviewAfterAccountLoad() }
                 retainProfileAlertsForAccounts(refreshedAccounts) { accountListLifetime.isCurrent(requestToken) }
-                scheduleDisplayAvatarAccountReconciliation(refreshedAccounts, requestToken)
+                scheduleAccountResidueReconciliation(refreshedAccounts, requestToken)
             }
             if (accountListLifetime.isCurrent(requestToken)) publishedAccounts else accounts
         }
@@ -4772,7 +4385,7 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
         settings.reloadMediaAutoDownloadMatrix()
         phase = AppPhase.Onboarding
-        wipeSignedOutMedia(account)
+        clearSignedOutAccountResidue(account)
         notificationDelivery.settleFcmAfterSignOut(next, refreshed)
         notificationDelivery.localNotificationSettings = null
         if (!draftsSaved) present(R.string.toast_draft_save_failed)
@@ -4928,7 +4541,7 @@ class WhiteNoiseAppState private constructor(
             if (!clearHiddenMessagesForAccount(wipedRef)) {
                 appStateDebug { "hidden-message cleanup failed after wipe account=${wipedRef.take(8)}" }
             }
-            purgeWipedAccountSources(wipedRef, wipedShareAccount)
+            clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)
             val refreshedAccountsResult =
                 runCatchingCancellable {
                     marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccounts() }
@@ -5120,7 +4733,7 @@ class WhiteNoiseAppState private constructor(
 
     fun selectTtsEngine(enginePackage: String) = readAloud.selectTtsEngine(enginePackage)
 
-    suspend fun refreshTtsAvailability() = readAloud.refreshTtsAvailability()
+    suspend fun refreshTtsAvailability(ifNeeded: Boolean = false) = readAloud.refreshTtsAvailability(ifNeeded)
 
     fun setMediaAutoDownload(
         type: MediaAutoDownloadType,
@@ -5787,20 +5400,7 @@ class WhiteNoiseAppState private constructor(
             }
         }.getOrNull()
 
-    fun presentProfilePayload(raw: String): Boolean {
-        val link = ProfileLink.parse(raw) ?: return false
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = null
-        pendingProfileGroupsInCommon = false
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-        pendingProfileNpub = link.npub
-        return true
-    }
-
-    internal var pendingProfileGroupsInCommon by mutableStateOf(false)
-        private set
+    fun presentProfilePayload(raw: String): Boolean = pendingProfileSheet.presentProfilePayload(raw)
 
     /** Requests a profile with its initial groups-in-common view, clearing discovery-only metadata. */
     fun presentProfile(
@@ -5814,29 +5414,13 @@ class WhiteNoiseAppState private constructor(
         groupsInCommon: Boolean = false,
         origin: androidx.compose.ui.geometry.Rect? = null,
         contour: dev.ipf.whitenoise.android.ui.settings.SettingsContour? = null,
-    ) {
-        pendingProfilePresentationId++
-        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
-        pendingProfileContour = contour
-        pendingProfileGroupsInCommon = groupsInCommon
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-        pendingProfileNpub = npub
-    }
+    ) = pendingProfileSheet.presentProfileWithContour(npub, groupsInCommon, origin, contour)
 
     fun presentDiscoveredProfile(
         npub: String,
         profile: UserProfileMetadataFfi?,
         origin: androidx.compose.ui.geometry.Rect? = null,
-    ) {
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
-        pendingProfileGroupsInCommon = false
-        pendingProfileMetadata = profile
-        pendingProfileFromDiscovery = true
-        pendingProfileNpub = npub
-    }
+    ) = pendingProfileSheet.presentDiscoveredProfile(npub, profile, origin)
 
     // Null means the relationship is unreadable, not "not following" — the write
     // side throws without an active account, so a false here would enable a
@@ -5867,15 +5451,7 @@ class WhiteNoiseAppState private constructor(
         presentProfile(npub(accountIdHex))
     }
 
-    fun clearPresentedProfile() {
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = null
-        pendingProfileGroupsInCommon = false
-        pendingProfileNpub = null
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-    }
+    fun clearPresentedProfile() = pendingProfileSheet.clearPresentedProfile()
 
     private val chatCreateOpenTiming = ChatCreateOpenTimingTracker()
 
@@ -6151,7 +5727,7 @@ class WhiteNoiseAppState private constructor(
             mutationsScope.launch(Dispatchers.IO) { conversationNotificationRouting }
             mutationsScope.launch(Dispatchers.IO) { conversationAlertPreferences }
             appLock.prewarmUnlockTimestamp()
-            mutationsScope.launch { refreshTtsAvailability() }
+            mutationsScope.launch { loadMediaThumbnailCacheBudget(appContext, mediaThumbnailCache) }
         }
     }
 

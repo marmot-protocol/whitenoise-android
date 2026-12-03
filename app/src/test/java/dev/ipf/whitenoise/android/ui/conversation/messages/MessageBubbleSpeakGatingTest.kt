@@ -33,7 +33,7 @@ class MessageBubbleSpeakGatingTest {
                 editedText = null,
                 deleted = false,
                 invalidated = false,
-                ttsHasUsableEngine = true,
+                ttsCanOfferPlayback = true,
             ),
         )
     }
@@ -53,7 +53,7 @@ class MessageBubbleSpeakGatingTest {
                 editedText = null,
                 deleted = false,
                 invalidated = false,
-                ttsHasUsableEngine = true,
+                ttsCanOfferPlayback = true,
             ),
         )
         assertTrue(
@@ -62,7 +62,7 @@ class MessageBubbleSpeakGatingTest {
                 editedText = "edited",
                 deleted = false,
                 invalidated = false,
-                ttsHasUsableEngine = true,
+                ttsCanOfferPlayback = true,
             ),
         )
         assertTrue(
@@ -71,7 +71,7 @@ class MessageBubbleSpeakGatingTest {
                 editedText = null,
                 deleted = false,
                 invalidated = false,
-                ttsHasUsableEngine = true,
+                ttsCanOfferPlayback = true,
             ),
         )
     }
@@ -86,7 +86,7 @@ class MessageBubbleSpeakGatingTest {
                 editedText = null,
                 deleted = false,
                 invalidated = false,
-                ttsHasUsableEngine = false,
+                ttsCanOfferPlayback = false,
             ),
         )
     }

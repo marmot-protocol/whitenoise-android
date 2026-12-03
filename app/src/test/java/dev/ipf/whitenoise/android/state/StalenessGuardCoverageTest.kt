@@ -79,13 +79,16 @@ class StalenessGuardCoverageTest {
         val profilePresentations = productionSource("AppProfilePresentations.kt")
         val launcherShortcuts = productionSource("AppLauncherShortcuts.kt")
         val contactDetails = productionSource("AppContactDetails.kt")
+        val identityImport = productionSource("AppIdentityImport.kt")
         val notificationContent = productionSource("AppStateNotificationContent.kt")
         val notificationDelivery = productionSource("NotificationDeliveryController.kt")
         val chats = productionSource("ChatsController.kt")
+        val memberFetches = productionSource("ChatsControllerMemberFetches.kt")
         val conversation = productionSource("ConversationController.kt")
         val nativePushFallback = productionSource("NativePushFallbackRuntime.kt")
         val directChatResolution = productionSource("DirectChatResolution.kt")
         val timelineSession = productionSource("ConversationTimelineSession.kt")
+        val groupRecovery = productionSource("ConversationControllerGroupRecovery.kt")
         val mutationPresentation = productionSource("ConversationMutationPresentation.kt")
         val guardedPaths =
             mapOf(
@@ -181,8 +184,8 @@ class StalenessGuardCoverageTest {
                         "val confirmed =",
                         "applyPinState(ChatPinStateFfi(confirmed))",
                     ),
-                "ChatsController.kt:schedulePendingMemberFetches" to
-                    listOf("bindEpoch", "memberCacheEpoch", "memberCacheLifetime.isCurrent"),
+                "ChatsControllerMemberFetches.kt:schedulePendingMemberFetches" to
+                    listOf("host.bindEpoch", "host.memberCacheEpoch", "host.memberCacheLifetime.isCurrent"),
                 "ChatsController.kt:applyFetchedMemberSnapshot" to
                     listOf("isActiveBindEpoch(epoch)", "memberCacheLifetime.isCurrent"),
                 "DirectChatResolution.kt:resolveDirectChatGroup" to
@@ -219,28 +222,28 @@ class StalenessGuardCoverageTest {
                     listOf("shouldAcceptMediaUploadForAccount", "mediaUploadSessionEpoch"),
                 "ConversationController.kt:refreshManagementState" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
-                "ConversationController.kt:runGroupConvergenceEventLoop" to
+                "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to
                     listOf(
-                        "val runtime = conversationRuntimeGeneration",
+                        "val runtime = host.conversationRuntimeGeneration",
                         "ownsGroupRecoveryRead(account, groupId, runtime)",
-                        "synchronized(timelineSession.lock)",
-                        "if (owned) accountDevicesGroupRevision++",
+                        "synchronized(host.timelineSessionLock)",
+                        "if (owned) host.advanceAccountDevicesGroupRevision()",
                         "if (!invalidateEligibility()) return",
                         "watchGroupConvergenceEvents(stream, account, groupId, ::ownsStream, ::invalidateEligibility)",
                     ),
-                "ConversationController.kt:watchGroupConvergenceEvents" to
+                "ConversationControllerGroupRecovery.kt:watchGroupConvergenceEvents" to
                     listOf("stream.next()", "if (!invalidateEligibility()) return", "requestGroupConvergenceRead()"),
-                "ConversationController.kt:refreshGroupRecoveryStatus" to
+                "ConversationControllerGroupRecovery.kt:refreshGroupRecoveryStatus" to
                     listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
-                "ConversationController.kt:confirmGroupRejoin" to
+                "ConversationControllerGroupRecovery.kt:confirmGroupRejoin" to
                     listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
-                "ConversationController.kt:dismissGroupHistoryNotices" to
+                "ConversationControllerGroupRecovery.kt:dismissGroupHistoryNotices" to
                     listOf(
                         "groupRecoveryLifetime.capture",
                         "groupRecoveryLifetime.runIfCurrent",
                         "ownsGroupRecoveryGroup",
                     ),
-                "ConversationController.kt:declineGroupRejoin" to
+                "ConversationControllerGroupRecovery.kt:declineGroupRejoin" to
                     listOf(
                         "groupRecoveryLifetime.capture",
                         "groupRecoveryLifetime.runIfCurrent",
@@ -286,9 +289,9 @@ class StalenessGuardCoverageTest {
                 // Identity creation is an accepted engine mutation, not a replaceable cache read.
                 "AppState.kt:createIdentity" to "authoritative identity command result",
                 // A successful import receipt owns its policy qualification and activation sequence.
-                "AppState.kt:activateImportedIdentity" to "authoritative imported identity command result",
+                "AppIdentityImport.kt:activateImportedIdentity" to "authoritative imported identity command result",
                 // One external-signer login completion creates and activates its own account.
-                "AppState.kt:loginWithAmber" to "authoritative identity command result",
+                "AppIdentityImport.kt:loginWithAmber" to "authoritative identity command result",
                 // Durable per-account clears are idempotent and fenced against later contact writes.
                 "AppState.kt:clearContactPrivateDetailsForAccount" to "idempotent account-private clear",
                 // Commits check editor/account ownership under the cleanup lock; refreshes reread current pixels.
@@ -387,6 +390,7 @@ class StalenessGuardCoverageTest {
                 asyncPublicationCandidates("AppProfilePresentations.kt", profilePresentations) +
                 asyncPublicationCandidates("AppLauncherShortcuts.kt", launcherShortcuts) +
                 asyncPublicationCandidates("AppContactDetails.kt", contactDetails) +
+                asyncPublicationCandidates("AppIdentityImport.kt", identityImport) +
                 asyncPublicationCandidates(
                     "AppStateNotificationContent.kt",
                     appState,
@@ -402,11 +406,13 @@ class StalenessGuardCoverageTest {
                     chats,
                     controllerFunctionSections(chatsControllerFiles()),
                 ) +
+                asyncPublicationCandidates("ChatsControllerMemberFetches.kt", memberFetches) +
                 asyncPublicationCandidates(
                     "ConversationController.kt",
                     conversation,
                     controllerFunctionSections(conversationControllerFiles()),
                 ) +
+                asyncPublicationCandidates("ConversationControllerGroupRecovery.kt", groupRecovery) +
                 asyncPublicationCandidates("DirectChatResolution.kt", directChatResolution) +
                 asyncPublicationCandidates("ConversationTimelineSession.kt", timelineSession) +
                 asyncPublicationCandidates("ConversationMutationPresentation.kt", mutationPresentation)
@@ -600,6 +606,7 @@ class StalenessGuardCoverageTest {
             "AppProfilePresentations.kt",
             "AppLauncherShortcuts.kt",
             "AppContactDetails.kt",
+            "AppIdentityImport.kt",
             "NotificationDeliveryController.kt",
             "ChatsController.kt",
             "ConversationController.kt",

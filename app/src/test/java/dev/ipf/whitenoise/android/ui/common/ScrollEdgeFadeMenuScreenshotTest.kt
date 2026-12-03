@@ -35,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Real Material popup content and its actual scroll state, not a simulated column. */
+/** Renders the app popup with its actual scroll state. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w320dp-h480dp-mdpi")
@@ -59,14 +59,18 @@ class ScrollEdgeFadeMenuScreenshotTest {
     /** Touch scrolling activates both continuation edges without fading the parent surface chrome. */
     @Test
     fun longMenuTouchScroll() {
-        render()
-        rule.onNodeWithTag(MENU).performTouchInput {
+        render(options = MenuOptions(dark = true, amoled = true))
+        val node = rule.onNodeWithTag(MENU)
+        val start = node.captureToImage().toPixelMap()
+        node.performTouchInput {
             swipeUp(startY = height * 0.75f, endY = height * 0.4f, durationMillis = 1000)
         }
         rule.waitForIdle()
-        val node = rule.onNodeWithTag(MENU)
         node.captureRoboImage("src/test/snapshots/scroll_edges_native_menu_middle.png")
         val pixels = node.captureToImage().toPixelMap()
+        val center = pixels.width / 2
+        assertEquals(start[center, 0], pixels[center, 0])
+        assertEquals(start[center, start.height - 1], pixels[center, pixels.height - 1])
         assertTrue(pixels[8, 14] != Color.Cyan)
         assertTrue(pixels[8, pixels.height - 14] != Color.Cyan)
     }

@@ -253,7 +253,7 @@ class MaestroRuntimeHostTest {
                             context.getSharedPreferences(directory.name, Context.MODE_PRIVATE),
                             postcondition,
                         )
-                    val appLockFixtureCredential = requireMaestroSyntheticCredential(context, app, postcondition)
+                    val appLockFixtureCredential = requireMaestroSyntheticCredential(context, postcondition)
                     if (appLockFixtureCredential) {
                         credentialJournal =
                             MaestroCredentialJournal(context.getSharedPreferences(directory.name, Context.MODE_PRIVATE))

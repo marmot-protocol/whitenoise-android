@@ -105,14 +105,16 @@ internal class ConversationPlaceholderDragDeleteTest {
             }
             composeRule.waitForIdle()
 
+            // This controller is never started, so the transcript stays withheld and its rows keep their
+            // semantics in the unmerged tree alone.
             val lower =
                 composeRule
-                    .onNodeWithTag(messageBubbleRowTestTag(records[2].messageIdHex))
+                    .onNodeWithTag(messageBubbleRowTestTag(records[2].messageIdHex), useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .boundsInRoot.center
             val higher =
                 composeRule
-                    .onNodeWithTag(messageBubbleRowTestTag(records[0].messageIdHex))
+                    .onNodeWithTag(messageBubbleRowTestTag(records[0].messageIdHex), useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .boundsInRoot.center
             val host = composeRule.onNodeWithTag(HOST_TAG)

@@ -77,8 +77,7 @@ class SignInAlertPermissionGrantCoverageTest {
         grantAndRefresh()
         awaitPosts(tag(REVIEW), tag(COMPROMISE))
 
-        repeat(3) { appState.refreshLocalNotificationPermission() }
-        idle()
+        drainMutations { repeat(3) { appState.refreshLocalNotificationPermission() } }
         assertEquals(listOf(tag(REVIEW), tag(COMPROMISE)), postedTags())
     }
 
@@ -91,8 +90,7 @@ class SignInAlertPermissionGrantCoverageTest {
         grantAndRefresh()
         awaitPosts(tag(REVIEW))
 
-        repeat(2) { appState.refreshLocalNotificationPermission() }
-        idle()
+        drainMutations { repeat(2) { appState.refreshLocalNotificationPermission() } }
         assertEquals(listOf(tag(REVIEW)), postedTags())
     }
 
@@ -115,8 +113,7 @@ class SignInAlertPermissionGrantCoverageTest {
         grantAndRefresh()
         awaitPosts(tag(REVIEW), tag(COMPROMISE), tag(REVIEW))
 
-        repeat(3) { appState.refreshLocalNotificationPermission() }
-        idle()
+        drainMutations { repeat(3) { appState.refreshLocalNotificationPermission() } }
         assertEquals(listOf(tag(REVIEW), tag(COMPROMISE), tag(REVIEW)), postedTags())
     }
 
@@ -130,7 +127,7 @@ class SignInAlertPermissionGrantCoverageTest {
     fun appNotificationsSwitchedOffHoldNoticesBackBelowAndroid13() {
         val manager = shadowOf(context.getSystemService(NotificationManager::class.java))
         manager.setNotificationsEnabled(false)
-        appState.refreshLocalNotificationPermission()
+        drainMutations { appState.refreshLocalNotificationPermission() }
         assertTrue(appState.localNotificationPermissionGranted)
         runBlocking { appState.refreshSignInAlerts(ACTIVE) }
         idle()
@@ -201,19 +198,23 @@ class SignInAlertPermissionGrantCoverageTest {
         assertEquals(tags.toList(), postedTags())
     }
 
-    /** Runs [refreshes], then waits until every reconciliation they launched has finished. */
+    /**
+     * Runs [refreshes], then waits until the notification-switch reads they started and every reconciliation those
+     * reads launched have finished, so the app has observed the switch before the test changes it again.
+     */
     private fun drainMutations(refreshes: () -> Unit) {
-        val mutations = appState.mutationsScope.coroutineContext[Job]!!
-        val earlier = mutations.children.toSet()
+        val owners = listOf(appState.notificationScope, appState.mutationsScope).map { it.coroutineContext[Job]!! }
+        val earlier = owners.flatMap { it.children }.toSet()
         refreshes()
-        val launched = mutations.children.filterNot { it in earlier }.toList()
+
+        fun running() = owners.any { owner -> owner.children.any { it !in earlier && it.isActive } }
         val deadline = System.currentTimeMillis() + TIMEOUT_MILLIS
-        while (launched.any { it.isActive } && System.currentTimeMillis() < deadline) {
+        while (running() && System.currentTimeMillis() < deadline) {
             idle()
             Thread.sleep(POLL_MILLIS)
         }
         idle()
-        assertFalse(launched.any { it.isActive })
+        assertFalse(running())
     }
 
     /** Every sign-in notification Android was asked to post, in order, for any account. */

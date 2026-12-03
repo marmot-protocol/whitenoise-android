@@ -36,7 +36,8 @@ app/google-services.json
 app/src/staging/assets/whitenoise-audit-attestation-v1.json
 
 # Claude Code local runtime state
-.claude/
+.claude/*
+!.claude/skills
 
 # Kotlin incremental/compile artifacts
 .kotlin/

@@ -43,7 +43,7 @@ internal suspend fun ConversationController.dismissGroupCommitRefusal() {
     if (account == null || state.dismissing || state.refusedRelays.isEmpty()) return
     val groupIdHex = group.groupIdHex
     val runtimeGeneration = appState.runtimeGeneration
-    val owns = { ownsGroupRecoveryRead(account, groupIdHex, runtimeGeneration) }
+    val owns = { groupRecovery.ownsGroupRecoveryRead(account, groupIdHex, runtimeGeneration) }
     state.dismissing = true
     state.dismissFailure = null
     try {
@@ -55,7 +55,7 @@ internal suspend fun ConversationController.dismissGroupCommitRefusal() {
                 appState.marmotIo { acknowledgeGroupCommitUndelivered(account, groupIdHex) }
             }
         }.onSuccess {
-            readGroupConvergenceParkedAfterRetry()
+            groupRecovery.readGroupConvergenceParkedAfterRetry()
         }.onFailure {
             if (owns()) state.dismissFailure = R.string.group_commit_refusal_dismiss_failed
         }

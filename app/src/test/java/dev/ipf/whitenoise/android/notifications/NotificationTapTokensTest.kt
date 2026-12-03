@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.SharedPreferences
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,14 +15,31 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class NotificationTapTokensTest {
+    /** Creating the intent router leaves token storage unopened until a notification needs it. */
+    @Test
+    fun tokenStorageOpensOnFirstUse() {
+        var opens = 0
+        val prefs = FakeSharedPreferences()
+        val tokens =
+            NotificationTapTokens(
+                openPreferences = { prefs.also { opens++ } },
+                randomBytes = ::fillBytes,
+            )
+        assertEquals(0, opens)
+
+        val token = tokens.tokenFor("invite-key", ACCOUNT)
+        assertTrue(tokens.isValid("invite-key", token))
+        assertEquals(1, opens)
+    }
+
     @Test
     fun existingTokenDoesNotScanPreferencesForPruning() {
         val prefs = FakeSharedPreferences()
         val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
-        val token = tokens.tokenFor("invite-key")
+        val token = tokens.tokenFor("invite-key", ACCOUNT)
         prefs.allReadCount.set(0)
 
-        assertEquals(token, tokens.tokenFor("invite-key"))
+        assertEquals(token, tokens.tokenFor("invite-key", ACCOUNT))
 
         assertEquals(0, prefs.allReadCount.get())
     }
@@ -46,7 +64,7 @@ class NotificationTapTokensTest {
                     executor.submit<String> {
                         ready.countDown()
                         start.await()
-                        tokenStore.tokenFor("new-conversation")
+                        tokenStore.tokenFor("new-conversation", ACCOUNT)
                     }
                 }
             assertTrue(ready.await(5, TimeUnit.SECONDS))
@@ -67,7 +85,7 @@ class NotificationTapTokensTest {
         val prefs = FakeSharedPreferences()
         val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes, nowMillis = { now++ })
 
-        val token = tokens.tokenFor("invite-key")
+        val token = tokens.tokenFor("invite-key", ACCOUNT)
         assertTrue(tokens.isValid("invite-key", token))
 
         tokens.remove("invite-key")
@@ -87,7 +105,7 @@ class NotificationTapTokensTest {
             (0..NotificationTapTokens.MAX_STORED_TOKENS + 1)
                 .associate { index ->
                     val key = "invite-$index"
-                    key to tokens.tokenFor(key)
+                    key to tokens.tokenFor(key, ACCOUNT)
                 }.getValue(newestKey)
 
         assertEquals(NotificationTapTokens.MAX_STORED_TOKENS, prefs.tokenEntryCount())
@@ -100,14 +118,14 @@ class NotificationTapTokensTest {
         var now = 100L
         val prefs = FakeSharedPreferences()
         val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes, nowMillis = { now++ })
-        val firstToken = tokens.tokenFor("invite-0")
-        val secondToken = tokens.tokenFor("invite-1")
+        val firstToken = tokens.tokenFor("invite-0", ACCOUNT)
+        val secondToken = tokens.tokenFor("invite-1", ACCOUNT)
         repeat(NotificationTapTokens.MAX_STORED_TOKENS - 2) { index ->
-            tokens.tokenFor("invite-${index + 2}")
+            tokens.tokenFor("invite-${index + 2}", ACCOUNT)
         }
 
-        assertEquals(firstToken, tokens.tokenFor("invite-0"))
-        tokens.tokenFor("overflow")
+        assertEquals(firstToken, tokens.tokenFor("invite-0", ACCOUNT))
+        tokens.tokenFor("overflow", ACCOUNT)
 
         assertTrue(tokens.isValid("invite-0", firstToken))
         assertFalse(tokens.isValid("invite-1", secondToken))
@@ -127,7 +145,7 @@ class NotificationTapTokensTest {
     fun tokenValidationRejectsUnexpectedSizeAndAlphabetBeforeComparison() {
         val prefs = FakeSharedPreferences()
         val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
-        val token = tokens.tokenFor("invite-key")
+        val token = tokens.tokenFor("invite-key", ACCOUNT)
 
         assertEquals(32, token.length)
         assertTrue(tokens.isValid("invite-key", token))
@@ -142,6 +160,25 @@ class NotificationTapTokensTest {
             .putString(NotificationTapTokens.storageKey("invite-key"), "a".repeat(1_000_000))
             .apply()
         assertFalse(tokens.isValid("invite-key", token))
+    }
+
+    @Test
+    fun removeAccountsDropsTheDepartedAccountsTokensAndOwnerlessOnesOnWipe() {
+        val prefs = FakeSharedPreferences()
+        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
+        val leaving = tokens.tokenFor("leaving-card", ACCOUNT)
+        val staying = tokens.tokenFor("staying-card", OTHER_ACCOUNT)
+        prefs
+            .edit()
+            .putString(NotificationTapTokens.storageKey("legacy-card"), leaving)
+            .apply()
+
+        tokens.removeAccounts(AccountResidueMatch.departing(ACCOUNT, accountId = null))
+
+        assertFalse(tokens.isValid("leaving-card", leaving))
+        assertFalse("a token issued before owners were recorded", tokens.isValid("legacy-card", leaving))
+        assertTrue(tokens.isValid("staying-card", staying))
+        assertEquals("the staying token, its time and its owner", 3, prefs.all.size)
     }
 
     private fun fillBytes(bytes: ByteArray) {
@@ -269,5 +306,10 @@ class NotificationTapTokensTest {
                 removals.clear()
             }
         }
+    }
+
+    private companion object {
+        const val ACCOUNT = "account-leaving"
+        const val OTHER_ACCOUNT = "account-staying"
     }
 }

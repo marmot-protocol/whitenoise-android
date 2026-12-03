@@ -49,7 +49,7 @@ class AttachmentDownloadProductionWiringTest {
         val bubble = source("MediaFileBubble.kt").normalized()
         val shell = projectSource("ui/navigation/MainShell.kt").normalized()
         val appState = projectSource("state/AppState.kt").normalized()
-        val worker = projectSource("state/AttachmentDownloadWorker.kt").normalized()
+        val work = projectSource("state/AttachmentDownloadWork.kt").normalized()
 
         assertTrue("requestAttachmentInstallerHandoff(" in bubble)
         assertTrue(
@@ -57,7 +57,7 @@ class AttachmentDownloadProductionWiringTest {
         )
         assertTrue("attachmentInstallerHandoffEffect(appState" in shell)
         assertTrue("EncryptedAttachmentInstallerHandoffRecordStore.create(appContext)" in appState)
-        assertTrue("EncryptedAttachmentInstallerHandoffRecordStore.create(context)" in worker)
+        assertTrue("EncryptedAttachmentInstallerHandoffRecordStore.create(context)" in work)
     }
 
     /**

@@ -24,7 +24,7 @@ internal fun ChatHeaderSettingsScreen(
         preferences.shortcuts,
         preferences::toggle,
         onBack,
-        readAloudAvailable = appState.ttsHasUsableEngine,
+        readAloudAvailable = appState.ttsCanOfferPlayback,
     )
 }
 

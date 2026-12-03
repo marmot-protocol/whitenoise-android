@@ -49,6 +49,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
         "anchor": "fun ForwardMessagePickerContent(",
         "test_ids": [
+          "FIND-024",
           "MSG-010",
           "MSG-030",
           "PRO-008"
@@ -83,9 +84,9 @@
         ]
       },
       {
-        "surface": "ForwardTargetRow",
+        "surface": "Forward destination row",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
-        "anchor": "fun ForwardTargetRow(",
+        "anchor": "ChatPickerRow(",
         "test_ids": [
           "MSG-010",
           "PRO-008",
@@ -102,9 +103,9 @@
         ]
       },
       {
-        "surface": "Conversation polish ui/conversation/messages/ForwardMessagePicker.kt fun ForwardTargetRow(",
+        "surface": "Conversation polish ui/conversation/messages/ForwardMessagePicker.kt ChatPickerRow(",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
-        "anchor": "fun ForwardTargetRow(",
+        "anchor": "ChatPickerRow(",
         "test_ids": [
           "CON-035"
         ]
