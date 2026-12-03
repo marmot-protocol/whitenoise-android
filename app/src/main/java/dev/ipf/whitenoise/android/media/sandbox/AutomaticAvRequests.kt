@@ -74,6 +74,7 @@ internal class AutomaticAvRequests(
     }
 
     /** Validate bounded probe output before adopting metadata or copying pixels from shared memory. */
+    @Suppress("MissingUseCall") // The parent lease closes and acknowledges the shared memory.
     private fun probeInput(
         ticket: Operation,
         input: ParcelFileDescriptor,
@@ -103,6 +104,7 @@ internal class AutomaticAvRequests(
     }
 
     /** Return a bounded waveform from the selected local audio file, preserving typed source-refusal evidence. */
+    @Suppress("MissingUseCall") // The parent lease closes and acknowledges the shared memory.
     fun waveform(file: File): FloatArray? =
         transport.serialized(deadlineMs = MediaDecodePolicy.WAVEFORM_DEADLINE_MS) { ticket ->
             withMediaFile(ticket, file, "waveform") { input ->
@@ -201,6 +203,7 @@ internal class AutomaticAvRequests(
     }
 
     /** Keep descriptors and separate output mappings leased through confirmed retirement and copying. */
+    @Suppress("MissingUseCall") // The parent lease closes and acknowledges the shared memory.
     private fun <T> withFileOutput(
         ticket: Operation,
         call: AutomaticAvFileQueue.Call,
@@ -264,6 +267,7 @@ internal class AutomaticAvRequests(
         )
 
     /** Keep the exact parent-owned resource registered for the complete operation and its acknowledged close. */
+    @Suppress("MissingUseCall") // This generic lease is used below and closes the registered capability once.
     private fun <T : AutoCloseable, R> withParentResource(
         value: T,
         block: (T) -> R,
