@@ -196,7 +196,9 @@ class FloatingDictationBottomObstacleCoverageTest {
                             content = {
                                 Box(Modifier.fillMaxSize()) {
                                     if (visible.value) {
-                                        StickyFormActionBar(Modifier.align(Alignment.BottomCenter).floatingDictationFooter()) {
+                                        StickyFormActionBar(
+                                            Modifier.align(Alignment.BottomCenter).floatingDictationFooter(),
+                                        ) {
                                             Button(onClick = {}) { Text("Save") }
                                         }
                                     }
@@ -220,11 +222,13 @@ class FloatingDictationBottomObstacleCoverageTest {
 
     /** The Share-style footer leaves the screen background visible beside the button and behind navigation. */
     @Test
-    fun formRailLeavesNavigationInsetPaintToTheScreen() = assertInsetPaint(settings = false, expectedInsetColor = Color.Red)
+    fun formRailLeavesNavigationInsetPaintToTheScreen() =
+        assertInsetPaint(settings = false, expectedInsetColor = Color.Red)
 
     /** The full-width settings rail continues to paint behind system navigation. */
     @Test
-    fun settingsRailPaintIncludesTheConsumedNavigationInset() = assertInsetPaint(settings = true, expectedInsetColor = Color.Green)
+    fun settingsRailPaintIncludesTheConsumedNavigationInset() =
+        assertInsetPaint(settings = true, expectedInsetColor = Color.Green)
 
     /** Both rails keep the action above the inset, with independently checked paint ownership. */
     private fun assertInsetPaint(settings: Boolean, expectedInsetColor: Color) {
@@ -244,7 +248,9 @@ class FloatingDictationBottomObstacleCoverageTest {
                                             Button(onClick = {}) { Text("Save") }
                                         }
                                     } else {
-                                        StickyFormActionBar(Modifier.align(Alignment.BottomCenter).floatingDictationFooter()) {
+                                        StickyFormActionBar(
+                                            Modifier.align(Alignment.BottomCenter).floatingDictationFooter(),
+                                        ) {
                                             Button(onClick = {}) { Text("Save") }
                                         }
                                     }
@@ -274,7 +280,7 @@ class FloatingDictationBottomObstacleCoverageTest {
         assertEquals("the expected surface must paint behind system navigation", expectedInsetColor, insetPixel)
         if (!settings) {
             val footerEdgePixel = pixels[2, pixels.height - 48 - 22]
-            assertEquals("the screen background must remain visible beside the standalone button", Color.Red, footerEdgePixel)
+            assertEquals("the button footer must show the screen background", Color.Red, footerEdgePixel)
         }
     }
 
