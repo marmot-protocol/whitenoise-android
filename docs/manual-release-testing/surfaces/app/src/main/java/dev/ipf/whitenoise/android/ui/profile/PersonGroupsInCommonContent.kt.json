@@ -24,14 +24,6 @@
     ],
     "settings_controls": [
       {
-        "surface": "R.string.members_count",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",
-        "anchor": "R.string.members_count",
-        "test_ids": [
-          "ACC-008"
-        ]
-      },
-      {
         "surface": "R.string.person_add_to_group",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",
         "anchor": "R.string.person_add_to_group",

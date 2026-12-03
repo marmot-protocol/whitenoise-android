@@ -62,9 +62,15 @@ open class WhiteNoiseApplication :
     private val appStateDelegate =
         lazy {
             prewarmNativeLibraryOnce()
-            WhiteNoiseAppState(this).also {
+            WhiteNoiseAppState(this).also { state ->
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
-                    .observe(this, it)
+                    .observe(this, state)
+                applicationScope.launch(Dispatchers.IO) {
+                    DisappearingMessageSweepWorker.observeAccountInventory(
+                        this@WhiteNoiseApplication,
+                        state.authoritativeAccounts,
+                    )
+                }
             }
         }
     open val appState: WhiteNoiseAppState by appStateDelegate
@@ -181,7 +187,6 @@ open class WhiteNoiseApplication :
         scope: CoroutineScope = applicationScope,
         schedule: () -> List<Operation> = {
             buildList {
-                add(DisappearingMessageSweepWorker.schedule(this@WhiteNoiseApplication))
                 add(HistoryBackupWorker.schedule(this@WhiteNoiseApplication))
                 AppUpdateWorker.schedule(this@WhiteNoiseApplication)?.let(::add)
             }

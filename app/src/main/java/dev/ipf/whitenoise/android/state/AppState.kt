@@ -1152,16 +1152,16 @@ class WhiteNoiseAppState private constructor(
     var retainedAccountReactivationRef by mutableStateOf<String?>(null)
         private set
 
-    var accounts by mutableStateOf(initialAccounts)
+    private val accountInventory = AccountInventory(initialAccounts)
+
+    /** The last authoritative account list, published for observers that run with no Compose runtime. */
+    internal val authoritativeAccounts = accountInventory.authoritativeAccounts
+
+    var accounts by accountInventory::accounts
         private set
 
-    /**
-     * Whether the current [accounts] came from a successful account read (or the process's initial accounts), so a
-     * missing account can tell "removed" from "not read". Automatic work for an account an authoritative list lacks
-     * ends; any other waits (#3308). A failed read clears it, since the list it leaves behind says nothing about
-     * which accounts survive, so a surviving account's work is never ended by a refresh that did not complete.
-     */
-    internal var accountListLoaded by mutableStateOf(initialAccounts.isNotEmpty())
+    /** Whether [accounts] came from a successful read. See [AccountInventory.loaded]. */
+    internal var accountListLoaded by accountInventory::loaded
 
     internal val accountUnreadStore = AccountUnreadStore()
     internal val runtimeMirrors = RuntimeMirrors()

@@ -3,14 +3,17 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
+import dev.ipf.marmotkit.RetentionSweepReportFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -21,6 +24,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** Expiry eviction runs through the playback purge even when the sweep that started it is cancelled. */
 @RunWith(RobolectricTestRunner::class)
@@ -185,6 +192,69 @@ class ExpiredMediaEvictionCancellationTest {
             }
         }
 
+    /**
+     * A schedule cancelled by an unlink can stop the hourly sweep after MDK commits a prune and before its report
+     * arrives. The report is still applied, so the pruned message's playback copy does not stay on disk.
+     */
+    @Test
+    fun cancellingAnAdmittedSweepBeforeItsReportArrivesStillPurgesThePrunedCopy() =
+        runBlocking {
+            val entered = CountDownLatch(1)
+            val reported = CountDownLatch(1)
+            val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            val scripted = ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup())
+            val appState =
+                conversationTimelineTestAppState(
+                    scripted.subscriptions,
+                    marmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = sweepingMarmot(entered, reported)),
+                    marmotIoDispatcher = io,
+                )
+            val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
+            val prunedCopy = playbackCopy(cacheDir, MediaCacheDirs.VIDEO, EXPIRED, "mp4", HASH)
+            try {
+                // Undispatched, the sweep runs until the native call moves to its own thread and blocks there.
+                val sweep =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        appState.runAdmittedRetentionSweep(ConversationTimelineTestIds.ACCOUNT_REF, nowMillis = 1L)
+                    }
+                assertTrue("the sweep never reached MDK", entered.await(5, TimeUnit.SECONDS))
+                sweep.cancel()
+                reported.countDown()
+                sweep.join()
+
+                assertTrue(sweep.isCancelled)
+                assertFalse("the committed prune's copy is purged despite cancellation", prunedCopy.exists())
+            } finally {
+                reported.countDown()
+                prunedCopy.delete()
+                io.close()
+            }
+        }
+
+    /** An engine whose sweep commits a prune on entry and hands back its report only once [reported] opens. */
+    private fun sweepingMarmot(
+        entered: CountDownLatch,
+        reported: CountDownLatch,
+    ): MarmotInterface =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            when {
+                // The unsigned timestamp parameter mangles the JVM name, so match its stem.
+                method.name.startsWith("sweepExpiredRetention") -> {
+                    entered.countDown()
+                    check(reported.await(5, TimeUnit.SECONDS)) { "the test never released the sweep report" }
+                    RetentionSweepReportFfi(groups = listOf(prunedOutcome("g1", HASH)))
+                }
+                method.name == "toString" -> "SweepingMarmotFake"
+                method.name == "hashCode" -> System.identityHashCode(proxy)
+                method.name == "equals" -> proxy === arguments?.firstOrNull()
+                else -> error("Unexpected Marmot call: ${method.name}")
+            }
+        } as MarmotInterface
+
+    /** One pruned group whose only expired attachment has [ciphertextSha256]. */
     private fun prunedOutcome(
         groupIdHex: String,
         ciphertextSha256: String,

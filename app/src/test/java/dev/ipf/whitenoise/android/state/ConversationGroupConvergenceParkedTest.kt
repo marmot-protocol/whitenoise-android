@@ -188,7 +188,7 @@ class ConversationGroupConvergenceParkedTest {
                     true
                 })
 
-            controller.requestGroupConvergenceRead()
+            controller.groupRecovery.requestGroupConvergenceRead()
 
             assertEquals(2, reads)
             assertTrue(controller.groupConvergenceParked)
@@ -207,7 +207,7 @@ class ConversationGroupConvergenceParkedTest {
                     true
                 })
 
-            controller.requestGroupConvergenceRead()
+            controller.groupRecovery.requestGroupConvergenceRead()
 
             assertEquals(1 + MAX_GROUP_CONVERGENCE_STALE_REREADS, reads)
             assertFalse(controller.groupConvergenceParked)
@@ -411,7 +411,7 @@ class ConversationGroupConvergenceParkedTest {
             val loop =
                 CoroutineScope(Job() + Dispatchers.Default).launch {
                     val awaitOpen: suspend () -> Unit = { opened.await() }
-                    controller.runGroupConvergenceEventLoop(ACCOUNT_REF, awaitOpen, retryMillis = 1L)
+                    controller.groupRecovery.runGroupConvergenceEventLoop(ACCOUNT_REF, awaitOpen, retryMillis = 1L)
                 }
             try {
                 delay(SETTLE_MILLIS)
@@ -469,7 +469,7 @@ class ConversationGroupConvergenceParkedTest {
                 })
             val loop =
                 CoroutineScope(Job() + Dispatchers.Default).launch {
-                    controller.runGroupConvergenceEventLoop(ACCOUNT_REF, awaitOpen = {}, retryMillis = 1L)
+                    controller.groupRecovery.runGroupConvergenceEventLoop(ACCOUNT_REF, awaitOpen = {}, retryMillis = 1L)
                 }
             try {
                 withTimeout(EVENT_TIMEOUT_MILLIS) { waiting.await() }
@@ -515,9 +515,9 @@ class ConversationGroupConvergenceParkedTest {
                     true
                 })
             val scope = CoroutineScope(Job() + Dispatchers.Default)
-            val first = scope.launch { controller.requestGroupConvergenceRead() }
+            val first = scope.launch { controller.groupRecovery.requestGroupConvergenceRead() }
             firstRead.await()
-            repeat(3) { controller.requestGroupConvergenceRead() }
+            repeat(3) { controller.groupRecovery.requestGroupConvergenceRead() }
             release.complete(Unit)
             first.join()
 
@@ -544,7 +544,7 @@ class ConversationGroupConvergenceParkedTest {
     ) {
         val loop =
             CoroutineScope(Job() + Dispatchers.Default).launch {
-                controller.runGroupConvergenceEventLoop(ACCOUNT_REF, awaitOpen = {}, retryMillis = 1L)
+                controller.groupRecovery.runGroupConvergenceEventLoop(ACCOUNT_REF, awaitOpen = {}, retryMillis = 1L)
             }
         try {
             withTimeout(EVENT_TIMEOUT_MILLIS) { while (!done()) delay(POLL_MILLIS) }

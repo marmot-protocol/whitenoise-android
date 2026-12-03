@@ -83,7 +83,7 @@ class PersonGroupsMembershipLifetimeTest {
                     ownerIsCurrent = { true },
                     onFeedback = {},
                     onMembershipChanged = {},
-                    rows = listOf(PersonSharedGroupRow(item.id, "Friends", 2)),
+                    rows = listOf(PersonSharedGroupRow(item.id, "Friends")),
                     unresolved = false,
                     onBack = {},
                     onOpen = {},

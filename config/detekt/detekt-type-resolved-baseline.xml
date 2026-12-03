@@ -235,7 +235,7 @@
     <ID>SuspendFunInFinallySection:BlockList.kt:BlockListMirror$withContext</ID>
     <ID>SuspendFunInFinallySection:ChatsController.kt:ChatsController$withContext</ID>
     <ID>SuspendFunInFinallySection:ComposerImageDropImport.kt:ComposerImageDropImport$withContext</ID>
-    <ID>SuspendFunInFinallySection:ConversationControllerGroupRecovery.kt:withContext</ID>
+    <ID>SuspendFunInFinallySection:ConversationControllerGroupRecovery.kt:ConversationGroupRecovery$withContext</ID>
     <ID>SuspendFunInFinallySection:ConversationFileBackedDrafts.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:ConversationLiveSubscriptions.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:ConversationMediaSender.kt:ConversationMediaSender$withContext</ID>

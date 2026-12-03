@@ -63,14 +63,6 @@
         ]
       },
       {
-        "surface": "Group history notice dismiss failure",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.history_notice_dismiss_failed",
-        "test_ids": [
-          "GRP-024"
-        ]
-      },
-      {
         "surface": "Group history notice dismissal",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
         "anchor": "suspend fun dismissGroupHistoryNotices(",
@@ -191,22 +183,6 @@
       }
     ],
     "settings_controls": [
-      {
-        "surface": "setting:group_rejoin_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.group_rejoin_failed",
-        "test_ids": [
-          "GRP-021"
-        ]
-      },
-      {
-        "surface": "setting:group_rejoin_success",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.group_rejoin_success",
-        "test_ids": [
-          "GRP-021"
-        ]
-      },
       {
         "surface": "R.string.toast_chat_archived",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",

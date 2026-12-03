@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.profile
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,7 +28,7 @@ class PersonGroupsInCommonContentTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 PersonGroupsInCommonContent(
-                    listOf(PersonSharedGroupRow("native-group", "Friends", 3)),
+                    listOf(PersonSharedGroupRow("native-group", "Friends")),
                     false,
                     {},
                     opened::add,
@@ -36,7 +37,11 @@ class PersonGroupsInCommonContentTest {
                 )
             }
         }
-        composeRule.onNodeWithTag("groups_in_common.group.native-group").performClick()
+        val row = composeRule.onNodeWithTag("groups_in_common.group.native-group", useUnmergedTree = false)
+        // Besides the avatar's initial, a shared group row reads as its title alone, with no member count line.
+        val texts = row.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals(listOf("F", "Friends"), texts)
+        row.performClick()
         assertEquals(listOf("native-group"), opened)
         assertEquals(0, adds)
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -65,7 +70,7 @@ class PersonGroupsInCommonContentTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 PersonGroupsInCommonContent(
-                    rows = listOf(PersonSharedGroupRow("friends", "Friends", 3)),
+                    rows = listOf(PersonSharedGroupRow("friends", "Friends")),
                     unresolved = false,
                     onBack = {},
                     onOpen = { opens++ },
@@ -91,7 +96,7 @@ class PersonGroupsInCommonContentTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 PersonGroupsInCommonContent(
-                    rows = listOf(PersonSharedGroupRow("friends", "Friends", 3)),
+                    rows = listOf(PersonSharedGroupRow("friends", "Friends")),
                     unresolved = false,
                     onBack = {},
                     onOpen = { opens++ },
