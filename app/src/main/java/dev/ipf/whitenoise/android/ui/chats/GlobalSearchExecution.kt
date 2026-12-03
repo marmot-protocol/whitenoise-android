@@ -94,11 +94,10 @@ internal fun globalSearchFilterOptions(
 ): GlobalSearchFilterOptions =
     with(scope) {
         GlobalSearchFilterOptions(
+            appState = appState,
             folders = folders,
             chats =
                 chatChoices.map { item ->
-                    val peer =
-                        item.avatarAccount
                     WhiteNoisePickerItem(
                         id = canonicalChatListGroupId(item.group.groupIdHex),
                         title =
@@ -108,10 +107,7 @@ internal fun globalSearchFilterOptions(
                                 { appState.contactDisplayNameCached(accountRef, it) },
                                 titleCopy,
                             ),
-                        avatarSeed = item.selectedAvatarSeed ?: peer ?: item.group.groupIdHex,
-                        avatarUrl =
-                            peer?.let { appState.contactAvatarSource(it, accountRef) }
-                                ?: item.selectedAvatarUrl,
+                        chat = item,
                     )
                 },
             senders =

@@ -365,7 +365,7 @@ private fun AllowedChatsPicker(
                 WhiteNoisePickerItem(
                     id = item.id.lowercase(Locale.ROOT),
                     title = chatListItemDisplayTitle(item, appState, groupTitleCopy),
-                    avatarSeed = item.id,
+                    chat = item,
                 )
             }
         }
@@ -380,6 +380,7 @@ private fun AllowedChatsPicker(
         onDone = onClose,
         searchTag = "notification-profile.pickerSearch",
         rowTagPrefix = "notification-profile.choice",
+        appState = appState,
     )
 }
 

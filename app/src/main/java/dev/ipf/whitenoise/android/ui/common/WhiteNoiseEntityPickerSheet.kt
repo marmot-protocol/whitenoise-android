@@ -34,13 +34,17 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * Searchable list of people or chats in a sheet. With [onSelect] and [multiple] each row toggles a checkbox; with
  * [onSelect] alone a row is chosen and the caller closes; without it the rows only read. [onDone] pins a Done button.
+ * Items that carry a [WhiteNoisePickerItem.chat] draw the chat list's own row through [appState].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
@@ -56,6 +60,7 @@ fun WhiteNoiseEntityPickerSheet(
     description: String? = null,
     searchTag: String = "entity.search",
     rowTagPrefix: String = "entity.choice",
+    appState: WhiteNoiseAppState? = null,
 ) {
     var query by rememberSaveable(title) { mutableStateOf("") }
     val needle = query.trim()
@@ -120,22 +125,37 @@ fun WhiteNoiseEntityPickerSheet(
                     item { WhiteNoiseEmptyState(stringResource(R.string.no_matches)) }
                 }
                 itemsIndexed(visible, key = { _, item -> item.id }) { index, item ->
-                    WhiteNoisePickerRow(
-                        item = item,
-                        index = index,
-                        count = visible.size,
-                        checked = item.id in selectedIds,
-                        multiple = multiple,
-                        onSelect =
-                            onSelect?.let { select ->
-                                { id ->
-                                    if (terminal.acceptsInput) {
-                                        if (multiple) select(id) else terminal.close(id, select)
-                                    }
+                    val rowSelect =
+                        onSelect?.let { select ->
+                            { id: String ->
+                                if (terminal.acceptsInput) {
+                                    if (multiple) select(id) else terminal.close(id, select)
                                 }
-                            },
-                        modifier = Modifier.testTag("$rowTagPrefix.${item.id}"),
-                    )
+                            }
+                        }
+                    val chat = item.chat
+                    if (chat != null && appState != null) {
+                        ChatPickerRow(
+                            appState = appState,
+                            item = chat,
+                            selected = item.id in selectedIds,
+                            onToggle = { rowSelect?.invoke(item.id) },
+                            title = item.title,
+                            enabled = item.enabled,
+                            selectable = rowSelect != null,
+                            testTag = "$rowTagPrefix.${item.id}",
+                        )
+                    } else {
+                        WhiteNoisePickerRow(
+                            item = item,
+                            index = index,
+                            count = visible.size,
+                            checked = item.id in selectedIds,
+                            multiple = multiple,
+                            onSelect = rowSelect,
+                            modifier = Modifier.testTag("$rowTagPrefix.${item.id}"),
+                        )
+                    }
                 }
             }
             if (onDone != null) {
@@ -207,6 +227,7 @@ data class WhiteNoisePickerItem(
     val avatarSeed: String = id,
     val avatarUrl: String? = null,
     val enabled: Boolean = true,
+    val chat: ChatListItem? = null,
 )
 
 private const val SHEET_HEIGHT_SHARE = 0.88f

@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -49,6 +49,7 @@ import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.requestForwardTargetMembers
+import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.PreparedVisibleGroupAvatarContent
@@ -403,16 +404,14 @@ private fun ShareChatPickerTargetList(
                 }
             } else {
                 item { SectionHeader(stringResource(R.string.recent_chats)) }
-                itemsIndexed(filteredTargets, key = { _, target -> target.item.group.groupIdHex }) { index, target ->
-                    ShareTargetRow(
-                        index = index,
-                        count = filteredTargets.size,
+                items(filteredTargets, key = { target -> target.item.group.groupIdHex }) { target ->
+                    ChatPickerRow(
+                        appState = pickerState.appState,
                         item = target.item,
                         title = target.title,
-                        selected = pickerState.selected.contains(target.item.group.groupIdHex),
-                        selectedAccountIdHex = pickerState.selectedAccountIdHex,
                         ownerAccountRef = pickerState.selectedAccountRef,
-                        appState = pickerState.appState,
+                        ownerAccountIdHex = pickerState.selectedAccountIdHex,
+                        selected = pickerState.selected.contains(target.item.group.groupIdHex),
                         onToggle = pickerState::toggleSelection,
                     )
                 }

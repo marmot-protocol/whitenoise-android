@@ -162,6 +162,7 @@ internal fun ChatRow(
     menuHighlighted: Boolean = false,
     onActionsHeldChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    rowTestTag: String = "chat.row.${item.id}",
 ) {
     val selectedPreview =
         appState.chatRowSelectedPreviewFor(
@@ -268,7 +269,7 @@ internal fun ChatRow(
                 .then(profileActionModifier)
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp)
-                .testTag("chat.row.${item.id}")
+                .testTag(rowTestTag)
                 .onPlaced { activatingCoordinates[0] = it },
         onClick = {
             if (!selectionMode && routeOrigin != null) {

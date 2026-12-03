@@ -344,11 +344,7 @@ private fun ChatFolderEditSession(
     val chatRows =
         remember(pickerSource, profileRevision, groupTitleCopy) {
             pickerSource.map { item ->
-                WhiteNoisePickerItem(
-                    id = item.id.lowercase(Locale.ROOT),
-                    title = chatListItemDisplayTitle(item, appState, groupTitleCopy),
-                    avatarSeed = item.id,
-                )
+                WhiteNoisePickerItem(item.id.lowercase(Locale.ROOT), chatListItemDisplayTitle(item, appState, groupTitleCopy), chat = item)
             }
         }
     val memberRows =
@@ -381,11 +377,7 @@ private fun ChatFolderEditSession(
                     activeHex,
                 ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
                 .map { item ->
-                    WhiteNoisePickerItem(
-                        id = item.id.lowercase(Locale.ROOT),
-                        title = chatListItemDisplayTitle(item, appState, groupTitleCopy),
-                        avatarSeed = item.id,
-                    )
+                    WhiteNoisePickerItem(item.id.lowercase(Locale.ROOT), chatListItemDisplayTitle(item, appState, groupTitleCopy), chat = item)
                 }
         }
 
@@ -545,6 +537,7 @@ private fun ChatFolderEditSession(
             onDone = { picker = null },
             searchTag = "folder.pickerSearch",
             rowTagPrefix = "folder.choice",
+            appState = appState,
         )
     }
 }

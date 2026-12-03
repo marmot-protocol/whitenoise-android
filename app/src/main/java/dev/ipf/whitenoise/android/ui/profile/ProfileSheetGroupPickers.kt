@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -44,11 +44,10 @@ import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
-import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
-import dev.ipf.whitenoise.android.ui.chats.newchat.SelectionIndicator
 import dev.ipf.whitenoise.android.ui.chats.newchat.groupReviewAddMembersLabel
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
@@ -177,25 +176,16 @@ internal fun ProfileAddToGroupsContent(
                         WhiteNoiseEmptyState(stringResource(R.string.no_matches))
                     }
                 }
-                itemsIndexed(filteredGroups, key = { _, (item, _) -> item.group.groupIdHex }) { index, (item, title) ->
+                items(filteredGroups, key = { (item, _) -> item.group.groupIdHex }) { (item, title) ->
                     val groupId = item.group.groupIdHex
                     val isSelected = selected.contains(groupId)
-                    val avatar = rememberChatListGroupAvatar(appState, item)
-                    PersonRow(
-                        index = index,
-                        count = filteredGroups.size,
+                    ChatPickerRow(
+                        appState = appState,
+                        item = item,
                         title = title,
-                        subtitle = stringResource(R.string.members_count, item.memberCount),
-                        avatarSeed = groupId,
-                        avatarUrl = avatar.pictureUrl,
-                        avatarImage = avatar.image,
-                        groupAnimation = avatar.groupAnimation,
-                        avatarDomain = avatar.pictureDomain,
+                        selected = isSelected,
                         enabled = !busy,
-                        onClick = {
-                            if (isSelected) selected.remove(groupId) else selected.add(groupId)
-                        },
-                        trailing = { SelectionIndicator(selected = isSelected) },
+                        onToggle = { if (isSelected) selected.remove(groupId) else selected.add(groupId) },
                     )
                 }
             }
@@ -352,25 +342,15 @@ internal fun ProfileMakeAdminContent(
                             WhiteNoiseEmptyState(stringResource(R.string.no_matches))
                         }
                     }
-                    itemsIndexed(
-                        filteredGroups,
-                        key = { _, (item, _) -> item.group.groupIdHex },
-                    ) { index, (item, title) ->
+                    items(filteredGroups, key = { (item, _) -> item.group.groupIdHex }) { (item, title) ->
                         val selected = item.group.groupIdHex == selectedGroupId
-                        val avatar = rememberChatListGroupAvatar(appState, item)
-                        PersonRow(
-                            index = index,
-                            count = filteredGroups.size,
+                        ChatPickerRow(
+                            appState = appState,
+                            item = item,
                             title = title,
-                            subtitle = stringResource(R.string.members_count, item.memberCount),
-                            avatarSeed = item.group.groupIdHex,
-                            avatarUrl = avatar.pictureUrl,
-                            avatarImage = avatar.image,
-                            groupAnimation = avatar.groupAnimation,
-                            avatarDomain = avatar.pictureDomain,
+                            selected = selected,
                             enabled = !busy,
-                            onClick = { selectedGroupId = item.group.groupIdHex },
-                            trailing = { SelectionIndicator(selected = selected) },
+                            onToggle = { selectedGroupId = it },
                         )
                     }
                 }
