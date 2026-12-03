@@ -460,6 +460,7 @@ class WhiteNoiseAppState private constructor(
         get() = dictation.controller
 
     /** Lifecycle checks and the chat list observe dictation without creating a controller in an idle process. */
+    @Suppress("MaxLineLength")
     internal fun initializedConversationDictation(): ConversationDictationController? = dictation.initializedController()
 
     /** Sends a dictated transcript only while its origin is unchanged; see [AppConversationDictation]. */

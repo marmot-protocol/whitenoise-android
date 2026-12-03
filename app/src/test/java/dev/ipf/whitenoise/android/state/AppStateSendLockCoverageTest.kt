@@ -42,9 +42,13 @@ class AppStateSendLockCoverageTest {
             "dictation.sendDictationTranscriptIfOriginUnchanged(request)" in appStateSource,
         )
         assertTrue(
-            "The dictation owner must send mounted text through AppState's ordinary conversation send",
+            "The dictation host must forward both send callbacks to AppState's ordinary conversation send",
             "host.sendConversationText(" in mountedControllerBody &&
-                "this@WhiteNoiseAppState.sendConversationText(" in appStateSource,
+                Regex(
+                    """override\s+suspend\s+fun\s+sendConversationText\([\s\S]*?\)\s*:\s*Boolean\s*=\s*""" +
+                        """this@WhiteNoiseAppState\.sendConversationText\(\s*controller\s*,\s*text\s*,\s*""" +
+                        """onSendSettled\s*=\s*onSendSettled\s*,\s*onAccepted\s*=\s*onAccepted\s*,?\s*\)""",
+                ).containsMatchIn(appStateSource),
         )
         assertTrue(
             "The ordinary text publisher must record its marmotIo timing section",
