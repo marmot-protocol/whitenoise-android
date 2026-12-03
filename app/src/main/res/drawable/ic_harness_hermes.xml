@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hermes Agent: neutral "H" monogram drawn for White Noise. The project's official mark (Nous Research,
+     https://github.com/NousResearch/hermes-agent/blob/main/assets/icon-master.svg) is a detailed illustration with
+     no clean small-size vector, so it is not reproduced here. Tinted by the caller. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M7,2H17A5,5 0,0 1,22 7V17A5,5 0,0 1,17 22H7A5,5 0,0 1,2 17V7A5,5 0,0 1,7 2ZM8,7V17H10.25V13.125H13.75V17H16V7H13.75V10.875H10.25V7Z" />
+</vector>

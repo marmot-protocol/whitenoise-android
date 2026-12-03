@@ -1469,8 +1469,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
       "calls": {
-        "SettingsList": 1,
-        "fadingVerticalScroll": 1
+        "SettingsList": 1
       },
       "family": "settings",
       "policy": "ordinary",

@@ -112,10 +112,9 @@
     <string name="explanation_organize_share_gallery">將附有 QR 碼的個人檔案卡片圖片儲存到此裝置的相簿。在另一項匯出進行中，或不支援儲存時無法使用。</string>
     <string name="explanation_organize_share_scan">開啟相機掃描另一個人的個人檔案 QR 碼，讓你與對方連結。相機權限只在掃描器開啟期間使用。</string>
     <string name="explanation_organize_copy_public_key">將你的公開金鑰複製到剪貼簿。你的公開金鑰是他人尋找你並與你連結所用的位址，因此可以安全分享。它絕不包含你的私密金鑰。</string>
-    <string name="explanation_organize_ai_connector">顯示為此 AI 代理準備好的設定提示。你會先檢閱，在你選擇之前不會複製任何內容。該提示只包含你的公開金鑰。</string>
+    <string name="explanation_organize_ai_setup_prompt">複製給你的 AI 代理的設定提示。它只包含你的公鑰，並要求代理先說明計畫，在做任何變更之前等待你的核准。複製不會改變應用程式中的任何內容。</string>
     <string name="explanation_organize_ai_copy_public_key">複製你的公開金鑰，讓你可以手動提供給代理或工具。它是公開資訊，絕不包含你的私密金鑰。若沒有可用的公開金鑰則無法使用。</string>
-    <string name="explanation_organize_ai_docs">在瀏覽器中開啟代理連接器文件。如果沒有瀏覽器能開啟它，畫面會告訴你。</string>
-    <string name="explanation_organize_ai_copy_prompt">將上方顯示的設定提示複製到剪貼簿，讓你可以貼到你的代理中。它只包含你的公開金鑰，並要求代理在安裝前取得你的同意。複製不會改變應用程式中的任何內容。</string>
+    <string name="explanation_organize_ai_setup_guide">在瀏覽器中開啟設定指南。如果沒有瀏覽器能開啟它，畫面會告訴你。</string>
     <string name="explanation_organize_dev_mode">開啟額外的開發者資訊，例如診斷和 MLS 內部資訊（用於群組的加密協定）。它只會改變此應用程式在此裝置上顯示的內容。關閉後會再次隱藏它們。</string>
     <string name="explanation_organize_dev_diagnostics">開啟診斷，包含中繼站健康狀態和 MLS 內部資訊（用於群組的加密協定）。它用於疑難排解，只顯示資訊，不會更改任何設定。</string>
     <string name="explanation_organize_dev_seed_fixture">開啟測試工具，從此帳號向你挑選的聊天傳送編號的合成訊息。該聊天的每位成員都會收到，因此請只用於私人測試群組。</string>

@@ -24,19 +24,9 @@
         ]
       },
       {
-        "surface": "setting:ai_agents_connector_docs_subtitle",
+        "surface": "setting:ai_agents_setup_guide",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
-        "anchor": "R.string.ai_agents_connector_docs_subtitle",
-        "test_ids": [
-          "SET-042",
-          "SET-043",
-          "SET-044"
-        ]
-      },
-      {
-        "surface": "setting:ai_agents_connector_docs_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
-        "anchor": "R.string.ai_agents_connector_docs_title",
+        "anchor": "R.string.ai_agents_setup_guide",
         "test_ids": [
           "SET-042",
           "SET-043",

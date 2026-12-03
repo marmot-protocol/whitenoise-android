@@ -40,7 +40,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.settings.SettingsValue
-import dev.ipf.whitenoise.android.ui.settings.agentConnectors
+import dev.ipf.whitenoise.android.ui.settings.agentHarnessName
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
@@ -292,15 +292,12 @@ private fun rightHolders(
     )
 
 /** The harness's display name when the app knows it, or the agent's own id, followed by the version it reports. */
-@Composable
 private fun harnessLabel(
     harness: String,
     version: String?,
     label: String? = null,
 ): String? {
-    val name =
-        agentConnectors.firstOrNull { it.id.equals(harness, ignoreCase = true) }?.let { stringResource(it.nameRes) }
-            ?: harness.takeIf { it.isNotBlank() }
+    val name = agentHarnessName(harness) ?: harness.takeIf { it.isNotBlank() }
     val harness = listOfNotNull(name, version).joinToString(" ")
     return listOfNotNull(harness.takeIf { it.isNotEmpty() }, label).joinToString(" · ").takeIf { it.isNotEmpty() }
 }

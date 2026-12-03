@@ -149,7 +149,7 @@
       "manual_ids": [
         "SET-016"
       ],
-      "assertions": "AI Agents shows the connector list and opens key review with an empty input and disabled Check key action. Toolbar Back returns through AI Agents and Settings to Chats.",
+      "assertions": "AI Agents shows the Copy setup prompt button and opens key review with an empty input and disabled Check key action. Toolbar Back returns through AI Agents and Settings to Chats.",
       "postcondition": "none"
     },
     "settings-help": {
@@ -385,44 +385,13 @@
       "assertions": "Emoji sets opens from Custom emoji with its search field and Find sets action, and Back returns to Custom emoji.",
       "postcondition": "none"
     },
-    "connectors-hermes": {
+    "connectors-setup-prompt": {
       "suite": "connectors",
       "manual_ids": [
-        "SET-016"
+        "SET-016",
+        "SET-097"
       ],
-      "assertions": "hermes setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-openclaw": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "openclaw setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-opencode": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "opencode setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-codex": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "codex setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-claude": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "claude setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
+      "assertions": "AI Agents shows the enabled Copy setup prompt button above Copy public key, copying the prompt shows its confirmation, and Works with lists the harness names; tapping a harness opens nothing. Back returns to Settings without installing anything or opening a browser.",
       "postcondition": "none"
     },
     "groups-details-return": {

@@ -573,10 +573,12 @@
         {
           "declaration": "\"review_agent_key\"",
           "represented_by": "AiAgents.review_agent_key"
-        },
+        }
+      ],
+      "non_row_controls": [
         {
-          "declaration": "connector.id",
-          "represented_by": "home.AiAgents"
+          "anchor": "testTag(\"ai_agents.copy_setup_prompt\")",
+          "represented_by": "AiAgents.setup_prompt"
         }
       ]
     },
@@ -1098,7 +1100,7 @@
     "blocked entities": "Individual blocked identities are private user data. Blocked users management remains indexed.",
     "folder entities": "Custom folder names/order and folder editor values are private user data. Chat folders management and restore remain indexed.",
     "emoji entities": "Shortcodes, imported images and per-image removal identify user content. Import management remains indexed.",
-    "agent connectors": "Connector setup options are represented by the AI Agents management destination; copied setup payload and account key are never indexed.",
+    "agent connectors": "The supported harness list is informational and represented by the AI Agents management destination; the copied setup prompt and account key are never indexed.",
     "picker choices": "Theme/font/color/voice/engine/language/network/gesture choices are reached through their owning controls, rather than indexed as independent settings.",
     "transient errors": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry.",
     "dictation recommendation": "Optional external-provider installation recommendation depends on installed packages and is represented by Dictation management, not an always-present control.",
@@ -1109,7 +1111,7 @@
   },
   "non_row_exclusions": {
     "navigation": "Back and search affordances are navigation, not searchable settings.",
-    "transactions": "Picker Save/reset/preview, dialogs, confirmations, relay editor submit/roles and connector setup copy prompt are transient flows represented by their existing owner control.",
+    "transactions": "Picker Save/reset/preview, dialogs, confirmations, relay editor submit/roles are transient flows represented by their existing owner control.",
     "private_entities": "Per-folder/package/identity actions and profile/QR/prompt values are dynamic or private; never indexed.",
     "recovery": "Error-only retries and dismissal actions are transient recovery controls."
   }

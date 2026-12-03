@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OpenClaw mascot mark from https://raw.githubusercontent.com/openclaw/openclaw/4e8bcafcf6b4bcc0744d01c8673ddb482c380048/apps/macos/Icon.icon/Assets/molty.svg (coral gradient flattened to one colour, dark eyes knocked out, glints kept). Trademark of its owners; used to identify the project. Repository license MIT. Tinted by the caller. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <group android:translateY="2">
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M60 10C30 10 15 35 15 55C15 75 30 95 45 100L45 110L55 110L55 100C55 100 60 102 65 100L65 110L75 110L75 100C90 95 105 75 105 55C105 35 90 10 60 10ZM45,35m-6,0a6,6 0 1,0 12,0a6,6 0 1,0 -12,0zM75,35m-6,0a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M20 45C5 40 0 50 5 60C10 70 20 65 25 55C28 48 25 45 20 45ZM100 45C115 40 120 50 115 60C110 70 100 65 95 55C92 48 95 45 100 45Z" />
+        <path
+            android:strokeColor="#FF000000"
+            android:strokeWidth="3"
+            android:strokeLineCap="round"
+            android:pathData="M45 15Q35 5 30 8M75 15Q85 5 90 8" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M46,34m-2.5,0a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0zM76,34m-2.5,0a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0z" />
+    </group>
+</vector>
