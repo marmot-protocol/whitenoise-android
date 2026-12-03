@@ -452,10 +452,7 @@ internal fun unvalidatedSignUpAvailability(
             }
         shadowOf(connectivity).setNetworkCapabilities(network, capabilities)
     }
-    WhiteNoiseAppState::class.java
-        .getDeclaredMethod("registerActiveNetworkListener")
-        .apply { isAccessible = true }
-        .invoke(app)
+    app.network.registerActiveNetworkListener()
     assertFalse(app.hasValidatedInternet())
     assertEquals(hasDefaultRoute, app.hasActiveNetwork())
     assertEquals(hasDefaultRoute, app.connectivitySignals.value.hasAppNetwork)

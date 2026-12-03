@@ -41,7 +41,6 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -246,8 +245,7 @@ class AppNavigationTest {
     fun globalConfirmationKeepsSettingsProfileRowSteadyAndTappable() {
         val appState = appState()
         // This shell fixture has no native profile to encode for the Share & connect QR.
-        val npubs = WhiteNoiseAppState::class.java.getDeclaredField("npubs").apply { isAccessible = true }
-        (npubs.get(appState) as BoundedNpubCache).put(ACCOUNT_ID, ACCOUNT_NPUB)
+        appState.profiles.npubs.put(ACCOUNT_ID, ACCOUNT_NPUB)
         val noticeHost = TopNoticeHost(SnackbarHostState(), notice = { appState.transientNotice })
         composeRule.setContent {
             CompositionLocalProvider(LocalTopNoticeHost provides noticeHost) {

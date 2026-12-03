@@ -26,7 +26,6 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.share.SharePayload
-import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -558,9 +557,7 @@ class ShareChatPickerFullScreenProfileTest {
         accountIdHex: String,
         npub: String,
     ) {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("npubs")
-        field.isAccessible = true
-        val cache = field.get(appState) as BoundedNpubCache
+        val cache = appState.profiles.npubs
         cache.put(accountIdHex, npub)
     }
 

@@ -175,10 +175,10 @@ class SearchNameIdentityPresentationTest {
             assertEquals("Known local person", appState.contactDisplayNameCached(PEER))
             assertEquals(0, identityReads.get())
             val gate =
-                WhiteNoiseAppState::class.java
+                AppProfilePresentations::class.java
                     .getDeclaredField("profileRefreshGate")
                     .apply { isAccessible = true }
-                    .get(appState) as ProfileRefreshGate
+                    .get(appState.profiles) as ProfileRefreshGate
             gate.finish(PEER, System.currentTimeMillis() + 60_000L)
             repeat(20) { appState.requestProfile(PEER) }
             runCurrent()
@@ -290,10 +290,10 @@ class SearchNameIdentityPresentationTest {
     /** Keeps relay refresh in cooldown to exercise local hydration independently of network admission. */
     private fun coolDownProfileRefresh(appState: WhiteNoiseAppState) {
         val gate =
-            WhiteNoiseAppState::class.java
+            AppProfilePresentations::class.java
                 .getDeclaredField("profileRefreshGate")
                 .apply { isAccessible = true }
-                .get(appState) as ProfileRefreshGate
+                .get(appState.profiles) as ProfileRefreshGate
         gate.finish(PEER, System.currentTimeMillis() + 60_000L)
     }
 

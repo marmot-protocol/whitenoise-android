@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
@@ -289,9 +288,7 @@ class AccountKeysPresentationTest {
         accountIdHex: String,
         npub: String,
     ) {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("npubs")
-        field.isAccessible = true
-        val cache = field.get(appState) as BoundedNpubCache
+        val cache = appState.profiles.npubs
         cache.put(accountIdHex, npub)
     }
 

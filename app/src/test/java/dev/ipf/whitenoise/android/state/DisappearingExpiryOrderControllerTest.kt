@@ -1,13 +1,27 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.ACCOUNT_REF
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.FIRST
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.FOURTH
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.GROUP_ID
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.LIVE_EXPIRES_AT
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.NOW_MILLIS
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.NOW_SECONDS
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.PAST_EXPIRES_AT
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.READ_ANCHORED_DEADLINE_MILLIS
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.RETENTION_SECONDS
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.SECOND
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.THIRD
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.buildController
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.disappearingRow
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.readCursorRow
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.readFixture
+import dev.ipf.whitenoise.android.state.DisappearingReadFixtures.withMarkReadController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -202,6 +216,131 @@ class DisappearingExpiryOrderControllerTest {
             }
         }
 
+    /** Send-time-expired rows being marked read stay deferred while the native call is in flight, then read-anchor. */
+    @Test
+    fun inFlightMarkReadKeepsNewlyReadRowsDeferredUntilAnchored() =
+        runBlocking {
+            val inFlightDeferrals = mutableListOf<Boolean>()
+            withMarkReadController(
+                initialRow = readCursorRow(lastReadId = null, lastReadAt = null),
+                onRead = { mounted ->
+                    inFlightDeferrals += mounted.foregroundSweepExpiryRows().map { it.deferSendTimeExpiry }
+                    readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+                },
+            ) { mounted ->
+                mounted.markReadUpTo(SECOND)
+
+                assertEquals(listOf(true, true), inFlightDeferrals)
+                assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
+                assertFalse(mounted.isRetainedRowGone(SECOND))
+            }
+        }
+
+    /** A failed native read leaves no anchor and keeps the rows deferred and visible. */
+    @Test
+    fun failedMarkReadLeavesRowsDeferredWithoutAnchors() =
+        runBlocking {
+            assertUnconfirmedReadLeavesNoAnchor(IllegalStateException("mark read failed"))
+        }
+
+    /** A cancelled native read leaves no anchor and keeps the rows deferred and visible. */
+    @Test
+    fun cancelledMarkReadLeavesRowsDeferredWithoutAnchors() =
+        runBlocking {
+            assertUnconfirmedReadLeavesNoAnchor(CancellationException("mark read cancelled"))
+        }
+
+    /** A read whose native echo arrived before its call was cancelled is still anchored when it is submitted again. */
+    @Test
+    fun readRetriedAfterEchoedCancellationIsAnchored() =
+        runBlocking {
+            val markedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            var calls = 0
+            withMarkReadController(
+                initialRow = readCursorRow(lastReadId = null, lastReadAt = null),
+                onRead = { mounted ->
+                    calls += 1
+                    if (calls == 1) {
+                        mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, markedRow)
+                        throw CancellationException("cancelled after the native commit")
+                    }
+                    markedRow
+                },
+            ) { mounted ->
+                runCatching { mounted.markReadUpTo(SECOND) }
+                mounted.markReadUpTo(SECOND)
+
+                assertEquals(2, calls)
+                assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
+                assertFalse(mounted.isRetainedRowGone(SECOND))
+            }
+        }
+
+    /** An older read succeeding after a newer read's echoed cancellation leaves the row between them deferred. */
+    @Test
+    fun olderReadAfterEchoedCancellationLeavesNewerRowDeferred() =
+        runBlocking {
+            val markedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            var calls = 0
+            withMarkReadController(
+                initialRow = readCursorRow(lastReadId = null, lastReadAt = null),
+                onRead = { mounted ->
+                    calls += 1
+                    if (calls == 1) {
+                        mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, markedRow)
+                        throw CancellationException("cancelled after the native commit")
+                    }
+                    markedRow
+                },
+            ) { mounted ->
+                runCatching { mounted.markReadUpTo(SECOND) }
+                mounted.markReadUpTo(FIRST)
+
+                assertEquals(2, calls)
+                assertEquals(NOW_SECONDS, mounted.readAnchoredAtSeconds[FIRST])
+                assertNull(mounted.readAnchoredAtSeconds[SECOND])
+                assertTrue(checkNotNull(mounted.retainedExpiryRow(SECOND)).second.deferSendTimeExpiry)
+                assertFalse(mounted.isRetainedRowGone(SECOND))
+            }
+        }
+
+    /** Re-reading an already-confirmed cursor on reopen never anchors, so its retention deadline is not restarted. */
+    @Test
+    fun alreadyConfirmedReadNeverAnchorsDuringOrAfterTheNativeCall() =
+        runBlocking {
+            val confirmedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            val inFlightAnchors = mutableListOf<Map<String, ULong>>()
+            withMarkReadController(
+                initialRow = confirmedRow,
+                onRead = { mounted ->
+                    inFlightAnchors += mounted.readAnchoredAtSeconds.toMap()
+                    confirmedRow
+                },
+            ) { mounted ->
+                mounted.markReadUpTo(SECOND)
+
+                assertEquals(listOf(emptyMap<String, ULong>()), inFlightAnchors)
+                assertTrue(mounted.readAnchoredAtSeconds.isEmpty())
+            }
+        }
+
+    /** Marks [SECOND] read with a native call that throws [failure], then proves no anchor or deferral loss remains. */
+    private suspend fun assertUnconfirmedReadLeavesNoAnchor(failure: Exception) {
+        withMarkReadController(
+            initialRow = readCursorRow(lastReadId = null, lastReadAt = null),
+            onRead = { throw failure },
+        ) { mounted ->
+            val thrown = runCatching { mounted.markReadUpTo(SECOND) }.exceptionOrNull()
+
+            assertEquals(failure is CancellationException, thrown is CancellationException)
+            assertTrue(mounted.readAnchoredAtSeconds.isEmpty())
+            assertNull(mounted.lastReadMessageId)
+            assertTrue(checkNotNull(mounted.retainedExpiryRow(FIRST)).second.deferSendTimeExpiry)
+            assertTrue(checkNotNull(mounted.retainedExpiryRow(SECOND)).second.deferSendTimeExpiry)
+            assertFalse(mounted.isRetainedRowGone(SECOND))
+        }
+    }
+
     /** Optimistic rows take raw-id precedence for matching item ids and keep expiry deferred. */
     @Test
     fun chronologicalHelperPreservesOptimisticFirstOccurrenceForDuplicateIds() =
@@ -323,98 +462,9 @@ class DisappearingExpiryOrderControllerTest {
         }
     }
 
-    /** Builds a received disappearing record with pinned retention duration and wall-clock expiry. */
-    private fun disappearingRow(
-        messageId: String,
-        timelineAt: ULong,
-        expiresAt: ULong,
-        plaintext: String = "body-$messageId",
-    ): TimelineMessageRecordFfi =
-        timelineRecord(messageId = messageId, timelineAt = timelineAt, plaintext = plaintext).copy(
-            retentionSeconds = RETENTION_SECONDS,
-            retentionExpiresAt = expiresAt,
-        )
-
-    /** Builds a native chat-list row seeded with the requested persisted read cursor. */
-    private fun readCursorRow(
-        lastReadId: String?,
-        lastReadAt: ULong?,
-    ): ChatListRowFfi =
-        notificationChatListRow().copy(
-            lastReadMessageIdHex = lastReadId,
-            lastReadTimelineAt = lastReadAt,
-            unreadCount = 2uL,
-            hasUnread = true,
-            manuallyMarkedUnread = false,
-            firstUnreadMessageIdHex = THIRD,
-        )
-
     /** Creates an isolated app state for synchronous page and live-change controller tests. */
     private fun standaloneAppState(): WhiteNoiseAppState {
         val scripted = ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup())
         return conversationTimelineTestAppState(scripted.subscriptions)
-    }
-
-    /** Creates a native-backed fixture answering Markdown parses and mark-read calls. */
-    private fun readFixture(
-        row: ChatListRowFfi,
-        onRead: (() -> ChatListRowFfi?)? = null,
-    ): NotificationBootstrapTestFixture =
-        NotificationBootstrapTestFixture(
-            context = ApplicationProvider.getApplicationContext(),
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            chatListRows = listOf(row),
-            chatGroups = listOf(conversationTimelineTestGroup()),
-            emitStartupNotification = false,
-            onMarkTimelineMessageRead = onRead,
-        )
-
-    /** Constructs a controller pinned to the fixed test clock and optional foreground read visibility. */
-    private fun buildController(
-        appState: WhiteNoiseAppState,
-        readRow: ChatListRowFfi,
-        startOnConstruction: Boolean = false,
-        attachVisible: Boolean = false,
-    ): ConversationController =
-        ConversationController(
-            appState = appState,
-            initialGroup = conversationTimelineTestGroup(),
-            initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-            initialChatListRow = readRow,
-            accountRefOverride = ACCOUNT_REF,
-            startOnConstruction = startOnConstruction,
-            groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-            clockMillis = { NOW_MILLIS },
-        ).also { controller ->
-            if (attachVisible) {
-                appState.attachConversationController(controller)
-                appState.setAppInForeground(true, dismissRetainedVisibleConversation = false)
-                appState.setActiveConversationFromUi(ACCOUNT_REF, GROUP_ID)
-            }
-        }
-
-    private companion object {
-        const val ACCOUNT_REF = ConversationTimelineTestIds.ACCOUNT_REF
-        val GROUP_ID = ConversationTimelineTestIds.GROUP_ID
-        val FIRST = "11".repeat(32)
-        val SECOND = "22".repeat(32)
-        val THIRD = "33".repeat(32)
-        val FOURTH = "44".repeat(32)
-        const val RETENTION_SECONDS = 60uL
-        const val NOW_MILLIS = 10_000_000L
-        const val NOW_SECONDS = 10_000uL
-        const val PAST_EXPIRES_AT = 500uL
-        const val LIVE_EXPIRES_AT = 20_000uL
     }
 }

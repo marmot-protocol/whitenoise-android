@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -99,7 +100,7 @@ class GroupDetailsPushDebugCoverageTest {
                 File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
             ).firstOrNull { it.exists() }
                 ?: error("Missing GroupDetailsScreen.kt source file")
-        return listOf(owner, File(owner.parentFile, "GroupDetailsDiagnostics.kt"))
-            .joinToString("\n") { it.readText() }
+        return listOf(owner.motionOwnerSource(), File(owner.parentFile, "GroupDetailsDiagnostics.kt").readText())
+            .joinToString("\n")
     }
 }
