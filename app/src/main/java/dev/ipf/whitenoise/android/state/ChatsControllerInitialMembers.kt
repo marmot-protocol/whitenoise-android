@@ -5,9 +5,7 @@ import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 
@@ -27,7 +25,7 @@ internal suspend fun ChatsController.seedInitialMemberIdProjection(
     account: String,
     epoch: Long,
 ) {
-    val groupIds = chatRows.map { it.groupIdHex }.filterNot { it in terminalMemberFetches }
+    val groupIds = chatRows.map { it.groupIdHex }.filterNot { memberFetches.isTerminal(it) }
     if (groupIds.isEmpty()) return
     val expectedCacheEpoch = memberCacheEpoch
     val projections = loadInitialMemberIdProjections(account, groupIds)
@@ -63,12 +61,12 @@ internal suspend fun ChatsController.seedInitialMemberFallback(
             .filter { it in liveGroupIds }
             .distinctBy { it.lowercase() }
             .filter { memberSnapshotNeedsFetch(it) }
-            .filterNot { it in inFlightMemberFetches }
-            .filterNot { memberFetchRetryJobsByGroup[it]?.isActive == true }
-            .filterNot { it in terminalMemberFetches }
+            .filterNot { memberFetches.isInFlight(it) }
+            .filterNot { memberFetches.hasActiveRetry(it) }
+            .filterNot { memberFetches.isTerminal(it) }
             .toList()
     if (pending.isEmpty()) return
-    inFlightMemberFetches.addAll(pending)
+    memberFetches.markInFlight(pending)
     val cutoffStartedAtMs = SystemClock.elapsedRealtime()
 
     val fallback =
@@ -80,7 +78,7 @@ internal suspend fun ChatsController.seedInitialMemberFallback(
             // Share the controller-wide permit pool with ordinary and
             // retry reads. Otherwise a retry released by one failed
             // fallback could overlap eight still-running fallback reads.
-            memberFetchGate.withPermit {
+            memberFetches.withPermit {
                 memberSnapshotLoader(account, groupIdHex)
             }
         }
@@ -150,8 +148,8 @@ internal fun ChatsController.rejectStaleInitialMemberFallbackResults(
 ): Boolean {
     val stale = !initialMemberProjectionIsCurrent(account, epoch, cacheEpoch)
     if (stale && isActiveBindEpoch(epoch)) {
-        results.forEach { inFlightMemberFetches.remove(it.groupIdHex) }
-        schedulePendingMemberFetches(results.map { it.groupIdHex })
+        memberFetches.finishInFlight(results.map { it.groupIdHex })
+        memberFetches.schedulePendingMemberFetches(results.map { it.groupIdHex })
     }
     return stale
 }
@@ -215,7 +213,7 @@ internal fun ChatsController.applyInitialMemberFallbackResults(
 ) {
     results.forEach { completed ->
         val groupIdHex = completed.groupIdHex
-        inFlightMemberFetches.remove(groupIdHex)
+        memberFetches.finishInFlight(groupIdHex)
         if (!chatRowsByGroup.containsKey(chatRowKey(groupIdHex))) return@forEach
         completed.result.fold(
             onSuccess = { members ->
@@ -234,8 +232,8 @@ internal fun ChatsController.applyInitialMemberFallbackResults(
                 }
                 // A terminal failure marks the group for this bind only, like the ordinary fetch path.
                 if (isActiveBindEpoch(epoch)) {
-                    markMemberSnapshotFetchFailed(groupIdHex, throwable)
-                    scheduleMemberSnapshotRetry(groupIdHex, epoch)
+                    memberFetches.markMemberSnapshotFetchFailed(groupIdHex, throwable)
+                    memberFetches.scheduleMemberSnapshotRetry(groupIdHex, epoch)
                 }
             },
         )
@@ -324,10 +322,7 @@ internal fun ChatsController.applyInitialMemberIdProjections(
             members.map { it.memberIdHex }.forEach(appState::requestProfile)
         }
         presentationMembersByGroup = presentationMembersByGroup - groupIdHex
-        cancelMemberSnapshotRetry(groupIdHex)
-        memberFetchRetryBackoffTierByGroup.remove(groupIdHex)
-        failedMemberFetches.remove(groupIdHex)
-        selfOnlyDirectGraceRetryGroups.remove(groupIdHex)
+        memberFetches.forget(groupIdHex)
     }
     memberCacheByGroup = updatedCache
     removedGroupIds = updatedRemovedGroupIds
@@ -347,7 +342,7 @@ internal fun ChatsController.initialPageRosterReadyToCache(
         knownSelfRemoval = knownSelfRemovalFor(groupIdHex),
         directConversation = directConversationCandidateFor(groupIdHex, members),
         activeAccountIdHex = activeAccountIdHex,
-        selfOnlyDirectGraceElapsed = groupIdHex in selfOnlyDirectGraceRetryGroups,
+        selfOnlyDirectGraceElapsed = memberFetches.isSelfOnlyDirectGraceElapsed(groupIdHex),
     )
 
 /**

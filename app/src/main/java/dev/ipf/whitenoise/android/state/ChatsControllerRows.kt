@@ -241,13 +241,7 @@ internal fun ChatsController.replaceChatRows(
     optimisticChatListPreviewByGroup.keys.retainAll(chatRowsByGroup.keys)
     val liveGroupIds = rows.mapTo(mutableSetOf()) { it.groupIdHex }
     presentationMembersByGroup = presentationMembersByGroup.filterKeys { it in liveGroupIds }
-    selfOnlyDirectGraceRetryGroups.retainAll(liveGroupIds)
-    memberFetchRetryJobsByGroup.keys
-        .filterNot { it in liveGroupIds }
-        .toList()
-        .forEach(::cancelMemberSnapshotRetry)
-    memberFetchRetryBackoffTierByGroup.keys.retainAll(liveGroupIds)
-    failedMemberFetches.retainAll(liveGroupIds)
+    memberFetches.retainOnly(liveGroupIds)
     if (previousKeys != chatRowsByGroup.keys.toSet()) {
         // A bounded window evicts its tail whenever an off-window chat moves in, and a scrolled window also
         // evicts past its first row. Those chats still exist, so an earlier full read still covers them; only a
@@ -310,10 +304,7 @@ internal fun ChatsController.finishRemovedChatRowClientState(groupIdHex: String)
     selectedAvatarAssetsByGroup = selectedAvatarAssetsByGroup - rowKey
     selectedPreviewsByGroup = selectedPreviewsByGroup - rowKey
     selectedActionsByGroup = selectedActionsByGroup - rowKey
-    cancelMemberSnapshotRetry(groupIdHex)
-    memberFetchRetryBackoffTierByGroup.remove(groupIdHex)
-    failedMemberFetches.remove(groupIdHex)
-    selfOnlyDirectGraceRetryGroups.remove(groupIdHex)
+    memberFetches.forget(groupIdHex)
     presentationMembersByGroup = presentationMembersByGroup - groupIdHex
     localGroupNames.forget(groupIdHex)
 }
