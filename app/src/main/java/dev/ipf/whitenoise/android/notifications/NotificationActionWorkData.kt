@@ -12,6 +12,9 @@ internal object NotificationActionWorkData {
     private const val KEY_NOTIFICATION_TAG = "notification_tag"
     private const val KEY_NOTIFICATION_ID = "notification_id"
 
+    /** Hashed so the WorkManager tag table never names the account; Sign Out & Wipe cancels work by this tag. */
+    fun accountTag(accountRef: String): String = "notification_action_" + sha256Hex(accountRef)
+
     fun encode(action: NotificationAction): Data =
         workDataOf(
             KEY_ACTION to

@@ -164,6 +164,7 @@ class NotificationMarkReadWorker(
                     .build()
             return OneTimeWorkRequestBuilder<NotificationMarkReadWorker>()
                 .setInputData(input)
+                .addTag(NotificationActionWorkData.accountTag(action.target.accountRef))
                 .setBackoffCriteria(
                     BackoffPolicy.EXPONENTIAL,
                     BACKOFF_DELAY_SECONDS,

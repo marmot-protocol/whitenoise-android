@@ -503,6 +503,7 @@ class NotificationReplyWorker(
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build(),
             ).setInputData(notificationReplyInputData(action, encryptedReply))
+            .addTag(NotificationActionWorkData.accountTag(action.target.accountRef))
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL,
                 REPLY_BACKOFF_DELAY_SECONDS,

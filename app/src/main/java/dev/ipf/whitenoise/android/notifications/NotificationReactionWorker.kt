@@ -367,6 +367,7 @@ class NotificationReactionWorker(
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build(),
             ).setInputData(reactionInputData(action, encryptedReaction, actionStartedAtMs))
+            .addTag(NotificationActionWorkData.accountTag(action.target.accountRef))
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL,
                 BACKOFF_DELAY_SECONDS,

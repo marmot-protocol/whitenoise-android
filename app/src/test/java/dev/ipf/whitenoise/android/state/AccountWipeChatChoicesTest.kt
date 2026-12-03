@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
@@ -11,8 +14,15 @@ import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
+import dev.ipf.whitenoise.android.notifications.NotificationAction
+import dev.ipf.whitenoise.android.notifications.NotificationActionKind
+import dev.ipf.whitenoise.android.notifications.NotificationActionWorkData
+import dev.ipf.whitenoise.android.notifications.NotificationMarkReadWorker
+import dev.ipf.whitenoise.android.notifications.NotificationTarget
+import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.translation.TranslationOverride
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
+import dev.ipf.whitenoise.android.ui.common.useTestWorkManager
 import dev.ipf.whitenoise.android.ui.conversation.waveHiDismissalKey
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -26,6 +36,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.lang.reflect.Proxy
+import java.util.concurrent.TimeUnit
 
 /** Sign Out & Wipe removes the wiped account's per-chat choices and unsent camera captures, keeping other accounts'. */
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +88,16 @@ class AccountWipeChatChoicesTest {
             }
             val capture = File(File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }, "capture_1.jpg")
             capture.writeText("test")
+            useTestWorkManager(context)
+            val work = WorkManager.getInstance(context)
+            val queued =
+                listOf(WIPED_ACCOUNT, SURVIVING_ACCOUNT).associateWith { account ->
+                    OneTimeWorkRequestBuilder<NotificationMarkReadWorker>()
+                        .setInitialDelay(1, TimeUnit.HOURS)
+                        .addTag(NotificationActionWorkData.accountTag(account))
+                        .build()
+                        .also { work.enqueue(it).result.get() }
+                }
 
             val result = checkNotNull(appState().signOutAndWipeActiveAccount())
             shadowOf(Looper.getMainLooper()).idle()
@@ -92,6 +113,20 @@ class AccountWipeChatChoicesTest {
             assertFalse(waves.contains(waveHiDismissalKey(WIPED_ACCOUNT, GROUP, MEMBER)))
             assertTrue(waves.contains(waveHiDismissalKey(SURVIVING_ACCOUNT, GROUP, MEMBER)))
             assertFalse(capture.exists())
+            assertEquals(null, work.getWorkInfoById(queued.getValue(WIPED_ACCOUNT).id).get())
+            val survivingWork = work.getWorkInfoById(queued.getValue(SURVIVING_ACCOUNT).id).get()
+            assertEquals(WorkInfo.State.ENQUEUED, survivingWork?.state)
+        }
+
+    @Test
+    fun notificationActionWorkIsTaggedWithTheHashedAccount() {
+        val target = NotificationTarget(WIPED_ACCOUNT, GROUP, MEMBER, NotificationTargetKind.MESSAGE)
+        val action = NotificationAction(NotificationActionKind.MARK_READ, target, "tag", 1)
+
+        val tags = NotificationMarkReadWorker.notificationMarkReadRequest(action).tags
+
+        assertTrue(NotificationActionWorkData.accountTag(WIPED_ACCOUNT) in tags)
+        assertFalse(tags.any { WIPED_ACCOUNT in it })
         }
 
     private fun appState(): WhiteNoiseAppState =
