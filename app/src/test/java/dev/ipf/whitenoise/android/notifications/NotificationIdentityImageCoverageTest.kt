@@ -17,7 +17,8 @@ private const val CONTENT_SLICE = "AppStateNotificationContent.kt"
  * every rewrite of a live card. Its identity shortcut is published before the single first post, so even a
  * brand-new conversation's first card is a conversation, while redacted and hidden-preview cards stay generic. The
  * identity is the picture the chat list draws, each group row shows its member's own picture, and a reaction card
- * shows who reacted.
+ * shows who reacted. #4719: a group card's picture lives only in its conversation shortcut, so no group card carries
+ * a large icon that Android could draw a second time beside the message.
  */
 class NotificationIdentityImageCoverageTest {
     /** The presenter sets the picture only through the shared snapshot, and never on a redacted card. */
@@ -101,7 +102,7 @@ class NotificationIdentityImageCoverageTest {
         val body = source("NotificationCardContent.kt").functionBody("enrichedIdentityNotification")
         assertTrue("conversation template", "enrichedMessagingStyle(active, sender)" in body)
         assertTrue("pre-upgrade long-message text block", "EXTRA_EXPANDED_SINGLE_MESSAGE_SENDER" in body)
-        assertTrue("the same snapshot", "setConversationIdentityImage(identity)" in body)
+        assertTrue("the same snapshot", "setConversationIdentityImage(identity.copy(groupCard = groupCard))" in body)
         assertTrue("one silent rewrite", "setOnlyAlertOnce(true)" in body)
     }
 
@@ -127,6 +128,36 @@ class NotificationIdentityImageCoverageTest {
         val refresh = source("NotificationIdentityImage.kt").functionBody("withCurrentIdentityContact")
         assertTrue("only a direct chat's own contact changes its picture", "IDENTITY_CONTACT" in refresh)
         assertTrue("a cleared choice falls back to the monogram", "notificationMonogramBitmap(title, seed)" in refresh)
+    }
+
+    /**
+     * #4719: a group card never carries a large icon, on its first post, with carried history or after a rewrite,
+     * whether or not its shortcut was published, so Android has no second picture to draw beside the message.
+     */
+    @Test
+    fun groupCardsLeaveTheirPictureToTheConversationShortcut() {
+        val image = source("NotificationIdentityImage.kt")
+        val writer = image.extensionBody("setConversationIdentityImage")
+        assertTrue("no pixels on a group card", "setLargeIcon(image.bitmap.takeUnless { image.groupCard })" in writer)
+        assertTrue("its identity is still recorded for a late picture", "recordIdentityImage(image)" in writer)
+        assertTrue(
+            "every message card in the group template is a group card",
+            "groupCard = isGroupConversation" in image.extensionBody("identityImage"),
+        )
+        val sources = notificationsRoot().listFiles().orEmpty()
+        val writers = sources.filter { "setLargeIcon(" in it.readText() }.map { it.name }
+        assertEquals("no other writer adds a picture", listOf("NotificationIdentityImage.kt"), writers)
+        val firstPost = localNotificationPresenterSource().branch("NotificationStyleChoice.Messaging -> {")
+        val write = firstPost.before("messagingPost =").branch("if (!redactContent) {")
+        assertTrue("the first post and each stacked post use the writer", "setConversationIdentityImage(" in write)
+        assertFalse("a refused shortcut posts the same card as a published one", "heldShortcutId" in write)
+        val rewrite = source("NotificationCardContent.kt").functionBody("enrichedIdentityNotification")
+        assertTrue("a rewrite follows the live template", "enrichedStyle?.isGroupConversation == true" in rewrite)
+        val refresh = image.functionBody("withCurrentIdentityContact")
+        assertTrue(
+            "the final write never adds a picture to a card without one",
+            "takeIf { notification.getLargeIcon() != null }" in refresh,
+        )
     }
 
     /** Hidden-preview and lock-screen versions are rebuilt from scratch without any identity picture or key. */
