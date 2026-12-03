@@ -246,7 +246,7 @@ class ChatListFloatingStackScreenshotTest {
             },
         ) { padding ->
             ChatListJumpToTopControl(
-                visible = jump.value,
+                visible = { jump.value },
                 onClick = {},
                 modifier = Modifier.fillMaxSize().padding(padding),
             )

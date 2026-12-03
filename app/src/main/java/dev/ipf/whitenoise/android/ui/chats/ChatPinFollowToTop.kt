@@ -46,8 +46,11 @@ internal data class ChatPinFollowScope(
 internal class ChatPinFollowOwner {
     private var nextRequestId = 0L
 
-    /** The committed viewport scope, captured by a pin when the user starts it. */
-    var currentScope: ChatPinFollowScope? = null
+    /** Reader for the last committed dataset and the current drag generation. */
+    var scopeSource: (() -> ChatPinFollowScope)? = null
+
+    /** The scope a single or batch pin captures when the user invokes it. */
+    val currentScope: ChatPinFollowScope? get() = scopeSource?.invoke()
 
     /** The one follow still waiting for its projection, or null. */
     var request by mutableStateOf<ChatPinFollowRequest?>(null)
@@ -165,7 +168,7 @@ internal fun ChatPinFollowToTopEffect(
     listState: LazyListState,
     request: ChatPinFollowRequest?,
     datasetKey: ChatListDatasetKey,
-    userGestureGeneration: Long,
+    userGestureGeneration: () -> Long,
     unpinnedVisibleIds: Set<String>,
     motionSettled: Boolean,
     hasEarlierRows: () -> Boolean,
@@ -189,7 +192,7 @@ internal fun ChatPinFollowToTopEffect(
             chatPinFollowStep(
                 request = pending,
                 datasetKey = liveDatasetKey,
-                userGestureGeneration = liveGestureGeneration,
+                userGestureGeneration = liveGestureGeneration(),
                 unpinnedVisibleIds = liveUnpinnedIds,
                 motionSettled = liveMotionSettled && !listState.isScrollInProgress,
             )

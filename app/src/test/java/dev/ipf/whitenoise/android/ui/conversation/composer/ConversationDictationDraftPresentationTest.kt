@@ -315,7 +315,7 @@ class ConversationDictationDraftPresentationTest {
         val f = Fixture()
         var currentDictate: () -> Unit = {}
         composeRule.setContent {
-            val action = rememberComposerDictationAction(f.controller, ACCOUNT, f.visibleGroup, f.draft, null)
+            val action = rememberComposerDictationAction(f.controller, ACCOUNT, f.visibleGroup, { f.draft }, null)
             SideEffect { currentDictate = action }
             f.RenderComposer()
         }

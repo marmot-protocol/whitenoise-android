@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,7 +27,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -165,10 +166,33 @@ internal class MessageReplySwipeState(
 }
 
 /** Records the row placement; bounds are read from it only when a drag starts. */
-internal fun Modifier.swipeRow(state: MessageReplySwipeState) = onGloballyPositioned { state.rowCoordinates = it }
+internal fun Modifier.swipeRow(state: MessageReplySwipeState) = onPlaced { state.rowCoordinates = it }
 
 /** Records the bubble placement before the swipe offset, so a sample never includes the drag. */
-internal fun Modifier.swipeBubble(state: MessageReplySwipeState) = onGloballyPositioned { state.bubbleCoordinates = it }
+internal fun Modifier.swipeBubble(state: MessageReplySwipeState) = onPlaced { state.bubbleCoordinates = it }
+
+/** Checks forwardability at horizontal intent, once per gesture, so vertical scroll never projects a payload. */
+@Composable
+internal fun rememberForwardSwipeRecognition(
+    swipeOwner: Any,
+    left: SwipeAction,
+    right: SwipeAction,
+    forward: MessageBubbleForwardAvailability,
+): (Int) -> Boolean {
+    val rememberedEligibility = remember(swipeOwner) { arrayOfNulls<Boolean>(1) }
+    val latest =
+        rememberUpdatedState<(Int) -> Boolean> { direction ->
+            if (direction == 0) {
+                rememberedEligibility[0] = null
+                true
+            } else if ((if (direction < 0) left else right) == SwipeAction.Forward) {
+                rememberedEligibility[0] ?: (forward.resolvePayload() != null).also { rememberedEligibility[0] = it }
+            } else {
+                true
+            }
+        }
+    return remember { { direction -> latest.value(direction) } }
+}
 
 /** Remembers one [MessageReplySwipeState] per message, resolving the thresholds in pixels. */
 @Composable
