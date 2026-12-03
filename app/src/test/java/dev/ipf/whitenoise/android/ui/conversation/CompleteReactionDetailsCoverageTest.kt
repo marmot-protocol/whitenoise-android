@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -9,11 +10,16 @@ import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
+import dev.ipf.whitenoise.android.ui.EmojiArt
 import dev.ipf.whitenoise.android.ui.conversation.reactions.CompleteReactionDetailsSheet
+import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionArtworkSource
+import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionArtworkSource
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,11 +28,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /** Exercises the shared sheet with a real controller and a native transport returning more than the preview. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class CompleteReactionDetailsIntegrationTest : GroupSystemReactionTestFixtures() {
+class CompleteReactionDetailsCoverageTest : GroupSystemReactionTestFixtures() {
     @get:Rule val composeRule = createComposeRule()
 
     /** Releases the owner and its coroutines after each composition. */
@@ -93,6 +100,49 @@ class CompleteReactionDetailsIntegrationTest : GroupSystemReactionTestFixtures()
         composeRule.onNodeWithText("👍 3").assertIsSelected()
         composeRule.onNodeWithText(participantLabel(initial[2].sender)).assertDoesNotExist()
         assertFalse(dismissed.value)
+    }
+
+    /** The filter uses the tally's source while each row loads the exact canonical reaction event. */
+    @Test fun detailsUseEachReactionEventAndTheTallyArtworkSource() {
+        val item = activity()
+        val messageId = item.record.messageIdHex
+        val reactors = reactions(messageId, "03").take(3).map { it.copy(emoji = ":party:") }
+        val representative = reactors[1].reactionMessageIdHex
+        reactionDetailsResponder = { reactors }
+        pollController.reactionsState[messageId] = listOf(ReactionTally(":party:", 3, false, representative))
+        val requested = ConcurrentLinkedQueue<String>()
+        val source =
+            object : ReactionArtworkSource {
+                override fun allowNetwork() = false
+
+                override suspend fun load(
+                    reactionMessageIdHex: String,
+                    allowNetwork: Boolean,
+                ): EmojiArt? {
+                    requested.add(reactionMessageIdHex)
+                    return null
+                }
+            }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalReactionArtworkSource provides source) {
+                    CompleteReactionDetailsSheet(item, pollController, pollState, null, {})
+                }
+            }
+        }
+        awaitText("All · 3")
+        composeRule.waitUntil(5_000) { requested.size >= 4 }
+        val projected = runBlocking { pollController.loadReactionParticipants(messageId) }
+        assertEquals(
+            reactors.associate { it.sender to it.reactionMessageIdHex },
+            projected.associate { it.sender to it.reactionMessageIdHex },
+        )
+        composeRule.runOnIdle {
+            assertEquals(
+                (reactors.map { it.reactionMessageIdHex } + representative).groupingBy { it }.eachCount(),
+                requested.groupingBy { it }.eachCount(),
+            )
+        }
     }
 
     /** An initial failure stays open with Retry; changing the message starts a separate complete read. */
