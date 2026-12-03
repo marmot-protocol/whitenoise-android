@@ -10,6 +10,83 @@
         "test_ids": [
           "GRP-037"
         ]
+      },
+      {
+        "surface": "R.string.toast_group_needs_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_group_needs_admin",
+        "test_ids": [
+          "CHL-012"
+        ]
+      },
+      {
+        "surface": "R.string.toast_left_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_left_chat",
+        "test_ids": [
+          "CHL-012"
+        ]
+      },
+      {
+        "surface": "R.string.toast_make_another_admin_before_leaving",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_make_another_admin_before_leaving",
+        "test_ids": [
+          "CHL-012"
+        ]
+      },
+      {
+        "surface": "toast chat already abandoned",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_chat_already_abandoned",
+        "test_ids": [
+          "GRP-033"
+        ]
+      },
+      {
+        "surface": "toast chat deleted local",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_chat_deleted_local",
+        "test_ids": [
+          "CHL-010",
+          "GRP-010"
+        ]
+      },
+      {
+        "surface": "toast couldnt delete chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_couldnt_delete_chat",
+        "test_ids": [
+          "CHL-010",
+          "GRP-010"
+        ]
+      },
+      {
+        "surface": "toast couldnt reset group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_couldnt_reset_group",
+        "test_ids": [
+          "GRP-021",
+          "GRP-033"
+        ]
+      },
+      {
+        "surface": "toast group reset already waiting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_group_reset_already_waiting",
+        "test_ids": [
+          "GRP-021",
+          "GRP-033"
+        ]
+      },
+      {
+        "surface": "toast group reset done",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_group_reset_done",
+        "test_ids": [
+          "GRP-021",
+          "GRP-033"
+        ]
       }
     ],
     "settings_controls": [
@@ -65,6 +142,67 @@
         "anchor": "R.string.group_disband_enable_action",
         "test_ids": [
           "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.toast_chat_archived",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_chat_archived",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.toast_chat_restored",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_chat_restored",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.toast_couldnt_leave_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_couldnt_leave_chat",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.toast_couldnt_update_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_couldnt_update_chat",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.toast_demoted_but_couldnt_leave",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_demoted_but_couldnt_leave",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.toast_left_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupManagement.kt",
+        "anchor": "R.string.toast_left_named",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028",
+          "GRP-010"
         ]
       }
     ],

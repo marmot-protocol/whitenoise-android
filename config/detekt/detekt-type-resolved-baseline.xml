@@ -290,7 +290,7 @@
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (cancel: java.util.concurrent.CancellationException) { withContext(NonCancellable) { abandonHandoff() } throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (throwable: Throwable) { Result.failure(throwable) }</ID>
     <ID>SuspendFunSwallowedCancellation:NotificationDeliveryControllerPushClears.kt:runCatching</ID>
-    <!-- SuspendFunSwallowedCancellation / RETHROWN (157): Cancellation is rethrown, after cleanup or through getOrElse/onFailure, rethrowIfCancellation, getOrThrow or a handler that does, the rule only accepts an immediate rethrow. -->
+    <!-- SuspendFunSwallowedCancellation / RETHROWN (156): Cancellation is rethrown, after cleanup or through getOrElse/onFailure, rethrowIfCancellation, getOrThrow or a handler that does, the rule only accepts an immediate rethrow. -->
     <ID>SuspendFunSwallowedCancellation:AccountSetupClient.kt:MarmotAccountSetupClient$catch (expectedFailure: Exception) { failure = expectedFailure throw expectedFailure }</ID>
     <ID>SuspendFunSwallowedCancellation:AccountWipeAndSignOut.kt:catch (error: Exception) { rethrowIfCancellation(error) onUnconfirmed(error) }</ID>
     <ID>SuspendFunSwallowedCancellation:AppAttachmentDownloads.kt:AppAttachmentDownloads$catch (cancellation: CancellationException) { queueAttempt.cancel() throw cancellation }</ID>
@@ -336,7 +336,6 @@
     <ID>SuspendFunSwallowedCancellation:ConversationController.kt:ConversationController$catch (throwable: Throwable) { handleTextSendFailure(throwable, row, publishedRecord, account, trace, sendHostAttempt, onTerminalFailure) }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationController.kt:ConversationController$catch (throwable: Throwable) { outboundVisibleAttempt.cancel() throw throwable }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationController.kt:ConversationController$catch (throwable: Throwable) { throwable.rethrowIfCancellation() Result.failure(throwable) }</ID>
-    <ID>SuspendFunSwallowedCancellation:ConversationController.kt:ConversationController$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerAdministration.kt:catch (throwable: Throwable) { diagnostic?.failed(DmCreationPhase.RECIPIENTS, throwable) throwable.rethrowIfCancellation() recordMutationFailure(R.string.toast_couldnt_add_members, "GROUP_INVITE_RESOLVE", throwable) null }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerAgentRequests.kt:catch (throwable: Throwable) { rethrowIfCancellation(throwable) Log.i("WNAgents", "event=request_result outcome=failed action=${request.logName}") appState.presentFailure(R.string.agent_request_failed, "AGENT_REQUEST", throwable) null }</ID>
     <ID>SuspendFunSwallowedCancellation:ConversationControllerInvite.kt:runCatching</ID>
