@@ -297,8 +297,13 @@ class TwoPaneChatLayoutTest {
             settle()
             assertTrue(conversationSearchAvailable(router))
 
+            // Hold the clock so a route that still waits for the page cannot reach the selection.
+            composeRule.mainClock.autoAdvance = false
             composeRule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").performClick()
-            awaitCondition { holder.selectedChat.value?.id == fixture.rows.first().groupIdHex }
+            composeRule.mainClock.advanceTimeBy(TAP_FRAME_MILLIS)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(fixture.rows.first().groupIdHex, holder.selectedChat.value?.id)
+            composeRule.mainClock.autoAdvance = true
         }
     }
 
@@ -392,5 +397,8 @@ class TwoPaneChatLayoutTest {
         /** Cutout depth in pixels; the test runs at mdpi, so also its width in dp. */
         const val CUTOUT_PX = 59
         const val DRAFT = "Draft kept across the fold"
+
+        /** A few frames, well inside the retired 300 ms pending-open wait. */
+        const val TAP_FRAME_MILLIS = 100L
     }
 }

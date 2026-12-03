@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -154,8 +156,14 @@ class ShellRouteContractTest {
                 openTarget(fixture, holder)
                 awaitCondition { composed(OPEN_CHAT_MESSAGE) == 1 }
 
+                // Hold the clock so a route that still waits for the page cannot reach the selection.
+                composeRule.mainClock.autoAdvance = false
                 composeRule.onNodeWithTag("chat.row.$nextGroup").assertIsDisplayed().performClick()
-                awaitCondition { secondOpenReached.isCompleted && holder.selectedChat.value?.id == nextGroup }
+                composeRule.mainClock.advanceTimeBy(TAP_FRAME_MILLIS)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(nextGroup, holder.selectedChat.value?.id)
+                composeRule.mainClock.autoAdvance = true
+                awaitCondition { secondOpenReached.isCompleted }
                 settle()
 
                 // The page is still held, yet the tapped chat already owns the pane.
@@ -222,6 +230,9 @@ class ShellRouteContractTest {
         val EXPANDED_WIDTH = 661.dp
         val COMPACT_WIDTH = 660.dp
         const val OTHER_ACCOUNT_REF = "other-contract-account"
+
+        /** A few frames, well inside the retired 300 ms pending-open wait. */
+        const val TAP_FRAME_MILLIS = 100L
 
         const val OPEN_CHAT_MESSAGE = "open chat only message"
         const val TAPPED_CHAT_MESSAGE = "tapped chat only message"
