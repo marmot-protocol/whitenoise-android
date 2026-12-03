@@ -111,6 +111,19 @@ internal class AttachmentDownloadIntentStore(
         }
     }
 
+    /** Drops pauses and owned cancels of each account token [departed] accepts, and every record of [identityTags]. */
+    fun forgetAccounts(
+        identityTags: Set<String>,
+        departed: (accountToken: String) -> Boolean,
+    ) = synchronized(LOCK) {
+        val owners = readSet(CANCELLED_OWNERS).filterTo(mutableSetOf()) { departed(it.substringBefore(OPEN_TOKEN_SEPARATOR)) }
+        val cancelled = owners.mapTo(identityTags.toMutableSet()) { it.substringAfter(OPEN_TOKEN_SEPARATOR) }
+        val editor = preferences.edit().putStringSet(PAUSED_ACCOUNTS, readSet(PAUSED_ACCOUNTS).filterNotTo(mutableSetOf(), departed))
+        editor.putStringSet(CANCELLED_OWNERS, readSet(CANCELLED_OWNERS) - owners).putStringSet(CANCELLED, readSet(CANCELLED) - cancelled)
+        listOf(INTERACTIVE_IDENTITIES, TRANSIENT_RETRY_SPENT).forEach { editor.putStringSet(it, readSet(it) - identityTags) }
+        check(editor.commit()) { "attachment intent cleanup not saved" }
+    }
+
     /**
      * Durably records the one app-owned APK installer handoff before its
      * interactive transfer is admitted. A later APK tap supersedes an older

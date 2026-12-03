@@ -79,26 +79,16 @@ class ConversationVibrationPreferences(
             }.toSet()
     }
 
-    /** Drops every selection stored for [accountRef]; other accounts keep theirs. */
-    fun clearAccount(accountRef: String) {
-        val account = accountRef.trim().takeIf(String::isNotEmpty) ?: return
-        removeSelections { selectionAccount -> selectionAccount == account }
-    }
-
-    /** Drops selections for every account outside [accountRefs]. */
-    fun retainAccounts(accountRefs: Set<String>) {
-        val retained = accountRefs.mapTo(mutableSetOf(), String::trim)
-        removeSelections { selectionAccount -> selectionAccount !in retained }
-    }
-
-    private fun removeSelections(removeAccount: (String) -> Boolean) {
+    /** Drops the selections of every trimmed account label [removeAccount] accepts, publishing only once saved. */
+    fun removeAccounts(removeAccount: (String) -> Boolean) {
         synchronized(mutationLock) {
             val current = readSelections(preferences)
             val updated = current.filterKeys { key -> !removeAccount(key.substringBeforeLast('|')) }
+            if (updated.size != current.size) {
+                val encoded = updated.map(::encodeSelection).toSet()
+                check(preferences.edit().putStringSet(KEY_SELECTIONS, encoded).commit()) { "vibration cleanup not saved" }
+            }
             _state.value = updated
-            if (updated.size == current.size) return
-            val encoded = updated.map(::encodeSelection).toSet()
-            check(preferences.edit().putStringSet(KEY_SELECTIONS, encoded).commit()) { "vibration cleanup not saved" }
         }
     }
 
