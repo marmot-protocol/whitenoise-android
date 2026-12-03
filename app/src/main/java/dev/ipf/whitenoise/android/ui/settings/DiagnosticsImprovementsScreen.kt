@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.setTelemetryEnabled
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.discardIncompleteCreatedDocument
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.launch
@@ -425,7 +426,7 @@ private suspend fun WhiteNoiseAppState.saveAuditLogArchiveToDocument(
         saveAuditLogArchive(
             archive = archive,
             openOutput = { resolver.openOutputStream(uri, "wt") },
-            discardOutput = { discardAuditLogArchiveDocument(resolver, uri) },
+            discardOutput = { discardIncompleteCreatedDocument(resolver, uri) },
         )
         // Success is transient: it auto-dismisses after a couple of seconds, where a failure stays
         // until the reader acknowledges it.

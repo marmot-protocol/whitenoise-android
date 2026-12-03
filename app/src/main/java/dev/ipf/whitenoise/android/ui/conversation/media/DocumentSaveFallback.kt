@@ -21,10 +21,13 @@ import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.discardIncompleteCreatedDocument
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -110,35 +113,61 @@ internal fun rememberDocumentSaveFallback(
             }
         }
     }
-    return { source, fileName, mediaType, beforeCopy ->
-        saveDocumentToChosenDestination(context, source, beforeCopy) { requestDestination(fileName, mediaType) }
+    return { source, fileName, mediaType, beforePublish ->
+        saveDocumentToChosenDestination(context, source, beforePublish) { requestDestination(fileName, mediaType) }
     }
 }
 
 /**
- * Copies [source] to the destination the user chooses, keeping it protected from cache cleanup until the copy finishes.
- * When [beforeCopy] rejects the save after the picker returns, the unused empty destination is removed and nothing is
- * written.
+ * Holds [source] until the chosen CREATE_DOCUMENT destination is written or rolled back.
+ * [beforePublish] checks ownership before writing and after closing the output.
  */
-@Suppress("TooGenericExceptionCaught")
-private suspend fun saveDocumentToChosenDestination(
+internal suspend fun saveDocumentToChosenDestination(
     context: Context,
     source: File,
-    beforeCopy: () -> Unit,
+    beforePublish: () -> Unit,
     selectDestination: suspend () -> Uri,
 ) {
+    val caller = currentCoroutineContext()
     AttachmentPlaintextCache.protectPublicationFile(source)
     try {
         val destination = selectDestination()
-        try {
-            beforeCopy()
-        } catch (rejected: Throwable) {
-            discardInterruptedCreatedDocument(context, destination)
-            throw rejected
+        // Once the picker has delivered a URI, caller cancellation must still settle its destination.
+        withContext(NonCancellable + Dispatchers.IO) {
+            writeCreatedDocument(context, source, destination, beforePublish, caller::ensureActive)
         }
-        withContext(Dispatchers.IO) { copyDocumentToDestination(context, source, destination) }
     } finally {
         AttachmentPlaintextCache.unprotectPublicationFile(source)
+    }
+}
+
+/** An unused result can only be removed if empty. A save that attempted to write must clear what it may have written. */
+@Suppress("TooGenericExceptionCaught")
+private fun writeCreatedDocument(
+    context: Context,
+    source: File,
+    destination: Uri,
+    beforePublish: () -> Unit,
+    checkCancellation: () -> Unit,
+) {
+    try {
+        beforePublish()
+        checkCancellation()
+    } catch (failure: Throwable) {
+        discardEmptyCreatedDocument(context, destination)
+        throw failure
+    }
+
+    try {
+        copyDocumentToDestination(context, source, destination, checkCancellation)
+        beforePublish()
+        checkCancellation()
+    } catch (failure: Throwable) {
+        runCatching { discardIncompleteCreatedDocument(context.contentResolver, destination) }
+            .exceptionOrNull()
+            ?.takeIf { it !== failure }
+            ?.let(failure::addSuppressed)
+        throw failure
     }
 }
 

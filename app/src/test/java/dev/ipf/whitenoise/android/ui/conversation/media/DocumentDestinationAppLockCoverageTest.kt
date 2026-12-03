@@ -39,6 +39,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -47,6 +48,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -55,8 +57,12 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.FilterOutputStream
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Document destinations (attachment Save as and transcript export) across protected-shell lock disposal:
@@ -76,6 +82,7 @@ class DocumentDestinationAppLockCoverageTest {
     private val destination = Uri.parse("content://$FIXTURE_DOCUMENTS/document/saved.txt")
     private val payload = byteArrayOf(2, 4, 6, 8)
     private lateinit var source: File
+    private lateinit var provider: FixtureDocuments
     private var fallback: DocumentSaveFallback? = null
     private var transcript: ConversationTranscriptSaveAction? = null
     private var scope: CoroutineScope? = null
@@ -85,7 +92,7 @@ class DocumentDestinationAppLockCoverageTest {
     @Before
     fun setUp() {
         FixtureDocuments.directory = temporary.newFolder("documents")
-        Robolectric.buildContentProvider(FixtureDocuments::class.java).create(FIXTURE_DOCUMENTS)
+        provider = Robolectric.buildContentProvider(FixtureDocuments::class.java).create(FIXTURE_DOCUMENTS).get()
         source = temporary.newFile("source.bin").apply { writeBytes(payload) }
     }
 
@@ -122,6 +129,90 @@ class DocumentDestinationAppLockCoverageTest {
         deliverCreated()
         awaitIo { save.isCompleted && !documentFile().exists() }
         composeRule.runOnIdle { assertTrue("a revoked owner must not finish the save", save.isCancelled) }
+    }
+
+    /** A provider failure after writing a byte closes and removes the failed output, preserving the original cause. */
+    @Test
+    fun partialWriteFailureRemovesCreatedDocument() =
+        runBlocking {
+            createDocument(empty = true)
+            val writeFailure = IOException("synthetic write failure")
+            val closed = recordPartialWrite { throw writeFailure }
+
+            val failure =
+                runCatching {
+                    saveDocumentToChosenDestination(context, source, beforePublish = {}) { destination }
+                }.exceptionOrNull() as AttachmentSaveException
+
+            assertEquals(AttachmentSaveStage.DOCUMENT_DESTINATION_WRITE, failure.stage)
+            assertSame(writeFailure, failure.cause)
+            assertTrue(closed.get())
+            assertEquals(listOf(1L), provider.deletionAttempts)
+            assertFalse(documentFile().exists())
+            assertArrayEquals(payload, source.readBytes())
+        }
+
+    /** The owner guard runs after a successful copy and truncates its output if the provider refuses deletion. */
+    @Test
+    fun ownerRevokedDuringCopyTruncatesCreatedDocumentWhenDeleteIsUnavailable() =
+        runBlocking {
+            createDocument(empty = true)
+            provider.deleteAllowed = false
+            val ownerRetired = CancellationException("synthetic owner retirement")
+            val requireOwner = { if (provider.openModes.isNotEmpty()) throw ownerRetired }
+
+            val failure =
+                runCatching {
+                    saveDocumentToChosenDestination(context, source, requireOwner) { destination }
+                }.exceptionOrNull()
+
+            assertSame(ownerRetired, failure)
+            assertEquals(listOf(payload.size.toLong()), provider.deletionAttempts)
+            assertEquals(listOf("w", "wt"), provider.openModes)
+            assertEquals(0L, documentFile().length())
+            assertArrayEquals(payload, source.readBytes())
+        }
+
+    /** Parent cancellation during the write still rolls the picked document back. */
+    @Test
+    fun cancellationDuringCopyRemovesCreatedDocument() =
+        runBlocking {
+            createDocument(empty = true)
+            val save =
+                launch {
+                    val caller = currentCoroutineContext()
+                    recordPartialWrite { caller.cancel() }
+                    saveDocumentToChosenDestination(context, source, beforePublish = {}) { destination }
+                }
+            save.join()
+
+            assertTrue(save.isCancelled)
+            assertEquals(listOf(1L), provider.deletionAttempts)
+            assertFalse(documentFile().exists())
+            assertArrayEquals(payload, source.readBytes())
+        }
+
+    /** Opens the chosen URI with a stream that writes a single byte before invoking the fixture's failure. */
+    private fun recordPartialWrite(afterWrite: () -> Unit): AtomicBoolean {
+        val closed = AtomicBoolean()
+        shadowOf(context.contentResolver).registerOutputStreamSupplier(destination) {
+            object : FilterOutputStream(documentFile().outputStream()) {
+                override fun write(
+                    buffer: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ) {
+                    out.write(buffer, offset, minOf(length, 1))
+                    afterWrite()
+                }
+
+                override fun close() {
+                    super.close()
+                    closed.set(true)
+                }
+            }
+        }
+        return closed
     }
 
     /** A destination returned while locked cancels the old caller, notices once and deletes the empty output. */
@@ -382,6 +473,10 @@ private const val FIXTURE_DOCUMENTS = "dev.ipf.whitenoise.android.test.documents
 
 /** A minimal document provider: file-backed reads/writes, a size column and DocumentsContract deletion. */
 class FixtureDocuments : ContentProvider() {
+    val deletionAttempts = mutableListOf<Long>()
+    val openModes = mutableListOf<String>()
+    var deleteAllowed = true
+
     /** Accepts creation without extra setup. */
     override fun onCreate() = true
 
@@ -401,7 +496,10 @@ class FixtureDocuments : ContentProvider() {
     override fun openFile(
         uri: Uri,
         mode: String,
-    ): ParcelFileDescriptor = ParcelFileDescriptor.open(fileFor(uri), ParcelFileDescriptor.parseMode(mode))
+    ): ParcelFileDescriptor {
+        openModes += mode
+        return ParcelFileDescriptor.open(fileFor(uri), ParcelFileDescriptor.parseMode(mode))
+    }
 
     /** Implements DocumentsContract.deleteDocument by removing the backing file. */
     override fun call(
@@ -412,7 +510,12 @@ class FixtureDocuments : ContentProvider() {
         if (method == "android:deleteDocument") {
             @Suppress("DEPRECATION")
             val uri = extras?.getParcelable<Uri>("uri")
-            uri?.let { fileFor(it).delete() }
+            if (uri != null) {
+                val file = fileFor(uri)
+                deletionAttempts += file.length()
+                if (!deleteAllowed) throw UnsupportedOperationException("fixture does not support deletion")
+                file.delete()
+            }
         }
         return null
     }

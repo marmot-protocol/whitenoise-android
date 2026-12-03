@@ -8,6 +8,8 @@ import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.core.DiagnosticErrorMetadata
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import java.io.InputStream
+import java.io.OutputStream
 
 private const val MEDIA_STORE_INSERT_ATTEMPTS = 2
 private const val MEDIA_STORE_INSERT_RETRY_DELAY_MILLIS = 150L
@@ -297,6 +299,7 @@ internal fun copyDocumentToDestination(
     context: Context,
     source: java.io.File,
     destination: Uri,
+    checkCancellation: () -> Unit = {},
 ) {
     val output =
         attachmentSaveStage(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN) {
@@ -305,7 +308,22 @@ internal fun copyDocumentToDestination(
         }
     attachmentSaveStage(AttachmentSaveStage.DOCUMENT_DESTINATION_WRITE) {
         output.use { destinationStream ->
-            source.inputStream().use { input -> input.copyTo(destinationStream, DEFAULT_BUFFER_SIZE) }
+            source.inputStream().use { input -> copyDocumentBytes(input, destinationStream, checkCancellation) }
         }
+    }
+}
+
+private fun copyDocumentBytes(
+    input: InputStream,
+    output: OutputStream,
+    checkCancellation: () -> Unit,
+) {
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (true) {
+        checkCancellation()
+        val count = input.read(buffer)
+        if (count < 0) break
+        checkCancellation()
+        output.write(buffer, 0, count)
     }
 }
