@@ -17,14 +17,20 @@ import kotlin.coroutines.cancellation.CancellationException
 
 private const val DIAGNOSTIC_BARRIER_TIMEOUT_SECONDS = 5L
 
+@Volatile private var simulatedReleaseBuild = false
+
 /**
  * Local diagnostic streams reach Logcat only in debug builds or while the user has opted into recording them, so a
- * release build with diagnostics off writes nothing to Logcat.
+ * release build with diagnostics off writes nothing to Logcat. [BuildConfig.DEBUG] is read directly; tests can only
+ * narrow a debug build to the release path, never widen a release build.
  */
-internal fun diagnosticLogcatAllowed(
-    recording: Boolean,
-    debugBuild: Boolean = BuildConfig.DEBUG,
-): Boolean = recording || debugBuild
+internal fun diagnosticLogcatAllowed(recording: Boolean): Boolean =
+    recording || (BuildConfig.DEBUG && !simulatedReleaseBuild)
+
+/** Drives the release Logcat path from a debug unit-test build. */
+internal fun simulateReleaseDiagnosticLogcatForTest(release: Boolean) {
+    simulatedReleaseBuild = release
+}
 
 /** A process-wide diagnostic sink; capture and speech callbacks never perform disk IO. */
 internal object DictationDiagnostics {

@@ -1,163 +1,167 @@
 package dev.ipf.whitenoise.android.diagnostics
 
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.audio.diagnosticLogcatAllowed
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Release builds strip verbose and debug logging, and the named diagnostic and audio loggers stay silent in release
- * unless the user has opted into local diagnostics, never handing Logcat a raw Throwable (#4621).
+ * Release R8 strips only `Log.v` and `Log.d`; the named diagnostic and audio loggers write to release Logcat only
+ * behind their exact gates and never hand it a caught Throwable outside a debug guard (#4621).
  */
 class ReleaseLogHygieneCoverageTest {
     @Test
-    fun releaseR8StripsVerboseAndDebugLogCalls() {
-        val rules =
-            appModuleSource("proguard-rules.pro")
-                .lineSequence()
-                .filterNot { it.trimStart().startsWith("#") }
-                .joinToString("\n")
-        val block =
-            Regex("""(?m)^-assumenosideeffects\s+class\s+android\.util\.Log\s*\{([^}]*)\}""")
-                .find(rules)
-                ?.groupValues
-                ?.get(1)
-                ?: error("proguard-rules.pro must strip android.util.Log calls in release")
-        val members = block.lines().map { it.trim().replace(Regex("""\s+"""), " ") }.filter(String::isNotEmpty)
-        assertTrue(members.toString(), "public static int v(...);" in members)
-        assertTrue(members.toString(), "public static int d(...);" in members)
-        listOf("i", "w", "e", "wtf", "isLoggable", "println").forEach { kept ->
-            assertFalse("Log.$kept must survive R8", members.any { Regex("""\b$kept\(""").containsMatchIn(it) })
-        }
+    fun releaseR8StripsExactlyVerboseAndDebugLogCalls() {
+        val rules = appModuleSource("proguard-rules.pro")
+        assertEquals(setOf("public static int v(...);", "public static int d(...);"), logStripMembers(rules))
+        assertFalse("-dontoptimize would keep stripped Log calls", disablesOptimization(rules))
     }
 
     @Test
     fun releaseTelemetryThatMustSurviveR8LogsAtInfoOrAbove() {
-        val perf = appModuleSource("$SOURCE/diagnostics/PerformanceDiagnostics.kt")
-        assertFalse(STRIPPED_LOG_CALL.containsMatchIn(perf))
+        assertFalse(STRIPPED_LOG_CALL.containsMatchIn(appModuleSource("$SOURCE/diagnostics/PerformanceDiagnostics.kt")))
         val thumbnails =
             appModuleSource("$SOURCE/state/DisplayThumbnailRequest.kt").functionBody("recordDisplayThumbnailEvent")
-        assertTrue(thumbnails.contains("Log.isLoggable(DISPLAY_THUMBNAIL_STATS_TAG, Log.DEBUG)"))
-        assertTrue(thumbnails.contains("Log.i(DISPLAY_THUMBNAIL_STATS_TAG"))
-        assertFalse(STRIPPED_LOG_CALL.containsMatchIn(thumbnails))
+        assertGuardedOnlyCall(
+            thumbnails,
+            "Log.i(DISPLAY_THUMBNAIL_STATS_TAG",
+            "Log.isLoggable(DISPLAY_THUMBNAIL_STATS_TAG, Log.DEBUG)",
+        )
+    }
+
+    /** A release build reads `BuildConfig.DEBUG` directly; the only seam narrows a debug test build to release. */
+    @Test
+    fun diagnosticLogcatGateReadsTheBuildTypeDirectly() {
+        val dictation = appModuleSource("$SOURCE/audio/DictationDiagnostics.kt")
+        val normalized = dictation.replace(Regex("""\s+"""), " ")
+        assertTrue(
+            normalized.contains(
+                "internal fun diagnosticLogcatAllowed(recording: Boolean): Boolean = " +
+                    "recording || (BuildConfig.DEBUG && !simulatedReleaseBuild)",
+            ),
+        )
+        assertTrue(normalized.contains("@Volatile private var simulatedReleaseBuild = false"))
+        val writes = Regex("""\bsimulatedReleaseBuild\s*=\s*(\w+)""").findAll(dictation).map { it.groupValues[1] }
+        assertEquals(listOf("false", "release"), writes.toList())
+        val seamCallers =
+            appModuleFile(SOURCE)
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sumOf { Regex("""\bsimulateReleaseDiagnosticLogcatForTest\s*\(""").findAll(it.readText()).count() }
+        assertEquals("only the seam's declaration may name it in production", 1, seamCallers)
     }
 
     @Test
-    fun disabledLocalDiagnosticsWriteNothingToReleaseLogcat() {
-        assertFalse(diagnosticLogcatAllowed(recording = false, debugBuild = false))
-        assertTrue(diagnosticLogcatAllowed(recording = true, debugBuild = false))
-        assertTrue(diagnosticLogcatAllowed(recording = false, debugBuild = true))
-
+    fun disabledLocalDiagnosticsStayOutOfReleaseLogcat() {
         val dictation = appModuleSource("$SOURCE/audio/DictationDiagnostics.kt")
         val dictationRecord = dictation.objectBlock("DictationDiagnostics").functionBody("record")
-        assertGatedOnlyLogCall(dictation, dictationRecord, "Log.i(\"WNDictation\"", "if (diagnosticLogcatAllowed(")
+        assertOnlyLogCall(dictation)
+        assertTrue(dictationRecord.contains("val current = recorder"))
+        assertGuardedOnlyCall(
+            dictationRecord,
+            "Log.i(\"WNDictation\"",
+            "diagnosticLogcatAllowed(current?.isEnabled == true)",
+        )
 
         val creation = appModuleSource("$SOURCE/diagnostics/DmCreationDiagnostics.kt")
         val creationRecord = creation.objectBlock("DmCreationDiagnostics").functionBody("record")
-        assertGatedOnlyLogCall(
-            creation,
-            creationRecord,
-            "Log.i(\"GroupCreation\"",
-            "if (diagnosticLogcatAllowed(recording))",
-        )
-        assertTrue(creationRecord.contains("if (recording) runCatching { recorder?.recordFields(context) }"))
+        assertOnlyLogCall(creation)
+        assertTrue(creationRecord.contains("val recording = enabled"))
+        assertGuardedOnlyCall(creationRecord, "Log.i(\"GroupCreation\"", "diagnosticLogcatAllowed(recording)")
+        assertTrue(creationRecord.isGuardedBy(creationRecord.indexOf("recorder?.recordFields(context)"), "recording"))
     }
 
     @Test
     fun amberApprovalTraceIsDebugOnly() {
         val amber = appModuleSource("$SOURCE/amber/AmberApprovalDiagnostics.kt")
-        assertGatedOnlyLogCall(amber, amber.functionBody("record"), "Log.d(", "if (BuildConfig.DEBUG)")
+        assertOnlyLogCall(amber)
+        assertGuardedOnlyCall(amber.functionBody("record"), "Log.d(", "BuildConfig.DEBUG")
     }
 
     @Test
-    fun namedLoggersNeverHandReleaseLogcatARawThrowable() {
+    fun namedLoggersNeverHandReleaseLogcatACaughtThrowable() {
         LOGGERS.forEach { path ->
             val source = appModuleSource("$SOURCE/$path")
-            val calls = LOG_CALL.findAll(source).toList()
-            assertTrue("$path has no Log call to inspect", calls.isNotEmpty())
-            calls.forEach { call ->
-                val open = call.range.last
-                val arguments = topLevelArguments(source.kotlinBlockFrom(open, "$path Log call", '(', ')'))
-                val debugGate = source.lastIndexOf(DEBUG_GATE, open)
-                val debugOnly = debugGate >= 0 && source.substring(debugGate, call.range.first).staysInsideGate()
-                assertTrue(
-                    "$path passes a Throwable to Log outside a debug gate: ${call.value}",
-                    arguments.size <= 2 || debugOnly,
-                )
-            }
+            assertTrue("$path has no Log call to inspect", ANDROID_LOG_CALL.containsMatchIn(source))
+            assertEquals(path, emptyList<String>(), throwableLogLeaks(source))
         }
     }
 
-    private fun assertGatedOnlyLogCall(
-        file: String,
-        body: String,
-        call: String,
-        gate: String,
-    ) {
-        assertEquals("$call must be the file's only Log call", 1, LOG_CALL.findAll(file).count())
-        val callAt = body.indexOf(call)
-        val gateAt = body.indexOf(gate)
-        assertTrue("$call is missing", callAt >= 0)
-        assertTrue("$call must follow $gate", gateAt in 0 until callAt)
-        assertTrue("$call escapes $gate", body.substring(gateAt + gate.length, callAt).staysInsideGate())
+    @Test
+    fun logStripParserRejectsMutatedRules() {
+        val exact =
+            "-assumenosideeffects class android.util.Log {\n public static int v(...);\n public static int d(...);\n}"
+        assertEquals(setOf("public static int v(...);", "public static int d(...);"), logStripMembers(exact))
+        assertEquals(emptySet<String>(), logStripMembers("# $exact".replace("\n", "\n# ")))
+        val widened = "$exact\n-assumenosideeffects class android.util.Log { public static int i(...); }"
+        assertTrue("public static int i(...);" in requireNotNull(logStripMembers(widened)))
+        assertNull(logStripMembers("$exact\n-assumenosideeffects class android.util.Log"))
+        assertTrue(disablesOptimization("$exact\n-dontoptimize"))
+        assertFalse(disablesOptimization("$exact\n# -dontoptimize"))
     }
 
-    /** Text between a gate and a call keeps the call on the gate's line or inside the block it opens. */
-    private fun String.staysInsideGate(): Boolean = '}' !in this && ('\n' !in this || '{' in this)
+    @Test
+    fun guardParserFollowsTheGuardedBlockOrStatement() {
+        val call = "Log.i(\"T\", line)"
+        listOf("if (gate) $call", "if (gate) {\n  runCatching { $call }\n}", "if (gate)\n  $call").forEach { source ->
+            assertTrue(source, source.isGuardedBy(source.indexOf(call), "gate"))
+        }
+        listOf(
+            "if (gate) {}\n$call",
+            "if (gate) other()\n$call",
+            "if (gate) { other() }\n$call",
+            "if (other) $call",
+            "if (gate || debug) $call",
+        ).forEach { source -> assertFalse(source, source.isGuardedBy(source.indexOf(call), "gate")) }
+    }
+
+    @Test
+    fun throwableLeakScannerRejectsEveryLeakShape() {
+        listOf(
+            "Log.w(\"T\", \"failed\", t)",
+            "Log.w(\"T\", t)",
+            "Log.wtf(\"T\", t)",
+            "Log.w(\"T\", \"failed \$t\")",
+            "Log.w(\"T\", \"failed \${t}\")",
+            "Log.w(\"T\", \"failed \${t.message}\")",
+            "Log.w(\"T\", \"failed \" + t)",
+            "Log.w(\"T\", Log.getStackTraceString(t))",
+            "Log.w(\"T\", t.stackTraceToString())",
+            "if (BuildConfig.DEBUG) other()\nLog.w(\"T\", \"failed\", t)",
+        ).forEach { log -> assertEquals(log, 1, throwableLogLeaks(caught(log)).size) }
+        listOf(
+            "Log.w(\"T\", \"failed type=\${t.javaClass.simpleName}\")",
+            "if (BuildConfig.DEBUG) Log.w(\"T\", \"failed\", t)",
+            "if (BuildConfig.DEBUG) {\n    Log.w(\"T\", \"failed\", t)\n}",
+        ).forEach { log -> assertEquals(log, emptyList<String>(), throwableLogLeaks(caught(log))) }
+    }
+
+    private fun caught(log: String) = "try {\n    work()\n} catch (t: Exception) {\n    $log\n}"
+
+    private fun assertOnlyLogCall(file: String) = assertEquals(1, ANDROID_LOG_CALL.findAll(file).count())
+
+    private fun assertGuardedOnlyCall(
+        body: String,
+        call: String,
+        condition: String,
+    ) {
+        val callAt = body.indexOf(call)
+        assertTrue("$call is missing", callAt >= 0)
+        assertTrue("$call must sit inside if ($condition)", body.isGuardedBy(callAt, condition))
+    }
 
     private fun String.objectBlock(name: String): String {
         val start = Regex("""\bobject\s+$name\b""").find(this)?.range?.first ?: error("Missing object $name")
         return kotlinBlockFrom(start, "object $name", searchForOpening = true)
     }
 
-    /** Splits a balanced `(...)` argument list at top-level commas, ignoring strings and nested delimiters. */
-    private fun topLevelArguments(call: String): List<String> {
-        val inner = call.substring(1, call.length - 1)
-        val arguments = mutableListOf<String>()
-        val current = StringBuilder()
-        var depth = 0
-        var inString = false
-        var index = 0
-        while (index < inner.length) {
-            val char = inner[index]
-            when {
-                inString && char == '\\' -> {
-                    current.append(char).append(inner.getOrElse(index + 1) { ' ' })
-                    index += 1
-                }
-                char == '"' -> {
-                    inString = !inString
-                    current.append(char)
-                }
-                inString -> current.append(char)
-                char in "([{" -> {
-                    depth += 1
-                    current.append(char)
-                }
-                char in ")]}" -> {
-                    depth -= 1
-                    current.append(char)
-                }
-                char == ',' && depth == 0 -> {
-                    arguments += current.toString()
-                    current.clear()
-                }
-                else -> current.append(char)
-            }
-            index += 1
-        }
-        arguments += current.toString()
-        return arguments.map(String::trim).filter(String::isNotEmpty)
-    }
-
     private companion object {
         const val SOURCE = "src/main/java/dev/ipf/whitenoise/android"
-        const val DEBUG_GATE = "if (BuildConfig.DEBUG)"
-        val LOG_CALL = Regex("""\bLog\.(?:v|d|i|w|e|wtf)\s*\(""")
         val STRIPPED_LOG_CALL = Regex("""\bLog\.(?:v|d)\s*\(""")
         val LOGGERS =
             listOf(
