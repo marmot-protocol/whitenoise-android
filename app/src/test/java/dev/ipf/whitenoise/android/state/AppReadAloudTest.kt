@@ -211,12 +211,6 @@ class AppReadAloudTest {
     @Test
     fun deviceLanguageChangeRechecksTheEngine() =
         runBlocking {
-            /** Asks consent for a start in [locale], failing rather than waiting if a prompt opens. */
-            suspend fun confirmIn(locale: Locale): Boolean {
-                val start = readAloud
-                return withTimeout(START_DEADLINE_MS) { start.confirmTtsPlaybackTrust(locale) { true } }
-            }
-
             val previous = Locale.getDefault()
             val first = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
             val second = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
@@ -240,7 +234,10 @@ class AppReadAloudTest {
             }
         }
 
-    /** A language recheck that times out keeps the working engine, and the next start rechecks and recovers. */
+    /**
+     * A language recheck that times out keeps the working engine and stops that start without a prompt, and the next
+     * start rechecks and recovers.
+     */
     @Test
     fun timedOutLanguageRecheckKeepsTheEngineAndRetries() =
         runBlocking {
@@ -253,16 +250,16 @@ class AppReadAloudTest {
             host.readAloud = readAloud
             try {
                 Locale.setDefault(Locale.US)
-                readAloud.refreshTtsAvailability(onlyIfUnresolved = true)
+                assertTrue(confirmIn(Locale.US))
                 assertTrue(readAloud.ttsLacksVoiceFor(Locale.US))
 
                 // The first start after the change rechecks, and that connection never initializes.
                 Locale.setDefault(Locale.GERMANY)
-                readAloud.refreshTtsAvailability()
+                assertFalse(confirmIn(Locale.GERMANY))
                 assertSame(first, readAloud.attachedTtsHandle?.textToSpeech)
                 assertTrue("the recheck is still due", readAloud.ttsLacksVoiceFor(Locale.US))
 
-                readAloud.refreshTtsAvailability()
+                assertTrue(confirmIn(Locale.GERMANY))
                 assertSame(recovered, readAloud.attachedTtsHandle?.textToSpeech)
                 assertTrue(readAloud.ttsLacksVoiceFor(Locale.GERMANY))
             } finally {
@@ -271,6 +268,12 @@ class AppReadAloudTest {
                 readAloud.attachedTtsHandle?.release()
             }
         }
+
+    /** Asks consent for a start in [locale], failing rather than waiting if a prompt opens. */
+    private suspend fun confirmIn(locale: Locale): Boolean {
+        val start = readAloud
+        return withTimeout(START_DEADLINE_MS) { start.confirmTtsPlaybackTrust(locale) { true } }
+    }
 
     /**
      * Supplies real resolver handoffs with controlled Android connections to one package. A [silent] connection never

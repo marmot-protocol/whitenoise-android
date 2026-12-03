@@ -73,7 +73,7 @@ internal class AppReadAloud(
     /**
      * Discovers the engine on demand, again after a device language change, and checks the playback owner's consent
      * before sending text in [locale]. An engine with no voice for [locale] asks nothing: its start is refused before
-     * any text is sent.
+     * any text is sent. A failed recheck stops the start without asking, and the next start rechecks.
      */
     internal suspend fun confirmTtsPlaybackTrust(
         locale: Locale,
@@ -82,7 +82,7 @@ internal class AppReadAloud(
         if (!current()) return false
         // After a device language change, the voice check is about another language, so discovery runs again.
         if (ttsVoiceCheckIsStale()) refreshTtsAvailability() else refreshTtsAvailability(onlyIfUnresolved = true)
-        return ttsLacksVoiceFor(locale) || ttsPlaybackTrust.confirm(current)
+        return !ttsVoiceCheckIsStale() && (ttsLacksVoiceFor(locale) || ttsPlaybackTrust.confirm(current))
     }
 
     /** True when the attached engine's voices were checked for a language other than the device's current one. */
