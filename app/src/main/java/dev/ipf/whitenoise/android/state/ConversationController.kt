@@ -2998,7 +2998,7 @@ class ConversationController(
     /** Reads and maps a complete canonical reaction snapshot off the UI thread for this conversation. */
     internal suspend fun loadReactionParticipants(targetMessageId: String): List<ReactionParticipant> =
         readReactionRecords(targetMessageId) { rows ->
-            rows.map { ReactionParticipant(sender = it.sender, emoji = it.emoji, reactedAt = it.reactedAt) }
+            rows.map { ReactionParticipant(it.sender, it.emoji, it.reactedAt, it.reactionMessageIdHex) }
         }
 
     /** Overlays pending own mutations onto a complete snapshot; never expands the chip preview. */
