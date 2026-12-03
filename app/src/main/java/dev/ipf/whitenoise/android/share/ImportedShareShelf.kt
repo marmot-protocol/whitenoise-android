@@ -13,17 +13,6 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Restores the captured intake shelf before enabling persistence of the host's updated URI projection. */
-@Suppress("FunctionNaming")
-@Composable
-internal fun ImportedShareShelf(
-    account: String,
-    group: String,
-    uris: List<Uri>,
-    revision: Int,
-    restore: (Result<ShareStreamStaging>) -> Unit,
-) = ImportedShareShelf(account, group, ImportedShareShelfProjection(uris), revision, restore)
-
 /** Restores the captured intake shelf and persists both owned URIs and their document-shelf classification. */
 @Suppress("FunctionNaming")
 @Composable
@@ -72,7 +61,7 @@ internal fun ImportedShareShelf(
     LaunchedEffect(account, group, renderedLoadedRevision, revision, projection) {
         if (renderedLoadedRevision == revision) {
             val owned = projection.uris.filter(files::owns)
-            val ownedDocs = projection.documentUris?.filter(files::owns)?.toSet()
+            val ownedDocs = projection.documentUris.filter(files::owns).toSet()
             val prior = previous
             runCatchingCancellable {
                 withContext(Dispatchers.IO) { files.leases.changeShelf(account, group, prior, owned, ownedDocs) }

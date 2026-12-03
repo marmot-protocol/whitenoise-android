@@ -88,10 +88,12 @@ class ImportedShareShelfBehaviorTest {
         try {
             if (draftFirst) restoreOrdinary()
             composeRule.setContent {
+                val projection =
+                    ImportedShareShelfProjection(media.value.map { it.uri } + documents.value, documents.value)
                 ImportedShareShelf(
                     account = "restore-account",
                     group = "restore-chat",
-                    uris = media.value.map { it.uri } + documents.value,
+                    projection = projection,
                     revision = 0,
                 ) {
                     val staging = it.getOrThrow()
@@ -137,7 +139,8 @@ class ImportedShareShelfBehaviorTest {
         var blocker: Thread? = null
         try {
             composeRule.setContent {
-                ImportedShareShelf("race-account", "race-chat", visible.value, revision.value) { result ->
+                val projection = ImportedShareShelfProjection(visible.value, visible.value)
+                ImportedShareShelf("race-account", "race-chat", projection, revision.value) { result ->
                     result.onSuccess { staging ->
                         outcomes += staging
                         visible.value = staging.documentUris
@@ -194,7 +197,8 @@ class ImportedShareShelfBehaviorTest {
         val outcomes = mutableListOf<Result<ShareStreamStaging>>()
         try {
             composeRule.setContent {
-                ImportedShareShelf("account", "chat", visible.value, 0) { outcomes += it }
+                val projection = ImportedShareShelfProjection(visible.value, visible.value)
+                ImportedShareShelf("account", "chat", projection, 0) { outcomes += it }
                 Text("Items: ${visible.value.size}")
             }
             composeRule.waitUntil(10_000) { outcomes.any { it.isSuccess } }
@@ -253,7 +257,8 @@ class ImportedShareShelfBehaviorTest {
             assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
             composeRule.setContent {
                 val capturedGeneration = callbackGeneration.value
-                ImportedShareShelf("callback-account", "callback-chat", emptyList(), 0) { result ->
+                val projection = ImportedShareShelfProjection(emptyList())
+                ImportedShareShelf("callback-account", "callback-chat", projection, 0) { result ->
                     if (result.isSuccess) observed += capturedGeneration
                 }
                 Text("Gen: $capturedGeneration")

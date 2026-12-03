@@ -162,10 +162,10 @@ internal fun classifyImportedShareStreams(
     }
 }
 
-/** Live composer shelf URIs passed to [ImportedShareShelf]; null [documentUris] keeps legacy flat persistence. */
+/** Live composer shelf URIs passed to [ImportedShareShelf] along with the subset on the document shelf. */
 internal data class ImportedShareShelfProjection(
     val uris: List<Uri>,
-    val documentUris: List<Uri>? = null,
+    val documentUris: List<Uri> = emptyList(),
 )
 
 /** Durable shelf URIs plus optional recorded document-shelf subset for restoring exact shelf classification. */

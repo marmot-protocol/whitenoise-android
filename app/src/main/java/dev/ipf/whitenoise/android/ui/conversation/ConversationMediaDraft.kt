@@ -93,12 +93,13 @@ internal class ConversationMediaDraftState(
 
     private val stager =
         PhotoDraftStager(
-            context.contentResolver,
-            appState.editorSourceStore,
-            appState.editorSessionStore,
-            renderer,
-            appState.messageDraftRepository,
-            controller::outgoingMediaTrustDomain,
+            contentResolver = context.contentResolver,
+            sources = appState.editorSourceStore,
+            sessions = appState.editorSessionStore,
+            renderer = renderer,
+            drafts = appState.messageDraftRepository,
+            outgoingDomain = controller::outgoingMediaTrustDomain,
+            alternateAttachmentId = ::legacyImportedDocumentId,
         )
     private val committer = PhotoEditorCommitter(appState.editorSourceStore, renderer, appState.messageDraftRepository)
     private val attachmentReader =
@@ -108,8 +109,7 @@ internal class ConversationMediaDraftState(
     private var currentDocumentUris: List<Uri> = emptyList()
     private var currentDocumentIds: Map<String, String> = emptyMap()
     private var currentAccountRef: String? = null
-    @Volatile
-    private var preservedOnExitIds: Set<String> = emptySet()
+    @Volatile private var preservedOnExitIds: Set<String> = emptySet()
 
     fun preserveOnExit(attachmentIds: Collection<String>) {
         preservedOnExitIds = preservedOnExitIds + attachmentIds

@@ -72,6 +72,17 @@ private suspend fun stageInlineAttachment(
     )
 }
 
+/** Alternate native document ID for a legacy reclassified imported media slot, or null for ordinary slots. */
+internal fun legacyImportedDocumentId(
+    accountRef: String,
+    groupIdHex: String,
+    slotId: String,
+    uri: Uri,
+): String? {
+    val identity = ImportedShareIdentity(accountRef, groupIdHex)
+    return if (slotId == identity.mediaSlotId(uri)) identity.documentAttachmentId(uri) else null
+}
+
 /** Adds one shelf video, or an image that cannot be edited, under its slot's stable attachment id. */
 internal suspend fun stageVisualDraft(
     drafts: MessageDraftRepository,
@@ -85,9 +96,7 @@ internal suspend fun stageVisualDraft(
         buildSet {
             add(attachmentId)
             add(slot.id)
-            if (slot.id == stagedPhotoAttachmentId(accountRef, groupIdHex, "imported:${slot.uri}")) {
-                add(stagedDocumentAttachmentId(accountRef, groupIdHex, slot.uri.toString()))
-            }
+            legacyImportedDocumentId(accountRef, groupIdHex, slot.id, slot.uri)?.let(::add)
         }
     val existing =
         drafts
@@ -111,22 +120,20 @@ internal fun reconcileCrossShelfImportedDrafts(
     reconciliation: PersistedDraftAttachmentReconciliation,
 ): PersistedDraftAttachmentReconciliation {
     if (reconciliation.unmatched.isEmpty()) return reconciliation
+    val identity = ImportedShareIdentity(accountRef, groupIdHex)
     val mediaByDocId =
         buildMap {
             for (slot in retainedSlots) {
-                val expectedId = stagedPhotoAttachmentId(accountRef, groupIdHex, "imported:${slot.uri}")
-                if (slot.id == expectedId && slot.id !in reconciliation.mediaBySlotId) {
-                    put(stagedDocumentAttachmentId(accountRef, groupIdHex, slot.uri.toString()), slot.id)
-                }
+                val docId = legacyImportedDocumentId(accountRef, groupIdHex, slot.id, slot.uri)
+                if (docId != null && slot.id !in reconciliation.mediaBySlotId) put(docId, slot.id)
             }
         }
     val docByMediaId =
         buildMap {
             for (uri in retainedDocuments) {
                 val key = uri.toString()
-                if (key !in reconciliation.documentsByUriString) {
-                    put(stagedPhotoAttachmentId(accountRef, groupIdHex, "imported:$uri"), key)
-                }
+                val mediaId = identity.mediaSlotId(uri)
+                if (mediaId != null && key !in reconciliation.documentsByUriString) put(mediaId, key)
             }
         }
     val media = reconciliation.mediaBySlotId.toMutableMap()

@@ -11,7 +11,6 @@ import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.state.DraftStoredFile
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
-import dev.ipf.whitenoise.android.ui.conversation.stagedDocumentAttachmentId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -104,6 +103,7 @@ internal class PhotoDraftStager(
     },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     nameLookupPermits: Semaphore = ProviderDisplayNames.sharedPermits,
+    private val alternateAttachmentId: (String, String, String, Uri) -> String? = { _, _, _, _ -> null },
 ) {
     private val displayNames = ProviderDisplayNames(contentResolver, ioDispatcher, nameLookupPermits)
 
@@ -120,9 +120,7 @@ internal class PhotoDraftStager(
             buildSet {
                 add(attachmentId)
                 add(attachmentSlotId)
-                if (attachmentSlotId == stagedPhotoAttachmentId(accountRef, groupIdHex, "imported:$uri")) {
-                    add(stagedDocumentAttachmentId(accountRef, groupIdHex, uri.toString()))
-                }
+                alternateAttachmentId(accountRef, groupIdHex, attachmentSlotId, uri)?.let(::add)
             }
         // The slot is the pick. Its draft's worker is fixed before the first suspension, so work that resumes after
         // the composer changed still decodes in the pick's own draft.
