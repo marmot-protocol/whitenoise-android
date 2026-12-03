@@ -52,8 +52,7 @@ internal interface AppIdentityImportHost {
         remote: Boolean,
     )
 
-    fun presentAmberSignInCancelled()
-
+    /** Shows a cancelled notice for a signer rejection, otherwise logs and presents the sign-in failure. */
     fun presentAmberSignInFailure(error: Throwable)
 }
 
@@ -82,6 +81,7 @@ internal class AppIdentityImport(
      * error next to the field — the raw engine message only goes to the debug
      * log.
      */
+    @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
     internal suspend fun importIdentity(identity: String): IdentityImportOutcome {
         val trimmed = identity.trim()
         if (!permitsDirectIdentityImport(trimmed)) return IdentityImportOutcome.Failed
@@ -120,6 +120,7 @@ internal class AppIdentityImport(
      * The one-call engine API clears the partial shape and retries login
      * itself, so no separate reset step is issued.
      */
+    @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
     internal suspend fun recoverIncompleteIdentitySetup(identity: String): IdentityImportOutcome {
         val trimmed = identity.trim()
         if (!permitsDirectIdentityImport(trimmed)) return IdentityImportOutcome.Failed
@@ -269,6 +270,7 @@ internal class AppIdentityImport(
      * Opens staged Amber setup or legacy login with public NIP-65 defaults and White Noise inbox routes.
      * Re-registers the signer before exposing the account; failures keep existing accounts intact.
      */
+    @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
     suspend fun loginWithAmber() {
         try {
             val runtime = host.marmot()
@@ -322,12 +324,7 @@ internal class AppIdentityImport(
             activateImportedIdentity(summary, runtime, epoch, selection)
         } catch (error: Throwable) {
             rethrowIfCancellation(error)
-            if (error is MarmotKitException.ExternalSignerRejected) {
-                host.presentAmberSignInCancelled()
-            } else {
-                appStateDebug(error) { "amber login failed: ${error.readableMessage()}" }
-                host.presentAmberSignInFailure(error)
-            }
+            host.presentAmberSignInFailure(error)
         } finally {
             amberSignInStage = null
         }

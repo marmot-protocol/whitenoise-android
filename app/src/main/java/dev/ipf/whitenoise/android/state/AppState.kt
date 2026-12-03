@@ -28,6 +28,7 @@ import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
@@ -1173,16 +1174,19 @@ class WhiteNoiseAppState private constructor(
                         remote: Boolean,
                     ) = this@WhiteNoiseAppState.rememberRemoteSignerAccount(accountIdHex, remote)
 
-                    override fun presentAmberSignInCancelled() =
-                        presentTransient(R.string.toast_amber_sign_in_cancelled, kind = TransientNoticeKind.Information)
-
-                    override fun presentAmberSignInFailure(error: Throwable) =
-                        presentFailure(
-                            R.string.toast_couldnt_login_amber,
-                            "AMBER_SIGN_IN",
-                            error,
-                            detail = amberSignInFailureDetail(error),
-                        )
+                    override fun presentAmberSignInFailure(error: Throwable) {
+                        if (error is MarmotKitException.ExternalSignerRejected) {
+                            presentTransient(R.string.toast_amber_sign_in_cancelled, kind = TransientNoticeKind.Information)
+                        } else {
+                            appStateDebug(error) { "amber login failed: ${error.readableMessage()}" }
+                            presentFailure(
+                                R.string.toast_couldnt_login_amber,
+                                "AMBER_SIGN_IN",
+                                error,
+                                detail = amberSignInFailureDetail(error),
+                            )
+                        }
+                    }
                 },
         )
 

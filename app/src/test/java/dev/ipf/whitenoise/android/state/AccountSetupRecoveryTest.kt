@@ -67,7 +67,7 @@ class AccountSetupRecoveryTest {
         listOf(
             "refreshAccounts()",
             "AccountSessionActivationRequest(summary.label, shouldActivate = ownsRuntime)",
-            "host.publishImportedIdentityReady",
+            "publishReady = host::publishImportedIdentityReady",
             "warmProfile(summary.accountIdHex)",
         ).forEach { assertTrue("activation must keep $it", activation.contains(it)) }
 
