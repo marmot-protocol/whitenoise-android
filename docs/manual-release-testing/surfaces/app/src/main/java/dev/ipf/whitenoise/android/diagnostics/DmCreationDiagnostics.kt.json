@@ -18,6 +18,14 @@
         "test_ids": [
           "SEC-009"
         ]
+      },
+      {
+        "surface": "Release Logcat stays quiet until diagnostic sharing is enabled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/diagnostics/DmCreationDiagnostics.kt",
+        "anchor": "if (diagnosticLogcatAllowed(recording))",
+        "test_ids": [
+          "SEC-008"
+        ]
       }
     ]
   },
