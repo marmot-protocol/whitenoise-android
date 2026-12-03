@@ -1133,63 +1133,6 @@ class WhiteNoiseAppState private constructor(
     /** Isolated sign-in tests replace only the signer round trip. */
     internal var amberPublicKeyRequest: () -> String = amberSigner::requestPublicKey
 
-    /** Direct identity import, setup recovery and Amber login; account activation stays here. */
-    @Suppress("MaxLineLength")
-    internal val identityImport: AppIdentityImport =
-        AppIdentityImport(
-            identityLoginCalls = identityLoginCalls,
-            amberSigner = amberSigner,
-            marmotIoDispatcher = marmotIoDispatcher,
-            host =
-                object : AppIdentityImportHost {
-                    override val runtimeGeneration get() = this@WhiteNoiseAppState.runtimeGeneration
-                    override val amberPublicKeyRequest get() = this@WhiteNoiseAppState.amberPublicKeyRequest
-                    override val accountSession get() = this@WhiteNoiseAppState.accountSession
-                    override val accountSetup get() = this@WhiteNoiseAppState.accountSetup
-
-                    override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
-
-                    override fun marmotOrNull(): MarmotInterface? = this@WhiteNoiseAppState.marmotOrNull()
-
-                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
-
-                    override suspend fun <T> withAccountLifetime(block: suspend () -> T): T = this@WhiteNoiseAppState.withAccountLifetime(block)
-
-                    override suspend fun refreshAccounts() = this@WhiteNoiseAppState.refreshAccounts()
-
-                    override suspend fun activateAccountSession(request: AccountSessionActivationRequest) =
-                        this@WhiteNoiseAppState.activateAccountSession(request)
-
-                    override suspend fun refreshLocalNotificationSettings() = this@WhiteNoiseAppState.refreshLocalNotificationSettings()
-
-                    override fun publishImportedIdentityReady() {
-                        phase = AppPhase.Ready
-                        presentTransient(R.string.toast_identity_imported)
-                    }
-
-                    override fun warmProfile(accountIdHex: String) = profiles.warmProfile(accountIdHex)
-
-                    override fun rememberRemoteSignerAccount(
-                        accountIdHex: String,
-                        remote: Boolean,
-                    ) = this@WhiteNoiseAppState.rememberRemoteSignerAccount(accountIdHex, remote)
-
-                    override fun presentAmberSignInFailure(error: Throwable) {
-                        if (error is MarmotKitException.ExternalSignerRejected) {
-                            presentTransient(R.string.toast_amber_sign_in_cancelled, kind = TransientNoticeKind.Information)
-                        } else {
-                            appStateDebug(error) { "amber login failed: ${error.readableMessage()}" }
-                            presentFailure(
-                                R.string.toast_couldnt_login_amber,
-                                "AMBER_SIGN_IN",
-                                error,
-                                detail = amberSignInFailureDetail(error),
-                            )
-                        }
-                    }
-                },
-        )
-
     var phase by mutableStateOf<AppPhase>(AppPhase.Bootstrapping)
         private set
 
@@ -1453,6 +1396,63 @@ class WhiteNoiseAppState private constructor(
     // staleness-exempt: observable process identity serialized through destructive-wipe state transitions.
     var runtimeGeneration by mutableIntStateOf(0)
         private set
+
+    /** Direct identity import, setup recovery and Amber login; account activation stays here. */
+    @Suppress("MaxLineLength")
+    internal val identityImport: AppIdentityImport =
+        AppIdentityImport(
+            identityLoginCalls = identityLoginCalls,
+            amberSigner = amberSigner,
+            marmotIoDispatcher = marmotIoDispatcher,
+            host =
+                object : AppIdentityImportHost {
+                    override val runtimeGeneration get() = this@WhiteNoiseAppState.runtimeGeneration
+                    override val amberPublicKeyRequest get() = this@WhiteNoiseAppState.amberPublicKeyRequest
+                    override val accountSession get() = this@WhiteNoiseAppState.accountSession
+                    override val accountSetup get() = this@WhiteNoiseAppState.accountSetup
+
+                    override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
+
+                    override fun marmotOrNull(): MarmotInterface? = this@WhiteNoiseAppState.marmotOrNull()
+
+                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
+
+                    override suspend fun <T> withAccountLifetime(block: suspend () -> T): T = this@WhiteNoiseAppState.withAccountLifetime(block)
+
+                    override suspend fun refreshAccounts() = this@WhiteNoiseAppState.refreshAccounts()
+
+                    override suspend fun activateAccountSession(request: AccountSessionActivationRequest) =
+                        this@WhiteNoiseAppState.activateAccountSession(request)
+
+                    override suspend fun refreshLocalNotificationSettings() = this@WhiteNoiseAppState.refreshLocalNotificationSettings()
+
+                    override fun publishImportedIdentityReady() {
+                        phase = AppPhase.Ready
+                        presentTransient(R.string.toast_identity_imported)
+                    }
+
+                    override fun warmProfile(accountIdHex: String) = profiles.warmProfile(accountIdHex)
+
+                    override fun rememberRemoteSignerAccount(
+                        accountIdHex: String,
+                        remote: Boolean,
+                    ) = this@WhiteNoiseAppState.rememberRemoteSignerAccount(accountIdHex, remote)
+
+                    override fun presentAmberSignInFailure(error: Throwable) {
+                        if (error is MarmotKitException.ExternalSignerRejected) {
+                            presentTransient(R.string.toast_amber_sign_in_cancelled, kind = TransientNoticeKind.Information)
+                        } else {
+                            appStateDebug(error) { "amber login failed: ${error.readableMessage()}" }
+                            presentFailure(
+                                R.string.toast_couldnt_login_amber,
+                                "AMBER_SIGN_IN",
+                                error,
+                                detail = amberSignInFailureDetail(error),
+                            )
+                        }
+                    }
+                },
+        )
 
     val appUpdateInfo: AppUpdateInfo get() = updates.appUpdateInfo
 
