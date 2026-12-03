@@ -19,6 +19,6 @@ internal fun WhiteNoiseAppState.clearWipedAccountChatPreferences(accountRef: Str
             runCatching { clearAccountWaveHiDismissals(appContext, accountRef) },
         ).all { it.getOrDefault(false) }
     if (!choicesCleared) {
-        appStateDebug { "per-chat choice cleanup failed after wipe account=${accountRef.take(8)}" }
+        appStateDebug { "per-chat choice cleanup failed after wipe" }
     }
 }

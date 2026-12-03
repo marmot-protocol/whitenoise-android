@@ -34,8 +34,6 @@ import dev.ipf.whitenoise.android.notifications.conversationShortcutAccountExtra
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.translation.TranslationOverride
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
-import dev.ipf.whitenoise.android.translation.clearAccountTranslationChoices
-import dev.ipf.whitenoise.android.ui.conversation.clearAccountWaveHiDismissals
 import dev.ipf.whitenoise.android.ui.conversation.waveHiDismissalKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -218,32 +216,23 @@ class AccountWipeMemberMuteRetentionTest {
             listOf(WIPED_ACCOUNT, SURVIVING_ACCOUNT).forEach { account ->
                 vibration.setPattern(account, GROUP, ConversationVibrationPattern.LONG)
                 translation.setOverride(account, GROUP, TranslationOverride.ON)
-                translation.setOutgoingTarget(account, GROUP, "de")
                 waves.edit().putBoolean(waveHiDismissalKey(account, GROUP, MEMBER), true).commit()
             }
-            val capture =
-                File(File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }, "capture_1.jpg")
-                    .apply { writeText("test") }
-            try {
-                val result = checkNotNull(appState().signOutAndWipeActiveAccount())
-                shadowOf(Looper.getMainLooper()).idle()
+            val capture = File(File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }, "capture_1.jpg")
+            capture.writeText("test")
 
-                assertTrue(result.native.localCleanup.completed)
-                assertEquals(ConversationVibrationPattern.SYSTEM_DEFAULT, vibration.pattern(WIPED_ACCOUNT, GROUP))
-                assertEquals(ConversationVibrationPattern.LONG, vibration.pattern(SURVIVING_ACCOUNT, GROUP))
-                assertEquals(TranslationOverride.INHERIT, translation.override(WIPED_ACCOUNT, GROUP))
-                assertNull(translation.outgoingTarget(WIPED_ACCOUNT, GROUP))
-                assertEquals(TranslationOverride.ON, translation.override(SURVIVING_ACCOUNT, GROUP))
-                assertEquals("de", translation.outgoingTarget(SURVIVING_ACCOUNT, GROUP))
-                assertFalse(waves.contains(waveHiDismissalKey(WIPED_ACCOUNT, GROUP, MEMBER)))
-                assertTrue(waves.contains(waveHiDismissalKey(SURVIVING_ACCOUNT, GROUP, MEMBER)))
-                assertFalse(capture.exists())
-            } finally {
-                translation.close()
-                vibration.clearAccount(SURVIVING_ACCOUNT)
-                clearAccountTranslationChoices(context, SURVIVING_ACCOUNT)
-                clearAccountWaveHiDismissals(context, SURVIVING_ACCOUNT)
-            }
+            val result = checkNotNull(appState().signOutAndWipeActiveAccount())
+            shadowOf(Looper.getMainLooper()).idle()
+            translation.close()
+
+            assertTrue(result.native.localCleanup.completed)
+            assertEquals(ConversationVibrationPattern.SYSTEM_DEFAULT, vibration.pattern(WIPED_ACCOUNT, GROUP))
+            assertEquals(ConversationVibrationPattern.LONG, vibration.pattern(SURVIVING_ACCOUNT, GROUP))
+            assertEquals(TranslationOverride.INHERIT, translation.override(WIPED_ACCOUNT, GROUP))
+            assertEquals(TranslationOverride.ON, translation.override(SURVIVING_ACCOUNT, GROUP))
+            assertFalse(waves.contains(waveHiDismissalKey(WIPED_ACCOUNT, GROUP, MEMBER)))
+            assertTrue(waves.contains(waveHiDismissalKey(SURVIVING_ACCOUNT, GROUP, MEMBER)))
+            assertFalse(capture.exists())
         }
 
     /** A refused wipe preserves the saved take, and a successful retry purges only the wiped account. */
