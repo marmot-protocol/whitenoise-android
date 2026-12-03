@@ -168,6 +168,10 @@
 *.ReactionDetailsSheetTest.completeDetailsInDarkRtlLargeText
 *.ReactionDetailsSheetTest.completeDetailsShowThreeIdenticalReactionsAndOneOtherEmoji
 *.ReactionDetailsSheetTest.initialFailureOffersRetryWithoutAFalseAllCount
+*.ReactionDetailsSheetTest.peerArtworkInLight
+*.ReactionDetailsSheetTest.peerArtworkInDark
+*.ReactionDetailsSheetTest.peerArtworkInAmoled
+*.ReactionDetailsSheetTest.peerArtworkInLargeRtl
 *.ReplyPreviewCardTest.replyAccessoryAmoled
 *.ReplyPreviewCardTest.replyAccessoryDark
 *.ReplyPreviewCardTest.replyAccessoryLargeRtl
