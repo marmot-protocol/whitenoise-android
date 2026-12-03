@@ -24,6 +24,8 @@ import org.junit.Test
 class ProfileSheetFirstFrameIdentityTest {
     private val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt")
 
+    private val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
+
     private val profileReaders = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppProfileReaders.kt")
 
     /** The `hex` declaration, which is what decides the first frame. */
@@ -125,14 +127,27 @@ class ProfileSheetFirstFrameIdentityTest {
 
     @Test
     fun theSeedResolverIsThePureLocalDecodeAndNotASuspendCall() {
+        val reader = "fun AppProfilePresentations.profileReferenceAccountIdHex"
         val declaration =
             profileReaders
-                .substringAfter("fun AppProfilePresentations.profileReferenceAccountIdHex")
+                .substring(profileReaders.lastIndexOf('\n', profileReaders.indexOf(reader)) + 1)
                 .substringBefore("\n\n")
+        val delegate =
+            appState
+                .lineSequence()
+                .first { it.contains("fun profileReferenceAccountIdHex") }
 
         assertFalse(
             "the seed must not suspend — it runs during composition; found: $declaration",
             declaration.contains("suspend"),
+        )
+        assertFalse(
+            "the AppState seed must not suspend or block; found: $delegate",
+            delegate.contains("suspend") || delegate.contains("runBlocking"),
+        )
+        assertTrue(
+            "the AppState seed must delegate to the profile reader; found: $delegate",
+            delegate.contains("profiles.profileReferenceAccountIdHex("),
         )
         assertTrue(
             "the seed must delegate to the pure local decode; found: $declaration",

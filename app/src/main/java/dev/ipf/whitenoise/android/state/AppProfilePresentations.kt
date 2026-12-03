@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -21,7 +20,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -57,6 +55,7 @@ internal interface AppProfilePresentationHost {
  * caches so composition never crosses the FFI; misses materialize off-main and bump
  * [profileRevision] once resolved.
  */
+@Suppress("TooManyFunctions") // AppState delegates each profile cache entry point here so callers are unchanged.
 internal class AppProfilePresentations(
     internal val appContext: Context,
     registry: ScopedCacheRegistry,
@@ -388,8 +387,8 @@ internal class AppProfilePresentations(
         requestProfile(accountIdHex)
     }
 
-    internal fun cachedUserProfile(accountIdHex: String): UserProfileMetadataFfi? =
-        synchronized(lock) { userProfiles[accountIdHex] }
+    @Suppress("MaxLineLength")
+    internal fun cachedUserProfile(accountIdHex: String): UserProfileMetadataFfi? = synchronized(lock) { userProfiles[accountIdHex] }
 
     internal fun profilePresentation(accountIdHex: String): ProfilePresentation {
         profileRevision

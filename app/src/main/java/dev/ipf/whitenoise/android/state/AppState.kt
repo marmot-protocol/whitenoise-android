@@ -1265,8 +1265,8 @@ class WhiteNoiseAppState private constructor(
 
                     override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
 
-                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T =
-                        this@WhiteNoiseAppState.marmotIo(block)
+                    @Suppress("MaxLineLength")
+                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
                     override suspend fun <T> marmotIo(
                         traceSection: String,
@@ -1301,8 +1301,8 @@ class WhiteNoiseAppState private constructor(
         }
     private val profileAccountRevisions: ProfileAccountRevisions get() = profiles.profileAccountRevisions
 
-    internal fun profileAccountRevisionForCompose(accountIdHex: String) =
-        profiles.profileAccountRevisionForCompose(accountIdHex)
+    @Suppress("MaxLineLength")
+    internal fun profileAccountRevisionForCompose(accountIdHex: String): ProfileAccountRevision = profiles.profileAccountRevisionForCompose(accountIdHex)
 
     internal fun bumpProfileAccountRevision(accountIdHex: String) = profileAccountRevisions.bump(accountIdHex)
 
@@ -6539,13 +6539,13 @@ class WhiteNoiseAppState private constructor(
 
     fun chatMemberTitleCached(accountIdHex: String): String = profiles.chatMemberTitleCached(accountIdHex)
 
-    internal fun accountDisplayNameCached(accountIdHex: String): String =
-        profiles.accountDisplayNameCached(accountIdHex)
+    @Suppress("MaxLineLength")
+    internal fun accountDisplayNameCached(accountIdHex: String): String = profiles.accountDisplayNameCached(accountIdHex)
 
     fun shortNpub(accountIdHex: String): String = profiles.shortNpub(accountIdHex)
 
-    internal fun cachedShortNpubOrUnknown(accountIdHex: String): String =
-        profiles.cachedShortNpubOrUnknown(accountIdHex)
+    @Suppress("MaxLineLength")
+    internal fun cachedShortNpubOrUnknown(accountIdHex: String): String = profiles.cachedShortNpubOrUnknown(accountIdHex)
 
     fun npubForDisplay(accountIdHex: String): String = profiles.npubForDisplay(accountIdHex)
 
@@ -6555,8 +6555,8 @@ class WhiteNoiseAppState private constructor(
 
     internal suspend fun resolveAccountIdHex(reference: String): String? = profiles.resolveAccountIdHex(reference)
 
-    internal fun userProfileCached(accountIdHex: String): UserProfileMetadataFfi? =
-        profiles.userProfileCached(accountIdHex)
+    @Suppress("MaxLineLength")
+    internal fun userProfileCached(accountIdHex: String): UserProfileMetadataFfi? = profiles.userProfileCached(accountIdHex)
 
     fun userProfile(accountIdHex: String): UserProfileMetadataFfi? = profiles.userProfile(accountIdHex)
 
@@ -6564,8 +6564,8 @@ class WhiteNoiseAppState private constructor(
 
     fun avatarUrl(accountIdHex: String): String? = profiles.avatarUrl(accountIdHex)
 
-    internal fun isProfilePresentationUnresolved(accountIdHex: String): Boolean =
-        profiles.isProfilePresentationUnresolved(accountIdHex)
+    @Suppress("MaxLineLength")
+    internal fun isProfilePresentationUnresolved(accountIdHex: String): Boolean = profiles.isProfilePresentationUnresolved(accountIdHex)
 
     internal val profilePresentationEpochForCompose: Int get() = profiles.profilePresentationEpochForCompose
 
@@ -6578,8 +6578,8 @@ class WhiteNoiseAppState private constructor(
 
     fun requestProfiles(accountIdHexes: Iterable<String>) = profiles.requestProfiles(accountIdHexes)
 
-    suspend fun warmProfilePresentationsBlocking(accountIdHexes: Iterable<String>) =
-        profiles.warmProfilePresentationsBlocking(accountIdHexes)
+    @Suppress("MaxLineLength")
+    suspend fun warmProfilePresentationsBlocking(accountIdHexes: Iterable<String>) = profiles.warmProfilePresentationsBlocking(accountIdHexes)
 
     suspend fun refreshProfile(
         accountIdHex: String,
@@ -6601,11 +6601,11 @@ class WhiteNoiseAppState private constructor(
         members: List<AppGroupMemberRecordFfi>,
     ): Boolean = profiles.isRosterMember(bech32, members)
 
-    internal suspend fun loadAccountSwitchProfileSeed(id: String): AccountSwitchProfileSeed =
-        profiles.loadAccountSwitchProfileSeed(id)
+    @Suppress("MaxLineLength")
+    internal suspend fun loadAccountSwitchProfileSeed(id: String): AccountSwitchProfileSeed = profiles.loadAccountSwitchProfileSeed(id)
 
-    internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) =
-        profiles.applyAccountSwitchProfileSeed(seed)
+    @Suppress("MaxLineLength")
+    internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) = profiles.applyAccountSwitchProfileSeed(seed)
 
     fun chatMemberTitle(accountIdHex: String): String {
         contactNicknameFor(activeAccountRef, accountIdHex)?.let { return it }

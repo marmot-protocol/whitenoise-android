@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // The profile readers share one cache owner and its lookup rules.
+
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.snapshots.Snapshot
@@ -5,7 +7,6 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 // Name, npub, avatar and mention readers over the profile presentation cache. They read
@@ -156,8 +157,8 @@ internal fun AppProfilePresentations.mentionDisplayName(bech32: String): String?
     return name
 }
 
-internal fun AppProfilePresentations.mentionSpeechName(bech32: String): String? =
-    mentionDisplayName(bech32) ?: unknownMentionSpeech
+@Suppress("MaxLineLength")
+internal fun AppProfilePresentations.mentionSpeechName(bech32: String): String? = mentionDisplayName(bech32) ?: unknownMentionSpeech
 
 internal fun AppProfilePresentations.nostrEntityAccountIdHex(bech32: String): String? =
     nostrEntityAccountIds.resolve(bech32.trim(), rememberMisses = accountIdHexResolver == null) { trimmed ->
@@ -179,8 +180,8 @@ internal fun AppProfilePresentations.accountIdHexForMention(bech32: String): Str
  * the open animation starts (#1432); callers still need [accountIdHex] for
  * references this can't normalize locally.
  */
-internal fun AppProfilePresentations.profileReferenceAccountIdHex(reference: String): String? =
-    nostrEntityAccountIdHex(reference)
+@Suppress("MaxLineLength")
+internal fun AppProfilePresentations.profileReferenceAccountIdHex(reference: String): String? = nostrEntityAccountIdHex(reference)
 
 /**
  * Whether a mention/profile [bech32] (npub/nprofile) resolves to an account
