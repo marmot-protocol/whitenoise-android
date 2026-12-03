@@ -319,7 +319,7 @@ class PersonGroupsMembershipAuthorityTest {
                         ownerIsCurrent = { true },
                         onFeedback = onFeedback,
                         onMembershipChanged = onMembershipChanged,
-                        rows = groups.value.map { PersonSharedGroupRow(it.id, it.group.name.orEmpty(), 3) },
+                        rows = groups.value.map { PersonSharedGroupRow(it.id, it.group.name.orEmpty()) },
                         unresolved = false,
                         onBack = {},
                         onOpen = {},

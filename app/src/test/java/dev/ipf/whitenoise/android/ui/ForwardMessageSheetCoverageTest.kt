@@ -71,7 +71,6 @@ class ForwardMessageSheetCoverageTest {
         val source = forwardPickerSource().readText()
         val content = source.functionBody("ForwardMessagePickerContent")
         val targetList = source.functionBody("ForwardTargetList")
-        val targetRow = source.functionBody("ForwardTargetRow")
 
         assertTrue("rememberShareChatPickerDataSource(" in content)
         assertTrue("dataSource.isLoading" in content)
@@ -80,11 +79,47 @@ class ForwardMessageSheetCoverageTest {
         assertTrue("remember(dataSource.targets, dataSource.targetsRevision, originGroupIdHex)" in content)
         assertTrue("ErrorContent(" in targetList && "InlineErrorBanner(" in targetList)
         assertTrue("onRetry = retryLoad" in targetList)
-        // Forward draws the share picker's person row, whose checkbox target exports the selected state.
-        assertTrue("ShareTargetRow(" in targetRow && "selected = selected" in targetRow)
+        // Forward draws the chat list's own row in selection mode, whose checkbox target exports the selected state.
+        assertTrue("ChatPickerRow(" in targetList && "selected = item.group.groupIdHex" in targetList)
+        val pickerRow = sourceFile("ui/chats/ChatPickerRow.kt").readText().functionBody("ChatPickerRow")
+        assertTrue("ChatRow(" in pickerRow && "selectionMode = selectable" in pickerRow)
+        assertTrue("selected = selected && selectable" in pickerRow)
         assertTrue(
-            "selectionState = selected" in
-                sourceFile("ui/share/ShareTargetRow.kt").readText().functionBody("ShareTargetRow"),
+            "role = Role.Checkbox" in sourceFile("ui/chats/ChatRowLayout.kt").readText().functionBody("ChatRowLayout"),
+        )
+    }
+
+    /** Every picker of chats draws the chat list's own row, never a person row. */
+    @Test
+    fun everyChatPickerDrawsTheChatListRow() {
+        val sheet = sourceFile("ui/common/WhiteNoiseEntityPickerSheet.kt").readText()
+        assertTrue("picker sheets draw chat items with the chat list row", "ChatPickerRow(" in sheet)
+        listOf(
+            "ui/share/ShareChatPickerFullScreen.kt",
+            "ui/profile/ProfileSheetGroupPickers.kt",
+        ).forEach { path ->
+            val source = sourceFile(path).readText()
+            assertTrue("$path must draw chats with ChatPickerRow", "ChatPickerRow(" in source)
+            assertFalse("$path must not draw chats as person rows", "PersonRow(" in source)
+        }
+        listOf(
+            Triple("ui/settings/ChatFolderEditScreen.kt", "chatPickerItem(", 2),
+            Triple("ui/settings/NotificationProfileEditScreen.kt", "chatPickerItem(", 1),
+            Triple("ui/chats/GlobalSearchExecution.kt", "chat = item,", 1),
+        ).forEach { (path, marker, chatLists) ->
+            val count = sourceFile(path).readText().windowed(marker.length).count { it == marker }
+            assertTrue("$path must hand its chats to the sheet", count == chatLists)
+        }
+        listOf("ui/settings/ChatFolderEditScreen.kt", "ui/settings/NotificationProfileEditScreen.kt").forEach { path ->
+            val sheetCalls = sourceFile(path).readText().split("WhiteNoiseEntityPickerSheet(").drop(1)
+            assertTrue(
+                "$path must give the sheet the state its chat rows read",
+                sheetCalls.any { "appState = appState" in it },
+            )
+        }
+        assertTrue(
+            "search chat filters must carry the state their chat rows read",
+            "appState = options.appState" in sourceFile("ui/chats/GlobalSearchFilterPicker.kt").readText(),
         )
     }
 
@@ -99,9 +134,9 @@ class ForwardMessageSheetCoverageTest {
     /** Forward rows resolve titles and avatars through the originating owner, including private nicknames. */
     @Test
     fun forwardingTitlesUseTheDestinationOwnersNameResolution() {
-        val body = forwardPickerSource().readText().functionBody("ForwardTargetRow")
+        val body = forwardPickerSource().readText().functionBody("ForwardTargetList")
 
-        assertTrue("ownerAccountRef = ownerAccountRef" in body && "selectedAccountIdHex = ownerAccountIdHex" in body)
+        assertTrue("ownerAccountRef = ownerAccountRef" in body && "ownerAccountIdHex = ownerAccountIdHex" in body)
         val picker = forwardPickerSource().readText()
         assertTrue("val titleOwner = destination.selectedAccountRef" in picker)
         assertTrue("forwardTargetDisplayTitle(it, appState, titleOwner, titleCopy)" in picker)

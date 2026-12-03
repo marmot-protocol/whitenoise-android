@@ -151,7 +151,7 @@ class ShareChatPickerFullScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("Cached person").assertIsDisplayed()
+        composeRule.onNodeWithText("Cached chat").assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.share_no_chats)).assertDoesNotExist()
     }
 
@@ -341,7 +341,7 @@ class ShareChatPickerFullScreenTest {
         }
 
         composeRule.onNodeWithText(app.getString(R.string.share_sending_as)).assertIsDisplayed()
-        composeRule.onNodeWithText("Alice").performClick()
+        composeRule.onNodeWithText("Personal chat").performClick()
         val filterTag = "destination.filter.${folder.id}"
         composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag(filterTag))
         composeRule.onNodeWithTag(filterTag).performClick().assertIsSelected()
@@ -349,14 +349,14 @@ class ShareChatPickerFullScreenTest {
         composeRule.onNodeWithText(workAccountRef).performClick()
 
         composeRule.onNodeWithTag("destination.filter.all").assertIsSelected()
-        composeRule.onNodeWithText("Bob").assertIsDisplayed()
+        composeRule.onNodeWithText("Work chat").assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.share)).assertIsNotEnabled()
-        composeRule.onNodeWithText("Bob").performClick()
+        composeRule.onNodeWithText("Work chat").performClick()
 
         restorationTester.emulateSavedInstanceStateRestore()
 
         composeRule.onNodeWithText(workAccountRef).assertIsDisplayed()
-        composeRule.onNodeWithText("Bob").assertIsSelected()
+        composeRule.onNodeWithText("Work chat").assertIsSelected()
         composeRule
             .onNodeWithText(app.resources.getQuantityString(R.plurals.share_to_chats_count, 1, 1))
             .performClick()

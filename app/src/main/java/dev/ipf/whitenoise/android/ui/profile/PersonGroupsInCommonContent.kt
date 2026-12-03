@@ -51,7 +51,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 internal data class PersonSharedGroupRow(
     val id: String,
     val title: String,
-    val memberCount: Int,
 )
 
 /** Existing Groups in Common destination, preserving unresolved roster evidence and the existing add-group callback. */
@@ -109,7 +108,6 @@ internal fun PersonGroupsInCommonContent(
                                 context,
                                 group.title,
                                 onClick = { onOpen(group.id) },
-                                subtitle = stringResource(R.string.members_count, group.memberCount),
                                 modifier = Modifier.testTag("groups_in_common.group.${group.id}"),
                                 leading = {
                                     Avatar(
