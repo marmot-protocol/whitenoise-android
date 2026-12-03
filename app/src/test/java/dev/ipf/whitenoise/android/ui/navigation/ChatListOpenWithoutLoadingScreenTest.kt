@@ -187,20 +187,23 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             composeRule.mainClock.advanceTimeBy(INDICATOR_WAIT_MILLIS)
             assertTrue("metadata still loading", open.controller.isLoading)
             assertNoIndicator()
-            assertEquals(0, composeRule.onAllNodesWithText(emptyCopy()).fetchSemanticsNodes().size)
+            assertEquals(emptyList<String>(), shownEmptyCopies())
             rosterGate.complete(Unit)
             awaitConversationCondition { !open.controller.isLoading }
-            composeRule.waitUntil(WAIT_MILLIS) {
-                composeRule.onAllNodesWithText(emptyCopy()).fetchSemanticsNodes().isNotEmpty()
-            }
+            composeRule.waitUntil(WAIT_MILLIS) { shownEmptyCopies().isNotEmpty() }
             assertNoIndicator()
         }
     }
 
-    private fun emptyCopy(): String =
-        ApplicationProvider
-            .getApplicationContext<android.content.Context>()
-            .getString(R.string.group_empty_only_you_title)
+    /** The empty-state titles on screen: the invite prompt or the plain empty message, whichever group state picks. */
+    private fun shownEmptyCopies(): List<String> {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        return listOf(R.string.group_empty_only_you_title, R.string.no_messages_yet)
+            .map(context::getString)
+            .filter { copy ->
+                composeRule.onAllNodesWithText(copy, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+    }
 
     private fun assertNoIndicator() {
         composeRule.onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertCountEquals(0)

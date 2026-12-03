@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -25,12 +24,10 @@ import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -128,12 +125,12 @@ class ShellRouteContractTest {
     }
 
     /**
-     * Beside the list, tapping another chat clears the selection at once but keeps the open conversation's message
-     * on screen while the tapped one is still preparing. The tapped chat becomes the selection, and its message
-     * replaces the first one, once it is ready.
+     * Beside the list, tapping another chat replaces the open conversation on the tap, while the tapped chat's first
+     * page is still loading (#4688). The tapped chat is the selection at once, the previous conversation's message is
+     * gone, and the composer stays usable. The tapped chat's message appears once its page answers.
      */
     @Test
-    fun besideTheListTheOpenConversationStaysWhileTheTappedOnePrepares() {
+    fun besideTheListTheTappedChatReplacesTheOpenConversationBeforeItsPageLoads() {
         val secondOpenReached = CompletableDeferred<Unit>()
         val secondOpenMayAnswer = CompletableDeferred<Unit>()
         val nextGroup = ReturnFixture(distinctGroupsPerRow = true).rows.first().groupIdHex
@@ -157,27 +154,20 @@ class ShellRouteContractTest {
                 openTarget(fixture, holder)
                 awaitCondition { composed(OPEN_CHAT_MESSAGE) == 1 }
 
-                // Hold the clock so the probe lands inside the pending-open bound.
-                composeRule.mainClock.autoAdvance = false
                 composeRule.onNodeWithTag("chat.row.$nextGroup").assertIsDisplayed().performClick()
-                composeRule.mainClock.advanceTimeBy(PENDING_OPEN_PROBE_MILLIS)
-                awaitHeldClock { secondOpenReached.isCompleted }
+                awaitCondition { secondOpenReached.isCompleted && holder.selectedChat.value?.id == nextGroup }
+                settle()
 
-                // The tap retires the open conversation at once, so nothing is selected while the tapped chat
-                // prepares. What keeps the pane filled is the retired conversation, still composed.
-                assertNull(holder.selectedChat.value)
-                assertEquals(1, composed(OPEN_CHAT_MESSAGE))
+                // The page is still held, yet the tapped chat already owns the pane.
+                assertEquals(0, composed(OPEN_CHAT_MESSAGE))
                 assertEquals(0, composed(TAPPED_CHAT_MESSAGE))
                 composeRule.onNodeWithTag(CONVERSATION_PANE_PLACEHOLDER_TAG).assertDoesNotExist()
                 conversationComposer().assertIsDisplayed()
 
                 secondOpenMayAnswer.complete(Unit)
-                composeRule.mainClock.autoAdvance = true
-                awaitCondition { holder.selectedChat.value?.id == nextGroup }
                 awaitCondition { composed(TAPPED_CHAT_MESSAGE) == 1 }
                 settle()
                 assertEquals(0, composed(OPEN_CHAT_MESSAGE))
-                composeRule.onNodeWithTag(CONVERSATION_PANE_PLACEHOLDER_TAG).assertDoesNotExist()
                 conversationComposer().assertIsDisplayed()
             }
         } finally {
@@ -201,16 +191,6 @@ class ShellRouteContractTest {
         val outsideTheListPane = !hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))
         val carriers = composeRule.onAllNodes(hasText(text, substring = true) and outsideTheListPane, true)
         return carriers.fetchSemanticsNodes().size
-    }
-
-    /** Waits in real time for [condition] without moving the held test clock. */
-    private fun awaitHeldClock(condition: () -> Boolean) {
-        val deadline = System.nanoTime() + HELD_CLOCK_WAIT_NANOS
-        while (!condition() && System.nanoTime() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(HELD_CLOCK_POLL_MILLIS)
-        }
-        assertTrue("the tapped chat never asked for its timeline", condition())
     }
 
     /** The conversation composer, never a text field inside the list pane. */
@@ -243,12 +223,8 @@ class ShellRouteContractTest {
         val COMPACT_WIDTH = 660.dp
         const val OTHER_ACCOUNT_REF = "other-contract-account"
 
-        /** Well inside the 300 ms pending-open bound, so the tapped chat is still being prepared. */
-        const val PENDING_OPEN_PROBE_MILLIS = 100L
         const val OPEN_CHAT_MESSAGE = "open chat only message"
         const val TAPPED_CHAT_MESSAGE = "tapped chat only message"
-        const val HELD_CLOCK_WAIT_NANOS = 10_000_000_000L
-        const val HELD_CLOCK_POLL_MILLIS = 10L
     }
 }
 
