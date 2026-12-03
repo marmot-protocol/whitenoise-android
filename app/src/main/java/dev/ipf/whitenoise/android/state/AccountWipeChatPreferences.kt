@@ -12,7 +12,13 @@ internal fun WhiteNoiseAppState.clearWipedAccountChatPreferences(accountRef: Str
     if (!alertsCleared) {
         appStateDebug { "local alert preference cleanup will retry during account retention" }
     }
-    runCatching { conversationVibrationPreferences.clearAccount(accountRef) }
-    runCatching { clearAccountTranslationChoices(appContext, accountRef) }
-    runCatching { clearAccountWaveHiDismissals(appContext, accountRef) }
+    val choicesCleared =
+        listOf(
+            runCatching { conversationVibrationPreferences.clearAccount(accountRef) },
+            runCatching { clearAccountTranslationChoices(appContext, accountRef) },
+            runCatching { clearAccountWaveHiDismissals(appContext, accountRef) },
+        ).all { it.getOrDefault(false) }
+    if (!choicesCleared) {
+        appStateDebug { "per-chat choice cleanup failed after wipe account=${accountRef.take(8)}" }
+    }
 }

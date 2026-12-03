@@ -26,14 +26,14 @@ internal fun waveHiDismissalKey(
 internal fun clearAccountWaveHiDismissals(
     context: Context,
     account: String,
-) {
-    if (account.isEmpty()) return
+): Boolean {
+    if (account.isEmpty()) return true
     val preferences =
         context.applicationContext.getSharedPreferences(WAVE_DISMISSALS_PREFERENCES_NAME, Context.MODE_PRIVATE)
     val prefix = "${account.length}:$account:"
     val owned = preferences.all.keys.filter { it.startsWith(prefix) }
-    if (owned.isEmpty()) return
-    preferences.edit().apply { owned.forEach(::remove) }.apply()
+    if (owned.isEmpty()) return true
+    return preferences.edit().apply { owned.forEach(::remove) }.commit()
 }
 
 /** Only an Android action dismissal; membership and send acceptance remain native-owned. */

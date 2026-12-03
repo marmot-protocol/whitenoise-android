@@ -22,14 +22,14 @@ private const val TRANSLATION_PREFERENCES_NAME = "translation_choices"
 internal fun clearAccountTranslationChoices(
     context: Context,
     account: String,
-) {
-    if (account.isBlank()) return
+): Boolean {
+    if (account.isBlank()) return true
     val preferences =
         context.applicationContext.getSharedPreferences(TRANSLATION_PREFERENCES_NAME, Context.MODE_PRIVATE)
     val prefix = "chat:${account.length}:$account:"
     val owned = preferences.all.keys.filter { it.startsWith(prefix) }
-    if (owned.isEmpty()) return
-    preferences.edit().apply { owned.forEach(::remove) }.apply()
+    if (owned.isEmpty()) return true
+    return preferences.edit().apply { owned.forEach(::remove) }.commit()
 }
 
 /** Platform choices only: no source text, rendition, error, revision or request identity is persisted. */

@@ -68,16 +68,16 @@ class ConversationVibrationPreferences(
         }
     }
 
-    /** Removes every vibration selection [accountRef] made, leaving other accounts' selections. */
-    fun clearAccount(accountRef: String) {
-        val account = accountRef.trim().takeIf(String::isNotEmpty) ?: return
+    /** Durably removes every vibration selection [accountRef] made, leaving other accounts' selections. Call off the main thread. */
+    fun clearAccount(accountRef: String): Boolean {
+        val account = accountRef.trim().takeIf(String::isNotEmpty) ?: return true
         val prefix = "$account|"
         synchronized(mutationLock) {
             val current = readSelections(preferences)
             val updated = current.filterKeys { !it.startsWith(prefix) }
             _state.value = updated
-            if (updated.size == current.size) return
-            preferences.edit().putStringSet(KEY_SELECTIONS, updated.map(::encodeSelection).toSet()).apply()
+            if (updated.size == current.size) return true
+            return preferences.edit().putStringSet(KEY_SELECTIONS, updated.map(::encodeSelection).toSet()).commit()
         }
     }
 
