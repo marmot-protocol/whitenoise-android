@@ -223,9 +223,10 @@
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeSelection.kt:endDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeSelection.kt:finishNotificationDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:PhotoDraftStager.kt:PhotoDraftStager$releaseOwned</ID>
-    <!-- SuspendFunInFinallySection / INSIDE_NONCANCELLABLE (34): The flagged call is withContext(NonCancellable + dispatcher) itself or runs inside it, the rule does not recognise NonCancellable combined with a dispatcher. -->
+    <!-- SuspendFunInFinallySection / INSIDE_NONCANCELLABLE (35): The flagged call is withContext(NonCancellable + dispatcher) itself or runs inside it, the rule does not recognise NonCancellable combined with a dispatcher. -->
     <ID>SuspendFunInFinallySection:AccountHistoryNoticeBanner.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:AccountSetupClient.kt:MarmotAccountSetupClient$withContext</ID>
+    <ID>SuspendFunInFinallySection:AppHostSettings.kt:AppHostSettings$withContext</ID>
     <ID>SuspendFunInFinallySection:AppRuntimeListenerTeardownOwner.kt:AppRuntimeListenerTeardownOwner$withContext</ID>
     <ID>SuspendFunInFinallySection:AppState.kt:WhiteNoiseAppState$withContext</ID>
     <ID>SuspendFunInFinallySection:AppStateAccountAttention.kt:withContext</ID>
@@ -289,15 +290,16 @@
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (cancel: java.util.concurrent.CancellationException) { withContext(NonCancellable) { abandonHandoff() } throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (throwable: Throwable) { Result.failure(throwable) }</ID>
     <ID>SuspendFunSwallowedCancellation:NotificationDeliveryControllerPushClears.kt:runCatching</ID>
-    <!-- SuspendFunSwallowedCancellation / RETHROWN (156): Cancellation is rethrown, after cleanup or through getOrElse/onFailure, rethrowIfCancellation, getOrThrow or a handler that does, the rule only accepts an immediate rethrow. -->
+    <!-- SuspendFunSwallowedCancellation / RETHROWN (157): Cancellation is rethrown, after cleanup or through getOrElse/onFailure, rethrowIfCancellation, getOrThrow or a handler that does, the rule only accepts an immediate rethrow. -->
     <ID>SuspendFunSwallowedCancellation:AccountSetupClient.kt:MarmotAccountSetupClient$catch (expectedFailure: Exception) { failure = expectedFailure throw expectedFailure }</ID>
     <ID>SuspendFunSwallowedCancellation:AccountWipeAndSignOut.kt:catch (error: Exception) { rethrowIfCancellation(error) onUnconfirmed(error) }</ID>
+    <ID>SuspendFunSwallowedCancellation:AppProfilePresentations.kt:AppProfilePresentations$catch (cancel: CancellationException) { hostAttempt.cancel() throw cancel }</ID>
+    <ID>SuspendFunSwallowedCancellation:AppProfilePresentations.kt:AppProfilePresentations$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppProfileSignUp.kt:AppProfileSignUp$catch (error: Throwable) { rethrowIfCancellation(error) appState.presentFailure(R.string.toast_couldnt_create_identity, "IDENTITY_CREATE", error) }</ID>
     <ID>SuspendFunSwallowedCancellation:AppReviewDemo.kt:AppReviewDemo$catch (_: CancellationException) { status = ReviewDemoStatus.Failed(stage, ReviewDemoProblem.Interrupted) }</ID>
     <ID>SuspendFunSwallowedCancellation:AppReviewDemo.kt:AppReviewDemo$catch (failure: Exception) { // Account activation can publish the selection before its post-activation refresh fails. if (backend.runtimeGeneration == generation &amp;&amp; backend.activeAccountRef == ref) { expectedActive = ref } throw failure }</ID>
     <ID>SuspendFunSwallowedCancellation:AppSelfUpdateDownloader.kt:AppSelfUpdateDownloader$catch (error: CancellationException) { AppSelfUpdateStorage.deleteFile(partial) AppSelfUpdateStorage.deleteFile(destination) throw error }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancel: CancellationException) { accountSwitchOutcome = HostPerformanceOutcomeFfi.CANCELLED throw cancel }</ID>
-    <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancel: CancellationException) { hostAttempt.cancel() throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancel: CancellationException) { runtimeStartResult.complete(Result.failure(cancel)) throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancellation: CancellationException) { queueAttempt.cancel() throw cancellation }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancelled: CancellationException) { // Pinned credential cleanup may discard delivery when its IO finally returns to cancelled Main. boundaryCancellation = cancelled completedOwned ?: throw cancelled }</ID>
