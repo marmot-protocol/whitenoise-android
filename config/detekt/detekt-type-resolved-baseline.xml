@@ -267,7 +267,6 @@
     <ID>SuspendFunSwallowedCancellation:RawAvPlaybackEngine.kt:RawAvPlaybackEngine$catch ( _: CancellationException, ) { // Release revokes the worker and all callbacks. }</ID>
     <!-- SuspendFunSwallowedCancellation / NONCANCELLABLE (17): Runs inside withContext(NonCancellable), so parent cancellation cannot arrive, best-effort cleanup steps must all run. -->
     <ID>SuspendFunSwallowedCancellation:AccountSetupRelayPreview.kt:catch (expectedCleanupFailure: Exception) { if (originalFailure == null) throw expectedCleanupFailure originalFailure.addSuppressed(expectedCleanupFailure) null }</ID>
-    <ID>SuspendFunSwallowedCancellation:AppAttachmentDownloads.kt:AppAttachmentDownloads$catch (cancellation: CancellationException) { queueAttempt.cancel() throw cancellation }</ID>
     <ID>SuspendFunSwallowedCancellation:AppReviewDemo.kt:AppReviewDemo$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppRuntimeListenerTeardownOwner.kt:AppRuntimeListenerTeardownOwner$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$runCatching</ID>
@@ -294,6 +293,7 @@
     <!-- SuspendFunSwallowedCancellation / RETHROWN (157): Cancellation is rethrown, after cleanup or through getOrElse/onFailure, rethrowIfCancellation, getOrThrow or a handler that does, the rule only accepts an immediate rethrow. -->
     <ID>SuspendFunSwallowedCancellation:AccountSetupClient.kt:MarmotAccountSetupClient$catch (expectedFailure: Exception) { failure = expectedFailure throw expectedFailure }</ID>
     <ID>SuspendFunSwallowedCancellation:AccountWipeAndSignOut.kt:catch (error: Exception) { rethrowIfCancellation(error) onUnconfirmed(error) }</ID>
+    <ID>SuspendFunSwallowedCancellation:AppAttachmentDownloads.kt:AppAttachmentDownloads$catch (cancellation: CancellationException) { queueAttempt.cancel() throw cancellation }</ID>
     <ID>SuspendFunSwallowedCancellation:AppProfilePresentations.kt:AppProfilePresentations$catch (cancel: CancellationException) { hostAttempt.cancel() throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:AppProfilePresentations.kt:AppProfilePresentations$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppProfileSignUp.kt:AppProfileSignUp$catch (error: Throwable) { rethrowIfCancellation(error) appState.presentFailure(R.string.toast_couldnt_create_identity, "IDENTITY_CREATE", error) }</ID>
