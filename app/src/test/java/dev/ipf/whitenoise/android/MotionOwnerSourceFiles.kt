@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android
 import java.io.File
 
 /** Reads an owner and its moved declarations together for source contract assertions. */
+@Suppress("CyclomaticComplexMethod") // One branch per split owner file.
 internal fun File.motionOwnerSource(): String {
     val parts =
         when (name) {
@@ -39,6 +40,7 @@ internal fun File.motionOwnerSource(): String {
                     "ChatsTopBarSlot.kt",
                     "ChatsBottomBarSlot.kt",
                 )
+            "GroupDetailsScreen.kt" -> listOf("GroupDetailsSheets.kt", "GroupDetailsReviewDialogs.kt")
             "ConversationMediaDraft.kt" -> listOf("ConversationMediaDraftPhotos.kt")
             "SettingsScreen.kt" -> listOf("SettingsAppUpdates.kt")
             "AccountKeysScreen.kt" -> listOf("ProfileKeyClipboard.kt")

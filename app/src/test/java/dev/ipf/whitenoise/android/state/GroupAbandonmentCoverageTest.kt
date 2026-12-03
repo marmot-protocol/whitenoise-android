@@ -65,11 +65,12 @@ class GroupAbandonmentCoverageTest {
     /** A failed forget hands its detail to the open review, whose modal window hides the screen's error banner. */
     @Test
     fun failedReviewCarriesTheMutationErrorItHides() {
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        // Group Details composes the review last in its review dialogs.
+        val dialogs = source("ui/group/GroupDetailsReviewDialogs.kt")
         val dialog =
-            screen
+            dialogs
                 .substringAfter("abandonment.target?.let { target ->")
-                .substringBefore("// #3310: the escape path")
+                .substringBefore("\n}\n")
         assertTrue(
             "the review receives the error the banner behind it would show",
             "error = controller.lastMutationError.takeIf { abandonment.attempted }" in dialog,
@@ -82,7 +83,7 @@ class GroupAbandonmentCoverageTest {
         val request = source("ui/group/GroupDetailsScreen.kt").functionBody("requestAbandonment")
         listOf("accountRef = account", "groupIdHex = controller.group.groupIdHex", "isDm = isDm")
             .forEach { assertTrue("Group Details review must capture $it", it in request) }
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        val screen = source("ui/group/GroupDetailsScreen.kt") + source("ui/group/GroupDetailsReviewDialogs.kt")
         assertTrue(
             "the review opens only for the conversation's own account while it is active",
             "abandonmentAccount(controller.boundAccountRef, appState.activeAccountRef) ?: return" in request,
@@ -260,7 +261,7 @@ class GroupAbandonmentCoverageTest {
     /** How many entry-point sources compose the one shared confirmation. */
     private fun sharedDialogUses(): Int =
         listOf(
-            "ui/group/GroupDetailsScreen.kt",
+            "ui/group/GroupDetailsReviewDialogs.kt",
             "ui/chats/ChatAbandonment.kt",
             "ui/chats/ChatDepartureBatchDialog.kt",
         ).count {
