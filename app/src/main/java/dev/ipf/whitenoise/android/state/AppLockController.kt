@@ -295,7 +295,7 @@ internal class AppLockController(
         foregroundEvaluation =
             scope.launch {
                 val (available, loaded) =
-                    withContext(Dispatchers.IO) {
+                    withContext(persistenceDispatcher) {
                         val available = !checkCredential || isAppLockCredentialAvailable(context)
                         val baseline =
                             if (available) cachedBaseline ?: AppLockPreferences.readUnlockBaseline(context) else null

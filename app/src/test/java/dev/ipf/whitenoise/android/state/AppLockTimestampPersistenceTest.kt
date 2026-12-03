@@ -3,14 +3,12 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import android.os.SystemClock
-import androidx.compose.runtime.snapshotFlow
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -60,7 +58,8 @@ class AppLockTimestampPersistenceTest {
                         assertTrue(lock.screenVisible)
                         assertTrue(lock.evaluationPending)
                         lock.onAppForegrounded(expired)
-                        snapshotFlow { lock.evaluationPending }.first { !it }
+                        runCurrent()
+                        assertFalse(lock.evaluationPending)
 
                         assertEquals(available, lock.screenVisible)
                         assertEquals(available, lock.promptRequestId > 0L)
