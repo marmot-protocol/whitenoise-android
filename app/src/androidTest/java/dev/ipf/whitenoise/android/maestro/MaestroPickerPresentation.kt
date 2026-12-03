@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,7 +22,8 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.SelectedMembersReviewScreen
 import dev.ipf.whitenoise.android.ui.common.AnimatedGroupAvatarOverlay
 import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarOverlay
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation
-import dev.ipf.whitenoise.android.ui.design.KeyboardPreservingDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
@@ -47,15 +47,20 @@ internal fun MaestroPickerPresentation(fixture: MaestroPresentationFixture) {
         fixture.scenario == "surface-animated-group-avatar" -> AnimatedGroupAvatarPresentation(fixture)
         else ->
             Box(Modifier.size(48.dp)) {
-                KeyboardPreservingDropdownMenu(
+                WhiteNoiseDropdownMenu(
                     expanded = true,
-                    onDismissRequest = { fixture.finish("dismiss") },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Fixture menu action") },
-                        onClick = { fixture.finish("menu-selected") },
-                    )
-                }
+                    onDismissRequest = {
+                        if (fixture.scenario == "surface-keyboard-menu-cancel") fixture.finish("dismiss")
+                    },
+                    items =
+                        listOf(
+                            WhiteNoiseMenuItem(
+                                label = "Fixture menu action",
+                                onClick = { fixture.finish("menu-selected") },
+                            ),
+                        ),
+                    keyboardPreserving = true,
+                )
             }
     }
 }

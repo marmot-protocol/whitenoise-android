@@ -152,14 +152,6 @@
         ]
       },
       {
-        "surface": "Authored emoji label: ProfileQrSheet",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt",
-        "anchor": "EmojiLabel(",
-        "test_ids": [
-          "MSG-037"
-        ]
-      },
-      {
         "surface": "Authored emoji label: MediaLibrary",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
         "anchor": "EmojiLabel(",
@@ -7698,14 +7690,6 @@
         ]
       },
       {
-        "surface": "KeyboardPreservingDropdownMenu",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/AppMenus.kt",
-        "anchor": "fun KeyboardPreservingDropdownMenu(",
-        "test_ids": [
-          "INT-001"
-        ]
-      },
-      {
         "surface": "KeyboardPreservingBottomSheet",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/AppSheets.kt",
         "anchor": "fun KeyboardPreservingBottomSheet(",
@@ -9279,15 +9263,6 @@
         "test_ids": [
           "PRO-001",
           "PRO-002"
-        ]
-      },
-      {
-        "surface": "ProfileQrSheet",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt",
-        "anchor": "fun ProfileQrSheet(",
-        "test_ids": [
-          "PRO-001",
-          "ACC-019"
         ]
       },
       {
@@ -11006,15 +10981,6 @@
         "test_ids": [
           "TTS-002",
           "TTS-003"
-        ]
-      },
-      {
-        "surface": "TtsCustomRateDialog",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
-        "anchor": "fun TtsCustomRateDialog(",
-        "test_ids": [
-          "TTS-001",
-          "TTS-004"
         ]
       },
       {
@@ -19928,42 +19894,6 @@
         "test_ids": [
           "PRO-001",
           "PRO-002"
-        ]
-      },
-      {
-        "surface": "profile-qr:string:profile_share_card_headline",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt",
-        "anchor": "R.string.profile_share_card_headline",
-        "test_ids": [
-          "PRO-001",
-          "ACC-019"
-        ]
-      },
-      {
-        "surface": "profile-qr:string:share",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt",
-        "anchor": "R.string.share",
-        "test_ids": [
-          "PRO-001",
-          "ACC-019"
-        ]
-      },
-      {
-        "surface": "profile-qr:string:share_profile_card",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt",
-        "anchor": "R.string.share_profile_picture",
-        "test_ids": [
-          "PRO-001",
-          "ACC-019"
-        ]
-      },
-      {
-        "surface": "profile-qr:string:share_profile_url",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt",
-        "anchor": "R.string.share_profile_url",
-        "test_ids": [
-          "PRO-001",
-          "ACC-019"
         ]
       },
       {
@@ -32506,7 +32436,6 @@
       {"surface": "Scroll boundaries: MessageDetailsScreen", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsScreen.kt", "anchor": ".fadingVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Scroll boundaries: ConfigureReactionsSheet", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ConfigureReactionsSheet.kt", "anchor": ".fadingVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Scroll boundaries: Reactions", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt", "anchor": "WhiteNoiseLazyColumn(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
-      {"surface": "Scroll boundaries: AppMenus", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/AppMenus.kt", "anchor": ".scrollEdgeFade(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Scroll boundaries: DisappearingMessages", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DisappearingMessages.kt", "anchor": ".fadingVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Scroll boundaries: GroupDetailsScreen", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt", "anchor": ".whiteNoiseVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Scroll boundaries: GroupEditScreen", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt", "anchor": ".whiteNoiseVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
@@ -32524,7 +32453,6 @@
       {"surface": "Scroll boundaries: PersonGroupsInCommonContent", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt", "anchor": "WhiteNoiseLazyColumn(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Scroll boundaries: PersonProfileContent", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt", "anchor": ".whiteNoiseVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Profile edit retains ordinary scrolling while real-keyboard masking is deferred", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditContent.kt", "anchor": ".whiteNoiseVerticalScroll(", "test_ids": ["PRO-001", "PRO-002"]},
-      {"surface": "Scroll boundaries: ProfileQrSheet", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt", "anchor": ".fadingVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Scroll boundaries: QrScannerChrome", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt", "anchor": ".fadingVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Scroll boundaries: GlobalSearchContentFilterChips", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/search/GlobalSearchContentFilterChips.kt", "anchor": ".fadingVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},
       {"surface": "Scroll boundaries: GlobalSearchDateFilterDialog", "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/search/GlobalSearchDateFilterDialog.kt", "anchor": ".fadingVerticalScroll(", "test_ids": ["SCR-001", "SCR-002", "SCR-003", "SCR-004"]},

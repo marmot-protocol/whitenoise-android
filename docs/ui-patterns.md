@@ -254,8 +254,8 @@ picker is a full-screen task that sends with its own button.
 
 Feature code builds dialogs on `WhiteNoiseAlertDialog`, `ConfirmDialog` or
 `PlaybackDialog`. A dialog with a custom body puts it on `WhiteNoiseDialogSurface`
-inside `AnimatedBasicAlertDialog`: `AuditUploadConsentDialog` and the unused
-`TtsCustomRateDialog`. The `DIALOG` rule in `UiBypassRatchetTest` counts the
+inside `AnimatedBasicAlertDialog`, as in `AuditUploadConsentDialog`. The
+`DIALOG` rule in `UiBypassRatchetTest` counts the
 remaining raw `Dialog(` calls and lets the count only fall. They are the
 full-window exceptions named above (device-link steps, consent and devices,
 the compromise alert, picture crop, Nickname & notes, signing out, Pair again)
