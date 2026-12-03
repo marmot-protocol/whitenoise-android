@@ -41,10 +41,11 @@ class ReleaseLogHygieneCoverageTest {
         val normalized = dictation.replace(Regex("""\s+"""), " ")
         assertTrue(
             normalized.contains(
-                "internal fun diagnosticLogcatAllowed(recording: Boolean): Boolean = " +
-                    "recording || (BuildConfig.DEBUG && !simulatedReleaseBuild)",
+                "internal fun diagnosticLogcatAllowed(recording: Boolean): Boolean { " +
+                    "val debugBuild = BuildConfig.DEBUG && !simulatedReleaseBuild return recording || debugBuild }",
             ),
         )
+        assertTrue(normalized.contains("import dev.ipf.whitenoise.android.BuildConfig "))
         assertTrue(normalized.contains("@Volatile private var simulatedReleaseBuild = false"))
         val writes = Regex("""\bsimulatedReleaseBuild\s*=\s*(\w+)""").findAll(dictation).map { it.groupValues[1] }
         assertEquals(listOf("false", "release"), writes.toList())

@@ -24,8 +24,10 @@ private const val DIAGNOSTIC_BARRIER_TIMEOUT_SECONDS = 5L
  * release build with diagnostics off writes nothing to Logcat. [BuildConfig.DEBUG] is read directly; tests can only
  * narrow a debug build to the release path, never widen a release build.
  */
-internal fun diagnosticLogcatAllowed(recording: Boolean): Boolean =
-    recording || (BuildConfig.DEBUG && !simulatedReleaseBuild)
+internal fun diagnosticLogcatAllowed(recording: Boolean): Boolean {
+    val debugBuild = BuildConfig.DEBUG && !simulatedReleaseBuild
+    return recording || debugBuild
+}
 
 /** Drives the release Logcat path from a debug unit-test build. */
 internal fun simulateReleaseDiagnosticLogcatForTest(release: Boolean) {

@@ -11,6 +11,7 @@ private val FAILURE_LAMBDA_NAME = Regex("""\bonFailure\s*\{\s*(\w+)\s*->""")
 private val THROWABLE_LAMBDA_NAME = Regex("""\{\s*(\w+)\s*:\s*Throwable\s*->""")
 private val STACK_TRACE_TEXT = Regex("""\b(?:stackTraceToString|getStackTraceString|printStackTrace)\b""")
 private val ASSUME_NO_SIDE_EFFECTS = Regex("""-assumenosideeffects\b[^{]*""")
+private val DONT_OPTIMIZE = Regex("""(?m)^\s*-dontoptimize\b""")
 private val LOG_STRIP_BLOCK = Regex("""-assumenosideeffects\s+class\s+android\.util\.Log\s*\{([^}]*)\}""")
 
 /**
@@ -121,7 +122,6 @@ internal fun logStripMembers(rules: String): Set<String>? {
 }
 
 /** Whether an active rule disables R8 optimization, which would stop `-assumenosideeffects` from removing calls. */
-internal fun disablesOptimization(rules: String): Boolean =
-    Regex("""(?m)^\s*-dontoptimize\b""").containsMatchIn(rules.uncommentedProguard())
+internal fun disablesOptimization(rules: String): Boolean = DONT_OPTIMIZE.containsMatchIn(rules.uncommentedProguard())
 
 private fun String.uncommentedProguard(): String = lines().joinToString("\n") { it.substringBefore('#') }
