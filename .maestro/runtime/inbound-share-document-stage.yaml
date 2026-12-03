@@ -11,7 +11,9 @@ name: inbound-share-document-stage
 - tapOn:
     id: conversation.composer.attachment.0
 - assertVisible:
-    id: text-attachment-reader
+    text: ^maestro-document[.]md$
+- assertVisible:
+    text: ^text/markdown$
 - assertNotVisible: Share
 - assertNotVisible: Read aloud
 - back
