@@ -2,6 +2,16 @@
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionArtworkSource.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
   "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ReactionDetailsEmoji",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionArtworkSource.kt",
+        "anchor": "fun ReactionDetailsEmoji(",
+        "test_ids": [
+          "MSG-035"
+        ]
+      }
+    ],
     "source_coverage": [
       {
         "surface": "Reaction artwork read from its own reaction",
@@ -19,14 +29,6 @@
         "test_ids": [
           "MSG-035",
           "MSG-037"
-        ]
-      },
-      {
-        "surface": "ReactionDetailsEmoji",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionArtworkSource.kt",
-        "anchor": "fun ReactionDetailsEmoji(",
-        "test_ids": [
-          "MSG-035"
         ]
       },
       {
