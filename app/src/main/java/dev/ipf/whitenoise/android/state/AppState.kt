@@ -2559,8 +2559,6 @@ class WhiteNoiseAppState private constructor(
         return controller.acceptConfirmedMediaHandoff(confirmedId, deferredProjection)
     }
 
-    private fun conversationControllersForAccountTeardown(): List<ConversationController> = conversationControllers.snapshot()
-
     private fun destructiveWipeRuntimeState(): DestructiveAccountWipeRuntimeState =
         DestructiveAccountWipeRuntimeState(
             activeAccountRef = activeAccountRef,
@@ -2598,7 +2596,7 @@ class WhiteNoiseAppState private constructor(
                     notificationNetworkRecovery.isActive() ||
                     pushWakeRecovery.isDrainActive()
             val oldChats = chatsController
-            val oldConversations = conversationControllersForAccountTeardown()
+            val oldConversations = conversationControllers.snapshot()
             AccountSessionTeardown(
                 restartNotifications = restartNotifications,
                 invalidateActiveSession = {
