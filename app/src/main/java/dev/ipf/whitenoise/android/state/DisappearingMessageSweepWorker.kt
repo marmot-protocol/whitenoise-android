@@ -2,12 +2,14 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.snapshotFlow
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.Operation
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -15,6 +17,12 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
@@ -112,6 +120,23 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
         // and stale tray cards from outliving the retention window by much
         // while staying far off any hot path.
         private const val SWEEP_INTERVAL_HOURS = 1L
+
+        /** Keeps persisted work in sync with the current runtime, even before any Activity opens. */
+        internal suspend fun observeAccountInventory(
+            context: Context,
+            accounts: () -> List<AccountSummaryFfi>?,
+        ) {
+            snapshotFlow { accounts()?.let(::hasSignedInAccount) }
+                .filterNotNull()
+                .distinctUntilChanged()
+                .onEach { eligible -> reconcileSchedule(context, eligible).await() }
+                .retryWhen { error, _ ->
+                    if (error !is Exception) return@retryWhen false
+                    Log.w(TAG, "retention sweep scheduling will retry")
+                    delay(TimeUnit.MINUTES.toMillis(1))
+                    true
+                }.collect()
+        }
 
         /** Reconciles a definitive signing-account snapshot without resetting an active job's cadence. */
         internal fun reconcileSchedule(

@@ -2,17 +2,24 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -39,32 +46,43 @@ class DisappearingMessageSweepWorkerTest {
     fun setUp() {
         application = ApplicationProvider.getApplicationContext()
         appContext = application.applicationContext
-        WorkManagerTestInitHelper.initializeTestWorkManager(application)
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            application,
+            Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
+        )
     }
 
-    /** Scheduling follows signing-account admission and re-arms the job after the next sign-in. */
+    /** A background inventory can cancel persisted work before any Activity has initialized scheduling. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun periodicWorkCancelsWhenTheLastAccountSignsOutAndRearmsOnSignIn() {
-        val manager = WorkManager.getInstance(appContext)
+    fun backgroundUnlinkCancelsPersistedWorkAndSignInRearmsIt() =
+        runTest {
+            val manager = WorkManager.getInstance(appContext)
 
-        fun activeWork() =
-            manager
-                .getWorkInfosForUniqueWork("disappearing_message_sweep")
-                .get()
-                .filterNot { work -> work.state.isFinished }
+            fun activeWork() =
+                manager
+                    .getWorkInfosForUniqueWork("disappearing_message_sweep")
+                    .get()
+                    .filterNot { work -> work.state.isFinished }
+            DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = true).result.get()
+            val previous = activeWork().single()
+            val inventory = mutableStateOf<List<AccountSummaryFfi>?>(null)
+            backgroundScope.launch {
+                DisappearingMessageSweepWorker.observeAccountInventory(appContext) { inventory.value }
+            }
+            runCurrent()
+            assertEquals(previous.id, activeWork().single().id)
 
-        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = false).result.get()
-        assertEquals(emptyList<WorkInfo>(), activeWork())
+            inventory.value = listOf(account().copy(unlinked = true))
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            assertEquals(emptyList<WorkInfo>(), activeWork())
 
-        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = true).result.get()
-        val beforeSignOut = activeWork().single()
-        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = false).result.get()
-        assertEquals(emptyList<WorkInfo>(), activeWork())
-
-        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = true).result.get()
-        val afterSignIn = activeWork().single()
-        assertNotEquals(beforeSignOut.id, afterSignIn.id)
-    }
+            inventory.value = listOf(account())
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            assertNotEquals(previous.id, activeWork().single().id)
+        }
 
     /** A completed eligible sweep settles the WorkManager attempt successfully. */
     @Test
