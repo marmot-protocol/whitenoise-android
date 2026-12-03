@@ -247,7 +247,7 @@ internal fun ConversationBottomBar(
                                 waiting = rememberAgentWaitingItems(controller, appState),
                                 working = workingAgents,
                                 controller = controller,
-                                appState = appState,
+                                agentActivity = agentActivity,
                                 onReview = onReviewAgentItem,
                             )
                             ExplainAboveComposer {

@@ -16,7 +16,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.TestNip19
-import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
@@ -267,9 +266,7 @@ class NewMessageOwnershipTest {
             activeAccountRef = "first",
             accountIdHex = { reference -> TestNip19.npubToHex(reference) },
         ).also { state ->
-            val field = WhiteNoiseAppState::class.java.getDeclaredField("npubs")
-            field.isAccessible = true
-            (field.get(state) as BoundedNpubCache).put(
+            state.profiles.npubs.put(
                 "a".repeat(64),
                 "npub1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0st5hsmq",
             )

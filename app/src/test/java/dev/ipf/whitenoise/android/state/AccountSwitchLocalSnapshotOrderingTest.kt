@@ -231,8 +231,9 @@ class AccountSwitchLocalSnapshotOrderingTest {
 
     @Test
     fun blockingProfileWarmSelectsWorkAtomicallyBeforeLaunchingReads() {
-        val body = appStateSource().readText().kotlinFunctionBody("warmProfilePresentationsBlocking")
-        val lock = body.indexOf("synchronized(profilePresentationLock)")
+        val body =
+            source("state/AppProfilePresentations.kt").readText().kotlinFunctionBody("warmProfilePresentationsBlocking")
+        val lock = body.indexOf("synchronized(lock)")
         val selection = body.indexOf("profilePresentationIdsNeedingWarm", startIndex = lock)
         val reads = body.indexOf("coroutineScope", startIndex = selection)
 

@@ -104,7 +104,7 @@ private suspend fun findRetainedThreadParent(
  * Opens a one-message window on `id` to read its record from this group, always cancelling and closing the native
  * window, even when cancelled.
  */
-private suspend fun MarmotInterface.retainedThreadParent(
+internal suspend fun MarmotInterface.retainedThreadParent(
     account: String,
     group: String,
     id: String,

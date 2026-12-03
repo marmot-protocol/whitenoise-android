@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,11 +25,11 @@ class GroupAbandonmentCoverageTest {
         val body = source("ui/group/GroupDetailsResetControl.kt").functionBody("GroupDetailsResetControl")
         assertTrue("the control may hide only by the shared rule", "if (!offered) return" in body)
         assertFalse("a direct chat must not hide the abandonment control", "isDm ||" in body || "|| isDm" in body)
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        val screen = detailsScreenSource()
         val call = screen.substringAfter("GroupDetailsResetControl(").substringBefore(")\n")
         assertTrue("Group Details must pass the DM flag instead of gating the call", "isDm = isDm" in call)
         assertTrue("Details uses the shared rule", "offered = controller.group.offersLocalAbandonment()" in call)
-        assertTrue("the row opens the reviewed confirmation", "onRequest = ::requestAbandonment" in call)
+        assertTrue("the row opens the reviewed confirmation", "onRequest = actions::reviewAbandonment" in call)
     }
 
     /**
@@ -55,7 +56,7 @@ class GroupAbandonmentCoverageTest {
                 assertFalse("the $name must not withdraw abandonment on $it", it in body)
             }
         }
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        val screen = detailsScreenSource()
         assertTrue(
             "the leave-blocked notice follows the same rule",
             "abandonment.leaveBlocked && controller.group.offersLocalAbandonment()" in screen,
@@ -65,11 +66,12 @@ class GroupAbandonmentCoverageTest {
     /** A failed forget hands its detail to the open review, whose modal window hides the screen's error banner. */
     @Test
     fun failedReviewCarriesTheMutationErrorItHides() {
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        // Group Details composes the review last in its review dialogs.
+        val dialogs = source("ui/group/GroupDetailsReviewDialogs.kt")
         val dialog =
-            screen
+            dialogs
                 .substringAfter("abandonment.target?.let { target ->")
-                .substringBefore("// #3310: the escape path")
+                .substringBefore("\n}\n")
         assertTrue(
             "the review receives the error the banner behind it would show",
             "error = controller.lastMutationError.takeIf { abandonment.attempted }" in dialog,
@@ -79,10 +81,10 @@ class GroupAbandonmentCoverageTest {
     /** The confirmation fixes the acting account and the exact conversation before anything is submitted. */
     @Test
     fun confirmationCapturesTheAccountAndConversation() {
-        val request = source("ui/group/GroupDetailsScreen.kt").functionBody("requestAbandonment")
+        val request = detailsScreenSource().functionBody("requestAbandonment")
         listOf("accountRef = account", "groupIdHex = controller.group.groupIdHex", "isDm = isDm")
             .forEach { assertTrue("Group Details review must capture $it", it in request) }
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        val screen = detailsScreenSource()
         assertTrue(
             "the review opens only for the conversation's own account while it is active",
             "abandonmentAccount(controller.boundAccountRef, appState.activeAccountRef) ?: return" in request,
@@ -260,7 +262,7 @@ class GroupAbandonmentCoverageTest {
     /** How many entry-point sources compose the one shared confirmation. */
     private fun sharedDialogUses(): Int =
         listOf(
-            "ui/group/GroupDetailsScreen.kt",
+            "ui/group/GroupDetailsReviewDialogs.kt",
             "ui/chats/ChatAbandonment.kt",
             "ui/chats/ChatDepartureBatchDialog.kt",
         ).count {
@@ -268,6 +270,8 @@ class GroupAbandonmentCoverageTest {
         }
 
     /** Reads one production source relative to the app package root. */
+    private fun detailsScreenSource(): String = File(mainRoot(), "ui/group/GroupDetailsScreen.kt").motionOwnerSource()
+
     private fun source(relative: String): String = File(mainRoot(), relative).readText()
 
     /** The production package root, whether Gradle runs from the module or the repository. */

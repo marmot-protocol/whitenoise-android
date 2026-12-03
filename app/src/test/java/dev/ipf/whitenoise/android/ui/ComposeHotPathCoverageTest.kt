@@ -125,18 +125,20 @@ class ComposeHotPathCoverageTest {
                 "!hasSelectedMessages" in composerVisibility &&
                 "selectedMessages" !in composerVisibility,
         )
+        val transcript = source("conversation/ConversationTranscriptContent.kt").readText()
         assertTrue(
             "kept thumbnails must observe the cache in their own overlay",
-            "ConversationKeptMessagesOverlay(" in conversation,
+            "ConversationKeptMessagesOverlay(" in transcript && "mediaCacheRevisionState.value" !in transcript,
         )
         assertTrue(
             "batch selection must refresh cache eligibility outside composition",
             "observeBatchSelectionCache(" in conversation,
         )
+        val messageList = source("conversation/ConversationMessageList.kt").readText()
         assertTrue(
             "lazy row reuse must use the bubble shape",
-            "rememberConversationTimelineContentTypes(renderedTimeline, controller)" in conversation &&
-                "contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) }" in conversation,
+            "rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)" in messageList &&
+                "contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) }" in messageList,
         )
     }
 
@@ -292,7 +294,7 @@ class ComposeHotPathCoverageTest {
     /** Mention names convert through a memo, read one account's revision and defer fetches. */
     @Test
     fun mentionResolutionStaysOffTheCompositionHotPath() {
-        val state = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
+        val state = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppProfileReaders.kt")
         val mention = state.functionBody("mentionDisplayName")
         assertTrue(
             "mention names must subscribe to the referenced account only",

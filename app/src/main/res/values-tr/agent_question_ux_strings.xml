@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_question_reply_mention">Sohbette yanıtlayın. Bir grupta, yanıtınızı görmesi için aracıdan söz edin veya mesajına yanıt verin.</string>
+    <string name="agent_question_pick_send">Yanıtı gönder</string>
+    <string name="agent_question_pick_insert">Mesaja ekle</string>
+</resources>

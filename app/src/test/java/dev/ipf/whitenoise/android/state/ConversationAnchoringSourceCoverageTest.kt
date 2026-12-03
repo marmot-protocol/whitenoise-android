@@ -171,7 +171,10 @@ class ConversationAnchoringSourceCoverageTest {
                 remembered.contains("$keys {\n        ConversationMessageDragSelection(") &&
                 !remembered.contains("rememberUpdatedState"),
         )
-        assertTrue(source.contains("val currentMessageDragSelection by rememberUpdatedState(messageDragSelection)"))
+        assertTrue(
+            source.contains("val currentMessageDragSelectionState = rememberUpdatedState(messageDragSelection)") &&
+                source.contains("val currentMessageDragSelection by rows.currentMessageDragSelectionState"),
+        )
         val move = source.substring(source.indexOf("onDragSelection = { pointerWindowY ->"))
         val moveBody = move.substring(0, move.indexOf("onDragSelectionEnd ="))
         assertTrue(

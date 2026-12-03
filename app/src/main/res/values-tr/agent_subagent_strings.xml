@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="agent_subagents_running">
+        <item quantity="one">%1$d alt ajan çalışıyor</item>
+        <item quantity="other">%1$d alt ajan çalışıyor</item>
+    </plurals>
+    <plurals name="agent_subagents_need_you">
+        <item quantity="one">%1$d sana ihtiyaç duyuyor</item>
+        <item quantity="other">%1$d sana ihtiyaç duyuyor</item>
+    </plurals>
+    <string name="agent_subagents_thread_note">Alt ajanlar doğrudan mesaj kabul etmez. Ana sohbete yazın.</string>
+    <string name="agent_subagents_review_description">Alt ajan isteklerini incele</string>
+</resources>

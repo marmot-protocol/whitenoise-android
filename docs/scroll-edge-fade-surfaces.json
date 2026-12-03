@@ -436,7 +436,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt",
       "calls": {
         "LazyColumn": 1
       },
@@ -1027,7 +1027,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
       "calls": {
         "fadingVerticalScroll": 1
       },

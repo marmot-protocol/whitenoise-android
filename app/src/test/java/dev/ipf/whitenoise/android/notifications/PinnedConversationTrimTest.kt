@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ProfilePresentation
-import dev.ipf.whitenoise.android.state.ScopedCache
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.ui.share.group
@@ -193,12 +192,8 @@ class PinnedConversationTrimTest {
         }
 
     /** Seeds only the existing presentation map; no native profile fetch or account creation runs. */
-    @Suppress("UNCHECKED_CAST")
     private fun WhiteNoiseAppState.setPinProfile(url: String) {
-        val field =
-            WhiteNoiseAppState::class.java.getDeclaredField("profilePresentations").apply { isAccessible = true }
-        val profiles = field.get(this) as ScopedCache<String, ProfilePresentation>
-        profiles.put("peer", ProfilePresentation("Peer", url))
+        profiles.profilePresentations.put("peer", ProfilePresentation("Peer", url))
     }
 
     /** A matching cache-miss selector cannot retain platform pixels across a notification privacy epoch change. */

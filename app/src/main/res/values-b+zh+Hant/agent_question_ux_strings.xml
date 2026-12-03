@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_question_reply_mention">請在聊天中回覆。在群組中，請提及該代理或回覆它的訊息，它才能看到你的回答。</string>
+    <string name="agent_question_pick_send">傳送回答</string>
+    <string name="agent_question_pick_insert">加入訊息</string>
+</resources>

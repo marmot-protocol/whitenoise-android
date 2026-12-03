@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -50,11 +51,14 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 internal fun AgentActivityLine(
     item: AgentItem,
     modifier: Modifier = Modifier,
+    actions: AgentItemActions? = null,
 ) {
     val expandable = agentActivityExpandable(item)
     val title = agentActivityTitle(item)
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
-    val failed = item.state == AgentItemState.Failed || item.body is AgentItemBody.Error
+    // An error the agent will retry is still in progress, so only a final one reads as a failure.
+    val retrying = (item.body as? AgentItemBody.Error)?.willRetry == true
+    val failed = !retrying && (item.state == AgentItemState.Failed || item.body is AgentItemBody.Error)
     val toggleLabel =
         stringResource(if (expanded) R.string.group_system_hide_details else R.string.group_system_show_details)
     Column(modifier.fillMaxWidth().animateContentSize()) {
@@ -89,6 +93,7 @@ internal fun AgentActivityLine(
                 modifier = Modifier.weight(1f),
             )
             AgentActivityTrailing(item, expandable, expanded)
+            if (actions != null && actions.enabled && item.isOpenSubagentTask()) AgentStopButton(actions)
         }
         if (expanded) {
             // Details start under the title: the line inset, its icon and the gap after it.

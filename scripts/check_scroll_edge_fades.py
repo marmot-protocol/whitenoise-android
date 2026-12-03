@@ -20,7 +20,7 @@ RAW_ALLOWED = {
     ('common/WhiteNoiseScrollContainers.kt', 'LazyColumn'),
     ('common/WhiteNoiseScrollContainers.kt', 'LazyVerticalGrid'),
     ('chats/ChatsScreen.kt', 'LazyColumn'),
-    ('conversation/ConversationScreen.kt', 'LazyColumn'),
+    ('conversation/ConversationMessageList.kt', 'LazyColumn'),
     ('conversation/composer/ComposerPills.kt', 'verticalScroll'),
     # Retain the tested IME form until its offscreen fade survives the real-keyboard regression.
     ('conversation/messages/ReportMessageSheet.kt', 'verticalScroll'),

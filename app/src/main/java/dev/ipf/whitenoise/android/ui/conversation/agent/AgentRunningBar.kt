@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.SubagentBarState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -166,21 +167,27 @@ internal fun AgentRunningBar(
     waiting: List<AgentItem>,
     working: List<AgentItem>,
     controller: ConversationController,
-    appState: WhiteNoiseAppState,
+    agentActivity: ConversationAgentActivity?,
     onReview: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val appState = controller.appState
+    val subagents = rememberSubagentBar(controller, waiting)
     val named = working.size > 1
     // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
     val canSend = controller.canSendMessages && !controller.group.pendingConfirmation
-    if ((waiting.isEmpty() || !canSend) && !named) return
+    // Requests inside a subagent thread are answered from the subagent row, which opens that thread.
+    val ownWaiting = waiting.filterNot { it.rowId in subagents.waitingRowIds }
+    val subagentState = subagents.state
+    val idle = (ownWaiting.isEmpty() || !canSend) && !named
+    if (idle && subagentState == null) return
     val account = controller.conversationAccountRef
     val needsYou =
-        waiting.firstOrNull()?.takeIf { canSend }?.let { first ->
+        ownWaiting.firstOrNull()?.takeIf { canSend }?.let { first ->
             AgentNeedsYou(
-                count = waiting.size,
+                count = ownWaiting.size,
                 agentName = appState.displayNameForAccount(account, first.agentPubkeyHex),
-                subtitle = first.title.takeIf { waiting.size == 1 && it.isNotBlank() },
+                subtitle = first.title.takeIf { ownWaiting.size == 1 && it.isNotBlank() },
                 onReview = { onReview(first.rowId) },
             )
         }
@@ -207,7 +214,13 @@ internal fun AgentRunningBar(
         } else {
             emptyList()
         }
-    AgentRunningBarContent(needsYou, turns, modifier)
+    AgentRunningBarContent(
+        needsYou = needsYou,
+        working = turns,
+        modifier = modifier,
+        subagents = subagentState,
+        onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
+    )
 }
 
 /** The bar's rows, drawn from resolved names and actions. */
@@ -216,6 +229,8 @@ internal fun AgentRunningBarContent(
     needsYou: AgentNeedsYou?,
     working: List<AgentWorkingTurn>,
     modifier: Modifier = Modifier,
+    subagents: SubagentBarState? = null,
+    onOpenSubagent: () -> Unit = {},
 ) {
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = Dimens.spaceSm, vertical = Dimens.spaceXs),
@@ -234,8 +249,26 @@ internal fun AgentRunningBarContent(
                 onReview = waiting.onReview,
             )
         }
+        subagents?.let { AgentSubagentRow(it, onOpenSubagent) }
         working.forEach { AgentWorkingRow(it) }
     }
+}
+
+/** "2 subagents running · 1 needs you", opening the thread that holds a waiting request. */
+@Composable
+private fun AgentSubagentRow(
+    state: SubagentBarState,
+    onOpen: () -> Unit,
+) {
+    AgentNeedsYouRow(
+        title = subagentBarTitle(state),
+        subtitle = state.singleDescription,
+        description = stringResource(R.string.agent_subagents_review_description).takeIf { state.needsYou > 0 },
+        onReview = onOpen,
+        reviewLabel =
+            stringResource(if (state.needsYou > 0) R.string.agent_needs_you_review else R.string.agent_thread_open),
+        tag = AGENT_SUBAGENTS_TAG,
+    )
 }
 
 /** The stronger-outlined row of the waiting cards, with Review at its end. */
@@ -243,11 +276,13 @@ internal fun AgentRunningBarContent(
 private fun AgentNeedsYouRow(
     title: String,
     subtitle: String?,
-    description: String,
+    description: String?,
     onReview: () -> Unit,
+    reviewLabel: String = stringResource(R.string.agent_needs_you_review),
+    tag: String = AGENT_NEEDS_YOU_TAG,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth().testTag(AGENT_NEEDS_YOU_TAG),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
         shape = RoundedCornerShape(Radii.md),
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -263,23 +298,23 @@ private fun AgentNeedsYouRow(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 subtitle?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             AgentChoiceButton(
-                label = stringResource(R.string.agent_needs_you_review),
+                label = reviewLabel,
                 primary = true,
                 enabled = true,
-                modifier = Modifier.semantics { contentDescription = description },
+                modifier = description?.let { Modifier.semantics { contentDescription = it } } ?: Modifier,
                 onClick = onReview,
             )
         }
@@ -303,10 +338,11 @@ private fun AgentWorkingRow(row: AgentWorkingTurn) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            AgentTurnLine(row.turn, row.actions)
+            AgentTurnLine(row.turn, row.actions, showMeta = false)
         }
     }
 }
 
 internal const val AGENT_NEEDS_YOU_TAG = "agent.needs_you"
+internal const val AGENT_SUBAGENTS_TAG = "agent.subagents"
 internal const val AGENT_WORKING_TAG = "agent.working"
