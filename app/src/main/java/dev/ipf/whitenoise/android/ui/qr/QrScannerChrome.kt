@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -216,7 +217,7 @@ internal fun ScannerErrorDialog(
         modifier = Modifier.testTag("qr_scanner.error_dialog"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.camera_unavailable_title)) },
-        text = { Text(detail) },
+        text = { Text(detail, style = LocalTextStyle.current.copy(textDirection = TextDirection.Content)) },
         confirmButton = {
             TextButton(onClick = onRetry, modifier = Modifier.testTag("qr_scanner.retry")) {
                 Text(stringResource(R.string.retry))
