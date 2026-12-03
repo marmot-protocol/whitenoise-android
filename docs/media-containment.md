@@ -31,6 +31,19 @@ four scheduled observations and keeps the regular 100 ms check on schedule.
 The exact PID witness and cleanup acknowledgments still govern result publication
 and admission.
 
+Adjacent file probes of the same operation may share one worker for up to two
+inputs. The host requires the same account session and conversation, and the
+same signed sender for received videos. The sender already has both of their
+own inputs even if conversation membership differs between messages. Voice
+review uses the conversation's locally owned recordings. Picked files without
+an owner, external providers and other unclassified inputs use a fresh worker.
+The host stages one reply per input and does not copy either poster or publish
+either result until the shared process has exited and unbound. The worker arms
+a watchdog per source within the original host execution budget. An unfinished
+second request can retry once on its own after the shared worker retires.
+The focused AV trace builds use a distinct install ID per run and attempt for
+physical-device qualification alongside existing app installs.
+
 If an automatic A/V worker disconnects before the parent establishes its kernel
 process identity, that lane remains held in the app process. No selected input
 was sent, but that does not prove the worker exited. Binder death, successful

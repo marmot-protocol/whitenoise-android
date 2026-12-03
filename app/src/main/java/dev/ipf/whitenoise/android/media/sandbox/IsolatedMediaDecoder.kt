@@ -186,6 +186,36 @@ internal object IsolatedMediaDecoder {
 
     fun waveform(file: java.io.File): FloatArray? = safely { mediaTransport?.waveform(file) }
 
+    /** Probe message-authenticated or draft-owned media from the declared input domain. */
+    internal fun probe(
+        file: java.io.File,
+        edge: Int,
+        poster: Boolean,
+        domain: AutomaticAvDomain?,
+    ): MediaProbe? =
+        safely {
+            val selected = mediaTransport
+            if (selected is IsolatedAutomaticAvTransport) {
+                selected.probe(file, edge, poster, domain)
+            } else {
+                selected?.probe(file, edge, poster)
+            }
+        }
+
+    /** Decode waveform samples from media owned by the declared input domain. */
+    internal fun waveform(
+        file: java.io.File,
+        domain: AutomaticAvDomain?,
+    ): FloatArray? =
+        safely {
+            val selected = mediaTransport
+            if (selected is IsolatedAutomaticAvTransport) {
+                selected.waveform(file, domain)
+            } else {
+                selected?.waveform(file)
+            }
+        }
+
     fun probeBytes(
         bytes: ByteArray,
         edge: Int = 1280,

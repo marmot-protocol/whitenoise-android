@@ -95,6 +95,7 @@ internal class VoiceRecordingReview(
     private val onSendInterrupted: () -> Unit = {},
     private val onDiscardFailure: () -> Unit = {},
     private val onAcceptedFile: (File) -> Unit = { deleteFile(it) },
+    val waveformDomain: dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain? = null,
 ) {
     var clip: VoiceReviewClip? by mutableStateOf(null)
         private set

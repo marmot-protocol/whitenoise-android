@@ -14,14 +14,13 @@ import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SharedMemory
-import android.system.OsConstants
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** One serialized automatic A/V lane; its worker is retained until parent cleanup and kernel absence. */
+/** One automatic A/V worker at a time, retained until parent cleanup and kernel absence. */
 @Suppress("TooManyFunctions", "LargeClass") // Keep one lock owner for binding, admission and exact-death retirement.
 internal class IsolatedAutomaticAvTransport(
     private val context: Context,
@@ -30,10 +29,11 @@ internal class IsolatedAutomaticAvTransport(
     private val refusalClock: () -> Long = android.os.SystemClock::elapsedRealtime,
 ) : MediaDecodeTransport,
     java.io.Closeable {
-    private val gate = Semaphore(1)
+    private val gate = Semaphore(1, true)
     private val bindingLock = Any()
     private val automaticIds = AtomicInteger()
     private val parentResources = MediaParentResources()
+    private val requests = AutomaticAvRequests(this, parentResources)
     private var epoch = 0L
 
     @Volatile private var session: Session? = Session(epoch, sourceAccess(), refusalClock)
@@ -44,6 +44,7 @@ internal class IsolatedAutomaticAvTransport(
 
     @Volatile private var pending: Reply? = null
     private var worker: Worker? = null
+    private var operationWorker: Worker? = null
     private val callbackThread = lazy { HandlerThread("media-decoder-ipc").apply { start() } }
     private val callbacks by callbackThread
     private val handler by lazy { Handler(callbacks.looper) }
@@ -86,10 +87,12 @@ internal class IsolatedAutomaticAvTransport(
      * Wake revoked callers with no result and invalidate their callback capability before another request can
      * publish.
      */
-    private fun revokePending() {
+    private fun revokePending(retainFirstResult: Boolean = false) {
         pending?.let {
             it.completed.set(true)
             it.result = null
+            if (!retainFirstResult) it.first = null
+            it.firstReady.countDown()
             it.ready.countDown()
             it.connected.countDown()
             worker?.takeIf { candidate -> candidate.reply === it }?.identityReady?.countDown()
@@ -106,17 +109,11 @@ internal class IsolatedAutomaticAvTransport(
         return access
     }
 
-    /** Keep the exact parent-owned resource registered for the complete operation and its acknowledged close. */
-    private fun <T : AutoCloseable, R> withParentResource(
-        value: T,
-        block: (T) -> R,
-    ): R {
-        val owner = parentResources.own(value)
-        return owner.use { block(it.value) }
-    }
+    /** Snapshot the account session before entering the queue or opening a source. */
+    internal fun activeSession(): Session? = session
 
     /** Reject work whose account epoch or transport lifetime no longer matches its admitted ticket. */
-    private fun current(ticket: Operation): Boolean = !closed && session?.epoch == ticket.session.epoch
+    internal fun current(ticket: Operation): Boolean = !closed && session?.epoch == ticket.session.epoch
 
     /** Create the bounded callback capability tied to one worker, reply id and account epoch. */
     private fun responseCapability(
@@ -151,8 +148,10 @@ internal class IsolatedAutomaticAvTransport(
                         return false
                     }
 
-                    if (code != IBinder.FIRST_CALL_TRANSACTION) return super.onTransact(code, data, response, flags)
-                    if (pending !== reply || data.dataAvail() > MediaDecodePolicy.MAX_REPLY_BYTES) return false
+                    val intermediate = code == AutomaticAvPairProtocol.FIRST_RESULT
+                    val allowedCode = code == IBinder.FIRST_CALL_TRANSACTION || (intermediate && reply.paired)
+                    val bounded = data.dataAvail() <= MediaDecodePolicy.MAX_REPLY_BYTES && !data.hasFileDescriptors()
+                    if (!allowedCode || pending !== reply || !bounded) return false
                     val result =
                         try {
                             data.enforceInterface(MEDIA_REPLY_DESCRIPTOR)
@@ -163,20 +162,34 @@ internal class IsolatedAutomaticAvTransport(
                         }
                     synchronized(bindingLock) {
                         if (closed || session?.epoch != reply.session.epoch || pending !== reply) return false
-                        if (reply.completed.compareAndSet(false, true)) {
-                            reply.result = result
-                            pending = null // Revoke the capability before retirement or another callback.
-                            result?.let { receipt ->
-                                IsolatedMediaDecoder.recordIsolation(receipt)
-                                IsolatedMediaDecoder.recordAvIsolation(receipt)
-                            }
-                            reply.ready.countDown()
-                        }
+                        val expectsFirst = reply.paired && reply.firstReady.count > 0L
+                        if (intermediate != expectsFirst) return false
+                        receiveReply(reply, intermediate, result)
                     }
                     return true
                 }
             },
         )
+
+    /** Hold each validated reply until the last call has ended and the worker's precise lifetime is settled. */
+    private fun receiveReply(
+        reply: Reply,
+        intermediate: Boolean,
+        result: Bundle?,
+    ) {
+        result?.let { receipt ->
+            IsolatedMediaDecoder.recordIsolation(receipt)
+            IsolatedMediaDecoder.recordAvIsolation(receipt)
+        }
+        if (intermediate) {
+            reply.first = result
+            reply.firstReady.countDown()
+        } else if (reply.completed.compareAndSet(false, true)) {
+            reply.result = result
+            pending = null
+            reply.ready.countDown()
+        }
+    }
 
     /**
      * Calibrate the exact worker PID/UID before input exposure; late identity may aid cleanup but cannot restore
@@ -278,7 +291,7 @@ internal class IsolatedAutomaticAvTransport(
         synchronized(bindingLock) {
             if (worker !== selected) return
             selected.retiring = true
-            if (pending === selected.reply) revokePending()
+            if (pending === selected.reply) revokePending(retainFirstResult = true)
             selected.connectionEnded = true
             selected.reply.connected.countDown()
         }
@@ -290,7 +303,7 @@ internal class IsolatedAutomaticAvTransport(
     private fun died(selected: Worker) {
         synchronized(bindingLock) {
             selected.dead.countDown()
-            if (worker === selected && pending === selected.reply) revokePending()
+            if (worker === selected && pending === selected.reply) revokePending(retainFirstResult = true)
             selected.reply.ready.countDown()
             selected.reply.connected.countDown()
         }
@@ -363,146 +376,61 @@ internal class IsolatedAutomaticAvTransport(
 
     override fun inspect(bytes: ByteArray): ImageInspection? = null
 
-    /** Probe one selected local file for bounded automatic metadata and an optional poster. */
     override fun probe(
         file: File,
         edge: Int,
         poster: Boolean,
+    ): MediaProbe? = requests.probe(file, edge, poster)
+
+    /** Probe a selected file whose caller has established a conversation or outgoing draft domain. */
+    internal fun probe(
+        file: File,
+        edge: Int,
+        poster: Boolean,
+        domain: AutomaticAvDomain?,
     ): MediaProbe? =
-        serialized { ticket ->
-            withMediaFile(ticket, file, "probe:$edge:$poster") { input ->
-                probeInput(ticket, input, MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE))
-            }
+        if (domain != null) {
+            requests.trustedFile(file, domain, MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE))?.probe
+        } else {
+            probe(file, edge, poster)
         }
 
-    /** Stage bounded encoded bytes for the automatic probe and retain their ownership through cleanup. */
     override fun probeBytes(
         bytes: ByteArray,
         edge: Int,
         poster: Boolean,
-    ): MediaProbe? =
-        serialized { ticket ->
-            if (bytes.size.toLong() !in 1..MAX_MEDIA_SOURCE_BYTES) return@serialized null
-            val digest =
-                java.security.MessageDigest
-                    .getInstance("SHA-256")
-                    .digest(bytes)
-                    .joinToString("") { "%02x".format(it) }
-            mediaAttempt(ticket, "probe:$edge:$poster:$digest") {
-                val request = MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE)
-                ticket.session.sources.withInput(bytes) { input -> probeInput(ticket, input, request) }
-            }
-        }
+    ): MediaProbe? = requests.probeBytes(bytes, edge, poster)
 
-    /** Probe only the explicitly selected URI descriptor, using the automatic source-refusal policy. */
     override fun probeUri(
         resolver: android.content.ContentResolver,
         uri: android.net.Uri,
         edge: Int,
         playbackColors: Boolean,
-    ): MediaProbe? = probeUriAt(resolver, uri, 0, edge, playbackColors)
+    ): MediaProbe? = requests.probeUriAt(resolver, uri, 0, edge, playbackColors)
 
-    /** Request the bounded poster at a specific source time without replacing the selected URI capability. */
     override fun probeUriAt(
         resolver: android.content.ContentResolver,
         uri: android.net.Uri,
         positionMs: Long,
         edge: Int,
         playbackColors: Boolean,
-    ): MediaProbe? {
-        val selected = session?.takeIf { positionMs in 0..MAX_MEDIA_DURATION_MS } ?: return null
-        return serialized(selected) { ticket ->
-            selected.sources.withMediaUriInput(resolver, uri) { input ->
-                ticket.deadline = android.os.SystemClock.elapsedRealtime() + MediaDecodePolicy.DEADLINE_MS
-                val request =
-                    MediaDecodeRequest(
-                        edge,
-                        true,
-                        MediaDecodePolicy.PROBE,
-                        positionUs = TimeUnit.MILLISECONDS.toMicros(positionMs),
-                        playbackColors = playbackColors,
-                    )
-                probeInput(ticket, input, request)
-            }
-        }
-    }
+    ): MediaProbe? = requests.probeUriAt(resolver, uri, positionMs, edge, playbackColors)
 
-    /** Validate bounded probe output before adopting metadata or copying pixels from shared memory. */
-    private fun probeInput(
-        ticket: Operation,
-        input: ParcelFileDescriptor,
-        request: MediaDecodeRequest,
-    ): MediaProbe? {
-        val capacity = MediaDecodePolicy.outputCapacity(request.edge) ?: return null
-        val bytes = if (request.option) capacity else Int.SIZE_BYTES
-        return withParentResource(SharedMemory.create("media-av-pixels", bytes)) { output ->
-            val result = exchange(ticket, input, output, request) ?: return@withParentResource null
-            val bitmap =
-                if (result.getBoolean("pixels")) {
-                    copyPixels(ticket, result, output, request.edge) ?: return@withParentResource null
-                } else {
-                    null
-                }
-            validateMediaProbe(
-                MediaProbe(
-                    result.getInt("sourceWidth"),
-                    result.getInt("sourceHeight"),
-                    result.getLong("duration"),
-                    bitmap,
-                ),
-                request.edge,
-            )
-        }
-    }
+    override fun waveform(file: File): FloatArray? = requests.waveform(file)
 
-    /** Return a bounded waveform from the selected local audio file, preserving typed source-refusal evidence. */
-    override fun waveform(file: File): FloatArray? =
-        serialized(deadlineMs = MediaDecodePolicy.WAVEFORM_DEADLINE_MS) { ticket ->
-            withMediaFile(ticket, file, "waveform") { input ->
-                withParentResource(SharedMemory.create("media-av-waveform", Int.SIZE_BYTES)) { output ->
-                    val spec = MediaDecodeRequest(1, false, MediaDecodePolicy.WAVEFORM)
-                    exchange(ticket, input, output, spec)?.getFloatArray("waveform")?.takeIf {
-                        it.size == dev.ipf.whitenoise.android.audio.AudioWaveformExtractor.BARS &&
-                            it.all { value -> value.isFinite() && value in 0f..1f }
-                    }
-                }
-            }
-        }
-
-    /** Keep the selected file registration alive until the automatic operation and its cleanup finish. */
-    private fun <T> withMediaFile(
-        ticket: Operation,
+    /** Decode a voice file that belongs to the caller's established conversation or draft domain. */
+    internal fun waveform(
         file: File,
-        operation: String,
-        block: (ParcelFileDescriptor) -> T?,
-    ): T? {
-        if (!file.isFile || file.length() !in 1..MAX_MEDIA_SOURCE_BYTES) return null
-        val key = "$operation:${file.absolutePath}:${file.length()}:${file.lastModified()}"
-        return mediaAttempt(ticket, key) {
-            withParentResource(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)) { input ->
-                if (input.statSize !in 1..MAX_MEDIA_SOURCE_BYTES) null else block(input)
-            }
+        domain: AutomaticAvDomain?,
+    ): FloatArray? =
+        if (domain != null) {
+            requests.trustedFile(file, domain, MediaDecodeRequest(1, false, MediaDecodePolicy.WAVEFORM))?.waveform
+        } else {
+            waveform(file)
         }
-    }
-
-    /**
-     * Apply account-scoped source refusal policy without turning admission contention into corrupt-media
-     * evidence.
-     */
-    private fun <T> mediaAttempt(
-        ticket: Operation,
-        key: String,
-        block: () -> T?,
-    ): T? =
-        ticket.session.mediaRefusals.attempt(
-            key,
-            { check(current(ticket) && remaining(ticket) > 0) { "Media session retired or expired" } },
-            { ticket.workerRefused },
-            block,
-        )
 
     /** Admit one automatic operation at a time while keeping queue wait separate from its execution deadline. */
-    private fun <T> serialized(
+    internal fun <T> serialized(
         selected: Session? = session,
         deadlineMs: Long = MediaDecodePolicy.DEADLINE_MS,
         block: (Operation) -> T?,
@@ -523,19 +451,23 @@ internal class IsolatedAutomaticAvTransport(
                     } else {
                         (result as? Bitmap)?.recycle()
                         (result as? MediaProbe)?.let(::disposeProbe)
+                        (result as? AutomaticAvFileOutput)?.discard()
                         null
                     }
                 }
             } finally {
-                synchronized(bindingLock) { ticket.worker?.operationActive = false }
-                ticket.worker?.let(::dispose)
+                val selectedWorker =
+                    synchronized(bindingLock) {
+                        operationWorker?.also { it.operationActive = false }.also { operationWorker = null }
+                    }
+                selectedWorker?.let(::dispose)
                 gate.release()
             }
         }
     }
 
     /** Return the current ticket execution budget; an obsolete account cannot regain time by waiting. */
-    private fun remaining(ticket: Operation): Long {
+    internal fun remaining(ticket: Operation): Long {
         val timeLeft = ticket.deadline - android.os.SystemClock.elapsedRealtime()
         return timeLeft.coerceAtLeast(0L)
     }
@@ -546,19 +478,28 @@ internal class IsolatedAutomaticAvTransport(
         ticket: Operation,
     ): Boolean = latch.await(remaining(ticket), TimeUnit.MILLISECONDS)
 
-    // One input capability owns READY, exact reply, deadline and retirement; every refusal stays fail-closed.
-
-    /**
-     * Expose selected input only after authenticated worker identity and copy output only after the lifetime
-     * checks pass.
-     */
-    @Suppress("ReturnCount", "CyclomaticComplexMethod")
-    private fun exchange(
+    /** Preserve source-specific refusal tracking for the single-input callers. */
+    internal fun exchange(
         ticket: Operation,
         input: ParcelFileDescriptor,
         output: SharedMemory,
         request: MediaDecodeRequest,
-    ): Bundle? {
+    ): Bundle? =
+        exchange(ticket, AutomaticAvInput(input, output, request))?.single()?.let {
+            ticket.workerRefused = it.refused
+            it.bundle
+        }
+
+    /**
+     * Expose inputs only after authenticated worker identity and return replies only after the exact worker
+     * has exited and unbound. The caller must have matched any second input to the first input's trust domain.
+     */
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
+    internal fun exchange(
+        ticket: Operation,
+        first: AutomaticAvInput,
+        second: AutomaticAvInput? = null,
+    ): List<AutomaticAvResult>? {
         requestDispatched = false
         val id =
             automaticIds.updateAndGet {
@@ -571,7 +512,7 @@ internal class IsolatedAutomaticAvTransport(
                 }
             }
 
-        val reply = Reply(id, ticket.session)
+        val reply = Reply(id, ticket.session, paired = second != null)
         val selected = reserveWorker(reply, ticket) ?: return null
         try {
             if (!connect(selected, ticket)) return null
@@ -591,22 +532,49 @@ internal class IsolatedAutomaticAvTransport(
                     what = MediaDecodePolicy.DECODE
                     arg1 = reply.id
                     replyTo = selected.capability
-                    data = automaticAvDecodeRequest(context, input, output, request)
+                    data =
+                        first.bundle(context).apply {
+                            if (second != null) putBundle(AutomaticAvPairProtocol.SECOND_INPUT, second.bundle(context))
+                        }
                 },
             )
-            if (!await(reply.ready, ticket)) return null
+            if (reply.paired) {
+                awaitPair(reply, ticket)
+            } else if (!await(reply.ready, ticket)) {
+                return null
+            }
             retire(selected)
             val lifetime = selected.safeToCopy
             if (!await(lifetime, ticket) || !current(ticket)) return null
-            val result = reply.result ?: return null
-            ticket.workerRefused = validIsolation(result) && !result.getBoolean("success")
-            return result.takeIf(::validResult)
+            return if (reply.paired) {
+                listOf(validatedReply(reply.first), validatedReply(reply.result))
+            } else {
+                reply.result?.let { listOf(validatedReply(it)) }
+            }
         } finally {
             synchronized(bindingLock) { if (pending === reply) revokePending() }
             retire(selected)
             dispose(selected)
         }
     }
+
+    /** Reserve time for confirmed retirement inside the existing execution budget. */
+    private fun awaitPair(
+        reply: Reply,
+        ticket: Operation,
+    ) {
+        if (!await(reply.firstReady, ticket)) return
+        val remainingWork = (remaining(ticket) - PAIR_RETIREMENT_RESERVE_MS).coerceAtLeast(0L)
+        reply.ready.await(remainingWork, TimeUnit.MILLISECONDS)
+    }
+
+    /** Attribute a well-formed worker refusal only to its own source. */
+    private fun validatedReply(result: Bundle?): AutomaticAvResult =
+        AutomaticAvResult(
+            result?.takeIf(::validResult),
+            result != null && validIsolation(result) && !result.getBoolean("success"),
+            responded = result != null,
+        )
 
     /** Reserve the single automatic worker for the current operation without replacing a retiring generation. */
     private fun reserveWorker(
@@ -624,7 +592,7 @@ internal class IsolatedAutomaticAvTransport(
                     Worker(reply).also {
                         it.connection = connection(it)
                         worker = it
-                        ticket.worker = it
+                        operationWorker = it
                         pending = reply
                     }
                 }
@@ -768,46 +736,6 @@ internal class IsolatedAutomaticAvTransport(
         }
     }
 
-    // Failed copies recycle their allocation before propagation.
-
-    /**
-     * Copy only bounded validated pixels into caller ownership and recycle allocations if the account becomes
-     * stale.
-     */
-    @Suppress("ReturnCount", "TooGenericExceptionCaught")
-    private fun copyPixels(
-        ticket: Operation,
-        result: Bundle,
-        output: SharedMemory,
-        edge: Int,
-    ): Bitmap? {
-        if (!current(ticket)) return null
-        val width = result.getInt("width")
-        val height = result.getInt("height")
-        val count = MediaDecodePolicy.pixelBytes(width, height, edge, output.size) ?: return null
-        if (!output.setProtect(OsConstants.PROT_READ)) return null
-        val pixels = output.mapReadOnly()
-        return try {
-            pixels.limit(count)
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            try {
-                check(bitmap.byteCount == count)
-                bitmap.copyPixelsFromBuffer(pixels)
-                if (current(ticket)) {
-                    bitmap
-                } else {
-                    bitmap.recycle()
-                    null
-                }
-            } catch (failure: Exception) {
-                bitmap.recycle()
-                throw failure
-            }
-        } finally {
-            SharedMemory.unmap(pixels)
-        }
-    }
-
     /** Retire the transport and its current account sources without discarding an unresolved worker witness. */
     override fun close() {
         synchronized(bindingLock) { closed = true }
@@ -819,10 +747,11 @@ internal class IsolatedAutomaticAvTransport(
     }
 
     companion object {
+        private const val PAIR_RETIREMENT_RESERVE_MS = 1000L
         private val bindingSequence = AtomicInteger()
     }
 
-    private class Session(
+    internal class Session(
         val epoch: Long,
         val sources: MediaSourceAccess,
         refusalClock: () -> Long,
@@ -830,13 +759,11 @@ internal class IsolatedAutomaticAvTransport(
         val mediaRefusals = MediaRefusalCache(refusalClock)
     }
 
-    private inner class Operation(
+    internal class Operation(
         val session: Session,
         var deadline: Long,
         var workerRefused: Boolean = false,
-    ) {
-        var worker: Worker? = null
-    }
+    )
 
     private inner class Worker(
         val reply: Reply,
@@ -874,12 +801,17 @@ internal class IsolatedAutomaticAvTransport(
     private class Reply(
         val id: Int,
         val session: Session,
+        val paired: Boolean,
     ) {
         val connected = CountDownLatch(1)
         val ready = CountDownLatch(1)
         val completed =
             java.util.concurrent.atomic
                 .AtomicBoolean(false)
+
+        val firstReady = CountDownLatch(1)
+
+        @Volatile var first: Bundle? = null
 
         @Volatile var result: Bundle? = null
     }

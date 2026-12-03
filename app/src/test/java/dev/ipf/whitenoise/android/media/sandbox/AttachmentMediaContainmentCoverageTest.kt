@@ -140,7 +140,7 @@ class AttachmentMediaContainmentCoverageTest {
         val waveform = source("audio/AudioWaveformExtractor.kt").readText()
         assertTrue(
             "Public waveform decoding must use the isolated facade",
-            ".waveform(file)" in waveform.functionBody("decode"),
+            ".waveform(file, domain)" in waveform.functionBody("decode"),
         )
         assertFalse(
             "No production descriptor-to-platform decoder bridge may remain",

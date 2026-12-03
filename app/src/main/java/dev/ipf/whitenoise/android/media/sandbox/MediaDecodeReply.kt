@@ -13,6 +13,7 @@ internal fun sendMediaDecodeReply(
     id: Int,
     result: Bundle,
     synchronous: Boolean = false,
+    transaction: Int = IBinder.FIRST_CALL_TRANSACTION,
 ) {
     val parcel = Parcel.obtain()
     val response = if (synchronous) Parcel.obtain() else null
@@ -21,7 +22,7 @@ internal fun sendMediaDecodeReply(
         parcel.writeInt(id)
         writeMediaDecodePayload(parcel, result)
         val flags = if (synchronous) 0 else IBinder.FLAG_ONEWAY
-        val accepted = callback.transact(IBinder.FIRST_CALL_TRANSACTION, parcel, response, flags)
+        val accepted = callback.transact(transaction, parcel, response, flags)
         if (synchronous) {
             val acknowledgement = checkNotNull(response)
             check(accepted && acknowledgement.dataAvail() == 0 && !acknowledgement.hasFileDescriptors())

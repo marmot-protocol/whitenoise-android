@@ -15,9 +15,11 @@ import android.system.OsConstants
 import dev.ipf.whitenoise.android.audio.WaveformAccumulator
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/** One selected input per isolated process; codec work cannot occupy control or watchdog threads. */
+/** One selected input or same-domain pair; codec work cannot occupy control or watchdog threads. */
 class MediaAvDecodeService : Service() {
     private val codec = Executors.newSingleThreadExecutor()
     private val watchdog = Executors.newSingleThreadScheduledExecutor()
@@ -29,7 +31,7 @@ class MediaAvDecodeService : Service() {
     /** Exposes only the isolated worker command endpoint; binding admits no source descriptor. */
     override fun onBind(intent: Intent) = messenger.binder
 
-    /** Requires prior exact input-free identity before dispatching one bounded selected-source decode. */
+    /** Requires prior exact input-free identity before dispatching bounded selected-source work. */
     @Suppress("ReturnCount") // Refuse unrelated or repeated capabilities before dispatch.
     private fun accept(message: Message): Boolean {
         if (!Process.isIsolated()) return true
@@ -44,31 +46,49 @@ class MediaAvDecodeService : Service() {
         admitted = true
         val data = Bundle(message.data)
         val requestId = message.arg1
+        val second = data.getBundle(AutomaticAvPairProtocol.SECOND_INPUT)
         val limit =
             if (data.getInt("operation") == MediaDecodePolicy.WAVEFORM) {
                 WAVEFORM_WORK_MS
             } else {
                 MediaDecodePolicy.WATCHDOG_MS
             }
-        // Keep the trusted watchdog armed after a reply; host ownership still requires kernel process absence.
-        watchdog.schedule({ Process.killProcess(Process.myPid()) }, limit, TimeUnit.MILLISECONDS)
+        val firstWatchdog = watchdog.armWatchdog(limit)
         codec.execute {
-            val response = isolation(data)
-            val result =
-                try {
-                    execute(data, response)
-                } catch (_: java.io.IOException) {
-                    response
-                } catch (_: Exception) {
-                    Bundle()
-                } catch (_: LinkageError) {
-                    Bundle()
-                } catch (_: OutOfMemoryError) {
-                    Bundle()
+            runCatching {
+                if (second != null) {
+                    sendMediaDecodeReply(
+                        reply,
+                        requestId,
+                        decode(data),
+                        synchronous = true,
+                        transaction = AutomaticAvPairProtocol.FIRST_RESULT,
+                    )
+                    // The second source has its own deadline. A completed first
+                    // reply stays staged on the host if this source times out.
+                    watchdog.armWatchdog(limit)
+                    firstWatchdog.cancel(false)
                 }
-            runCatching { sendMediaDecodeReply(reply, requestId, result, synchronous = true) }
+                sendMediaDecodeReply(reply, requestId, decode(second ?: data), synchronous = true)
+            }
         }
         return true
+    }
+
+    /** Encode codec failures without letting one source's refusal become another source's result. */
+    private fun decode(data: Bundle): Bundle {
+        val response = isolation(data)
+        return try {
+            execute(data, response)
+        } catch (_: java.io.IOException) {
+            response
+        } catch (_: Exception) {
+            Bundle()
+        } catch (_: LinkageError) {
+            Bundle()
+        } catch (_: OutOfMemoryError) {
+            Bundle()
+        }
     }
 
     /** No descriptor or output capability is admitted before the calibrated synchronous callback. */
@@ -92,7 +112,12 @@ class MediaAvDecodeService : Service() {
             val output = data.getParcelable<SharedMemory>("output") ?: return result
             output.use {
                 if (data.getInt("version") != MediaDecodePolicy.VERSION) return result
-                val playbackColors = playbackColorsFor(data) ?: return result
+                val playbackColors =
+                    when (data.getInt("operation")) {
+                        MediaDecodePolicy.PROBE -> data.getBoolean("playbackColors")
+                        MediaDecodePolicy.WAVEFORM -> false
+                        else -> return result
+                    }
                 if (data.getLong("positionUs") !in
                     0..TimeUnit.MILLISECONDS.toMicros(MAX_MEDIA_DURATION_MS)
                 ) {
@@ -120,14 +145,6 @@ class MediaAvDecodeService : Service() {
         }
         return result
     }
-
-    /** Admits the two automatic media operations and reads the color option for video probes. */
-    private fun playbackColorsFor(data: Bundle): Boolean? =
-        when (data.getInt("operation")) {
-            MediaDecodePolicy.PROBE -> data.getBoolean("playbackColors")
-            MediaDecodePolicy.WAVEFORM -> false
-            else -> null
-        }
 
     /** Publishes validated dimensions, duration and optional bounded raw output for the requested operation. */
     @Suppress("ReturnCount") // Distinct absent-audio, empty-waveform and poster refusal boundaries.
@@ -263,6 +280,10 @@ class MediaAvDecodeService : Service() {
         const val MAX_READS = 500000
     }
 }
+
+/** Leave the final watchdog armed through receipt acknowledgment and process retirement. */
+private fun ScheduledExecutorService.armWatchdog(limit: Long): ScheduledFuture<*> =
+    schedule({ Process.killProcess(Process.myPid()) }, limit, TimeUnit.MILLISECONDS)
 
 /** Checks the selected descriptor write denial only for debug qualification; release builds do not write. */
 private fun readOnlyErrno(input: ParcelFileDescriptor): Int {

@@ -78,6 +78,9 @@ internal fun rememberConversationVoiceCapture(
             VoiceRecordingReview(
                 scope = scope,
                 ownerIsCurrent = ownerIsCurrent,
+                waveformDomain =
+                    dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
+                        .voiceReview(conversationAccountRef, controller.group.groupIdHex),
                 send = { file, duration, canSend, onQueued ->
                     mediaSender.sendVoiceAttachment(
                         file,
