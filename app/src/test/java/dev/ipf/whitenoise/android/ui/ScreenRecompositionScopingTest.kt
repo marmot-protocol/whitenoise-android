@@ -209,9 +209,9 @@ class ScreenRecompositionScopingTest {
         }
     }
 
-    /** A full keyboard open/close animation recomposes WhiteNoiseApp at most twice. */
+    /** An ordinary keyboard open and close leaves the app root outside the IME observation. */
     @Test
-    fun imeAnimationFramesRecomposeWhiteNoiseAppAtMostTwice() {
+    fun ordinaryImeAnimationDoesNotRecomposeWhiteNoiseApp() {
         val pendingAttempt = CompletableDeferred<Unit>()
         val appState = createRootAppState(pendingAttempt)
         val shell = MainShellStateHolder(appState, SavedStateHandle())
@@ -233,11 +233,7 @@ class ScreenRecompositionScopingTest {
                     }
                 }
 
-            assertTrue("Expected IME visibility transitions to reach WhiteNoiseApp ($counts)", appRuns > 0)
-            assertTrue(
-                "Expected at most 2 WhiteNoiseApp recompositions for open+close, got $appRuns ($counts)",
-                appRuns <= 2,
-            )
+            assertEquals("Ordinary IME visibility must stay outside WhiteNoiseApp ($counts)", 0, appRuns)
         } finally {
             pendingAttempt.complete(Unit)
             composeRule.runOnIdle { shell.release() }

@@ -729,10 +729,6 @@ internal fun ComposerBar(
     // For an in-place edit the controller short-circuits and never calls
     // onAccepted, so the pre-edit composer is restored instead.
     val sendMotion = dev.ipf.whitenoise.android.ui.conversation.LocalComposerSendMotion.current
-    SideEffect {
-        val active = sendMotion?.flight
-        if (active != null && active.inputGeneration != textState.contentGeneration) sendMotion.clear()
-    }
     var attachmentSendInFlight by remember(draftKey) { mutableStateOf(false) }
     val attachmentSendEnabled = !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null
 
@@ -975,6 +971,10 @@ internal fun ComposerBar(
         val forceAcceptedGeometrySnap = textState.collapsedBySend && !animatedSendCollapse
         val renderedMotionGeneration = textState.contentGeneration
         val renderedMotionValue = textFieldValue
+        SideEffect {
+            val active = sendMotion?.flight
+            if (active != null && active.inputGeneration != textState.contentGeneration) sendMotion.clear()
+        }
         // Read the measured automatic height in composition only while a transition needs its destination.
         val transitionTargetHeightPx =
             if (composerHeightTransitionActive || forceAcceptedGeometrySnap) {
