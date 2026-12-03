@@ -235,7 +235,11 @@ class MaestroRuntimeHostTest {
                                 marmotRuntimeFactory = { AppMarmotRuntime(root.absolutePath, native) },
                                 schedulePushWakeRecovery = { false },
                                 preferences = context.getSharedPreferences(directory.name, Context.MODE_PRIVATE),
-                            ).also { state = it }
+                            ).also {
+                                state = it
+                                // Share scenarios start after the one-time notification choice so it cannot cover the draft.
+                                if (fixture.startsWith("share-")) it.markDefaultNotificationsEnableAttempted()
+                            }
                         }
                     (context.applicationContext as MaestroFixtureApplication).fixtureState = app
                     app.bootstrap()
