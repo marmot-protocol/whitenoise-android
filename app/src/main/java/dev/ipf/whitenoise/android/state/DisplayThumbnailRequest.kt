@@ -27,12 +27,12 @@ internal enum class DisplayThumbnailEvent {
 }
 
 /**
- * Emits only when the device operator opts in with log.tag.DisplayThumbnailStats=DEBUG. It logs at INFO because R8
- * strips Log.d from release builds, where this opt-in must keep working.
+ * Emits only when the device operator opts in with log.tag.DisplayThumbnailStats=DEBUG. It writes at INFO through
+ * Log.println because R8 strips Log.d from release builds, where this opt-in must keep working.
  */
 internal fun recordDisplayThumbnailEvent(event: DisplayThumbnailEvent) {
     if (Log.isLoggable(DISPLAY_THUMBNAIL_STATS_TAG, Log.DEBUG)) {
-        Log.i(DISPLAY_THUMBNAIL_STATS_TAG, event.name)
+        Log.println(Log.INFO, DISPLAY_THUMBNAIL_STATS_TAG, event.name)
     }
 }
 

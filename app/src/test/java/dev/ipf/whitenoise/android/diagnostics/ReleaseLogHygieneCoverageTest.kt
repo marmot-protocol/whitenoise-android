@@ -29,7 +29,7 @@ class ReleaseLogHygieneCoverageTest {
             appModuleSource("$SOURCE/state/DisplayThumbnailRequest.kt").functionBody("recordDisplayThumbnailEvent")
         assertGuardedOnlyCall(
             thumbnails,
-            "Log.i(DISPLAY_THUMBNAIL_STATS_TAG",
+            "Log.println(Log.INFO, DISPLAY_THUMBNAIL_STATS_TAG",
             "Log.isLoggable(DISPLAY_THUMBNAIL_STATS_TAG, Log.DEBUG)",
         )
     }
