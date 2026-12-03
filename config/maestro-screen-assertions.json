@@ -916,6 +916,28 @@
             "text": "Choose from files"
           },
           "visible_on_entry": true
+        },
+        {
+          "case": "presentation-surface-keyboard-menu-cancel",
+          "selector": {
+            "text": "Fixture menu action"
+          },
+          "scope": "The keyboard-preserving popup handles Back or dispatches its selected action.",
+          "entry_assertion": {
+            "text": "Fixture menu action"
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "presentation-surface-keyboard-menu-select",
+          "selector": {
+            "text": "Fixture menu action"
+          },
+          "scope": "The keyboard-preserving popup handles Back or dispatches its selected action.",
+          "entry_assertion": {
+            "text": "Fixture menu action"
+          },
+          "visible_on_entry": true
         }
       ]
     },
@@ -7208,28 +7230,6 @@
           "scope": "Production new-group photo dropdown renders its Files item and dispatches it after dismissal.",
           "entry_assertion": {
             "text": "Choose from files"
-          },
-          "visible_on_entry": true
-        },
-        {
-          "case": "presentation-surface-keyboard-menu-cancel",
-          "selector": {
-            "text": "Fixture menu action"
-          },
-          "scope": "The keyboard-preserving popup handles Back or dispatches its selected action.",
-          "entry_assertion": {
-            "text": "Fixture menu action"
-          },
-          "visible_on_entry": true
-        },
-        {
-          "case": "presentation-surface-keyboard-menu-select",
-          "selector": {
-            "text": "Fixture menu action"
-          },
-          "scope": "The keyboard-preserving popup handles Back or dispatches its selected action.",
-          "entry_assertion": {
-            "text": "Fixture menu action"
           },
           "visible_on_entry": true
         }
