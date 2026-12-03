@@ -246,7 +246,7 @@ internal class ConversationMessageNavigator(
                     loadWindow = { controller.loadMessageAvailability(target) },
                     loadedRecord = { controller.timeline.firstOrNull { it.record.messageIdHex == target }?.projected },
                     center = { isUnavailable ->
-                        searchFocusPositioning.center(target, needsReplacementWindow, request::isCurrent, isUnavailable)
+                        searchFocusPositioning.center(target, needsReplacementWindow, ::ownsScrollIntent, isUnavailable)
                     },
                     highlight = {
                         landingContext.ensureActive()

@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.core.ReplyNavigation
 import dev.ipf.whitenoise.android.state.ConversationController
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SEARCH_FOCUS_LAYOUT_TIMEOUT_MILLIS = 1_500L
@@ -17,8 +19,28 @@ internal class ConversationSearchFocusPositioning(
     private val currentTimelineListIndex: (String) -> Int?,
     private val geometryReady: (needsReplacementWindow: Boolean) -> Boolean,
 ) {
-    /** Keeps one scroll command in charge until the exact search row is laid out in the settled viewport. */
+    /** Resumes a still-owned search if foreground restoration interrupted its scroll command. */
     suspend fun center(
+        target: String,
+        needsReplacementWindow: Boolean,
+        ownsNavigation: () -> Boolean,
+        isUnavailable: () -> Boolean,
+    ): SearchResultPlacementOutcome {
+        while (ownsNavigation()) {
+            if (scrollCoordinator.foregroundRestoreInProgress) {
+                snapshotFlow { scrollCoordinator.foregroundRestoreInProgress }.first { !it }
+            }
+            if (!ownsNavigation()) break
+            val outcome = placeInViewport(target, needsReplacementWindow, ownsNavigation, isUnavailable)
+            if (outcome != SearchResultPlacementOutcome.SUPERSEDED || !scrollCoordinator.foregroundRestorePending) {
+                return outcome
+            }
+        }
+        return SearchResultPlacementOutcome.SUPERSEDED
+    }
+
+    /** Keeps one scroll command in charge until the exact search row is laid out in the settled viewport. */
+    private suspend fun placeInViewport(
         target: String,
         needsReplacementWindow: Boolean,
         ownsNavigation: () -> Boolean,

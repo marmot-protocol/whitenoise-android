@@ -5,7 +5,7 @@
     "source_coverage": [
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchFocusPositioning.kt",
-        "surface": "The older search result is visible when the transcript first appears",
+        "surface": "The older search result is visible when the transcript first appears, including after a pause during positioning",
         "anchor": "suspend fun center(",
         "test_ids": [
           "FIND-019"
