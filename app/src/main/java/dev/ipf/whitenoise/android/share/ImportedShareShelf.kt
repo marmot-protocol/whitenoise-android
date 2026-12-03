@@ -13,12 +13,6 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Live composer shelf URIs passed to [ImportedShareShelf]; null [documentUris] keeps legacy flat persistence. */
-internal data class ImportedShareShelfProjection(
-    val uris: List<Uri>,
-    val documentUris: List<Uri>? = null,
-)
-
 /** Restores the captured intake shelf before enabling persistence of the host's updated URI projection. */
 @Suppress("FunctionNaming")
 @Composable
