@@ -38,7 +38,7 @@ class AppLockPersistenceThreadingCoverageTest {
         )
         val firstDecision = controller.functionBody("deferForegroundDecision")
         val cover = firstDecision.indexOf("showScreen()")
-        val io = firstDecision.indexOf("withContext(Dispatchers.IO)")
+        val io = firstDecision.indexOf("withContext(persistenceDispatcher)")
         val check = firstDecision.indexOf("isAppLockCredentialAvailable(context)")
         assertTrue(cover >= 0 && io > cover && check > io)
         val refresh = controller.functionBody("refreshRequiredCredential")
