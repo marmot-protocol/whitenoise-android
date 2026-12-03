@@ -26,6 +26,7 @@ class ReleaseLoggingCoverageTest {
                 .functionBody("record")
         val groupCreation =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/diagnostics/DmCreationDiagnostics.kt")
+                .substringAfter("internal object DmCreationDiagnostics")
                 .functionBody("record")
 
         assertTrue(
