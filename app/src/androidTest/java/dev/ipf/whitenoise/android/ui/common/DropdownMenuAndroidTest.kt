@@ -53,6 +53,7 @@ class DropdownMenuAndroidTest {
         val expanded = mutableStateOf(false)
         render(rows = 30, appMenu = true, expanded = expanded, amoled = true) {}
         rule.onNodeWithText("Open menu").performClick()
+        rule.onNodeWithText("Choice 0").assertIsDisplayed()
         val firstRow = DropdownMenuWindowProbe.clickableBounds("Choice 0")
         val topInset = with(rule.density) { 4.dp.roundToPx() }
         val x = firstRow.centerX()
