@@ -1,0 +1,289 @@
+package dev.ipf.whitenoise.android.state
+
+import android.content.Context
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.Marmot
+import dev.ipf.marmotkit.MarmotAndroid
+import dev.ipf.marmotkit.MarmotOptions
+import dev.ipf.marmotkit.RelayPolicyFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
+import dev.ipf.whitenoise.android.MdkAdoptionDeviceAcceptance
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+
+/**
+ * Real MLS, relay and native storage behind the Android conversation controller across Join (#4718). The inviter
+ * sends one message around the invitation and then nothing else. The invitee keeps the invitation open, joins, and
+ * must see that message once, in order, without a second incoming message to bring it in.
+ *
+ * Each case records where the message got to, so a failure names the boundary that lost it: the relay, the native
+ * store, or the controller's transcript.
+ */
+@MdkAdoptionDeviceAcceptance
+@RunWith(AndroidJUnit4::class)
+class InviteFirstMessageNativeDeviceTest {
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val root = File(context.cacheDir, "invite-first-message-${UUID.randomUUID()}")
+    private val runtimes = mutableListOf<Marmot>()
+    private val controllers = mutableListOf<ConversationController>()
+
+    /** Closes controllers and runtimes before deleting only this fixture's generated roots. */
+    @After
+    fun tearDown() =
+        runBlocking {
+            withContext(Dispatchers.Main.immediate) { controllers.forEach(ConversationController::onCleared) }
+            runtimes.forEach { runtime ->
+                runCatching { runtime.shutdownAndClose() }.onFailure { Log.w(TAG, "runtime shutdown failed", it) }
+            }
+            check(deleteRoot()) { "the fixture root must be removed: $root" }
+        }
+
+    /** Deletes this fixture's root, retrying while a closing runtime still releases its store files. */
+    private suspend fun deleteRoot(): Boolean {
+        repeat(DELETE_ATTEMPTS) {
+            if (!root.exists() || root.deleteRecursively()) return true
+            delay(POLL_MILLIS)
+        }
+        return !root.exists()
+    }
+
+    /** A message sent before the invitee confirms is shown after Join with no further message. */
+    @Test(timeout = CASE_TIMEOUT_MILLIS)
+    fun messageSentBeforeJoinIsShownWithoutAnotherMessage() {
+        firstMessageIsShown(SendTiming.BEFORE_JOIN, reply = false)
+    }
+
+    /** A message sent just after the invitee joins is shown with no further message. */
+    @Test(timeout = CASE_TIMEOUT_MILLIS)
+    fun messageSentRightAfterJoinIsShownWithoutAnotherMessage() {
+        firstMessageIsShown(SendTiming.AFTER_JOIN, reply = false)
+    }
+
+    /** The invitee's own reply neither replaces nor reorders the message sent before Join. */
+    @Test(timeout = CASE_TIMEOUT_MILLIS)
+    fun messageSentBeforeJoinIsShownAheadOfTheInviteesReply() {
+        firstMessageIsShown(SendTiming.BEFORE_JOIN, reply = true)
+    }
+
+    /** The invitee's own reply neither replaces nor reorders the message sent just after Join. */
+    @Test(timeout = CASE_TIMEOUT_MILLIS)
+    fun messageSentRightAfterJoinIsShownWithTheInviteesReply() {
+        firstMessageIsShown(SendTiming.AFTER_JOIN, reply = true)
+    }
+
+    /** A message sent while the invitee's runtime was stopped is shown once it returns and joins. */
+    @Test(timeout = CASE_TIMEOUT_MILLIS)
+    fun messageSentWhileTheInviteeWasOfflineIsShownWithoutAnotherMessage() {
+        firstMessageIsShown(SendTiming.WHILE_OFFLINE, reply = false)
+    }
+
+    /** Runs one invite, one inviter message and Join, then checks the store and the open transcript. */
+    private fun firstMessageIsShown(
+        timing: SendTiming,
+        reply: Boolean,
+    ) = runBlocking {
+        MarmotAndroid.initialize(context)
+        check(root.mkdirs()) { "the fixture root must be created: $root" }
+        LoopbackNostrRelay(advertisedMaxLimit = DEPLOYED_RELAY_LIMIT).use { relay ->
+            val inviter = participant("inviter", relay)
+            var invitee = participant("invitee", relay)
+            if (timing == SendTiming.WHILE_OFFLINE) close(invitee)
+            val members = listOf(invitee.account.accountIdHex)
+            val group = inviter.native.createGroup(inviter.account.label, "", members, null).requireCreatedGroupId()
+            if (timing != SendTiming.AFTER_JOIN) inviter.native.sendText(inviter.account.label, group, FIRST)
+            if (timing == SendTiming.WHILE_OFFLINE) invitee = invitee.copy(native = open(invitee.root, relay))
+            awaitPendingInvite(invitee, group)
+
+            val controller = controller(invitee, group)
+            awaitOpened(controller)
+            val joined = withContext(Dispatchers.Main.immediate) { controller.acceptInvite(notify = false) }
+            assertTrue("Join must succeed", joined)
+            if (timing == SendTiming.AFTER_JOIN) inviter.native.sendText(inviter.account.label, group, FIRST)
+            if (reply) invitee.native.sendText(invitee.account.label, group, REPLY)
+
+            val expected = if (reply) setOf(FIRST, REPLY) else setOf(FIRST)
+            val stored = awaitStored(invitee, group, expected)
+            val shown = awaitShown(controller, expected)
+            val evidence =
+                "timing=$timing reply=$reply relay_group_events=${relay.recordedEvents(GROUP_KIND).size} " +
+                    "stored=$stored shown=$shown window=${controller.timelineSubscription?.javaClass?.simpleName}"
+            Log.i(TAG, evidence)
+            assertEquals("the native store must hold the fixture messages: $evidence", expected, stored.toSet())
+            assertEquals("the native store must hold each message once: $evidence", expected.size, stored.size)
+            assertEquals("the open transcript must show what the store holds: $evidence", stored, shown)
+            if (reply && timing != SendTiming.AFTER_JOIN) {
+                assertEquals("the earlier message stays first: $evidence", listOf(FIRST, REPLY), shown)
+            }
+        }
+    }
+
+    /** Waits until the invitee's runtime lists [group] as an unanswered invitation. */
+    private suspend fun awaitPendingInvite(
+        invitee: Participant,
+        group: String,
+    ) {
+        withTimeout(INVITE_TIMEOUT_MILLIS) {
+            while (true) {
+                val row = invitee.native.chatListRow(invitee.account.label, group)
+                if (row?.pendingConfirmation == true) break
+                delay(POLL_MILLIS)
+            }
+        }
+    }
+
+    /** Waits until the controller's first window is installed, the state the invitation screen shows. */
+    private suspend fun awaitOpened(controller: ConversationController) {
+        withTimeout(INVITE_TIMEOUT_MILLIS) {
+            while (withContext(Dispatchers.Main.immediate) { controller.isLoading }) delay(POLL_MILLIS)
+        }
+    }
+
+    /** The fixture texts the native store holds, oldest first, once [expected] arrived or the deadline passed. */
+    private suspend fun awaitStored(
+        invitee: Participant,
+        group: String,
+        expected: Set<String>,
+    ): List<String> {
+        var stored = emptyList<String>()
+        withTimeoutOrNull(DELIVERY_TIMEOUT_MILLIS) {
+            while (true) {
+                stored = storedTexts(invitee, group, expected)
+                if (stored.toSet() == expected) break
+                delay(POLL_MILLIS)
+            }
+        }
+        return stored
+    }
+
+    /** Reads the newest page straight from the native store, the query the app's reload used. */
+    private fun storedTexts(
+        invitee: Participant,
+        group: String,
+        expected: Set<String>,
+    ): List<String> =
+        invitee.native
+            .timelineMessages(
+                invitee.account.label,
+                TimelineMessageQueryFfi.page(group, null, null, null, null, null, PAGE),
+            ).messages
+            .sortedWith(compareBy({ it.timelineAt }, { it.messageIdHex }))
+            .map { it.plaintext }
+            .filter { it in expected }
+
+    /** The fixture texts on the open transcript, in display order, once [expected] showed or the deadline passed. */
+    private suspend fun awaitShown(
+        controller: ConversationController,
+        expected: Set<String>,
+    ): List<String> {
+        var shown = emptyList<String>()
+        withTimeoutOrNull(DELIVERY_TIMEOUT_MILLIS) {
+            while (true) {
+                shown =
+                    withContext(Dispatchers.Main.immediate) {
+                        controller.timeline.map { it.record.plaintext }.filter { it in expected }
+                    }
+                if (shown.toSet() == expected) break
+                delay(POLL_MILLIS)
+            }
+        }
+        return shown
+    }
+
+    /** The production controller on the invitee's native runtime, opened on the unanswered invitation. */
+    private suspend fun controller(
+        invitee: Participant,
+        group: String,
+    ): ConversationController {
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
+                accounts = listOf(invitee.account),
+                activeAccountRef = invitee.account.label,
+                accountIdHexResolver = { invitee.account.accountIdHex },
+                initialMarmotRuntime = AppMarmotRuntime(invitee.root.path, invitee.native),
+            )
+        val pending = invitee.native.groupDetails(invitee.account.label, group).group
+        check(pending.pendingConfirmation) { "the fixture must open an unanswered invitation" }
+        return withContext(Dispatchers.Main.immediate) {
+            ConversationController(appState = state, initialGroup = pending, startOnConstruction = true)
+        }.also { controllers += it }
+    }
+
+    /** Creates a generated identity on a loopback-only runtime. */
+    private suspend fun participant(
+        name: String,
+        relay: LoopbackNostrRelay,
+    ): Participant {
+        val directory = File(root, name)
+        val relays = listOf(relay.url)
+        val native = open(directory, relay)
+        return Participant(directory, native, native.createIdentity(relays, relays))
+    }
+
+    /** Opens and starts a loopback-only runtime on [directory]. */
+    private suspend fun open(
+        directory: File,
+        relay: LoopbackNostrRelay,
+    ): Marmot {
+        val native =
+            Marmot.newWithConfiguration(
+                directory.path,
+                listOf(relay.url),
+                MarmotOptions(
+                    relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
+                    deployment = marmotDeploymentWhiteNoise(),
+                ),
+            )
+        runtimes += native
+        native.start()
+        return native
+    }
+
+    /** Stops [participant]'s runtime, the way a process that is not running misses live delivery. */
+    private suspend fun close(participant: Participant) {
+        runtimes -= participant.native
+        participant.native.shutdownAndClose()
+    }
+
+    /** When the inviter sends its only message, relative to the invitee's Join. */
+    private enum class SendTiming { BEFORE_JOIN, AFTER_JOIN, WHILE_OFFLINE }
+
+    /** One generated account with its own native store. */
+    private data class Participant(
+        val root: File,
+        val native: Marmot,
+        val account: AccountSummaryFfi,
+    )
+
+    private companion object {
+        const val TAG = "InviteFirstMessage"
+        const val GROUP_KIND = 445
+        const val FIRST = "The inviter's first message"
+        const val REPLY = "The invitee's reply"
+        const val PAGE = 100u
+        const val POLL_MILLIS = 100L
+        const val DELETE_ATTEMPTS = 50
+        const val INVITE_TIMEOUT_MILLIS = 40_000L
+        const val DELIVERY_TIMEOUT_MILLIS = 30_000L
+        const val CASE_TIMEOUT_MILLIS = 115_000L
+
+        // Stored history is only replayed from a relay whose query cap MDK knows, as deployed relays advertise.
+        const val DEPLOYED_RELAY_LIMIT = 500
+    }
+}
