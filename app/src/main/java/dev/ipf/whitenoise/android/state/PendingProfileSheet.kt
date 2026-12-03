@@ -1,0 +1,89 @@
+package dev.ipf.whitenoise.android.state
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.ProfileLink
+import dev.ipf.whitenoise.android.ui.settings.SettingsContour
+
+/** Pending profile-sheet request and the launch details that belong to its presentation generation. */
+internal class PendingProfileSheet {
+    /** Launch geometry belongs to this one profile presentation, never the next request. */
+    var pendingProfileContour: SettingsContour? = null
+        private set
+    var pendingProfileOrigin by mutableStateOf<Rect?>(null)
+        private set
+    var pendingProfilePresentationId by mutableLongStateOf(0L)
+        private set
+    var pendingProfileNpub by mutableStateOf<String?>(null)
+        private set
+
+    /** Ephemeral metadata carried by a live user-directory result. */
+    var pendingProfileMetadata by mutableStateOf<UserProfileMetadataFfi?>(null)
+        private set
+
+    /**
+     * Whether the presented profile was opened from user search. Tracked
+     * separately from [pendingProfileMetadata], which is also the fallback for
+     * profile data generally and so cannot identify the entry point.
+     */
+    var pendingProfileFromDiscovery by mutableStateOf(false)
+        private set
+
+    var pendingProfileGroupsInCommon by mutableStateOf(false)
+        private set
+
+    fun presentProfilePayload(raw: String): Boolean {
+        val link = ProfileLink.parse(raw) ?: return false
+        pendingProfilePresentationId++
+        pendingProfileContour = null
+        pendingProfileOrigin = null
+        pendingProfileGroupsInCommon = false
+        pendingProfileMetadata = null
+        pendingProfileFromDiscovery = false
+        pendingProfileNpub = link.npub
+        return true
+    }
+
+    fun presentProfileWithContour(
+        npub: String,
+        groupsInCommon: Boolean,
+        origin: Rect?,
+        contour: SettingsContour?,
+    ) {
+        pendingProfilePresentationId++
+        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
+        pendingProfileContour = contour
+        pendingProfileGroupsInCommon = groupsInCommon
+        pendingProfileMetadata = null
+        pendingProfileFromDiscovery = false
+        pendingProfileNpub = npub
+    }
+
+    fun presentDiscoveredProfile(
+        npub: String,
+        profile: UserProfileMetadataFfi?,
+        origin: Rect?,
+    ) {
+        pendingProfilePresentationId++
+        pendingProfileContour = null
+        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
+        pendingProfileGroupsInCommon = false
+        pendingProfileMetadata = profile
+        pendingProfileFromDiscovery = true
+        pendingProfileNpub = npub
+    }
+
+    fun clearPresentedProfile() {
+        pendingProfilePresentationId++
+        pendingProfileContour = null
+        pendingProfileOrigin = null
+        pendingProfileGroupsInCommon = false
+        pendingProfileNpub = null
+        pendingProfileMetadata = null
+        pendingProfileFromDiscovery = false
+    }
+}
