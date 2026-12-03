@@ -9,6 +9,7 @@
         "anchor": "fun CompleteReactionDetailsSheet(",
         "test_ids": [
           "MSG-005",
+          "MSG-035",
           "GRP-023"
         ]
       }
