@@ -22,7 +22,6 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
-import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -520,9 +519,7 @@ class AiAgentsScreenTest {
         accountIdHex: String,
         npub: String,
     ) {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("npubs")
-        field.isAccessible = true
-        val cache = field.get(appState) as BoundedNpubCache
+        val cache = appState.profiles.npubs
         cache.put(accountIdHex, npub)
     }
 
