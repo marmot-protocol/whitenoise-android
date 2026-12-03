@@ -267,6 +267,7 @@
     <ID>SuspendFunSwallowedCancellation:RawAvPlaybackEngine.kt:RawAvPlaybackEngine$catch ( _: CancellationException, ) { // Release revokes the worker and all callbacks. }</ID>
     <!-- SuspendFunSwallowedCancellation / NONCANCELLABLE (17): Runs inside withContext(NonCancellable), so parent cancellation cannot arrive, best-effort cleanup steps must all run. -->
     <ID>SuspendFunSwallowedCancellation:AccountSetupRelayPreview.kt:catch (expectedCleanupFailure: Exception) { if (originalFailure == null) throw expectedCleanupFailure originalFailure.addSuppressed(expectedCleanupFailure) null }</ID>
+    <ID>SuspendFunSwallowedCancellation:AppAttachmentDownloads.kt:AppAttachmentDownloads$catch (cancellation: CancellationException) { queueAttempt.cancel() throw cancellation }</ID>
     <ID>SuspendFunSwallowedCancellation:AppReviewDemo.kt:AppReviewDemo$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppRuntimeListenerTeardownOwner.kt:AppRuntimeListenerTeardownOwner$runCatching</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$runCatching</ID>
@@ -301,7 +302,6 @@
     <ID>SuspendFunSwallowedCancellation:AppSelfUpdateDownloader.kt:AppSelfUpdateDownloader$catch (error: CancellationException) { AppSelfUpdateStorage.deleteFile(partial) AppSelfUpdateStorage.deleteFile(destination) throw error }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancel: CancellationException) { accountSwitchOutcome = HostPerformanceOutcomeFfi.CANCELLED throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancel: CancellationException) { runtimeStartResult.complete(Result.failure(cancel)) throw cancel }</ID>
-    <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancellation: CancellationException) { queueAttempt.cancel() throw cancellation }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (cancelled: CancellationException) { // Pinned credential cleanup may discard delivery when its IO finally returns to cancelled Main. boundaryCancellation = cancelled completedOwned ?: throw cancelled }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (error: Throwable) { if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" } // A cancelled bootstrap must release the splash before cancellation reaches its caller. phase = AppPhase.Failed(bootstrapFailure(error)) if (error is CancellationException) throw error }</ID>
     <ID>SuspendFunSwallowedCancellation:AppState.kt:WhiteNoiseAppState$catch (error: Throwable) { rethrowIfCancellation(error) if (error is MarmotKitException.ExternalSignerRejected) { presentTransient(R.string.toast_amber_sign_in_cancelled, kind = TransientNoticeKind.Information) } else { appStateDebug(error) { "amber login failed: ${error.readableMessage()}" } presentFailure( R.string.toast_couldnt_login_amber, "AMBER_SIGN_IN", error, detail = amberSignInFailureDetail(error), ) } }</ID>

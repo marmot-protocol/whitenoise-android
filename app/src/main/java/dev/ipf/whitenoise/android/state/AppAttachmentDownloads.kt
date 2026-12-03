@@ -181,8 +181,8 @@ internal class AppAttachmentDownloads(
                 queueAttempt.cancel()
                 throw cancellation
             } catch (
-                @Suppress("TooGenericExceptionCaught") // Records the failure, then rethrows it unchanged.
-                throwable: Throwable,
+                // Records the failure, then rethrows it unchanged.
+                @Suppress("TooGenericExceptionCaught") throwable: Throwable,
             ) {
                 queueAttempt.failure()
                 throw throwable
