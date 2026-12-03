@@ -38,9 +38,10 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * Index state is guarded by `this` for pure in-memory operations only — no disk
  * I/O runs under `this`, so main-thread [contains] probes never block on
- * background cache work. Filesystem publication, deletion, and [clear] wipes are
- * serialized on [publicationLock] (always acquired outside `this`, under lock
- * order `hydrationLock` -> `publicationLock` -> `this` -> `fileNameMemo`).
+ * background cache work. [publicationLock] fences rename, publication, and same-key
+ * deletion. [directoryMutationLock] fences file creation and publication during an entire [clear].
+ * Both `hydrationLock` and `directoryMutationLock` precede `publicationLock`,
+ * then `this` and `fileNameMemo`.
  *
  * Eviction is LRU by access order via `LinkedHashMap(accessOrder=true)`.
  * During preparation, the directory is scanned and the in-memory index is
@@ -86,8 +87,7 @@ internal class DiskByteCache(
     private var legacyPlaintextWiped = false
     private val hydrationLock = Any()
 
-    // Serializes filesystem temp creation, atomic rename/directory sync, stale/poisoned
-    // unlinks, hydration cleanup, and clear() wipes without blocking the index monitor (`this`).
+    private val directoryMutationLock = Any()
     private val publicationLock = Any()
 
     // Bumped on every clear(). A deferred put() captures this at schedule time
@@ -305,19 +305,16 @@ internal class DiskByteCache(
         var leased = false
         try {
             cancellationCheck()
-            cacheDir.mkdirs()
-            if (!tmp.createNewFile()) throw IOException("failed to create private cache lease")
-            val revokedForAll =
-                tmp.setReadable(false, false) &&
-                    tmp.setWritable(false, false) &&
-                    tmp.setExecutable(false, false)
-            val grantedToOwner = tmp.setReadable(true, true) && tmp.setWritable(true, true)
-            if (!revokedForAll || !grantedToOwner || tmp.canExecute()) {
-                throw IOException("failed to restrict cache lease permissions")
-            }
+            val output =
+                synchronized(directoryMutationLock) {
+                    val current = synchronized(this) { cacheLifetime.isCurrent(generationAtLookup) && index[hashed] === entry }
+                    if (!current) return null
+                    cacheDir.mkdirs()
+                    openPrivateCacheLease(tmp)
+                }
             // Leases are ephemeral; publication performs the durability fsync once,
             // after moving or copying the plaintext into its presentation directory.
-            if (!FileOutputStream(tmp).use { output -> readEncryptedTo(entry, hashed, output, cancellationCheck) }) {
+            if (!output.use { readEncryptedTo(entry, hashed, it, cancellationCheck) }) {
                 return null
             }
             afterLeasePlaintextWritten()
@@ -397,7 +394,7 @@ internal class DiskByteCache(
         val hashed = fileNameFor(key)
         val file = File(cacheDir, hashed)
         val putContext =
-            synchronized(publicationLock) {
+            withFilePublication {
                 val (existingSnapshot, unresolvedAtStart) =
                     synchronized(this) {
                         if (!publicationTokenIsCurrent(token)) return
@@ -445,7 +442,7 @@ internal class DiskByteCache(
             return
         }
         val evicted = mutableListOf<Pair<String, List<File>>>()
-        synchronized(publicationLock) {
+        withFilePublication {
             // A concurrent clear() (sign-out / account switch) or expiry sweep may
             // have run while we were writing — abort and drop temp artifacts
             // rather than re-persisting plaintext for a wiped session. See #154,
@@ -622,50 +619,30 @@ internal class DiskByteCache(
 
     /** Wipes every cache surface and invalidates reads, writes, sweeps, and filename memoization. */
     fun clear(onFailure: (Throwable) -> Unit = {}) {
-        synchronized(publicationLock) {
+        synchronized(directoryMutationLock) {
             val files =
-                synchronized(this) {
-                    // Bump first so any put scheduled against the prior generation is
-                    // rejected even if it grabs this lock right after the wipe. See #154.
-                    cacheLifetime.advance()
-                    // The memo retains raw cache-key strings, which can carry account and
-                    // blob identifiers — drop them with the rest of the account's data.
-                    // The epoch bump rejects re-inserts from lookups mid-hash right now.
-                    synchronized(fileNameMemo) {
-                        fileNameMemoLifetime.advance()
-                        fileNameMemo.clear()
+                synchronized(publicationLock) {
+                    synchronized(this) {
+                        // Revoke older readers, writers and filename lookups before exposing the cleared index.
+                        cacheLifetime.advance()
+                        synchronized(fileNameMemo) {
+                            fileNameMemoLifetime.advance()
+                            fileNameMemo.clear()
+                        }
+                        val indexed = index.values.flatMap(::filesFor).toSet()
+                        index.clear()
+                        unresolvedEnvelopes.clear()
+                        residentBytes = 0L
+                        hydrated = true
+                        indexed
                     }
-                    val indexed =
-                        index.values
-                            .flatMap { listOf(it.file, legacyTagFileFor(it.file, SUFFIX)) }
-                            .toMutableSet()
-                    index.clear()
-                    unresolvedEnvelopes.clear()
-                    residentBytes = 0L
-                    hydrated = true
-                    indexed
                 }
-            // Keep deletion under publicationLock (outside the index monitor) so a
-            // concurrent put cannot recreate an entry during the orphan sweep while
-            // main-thread contains() never blocks on unlinks.
-            val listed =
-                runCatching {
-                    if (cacheDir.exists()) {
-                        cacheDir.listFiles() ?: throw IOException("could not list disk cache")
-                    } else {
-                        emptyArray()
-                    }
-                }.onFailure(onFailure).getOrDefault(emptyArray())
-            val suffixes = listOf(SUFFIX, LEGACY_SUFFIX, TMP_SUFFIX, TAG_SUFFIX)
-            files += listed.filter { file -> file.isFile && suffixes.any { file.name.endsWith(it) } }
-            files.forEach { file ->
-                runCatching {
-                    check(file.delete() || !file.exists()) { "could not delete disk cache file" }
-                }.onFailure(onFailure)
-            }
+            wipeDiskCacheDirectory(cacheDir, files, listOf(SUFFIX, LEGACY_SUFFIX, TMP_SUFFIX, TAG_SUFFIX), onFailure)
         }
         onMutation()
     }
+
+    private inline fun <T> withFilePublication(block: () -> T): T = synchronized(directoryMutationLock) { synchronized(publicationLock, block) }
 
     fun size(): Int {
         ensureHydrated()

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.media
 
 import java.io.Closeable
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.GeneralSecurityException
@@ -20,6 +21,38 @@ internal data class DiskByteCachePublicationToken(
     val generation: Long,
     val expirySweepEpoch: Long,
 )
+
+/** Opens a lease with owner-only permissions before it can receive any decrypted bytes. */
+internal fun openPrivateCacheLease(file: File): FileOutputStream {
+    if (!file.createNewFile()) throw IOException("failed to create private cache lease")
+    val revoked = file.setReadable(false, false) && file.setWritable(false, false) && file.setExecutable(false, false)
+    val granted = file.setReadable(true, true) && file.setWritable(true, true)
+    if (!revoked || !granted || file.canExecute()) throw IOException("failed to restrict cache lease permissions")
+    return FileOutputStream(file)
+}
+
+/** Deletes the detached files and matching orphan artifacts while the caller fences new file creation. */
+internal fun wipeDiskCacheDirectory(
+    directory: File,
+    indexedFiles: Set<File>,
+    suffixes: List<String>,
+    onFailure: (Throwable) -> Unit,
+) {
+    val listed =
+        runCatching {
+            if (directory.exists()) {
+                directory.listFiles() ?: throw IOException("could not list disk cache")
+            } else {
+                emptyArray()
+            }
+        }.onFailure(onFailure).getOrDefault(emptyArray())
+    val files = indexedFiles + listed.filter { file -> file.isFile && suffixes.any { file.name.endsWith(it) } }
+    files.forEach { file ->
+        runCatching {
+            check(file.delete() || !file.exists()) { "could not delete disk cache file" }
+        }.onFailure(onFailure)
+    }
+}
 
 /** Owner-private authenticated plaintext materialization. Closing deletes it. */
 internal class DiskByteCacheLease internal constructor(
