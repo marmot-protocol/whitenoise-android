@@ -48,7 +48,11 @@ class DisappearingMessageSweepWorkerTest {
         appContext = application.applicationContext
         WorkManagerTestInitHelper.initializeTestWorkManager(
             application,
-            Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
+            Configuration
+                .Builder()
+                .setExecutor(SynchronousExecutor())
+                .setWorkerFactory(sweepWorkerFactory(sweepOverride = {}, accountOverride = { false }))
+                .build(),
         )
     }
 
@@ -73,10 +77,12 @@ class DisappearingMessageSweepWorkerTest {
             runCurrent()
             assertEquals(previous.id, activeWork().single().id)
 
-            inventory.value = listOf(account().copy(unlinked = true))
+            // MarmotKit persists signed-out and unlinked together before publishing the inventory.
+            inventory.value = listOf(account(signedOut = true).copy(unlinked = true))
             Snapshot.sendApplyNotifications()
             runCurrent()
             assertEquals(emptyList<WorkInfo>(), activeWork())
+            assertEquals(WorkInfo.State.CANCELLED, manager.getWorkInfoById(previous.id).get()?.state)
 
             inventory.value = listOf(account())
             Snapshot.sendApplyNotifications()
