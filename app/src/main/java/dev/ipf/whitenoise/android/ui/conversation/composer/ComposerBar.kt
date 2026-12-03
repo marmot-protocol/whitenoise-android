@@ -1324,7 +1324,12 @@ internal fun ComposerBar(
                     !configuredToolbar || renderedToolbar.first.voiceOnSend
                 val showAgentStop by remember(textState, hasPendingAttachments, editingMessageId, voicePhase) {
                     derivedStateOf(structuralEqualityPolicy()) {
-                        composerShowsStop(textState.valueState.value.text, hasPendingAttachments, editingMessageId, voicePhase)
+                        composerShowsStop(
+                            textState.valueState.value.text,
+                            hasPendingAttachments,
+                            editingMessageId,
+                            voicePhase,
+                        )
                     }
                 }
                 val agentStopShown = agentStop?.takeIf { showAgentStop }
@@ -1533,7 +1538,8 @@ internal fun ComposerBar(
                             onValueChange = { value ->
                                 finishControlMorph()
                                 if (!isRecordingVoice && voiceReviewClip == null) {
-                                    val applied = composerEmoji.repair(textState.valueState.value, value, mentionPickerEnabled)
+                                    val applied =
+                                        composerEmoji.repair(textState.valueState.value, value, mentionPickerEnabled)
                                     applyComposerFieldValue(applied)
                                 }
                             },
@@ -1575,7 +1581,7 @@ internal fun ComposerBar(
                                     onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker, onOpenStickers),
                                 )
                             },
-                            // Which popups this pre-IME catch closes before Back reaches the keyboard, per Android version.
+                            // Close the active popup before Back reaches the keyboard.
                             preImeBackEnabled =
                                 !openComposerOverlay && preImeHandlesBack(closeSendingIdentity, closeExplanation),
                             onPreImeBack = {
@@ -1612,7 +1618,9 @@ internal fun ComposerBar(
                                     }
                                 },
                             dictationControlsWidth =
-                                dictationState.compactActionsWidth(activeDictationController?.reservesLeadingSlot == true),
+                                dictationState.compactActionsWidth(
+                                    activeDictationController?.reservesLeadingSlot == true,
+                                ),
                             highlightMentionChips = mentionPickerEnabled,
                             mentionCandidates = mentionCandidates,
                             enterKeyBehavior = enterKeyBehavior,
@@ -1852,7 +1860,8 @@ internal fun ComposerBar(
             }
             if (emojiPaneRendered) {
                 ComposerEmojiLibrary(installedEmoji, conversationEmojiForSend) {
-                    val pickerEmoji = rememberComposerEmoji(textFieldValue.text, installedEmoji, conversationEmojiForSend)
+                    val pickerEmoji =
+                        rememberComposerEmoji(textFieldValue.text, installedEmoji, conversationEmojiForSend)
                     ComposerEmojiPickerPane(
                         height = renderedEmojiPaneHeight,
                         modifier = Modifier.fillMaxWidth(),

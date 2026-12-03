@@ -457,8 +457,10 @@ internal fun MessageBubble(
         )
 
     val composerSendMotion = LocalComposerSendMotion.current
-    val plainTextSelectionModifier = messagePlainTextPlacement(textLayouts, textSelection, composerSendMotion, item.presentationId)
-    val textSelectionBoundsModifier = messageTextSelectionBounds(textSelectionMode, textLayouts, onTextSelectionBoundsChange)
+    val plainTextSelectionModifier =
+        messagePlainTextPlacement(textLayouts, textSelection, composerSendMotion, item.presentationId)
+    val textSelectionBoundsModifier =
+        messageTextSelectionBounds(textSelectionMode, textLayouts, onTextSelectionBoundsChange)
     // The prototype speaks in the first person whenever this account is
     // responsible for the removal — because it authored the message, or because
     // it hid the message locally — and in the passive voice otherwise.
@@ -1003,7 +1005,11 @@ internal fun MessageBubble(
                 ),
                 MessageRowAction(
                     stringResource(R.string.forward),
-                    { !deleted && !actionsReadOnly && forwardAvailability.eligibility.value is ForwardEligibility.Eligible },
+                    {
+                        !deleted &&
+                            !actionsReadOnly &&
+                            forwardAvailability.eligibility.value is ForwardEligibility.Eligible
+                    },
                     messageActions::beginForward,
                 ),
                 MessageRowAction(

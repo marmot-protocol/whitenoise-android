@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 
 /** Keeps typing, caret movement and shortcode repair in the editor's restart scope. */
 @Composable
+@Suppress("FunctionNaming")
 internal fun ComposerDraftEditor(
     textState: ComposerTextState,
     installedEmoji: InstalledEmojiPicker?,
@@ -38,6 +39,7 @@ internal fun ComposerDraftEditor(
 
 /** Subscribes the translation preview owner to draft changes without invalidating composer controls. */
 @Composable
+@Suppress("FunctionNaming")
 internal fun ComposerDraftTranslationSync(
     translation: ComposerTranslationState,
     textState: ComposerTextState,
@@ -48,6 +50,7 @@ internal fun ComposerDraftTranslationSync(
 
 /** Keeps draft and caret-driven suggestions outside the composer chrome's restart scope. */
 @Composable
+@Suppress("FunctionNaming")
 internal fun ComposerSuggestions(
     textState: ComposerTextState,
     agentCommandState: ComposerAgentCommandState,
