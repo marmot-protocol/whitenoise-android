@@ -4456,7 +4456,7 @@ class WhiteNoiseAppState private constructor(
                 cleared
             }
         if (nicknamesCleared) {
-            contactDetails.contactNicknameRevision += 1
+            contactDetails.bumpContactNicknameRevision()
             profileAccountRevisions.reset()
         }
     }

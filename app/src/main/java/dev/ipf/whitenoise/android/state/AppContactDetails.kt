@@ -53,6 +53,12 @@ internal class AppContactDetails(
 ) {
     // staleness-exempt: observable nickname versions invalidate narrowly keyed Compose projections.
     internal var contactNicknameRevision by mutableIntStateOf(0)
+        private set
+
+    /** Invalidates nickname-keyed projections after the sign-out clear removes an account's nicknames. */
+    internal fun bumpContactNicknameRevision() {
+        contactNicknameRevision += 1
+    }
 
     /** Stores an account-scoped nickname and silently reconciles active notification sender lines. */
     fun setContactNickname(
