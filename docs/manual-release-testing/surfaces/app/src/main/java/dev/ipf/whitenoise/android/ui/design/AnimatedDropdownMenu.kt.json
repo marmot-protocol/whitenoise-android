@@ -13,6 +13,14 @@
           "MED-001",
           "SCR-001"
         ]
+      },
+      {
+        "surface": "DropdownMenuScrim",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/AnimatedDropdownMenu.kt",
+        "anchor": "fun DropdownMenuScrim(",
+        "test_ids": [
+          "MED-001"
+        ]
       }
     ]
   },

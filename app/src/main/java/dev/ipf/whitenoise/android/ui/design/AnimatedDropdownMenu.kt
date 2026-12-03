@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -90,7 +91,6 @@ internal fun AnimatedDropdownMenu(
         // A keyboard-preserving menu leaves keys with the activity, so its shortcuts wait for the menu.
         if (modal) HardwareShortcutBlocker()
         if (keyboardPreserving && modal) {
-            val dismiss by rememberUpdatedState(surface.dismiss)
             if (platformBackCallbacksEnabled()) {
                 KeyboardSafePopupPlatformBackHandler(
                     priority = OnBackInvokedDispatcher.PRIORITY_OVERLAY,
@@ -100,21 +100,7 @@ internal fun AnimatedDropdownMenu(
             } else {
                 BackHandler { surface.dismiss() }
             }
-            Popup(
-                onDismissRequest = surface.dismiss,
-                properties =
-                    PopupProperties(
-                        focusable = false,
-                        dismissOnClickOutside = false,
-                        excludeFromSystemGesture = false,
-                    ),
-            ) {
-                androidx.compose.foundation.layout.Box(
-                    Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectTapGestures { dismiss() }
-                    },
-                )
-            }
+            DropdownMenuScrim(surface.dismiss)
         }
         Popup(
             position,
@@ -126,9 +112,30 @@ internal fun AnimatedDropdownMenu(
                     excludeFromSystemGesture = !keyboardPreserving,
                 ),
         ) {
-            androidx.compose.foundation.layout
-                .Box(surface.modifier()) { body(surface) }
+            Box(surface.modifier()) { body(surface) }
         }
+    }
+}
+
+/** Keeps an outside tap active while the menu's dismiss callback changes. */
+@Suppress("FunctionNaming")
+@Composable
+private fun DropdownMenuScrim(onDismiss: () -> Unit) {
+    val dismiss by rememberUpdatedState(onDismiss)
+    Popup(
+        onDismissRequest = onDismiss,
+        properties =
+            PopupProperties(
+                focusable = false,
+                dismissOnClickOutside = false,
+                excludeFromSystemGesture = false,
+            ),
+    ) {
+        Box(
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                detectTapGestures { dismiss() }
+            },
+        )
     }
 }
 
