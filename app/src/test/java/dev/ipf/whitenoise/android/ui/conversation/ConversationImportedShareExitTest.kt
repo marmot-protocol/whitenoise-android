@@ -604,7 +604,16 @@ class ConversationImportedShareExitTest {
         id: String,
         name: String,
         mediaType: String,
-    ): MessageDraftAttachmentFfi = MessageDraftAttachmentFfi(id, name, mediaType, byteArrayOf(1, 2, 3), null, null, null, emptyList())
+    ) = MessageDraftAttachmentFfi(
+        id = id,
+        fileName = name,
+        mediaType = mediaType,
+        plaintext = byteArrayOf(1, 2, 3),
+        dim = null,
+        thumbhash = null,
+        durationSeconds = null,
+        waveformSamples = emptyList(),
+    )
 
     private fun createTempPhotoUri(context: Context): Uri {
         val image = File(context.cacheDir, "surviving-photo-${System.nanoTime()}.png")
