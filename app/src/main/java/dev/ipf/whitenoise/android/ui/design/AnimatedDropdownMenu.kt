@@ -100,7 +100,17 @@ internal fun AnimatedDropdownMenu(
             } else {
                 BackHandler { surface.dismiss() }
             }
-            DropdownMenuScrim(surface.dismiss)
+            Popup(
+                onDismissRequest = surface.dismiss,
+                properties =
+                    PopupProperties(
+                        focusable = false,
+                        dismissOnClickOutside = false,
+                        excludeFromSystemGesture = false,
+                    ),
+            ) {
+                Box(rememberDropdownScrimModifier(surface.dismiss))
+            }
         }
         Popup(
             position,
@@ -118,24 +128,11 @@ internal fun AnimatedDropdownMenu(
 }
 
 /** Keeps an outside tap active while the menu's dismiss callback changes. */
-@Suppress("FunctionNaming")
 @Composable
-private fun DropdownMenuScrim(onDismiss: () -> Unit) {
+private fun rememberDropdownScrimModifier(onDismiss: () -> Unit): Modifier {
     val dismiss by rememberUpdatedState(onDismiss)
-    Popup(
-        onDismissRequest = onDismiss,
-        properties =
-            PopupProperties(
-                focusable = false,
-                dismissOnClickOutside = false,
-                excludeFromSystemGesture = false,
-            ),
-    ) {
-        Box(
-            Modifier.fillMaxSize().pointerInput(Unit) {
-                detectTapGestures { dismiss() }
-            },
-        )
+    return Modifier.fillMaxSize().pointerInput(Unit) {
+        detectTapGestures { dismiss() }
     }
 }
 
