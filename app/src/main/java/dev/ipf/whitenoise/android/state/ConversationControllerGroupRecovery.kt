@@ -59,9 +59,9 @@ internal interface ConversationGroupRecoveryHost {
         @StringRes titleRes: Int,
     )
 
-    suspend fun refreshMembers()
+    suspend fun reloadMembers()
 
-    suspend fun refreshCurrentTimeline(account: String)
+    suspend fun reloadTimeline(account: String)
 }
 
 /**
@@ -245,8 +245,8 @@ internal class ConversationGroupRecovery(
                 }
             }
             if (published) {
-                runCatchingCancellable { host.refreshMembers() }
-                runCatchingCancellable { host.refreshCurrentTimeline(accountRef) }
+                runCatchingCancellable { host.reloadMembers() }
+                runCatchingCancellable { host.reloadTimeline(accountRef) }
             }
         } catch (cancel: CancellationException) {
             throw cancel

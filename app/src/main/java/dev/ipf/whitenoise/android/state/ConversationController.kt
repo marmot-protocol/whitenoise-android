@@ -984,9 +984,9 @@ class ConversationController(
                         @StringRes titleRes: Int,
                     ) = this@ConversationController.presentConversationTransient(titleRes)
 
-                    override suspend fun refreshMembers() = this@ConversationController.refreshMembers()
+                    override suspend fun reloadMembers() = refreshMembers()
 
-                    override suspend fun refreshCurrentTimeline(account: String) = this@ConversationController.refreshCurrentTimeline(account)
+                    override suspend fun reloadTimeline(account: String) = refreshCurrentTimeline(account)
                 },
             groupRecoveryStatusReader = groupRecoveryStatusReader,
             groupConvergenceParkedReader = groupConvergenceParkedReader,
