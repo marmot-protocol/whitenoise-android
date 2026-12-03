@@ -1,18 +1,27 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -21,11 +30,18 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
+import dev.ipf.whitenoise.android.state.installedEmojiFixture
+import dev.ipf.whitenoise.android.ui.CustomEmojiSet
+import dev.ipf.whitenoise.android.ui.EmojiArt
+import dev.ipf.whitenoise.android.ui.InstalledEmojiPicker
+import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -103,6 +119,59 @@ class ComposerKeystrokeRecompositionTest {
         assertEquals("Caret movement must leave Send idle: $counts", 0, counts.getOrDefault("ComposerSendSlot", 0))
     }
 
+    /** Height changes refresh the transition layout; a caret move with the same height leaves it idle. */
+    @Test
+    fun transitionLayoutObservesOnlyTheResolvedHeight() {
+        val field = mutableStateOf(TextFieldValue("Hello", selection = TextRange(5)))
+        val layouts = mutableListOf<Float>()
+        composeRule.setContent {
+            val targetHeight =
+                rememberComposerTransitionHeight(active = true) {
+                    field.value.text.length
+                        .toFloat()
+                }
+            SideEffect { layouts += targetHeight }
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(5f), layouts)
+            field.value = field.value.copy(selection = TextRange(2))
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf(5f), layouts)
+            field.value = TextFieldValue("New draft", selection = TextRange(3))
+        }
+        composeRule.runOnIdle { assertEquals(listOf(5f, 9f), layouts) }
+    }
+
+    /** The picker deletes a rendered emoji even when each new artwork request is still pending. */
+    @Test
+    fun pickerBackspaceUsesArtworkAlreadyDrawnByTheEditor() {
+        val code = ":party_parrot:"
+        val art = EmojiArt.Decoded(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).asImageBitmap())
+        var requests = 0
+        val installed =
+            InstalledEmojiPicker(mapOf(code to installedEmojiFixture("party_parrot", "party"))) {
+                if (++requests == 1) art else awaitCancellation()
+            }
+        render(
+            initial = TextFieldValue(code, selection = TextRange(code.length)),
+            emoji = CustomEmojiSet(emptyList(), installed = installed),
+        )
+        val field = composeRule.onNode(hasSetTextAction())
+        composeRule.waitUntil(5_000) {
+            field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text == COMPOSER_EMOJI_SLOT
+        }
+
+        composeRule
+            .onAllNodesWithContentDescription(context.getString(R.string.open_emoji_picker))
+            .onFirst()
+            .performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.emoji_backspace)).performClick()
+
+        composeRule.runOnIdle { assertEquals("", text.valueState.value.text) }
+    }
+
     /** Checks that the automatic composer still grows for a second and a third line. */
     @Test
     fun newLinesStillGrowTheAutomaticComposer() {
@@ -132,7 +201,10 @@ class ComposerKeystrokeRecompositionTest {
             .boundsInRoot.height
 
     /** Renders a ComposerBar with a three-shortcut toolbar and a fresh text state. */
-    private fun render() {
+    private fun render(
+        initial: TextFieldValue = TextFieldValue(),
+        emoji: CustomEmojiSet = CustomEmojiSet.Empty,
+    ) {
         context
             .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
             .edit()
@@ -144,22 +216,24 @@ class ComposerKeystrokeRecompositionTest {
                 ).encode(),
             ).commit()
         val appState = emptyAppState()
-        text = ComposerTextState(TextFieldValue())
+        text = ComposerTextState(initial)
         composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    Box(Modifier.width(360.dp).height(600.dp), contentAlignment = Alignment.BottomCenter) {
-                        ComposerBar(
-                            appState = appState,
-                            replyingTo = null,
-                            messageTextCopy = MessageTextCopy.Default,
-                            onCancelReply = {},
-                            onSend = { _, _ -> },
-                            onCaptureFromCamera = {},
-                            onPickFromGallery = {},
-                            textState = text,
-                            modifier = Modifier.testTag(COMPOSER_TAG),
-                        )
+            CompositionLocalProvider(LocalCustomEmoji provides emoji) {
+                WhiteNoiseTheme {
+                    Surface {
+                        Box(Modifier.width(360.dp).height(600.dp), contentAlignment = Alignment.BottomCenter) {
+                            ComposerBar(
+                                appState = appState,
+                                replyingTo = null,
+                                messageTextCopy = MessageTextCopy.Default,
+                                onCancelReply = {},
+                                onSend = { _, _ -> },
+                                onCaptureFromCamera = {},
+                                onPickFromGallery = {},
+                                textState = text,
+                                modifier = Modifier.testTag(COMPOSER_TAG),
+                            )
+                        }
                     }
                 }
             }

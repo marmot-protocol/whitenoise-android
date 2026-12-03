@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
@@ -30,4 +34,16 @@ internal fun Modifier.composerMeasuredHeight(
         val minimum = if (exact) limit else constraints.minHeight
         val placeable = measurable.measure(constraints.copy(minHeight = minimum, maxHeight = limit))
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+/** Observes only the resulting height while a transition needs a layout destination. */
+@Composable
+internal fun rememberComposerTransitionHeight(
+    active: Boolean,
+    resolveHeight: () -> Float,
+): Float =
+    if (active) {
+        remember(resolveHeight) { derivedStateOf(structuralEqualityPolicy(), resolveHeight) }.value
+    } else {
+        0f
     }

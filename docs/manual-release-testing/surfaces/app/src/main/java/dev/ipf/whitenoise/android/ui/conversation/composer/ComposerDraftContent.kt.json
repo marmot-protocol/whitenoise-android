@@ -26,7 +26,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerDraftContent.kt",
         "anchor": "fun ComposerSuggestions(",
         "test_ids": [
-          "CON-001"
+          "CON-005"
         ]
       }
     ]

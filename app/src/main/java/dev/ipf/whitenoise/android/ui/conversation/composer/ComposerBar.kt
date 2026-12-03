@@ -433,6 +433,7 @@ internal fun ComposerBar(
     // draftKey so switching to a different chat re-hydrates the text field
     // from that chat's saved draft rather than carrying state across.
     val textFieldValue by textState.valueState
+    val editorEmoji = remember(textState) { mutableStateOf(ComposerEmoji(emptyMap())) }
     val dictationState = dictationController?.state ?: ConversationDictationState.Idle
     val dictationOwnedByComposer =
         dictationAccountRef != null &&
@@ -816,10 +817,10 @@ internal fun ComposerBar(
     }
 
     /** Deletes the current selection or previous code point and repairs mention tokens before publishing. */
-    fun deleteFromComposer(composerEmoji: ComposerEmoji) {
-        val proposedValue = deleteComposerSelectionOrPreviousCodePoint(textFieldValue) ?: return
-        val updatedValue = composerEmoji.repair(textFieldValue, proposedValue, mentionPickerEnabled)
-        applyComposerFieldValue(updatedValue)
+    fun deleteFromComposer() {
+        val old = textFieldValue
+        val proposed = deleteComposerSelectionOrPreviousCodePoint(old) ?: return
+        applyComposerFieldValue(editorEmoji.value.repair(old, proposed, mentionPickerEnabled))
     }
 
     /** Switches the bottom inset to the emoji pane while retaining its measured height for the composer cap. */
@@ -966,12 +967,9 @@ internal fun ComposerBar(
             composerUsesMultilineControls || composerExpansion.mode != ComposerExpansionMode.Automatic
         val animatedSendCollapse = textState.animatesAcceptedCollapse(sendMotion?.flight)
         val forceAcceptedGeometrySnap = textState.collapsedBySend && !animatedSendCollapse
-        // Read the measured automatic height in composition only while a transition needs its destination.
         val transitionTargetHeightPx =
-            if (composerHeightTransitionActive || forceAcceptedGeometrySnap) {
+            rememberComposerTransitionHeight(composerHeightTransitionActive || forceAcceptedGeometrySnap) {
                 requestedComposerHeightPx(maximumComposerHeightPx)
-            } else {
-                0f
             }
         val composerHeightAnimation =
             remember(composerHeightTransitionEpoch) {
@@ -1324,12 +1322,7 @@ internal fun ComposerBar(
                     !configuredToolbar || renderedToolbar.first.voiceOnSend
                 val showAgentStop by remember(textState, hasPendingAttachments, editingMessageId, voicePhase) {
                     derivedStateOf(structuralEqualityPolicy()) {
-                        composerShowsStop(
-                            textState.valueState.value.text,
-                            hasPendingAttachments,
-                            editingMessageId,
-                            voicePhase,
-                        )
+                        composerShowsStop(textFieldValue.text, hasPendingAttachments, editingMessageId, voicePhase)
                     }
                 }
                 val agentStopShown = agentStop?.takeIf { showAgentStop }
@@ -1487,6 +1480,7 @@ internal fun ComposerBar(
                         renderedMotionGeneration,
                         composerEmoji,
                         ->
+                        SideEffect { editorEmoji.value = composerEmoji }
                         ComposerPill(
                             sendingIdentity =
                                 if (appState != null && composerSendingAccount(appState, draftAccountRef) != null) {
@@ -1538,8 +1532,7 @@ internal fun ComposerBar(
                             onValueChange = { value ->
                                 finishControlMorph()
                                 if (!isRecordingVoice && voiceReviewClip == null) {
-                                    val applied =
-                                        composerEmoji.repair(textState.valueState.value, value, mentionPickerEnabled)
+                                    val applied = composerEmoji.repair(textFieldValue, value, mentionPickerEnabled)
                                     applyComposerFieldValue(applied)
                                 }
                             },
@@ -1860,8 +1853,6 @@ internal fun ComposerBar(
             }
             if (emojiPaneRendered) {
                 ComposerEmojiLibrary(installedEmoji, conversationEmojiForSend) {
-                    val pickerEmoji =
-                        rememberComposerEmoji(textFieldValue.text, installedEmoji, conversationEmojiForSend)
                     ComposerEmojiPickerPane(
                         height = renderedEmojiPaneHeight,
                         modifier = Modifier.fillMaxWidth(),
@@ -1871,7 +1862,7 @@ internal fun ComposerBar(
                         onEmojiPicked = { emoji ->
                             applyComposerFieldValue(insertEmojiAtSelection(textFieldValue, emoji))
                         },
-                        onBackspace = { deleteFromComposer(pickerEmoji) },
+                        onBackspace = { deleteFromComposer() },
                         onSearchActiveChange = {
                             composerEmojiSearchActive = it
                             if (draftOverlays.isCurrent) onBottomInputChanged()
