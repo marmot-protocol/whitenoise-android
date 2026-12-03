@@ -9,6 +9,11 @@ import re
 import subprocess
 import tempfile
 
+if __package__:
+    from .prepare_media_decoder import extract_source, fetch, load_lock
+else:
+    from prepare_media_decoder import extract_source, fetch, load_lock
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -75,18 +80,42 @@ def replay_source():
     return "\n".join((HEADERS, alignment[0], decoder[start:end], REPLAY))
 
 
+def build_pinned_ffmpeg(work: Path) -> Path:
+    """Verify and build the host libavutil needed by the replay."""
+    pin = load_lock()["ffmpeg"]
+    archive = fetch(pin, work)
+    ffmpeg = extract_source(archive, work, f"ffmpeg-{pin['version']}")
+    subprocess.run(
+        [
+            "./configure",
+            "--disable-everything",
+            "--disable-all",
+            "--enable-avutil",
+            "--disable-asm",
+            "--disable-autodetect",
+            "--disable-doc",
+        ],
+        cwd=ffmpeg,
+        check=True,
+    )
+    subprocess.run(["make", "-j4", "libavutil/libavutil.a"], cwd=ffmpeg, check=True)
+    return ffmpeg
+
+
 def main():
     """Compile and execute the replay with AddressSanitizer enabled."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("ffmpeg_source", type=Path, help="configured pinned FFmpeg tree with libavutil.a built")
+    parser.add_argument(
+        "ffmpeg_source", nargs="?", type=Path, help="reuse a configured pinned FFmpeg tree with libavutil.a built"
+    )
     args = parser.parse_args()
-    ffmpeg = args.ffmpeg_source.resolve()
-    library = ffmpeg / "libavutil/libavutil.a"
-    if not library.is_file():
-        parser.error(f"Missing configured FFmpeg library: {library}")
     system_libraries = ["-framework", "CoreFoundation"] if platform.system() == "Darwin" else ["-pthread", "-lm"]
     with tempfile.TemporaryDirectory(prefix="media-video-scratch-") as temporary:
         work = Path(temporary)
+        ffmpeg = args.ffmpeg_source.resolve() if args.ffmpeg_source else build_pinned_ffmpeg(work)
+        library = ffmpeg / "libavutil/libavutil.a"
+        if not library.is_file():
+            parser.error(f"Missing configured FFmpeg library: {library}")
         source = work / "video_scratch.cpp"
         source.write_text(replay_source())
         binary = work / "video_scratch"

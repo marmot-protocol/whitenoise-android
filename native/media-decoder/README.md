@@ -208,13 +208,15 @@ format fidelity, seek, lifecycle and resource recovery require exact-APK CI test
 
 ### Replaying scratch frame reuse on the host
 
-Configure the pinned FFmpeg source with
-`./configure --disable-everything --disable-all --enable-avutil --disable-asm --disable-autodetect --disable-doc`
-and build `make libavutil/libavutil.a`. From the app repository run:
+From the app repository, run the same replay as Android CI:
 
 ```sh
-python3 scripts/test_media_video_scratch.py /path/to/configured/ffmpeg
+python3 scripts/test_media_video_scratch.py
 ```
+
+The script verifies the archive against the decoder lock and builds a host
+`libavutil.a`. Pass a configured, built tree from the same FFmpeg pin as a
+positional argument to reuse it.
 
 The replay compiles the decoder's scratch helpers under AddressSanitizer and
 checks reuse, side-data reset, replacement of a shared buffer, resolution and
