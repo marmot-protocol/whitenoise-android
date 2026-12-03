@@ -18,14 +18,18 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 
 HEADERS = r"""
+#undef NDEBUG
 #include <array>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 extern "C" {
+#include <libavutil/avutil.h>
 #include <libavutil/frame.h>
 #include <libavutil/pixfmt.h>
 }
@@ -36,7 +40,16 @@ void check(bool condition, const char* message) {
 """
 
 REPLAY = r"""
+/** Write the last pixel of every plane so ASan rejects storage smaller than the declared frame. */
+void touchLastRow(AVFrame* frame) {
+    for (int plane = 0; plane < AV_NUM_DATA_POINTERS && frame->data[plane]; ++plane) {
+        int rows = plane == 0 || frame->format == AV_PIX_FMT_RGBA ? frame->height : (frame->height + 1) / 2;
+        frame->data[plane][int64_t(rows - 1) * frame->linesize[plane] + frame->linesize[plane] - 1] = 1;
+    }
+}
+
 int main() {
+    assert(avutil_version() == LIBAVUTIL_VERSION_INT);
     AVFrame* slot = nullptr;
     auto* frame = prepareVideoScratch(slot, AV_PIX_FMT_YUV420P, 120, 96, "allocate");
     assert(frame == slot && av_frame_is_writable(frame));
@@ -44,11 +57,18 @@ int main() {
     auto* chroma = frame->data[1];
     assert(chroma && reinterpret_cast<uintptr_t>(frame->data[0]) % kConversionAlignment == 0);
     frame->data[0][0] = 37;
-    assert(av_frame_new_side_data(frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL, 8));
+    auto* sideData = av_frame_new_side_data(frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL, 8);
+    assert(sideData);
     frame->color_trc = AVCOL_TRC_BT709;
+    std::array<int, AV_NUM_DATA_POINTERS> strides{};
+    std::copy(std::begin(frame->linesize), std::end(frame->linesize), strides.begin());
 
     frame = prepareVideoScratch(slot, AV_PIX_FMT_YUV420P, 120, 96, "reuse");
     assert(frame->buf[0] == pixels && frame->data[1] == chroma && frame->data[0][0] == 37);
+    assert(std::equal(strides.begin(), strides.end(), std::begin(frame->linesize)) && strides[2] > 0);
+    assert(frame->format == AV_PIX_FMT_YUV420P && frame->width == 120 && frame->height == 96);
+    assert(frame->extended_data == frame->data && av_frame_is_writable(frame));
+    touchLastRow(frame);
     assert(frame->nb_side_data == 0 && frame->color_trc == AVCOL_TRC_UNSPECIFIED);
 
     auto* held = av_buffer_ref(frame->buf[0]);
@@ -57,12 +77,18 @@ int main() {
     assert(frame->buf[0]->data != held->data && held->data[0] == 37 && av_frame_is_writable(frame));
     av_buffer_unref(&held);
 
-    frame = prepareVideoScratch(slot, AV_PIX_FMT_YUV420P, 320, 160, "resize");
+    // Change one dimension at a time so each equality guard must force its own reallocation.
+    frame = prepareVideoScratch(slot, AV_PIX_FMT_YUV420P, 320, 96, "widen");
+    assert(frame->width == 320 && frame->height == 96 && frame->linesize[0] >= 320);
+    touchLastRow(frame);
+    frame = prepareVideoScratch(slot, AV_PIX_FMT_YUV420P, 320, 160, "heighten");
     assert(frame->width == 320 && frame->height == 160 && frame->linesize[0] >= 320);
     assert(frame->data[1] && frame->data[2]);
+    touchLastRow(frame);
 
     frame = prepareVideoScratch(slot, AV_PIX_FMT_RGBA, 320, 160, "change format");
     assert(frame->format == AV_PIX_FMT_RGBA && frame->linesize[0] >= 320 * 4 && !frame->data[1]);
+    touchLastRow(frame);
     av_frame_free(&slot);
     assert(!slot);
 }
@@ -116,6 +142,11 @@ def main():
         library = ffmpeg / "libavutil/libavutil.a"
         if not library.is_file():
             parser.error(f"Missing configured FFmpeg library: {library}")
+        # Stage only libavutil so the pinned headers win over any system copy, and the FFmpeg root
+        # VERSION file cannot shadow the C++ <version> header.
+        include = work / "include"
+        include.mkdir()
+        (include / "libavutil").symlink_to(ffmpeg / "libavutil", target_is_directory=True)
         source = work / "video_scratch.cpp"
         source.write_text(replay_source())
         binary = work / "video_scratch"
@@ -124,8 +155,8 @@ def main():
                 os.environ.get("CXX", "clang++"),
                 "-std=c++17",
                 "-fsanitize=address",
-                "-idirafter",
-                str(ffmpeg),
+                "-I",
+                str(include),
                 str(source),
                 str(library),
                 *system_libraries,
