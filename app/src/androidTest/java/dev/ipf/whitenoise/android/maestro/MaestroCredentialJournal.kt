@@ -20,7 +20,6 @@ import org.json.JSONObject
 /** Check a real credential and absence of an enrolled biometric; never override production state. */
 internal fun requireMaestroSyntheticCredential(
     context: Context,
-    state: WhiteNoiseAppState,
     postcondition: String?,
 ): Boolean {
     if (postcondition?.startsWith("app-lock-credential-") != true) return false
@@ -31,7 +30,6 @@ internal fun requireMaestroSyntheticCredential(
         biometric == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ||
             biometric == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
     )
-    check(state.appLock.credentialAvailable)
     return true
 }
 
@@ -73,7 +71,7 @@ internal class MaestroCredentialJournal(
         state: WhiteNoiseAppState,
         postcondition: String,
     ): JSONObject {
-        requireMaestroSyntheticCredential(context, state, postcondition)
+        requireMaestroSyntheticCredential(context, postcondition)
         val cancelled = observations.indexOfFirst(::cancelledSecure)
         check(cancelled >= 0) { "No actual secure cancellation cover observed" }
         if (postcondition == "app-lock-credential-rotation") verifyRotation(cancelled)

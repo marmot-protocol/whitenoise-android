@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
@@ -102,7 +103,7 @@ class MainActivity : AppCompatActivity() {
     private val appUnlockHostId = appUnlockHostIds.incrementAndGet()
     private val appUnlockPromptHostState: AppUnlockPromptHostState by viewModels()
     private var attachedAppUnlockHostId: Long? = null
-    private var appLockBackgroundSecureFlagRetained = false
+    private val appLockBackgroundSecureFlag = AppLockBackgroundSecureFlag { window }
     private var recentsPreferenceSecureFlagRetained = false
     private val foregroundConversationDismissal = ForegroundConversationDismissalCoordinator()
     private val allowChatScreenshotsCallback: (Boolean) -> Unit = { enabled ->
@@ -232,14 +233,8 @@ class MainActivity : AppCompatActivity() {
             }).also(AndroidFramePerformanceReporter::start)
     }
 
-    private fun syncSystemBarsAndHostReadiness(
-        darkTheme: Boolean,
-        notificationPending: Boolean,
-    ) {
+    private fun syncHostReadiness(notificationPending: Boolean) {
         if (!notificationPending) foregroundConversationDismissal.onNotificationRouteHandled()
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightStatusBars = !darkTheme
-        controller.isAppearanceLightNavigationBars = !darkTheme
         if (!fontsHostReadyRecorded) {
             fontsHostReadyRecorded = true
             appState.recordHostPerformanceSince(HostPerformanceOperationFfi.FONTS_INIT, activityCreatedAtElapsedMs)
@@ -255,16 +250,20 @@ class MainActivity : AppCompatActivity() {
             val systemDarkTheme = isSystemInDarkTheme()
             val darkTheme = state.themeMode.resolveDarkTheme(systemDarkTheme)
             val bubbleTheme = BubbleTheme.resolve(state.themeMode, systemDarkTheme)
-            // The in-app theme can override the system theme (e.g. AMOLED while
-            // the system is light), so the pre-Compose fallback and system-bar
-            // icons must follow the resolved app theme. Left on the edge-to-edge
-            // default, dark icons land on a black background and disappear.
+            // Apply the in-app theme before drawing Compose to keep the window and icons legible.
             DisposableEffect(state.themeMode, systemDarkTheme) {
                 window.applyPreComposeWindowBackground(state.themeMode, systemDarkTheme)
                 onDispose { }
             }
+            DisposableEffect(darkTheme, LocalConfiguration.current) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+                onDispose { }
+            }
             val notificationPending = inboundRouteOwnsForeground()
-            SideEffect { syncSystemBarsAndHostReadiness(darkTheme, notificationPending) }
+            SideEffect { syncHostReadiness(notificationPending) }
+            AppLockBackgroundSecureFlagRelease(appLockBackgroundSecureFlag) { state.appLock.screenVisible }
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
                 amoled = state.themeMode.isAmoled,
@@ -518,7 +517,7 @@ class MainActivity : AppCompatActivity() {
             // the Activity restarted, so settle directly at the lifecycle boundary in that case.
             foregroundHostReady.successIf(appState.phase == AppPhase.Ready)
             applyRecentsPreferenceSecureFlag(appState.allowChatScreenshotsInChats)
-            if (!appState.appLock.screenVisible) releaseAppLockBackgroundSecureFlag()
+            appLockBackgroundSecureFlag.releaseUnless(appState.appLock.screenVisible)
         }
     }
 
@@ -538,7 +537,7 @@ class MainActivity : AppCompatActivity() {
                 appState.dismissRetainedVisibleConversationNotifications()
             }
             applyRecentsPreferenceSecureFlag(appState.allowChatScreenshotsInChats)
-            if (!appState.appLock.screenVisible) releaseAppLockBackgroundSecureFlag()
+            appLockBackgroundSecureFlag.releaseUnless(appState.appLock.screenVisible)
         }
     }
 
@@ -556,7 +555,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         WarmResumeTrace.lifecycle(warmResumeTraceToken, "activity-destroyed")
         if (::amberSignerLauncher.isInitialized) AmberActivityCoordinator.detach(amberSignerLauncher)
-        releaseAppLockBackgroundSecureFlag()
+        appLockBackgroundSecureFlag.release()
         if (::appState.isInitialized && appState.onAllowChatScreenshotsChanged === allowChatScreenshotsCallback) {
             appState.onAllowChatScreenshotsChanged = null
         }
@@ -737,7 +736,7 @@ class MainActivity : AppCompatActivity() {
                                 attachedAppUnlockSessionId = null
                                 attachedAppUnlockHostId = null
                                 traceAppUnlock(sessionId, "prompt-succeeded")
-                                releaseAppLockBackgroundSecureFlag()
+                                appLockBackgroundSecureFlag.release()
                             } else {
                                 traceAppUnlock(sessionId, "stale-success-ignored")
                             }
@@ -792,21 +791,10 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    /** Secures the window for the Recents snapshot, which is captured while the Activity pauses or stops. */
     private fun retainAppLockBackgroundSecureFlagIfNeeded() {
-        if (!::appState.isInitialized || !appState.appLock.shouldSecureWindowWhileBackgrounded()) return
-        // Recents snapshots are captured while the activity is pausing/stopping,
-        // before Compose can draw the app-lock surface on the next foreground.
-        if (!appLockBackgroundSecureFlagRetained) {
-            window.retainSecureFlag()
-            appLockBackgroundSecureFlagRetained = true
-        }
-    }
-
-    private fun releaseAppLockBackgroundSecureFlag() {
-        if (appLockBackgroundSecureFlagRetained) {
-            window.releaseSecureFlag()
-            appLockBackgroundSecureFlagRetained = false
-        }
+        if (!::appState.isInitialized) return
+        appLockBackgroundSecureFlag.retainIf(appState.appLock.shouldSecureWindowWhileBackgrounded())
     }
 
     private fun applyRecentsPreferenceSecureFlag(allowChatScreenshots: Boolean) {

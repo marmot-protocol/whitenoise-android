@@ -14,6 +14,23 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class NotificationTapTokensTest {
+    /** Creating the intent router leaves token storage unopened until a notification needs it. */
+    @Test
+    fun tokenStorageOpensOnFirstUse() {
+        var opens = 0
+        val prefs = FakeSharedPreferences()
+        val tokens =
+            NotificationTapTokens(
+                openPreferences = { prefs.also { opens++ } },
+                randomBytes = ::fillBytes,
+            )
+        assertEquals(0, opens)
+
+        val token = tokens.tokenFor("invite-key")
+        assertTrue(tokens.isValid("invite-key", token))
+        assertEquals(1, opens)
+    }
+
     @Test
     fun existingTokenDoesNotScanPreferencesForPruning() {
         val prefs = FakeSharedPreferences()

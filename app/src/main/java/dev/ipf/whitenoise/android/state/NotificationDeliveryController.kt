@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.notifications.notificationsAllowed
 import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -171,7 +172,8 @@ internal class NotificationDeliveryController(
 
     // Whether Android showed notifications at the last refresh, which also needs the app-level switch in system
     // settings on. Held-back sign-in notices retry on this, since below Android 13 the permission above never changes.
-    private var localNotificationsAllowed = notificationsAllowed(appContext)
+    private var localNotificationsAllowed: Boolean? = if (localNotificationPermissionGranted) null else false
+    private val notificationAvailability = StalenessGuard()
 
     var backgroundConnectionEnabled by mutableStateOf(BackgroundConnectionPreferences.isEnabled(appContext))
         internal set
@@ -492,12 +494,18 @@ internal class NotificationDeliveryController(
         }
     }
 
+    /** Keeps permission checks current while reading the app-level notification switch off the UI thread. */
     fun refreshLocalNotificationPermission() {
-        localNotificationPermissionGranted = localNotificationPresenter.canPostNotifications()
-        val allowed = localNotificationPermissionGranted && notificationsAllowed(appContext)
-        val newlyAllowed = allowed && !localNotificationsAllowed
-        localNotificationsAllowed = allowed
-        if (allowed) host.onLocalNotificationsAllowed(newlyAllowed)
+        val granted = localNotificationPresenter.canPostNotifications()
+        val request = notificationAvailability.advance()
+        localNotificationPermissionGranted = granted
+        notificationScope.launch {
+            val allowed = granted && withContext(Dispatchers.IO) { notificationsAllowed(appContext) }
+            if (!notificationAvailability.isCurrent(request)) return@launch
+            val newlyAllowed = localNotificationsAllowed == false
+            localNotificationsAllowed = allowed
+            if (allowed) host.onLocalNotificationsAllowed(newlyAllowed)
+        }
     }
 
     private fun updateBackgroundConnectionPreference(enabled: Boolean) {

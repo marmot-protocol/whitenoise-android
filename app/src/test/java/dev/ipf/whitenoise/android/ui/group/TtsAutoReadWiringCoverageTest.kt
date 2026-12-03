@@ -35,8 +35,12 @@ class TtsAutoReadWiringCoverageTest {
             "setConversationAutoReadOverride(controller.group.groupIdHex" in body,
         )
         assertTrue(
-            "auto-read row must hide without a usable engine",
-            "if (appState.ttsHasUsableEngine)" in body,
+            "opening chat settings resolves speech availability once",
+            "appState.refreshTtsAvailability(ifNeeded = true)" in body,
+        )
+        assertTrue(
+            "the auto-read setting is shown once discovery confirms a usable engine",
+            "if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback)" in body,
         )
     }
 
