@@ -513,7 +513,7 @@ internal class MediaDownloadIntegrationFixture(
     suspend fun awaitOwners(count: Int) =
         withContext(Dispatchers.IO) {
             withTimeout(10_000) {
-                val owners = field("inFlightAttachmentAcquisitions").get(state)
+                val owners = state.downloads.inFlightAttachmentAcquisitions
                 val lockField = owners.javaClass.getDeclaredField("lock").apply { isAccessible = true }
                 val entriesField = owners.javaClass.getDeclaredField("entries").apply { isAccessible = true }
                 val lock = checkNotNull(lockField.get(owners))
