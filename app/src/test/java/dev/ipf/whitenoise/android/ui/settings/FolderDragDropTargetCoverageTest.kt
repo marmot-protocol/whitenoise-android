@@ -54,8 +54,9 @@ class FolderDragDropTargetCoverageTest {
         val beyond = handleTop("f4")
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag("folder.drag.f1", useUnmergedTree = true).performTouchInput {
+            // The drag detector withholds the touch slop from the first movement.
             down(center)
-            moveBy(Offset(0f, (target.y - held.y) / 2f))
+            moveBy(Offset(0f, viewConfiguration.touchSlop + (target.y - held.y) / 2f))
             moveBy(Offset(0f, (target.y - held.y) / 2f))
         }
         composeRule.mainClock.advanceTimeBy(400L)
