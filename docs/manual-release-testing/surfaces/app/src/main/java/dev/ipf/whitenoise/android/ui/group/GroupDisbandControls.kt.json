@@ -50,6 +50,14 @@
         "test_ids": [
           "GRP-042"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
+        "surface": "GroupDisbandBlockerCaptions",
+        "anchor": "fun GroupDisbandBlockerCaptions(",
+        "test_ids": [
+          "GRP-001"
+        ]
       }
     ],
     "settings_controls": [
@@ -97,6 +105,22 @@
         "surface": "string:group_disband_pending",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
         "anchor": "R.string.group_disband_pending",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
+        "surface": "string:group_disband_own_blocker",
+        "anchor": "R.string.group_disband_own_blocker",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
+        "surface": "string:group_disband_member_blockers",
+        "anchor": "R.string.group_disband_member_blockers",
         "test_ids": [
           "GRP-001"
         ]

@@ -348,13 +348,13 @@ internal fun GroupDetailsOverviewLifecycle(
         if (!isDm && controller.isSelfMember) {
             GroupDisbandStatus(
                 management = controller.managementState,
-                onAcknowledgeFailure = {
-                    actions.runMutation(
-                        action = GroupMutationAction.Disband,
-                        mutation = { controller.acknowledgeDisbandFailure() },
-                    )
-                },
-            )
+                displayName = { appState.displayNameForAccount(controller.boundAccountRef, it) },
+            ) {
+                actions.runMutation(
+                    action = GroupMutationAction.Disband,
+                    mutation = { controller.acknowledgeDisbandFailure() },
+                )
+            }
         }
         if (accountDevicesConfirmOpen) {
             GroupAccountDevicesConfirmDialog(

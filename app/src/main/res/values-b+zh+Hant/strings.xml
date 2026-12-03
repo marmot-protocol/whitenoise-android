@@ -1070,6 +1070,8 @@
     <string name="group_disband_confirm">解散</string>
     <string name="group_disband_pending">正在解散群組…</string>
     <string name="group_disband_failed">解散失敗</string>
+    <string name="group_disband_own_blocker">你的帳號阻止了群組解散。請檢查你的裝置上是否有應用程式更新。</string>
+    <string name="group_disband_member_blockers">正在等待 %1$s 使用支援解散群組的應用程式。</string>
     <string name="toast_couldnt_disband">無法解散群組</string>
     <string name="toast_couldnt_enable_disbanding">無法啟用解散</string>
     <string name="conversation_disbanding_notice">此群組正在解散</string>

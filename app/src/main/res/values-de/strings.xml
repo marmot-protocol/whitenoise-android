@@ -1088,6 +1088,8 @@
     <string name="group_disband_confirm">Auflösen</string>
     <string name="group_disband_pending">Gruppe wird aufgelöst …</string>
     <string name="group_disband_failed">Auflösung fehlgeschlagen</string>
+    <string name="group_disband_own_blocker">Dein Konto blockiert die Auflösung. Suche auf deinen Geräten nach App-Updates.</string>
+    <string name="group_disband_member_blockers">Zum Auflösen der Gruppe wird bei %1$s eine kompatible App benötigt.</string>
     <string name="toast_couldnt_disband">Gruppe konnte nicht aufgelöst werden</string>
     <string name="toast_couldnt_enable_disbanding">Auflösung konnte nicht aktiviert werden</string>
     <string name="conversation_disbanding_notice">Diese Gruppe wird aufgelöst</string>

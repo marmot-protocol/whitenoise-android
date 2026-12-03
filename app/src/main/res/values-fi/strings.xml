@@ -1408,6 +1408,8 @@
     <string name="group_disband_confirm">Lakkauta</string>
     <string name="group_disband_pending">Ryhmää lakkautetaan…</string>
     <string name="group_disband_failed">Lakkauttaminen epäonnistui</string>
+    <string name="group_disband_own_blocker">Tilisi estää ryhmän lakkauttamisen. Tarkista sovelluspäivitykset laitteillasi.</string>
+    <string name="group_disband_member_blockers">Ryhmän lakkauttaminen odottaa yhteensopivaa sovellusta jäseniltä %1$s.</string>
     <string name="toast_couldnt_disband">Ryhmää ei voitu lakkauttaa</string>
     <string name="toast_couldnt_enable_disbanding">Lakkauttamista ei voitu sallia</string>
     <string name="conversation_disbanding_notice">Tätä ryhmää lakkautetaan</string>

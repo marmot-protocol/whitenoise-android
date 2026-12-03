@@ -247,6 +247,14 @@
         "test_ids": [
           "GRP-042"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "surface": "Disband blockers use the viewing account's names",
+        "anchor": "appState.displayNameForAccount(controller.boundAccountRef, it)",
+        "test_ids": [
+          "GRP-001"
+        ]
       }
     ]
   }

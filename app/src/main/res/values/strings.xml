@@ -1488,6 +1488,8 @@
     <string name="group_disband_confirm">Disband</string>
     <string name="group_disband_pending">Disbanding the group…</string>
     <string name="group_disband_failed">Disbanding failed</string>
+    <string name="group_disband_own_blocker">Your account is blocking disbanding. Check for app updates on your devices.</string>
+    <string name="group_disband_member_blockers">Waiting for %1$s to use an app that supports group disbanding.</string>
     <string name="toast_couldnt_disband">Couldn\'t disband group</string>
     <string name="toast_couldnt_enable_disbanding">Couldn\'t enable disbanding</string>
     <string name="conversation_disbanding_notice">This group is being disbanded</string>
