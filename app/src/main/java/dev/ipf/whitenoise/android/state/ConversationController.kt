@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
-import android.util.Log
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.derivedStateOf
@@ -37,7 +36,6 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
@@ -85,7 +83,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -290,7 +287,7 @@ class ConversationController(
         decodeMediaThumbnailOffMain(attachment, domain)
     },
     internal val markdownParser: suspend (String) -> MarkdownDocumentFfi = { appState.parseMarkdownOrEmpty(it) },
-    private val groupArchivedUpdater: suspend (String, String, Boolean) -> AppGroupRecordFfi =
+    internal val groupArchivedUpdater: suspend (String, String, Boolean) -> AppGroupRecordFfi =
         { account, groupIdHex, archived ->
             appState.marmotIo { setGroupArchived(account, groupIdHex, archived) }
         },
@@ -2374,157 +2371,10 @@ class ConversationController(
             }
     }
 
-    /**
-     * Leave the open conversation. [displayName], when non-blank, selects the
-     * named success snackbar ("Left <name>") the group-settings Leave action
-     * wants (#416); callers without a display name (e.g. the conversation
-     * overflow) fall back to the generic "Left chat" copy.
-     */
-    suspend fun leaveGroup(displayName: String? = null): Boolean =
-        withMutationLockResult(false) {
-            lastMutationError = null
-            val account = conversationAccountRef ?: return@withMutationLockResult false
-            val activeAccountIdHex = conversationAccountIdHex
-            // Decide the leave from a live roster read rather than the in-memory
-            // `members` count, which can be stale (#811). If the roster is just
-            // you there is no one to coordinate an MLS commit with, so bypass the
-            // sole-admin transfer gate and dissolve the group with local cleanup.
-            val liveMembers =
-                runCatchingCancellable { appState.marmotIo { groupMembers(account, group.groupIdHex) } }
-                    .getOrNull()
-            val liveMemberCount = liveMembers?.let(GroupProjector::uniqueMemberCount) ?: memberCount
-            val soleMember =
-                GroupProjector.shouldDissolveAsSoleMember(
-                    liveMembers,
-                    activeAccountIdHex,
-                )
-            if (!soleMember && !GroupProjector.canLeaveGroup(group, activeAccountIdHex, liveMemberCount)) {
-                appState.present(R.string.toast_make_another_admin_before_leaving, R.string.toast_group_needs_admin)
-                return@withMutationLockResult false
-            }
-            var demotedBeforeLeave = false
-            runCatching {
-                val left =
-                    appState.withGroupCommitLock(account, group.groupIdHex) {
-                        leaveWithRoster(account, soleMember, activeAccountIdHex) { demotedBeforeLeave = true }
-                    }
-                if (!left) return@runCatching false
-                appState.removeComposerExpansionForGroup(account, group.groupIdHex)
-                // Latch the local read-only state before the
-                // synchronous snapshot drop so any subsequent
-                // authoritative roster round-trip that still
-                // sees the engine pre-eviction cannot re-add self and re-enable
-                // the composer / restore the full member count (issue #787).
-                recordSelfLeft(settledDeparture = false)
-                // Drop self from the cached member snapshot synchronously so
-                // re-opening the just-left group seeds a roster without self
-                // and renders the disabled notice immediately, instead of
-                // flashing the active composer (issue #545). The subscription's
-                // markActiveAccountRemovedFromMembers() may not fire before the
-                // UI navigates back and disposes this controller, so this is the
-                // authoritative invalidation.
-                appState.removeActiveAccountFromGroupMemberSnapshot(account, group.groupIdHex)
-                // Flip the chat-list row to its left state too: the engine
-                // pushes no chat-list update for a self-leave, and the
-                // chat-list controller's removedGroupIds/memberCache (which
-                // drive the row's left state) are only updated by its own
-                // leaveGroup, not this Details path — so without this the row
-                // stays active until the next bind (issue #767).
-                appState.markGroupLeftOnChatList(account, group.groupIdHex)
-                val name = displayName?.takeIf { it.isNotBlank() }
-                if (name != null) {
-                    presentConversationTransient(AppText.Resource(R.string.toast_left_named, listOf(name)))
-                } else {
-                    presentConversationTransient(R.string.toast_left_chat)
-                }
-                true
-            }.getOrElse {
-                if (it is CancellationException) throw it
-                recordMutationFailure(
-                    if (demotedBeforeLeave) {
-                        R.string.toast_demoted_but_couldnt_leave
-                    } else {
-                        R.string.toast_couldnt_leave_chat
-                    },
-                    if (demotedBeforeLeave) "GROUP_LEAVE_AFTER_DEMOTE" else "GROUP_LEAVE",
-                    it,
-                )
-                false
-            }
-        }
-
     suspend fun dismissConversationNotifications() {
         val account = conversationAccountRef ?: return
         appState.dismissConversationNotifications(account, group.groupIdHex)
     }
-
-    /**
-     * Dispatches Join only while the rendered invitation remains current to
-     * this controller, retaining optimistic state across safe bounded retries.
-     */
-    @Suppress("ComplexCondition", "ReturnCount") // Explicit fences keep stale outcomes side-effect free.
-    suspend fun acceptInvite(
-        notify: Boolean = true,
-        renderedGroupIdHex: String = group.groupIdHex,
-        renderedWelcomeMessageIdHex: String? = group.viaWelcomeMessageIdHex,
-    ): Boolean =
-        withMutationLockResult(false) {
-            val account = conversationAccountRef ?: return@withMutationLockResult false
-            val invitePeerAccount = inviteAccount
-            val previousGroup = group
-            val generation = InviteAcceptanceGeneration(renderedGroupIdHex, renderedWelcomeMessageIdHex)
-            if (
-                !ownsInviteAcceptanceResult ||
-                inviteAcceptanceResolutionPending ||
-                !canAcceptRenderedInvite(previousGroup, generation)
-            ) {
-                return@withMutationLockResult false
-            }
-            val authorityEpochBefore = mutationPresentation.groupAuthorityEpoch
-            inviteConfirmationAuthority.begin(previousGroup)
-            val optimisticGroup = optimisticAcceptedInvite(previousGroup)
-            group = optimisticGroup
-            appState.applyLocalGroupUpdate(optimisticGroup, account)
-            val attempt =
-                InviteAcceptanceAttempt(account, generation, inviteConfirmationAuthority.revision)
-            val acceptedGroup = resolveInviteAcceptance(attempt)
-            if (acceptedGroup == null) return@withMutationLockResult false
-            if (
-                !ownsInviteAttempt(attempt) ||
-                !acceptedInviteMatchesGeneration(acceptedGroup, generation)
-            ) {
-                if (ownsInviteAttempt(attempt)) {
-                    inviteConfirmationAuthority.finish()
-                    group = group.copy(pendingConfirmation = false)
-                    inviteAcceptanceAwaitingAuthority = generation
-                    refreshMembers()
-                }
-                return@withMutationLockResult false
-            }
-            acceptedInvitePeerAccount = invitePeerAccount
-            applyAcceptedInviteGroup(acceptedGroup, authorityEpochBefore)
-            appState.applyLocalGroupUpdate(group, account)
-            appState.dismissConversationNotifications(account, generation.groupIdHex)
-            // Accepting an invite (re-)joins the group, so clear any stale
-            // local self-left latch before refreshMembers() so roster application
-            // is allowed to add self back to the roster (issue #787).
-            selfMembership.clearSelfLeft()
-            if (notify) presentConversationTransient(R.string.toast_invite_accepted)
-            inviteStreamScope.launch {
-                runBestEffortPostCommitSteps(
-                    steps =
-                        listOf(
-                            "members" to { refreshMembers() },
-                            "timeline" to { refreshCurrentTimeline(account) },
-                            "read-state" to { initializeReadState(account) },
-                        ),
-                    onFailure = { step, throwable ->
-                        if (BuildConfig.DEBUG) Log.w("DMConversation", "post-accept $step refresh failed", throwable)
-                    },
-                )
-            }
-            true
-        }
 
     // The invitation whose decline waits for the user to agree to step down as admin first.
     internal var inviteDeclineStepDownRequest by mutableStateOf<InviteAcceptanceGeneration?>(null)
@@ -2542,97 +2392,12 @@ class ConversationController(
     }
 
     /**
-     * Declines the rendered Welcome in one native operation. If MDK requires a separate admin step-down,
-     * the controller asks for consent before changing roles.
-     */
-    internal suspend fun declineInvite(rendered: InviteAcceptanceGeneration) = declineInviteWithConsent(null, rendered)
-
-    /**
      * Steps down and declines the invitation the user agreed to, but only while it is still the one shown. The
      * question stays open until the decline takes the mutation lock, so a busy conversation never drops the answer.
      */
     suspend fun confirmInviteDeclineStepDown(): Boolean {
         val consent = inviteDeclineStepDownRequest ?: return false
         return declineInviteWithConsent(stepDownConsent = consent)
-    }
-
-    /**
-     * Archive or restore this conversation with a presentation-only optimistic
-     * intent: the conversation surfaces and the bound chat-list row acknowledge
-     * the accepted action before the engine commit starts or waits behind the
-     * group commit lock. MDK stays authoritative — success settles into the
-     * returned group in the same frame the intent retires, while failure or
-     * cancellation clears only the matching intent so the newest authoritative
-     * projection shows through instead of a captured snapshot. The mutation
-     * lock drops repeated taps while one logical mutation is in flight, so no
-     * duplicate commits or conflicting overlays can start.
-     */
-    suspend fun setArchived(archived: Boolean): Boolean =
-        withMutationLockResult(false) {
-            lastMutationError = null
-            val account = conversationAccountRef ?: return@withMutationLockResult false
-            val groupIdHex = group.groupIdHex
-            val intent = mutationPresentation.beginArchive(archived)
-            val chatListIntent = appState.beginChatListArchiveIntent(account, groupIdHex, archived)
-            val authorityEpochBefore = mutationPresentation.groupAuthorityEpoch
-            try {
-                runCatchingCancellable {
-                    appState.withGroupCommitLock(account, groupIdHex) {
-                        val updated = groupArchivedUpdater(account, groupIdHex, archived)
-                        // A newer authoritative application (subscription update
-                        // or details round-trip) that landed while this commit
-                        // was in flight wins over the late success; the engine's
-                        // own archive-change event reconverges the projection.
-                        if (mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
-                            if (mutationPresentation.ownsCurrentPresentation()) group = updated
-                            appState.applyLocalGroupUpdate(updated, account)
-                        }
-                    }
-                    presentConversationTransient(
-                        if (archived) R.string.toast_chat_archived else R.string.toast_chat_restored,
-                    )
-                    true
-                }.onFailure {
-                    recordMutationFailure(R.string.toast_couldnt_update_chat, "GROUP_ARCHIVE_UPDATE", it)
-                }.getOrDefault(false)
-            } finally {
-                // Identity-compared so a newer action's intent is never cleared
-                // by an older completion, and account/group switches (which
-                // rebind the chat list) cannot receive this stale settle.
-                mutationPresentation.finishArchive(intent)
-                appState.finishChatListArchiveIntent(account, groupIdHex, chatListIntent)
-            }
-        }
-
-    suspend fun deleteGroupLocal(): Boolean =
-        runLocalGroupRemoval(R.string.toast_couldnt_delete_chat, "GROUP_LOCAL_DELETE") { account ->
-            appState.deleteGroupLocalWithClientCleanup(account, group.groupIdHex)
-            R.string.toast_chat_deleted_local
-        }
-
-    /**
-     * Confirmed local abandonment (#3310) of this DM or group: MDK 0.10.0's forget behind the durable cleanup
-     * journal. It sends no leave, admin change or disband, so a refused handover or an absent peer cannot block it.
-     */
-    suspend fun forgetGroupLocal(): Boolean {
-        val dm = isDm
-        val failure = if (dm) R.string.toast_couldnt_delete_chat else R.string.toast_couldnt_reset_group
-        return runLocalGroupRemoval(failure, "GROUP_LOCAL_RESET") { account ->
-            val runtime = appState.runtimeGeneration
-            val reset =
-                appState.forgetGroupLocalWithClientCleanup(account, group.groupIdHex) {
-                    conversationAccountRef == account &&
-                        appState.runtimeGeneration == runtime &&
-                        !appState.signOutInProgress &&
-                        !appState.wipeInProgress
-                }
-            when {
-                !reset && dm -> R.string.toast_chat_already_abandoned
-                !reset -> R.string.toast_group_reset_already_waiting
-                dm -> R.string.toast_chat_deleted_local
-                else -> R.string.toast_group_reset_done
-            }
-        }
     }
 
     /**

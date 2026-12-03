@@ -1,72 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-
-/**
- * Resolves the native Join call while every retry remains fenced to the
- * same rendered Welcome and controller owner.
- */
-internal suspend fun ConversationController.resolveInviteAcceptance(attempt: InviteAcceptanceAttempt): AppGroupRecordFfi? =
-    runCatching {
-        retryIdempotentRuntimeMutation(
-            onTransientFailure = { attemptNumber ->
-                Log.w(
-                    "DMConversation",
-                    "invite acceptance temporarily unavailable; retrying " +
-                        "failedAttempt=$attemptNumber",
-                )
-            },
-        ) {
-            if (ownsInviteAttempt(attempt)) {
-                inviteAcceptor(attempt.account, attempt.generation.groupIdHex)
-            } else {
-                null
-            }
-        }
-    }.getOrElse { failure ->
-        if (failure is MarmotKitException.GroupInviteNotPending) {
-            if (ownsInviteAttempt(attempt)) {
-                inviteConfirmationAuthority.finish()
-                group = group.copy(pendingConfirmation = false)
-                inviteAcceptanceAwaitingAuthority = attempt.generation
-                appState.applyLocalGroupUpdate(group, attempt.account)
-                refreshMembers()
-            }
-            return@getOrElse null
-        }
-        val currentGroup = group
-        group = inviteConfirmationAuthority.rollback(currentGroup)
-        val ownsPresentation = ownsInviteAcceptanceResult
-        if (ownsPresentation && group != currentGroup) appState.applyLocalGroupUpdate(group, attempt.account)
-        failure.rethrowIfCancellation()
-        if (ownsPresentation) {
-            appState.presentFailure(R.string.toast_couldnt_accept_invite, "GROUP_INVITE_ACCEPT", failure)
-        }
-        null
-    }
-
-/** Keeps metadata refreshed during Join while committing confirmation for its current Welcome. */
-internal fun ConversationController.applyAcceptedInviteGroup(
-    acceptedGroup: AppGroupRecordFfi,
-    authorityEpochBefore: Long,
-) {
-    val confirmed =
-        if (mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
-            acceptedGroup
-        } else {
-            group.copy(pendingConfirmation = false)
-        }
-    group = inviteConfirmationAuthority.reconcile(confirmed)
-    inviteConfirmationAuthority.finish()
-}
 
 /** True while the open profile and Welcome still own the decline that was rendered. */
 internal fun ConversationController.ownsRenderedDecline(invitation: InviteAcceptanceGeneration): Boolean =
@@ -202,3 +142,10 @@ private suspend fun ConversationController.declinePendingInvite(
             }
         }
     }
+
+/**
+ * Declines the rendered Welcome in one native operation. If MDK requires a separate admin step-down,
+ * the controller asks for consent before changing roles.
+ */
+internal suspend fun ConversationController.declineInvite(rendered: InviteAcceptanceGeneration) =
+    declineInviteWithConsent(null, rendered)
