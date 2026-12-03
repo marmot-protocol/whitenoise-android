@@ -39,6 +39,7 @@ class MediaWorkerSeccompCoverageTest {
     fun imageAndAnimationWorkersInstallTheFilterBeforeTheirBinderLeaves() {
         for (service in listOf("MediaDecodeService", "MediaAnimationService")) {
             val onBind = sandboxSource("$service.kt").functionBody("onBind")
+            assertNoSwallowedFailure(onBind, "$service.onBind")
             val install = onBind.indexOf("MediaProcessRestriction.install()")
             assertTrue("$service must install the filter in onBind", install >= 0)
             assertTrue(
@@ -47,7 +48,7 @@ class MediaWorkerSeccompCoverageTest {
             )
         }
         val restriction = sandboxSource("MediaProcessRestriction.kt").functionBody("install")
-        assertLoadAdmitsOnlyAfterIsolation(restriction, "System.loadLibrary(\"media_seccomp\")")
+        assertLoadAdmitsOnlyAfterIsolation(restriction, "System.loadLibrary(\"media_seccomp\")", "installed")
     }
 
     /** Both FFmpeg workers load the engine, whose loader installs the same filter, before opening a descriptor. */
@@ -59,7 +60,7 @@ class MediaWorkerSeccompCoverageTest {
             assertTrue("$service must load the engine before nativeOpen", load in 0 until body.indexOf("nativeOpen("))
         }
         val engine = sandboxSource("NativeMediaEngine.kt").functionBody("ensureLoaded")
-        assertLoadAdmitsOnlyAfterIsolation(engine, "System.loadLibrary(\"media_decoder\")")
+        assertLoadAdmitsOnlyAfterIsolation(engine, "System.loadLibrary(\"media_decoder\")", "loaded")
     }
 
     /** The app zygote forks every still-image worker, so it must never install a filter that refuses fork. */
@@ -94,15 +95,30 @@ class MediaWorkerSeccompCoverageTest {
     private fun assertLoadAdmitsOnlyAfterIsolation(
         body: String,
         load: String,
+        flag: String,
     ) {
+        assertNoSwallowedFailure(body, load)
         val isolated = body.indexOf("check(Process.isIsolated())")
         val loaded = body.indexOf(load)
         assertTrue("Loader must require an isolated UID first", isolated in 0 until loaded)
-        assertTrue("Loader may mark success only after loading", loaded < body.lastIndexOf("= true"))
+        val marks = Regex("""\b${Regex.escape(flag)}\s*=\s*true\b""").findAll(body).map { it.range.first }.toList()
+        assertEquals("Loader must mark $flag exactly once", 1, marks.size)
+        assertTrue("Loader may mark $flag only after loading returns", loaded < marks.single())
     }
 
-    private fun sandboxSource(name: String): String =
-        appModuleSource("src/main/java/dev/ipf/whitenoise/android/media/sandbox/$name")
+    /** A caught UnsatisfiedLinkError would hand untrusted input to an unfiltered worker, so nothing may catch it. */
+    private fun assertNoSwallowedFailure(
+        body: String,
+        label: String,
+    ) {
+        val handler = Regex("""\b(try|catch|runCatching|getOrNull|getOrDefault|getOrElse)\b""").find(body)
+        assertTrue("$label must let a failed filter install propagate: ${handler?.value}", handler == null)
+    }
 
-    private fun native(name: String): String = File(invariantGateRepositoryRoot(), "native/media-decoder/$name").readText()
+    private fun sandboxSource(name: String): String = appModuleSource("$SANDBOX_SOURCES/$name")
+
+    private fun native(name: String): String = File(invariantGateRepositoryRoot(), "$NATIVE_SOURCES/$name").readText()
 }
+
+private const val SANDBOX_SOURCES = "src/main/java/dev/ipf/whitenoise/android/media/sandbox"
+private const val NATIVE_SOURCES = "native/media-decoder"
