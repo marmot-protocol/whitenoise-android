@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -55,6 +56,7 @@ import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.translation.MessageSideDisc
 import dev.ipf.whitenoise.android.translation.MessageSideDiscProgress
+import dev.ipf.whitenoise.android.ui.common.privateSelectionClipboard
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubbleFooterLayout
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.conversation.messages.bubbleFooterLastLineWidth
@@ -367,8 +369,10 @@ internal fun AudioTranscriptWithFooter(
             layout?.takeIf { it.lineCount > 0 }?.let { it.getLineBaseline(it.lineCount - 1).toInt() }
         },
     ) {
-        SelectionContainer {
-            Text(text, style = MaterialTheme.typography.bodyLarge, onTextLayout = { layout = it })
+        CompositionLocalProvider(privateSelectionClipboard()) {
+            SelectionContainer {
+                Text(text, style = MaterialTheme.typography.bodyLarge, onTextLayout = { layout = it })
+            }
         }
     }
 }
@@ -384,7 +388,9 @@ private fun AudioTranscriptResult(
 ) {
     when (state.phase) {
         AudioTranscriptPhase.COMPLETE -> {
-            SelectionContainer { Text(state.text, style = MaterialTheme.typography.bodyLarge) }
+            CompositionLocalProvider(privateSelectionClipboard()) {
+                SelectionContainer { Text(state.text, style = MaterialTheme.typography.bodyLarge) }
+            }
         }
         AudioTranscriptPhase.FAILED -> {
             Text(

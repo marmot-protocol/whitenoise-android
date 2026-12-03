@@ -175,7 +175,7 @@ internal class MessageBubbleActions(
                 } else {
                     visibleTranslation ?: displayedBody
                 }
-            text?.let { clipboard.copy(it) }
+            text?.let { clipboard.copy(it, sensitive = true) }
             onActionMenuOpenChange(false)
         }
     }
@@ -184,7 +184,7 @@ internal class MessageBubbleActions(
     fun copyMarkdownLink(url: String) {
         with(latest.value) {
             if (deleted) return
-            clipboard.copy(url)
+            clipboard.copy(url, sensitive = true)
             onActionMenuOpenChange(false)
         }
     }

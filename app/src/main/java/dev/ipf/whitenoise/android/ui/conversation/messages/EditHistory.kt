@@ -39,7 +39,7 @@ import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
-import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
+import dev.ipf.whitenoise.android.ui.common.privateSelectionClipboard
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -130,7 +130,7 @@ private fun EditHistoryVersionRow(row: EditHistoryRow) {
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        CompositionLocalProvider(publicSelectionClipboard()) {
+        CompositionLocalProvider(privateSelectionClipboard()) {
             SelectionContainer {
                 Text(
                     row.text,

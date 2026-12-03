@@ -73,7 +73,7 @@ internal fun ConversationBottomBarSlot(
             selectionForwardBlockedReason = batch.ui.forwardBlockedReason,
             onCopySelection = {
                 if (batch.ui.copyText.isNotBlank()) {
-                    if (batch.clipboard.copy(batch.ui.copyText)) batch.selectedMessages.clear()
+                    if (batch.clipboard.copy(batch.ui.copyText, sensitive = true)) batch.selectedMessages.clear()
                 }
             },
             onSelectionRouteOrigin = { action, origin ->

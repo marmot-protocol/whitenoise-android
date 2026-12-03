@@ -20,9 +20,17 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ClipboardCopier.kt",
         "anchor": "internal fun publicSelectionClipboard(",
         "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "Chat content selection Copy marked sensitive and confirmed through the shared copier",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ClipboardCopier.kt",
+        "anchor": "internal fun privateSelectionClipboard(",
+        "test_ids": [
           "MED-010",
           "MSG-007",
-          "GRP-001"
+          "MSG-026"
         ]
       },
       {

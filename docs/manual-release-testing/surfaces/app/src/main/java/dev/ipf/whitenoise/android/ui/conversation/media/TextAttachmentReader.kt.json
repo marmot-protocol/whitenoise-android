@@ -221,7 +221,7 @@
       {
         "surface": "Text attachment filename dialog selection Copy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt",
-        "anchor": "CompositionLocalProvider(publicSelectionClipboard(onCopyCompleted = onDismiss))",
+        "anchor": "CompositionLocalProvider(privateSelectionClipboard(onCopyCompleted = onDismiss))",
         "test_ids": [
           "MED-010"
         ]

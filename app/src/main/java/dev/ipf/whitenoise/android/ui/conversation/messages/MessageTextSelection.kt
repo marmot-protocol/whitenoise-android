@@ -314,6 +314,7 @@ private fun squaredDistanceToRect(
     return dx * dx + dy * dy
 }
 
-/** Native selection Copy that confirms through the shared copier and then runs [onCopied]. */
+/** Native selection Copy that marks message text sensitive, confirms through the copier, then runs [onCopied]. */
 @Composable
-internal fun rememberExitOnCopyClipboard(onCopied: () -> Unit): Clipboard = rememberSelectionCopyClipboard(onCopied)
+internal fun rememberExitOnCopyClipboard(onCopied: () -> Unit): Clipboard =
+    rememberSelectionCopyClipboard(sensitive = true, onCopyCompleted = onCopied)

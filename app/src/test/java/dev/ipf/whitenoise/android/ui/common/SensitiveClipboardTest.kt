@@ -7,8 +7,11 @@ import android.content.Context
 import android.net.Uri
 import android.os.PersistableBundle
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.clearClipboardIfHolding
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,6 +26,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowClipboardManager
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** A copied secret leaves the clipboard on its own deadline without removing a clip the user copied later. */
@@ -111,6 +116,34 @@ class SensitiveClipboardTest {
         assertFalse(clipboard.hasPrimaryClip())
     }
 
+    /** The salted digest is still compared: our marked clip with different text is not the copied secret. */
+    @Test
+    fun sameMarkedClipWithDifferentTextSurvives() {
+        copySensitiveToClipboard(context, "Private key", SECRET)
+        val clipId = requireNotNull(clipboard.primaryClip).description.extras.getString(CLIP_ID_KEY)
+        clipboard.setPrimaryClip(markedClip(OTHER, clipId))
+        reachDeadline()
+        assertEquals(OTHER, clipboard.primaryClipPlainText(context))
+    }
+
+    /** A clear enqueued by an older release, with its unsalted digest, still removes that release's secret. */
+    @Test
+    fun olderReleaseClearStillRemovesItsSecret() {
+        clipboard.setPrimaryClip(markedClip(SECRET, LEGACY_CLIP_ID))
+        enqueueLegacyClear(SECRET)
+        reachDeadline()
+        assertFalse(clipboard.hasPrimaryClip())
+    }
+
+    /** An older release's clear compares its digest too, so different text under the same marks survives. */
+    @Test
+    fun olderReleaseClearKeepsDifferentText() {
+        clipboard.setPrimaryClip(markedClip(OTHER, LEGACY_CLIP_ID))
+        enqueueLegacyClear(SECRET)
+        reachDeadline()
+        assertEquals(OTHER, clipboard.primaryClipPlainText(context))
+    }
+
     /** When Android hides the clip from a background app, the app cannot tell whose it is and clears it. */
     @Test
     fun unreadableClipboardIsClearedAnyway() {
@@ -146,6 +179,33 @@ class SensitiveClipboardTest {
 
     private fun pendingClear(): WorkInfo = pendingSensitiveClear(context)
 
+    private fun markedClip(
+        text: String,
+        clipId: String?,
+    ): ClipData =
+        ClipData.newPlainText("Private key", text).apply {
+            description.extras =
+                PersistableBundle().apply {
+                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    putString(CLIP_ID_KEY, clipId)
+                }
+        }
+
+    /** Enqueues the clear exactly as the previous release wrote it: an unsalted SHA-256 and the clip identifier. */
+    private fun enqueueLegacyClear(text: String) {
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        val request =
+            OneTimeWorkRequestBuilder<SensitiveClipboardClearWorker>()
+                .setInitialDelay(SENSITIVE_CLIP_LIFETIME_MS, TimeUnit.MILLISECONDS)
+                .setInputData(workDataOf("copied_sha256" to digest, CLIP_ID_KEY to LEGACY_CLIP_ID))
+                .build()
+        WorkManager
+            .getInstance(context)
+            .enqueueUniqueWork(SENSITIVE_CLIP_CLEAR_WORK, ExistingWorkPolicy.REPLACE, request)
+            .result
+            .get()
+    }
+
     private fun reachDeadline() = reachSensitiveClipDeadline(context)
 
     /** Models Android returning no clip to an app without input focus while a clip still exists. */
@@ -178,5 +238,7 @@ class SensitiveClipboardTest {
         const val SECOND_SECRET = "ncryptsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
         const val OTHER = "meeting notes"
         const val BUNKER = "bunker://test?relay=wss://signer.example"
+        const val CLIP_ID_KEY = "dev.ipf.whitenoise.android.sensitive_clip_id"
+        const val LEGACY_CLIP_ID = "3f0c6a52-1c1e-4d38-9a39-8f6f3f1d2b77"
     }
 }

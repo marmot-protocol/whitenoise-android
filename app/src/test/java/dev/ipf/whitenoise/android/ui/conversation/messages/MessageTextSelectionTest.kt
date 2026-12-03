@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.app.Application
 import android.content.ClipData
+import android.content.ClipDescription
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -164,12 +165,13 @@ class MessageTextSelectionTest {
                     confirmCopied = { confirmations++ },
                     reportNotCopied = { failures++ },
                 )
-            val clipboard = SelectionCopyClipboard(delegate, copier) { copyCompletions++ }
+            val clipboard = SelectionCopyClipboard(delegate, copier, sensitive = true) { copyCompletions++ }
             val selectedText = ClipEntry(ClipData.newPlainText("message selection", "partial text"))
 
             clipboard.setClipEntry(selectedText)
 
             assertEquals(selectedText, delegate.clipEntry)
+            assertTrue(selectedText.clipData.description.extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
             assertEquals(1, copyCompletions)
             assertEquals(1, confirmations)
 

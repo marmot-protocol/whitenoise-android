@@ -2,8 +2,10 @@ package dev.ipf.whitenoise.android.ui.common
 
 import android.annotation.SuppressLint
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.Stable
@@ -20,16 +22,33 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import kotlinx.coroutines.CancellationException
 
-/** Writes public [text] to the clipboard without any feedback; false when the system refuses the clip. */
+/**
+ * Writes [text] to the clipboard without any feedback; false when the system refuses the clip. [sensitive] marks
+ * private chat content with [markSensitive].
+ */
 internal fun copyToClipboard(
     context: Context,
     label: String,
     text: String,
+    sensitive: Boolean = false,
 ): Boolean =
     runCatching {
         val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return false
-        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        val clip = ClipData.newPlainText(label, text)
+        if (sensitive) clip.markSensitive()
+        clipboard.setPrimaryClip(clip)
     }.isSuccess
+
+/**
+ * Asks Android 13 and later to hide the clip's text from the copy preview and other clipboard previews; earlier
+ * releases ignore the flag. Unlike [copySensitiveToClipboard], which also removes a secret on a deadline, this is
+ * for decrypted chat content the user copies to paste elsewhere, so it stays until replaced.
+ */
+internal fun ClipData.markSensitive() {
+    val extras = description.extras ?: PersistableBundle()
+    extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+    description.extras = extras
+}
 
 /** Keep the native selection actions and restore authored emoji shortcodes at the clipboard boundary. */
 @Composable
@@ -66,8 +85,8 @@ private class EmojiFieldClipboard(
 }
 
 /**
- * The one way a user action copies public text. It writes the clip and then confirms through the shared Copied
- * notice, which only older Android releases need. Secrets go through [copySensitiveToClipboard] instead.
+ * The one way a user action copies public text or private chat content. It writes the clip and then confirms through
+ * the shared Copied notice, which only older Android releases need. Secrets go through [copySensitiveToClipboard].
  */
 @Stable
 internal class ClipboardCopier(
@@ -75,21 +94,27 @@ internal class ClipboardCopier(
     private val confirmCopied: () -> Unit,
     private val reportNotCopied: () -> Unit,
 ) {
-    /** Copies [text]; true when the clip was written and confirmed, false when refused and Not copied was shown. */
+    /**
+     * Copies [text]; true when the clip was written and confirmed, false when refused and Not copied was shown.
+     * Pass [sensitive] for chat content so Android does not preview it.
+     */
     fun copy(
         text: String,
         label: String = "plain text",
-    ): Boolean = reportResult(copyToClipboard(context, label, text))
+        sensitive: Boolean = false,
+    ): Boolean = reportResult(copyToClipboard(context, label, text, sensitive))
 
-    /** Keeps Compose's selection clip, including any formatting and its label. */
+    /** Keeps Compose's selection clip, including any formatting and its label; [sensitive] hides chat content. */
     suspend fun copySelection(
         clipboard: Clipboard,
         clipEntry: ClipEntry?,
+        sensitive: Boolean = false,
     ): Boolean {
         if (clipEntry == null) {
             clipboard.setClipEntry(null)
             return false
         }
+        if (sensitive) clipEntry.clipData.markSensitive()
         val result =
             runCatching { clipboard.setClipEntry(clipEntry) }.onFailure {
                 if (it is CancellationException) throw it
@@ -125,16 +150,30 @@ internal fun rememberClipboardCopier(): ClipboardCopier {
  */
 @Composable
 internal fun publicSelectionClipboard(onCopyCompleted: () -> Unit = {}): ProvidedValue<Clipboard> =
-    LocalClipboard provides rememberSelectionCopyClipboard(onCopyCompleted)
+    LocalClipboard provides rememberSelectionCopyClipboard(onCopyCompleted = onCopyCompleted)
 
-/** A [SelectionCopyClipboard] over the current clipboard; [onCopyCompleted] runs after each confirmed copy. */
+/**
+ * The [publicSelectionClipboard] for decrypted chat content, such as message text, edit history, attachments,
+ * transcripts and agent output: each copied clip is marked sensitive so Android does not preview it.
+ */
 @Composable
-internal fun rememberSelectionCopyClipboard(onCopyCompleted: () -> Unit = {}): Clipboard {
+internal fun privateSelectionClipboard(onCopyCompleted: () -> Unit = {}): ProvidedValue<Clipboard> =
+    LocalClipboard provides rememberSelectionCopyClipboard(sensitive = true, onCopyCompleted = onCopyCompleted)
+
+/**
+ * A [SelectionCopyClipboard] over the current clipboard; [sensitive] marks chat content and [onCopyCompleted] runs
+ * after each confirmed copy.
+ */
+@Composable
+internal fun rememberSelectionCopyClipboard(
+    sensitive: Boolean = false,
+    onCopyCompleted: () -> Unit = {},
+): Clipboard {
     val delegate = LocalClipboard.current
     val copier = rememberClipboardCopier()
     val latestOnCopyCompleted by rememberUpdatedState(onCopyCompleted)
-    return remember(delegate, copier) {
-        SelectionCopyClipboard(delegate, copier) { latestOnCopyCompleted() }
+    return remember(delegate, copier, sensitive) {
+        SelectionCopyClipboard(delegate, copier, sensitive) { latestOnCopyCompleted() }
     }
 }
 
@@ -142,12 +181,13 @@ internal fun rememberSelectionCopyClipboard(onCopyCompleted: () -> Unit = {}): C
 internal class SelectionCopyClipboard(
     private val delegate: Clipboard,
     private val copier: ClipboardCopier,
+    private val sensitive: Boolean,
     private val onCopyCompleted: () -> Unit,
 ) : Clipboard {
     override suspend fun getClipEntry(): ClipEntry? = delegate.getClipEntry()
 
     override suspend fun setClipEntry(clipEntry: ClipEntry?) {
-        if (copier.copySelection(delegate, clipEntry)) onCopyCompleted()
+        if (copier.copySelection(delegate, clipEntry, sensitive)) onCopyCompleted()
     }
 
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")

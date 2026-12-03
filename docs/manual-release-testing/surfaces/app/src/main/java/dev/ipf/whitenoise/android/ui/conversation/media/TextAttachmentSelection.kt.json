@@ -33,7 +33,7 @@
       {
         "surface": "Text attachment body selection Copy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentSelection.kt",
-        "anchor": "CompositionLocalProvider(publicSelectionClipboard())",
+        "anchor": "CompositionLocalProvider(privateSelectionClipboard())",
         "test_ids": [
           "MED-010"
         ]

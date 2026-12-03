@@ -19,7 +19,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
+import dev.ipf.whitenoise.android.ui.common.privateSelectionClipboard
 
 /**
  * Text that shows its first [maxLines] lines and offers Show all when more exists, so a long
@@ -37,7 +37,7 @@ internal fun AgentExpandableText(
     var expanded by rememberSaveable(text.text) { mutableStateOf(false) }
     var overflows by rememberSaveable(text.text) { mutableStateOf(false) }
     Column {
-        CompositionLocalProvider(publicSelectionClipboard()) {
+        CompositionLocalProvider(privateSelectionClipboard()) {
             SelectionContainer {
                 Text(
                     text = text,

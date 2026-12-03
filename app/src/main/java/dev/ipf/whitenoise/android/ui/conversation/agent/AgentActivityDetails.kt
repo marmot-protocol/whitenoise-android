@@ -34,7 +34,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.formatAgentOperationArguments
-import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
+import dev.ipf.whitenoise.android.ui.common.privateSelectionClipboard
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -205,7 +205,7 @@ private fun AgentCodeBlock(text: AnnotatedString) {
 @Composable
 internal fun AgentProse(text: String) {
     if (text.isBlank()) return
-    CompositionLocalProvider(publicSelectionClipboard()) {
+    CompositionLocalProvider(privateSelectionClipboard()) {
         SelectionContainer {
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

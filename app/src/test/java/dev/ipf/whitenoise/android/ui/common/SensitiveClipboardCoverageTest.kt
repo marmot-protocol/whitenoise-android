@@ -11,7 +11,8 @@ import org.junit.Test
 
 /**
  * Invariant gate for #3805: a secret copied to the clipboard is removed again on a deadline. Only
- * [copySensitiveToClipboard] may put a clip marked sensitive on the clipboard, and it schedules the clear.
+ * [copySensitiveToClipboard] may build a sensitive clip and write it itself, and it schedules the clear. Chat
+ * content is marked through [markSensitive] without a deadline; [ChatCopyPrivacyCoverageTest] owns that path.
  */
 class SensitiveClipboardCoverageTest {
     /** No other production function builds a sensitive clip and writes it to the clipboard itself. */

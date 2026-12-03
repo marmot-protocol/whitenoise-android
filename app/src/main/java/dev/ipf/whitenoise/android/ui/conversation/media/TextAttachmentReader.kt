@@ -60,7 +60,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
-import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
+import dev.ipf.whitenoise.android.ui.common.privateSelectionClipboard
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
@@ -186,7 +186,7 @@ internal fun TextAttachmentReaderDialog(
             onDismiss = dismiss,
             onRetry = { loadGeneration += 1 },
             onCopy = { value ->
-                clipboard.copy(value, "text attachment")
+                clipboard.copy(value, "text attachment", sensitive = true)
             },
             onReadAloud = if (speechContext != null) ({ preview -> start(preview) }) else null,
             onSave = if (actions.canSave) ({ scope.launch { actions.save() } }) else null,
@@ -478,7 +478,7 @@ private fun TextAttachmentFilenameDialog(
             Column(
                 modifier = Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
             ) {
-                CompositionLocalProvider(publicSelectionClipboard(onCopyCompleted = onDismiss)) {
+                CompositionLocalProvider(privateSelectionClipboard(onCopyCompleted = onDismiss)) {
                     SelectionContainer {
                         Text(
                             text = filename,

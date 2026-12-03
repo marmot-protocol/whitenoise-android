@@ -39,7 +39,8 @@ import org.robolectric.annotation.Implements
 /**
  * Invariant gate for #4369: native text selection copies public text through the shared [ClipboardCopier], so
  * Android 12 and earlier confirm the toolbar Copy with the app's Copied notice, as every other public copy does,
- * and Android 13 and later leave the confirmation to the system.
+ * and Android 13 and later leave the confirmation to the system. Chat content selection uses the copier's
+ * [privateSelectionClipboard], which confirms the same way; [ChatCopyPrivacyCoverageTest] owns its sensitive flag.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -106,10 +107,23 @@ class PublicSelectionCopyCoverageTest {
                 "CompositionLocalProvider(LocalClipboard provides other) /* a /* b */ {} */\n" +
                 "{ SelectionContainer { Text(a) } }\n}"
         val bare = "SelectionContainer(Modifier) { }"
+        val privateRouted = "CompositionLocalProvider(privateSelectionClipboard()) { SelectionContainer { Text(a) } }"
         val fixtures =
-            listOf(routed, bound, unbound, restored, afterBraceFree, namedContent, labeled, commented, unparsed, bare)
+            listOf(
+                routed,
+                bound,
+                unbound,
+                restored,
+                afterBraceFree,
+                namedContent,
+                labeled,
+                commented,
+                unparsed,
+                bare,
+                privateRouted,
+            )
         val counts = fixtures.map(::unroutedSelectionContainers)
-        assertEquals(listOf(0, 0, 1, 1, 0, 1, 1, 1, 1, 1), counts)
+        assertEquals(listOf(0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 0), counts)
     }
 
     private fun unroutedSelectionContainers(source: String): Int {
@@ -218,8 +232,8 @@ class PublicSelectionCopyCoverageTest {
             }
         val SELECTION_CONTAINER_CALL = Regex("""\bSelectionContainer\s*[({]""")
         val PROVIDER_CALL = Regex("""\bCompositionLocalProvider\s*\(""")
-        val CLIPBOARD_VALUE = Regex("""\bLocalClipboard\b|\bpublicSelectionClipboard\s*\(""")
-        val COPIER_PROVIDER = Regex("""publicSelectionClipboard\((?:onCopyCompleted\s*=\s*\w+)?\)""")
+        val CLIPBOARD_VALUE = Regex("""\bLocalClipboard\b|\b(?:public|private)SelectionClipboard\s*\(""")
+        val COPIER_PROVIDER = Regex("""(?:public|private)SelectionClipboard\((?:onCopyCompleted\s*=\s*\w+)?\)""")
         val NAMED_PROVIDER = Regex("""LocalClipboard\s+provides\s+(\w+)""")
 
         /** Whitespace, unnested comments and a lambda label between a call's `)` and its trailing `{`. */
@@ -236,8 +250,6 @@ class PublicSelectionCopyCoverageTest {
                 "ui/common/LocalDeleteSnackbar.kt" to 1,
                 "ui/common/Snackbar.kt" to 2,
                 "ui/common/StatePage.kt" to 1,
-                "ui/conversation/AgentOperationRow.kt" to 1,
-                "ui/conversation/media/AudioTranscription.kt" to 2,
                 "ui/profile/AddProfileFeedbackDialog.kt" to 1,
                 "ui/profile/PersonProfileFeedbackDialog.kt" to 1,
                 "ui/settings/OpenSourceLicensesScreen.kt" to 1,

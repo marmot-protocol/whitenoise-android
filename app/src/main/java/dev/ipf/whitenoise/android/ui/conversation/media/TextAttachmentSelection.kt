@@ -17,7 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
-import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
+import dev.ipf.whitenoise.android.ui.common.privateSelectionClipboard
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderSelectablePlainText
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderTextSelectionController
 import dev.ipf.whitenoise.android.ui.conversation.messages.readerTextSelectionLongPress
@@ -88,7 +88,7 @@ internal fun TextAttachmentSelectableContent(
     val movableContent =
         remember(selection, preview.text, preview.markdownDocument) { movableContentOf { latestContent() } }
     if (selection.active) {
-        CompositionLocalProvider(publicSelectionClipboard()) {
+        CompositionLocalProvider(privateSelectionClipboard()) {
             SelectionContainer(state = selection.selectionState) { movableContent() }
         }
     } else {

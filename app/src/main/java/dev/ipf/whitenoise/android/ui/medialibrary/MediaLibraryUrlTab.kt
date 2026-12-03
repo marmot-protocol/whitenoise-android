@@ -83,7 +83,7 @@ internal fun UrlLibraryTab(
                 }
             },
             onCopy = {
-                clipboard.copy(entry.url)
+                clipboard.copy(entry.url, sensitive = true)
             },
         )
     }
