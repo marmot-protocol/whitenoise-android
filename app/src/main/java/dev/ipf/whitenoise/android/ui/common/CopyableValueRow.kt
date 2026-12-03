@@ -42,7 +42,7 @@ internal fun CopyableValueRow(
                 onClickLabel = copyLabel,
                 role = Role.Button,
             ) {
-                clipboard.copy(value)
+                clipboard.copy(value, sensitive = false)
             }.semantics(mergeDescendants = true) {
                 contentDescription = "$label, $value"
             },

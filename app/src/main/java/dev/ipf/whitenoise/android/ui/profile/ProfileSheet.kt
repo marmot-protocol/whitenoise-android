@@ -723,12 +723,12 @@ internal fun ProfileSheet(
             onPromote = { if (owner.canAct()) page = ProfileSheetPage.MAKE_ADMIN },
             onCopy = {
                 if (owner.canAct()) {
-                    if (clipboard.copy(presentationNpub)) copied = true
+                    if (clipboard.copy(presentationNpub, sensitive = false)) copied = true
                 }
             },
             onAvatar = { if (owner.canAct()) fullPictureOpen = true },
             onBanner = { if (owner.canAct()) fullBannerOpen = true },
-            onCopyLightning = { if (owner.canAct()) lightningAddress?.let { clipboard.copy(it) } },
+            onCopyLightning = { if (owner.canAct()) lightningAddress?.let { clipboard.copy(it, sensitive = false) } },
             sharedAvatars = {
                 PreparedGroupAvatarContent(
                     appState,
@@ -754,7 +754,7 @@ internal fun ProfileSheet(
                                 appState.shareAppInviteText(context, invite, "PROFILE_INVITE_SHARE")
                             }
                         },
-                        onCopy = { clipboard.copy(it) },
+                        onCopy = { clipboard.copy(it, sensitive = false) },
                     )
                 }
             },

@@ -50,7 +50,7 @@ internal fun ErrorCallout(
                     if (onRetry != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                     if (report != null) {
                         IconButton(
-                            onClick = { clipboard.copy(report) },
+                            onClick = { clipboard.copy(report, sensitive = false) },
                         ) {
                             Icon(
                                 painterResource(R.drawable.ic_content_copy),

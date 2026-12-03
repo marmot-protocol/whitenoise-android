@@ -303,7 +303,7 @@ internal fun AccountKeysScreen(
             showWipe = WIPE_ENGINE_FFI_AVAILABLE && active != null,
             ui = ui,
             onCopyPublic = {
-                if (copier.copy(npub, publicKeyLabel)) ui.copiedKey = CopiedProfileKey.Public
+                if (copier.copy(npub, publicKeyLabel, sensitive = false)) ui.copiedKey = CopiedProfileKey.Public
             },
             onToggleReveal = {
                 if (ui.revealRequested) {

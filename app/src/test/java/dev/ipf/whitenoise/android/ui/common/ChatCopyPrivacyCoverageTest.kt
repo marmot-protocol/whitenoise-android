@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,7 +57,7 @@ class ChatCopyPrivacyCoverageTest {
     /** Public values such as a public key keep the ordinary, previewable clip. */
     @Test
     fun publicCopyStaysUnmarked() {
-        assertTrue(copier.copy(NPUB, "Public key"))
+        assertTrue(copier.copy(NPUB, "Public key", sensitive = false))
         assertFalse(requireNotNull(clipboard.primaryClip).isMarkedSensitive())
     }
 
@@ -126,6 +127,32 @@ class ChatCopyPrivacyCoverageTest {
         assertTrue("clipboard.copy(entry.url, sensitive = true)" in links)
         val bubbleSelection = appModuleSource("$UI/conversation/messages/MessageTextSelection.kt")
         assertTrue("sensitive = true" in bubbleSelection.functionBodyOrExpression("rememberExitOnCopyClipboard"))
+        val card = appModuleSource("$UI/conversation/nostr/NostrEventCards.kt")
+        assertTrue("clipboard.copy(\"nostr:\$authoredReference\", \"Nostr event\", sensitive = true)" in card)
+        val reader = appModuleSource("$UI/conversation/nostr/NostrEventViewers.kt")
+        assertTrue("clipboard.copy(uri, \"Nostr event\", sensitive = true)" in reader)
+    }
+
+    /**
+     * Every copy in the conversation and media library asks for the flag except the reviewed public values below, so
+     * a new chat copy that passes `sensitive = false` fails here until it is added to [PUBLIC_CHAT_COPIES].
+     */
+    @Test
+    fun conversationCopiesAreSensitiveUnlessListedPublic() {
+        val ui = appModuleFile(UI)
+        val publicCopies =
+            listOf("conversation", "medialibrary")
+                .flatMap { appModuleFile("$UI/$it").walkTopDown().filter { file -> file.extension == "kt" } }
+                .flatMap { file ->
+                    val source = file.readText()
+                    COPY_CALL.findAll(source).map { call ->
+                        val arguments = source.kotlinBlockFrom(call.range.last, call.value, '(', ')')
+                        val path = file.relativeTo(ui).invariantSeparatorsPath
+                        "$path: ${call.groupValues[1]}${arguments.replace(WHITESPACE, " ")}"
+                    }
+                }.filter { "sensitive = true" !in it }
+                .sorted()
+        assertEquals(PUBLIC_CHAT_COPIES, publicCopies)
     }
 
     /** Selectable text in a conversation is chat content, so it never uses the public selection clipboard. */
@@ -143,8 +170,10 @@ class ChatCopyPrivacyCoverageTest {
         assertTrue("sensitive = true" in copierSource.functionBodyOrExpression("privateSelectionClipboard"))
     }
 
-    private fun ClipData.isMarkedSensitive(): Boolean =
-        description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
+    private fun ClipData.isMarkedSensitive(): Boolean {
+        val extras = description.extras ?: return false
+        return extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE)
+    }
 
     /** The declaration through its end, for both block and expression bodies. */
     private fun String.functionBodyOrExpression(name: String): String {
@@ -175,5 +204,25 @@ class ChatCopyPrivacyCoverageTest {
         const val MAC_KEY = "copied_hmac_sha256"
         const val SALT_KEY = "copied_hmac_salt"
         const val LEGACY_DIGEST_KEY = "copied_sha256"
+        val COPY_CALL =
+            Regex(
+                """\b(\w*(?:[Cc]lipboard|[Cc]opier)\.copy|copyToClipboard|(?:remember)?SelectionCopyClipboard)\s*\(""",
+            )
+        val WHITESPACE = Regex("""\s+""")
+
+        /** Copies under the conversation that are public values rather than message content. */
+        val PUBLIC_CHAT_COPIES =
+            listOf(
+                // The failed-delete diagnostic report holds counts and error codes, not message text.
+                "conversation/ConversationBottomBarSlot.kt: " +
+                    "clipboard.copy(batchDeleteDiagnosticReport(retryState), sensitive = false)",
+                // Message details from the batch bar and the bubble: the message ID hex and the sender's npub.
+                "conversation/ConversationScreen.kt: clipboard.copy(value, sensitive = false)",
+                "conversation/messages/MessageBubbleOverlays.kt: clipboard.copy(value, sensitive = false)",
+                // Links inside a public Nostr note opened in the reader, and its git clone addresses.
+                "conversation/nostr/NostrEventReaderEmoji.kt: " +
+                    "clipboard.copy(destination, copyLabel, sensitive = false)",
+                "conversation/nostr/NostrEventViewers.kt: clipboard.copy(link, link, sensitive = false)",
+            )
     }
 }

@@ -23,14 +23,14 @@ import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import kotlinx.coroutines.CancellationException
 
 /**
- * Writes [text] to the clipboard without any feedback; false when the system refuses the clip. [sensitive] marks
- * private chat content with [markSensitive].
+ * Writes [text] to the clipboard without any feedback; false when the system refuses the clip. Every caller chooses
+ * [sensitive]: true for private chat content, which [markSensitive] hides from previews, false for public values.
  */
 internal fun copyToClipboard(
     context: Context,
     label: String,
     text: String,
-    sensitive: Boolean = false,
+    sensitive: Boolean,
 ): Boolean =
     runCatching {
         val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return false
@@ -44,7 +44,7 @@ internal fun copyToClipboard(
  * releases ignore the flag. Unlike [copySensitiveToClipboard], which also removes a secret on a deadline, this is
  * for decrypted chat content the user copies to paste elsewhere, so it stays until replaced.
  */
-internal fun ClipData.markSensitive() {
+private fun ClipData.markSensitive() {
     val extras = description.extras ?: PersistableBundle()
     extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
     description.extras = extras
@@ -96,19 +96,19 @@ internal class ClipboardCopier(
 ) {
     /**
      * Copies [text]; true when the clip was written and confirmed, false when refused and Not copied was shown.
-     * Pass [sensitive] for chat content so Android does not preview it.
+     * [sensitive] is true for chat content, so Android does not preview it, and false for public values.
      */
     fun copy(
         text: String,
         label: String = "plain text",
-        sensitive: Boolean = false,
+        sensitive: Boolean,
     ): Boolean = reportResult(copyToClipboard(context, label, text, sensitive))
 
     /** Keeps Compose's selection clip, including any formatting and its label; [sensitive] hides chat content. */
     suspend fun copySelection(
         clipboard: Clipboard,
         clipEntry: ClipEntry?,
-        sensitive: Boolean = false,
+        sensitive: Boolean,
     ): Boolean {
         if (clipEntry == null) {
             clipboard.setClipEntry(null)
@@ -150,7 +150,7 @@ internal fun rememberClipboardCopier(): ClipboardCopier {
  */
 @Composable
 internal fun publicSelectionClipboard(onCopyCompleted: () -> Unit = {}): ProvidedValue<Clipboard> =
-    LocalClipboard provides rememberSelectionCopyClipboard(onCopyCompleted = onCopyCompleted)
+    LocalClipboard provides rememberSelectionCopyClipboard(sensitive = false, onCopyCompleted = onCopyCompleted)
 
 /**
  * The [publicSelectionClipboard] for decrypted chat content, such as message text, edit history, attachments,
@@ -166,7 +166,7 @@ internal fun privateSelectionClipboard(onCopyCompleted: () -> Unit = {}): Provid
  */
 @Composable
 internal fun rememberSelectionCopyClipboard(
-    sensitive: Boolean = false,
+    sensitive: Boolean,
     onCopyCompleted: () -> Unit = {},
 ): Clipboard {
     val delegate = LocalClipboard.current

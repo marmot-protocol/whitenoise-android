@@ -179,5 +179,5 @@ private suspend fun PointerInputScope.copyOnShortTap(
 private fun rememberPublicKeyCopy(npub: String): () -> Unit {
     val copier = rememberClipboardCopier()
     val current by rememberUpdatedState(npub)
-    return remember(copier) { { copier.copy(current) } }
+    return remember(copier) { { copier.copy(current, sensitive = false) } }
 }

@@ -171,7 +171,8 @@ class MessageTextSelectionTest {
             clipboard.setClipEntry(selectedText)
 
             assertEquals(selectedText, delegate.clipEntry)
-            assertTrue(selectedText.clipData.description.extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
+            val extras = selectedText.clipData.description.extras
+            assertTrue(extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
             assertEquals(1, copyCompletions)
             assertEquals(1, confirmations)
 

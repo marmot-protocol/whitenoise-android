@@ -84,7 +84,7 @@ internal fun NostrEventReaderDialog(
             onCopyReference =
                 eventUri?.let { uri ->
                     {
-                        clipboard.copy(uri, "Nostr event")
+                        clipboard.copy(uri, "Nostr event", sensitive = true)
                     }
                 },
             onOpenExternal =
@@ -296,7 +296,7 @@ private fun NostrEventReaderContext(
                 // An address a shell would expand is never copied; an https one can still be opened below.
                 if (isShellSafeGitLink(link)) {
                     TextButton(
-                        onClick = { clipboard.copy(link, link) },
+                        onClick = { clipboard.copy(link, link, sensitive = false) },
                     ) {
                         Text(stringResource(R.string.nostr_git_copy_url, link))
                     }

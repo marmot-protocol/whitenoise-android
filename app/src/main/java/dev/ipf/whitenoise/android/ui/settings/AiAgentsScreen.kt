@@ -68,7 +68,7 @@ internal fun AiAgentsScreen(
     AiAgentsContent(
         npub = npub,
         onBack = onBack,
-        onCopy = { label, value -> clipboard.copy(value, label) },
+        onCopy = { label, value -> clipboard.copy(value, label, sensitive = false) },
         onOpenDocs = { openAgentConnectorDocs(context) },
         onReviewKey = onReviewKey,
     )

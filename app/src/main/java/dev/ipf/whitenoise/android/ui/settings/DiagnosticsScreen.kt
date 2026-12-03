@@ -222,7 +222,7 @@ internal fun DiagnosticsScreen(
 /** Copies only the bounded, closed-schema records retained by the current process session. */
 private fun copyPerformanceLogs(clipboard: ClipboardCopier) {
     val lines = PerformanceDiagnostics.exportLines()
-    if (lines.isNotEmpty()) clipboard.copy(lines.joinToString("\n"))
+    if (lines.isNotEmpty()) clipboard.copy(lines.joinToString("\n"), sensitive = false)
 }
 
 /** Presents real diagnostic events in the prototype's card, split by [AppDivider]; operational data stays in Health. */
@@ -570,7 +570,7 @@ internal fun DiagnosticRow(
                     onClickLabel = copyLabel,
                     role = Role.Button,
                 ) {
-                    clipboard.copy(copyValue.orEmpty())
+                    clipboard.copy(copyValue.orEmpty(), sensitive = false)
                 }
         } else {
             Modifier.fillMaxWidth()

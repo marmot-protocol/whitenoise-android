@@ -263,6 +263,7 @@ internal fun SettingsVersionFooter(versionName: String) {
                             AppRevision.FULL_SHA,
                             AppRevision.SOURCE_PR,
                         ),
+                        sensitive = false,
                     )
                 }.padding(WhiteNoiseSpacing.CompactScreenMargin)
                 .testTag("settings.version_footer"),

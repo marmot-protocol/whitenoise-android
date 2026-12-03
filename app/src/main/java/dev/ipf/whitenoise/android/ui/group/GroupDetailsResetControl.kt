@@ -243,7 +243,7 @@ internal fun GroupAbandonmentReviewDialog(
         dismissButton = {
             if (report != null) {
                 TextButton(
-                    onClick = { clipboard.copy(report) },
+                    onClick = { clipboard.copy(report, sensitive = false) },
                     modifier = Modifier.testTag("group.abandon.error.copy"),
                     contentPadding = actionPadding,
                 ) { Text(stringResource(R.string.copy)) }

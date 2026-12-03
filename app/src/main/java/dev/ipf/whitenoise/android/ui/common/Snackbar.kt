@@ -151,7 +151,7 @@ fun SwipeDismissibleSnackbar(
             Snackbar(
                 modifier = Modifier.snackbarSurfaceBoundary(),
                 action = {
-                    IconButton(onClick = { clipboard.copy(copyText) }) {
+                    IconButton(onClick = { clipboard.copy(copyText, sensitive = false) }) {
                         Icon(
                             painterResource(R.drawable.ic_content_copy),
                             contentDescription = stringResource(R.string.copy),

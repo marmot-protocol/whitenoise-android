@@ -305,7 +305,7 @@ private fun GroupReviewActingAvatar(
         touchTargetSize = 48.dp,
         actionDescription = role,
         onClickLabel = stringResource(R.string.copy),
-        onClick = { clipboard.copy(npub) },
+        onClick = { clipboard.copy(npub, sensitive = false) },
         modifier = Modifier.offset(x = GroupReviewActorTargetInset).testTag("group.action.acting_account"),
     )
 }

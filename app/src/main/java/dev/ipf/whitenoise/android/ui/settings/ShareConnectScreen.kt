@@ -223,7 +223,7 @@ internal fun ShareConnectScreen(
         },
         onCopy = copy@{
             if (!ownsScreen()) return@copy
-            if (clipboard.copy(npub)) copied = true
+            if (clipboard.copy(npub, sensitive = false)) copied = true
         },
         onOpenScanner = {
             if (ownsScreen() && scannerSession == null) {

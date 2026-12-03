@@ -155,7 +155,7 @@ internal fun ErrorContent(
         secondary =
             StateAction(
                 stringResource(R.string.copy),
-                { copier.copy(error.report) },
+                { copier.copy(error.report, sensitive = false) },
                 R.drawable.ic_content_copy,
             ),
     )

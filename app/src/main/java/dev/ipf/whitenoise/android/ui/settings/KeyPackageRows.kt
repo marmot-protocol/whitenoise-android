@@ -217,7 +217,7 @@ private fun KeyPackageCopyValue(
         IdentityFormatter.short(value),
         modifier =
             Modifier.clickable(onClickLabel = label, role = Role.Button) {
-                clipboard.copy(value)
+                clipboard.copy(value, sensitive = false)
             },
         leading = { SettingsLeadingIcon(icon) },
         explanation = explanation,

@@ -169,7 +169,7 @@ internal fun GroupDetailsHeader(
                     npub = copyValue,
                     copied = copied,
                     onCopy = {
-                        if (copier.copy(copyValue)) copied = true
+                        if (copier.copy(copyValue, sensitive = false)) copied = true
                     },
                     targetTestTag = "chat_info.copy_public_key",
                     textTestTag = "chat_info.full_public_key",

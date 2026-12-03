@@ -30,7 +30,7 @@ internal fun NostrEventReaderBlock(
     val layouts = remember(block) { MarkdownLinkLayoutRegistry() }
     val clipboard = rememberClipboardCopier()
     val copyLabel by rememberUpdatedState(stringResource(R.string.copy))
-    val copyLink: (String) -> Unit = { destination -> clipboard.copy(destination, copyLabel) }
+    val copyLink: (String) -> Unit = { destination -> clipboard.copy(destination, copyLabel, sensitive = false) }
     CompositionLocalProvider(LocalReceivedEmoji provides ReceivedEmoji.None) {
         MarkdownMessageBody(
             document =

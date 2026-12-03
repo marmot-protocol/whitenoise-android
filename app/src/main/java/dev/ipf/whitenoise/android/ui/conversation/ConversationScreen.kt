@@ -3057,7 +3057,7 @@ internal fun ConversationScreen(
                 recipients = messageDetailsRecipients(controller, appState, infoMine),
                 attachmentLabels = infoAttachmentLabels,
                 onDismissRequest = { batchInfoSelection = null },
-                onCopy = { value -> clipboard.copy(value) },
+                onCopy = { value -> clipboard.copy(value, sensitive = false) },
             )
         }
 

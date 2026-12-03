@@ -317,4 +317,7 @@ private fun squaredDistanceToRect(
 /** Native selection Copy that marks message text sensitive, confirms through the copier, then runs [onCopied]. */
 @Composable
 internal fun rememberExitOnCopyClipboard(onCopied: () -> Unit): Clipboard =
-    rememberSelectionCopyClipboard(sensitive = true, onCopyCompleted = onCopied)
+    rememberSelectionCopyClipboard(
+        sensitive = true,
+        onCopyCompleted = onCopied,
+    )

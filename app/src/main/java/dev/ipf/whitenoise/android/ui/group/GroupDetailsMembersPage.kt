@@ -255,7 +255,7 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
             )
         }
     val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
-        GroupPendingInviteRow(appState, invite) { clipboard.copy(it) }
+        GroupPendingInviteRow(appState, invite) { clipboard.copy(it, sensitive = false) }
     }
     val memberContent: @Composable () -> Unit = {
         if (!isDm) {

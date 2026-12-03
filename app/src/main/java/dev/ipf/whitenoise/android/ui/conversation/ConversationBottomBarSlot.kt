@@ -151,7 +151,7 @@ internal fun ConversationBottomBarSlot(
             },
             onCopyBatchDeleteReport = {
                 batch.deleteRetryState?.let { retryState ->
-                    batch.clipboard.copy(batchDeleteDiagnosticReport(retryState))
+                    batch.clipboard.copy(batchDeleteDiagnosticReport(retryState), sensitive = false)
                 }
             },
             searchOpen = search.navigationState.searchOpen,

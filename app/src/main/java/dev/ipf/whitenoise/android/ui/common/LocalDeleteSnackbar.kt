@@ -86,7 +86,7 @@ private fun LocalDeleteDetails(
         dismissButton =
             visuals.copyText?.takeIf { visuals.copyable && it.isNotBlank() }?.let { report ->
                 {
-                    TextButton(onClick = { clipboard.copy(report) }) {
+                    TextButton(onClick = { clipboard.copy(report, sensitive = false) }) {
                         Text(stringResource(R.string.copy))
                     }
                 }

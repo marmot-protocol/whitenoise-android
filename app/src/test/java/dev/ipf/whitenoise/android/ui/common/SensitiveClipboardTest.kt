@@ -7,6 +7,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.PersistableBundle
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -27,6 +28,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowClipboardManager
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -144,6 +146,34 @@ class SensitiveClipboardTest {
         assertEquals(OTHER, clipboard.primaryClipPlainText(context))
     }
 
+    /** Malformed input cannot name the clip, so each clear removes the secret instead of failing or keeping it. */
+    @Test
+    fun malformedClearInputClearsAnyway() {
+        val mac = ByteArray(DIGEST_BYTES) { 1 }
+        val salt = ByteArray(DIGEST_BYTES) { 2 }
+        val malformed =
+            listOf(
+                workDataOf(MAC_KEY to mac, CLIP_ID_KEY to LEGACY_CLIP_ID),
+                workDataOf(SALT_KEY to salt, CLIP_ID_KEY to LEGACY_CLIP_ID),
+                workDataOf(MAC_KEY to mac, SALT_KEY to ByteArray(0), CLIP_ID_KEY to LEGACY_CLIP_ID),
+                workDataOf(MAC_KEY to mac.copyOf(DIGEST_BYTES / 2), SALT_KEY to salt, CLIP_ID_KEY to LEGACY_CLIP_ID),
+                workDataOf(LEGACY_DIGEST_KEY to ByteArray(0), CLIP_ID_KEY to LEGACY_CLIP_ID),
+            )
+        for (input in malformed) {
+            clipboard.setPrimaryClip(markedClip(SECRET, LEGACY_CLIP_ID))
+            val clear = enqueueClear(input)
+            reachDeadline()
+            assertFalse(clipboard.hasPrimaryClip())
+            val state =
+                WorkManager
+                    .getInstance(context)
+                    .getWorkInfoById(clear)
+                    .get()
+                    ?.state
+            assertEquals(WorkInfo.State.SUCCEEDED, state)
+        }
+    }
+
     /** When Android hides the clip from a background app, the app cannot tell whose it is and clears it. */
     @Test
     fun unreadableClipboardIsClearedAnyway() {
@@ -194,16 +224,22 @@ class SensitiveClipboardTest {
     /** Enqueues the clear exactly as the previous release wrote it: an unsalted SHA-256 and the clip identifier. */
     private fun enqueueLegacyClear(text: String) {
         val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        enqueueClear(workDataOf(LEGACY_DIGEST_KEY to digest, CLIP_ID_KEY to LEGACY_CLIP_ID))
+    }
+
+    /** Replaces the pending clear with one carrying [input]; returns its work identifier. */
+    private fun enqueueClear(input: Data): UUID {
         val request =
             OneTimeWorkRequestBuilder<SensitiveClipboardClearWorker>()
                 .setInitialDelay(SENSITIVE_CLIP_LIFETIME_MS, TimeUnit.MILLISECONDS)
-                .setInputData(workDataOf("copied_sha256" to digest, CLIP_ID_KEY to LEGACY_CLIP_ID))
+                .setInputData(input)
                 .build()
         WorkManager
             .getInstance(context)
             .enqueueUniqueWork(SENSITIVE_CLIP_CLEAR_WORK, ExistingWorkPolicy.REPLACE, request)
             .result
             .get()
+        return request.id
     }
 
     private fun reachDeadline() = reachSensitiveClipDeadline(context)
@@ -240,5 +276,9 @@ class SensitiveClipboardTest {
         const val BUNKER = "bunker://test?relay=wss://signer.example"
         const val CLIP_ID_KEY = "dev.ipf.whitenoise.android.sensitive_clip_id"
         const val LEGACY_CLIP_ID = "3f0c6a52-1c1e-4d38-9a39-8f6f3f1d2b77"
+        const val MAC_KEY = "copied_hmac_sha256"
+        const val SALT_KEY = "copied_hmac_salt"
+        const val LEGACY_DIGEST_KEY = "copied_sha256"
+        const val DIGEST_BYTES = 32
     }
 }

@@ -12,7 +12,8 @@ import org.junit.Test
 /**
  * Invariant gate for #3805: a secret copied to the clipboard is removed again on a deadline. Only
  * [copySensitiveToClipboard] may build a sensitive clip and write it itself, and it schedules the clear. Chat
- * content is marked through [markSensitive] without a deadline; [ChatCopyPrivacyCoverageTest] owns that path.
+ * content is marked without a deadline only by the private markSensitive helper inside [ClipboardCopier];
+ * [ChatCopyPrivacyCoverageTest] owns that path.
  */
 class SensitiveClipboardCoverageTest {
     /** No other production function builds a sensitive clip and writes it to the clipboard itself. */
@@ -60,8 +61,16 @@ class SensitiveClipboardCoverageTest {
         val screen = appModuleSource(ACCOUNT_KEYS)
         assertTrue("copySensitiveToClipboard(context, privateKeyLabel, " in screen)
         assertTrue("copySensitiveToClipboard(context, encryptedBackupLabel, " in screen)
-        assertTrue("copier.copy(npub, publicKeyLabel)" in screen)
+        assertTrue("copier.copy(npub, publicKeyLabel, sensitive = false)" in screen)
         assertTrue("EXTRA_IS_SENSITIVE" !in appModuleSource(PUBLIC_COPY).functionBody("copyToClipboard"))
+    }
+
+    /** Only [ClipboardCopier] can mark chat content, and the marking helper never writes a clip by itself. */
+    @Test
+    fun chatMarkingStaysPrivateToTheCopier() {
+        val copier = appModuleSource(PUBLIC_COPY)
+        assertTrue("private fun ClipData.markSensitive()" in copier)
+        assertTrue("setPrimaryClip" !in copier.functionBody("markSensitive"))
     }
 
     /**

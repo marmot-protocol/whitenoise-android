@@ -40,7 +40,7 @@ internal fun ChatRelayFeedbackDialog(
             report?.let { safeReport ->
                 {
                     TextButton(
-                        onClick = { clipboard.copy(safeReport) },
+                        onClick = { clipboard.copy(safeReport, sensitive = false) },
                         modifier = Modifier.testTag("chat-relay-feedback-copy"),
                     ) { Text(stringResource(R.string.copy)) }
                 }

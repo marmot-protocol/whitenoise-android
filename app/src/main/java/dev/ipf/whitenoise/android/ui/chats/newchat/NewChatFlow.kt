@@ -693,7 +693,7 @@ private fun NewMessageAccountScreen(
                 }
             },
             profile = ::presentPerson,
-            copyError = { if (canInteract()) clipboard.copy(it) },
+            copyError = { if (canInteract()) clipboard.copy(it, sensitive = false) },
             friends = {
                 if (canInteract()) {
                     startChatError = null

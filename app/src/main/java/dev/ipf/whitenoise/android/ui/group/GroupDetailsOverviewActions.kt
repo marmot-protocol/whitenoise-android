@@ -70,7 +70,7 @@ internal fun GroupDetailsOverviewActions(
                     subtitle = stringResource(R.string.copy_chat_link_subtitle),
                     explanation = stringResource(R.string.explanation_chat_info_copy_chat_link),
                     onClick = {
-                        clipboard.copy(ChatLink.uri(controller.group.groupIdHex))
+                        clipboard.copy(ChatLink.uri(controller.group.groupIdHex), sensitive = false)
                     },
                     leading = { SettingsLeadingIcon(R.drawable.ic_link) },
                 )

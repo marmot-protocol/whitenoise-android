@@ -214,7 +214,7 @@ internal fun GroupReviewCopyRow(
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .clickable(onClickLabel = copyLabel, role = Role.Button) { clipboard.copy(npub) }
+            .clickable(onClickLabel = copyLabel, role = Role.Button) { clipboard.copy(npub, sensitive = false) }
             .semantics(mergeDescendants = true) { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = horizontalArrangement,

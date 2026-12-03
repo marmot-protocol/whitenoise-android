@@ -189,7 +189,7 @@ private fun MessageBubbleSheets(
             attachmentLabels = mediaReferences.map { it.fileName.ifBlank { it.mediaType } },
             onDismissRequest = { surfaces.infoSheetOpen = false },
             onCopy = { value ->
-                clipboard.copy(value)
+                clipboard.copy(value, sensitive = false)
             },
         )
     }

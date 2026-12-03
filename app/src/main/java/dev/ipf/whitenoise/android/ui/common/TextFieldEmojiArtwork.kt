@@ -305,7 +305,7 @@ private fun copyAuthoredSelection(
     if (state.selection.collapsed) return false
     val selected = wholeEmojiRange(state.text.toString(), state.selection, custom)
     val text = state.text.subSequence(selected.min, selected.max).toString()
-    val copied = copyToClipboard(context, "plain text", text)
+    val copied = copyToClipboard(context, "plain text", text, sensitive = false)
     if (copied) {
         state.edit {
             if (cut) replace(selected.min, selected.max, "")

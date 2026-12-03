@@ -72,7 +72,7 @@ internal fun StartupFailureScreen(
             secondary =
                 StateAction(
                     stringResource(R.string.copy),
-                    { copier.copy(error.report) },
+                    { copier.copy(error.report, sensitive = false) },
                     testTag = STARTUP_COPY_TEST_TAG,
                 ),
             footer = {
