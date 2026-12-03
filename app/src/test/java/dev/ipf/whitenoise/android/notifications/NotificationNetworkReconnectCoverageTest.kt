@@ -157,7 +157,8 @@ class NotificationNetworkReconnectCoverageTest {
             ).map(usableRecovery::indexOf)
         assertTrue(
             "the restored edge must resume push-wake, recover avatars, then publish the new generation",
-            restoredEdge.none { it < 0 } && restoredEdge == restoredEdge.sorted() &&
+            restoredEdge.none { it < 0 } &&
+                restoredEdge == restoredEdge.sorted() &&
                 "$restoringOverride pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()" in appState,
         )
         assertTrue(
