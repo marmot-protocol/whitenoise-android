@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,15 +14,20 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getAlignmentLinePosition
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.SystemFolderKind
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,21 +65,98 @@ class ChatFolderPillsBehaviorTest {
         composeRule.onNodeWithTag(CHAT_LIST_FILTER_CHIP_ALL_TAG).assertIsDisplayed().assertIsSelected()
     }
 
-    /** Initially selected distant folder is revealed and explicit chats resets selection. */
-    @Test fun initiallySelectedDistantFolderIsRevealedAndExplicitChatsResetsSelection() {
-        var selected by mutableStateOf<String?>("folder-9")
-        var selections = 0
+    /** Recreating the strip on Back keeps the home pill visible beside an early selection. */
+    @Test fun returningToChatListKeepsEarlierFoldersVisible() {
+        val homeChip = ChatFolderChipModel("home", SystemFolderKind.CHATS, "", 0, unfilteredHome = true)
+        val chips = listOf(homeChip) + folders()
+        var selected by mutableStateOf<String?>(null)
+        var conversationOpen by mutableStateOf(false)
         composeRule.setContent {
             WhiteNoiseTheme {
                 Surface {
-                    ChatFolderPills(folders(), selected, {
-                        selected = it
-                        selections++
-                    }, {}, {})
+                    if (!conversationOpen) {
+                        ChatFolderPills(chips, selected, { selected = it }, {}, {})
+                    }
                 }
             }
         }
-        composeRule.onNodeWithTag(chatListFilterChipTag("folder-9")).assertIsDisplayed().assertIsSelected()
+
+        val home = composeRule.onNodeWithTag(CHAT_LIST_FILTER_CHIP_ALL_TAG)
+        val folder = composeRule.onNodeWithTag(chatListFilterChipTag("folder-0"))
+        folder.performClick().assertIsSelected()
+        val homeLeftBefore = home.assertIsDisplayed().getUnclippedBoundsInRoot().left
+        val folderLeftBefore = folder.getUnclippedBoundsInRoot().left
+
+        composeRule.runOnIdle { conversationOpen = true }
+        home.assertDoesNotExist()
+        composeRule.runOnIdle { conversationOpen = false }
+
+        val strip = composeRule.onNodeWithTag("chats.folders").getUnclippedBoundsInRoot()
+        val homeBounds = home.assertIsDisplayed().getUnclippedBoundsInRoot()
+        val folderBounds = folder.assertIsDisplayed().assertIsSelected().getUnclippedBoundsInRoot()
+        assertTrue("Earlier folder is fully visible", strip.left <= homeBounds.left)
+        assertTrue("Selected folder is fully visible", folderBounds.right <= strip.right)
+        assertEquals(homeLeftBefore.value, homeBounds.left.value, 1f)
+        assertEquals(folderLeftBefore.value, folderBounds.left.value, 1f)
+    }
+
+    /** A long folder name at large text size leaves room for the capped count on its first baseline. */
+    @Test fun cappedCountAlignsWithLongFolderName() {
+        val label = "Long folder name ".repeat(5).trimEnd()
+        composeRule.setContent {
+            WhiteNoiseTheme(fontScale = 2f) {
+                Surface {
+                    ChatFolderPill(label, selected = true, tag = "counted-folder", onClick = {}, trailingCount = 125)
+                }
+            }
+        }
+
+        val name = composeRule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+        val count = composeRule.onNodeWithText("99+", useUnmergedTree = true).assertIsDisplayed()
+        val nameBaseline = name.getUnclippedBoundsInRoot().top + name.getAlignmentLinePosition(FirstBaseline)
+        val countBaseline = count.getUnclippedBoundsInRoot().top + count.getAlignmentLinePosition(FirstBaseline)
+        assertTrue(nameBaseline.value.isFinite() && countBaseline.value.isFinite())
+        assertEquals(nameBaseline.value, countBaseline.value, 1f)
+    }
+
+    /** Initially selected distant folder is revealed and explicit chats resets selection. */
+    @Test fun distantFolderIsRevealedAndChatsResetsSelection() = checkDistantSelection(rtl = false)
+
+    /** Selected folder is revealed at the logical trailing edge in RTL. */
+    @Test
+    @Config(sdk = [36], qualifiers = "ar-ldrtl-w360dp-h780dp-mdpi")
+    fun selectedFolderIsRevealedInRtl() = checkDistantSelection(rtl = true)
+
+    /** Checks that opening at a distant selection leaves room for preceding folders. */
+    private fun checkDistantSelection(rtl: Boolean) {
+        var selected by mutableStateOf<String?>("folder-9")
+        var selections = 0
+        val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                WhiteNoiseTheme {
+                    Surface {
+                        ChatFolderPills(folders(), selected, {
+                            selected = it
+                            selections++
+                        }, {}, {})
+                    }
+                }
+            }
+        }
+        val stripBounds = composeRule.onNodeWithTag("chats.folders").getUnclippedBoundsInRoot()
+        val selectedBounds =
+            composeRule
+                .onNodeWithTag(chatListFilterChipTag("folder-9"))
+                .assertIsDisplayed()
+                .assertIsSelected()
+                .getUnclippedBoundsInRoot()
+        if (rtl) {
+            assertEquals(stripBounds.left.value, selectedBounds.left.value, 1f)
+        } else {
+            assertEquals(stripBounds.right.value, selectedBounds.right.value, 1f)
+        }
+        composeRule.onNodeWithTag(chatListFilterChipTag("folder-8")).assertIsDisplayed()
         assertEquals(0, selections)
         composeRule.runOnIdle { selected = null }
         composeRule
@@ -82,11 +167,6 @@ class ChatFolderPillsBehaviorTest {
         assertEquals(null, selected)
         assertEquals(1, selections)
     }
-
-    /** Selected folder is revealed in rtl. */
-    @Test
-    @Config(sdk = [36], qualifiers = "ar-ldrtl-w360dp-h780dp-mdpi")
-    fun selectedFolderIsRevealedInRtl() = initiallySelectedDistantFolderIsRevealedAndExplicitChatsResetsSelection()
 
     /** Reordered selected folder remains visible and retap does not toggle off. */
     @Test fun reorderedSelectedFolderRemainsVisibleAndRetapDoesNotToggleOff() {

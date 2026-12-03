@@ -91,6 +91,9 @@ class ConversationMentionJumpFirstFrameCoverageTest {
     fun conversationScreenSeedsTheControlFromTheEntryRow() {
         val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
         val body = screen.functionBody("ConversationScreen")
+        val controls =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt")
+                .functionBody("ConversationJumpControls")
         val jump =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
         val mentions = jump.functionBody("rememberConversationUnreadMentions")
@@ -111,11 +114,12 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         )
         assertTrue(
             "the screen shows the count the mentions return",
-            "val unreadMentionCount by unreadMentions.count" in body,
+            "unreadMentionCountState = unreadMentions.count," in body &&
+                "val unreadMentionCount by list.unreadMentionCountState" in controls,
         )
         assertTrue(
             "the control's visibility follows that count",
-            "val showMentionJump = !selectionMode && unreadMentionCount > 0" in body,
+            "val showMentionJump = !selectionMode && unreadMentionCount > 0" in controls,
         )
         assertTrue(
             "the jump reads the anchored state through the screen, at tap time",

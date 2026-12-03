@@ -179,10 +179,14 @@ coroutines:
     active: true
   SleepInsteadOfDelay:
     active: true
+  # Needs type resolution, so plain :app:detekt skips it. CI enforces it through :app:detektDevZapstoreDebug with
+  # config/detekt/detekt-type-resolved.yml and its own baseline.
   SuspendFunInFinallySection:
-    active: false
+    active: true
+  # Needs type resolution, so plain :app:detekt skips it. CI enforces it through :app:detektDevZapstoreDebug with
+  # config/detekt/detekt-type-resolved.yml and its own baseline.
   SuspendFunSwallowedCancellation:
-    active: false
+    active: true
   SuspendFunWithCoroutineScopeReceiver:
     active: false
     aliases: ['SuspendFunctionOnCoroutineScope']
@@ -502,8 +506,10 @@ potential-bugs:
     mustInvokeSuperAnnotations:
       - 'androidx.annotation.CallSuper'
       - 'javax.annotation.OverridingMethodsMustInvokeSuper'
+  # Needs type resolution, so plain :app:detekt skips it. CI enforces it through :app:detektDevZapstoreDebug with
+  # config/detekt/detekt-type-resolved.yml and its own baseline.
   MissingUseCall:
-    active: false
+    active: true
     ignoreClass:
       - 'java.io.ByteArrayInputStream'
       - 'java.io.ByteArrayOutputStream'

@@ -3,7 +3,7 @@ name: presentation-modal-share-qr-picture
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - tapOn:
-    text: Share
+    id: share_connect.share
 - assertVisible:
     text: Share profile URL
 - assertVisible:
@@ -12,7 +12,7 @@ name: presentation-modal-share-qr-picture
 - assertNotVisible:
     text: Share profile URL
 - tapOn:
-    text: Share
+    id: share_connect.share
 - assertVisible:
     text: Share profile URL
 - tapOn:

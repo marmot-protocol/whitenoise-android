@@ -8,7 +8,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "fun AgentAskedQuestion(",
         "test_ids": [
-          "CON-058"
+          "CON-058",
+          "CON-095",
+          "CON-096"
         ]
       },
       {
@@ -25,7 +27,9 @@
         "anchor": "fun AgentQuestionCard(",
         "test_ids": [
           "CON-058",
-          "CON-082"
+          "CON-082",
+          "CON-095",
+          "CON-096"
         ]
       },
       {
@@ -33,7 +37,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "fun AgentQuestionFootnote(",
         "test_ids": [
-          "CON-082"
+          "CON-082",
+          "CON-096"
         ]
       },
       {
@@ -53,19 +58,19 @@
         ]
       },
       {
-        "surface": "R.string.agent_question_answered_secret",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
-        "anchor": "R.string.agent_question_answered_secret",
-        "test_ids": [
-          "CON-082"
-        ]
-      },
-      {
         "surface": "R.string.agent_question_multiple_choice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "R.string.agent_question_multiple_choice",
         "test_ids": [
           "CON-058"
+        ]
+      },
+      {
+        "surface": "R.string.agent_question_reply_mention",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
+        "anchor": "R.string.agent_question_reply_mention",
+        "test_ids": [
+          "CON-096"
         ]
       },
       {
@@ -107,14 +112,6 @@
         "anchor": "R.string.agent_question_secret_refused",
         "test_ids": [
           "CON-082"
-        ]
-      },
-      {
-        "surface": "R.string.agent_question_send",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
-        "anchor": "R.string.agent_question_send",
-        "test_ids": [
-          "CON-058"
         ]
       },
       {

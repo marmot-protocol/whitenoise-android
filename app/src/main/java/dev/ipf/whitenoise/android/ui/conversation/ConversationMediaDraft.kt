@@ -73,13 +73,7 @@ internal data class ActivePhotoEditor(
     val origin: Rect? = null,
 )
 
-/**
- * Owns the transient photo-draft workflow for one conversation.
- *
- * Keeping this state and its editor operations out of [ConversationScreen]
- * prevents the screen composable from growing into a single oversized DEX
- * method while preserving the existing conversation-scoped lifecycle.
- */
+/** Owns the transient photo-draft workflow for one conversation without growing [ConversationScreen]. */
 @Stable
 // Draft commands and asynchronous fences share one conversation-scoped owner.
 @Suppress("TooManyFunctions", "LargeClass")
@@ -105,20 +99,28 @@ internal class ConversationMediaDraftState(
             renderer = renderer,
             drafts = appState.messageDraftRepository,
             outgoingDomain = controller::outgoingMediaTrustDomain,
+            alternateAttachmentId = ::legacyImportedDocumentId,
         )
-    private val committer =
-        PhotoEditorCommitter(
-            sources = appState.editorSourceStore,
-            renderer = renderer,
-            drafts = appState.messageDraftRepository,
-        )
+    private val committer = PhotoEditorCommitter(appState.editorSourceStore, renderer, appState.messageDraftRepository)
     private val attachmentReader =
         ConversationAttachmentReader(appState, context, domain = controller::outgoingMediaTrustDomain)
-
     private var currentSlots: List<PendingMediaSlot> = emptyList()
     private var currentDocumentUris: List<Uri> = emptyList()
     private var currentDocumentIds: Map<String, String> = emptyMap()
     private var currentAccountRef: String? = null
+
+    @Volatile private var preservedOnExitIds: Set<String> = emptySet()
+
+    fun preserveOnExit(attachmentIds: Collection<String>) {
+        preservedOnExitIds = preservedOnExitIds + attachmentIds
+    }
+
+    private fun keepsNativeDraft(
+        accountRef: String,
+        attachmentId: String,
+    ): Boolean =
+        attachmentId in preservedOnExitIds ||
+            attachmentId in appState.collectionOwnedDraftIds(accountRef, controller.group.groupIdHex)
 
     private var restoredDraftRevision: DraftRestorationVersion? = null
     private var inputsRevision = 0L
@@ -161,7 +163,10 @@ internal class ConversationMediaDraftState(
             inputsRevision += 1L
         }
         val ownerChanged = documentOwnerFence.update(accountRef)
-        if (ownerChanged) documentRemovalFence = DraftDocumentRemovalFence()
+        if (ownerChanged) {
+            documentRemovalFence = DraftDocumentRemovalFence()
+            preservedOnExitIds = emptySet()
+        }
         documentRemovalFence.updateInputs(
             previousUris = if (ownerChanged) emptyList() else currentDocumentUris.map(Uri::toString),
             currentUris = documentUris.map(Uri::toString),
@@ -172,7 +177,7 @@ internal class ConversationMediaDraftState(
         if (ownerChanged || requestedEditor?.slotId?.let { id -> slots.none { it.id == id } } == true) {
             requestedEditor = null
         }
-        activeEditor?.takeIf { editor -> ownerChanged || editor.slot !in slots }?.let(::dismissEditor)
+        activeEditor?.takeIf { editor -> ownerChanged || slots.none { it.id == editor.slot.id } }?.let(::dismissEditor)
         currentSlots = slots
         currentDocumentUris = documentUris
         if (documentIds != currentDocumentIds) {
@@ -262,7 +267,7 @@ internal class ConversationMediaDraftState(
                         )
                     if (currentSlots.any { it.id == slot.id }) {
                         backedPhotos += slot.id to updated
-                    } else {
+                    } else if (!keepsNativeDraft(accountRef, updated.attachment.id)) {
                         stager.remove(accountRef, controller.group.groupIdHex, updated)
                     }
                 } else if (currentSlots.any { it.id == slot.id }) {
@@ -302,15 +307,15 @@ internal class ConversationMediaDraftState(
 
     /** A staged result may mutate only the draft slot and account that accepted it. */
     private fun ownsSlot(
-        slot: PendingMediaSlot,
-        accountRef: String,
-    ): Boolean = slot in currentSlots && currentAccountRef == accountRef && appState.activeAccountRef == accountRef
+        id: String,
+        ref: String,
+    ): Boolean = currentSlots.any { it.id == id } && currentAccountRef == ref && appState.activeAccountRef == ref
 
     /** Re-read after suspension: replacing an editor retires its pending completion. */
     private fun ownsEditor(
         editor: ActivePhotoEditor,
         accountRef: String,
-    ): Boolean = activeEditor === editor && ownsSlot(editor.slot, accountRef)
+    ): Boolean = activeEditor === editor && ownsSlot(editor.slot.id, accountRef)
 
     /** Fences an accepted crop or quality edit before its asynchronous native write begins. */
     fun saveEditor(
@@ -647,7 +652,7 @@ internal class ConversationMediaDraftState(
         pendingCameraFiles?.releasePersisted(slot.uri)
         if (currentSlots.any { it.id == slot.id }) {
             preparedPhotos += slot.id to prepared
-        } else {
+        } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
             stager.removePrepared(accountRef, controller.group.groupIdHex, prepared)
         }
     }
@@ -677,7 +682,7 @@ internal class ConversationMediaDraftState(
             val stillSelected = documentAttachmentId(accountRef, uri) == attachmentId
             if (stillSelected && canPublishDocument(uri.toString(), currentUris, owner, removalFence)) {
                 preparedDocuments += uri to prepared
-            } else {
+            } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
                 stager.removePrepared(accountRef, controller.group.groupIdHex, prepared)
             }
         } finally {
@@ -703,8 +708,10 @@ internal class ConversationMediaDraftState(
         photo: DraftBackedPhoto,
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
-        if (!ownsSlot(slot, accountRef)) {
-            stager.remove(accountRef, controller.group.groupIdHex, photo)
+        if (!ownsSlot(slot.id, accountRef)) {
+            if (!keepsNativeDraft(accountRef, photo.attachment.id)) {
+                stager.remove(accountRef, controller.group.groupIdHex, photo)
+            }
             clearRequestedEditor(slot.id)
             return
         }
@@ -716,7 +723,7 @@ internal class ConversationMediaDraftState(
         val preview = sourceBytes?.let { renderer.decodePreview(it, controller.outgoingMediaTrustDomain(slot.id)) }
         if (!currentCoroutineContext().isActive ||
             requestedEditor !== request ||
-            !ownsSlot(slot, accountRef)
+            !ownsSlot(slot.id, accountRef)
         ) {
             preview?.recycle()
         } else if (preview == null) {
@@ -728,7 +735,7 @@ internal class ConversationMediaDraftState(
             activeEditor =
                 ActivePhotoEditor(
                     origin = request.origin,
-                    slot = slot,
+                    slot = currentSlots.firstOrNull { it.id == slot.id } ?: slot,
                     photo = photo,
                     previewBitmap = preview,
                     stateHolder =
@@ -812,16 +819,9 @@ internal fun rememberConversationMediaDraftState(
         ) {
             ConversationMediaDraftState(appState, controller, context, scope, messages, pendingCameraFiles)
         }
-    SideEffect {
-        state.updateInputs(mediaSlots, documentShelf.uris, controller.boundAccountRef, documentShelf.ids)
-    }
-
-    LaunchedEffect(state, mediaSlots, documentShelf, controller.boundAccountRef) {
-        state.prepareMissingAttachments()
-    }
-    DisposableEffect(state, chatId) {
-        onDispose(state::dispose)
-    }
+    SideEffect { state.updateInputs(mediaSlots, documentShelf.uris, controller.boundAccountRef, documentShelf.ids) }
+    LaunchedEffect(state, mediaSlots, documentShelf, controller.boundAccountRef) { state.prepareMissingAttachments() }
+    DisposableEffect(state, chatId) { onDispose(state::dispose) }
     return state
 }
 

@@ -436,7 +436,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt",
       "calls": {
         "LazyColumn": 1
       },
@@ -954,20 +954,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/AppMenus.kt",
-      "calls": {
-        "AnimatedDropdownMenu": 1
-      },
-      "family": "design",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
       "calls": {
         "SettingsList": 1
@@ -1027,7 +1013,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
       "calls": {
         "fadingVerticalScroll": 1
       },
@@ -1314,20 +1300,6 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNotificationOverrideScreen.kt",
       "calls": {
         "SettingsList": 1
-      },
-      "family": "profile",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt",
-      "calls": {
-        "fadingVerticalScroll": 1
       },
       "family": "profile",
       "policy": "ordinary",

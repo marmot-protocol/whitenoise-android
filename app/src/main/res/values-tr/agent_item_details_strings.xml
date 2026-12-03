@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_turn_started_by_member">%1$s başlattı</string>
+    <string name="agent_turn_started_by_user">Bir üye başlattı</string>
+    <string name="agent_turn_started_by_agent">Ajan başlattı</string>
+    <string name="agent_turn_started_by_control">Bir denetim başlattı</string>
+    <string name="agent_turn_tokens_in">%1$s giriş</string>
+    <string name="agent_turn_tokens_out">%1$s çıkış</string>
+    <string name="agent_error_retrying">Yeniden deneniyor…</string>
+    <string name="agent_error_final">Başarısız, yeniden deneme yok</string>
+    <string name="agent_error_request">İstek %1$s</string>
+    <string name="agent_refused_unknown_item">Bu öğe artık yok</string>
+    <string name="agent_refused_not_waiting">Ajan bunu beklemiyordu</string>
+    <string name="agent_refused_already_answered">Buna zaten yanıt verildi</string>
+    <string name="agent_refused_nothing_to_do">Yapılacak bir şey yoktu</string>
+    <string name="agent_refused_not_supported">Bu ajan bunu desteklemiyor</string>
+    <string name="agent_refused_invalid">İstek geçerli değildi</string>
+    <string name="agent_refused_failed">İstek başarısız oldu</string>
+    <string name="agent_refused_no_effect">Ajan isteği aldı ama hiçbir şey değişmedi</string>
+    <string name="agent_refused_too_large">Bu, gönderilemeyecek kadar büyüktü</string>
+    <string name="agent_refused_not_delivered">Bu iletilmedi</string>
+    <string name="agent_refused_other">Yapılmadı: %1$s</string>
+    <string name="agent_warning_too_large">Bir güncelleme gönderilemeyecek kadar büyüktü</string>
+    <string name="agent_warning_not_delivered">İletilmedi: bir güncelleme sohbete ulaşmamış olabilir</string>
+    <string name="agent_model_changed_reason">Neden: %1$s</string>
+    <string name="agent_cut_field">%1$s: boyut sınırına sığması için kısaltıldı</string>
+    <string name="agent_cut_item">Öğe görüntülenemeyecek kadar büyük (%1$s)</string>
+    <string name="agent_cut_left_out">%1$s dışarıda bırakıldı (%2$s)</string>
+    <string name="agent_cut_name_text">Metin</string>
+    <string name="agent_cut_name_title">Başlık</string>
+    <string name="agent_cut_name_command">Komut</string>
+    <string name="agent_cut_name_error">Hata</string>
+    <string name="agent_cut_name_input">Girdi</string>
+    <string name="agent_cut_name_plan">Plan</string>
+    <string name="agent_cut_name_steps">Adımlar</string>
+    <string name="agent_cut_name_choices">Seçenekler</string>
+    <string name="agent_cut_name_questions">Sorular</string>
+    <string name="agent_cut_name_description">Açıklama</string>
+    <plurals name="agent_cut_changes">
+        <item quantity="one">Değişiklikler kısaltıldı (toplam %1$d)</item>
+        <item quantity="other">Değişiklikler kısaltıldı (toplam %1$d)</item>
+    </plurals>
+    <plurals name="agent_cut_entries">
+        <item quantity="one">Plan adımları kısaltıldı (toplam %1$d)</item>
+        <item quantity="other">Plan adımları kısaltıldı (toplam %1$d)</item>
+    </plurals>
+    <plurals name="agent_cut_descriptions">
+        <item quantity="one">%1$d komut açıklaması atlandı</item>
+        <item quantity="other">%1$d komut açıklaması atlandı</item>
+    </plurals>
+</resources>

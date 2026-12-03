@@ -916,6 +916,28 @@
             "text": "Choose from files"
           },
           "visible_on_entry": true
+        },
+        {
+          "case": "presentation-surface-keyboard-menu-cancel",
+          "selector": {
+            "text": "Fixture menu action"
+          },
+          "scope": "The keyboard-preserving popup handles Back or dispatches its selected action.",
+          "entry_assertion": {
+            "text": "Fixture menu action"
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "presentation-surface-keyboard-menu-select",
+          "selector": {
+            "text": "Fixture menu action"
+          },
+          "scope": "The keyboard-preserving popup handles Back or dispatches its selected action.",
+          "entry_assertion": {
+            "text": "Fixture menu action"
+          },
+          "visible_on_entry": true
         }
       ]
     },
@@ -2250,34 +2272,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/AppMenus.kt",
-      "symbol": "KeyboardPreservingDropdownMenu",
-      "bindings": [
-        {
-          "case": "presentation-surface-keyboard-menu-cancel",
-          "selector": {
-            "text": "Fixture menu action"
-          },
-          "scope": "keyboard-preserving popup receives Back or its action callback without editing a draft.",
-          "entry_assertion": {
-            "text": "Fixture menu action"
-          },
-          "visible_on_entry": true
-        },
-        {
-          "case": "presentation-surface-keyboard-menu-select",
-          "selector": {
-            "text": "Fixture menu action"
-          },
-          "scope": "keyboard-preserving popup receives Back or its action callback without editing a draft.",
-          "entry_assertion": {
-            "text": "Fixture menu action"
-          },
-          "visible_on_entry": true
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/AppSheets.kt",
       "symbol": "KeyboardPreservingBottomSheet",
       "bindings": [
@@ -3146,60 +3140,6 @@
             "text": "Use defaults"
           },
           "scope": "Bob notification override destination and defaults state."
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt",
-      "symbol": "ProfileQrSheet",
-      "bindings": [
-        {
-          "case": "presentation-surface-profile-qr-cancel",
-          "selector": {
-            "text": "npub.*"
-          },
-          "scope": "generated-account profile QR sheet; Copy validates platform clipboard against that native account public identity. No share launch or camera.",
-          "entry_assertion": {
-            "text": "npub.*"
-          },
-          "visible_on_entry": true
-        },
-        {
-          "case": "presentation-surface-profile-qr-copy",
-          "selector": {
-            "text": "npub.*"
-          },
-          "scope": "generated-account profile QR sheet; Copy validates platform clipboard against that native account public identity. No share launch or camera.",
-          "entry_assertion": {
-            "text": "npub.*"
-          },
-          "visible_on_entry": true
-        },
-        {
-          "case": "presentation-modal-share-qr-url",
-          "selector": {
-            "text": "Share profile URL"
-          },
-          "scope": "Actual profile QR Share menu, Back/reopen and bounded ACTION_CHOOSER/ACTION_SEND MIME/text/stream verification, generated native identity and real PNG staging; no external app delivery.",
-          "entry_assertion": {
-            "text": "Share profile URL"
-          },
-          "opened_by": {
-            "text": "Share"
-          }
-        },
-        {
-          "case": "presentation-modal-share-qr-picture",
-          "selector": {
-            "text": "Share profile URL"
-          },
-          "scope": "Actual profile QR Share menu, Back/reopen and bounded ACTION_CHOOSER/ACTION_SEND MIME/text/stream verification, generated native identity and real PNG staging; no external app delivery.",
-          "entry_assertion": {
-            "text": "Share profile URL"
-          },
-          "opened_by": {
-            "text": "Share"
-          }
         }
       ]
     },
@@ -4997,6 +4937,54 @@
             "id": "share_connect.qr_surface"
           },
           "scope": "share/connect QR destination using generated identity and Back."
+        },
+        {
+          "case": "presentation-surface-profile-qr-cancel",
+          "selector": {
+            "text": "npub.*"
+          },
+          "scope": "Share & Connect displays the generated account public key and QR code. Copy checks the platform clipboard.",
+          "entry_assertion": {
+            "text": "npub.*"
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "presentation-surface-profile-qr-copy",
+          "selector": {
+            "text": "npub.*"
+          },
+          "scope": "Share & Connect displays the generated account public key and QR code. Copy checks the platform clipboard.",
+          "entry_assertion": {
+            "text": "npub.*"
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "presentation-modal-share-qr-url",
+          "selector": {
+            "text": "Share profile URL"
+          },
+          "scope": "Actual profile QR Share menu, Back/reopen and bounded ACTION_CHOOSER/ACTION_SEND MIME/text/stream verification, generated native identity and real PNG staging; no external app delivery.",
+          "entry_assertion": {
+            "text": "Share profile URL"
+          },
+          "opened_by": {
+            "id": "share_connect.share"
+          }
+        },
+        {
+          "case": "presentation-modal-share-qr-picture",
+          "selector": {
+            "text": "Share profile URL"
+          },
+          "scope": "Actual profile QR Share menu, Back/reopen and bounded ACTION_CHOOSER/ACTION_SEND MIME/text/stream verification, generated native identity and real PNG staging; no external app delivery.",
+          "entry_assertion": {
+            "text": "Share profile URL"
+          },
+          "opened_by": {
+            "id": "share_connect.share"
+          }
         }
       ]
     },
@@ -5107,23 +5095,6 @@
           "opened_by": {
             "text": "Read aloud"
           }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
-      "symbol": "TtsCustomRateDialog",
-      "bindings": [
-        {
-          "case": "presentation-tts-custom-apply",
-          "selector": {
-            "text": "Speech rate"
-          },
-          "scope": "custom speech dialog validates selected 1.1 rate callback; no engine execution.",
-          "entry_assertion": {
-            "text": "Speech rate"
-          },
-          "visible_on_entry": true
         }
       ]
     },

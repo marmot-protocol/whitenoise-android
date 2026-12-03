@@ -37,6 +37,10 @@ internal data class AgentItemActions(
      * whether MDK admitted it. By default it refuses and sends nothing.
      */
     val onSendSecret: SecretAnswerSend = RefuseSecretAnswer,
+    /** True when more than two people share the chat, where the agent hears only messages that mention it (D-075). */
+    val groupChat: Boolean = false,
+    /** Puts text in the composer draft without sending it; null where this row has no composer to fill. */
+    val onInsertDraft: ((String) -> Unit)? = null,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
 }

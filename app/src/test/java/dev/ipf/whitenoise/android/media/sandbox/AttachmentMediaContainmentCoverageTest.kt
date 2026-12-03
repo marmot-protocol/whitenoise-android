@@ -216,6 +216,38 @@ class AttachmentMediaContainmentCoverageTest {
         assertTrue("s.queuedBytes <= kMaxQueuedBytes - retainedBytes && s.queuedPackets < packetLimit" in native)
     }
 
+    /** Session scratch storage must be writable, clear frame metadata and retire with its owning decoder. */
+    @Test
+    fun videoScratchStorageBelongsToTheSessionAndResetsPerFrameProperties() {
+        val native = File(invariantGateRepositoryRoot(), "native/media-decoder/media_decoder.cpp").readText()
+        val reset =
+            native.kotlinBlockFrom(
+                openDelimiter = native.indexOf("void resetVideoScratchProperties("),
+                description = "resetVideoScratchProperties",
+                searchForOpening = true,
+            )
+        val detach = reset.indexOf("std::exchange(frame->buf[plane], nullptr)")
+        val clear = reset.indexOf("av_frame_unref(frame)")
+        val attach = reset.indexOf("frame->buf[plane] = buffers[plane]")
+        assertTrue(detach >= 0 && clear > detach && attach > clear)
+        val prepare =
+            native.kotlinBlockFrom(
+                openDelimiter = native.indexOf("AVFrame* prepareVideoScratch("),
+                description = "prepareVideoScratch",
+                searchForOpening = true,
+            )
+        assertTrue("av_frame_is_writable(slot)" in prepare)
+        assertTrue("if (!reusable) check(av_frame_get_buffer(" in prepare)
+        val teardown =
+            native.kotlinBlockFrom(
+                openDelimiter = native.indexOf("~Session()"),
+                description = "Session teardown",
+                searchForOpening = true,
+            )
+        assertTrue("av_frame_free(&scaledScratch)" in teardown)
+        assertTrue("av_frame_free(&rgbaScratch)" in teardown)
+    }
+
     /** Local Video And Transcription Enter Only The Isolated Raw Stream. */
     @Test
     fun localVideoAndTranscriptionEnterOnlyTheIsolatedRawStream() {

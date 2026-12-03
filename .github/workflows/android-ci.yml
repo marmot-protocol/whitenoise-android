@@ -315,6 +315,21 @@ jobs:
       - name: Test media A/V decoder, sandbox and report tooling
         run: python3 -m unittest scripts.test_check_media_av_paced_report scripts.test_media_seccomp_filter scripts.test_media_video_geometry scripts.test_prepare_media_decoder scripts.test_summarize_media_av_capability
 
+      - name: Replay native video scratch buffers
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            BASE_SHA=HEAD^1
+          fi
+          if [[ -n "$BASE_SHA" ]] && git diff --quiet "$BASE_SHA" HEAD -- \
+            native/media-decoder scripts/prepare_media_decoder.py scripts/test_media_video_scratch.py \
+            .github/workflows/android-ci.yml; then
+            exit 0
+          fi
+          python3 scripts/test_media_video_scratch.py
+
       - name: Test package-replacement startup reporter
         run: bash .github/scripts/test-package-replacement-startup-report.sh
 
@@ -507,7 +522,14 @@ jobs:
 
       - name: ktlint and detekt
         if: matrix.phase == 'tooling'
-        run: ./gradlew :app:ktlintCheck :benchmark:ktlintCheck :app:detekt --build-cache --profile --no-daemon --stacktrace
+        run: ./gradlew :app:ktlintCheck :benchmark:ktlintCheck :app:detekt :app:detektDevZapstoreDebug --build-cache --profile --no-daemon --stacktrace
+
+      # The type-resolved task passes silently if it stops resolving types, so prove it still reports each rule.
+      - name: Type-resolved detekt probes
+        if: matrix.phase == 'tooling'
+        run: |
+          python3 -m unittest scripts/test_check_type_resolved_detekt_probes.py
+          python3 scripts/check_type_resolved_detekt_probes.py --build-cache --no-daemon --stacktrace
 
       # Package on a separate runner so release compilation overlaps tooling checks.
       - name: Assemble app for Baseline Profile verification

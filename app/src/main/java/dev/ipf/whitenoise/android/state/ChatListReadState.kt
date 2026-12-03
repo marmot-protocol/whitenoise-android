@@ -28,17 +28,6 @@ internal fun compareOptionalTimelineAtMessageIdHex(
     return compareTimelineAtMessageIdHex(leftAt, leftId, rightAt, rightId)
 }
 
-/** Returns the newest available timestamp without regressing a stored watermark. */
-internal fun monotonicMaxTimelineAt(
-    current: ULong?,
-    incoming: ULong?,
-): ULong? =
-    when {
-        incoming == null -> current
-        current == null -> incoming
-        else -> maxOf(current, incoming)
-    }
-
 /** Keeps the current complete watermark when a mark-read response omits one. */
 private fun mergeMarkReadReadWatermark(
     current: ChatListRowFfi,
@@ -219,19 +208,4 @@ internal fun reduceSubscriptionChatListRow(
         unreadMentionCount = unreadMentionCount,
         unreadMention = unreadMentionCount > 0uL,
     )
-}
-
-/**
- * Fold a successful [markTimelineMessageRead] row into the active chat list.
- * Does not gate on [ConversationController.lastReadMessageId]: concurrent
- * mark-read calls can complete out of order, and monotonic tuple merge rejects
- * rows that are already superseded.
- */
-internal fun foldMarkReadReturnedRow(
-    row: ChatListRowFfi,
-    persistedLastReadTimelineAt: ULong?,
-    applyChatListRow: (ChatListRowFfi) -> Unit,
-): ULong? {
-    applyChatListRow(row)
-    return monotonicMaxTimelineAt(persistedLastReadTimelineAt, row.lastReadTimelineAt)
 }
