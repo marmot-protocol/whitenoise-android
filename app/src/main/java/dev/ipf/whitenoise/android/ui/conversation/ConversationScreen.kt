@@ -487,8 +487,10 @@ internal fun ConversationScreen(
             initialFollowedLatestId = firstFrameSeed.latestTimelineId,
             initialSeedTailAwaitingAuthoritative = firstFrameSeed.awaitingAuthoritativeTimeline,
             surfaceState = presentationState,
-            deferInitialRevealForSearch =
-                chatListOpen && landsAsSearchResult(focusMessageId, focusFromSearch, ttsFocusSessionId),
+            initialSearchTarget =
+                focusMessageId
+                    ?.takeIf { chatListOpen && landsAsSearchResult(it, focusFromSearch, ttsFocusSessionId) }
+                    ?.let { it to focusMessageRequestId },
         )
     // Reveal from the first frame only when the authoritative page is already
     // loaded (the preloaded chat-list-tap path anchors at the tail immediately).
@@ -554,6 +556,7 @@ internal fun ConversationScreen(
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
     SideEffect {
         if (!transcriptReadyToReveal) ConversationTranscriptDrawProbe.retire(controller)
+        if (transcriptReadyToReveal && authoritativeEmptyPresentationReady && !transcriptRoutedAway) navigationState.markTranscriptPresented()
     }
 
     /**
@@ -2189,8 +2192,8 @@ internal fun ConversationScreen(
 
         // Lands a global-search result (#290, #1945), or a speech, playback or attachment destination. It
         // waits for the first-open anchor to settle, loads the bounded window around the exact message and
-        // centers it with a brief highlight, the same affordance the reply-jump uses. Fires once per (chat.id,
-        // focusMessageId). A search target that is missing, deleted or hidden reports that it is unavailable
+        // centers it with a brief highlight, the same affordance the reply-jump uses. Each focus request runs
+        // again even when it targets the same message. A missing, deleted or hidden search target is unavailable
         // and leaves the reader where they were, and a window that could not load offers Retry; other
         // destinations keep their own path and wording. Local-only: no relay fetch.
         LaunchedEffect(
@@ -2214,11 +2217,9 @@ internal fun ConversationScreen(
                     ?.messageIdHex
             }
 
-            val searchFocus = landsAsSearchResult(focusMessageId, focusFromSearch, ttsFocusSessionId)
-            if (!searchFocus) navigationState.initialSearchRevealPending = false
             var focus = latestFocusMessageId() ?: return@LaunchedEffect
             val navigationRequest = navigationState.targetNavigation.begin()
-            if (searchFocus) {
+            if (landsAsSearchResult(focusMessageId, focusFromSearch, ttsFocusSessionId)) {
                 messageNavigator.landSearchFocus(focus, navigationRequest, seededTailState.initialTimelineAnchored)
                 return@LaunchedEffect
             }

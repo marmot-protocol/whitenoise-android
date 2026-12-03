@@ -4,16 +4,24 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -22,6 +30,7 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.chats.globalSearchKey
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -203,15 +212,80 @@ class ShellRouteContractTest {
 
                 assertEquals(0, composed(text))
                 composeRule.onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG, true).assertCountEquals(0)
-                conversationComposer().assertIsDisplayed()
+                conversationComposer().assertIsDisplayed().performTextInput("draft typed before history")
 
                 pageMayAnswer.complete(Unit)
                 awaitCondition { composed(text) == 1 }
+                conversationComposer().assertTextContains("draft typed before history")
             }
         } finally {
             pageMayAnswer.complete(Unit)
         }
     }
+
+    /** Selecting a result for the visible chat keeps its controller and read ownership through the tap. */
+    @Test
+    fun searchingFromTheListForTheOpenChatKeepsReadOwnership() {
+        withSameChatSearch { fixture, holder ->
+            val controller = fixture.appState.attachedConversationControllers().single()
+            val tap = requireNotNull(searchResult(fixture).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            composeRule.runOnUiThread {
+                assertTrue(tap())
+                assertEquals(SEARCH_MESSAGE_ID, holder.selectedChatOpenContext.value.focusMessageId)
+                assertEquals(fixture.target.groupIdHex, fixture.appState.activeConversationGroupIdHex)
+                assertEquals(ConversationTimelineTestIds.ACCOUNT_REF, fixture.appState.activeConversationAccountRef)
+            }
+            settle()
+            val firstRequest = holder.selectedChatOpenContext.value.focusMessageRequestId
+            searchResult(fixture).performClick()
+            assertTrue(holder.selectedChatOpenContext.value.focusMessageRequestId > firstRequest)
+            settle()
+            assertEquals(fixture.target.groupIdHex, fixture.appState.activeConversationGroupIdHex)
+            assertSame(controller, fixture.appState.attachedConversationControllers().single())
+        }
+    }
+
+    /** A result for the chat on the right returns from a chat-details subpage to its transcript. */
+    @Test
+    fun searchingFromTheListForTheOpenChatClosesItsDetails() {
+        withSameChatSearch { fixture, holder ->
+            val heading = hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+            composeRule.onNode(heading and !hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))).performClick()
+            settle()
+            composeRule.onNodeWithTag("chat_info.relays").performScrollTo().performClick()
+            awaitCondition { holder.shellNavigator.stack.last() is ShellRoute.ChatDetailsScreen }
+            settle()
+            conversationComposer().assertDoesNotExist()
+
+            searchResult(fixture).performClick()
+
+            awaitCondition { composed(SEARCH_MESSAGE) == 1 }
+            assertEquals(SEARCH_MESSAGE_ID, holder.selectedChatOpenContext.value.focusMessageId)
+            assertTrue(holder.shellNavigator.stack.last() is ShellRoute.Conversation)
+            conversationComposer().assertIsDisplayed()
+        }
+    }
+
+    private fun withSameChatSearch(exercise: (ReturnFixture, MainShellStateHolder) -> Unit) {
+        val record = timelineRecord(SEARCH_MESSAGE_ID, 1uL, SEARCH_MESSAGE)
+        val fixture =
+            ReturnFixture(
+                timelineScripts = listOf(ScriptedConversationTimelineSubscription(timelinePage(record))),
+                searchableMessages = listOf(record),
+            )
+        withMountedShell(mutableStateOf(EXPANDED_WIDTH), fixture) { _, holder ->
+            openTarget(fixture, holder)
+            awaitCondition { fixture.appState.activeConversationGroupIdHex == fixture.target.groupIdHex }
+            composeRule.onNodeWithContentDescription("Search chats").performClick()
+            composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))).performTextInput(SEARCH_MESSAGE)
+            awaitCondition { composeRule.onAllNodesWithTag(searchResultTag(fixture)).fetchSemanticsNodes().size == 1 }
+            exercise(fixture, holder)
+        }
+    }
+
+    private fun searchResultTag(fixture: ReturnFixture) = "global.search.result.${globalSearchKey(fixture.target.groupIdHex, SEARCH_MESSAGE_ID)}"
+
+    private fun searchResult(fixture: ReturnFixture) = composeRule.onNodeWithTag(searchResultTag(fixture))
 
     /** Reads the committed selection in the tap callback's main-thread turn, before Compose can advance a frame. */
     private fun tapRowAndAssertImmediateSelection(
@@ -275,6 +349,8 @@ class ShellRouteContractTest {
 
         const val OPEN_CHAT_MESSAGE = "open chat only message"
         const val TAPPED_CHAT_MESSAGE = "tapped chat only message"
+        const val SEARCH_MESSAGE = "find this message"
+        val SEARCH_MESSAGE_ID = "ef".repeat(32)
     }
 }
 

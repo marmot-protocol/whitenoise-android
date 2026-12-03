@@ -32,6 +32,8 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatListWindowHandle
@@ -49,6 +51,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.emptyGroupRecord
 import dev.ipf.whitenoise.android.state.emptyTimelinePage
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_ROW_PLACEMENT_MILLIS
 import dev.ipf.whitenoise.android.ui.chats.performUnreadFilterAction
@@ -353,6 +356,7 @@ internal class ReturnFixture(
     private val beforeChatListRow: (groupIdHex: String) -> Unit = {},
     /** Whether an account holds a chat; by default every account holds every row's chat. */
     private val holdsChat: (accountRef: String, groupIdHex: String) -> Boolean = { _, _ -> true },
+    private val searchableMessages: List<TimelineMessageRecordFfi> = emptyList(),
 ) {
     val unreadSnapshotReads = AtomicInteger()
     val avatarReads = AtomicInteger()
@@ -457,6 +461,10 @@ internal class ReturnFixture(
                         ),
                     )
                 "groupDetails" -> groupDetails(args?.getOrNull(1) as? String)
+                "timelineMessages" -> {
+                    val search = (args!![1] as TimelineMessageQueryFfi).search
+                    timelinePage(*searchableMessages.filter { search != null && it.plaintext.contains(search, true) }.toTypedArray())
+                }
                 "chatListRow" -> {
                     val groupIdHex = args?.getOrNull(1) as String
                     beforeChatListRow(groupIdHex)

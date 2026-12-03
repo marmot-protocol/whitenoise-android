@@ -403,10 +403,13 @@ internal fun MainShell(
         visibleActiveListHead: ChatListReturnHead? = null,
         activationBounds: Rect? = null,
     ) {
+        val focusRequestId =
+            if (focusMessageId != null) shellStateHolder.selectedChatOpenContext.value.focusMessageRequestId + 1L else 0L
         val openContext =
             ConversationOpenContext(
                 focusMessageId = focusMessageId?.let(::canonicalMessageId),
                 focusFromSearch = focusMessageId != null,
+                focusMessageRequestId = focusRequestId,
                 activationBounds = activationBounds,
                 chatListOpen = true,
             )
@@ -1612,6 +1615,15 @@ internal fun MainShell(
                     }
                 }
 
+            fun finishAbandonedNotificationOpen(requestId: Long?) {
+                // Leaving before the first frame abandons the request's trace. Finishing an already
+                // completed request is a no-op.
+                requestId?.let {
+                    releaseNotificationFirstFrameGate(it)
+                    NotificationRouteTrace.finishRequest(it)
+                }
+            }
+
             fun backOutOfConversation(content: ConversationTransitionContent) {
                 // Invalidate notification ownership before retaining
                 // the outgoing screen for its Back animation. That
@@ -1626,14 +1638,7 @@ internal fun MainShell(
                         shellNavState,
                         ShellNavigationEvent.ConversationBackedOut,
                     ).state
-                // Backing out before the first frame committed abandons
-                // the trace's owner; finish it here or TOTAL stays open
-                // until the next notification. finishRequest is a no-op
-                // for an already-finished request.
-                content.openContext.notificationRouteTraceRequestId?.let {
-                    releaseNotificationFirstFrameGate(it)
-                    NotificationRouteTrace.finishRequest(it)
-                }
+                finishAbandonedNotificationOpen(content.openContext.notificationRouteTraceRequestId)
                 exitingConversationContent
                     ?.takeIf { it.controller !== content.controller }
                     ?.let { displacedConversationControllers += it.controller }
@@ -1779,10 +1784,20 @@ internal fun MainShell(
                                         updateSettingsViewport(SettingsHomeViewportEvent.OpenNewSettingsVisit)
                                     },
                                     onOpenGroup = { item, focusMessageId, justCreated, visibleHead ->
-                                        val alreadyOpen =
-                                            twoPane && selectedChat?.id == item.id && focusMessageId == null
-                                        if (!alreadyOpen && ownsChatListRoute()) {
-                                            if (twoPane) transitionContent?.let(::backOutOfConversation)
+                                        val sameConversation =
+                                            twoPane &&
+                                                selectedChat?.id == item.id &&
+                                                conversationAccountRef == chatListBindAccountRef
+                                        if (ownsChatListRoute() && (!sameConversation || focusMessageId != null)) {
+                                            if (sameConversation) {
+                                                // Reveal the transcript while keeping the open chat's read ownership.
+                                                selectedConversationSurfaceState.showDetails.value = false
+                                                selectedConversationSurfaceState.showComposerSettings.value = false
+                                                shellNav(ShellNavEvent.CloseChatDetailsScreens)
+                                                finishAbandonedNotificationOpen(selectedChatOpenContext.notificationRouteTraceRequestId)
+                                            } else if (twoPane) {
+                                                transitionContent?.let(::backOutOfConversation)
+                                            }
                                             commitExplicitConversationOpen(item.group.groupIdHex)
                                             openChatFromList(
                                                 item = item,

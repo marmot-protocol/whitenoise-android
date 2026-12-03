@@ -138,6 +138,7 @@ internal fun ConversationMessageList(
                     .drawWithContent {
                         if (transcriptRevealReady()) {
                             drawContent()
+                            if (renderedTimeline.isNotEmpty()) navigationState.markTranscriptPresented()
                             ConversationTranscriptDrawProbe.drawn(
                                 controller,
                                 composedTranscriptRows,

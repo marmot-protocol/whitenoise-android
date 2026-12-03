@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -123,6 +125,53 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             } finally {
                 composeRule.mainClock.autoAdvance = true
             }
+        }
+    }
+
+    /** A search hit selected in the same still-blank pane takes over the first reveal. */
+    @Test
+    fun searchHitReplacingBlankOrdinaryOpenWaitsForItsWindow() {
+        val older = history(count = SEARCH_WINDOW_ROWS)
+        val match = older[older.size / 2].messageIdHex
+        val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
+        val jump = ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(timelinePage(*older.toTypedArray())))
+        withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(jump)) { open ->
+            open.mount(chatListOpen = true)
+            open.assertChromeWithoutIndicator()
+            open.replaceFocus(match)
+            open.assertChromeWithoutIndicator()
+            open.releasePage()
+            open.awaitJumpRequested(attempt = 1)
+            open.assertChromeWithoutIndicator()
+            open.releaseJump(attempt = 1)
+            open.awaitRevealed()
+            composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true).assertIsDisplayed()
+        }
+    }
+
+    /** Selecting, then reselecting a search result keeps the already drawn page visible during both reads. */
+    @Test
+    fun searchHitReplacingVisibleOrdinaryOpenDoesNotHideTheTranscript() {
+        val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
+        val missing = ConversationJumpOutcome.Missing
+        withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(missing, missing)) { open ->
+            open.mount(chatListOpen = true)
+            open.releasePage()
+            open.awaitRevealed()
+            val latestRow =
+                composeRule.onNodeWithTag(messageBubbleRowTestTag(latest.last().messageIdHex), useUnmergedTree = true)
+            latestRow.captureToImage()
+            open.replaceFocus(FIRST_UNREAD_ID)
+            open.awaitJumpRequested(attempt = 1)
+            composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertExists()
+            latestRow.assertIsDisplayed()
+            open.releaseJump(attempt = 1)
+
+            open.replaceFocus(FIRST_UNREAD_ID)
+            open.awaitJumpRequested(attempt = 2)
+            composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertExists()
+            latestRow.assertIsDisplayed()
+            assertNoIndicator()
         }
     }
 
@@ -391,6 +440,8 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
     ) {
         val controller get() = fixture.controller
         private val focus = mutableStateOf<String?>(null)
+        private val focusIsFromSearch = mutableStateOf(false)
+        private val focusRequestId = mutableLongStateOf(0L)
 
         fun mount(
             chatListOpen: Boolean,
@@ -399,6 +450,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             notificationOpenRequestId: Long = 0L,
         ) {
             focus.value = focusMessageId
+            focusIsFromSearch.value = focusFromSearch
             composeRule.setContent {
                 if (mounted.value) {
                     WhiteNoiseTheme {
@@ -408,7 +460,8 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                             controller = fixture.controller,
                             onBack = {},
                             focusMessageId = focus.value,
-                            focusFromSearch = focusFromSearch,
+                            focusFromSearch = focusIsFromSearch.value,
+                            focusMessageRequestId = focusRequestId.longValue,
                             notificationOpenRequestId = notificationOpenRequestId,
                             chatListOpen = chatListOpen,
                         )
@@ -418,7 +471,11 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         }
 
         fun replaceFocus(messageId: String?) {
-            composeRule.runOnIdle { focus.value = messageId }
+            composeRule.runOnIdle {
+                focus.value = messageId
+                focusIsFromSearch.value = messageId != null
+                focusRequestId.longValue += 1L
+            }
         }
 
         /** The composer is usable and no indicator appears through well past both loader grace periods. */
