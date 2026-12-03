@@ -169,14 +169,6 @@ internal fun isSelfOnlyDirectRoster(
     activeAccountIdHex: String?,
 ): Boolean = directConversation && GroupProjector.isSelfSoleMember(members, activeAccountIdHex)
 
-internal fun memberSnapshotRetryDelayMillis(backoffTier: Int): Long {
-    var delayMs = MEMBER_FETCH_INITIAL_RETRY_DELAY_MS
-    repeat(backoffTier.coerceIn(0, MEMBER_FETCH_MAX_BACKOFF_TIER)) {
-        delayMs = nextRetryBackoffMillis(delayMs, MEMBER_FETCH_MAX_RETRY_DELAY_MS)
-    }
-    return delayMs
-}
-
 internal fun applyAuthoritativeChatListMembers(
     groupIdHex: String,
     members: List<AppGroupMemberRecordFfi>,
@@ -237,18 +229,11 @@ internal fun logStaleChatListUnreadRejected(
 internal const val MAX_CHAT_LIST_ACTIVITY_SEQUENCE_HISTORY = 64
 private const val CHAT_LIST_AVATAR_WARM_ROWS = 24
 
-// Maximum number of `groupMembers` FFI roster reads running at once from the
-// chat-list projection. Keeps large accounts from flooding IO at startup while
-// still letting shared-group snapshots materialize in the background.
-private const val MEMBER_FETCH_FANOUT = 4
 internal const val INITIAL_MEMBER_FALLBACK_FANOUT = 8
 internal const val INITIAL_MEMBER_FALLBACK_CUTOFF_MS = 500L
 
 private const val NANOS_PER_MILLISECOND = 1_000_000L
 
-private const val MEMBER_FETCH_INITIAL_RETRY_DELAY_MS = 250L
-private const val MEMBER_FETCH_MAX_RETRY_DELAY_MS = 300_000L
-internal const val MEMBER_FETCH_MAX_BACKOFF_TIER = 11
 private const val PREVIEW_PARSE_FANOUT = 4
 private const val MEDIA_KIND_RESOLVE_FANOUT = 4
 
@@ -263,7 +248,7 @@ internal fun ProfileGroupPickerState.failedWhenAccountWideReadFailed(accountWide
 class ChatsController private constructor(
     internal val appState: WhiteNoiseAppState,
     internal val memberSnapshotLoader: suspend (String, String) -> List<AppGroupMemberRecordFfi>,
-    internal val memberSnapshotRetryDelay: (Int) -> Long,
+    private val memberSnapshotRetryDelay: (Int) -> Long,
     private val groupArchivedUpdater: suspend (String, String, Boolean) -> AppGroupRecordFfi,
     initialAccountRef: String?,
     initialLocalSnapshot: AccountSwitchLocalSnapshot?,
@@ -554,34 +539,6 @@ class ChatsController private constructor(
     // never adds an id here, stays non-removed). Cleared on every bind.
     internal var removedGroupIds: Set<String> = emptySet()
 
-    // Tracks groups whose member fetch is currently in flight, preventing
-    // duplicate FFI work for the same group. Entries are added in
-    // [schedulePendingMemberFetches] and removed in the same coroutine's
-    // `finally`. Failed or transiently-empty loads schedule a backoff retry;
-    // `bind()` clears the set alongside the cache to reset both at once.
-    internal val inFlightMemberFetches = mutableSetOf<String>()
-
-    // Exponential-backoff tier per group for roster reads that fail or return a
-    // roster too incomplete to cache (e.g. empty while catch-up is still
-    // materializing members). The tier is capped, while retries continue until
-    // a roster lands or the group/account lifecycle ends, so Unknown cannot
-    // become permanent after a finite retry budget.
-    internal val memberFetchRetryBackoffTierByGroup = mutableMapOf<String, Int>()
-    internal val memberFetchRetryJobsByGroup = mutableMapOf<String, Job>()
-    internal val failedMemberFetches = mutableSetOf<String>()
-    internal val terminalMemberFetches = mutableSetOf<String>()
-
-    // A self-only direct roster gets one dedicated confirmation read before it
-    // becomes authoritative. Keep this separate from the general backoff tier:
-    // an earlier error or empty read must not consume the self-only grace retry.
-    internal val selfOnlyDirectGraceRetryGroups = mutableSetOf<String>()
-
-    // Widening member snapshots to every group makes the chat-list projection
-    // much more useful, but the app should not start one roster FFI call per
-    // group on large accounts. Keep at most one fetch in flight per group while
-    // bounding simultaneous FFI/IO work across all groups.
-    internal val memberFetchGate = Semaphore(MEMBER_FETCH_FANOUT)
-
     // Parsed markdown for each row's last-message preview, keyed by the exact
     // plaintext (tokens must always describe the text beside them — keying by
     // group or message id would go stale on edits). This is derived UI state
@@ -597,7 +554,7 @@ class ChatsController private constructor(
     // on screen), not a protocol cache — same lifecycle as [previewTokensByText].
     internal var mediaPreviewFallbackByMessageId = mapOf<String, MediaPreviewFallback>()
 
-    // Same single-state invariant as [inFlightMemberFetches], keyed by
+    // Same single-state invariant as [ChatListMemberFetches] in-flight reads, keyed by
     // preview plaintext: pending → in flight (here) → cached.
     internal val inFlightPreviewParses = mutableSetOf<String>()
     internal val inFlightMediaKindResolves = mutableSetOf<String>()
@@ -605,7 +562,7 @@ class ChatsController private constructor(
     internal val mediaKindResolveGate = Semaphore(MEDIA_KIND_RESOLVE_FANOUT)
 
     // Monotonically increments on every `bind()`. Captured by each
-    // [schedulePendingMemberFetches] job; once a later bind has happened
+    // [ChatListMemberFetches.schedulePendingMemberFetches] job; once a later bind has happened
     // (account switch, sign-out, or re-bind), the captured epoch no
     // longer matches and the job drops its result instead of poisoning
     // the new account's cache with stale members.
@@ -1915,6 +1872,45 @@ class ChatsController private constructor(
     }
 
     internal val recomputeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    internal val memberFetches: ChatListMemberFetches =
+        ChatListMemberFetches(
+            host =
+                object : ChatListMemberFetchesHost {
+                    override val accountRef: String? get() = this@ChatsController.accountRef
+                    override val bindEpoch: Long get() = this@ChatsController.bindEpoch
+                    override val memberCacheEpoch: Long get() = this@ChatsController.memberCacheEpoch
+                    override val memberCacheLifetime: StalenessGuard get() = this@ChatsController.memberCacheLifetime
+                    override val recomputeScope: CoroutineScope get() = this@ChatsController.recomputeScope
+                    override val chatRowGroupIds: List<String> get() = chatRows.map { it.groupIdHex }
+
+                    override fun isActiveBindEpoch(epoch: Long): Boolean = this@ChatsController.isActiveBindEpoch(epoch)
+
+                    @Suppress("MaxLineLength") // ktlint keeps this one-expression delegate on one line.
+                    override fun memberSnapshotNeedsFetch(groupIdHex: String): Boolean = this@ChatsController.memberSnapshotNeedsFetch(groupIdHex)
+
+                    @Suppress("MaxLineLength") // ktlint keeps this one-expression delegate on one line.
+                    override fun hasChatRow(groupIdHex: String): Boolean = chatRowsByGroup.containsKey(chatRowKey(groupIdHex))
+
+                    override fun publishFetchedMemberSnapshot(
+                        groupIdHex: String,
+                        members: List<AppGroupMemberRecordFfi>,
+                        epoch: Long,
+                        cacheEpoch: Long,
+                    ) = applyFetchedMemberSnapshot(
+                        groupIdHex = groupIdHex,
+                        members = members,
+                        epoch = epoch,
+                        cacheEpoch = cacheEpoch,
+                    )
+
+                    override fun advanceMemberSnapshotsRevision() {
+                        memberSnapshotsRevision += 1L
+                    }
+                },
+            memberSnapshotLoader = memberSnapshotLoader,
+            memberSnapshotRetryDelay = memberSnapshotRetryDelay,
+        )
     private val presentationLifetime = ChatListPresentationLifetime(recomputeScope) { recompute() }
 
     /** Keeps folded native updates synchronous while coalescing only their visible publication. */
@@ -2016,13 +2012,7 @@ class ChatsController private constructor(
         presentationMembersByGroup = emptyMap()
         memberSnapshotsRevision += 1L
         removedGroupIds = emptySet()
-        inFlightMemberFetches.clear()
-        memberFetchRetryJobsByGroup.values.forEach(Job::cancel)
-        memberFetchRetryJobsByGroup.clear()
-        memberFetchRetryBackoffTierByGroup.clear()
-        failedMemberFetches.clear()
-        terminalMemberFetches.clear()
-        selfOnlyDirectGraceRetryGroups.clear()
+        memberFetches.clear()
         previewTokensByText = emptyMap()
         inFlightPreviewParses.clear()
         mediaPreviewFallbackByMessageId = emptyMap()
@@ -2104,7 +2094,7 @@ class ChatsController private constructor(
         // For any group we don't yet have members cached for, fan out a
         // one-shot members fetch so unnamed titles and the profile sheet's
         // shared-groups list can resolve from local snapshots.
-        if (scheduleBackgroundEnrichment) schedulePendingMemberFetches()
+        if (scheduleBackgroundEnrichment) memberFetches.schedulePendingMemberFetches()
         // Likewise, fan out off-main markdown parses for any preview text we
         // haven't tokenized yet; each completion folds back via
         // scheduleRecompute() so a burst coalesces into one rebuild.
@@ -2121,13 +2111,9 @@ class ChatsController private constructor(
      * profile-sheet shared-group intersections see the local member snapshot,
      * with a burst of completions coalesced into one rebuild.
      */
-    internal fun requestMemberSnapshots(groupIds: Iterable<String>) {
-        schedulePendingMemberFetches(groupIds)
-    }
+    internal fun requestMemberSnapshots(groupIds: Iterable<String>) = memberFetches.requestMemberSnapshots(groupIds)
 
-    internal fun cancelMemberSnapshotRetry(groupIdHex: String) {
-        memberFetchRetryJobsByGroup.remove(groupIdHex)?.cancel()
-    }
+    internal fun retryMemberSnapshots(groupIds: Iterable<String>) = memberFetches.retryMemberSnapshots(groupIds)
 
     private fun applyAccountSwitchLocalSnapshot(snapshot: AccountSwitchLocalSnapshot) {
         accountRef = snapshot.accountRef
