@@ -26,7 +26,7 @@ class NotificationMarkReadWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val application = applicationContext as? WhiteNoiseApplication ?: return Result.success()
-        val retryStore = NotificationActionRetryStore.create(applicationContext)
+        val retryStore = NotificationActionRetryStore.create(applicationContext, actionOwner)
         val retryKey = id.toString()
         val action =
             NotificationActionWorkData
@@ -163,6 +163,7 @@ class NotificationMarkReadWorker(
                     .putBoolean(DISMISS_CARD_KEY, dismissCard)
                     .build()
             return OneTimeWorkRequestBuilder<NotificationMarkReadWorker>()
+                .addTag(notificationActionAccountTag(action.target.accountRef))
                 .setInputData(input)
                 .setBackoffCriteria(
                     BackoffPolicy.EXPONENTIAL,

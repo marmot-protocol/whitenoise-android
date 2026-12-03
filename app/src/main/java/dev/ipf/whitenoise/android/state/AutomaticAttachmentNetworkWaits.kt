@@ -41,6 +41,7 @@ internal fun NetworkType.isNarrowerThan(requested: NetworkType): Boolean =
  * work is recorded, a record is dropped once its work finishes, and a sweep prunes any whose work no longer waits,
  * so the file stays as small as the narrowed backlog. One process-wide instance serialises every read-modify-write.
  */
+@Suppress("TooManyFunctions") // One sealed registry: its record, settle and account-cleanup paths share one lock.
 internal class AutomaticAttachmentNetworkWaits(
     private val records: AttachmentInstallerHandoffRecordStore,
 ) {
@@ -124,6 +125,10 @@ internal class AutomaticAttachmentNetworkWaits(
         val name = attachmentDownloadWorkName(request)
         return update { if (name in it) it - name else it }
     }
+
+    /** Drops the recorded waits of every account [departed] accepts in one sealed write, reporting whether it saved. */
+    fun forgetAccounts(departed: (accountRef: String) -> Boolean): Boolean =
+        update { current -> current.filterValues { decode(it)?.request?.accountRef?.let(departed) != true } }
 
     /** The recorded waits for [accountRef]. */
     fun waiting(accountRef: String): List<Wait> {

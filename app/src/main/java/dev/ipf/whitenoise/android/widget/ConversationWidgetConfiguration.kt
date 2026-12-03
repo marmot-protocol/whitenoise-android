@@ -62,6 +62,18 @@ internal class ConversationWidgetConfiguration(
         synchronized(mutationLock) { store.write(id.toString(), null) }
     }
 
+    /** Forgets each widget choice whose account label [removeAccount] accepts; that widget asks to be set up again. */
+    fun removeAccounts(removeAccount: (String) -> Boolean) {
+        synchronized(mutationLock) {
+            val current = store.readAll()
+            val kept =
+                current.filterValues { value ->
+                    !runCatching { removeAccount(JSONObject(value).getString("account")) }.getOrDefault(false)
+                }
+            if (kept.size != current.size) check(store.replaceAllDurably(kept)) { "widget cleanup not saved" }
+        }
+    }
+
     companion object {
         // Each configuration instance wraps its own store; all updates share one encrypted map.
         private val mutationLock = Any()

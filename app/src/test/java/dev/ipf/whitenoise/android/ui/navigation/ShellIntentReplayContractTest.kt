@@ -547,7 +547,7 @@ class ShellIntentReplayContractTest {
                 messageIdHex = null,
                 kind = NotificationTargetKind.MESSAGE,
             )
-        val token = NotificationTapTokens.create(context).tokenFor(NOTIFICATION_KEY)
+        val token = NotificationTapTokens.create(context).tokenFor(NOTIFICATION_KEY, target.accountRef)
         return Intent(context, MainActivity::class.java).also {
             NotificationNavigation.applyToIntent(it, target, NOTIFICATION_KEY, token)
         }
