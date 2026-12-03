@@ -629,17 +629,19 @@ internal class ConversationReverseDragSelectionTest {
             }
             composeRule.waitForIdle()
 
+            // This controller is never started, so the transcript stays withheld and its rows keep their
+            // semantics in the unmerged tree alone.
             val lowerId = records[3].messageIdHex
             val higherId = records[1].messageIdHex
             val middleId = records[2].messageIdHex
             val lower =
                 composeRule
-                    .onNodeWithTag(messageBubbleRowTestTag(lowerId))
+                    .onNodeWithTag(messageBubbleRowTestTag(lowerId), useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .boundsInRoot.center
             val higher =
                 composeRule
-                    .onNodeWithTag(messageBubbleRowTestTag(higherId))
+                    .onNodeWithTag(messageBubbleRowTestTag(higherId), useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .boundsInRoot.center
             val root = composeRule.onNodeWithTag("reverse-drag-conversation-host")

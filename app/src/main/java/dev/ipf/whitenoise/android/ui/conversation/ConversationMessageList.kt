@@ -25,8 +25,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -149,9 +149,8 @@ internal fun ConversationMessageList(
                         } else {
                             ConversationTranscriptDrawProbe.retire(controller)
                         }
-                    }.semantics {
-                        if (!transcriptReadyToReveal) hideFromAccessibility()
-                    }.performanceTestTag(
+                    }.withheldTranscriptSemantics(withheld = !transcriptReadyToReveal)
+                    .performanceTestTag(
                         PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE,
                         enabled = transcriptReadyToReveal && renderedTimeline.isNotEmpty(),
                     ).onGloballyPositioned(timelineViewport::onPaintViewportMeasured)
@@ -412,4 +411,14 @@ private fun BoxScope.ConversationJumpControls(
             )
         }
     }
+}
+
+/**
+ * Keeps a transcript that is not revealed yet out of accessibility. Its rows are already composed behind the
+ * closed draw gate, and hiding the list node alone leaves them open to touch exploration, so the whole
+ * subtree's semantics are cleared until the reveal.
+ */
+private fun Modifier.withheldTranscriptSemantics(withheld: Boolean): Modifier {
+    if (!withheld) return this
+    return clearAndSetSemantics { hideFromAccessibility() }
 }
