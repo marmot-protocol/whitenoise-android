@@ -4,6 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
+import java.util.Locale
+
+/** [item] as a picker choice that the entity picker sheet draws as a [ChatPickerRow]. */
+internal fun chatPickerItem(
+    item: ChatListItem,
+    title: String,
+): WhiteNoisePickerItem = WhiteNoisePickerItem(id = item.id.lowercase(Locale.ROOT), title = title, chat = item)
 
 /**
  * A chat offered for selection outside the chat list (Forward, Share, Add to groups, Make admin). It is the chat

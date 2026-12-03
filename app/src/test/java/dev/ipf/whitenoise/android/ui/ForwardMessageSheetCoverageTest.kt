@@ -82,13 +82,14 @@ class ForwardMessageSheetCoverageTest {
         // Forward draws the chat list's own row in selection mode, whose checkbox target exports the selected state.
         assertTrue("ChatPickerRow(" in targetList && "selected = item.group.groupIdHex" in targetList)
         val pickerRow = sourceFile("ui/chats/ChatPickerRow.kt").readText().functionBody("ChatPickerRow")
-        assertTrue("ChatRow(" in pickerRow && "selectionMode = selectable" in pickerRow && "selected = selected && selectable" in pickerRow)
+        assertTrue("ChatRow(" in pickerRow && "selectionMode = selectable" in pickerRow)
+        assertTrue("selected = selected && selectable" in pickerRow)
         assertTrue(
             "role = Role.Checkbox" in sourceFile("ui/chats/ChatRowLayout.kt").readText().functionBody("ChatRowLayout"),
         )
     }
 
-    /** Account and chat identifiers must never enter the plain saved-state Bundle. */
+    /** Every picker of chats draws the chat list's own row, never a person row. */
     @Test
     fun everyChatPickerDrawsTheChatListRow() {
         val sheet = sourceFile("ui/common/WhiteNoiseEntityPickerSheet.kt").readText()
@@ -101,17 +102,20 @@ class ForwardMessageSheetCoverageTest {
             assertTrue("$path must draw chats with ChatPickerRow", "ChatPickerRow(" in source)
             assertFalse("$path must not draw chats as person rows", "PersonRow(" in source)
         }
-        mapOf(
-            "ui/settings/ChatFolderEditScreen.kt" to 2,
-            "ui/settings/NotificationProfileEditScreen.kt" to 1,
-            "ui/chats/GlobalSearchExecution.kt" to 1,
-        ).forEach { (path, chatLists) ->
-            val source = sourceFile(path).readText()
-            assertTrue("$path must hand its chats to the sheet", Regex("chat = item\\b").findAll(source).count() == chatLists)
+        listOf(
+            Triple("ui/settings/ChatFolderEditScreen.kt", "chatPickerItem(", 2),
+            Triple("ui/settings/NotificationProfileEditScreen.kt", "chatPickerItem(", 1),
+            Triple("ui/chats/GlobalSearchExecution.kt", "chat = item,", 1),
+        ).forEach { (path, marker, chatLists) ->
+            val count = sourceFile(path).readText().windowed(marker.length).count { it == marker }
+            assertTrue("$path must hand its chats to the sheet", count == chatLists)
         }
         listOf("ui/settings/ChatFolderEditScreen.kt", "ui/settings/NotificationProfileEditScreen.kt").forEach { path ->
             val sheetCalls = sourceFile(path).readText().split("WhiteNoiseEntityPickerSheet(").drop(1)
-            assertTrue("$path must give the sheet the state its chat rows read", sheetCalls.any { "appState = appState" in it })
+            assertTrue(
+                "$path must give the sheet the state its chat rows read",
+                sheetCalls.any { "appState = appState" in it },
+            )
         }
         assertTrue(
             "search chat filters must carry the state their chat rows read",
@@ -119,6 +123,7 @@ class ForwardMessageSheetCoverageTest {
         )
     }
 
+    /** Account and chat identifiers must never enter the plain saved-state Bundle. */
     @Test
     fun forwardPickerStateStaysOutOfTheSavedStateBundle() {
         assertFalse("rememberSaveable" in forwardPickerSource().readText())

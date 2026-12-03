@@ -85,8 +85,9 @@ class EntityPickerSheetScreenshotTest {
         val titles = mapOf(GROUP_A to "Alice", GROUP_B to "Bob")
         rule.setContent {
             val items = appState.chatListItems.map { WhiteNoisePickerItem(it.id, titles.getValue(it.id), chat = it) }
+            val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             WhiteNoiseTheme(darkTheme = dark, fontScale = if (rtl) 2f else 1f) {
-                CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     WhiteNoiseEntityPickerSheet(
                         title = "Included chats",
                         items = items,

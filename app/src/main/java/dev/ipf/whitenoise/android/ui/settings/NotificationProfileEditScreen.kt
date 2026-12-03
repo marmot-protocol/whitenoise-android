@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.notificationProfiles
+import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
 import dev.ipf.whitenoise.android.ui.chats.newchat.deriveRecipientCandidates
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
@@ -361,12 +362,8 @@ private fun AllowedChatsPicker(
     val profileRevision = appState.profileRevisionForCompose
     val rows =
         remember(appState.chatListItems, appState.archivedChatListItems, profileRevision, groupTitleCopy) {
-            allLoadedFolderChats(appState.chatListItems, appState.archivedChatListItems).map { item ->
-                WhiteNoisePickerItem(
-                    id = item.id.lowercase(Locale.ROOT),
-                    title = chatListItemDisplayTitle(item, appState, groupTitleCopy),
-                    chat = item,
-                )
+            allLoadedFolderChats(appState.chatListItems, appState.archivedChatListItems).map {
+                chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy))
             }
         }
     WhiteNoiseEntityPickerSheet(

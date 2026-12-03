@@ -121,41 +121,25 @@ fun WhiteNoiseEntityPickerSheet(
                         .semantics { collectionInfo = CollectionInfo(visible.size, 1) },
                 contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Related),
             ) {
-                if (visible.isEmpty()) {
-                    item { WhiteNoiseEmptyState(stringResource(R.string.no_matches)) }
-                }
+                if (visible.isEmpty()) item { WhiteNoiseEmptyState(stringResource(R.string.no_matches)) }
                 itemsIndexed(visible, key = { _, item -> item.id }) { index, item ->
-                    val rowSelect =
-                        onSelect?.let { select ->
-                            { id: String ->
-                                if (terminal.acceptsInput) {
-                                    if (multiple) select(id) else terminal.close(id, select)
+                    WhiteNoiseEntityPickerItemRow(
+                        item = item,
+                        index = index,
+                        count = visible.size,
+                        checked = item.id in selectedIds,
+                        multiple = multiple,
+                        onSelect =
+                            onSelect?.let { select ->
+                                { id ->
+                                    if (terminal.acceptsInput) {
+                                        if (multiple) select(id) else terminal.close(id, select)
+                                    }
                                 }
-                            }
-                        }
-                    val chat = item.chat
-                    if (chat != null && appState != null) {
-                        ChatPickerRow(
-                            appState = appState,
-                            item = chat,
-                            selected = item.id in selectedIds,
-                            onToggle = { rowSelect?.invoke(item.id) },
-                            title = item.title,
-                            enabled = item.enabled,
-                            selectable = rowSelect != null,
-                            testTag = "$rowTagPrefix.${item.id}",
-                        )
-                    } else {
-                        WhiteNoisePickerRow(
-                            item = item,
-                            index = index,
-                            count = visible.size,
-                            checked = item.id in selectedIds,
-                            multiple = multiple,
-                            onSelect = rowSelect,
-                            modifier = Modifier.testTag("$rowTagPrefix.${item.id}"),
-                        )
-                    }
+                            },
+                        tag = "$rowTagPrefix.${item.id}",
+                        appState = appState,
+                    )
                 }
             }
             if (onDone != null) {
@@ -165,6 +149,36 @@ fun WhiteNoiseEntityPickerSheet(
                 ) { Text(stringResource(R.string.done)) }
             }
         }
+    }
+}
+
+/** A chat item with [appState] draws the chat list's own row; any other item draws a [WhiteNoisePickerRow]. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun WhiteNoiseEntityPickerItemRow(
+    item: WhiteNoisePickerItem,
+    index: Int,
+    count: Int,
+    checked: Boolean,
+    multiple: Boolean,
+    onSelect: ((String) -> Unit)?,
+    tag: String,
+    appState: WhiteNoiseAppState?,
+) {
+    val chat = item.chat
+    if (chat != null && appState != null) {
+        ChatPickerRow(
+            appState = appState,
+            item = chat,
+            selected = checked,
+            onToggle = { onSelect?.invoke(item.id) },
+            title = item.title,
+            enabled = item.enabled,
+            selectable = onSelect != null,
+            testTag = tag,
+        )
+    } else {
+        WhiteNoisePickerRow(item, index, count, checked, multiple, onSelect, Modifier.testTag(tag))
     }
 }
 
