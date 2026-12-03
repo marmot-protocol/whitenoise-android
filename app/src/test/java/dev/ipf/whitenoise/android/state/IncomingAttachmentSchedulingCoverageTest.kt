@@ -90,9 +90,10 @@ class IncomingAttachmentSchedulingCoverageTest {
 
         assertTrue(
             "durable automatic work must go through admission",
-            "downloadAutomaticAttachment(" in source.functionBody("downloadAttachmentForDurableWork"),
+            "downloads.downloadAutomaticAttachment(" in source.functionBody("downloadAttachmentForDurableWork"),
         )
-        val attempts = source.functionBody("downloadAutomaticAttachment")
+        val downloads = source("state/AppAttachmentDownloads.kt")
+        val attempts = downloads.functionBody("downloadAutomaticAttachment")
         assertTrue(
             "every automatic attempt must be admitted against the live policy",
             "awaitAutomaticAttachmentAdmission(" in attempts,
@@ -101,14 +102,18 @@ class IncomingAttachmentSchedulingCoverageTest {
             "a lasting pause must end in re-admission, not hold a download slot",
             "NativeAttachmentPausedException" in attempts,
         )
-        val admission = source.functionBody("awaitAutomaticAttachmentAdmission")
+        val admission = downloads.functionBody("awaitAutomaticAttachmentAdmission")
         assertTrue(
             "admission must use the live per-type policy",
-            "automaticAttachmentPolicy(accountRef)" in admission,
+            "host.automaticAttachmentPolicy(accountRef)" in admission,
+        )
+        assertTrue(
+            "the AppState host must forward admission to the live policy reader",
+            "this@WhiteNoiseAppState.automaticAttachmentPolicy(accountRef)" in source,
         )
         assertTrue(
             "admission must wait for a native approval that allows this type",
-            "awaitApplied(accountRef) { it.allows(type) }" in admission,
+            "host.nativeAttachmentPermissions.awaitApplied(accountRef) { it.allows(type) }" in admission,
         )
         assertTrue(
             "durable observation must bound a pause",

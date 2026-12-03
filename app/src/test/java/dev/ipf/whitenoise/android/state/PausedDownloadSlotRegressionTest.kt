@@ -164,12 +164,8 @@ class PausedDownloadSlotRegressionTest {
             (visible + waiting).awaitAll()
         }
 
-    /** The app's download gate, read the way the fixture injects its other private state. */
-    private fun gate(): AttachmentDownloadGate =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("attachmentDownloadGate")
-            .apply { isAccessible = true }
-            .get(fixture.state) as AttachmentDownloadGate
+    /** The app's download gate, owned by the attachment downloads owner. */
+    private fun gate(): AttachmentDownloadGate = fixture.state.downloads.attachmentDownloadGate
 
     /** Downloads [index] as a visible bubble does, or as a tap with [priority] Interactive. */
     private suspend fun download(

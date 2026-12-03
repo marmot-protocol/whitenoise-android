@@ -9,10 +9,12 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,25 +32,28 @@ class TtsRatePickerTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun customRateDialogAcceptsDecimalTextInput() {
+    fun decimalInputAppliesEditedRate() {
+        var appliedRate: Float? = null
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                TtsCustomRateDialog(
+                TtsCustomRateEditor(
                     initialRate = 1.0f,
                     onDismiss = {},
-                    onRateSelected = {},
+                    onRateSelected = { appliedRate = it },
                 )
             }
         }
 
         composeRule.onNode(hasSetTextAction()).performTextReplacement("1.2")
+        composeRule.onNodeWithText(app.getString(R.string.tts_rate_apply)).performClick()
+        composeRule.runOnIdle { assertEquals(1.2f, appliedRate) }
     }
 
     @Test
     fun clearedCustomRateShowsInlineAndAccessibilityError() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                TtsCustomRateDialog(
+                TtsCustomRateEditor(
                     initialRate = 1.0f,
                     onDismiss = {},
                     onRateSelected = {},
