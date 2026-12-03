@@ -384,15 +384,15 @@ internal class IsolatedAvStream private constructor(
             val output = AvStreamOutput.from(values, edge, wantVideo, wantAudio)
             AvStreamProtocol.requireReadKind(preferred, output.kind)
             when (output.kind) {
-                0 -> AvStreamFrame.End
-                3 -> AvStreamFrame.VideoEnd
-                4 -> AvStreamFrame.AudioEnd
-                5 -> AvStreamFrame.AudioDeferred
-                1 ->
+                AvStreamProtocol.OUTPUT_END -> AvStreamFrame.End
+                AvStreamProtocol.OUTPUT_VIDEO_END -> AvStreamFrame.VideoEnd
+                AvStreamProtocol.OUTPUT_AUDIO_END -> AvStreamFrame.AudioEnd
+                AvStreamProtocol.OUTPUT_AUDIO_DEFERRED -> AvStreamFrame.AudioDeferred
+                AvStreamProtocol.OUTPUT_VIDEO ->
                     copyRawVideoFrame(checkNotNull(video).value, output, bitmaps) {
                         !lifetime.closed && admissions.isCurrent(lane, ownerEpoch, this)
                     }
-                else -> {
+                AvStreamProtocol.OUTPUT_AUDIO -> {
                     val source = checkNotNull(audio).value.mapReadOnly()
                     try {
                         val bytes = ByteArray(output.byteCount)
@@ -406,6 +406,7 @@ internal class IsolatedAvStream private constructor(
                         SharedMemory.unmap(source)
                     }
                 }
+                else -> error("Unknown A/V stream output kind")
             }
         }
 
