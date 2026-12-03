@@ -62,15 +62,12 @@ internal class ConversationCameraPrivacyGuard private constructor(
             state.returning = false
             policy.evaluateReturn()
         }
-        if (policy.lockVisible) {
-            retainLockFlag()
-            activity.finish()
-        }
+        closeIfLocked()
     }
 
     override fun onResume(owner: LifecycleOwner) {
         applyPreference()
-        if (!activity.isFinishing && !policy.lockVisible) releaseLockFlag()
+        if (!closeIfLocked() && !activity.isFinishing) releaseLockFlag()
     }
 
     override fun onPause(owner: LifecycleOwner) {
@@ -86,6 +83,14 @@ internal class ConversationCameraPrivacyGuard private constructor(
         releaseLockFlag()
         if (preferenceFlagRetained) activity.window.releaseSecureFlag()
         preferenceFlagRetained = false
+    }
+
+    /** Closes the camera, its window kept secure, while the App Lock screen shows; MainActivity then shows it. */
+    private fun closeIfLocked(): Boolean {
+        if (!policy.lockVisible) return false
+        retainLockFlag()
+        if (!activity.isFinishing) activity.finish()
+        return true
     }
 
     private fun applyPreference() {
@@ -108,20 +113,25 @@ internal class ConversationCameraPrivacyGuard private constructor(
     }
 
     companion object {
-        /** Installs the guard from [activity]'s onCreate, before it sets content. */
+        /**
+         * Installs the guard from [activity]'s onCreate, before it sets content. Returns false when the camera is
+         * already closing for App Lock, so the caller neither composes it nor starts the camera.
+         */
         fun install(
             activity: ComponentActivity,
             restored: Boolean,
             policy: ConversationCameraPrivacyPolicy =
                 AppStateCameraPrivacyPolicy((activity.application as WhiteNoiseApplication).appState),
-        ) {
+        ): Boolean {
             val state = ViewModelProvider(activity)[ConversationCameraReturnState::class.java]
             // A restore without retained state is a new process, so the app was in the background.
-            if (restored && !state.created) state.returning = true
+            val newProcess = restored && !state.created
             state.created = true
             val guard = ConversationCameraPrivacyGuard(activity, policy, state)
             guard.applyPreference()
             activity.lifecycle.addObserver(guard)
+            if (newProcess) policy.evaluateReturn()
+            return !guard.closeIfLocked()
         }
     }
 }

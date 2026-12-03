@@ -35,6 +35,16 @@
           "MED-001"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "In-app camera screenshot and App Lock window policy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ConversationCameraActivity.kt",
+        "anchor": "ConversationCameraPrivacyGuard.install(",
+        "test_ids": [
+          "SEC-002"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

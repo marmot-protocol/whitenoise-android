@@ -107,16 +107,35 @@ class ConversationCameraPrivacyCoverageTest {
         GuardedCameraActivity.policy = policy
         val restored = Robolectric.buildActivity(GuardedCameraActivity::class.java).also(controllers::add)
 
-        restored.create(Bundle()).start()
+        restored.create(Bundle())
 
-        assertEquals(1, policy.returns)
+        assertEquals("the restore asks App Lock before the camera shows", 1, policy.returns)
         assertTrue("a restored camera closes when the lock shows", restored.get().isFinishing)
+        assertFalse("the closing camera composes nothing", restored.get().contentShown)
+        restored.start()
+        assertEquals("starting the closing camera asks nothing more", 1, policy.returns)
     }
 
     @Test
     fun aLockAlreadyShowingClosesTheCamera() {
         policy.lockVisible = true
-        assertTrue(launch().get().isFinishing)
+        val camera = launch().get()
+        assertTrue(camera.isFinishing)
+        assertFalse("the camera never composes over a showing lock", camera.contentShown)
+        assertTrue(camera.isSecure())
+    }
+
+    @Test
+    fun aLockShowingWhenTheCameraResumesClosesIt() {
+        val camera = launch()
+        assertTrue("an unlocked launch shows the camera", camera.get().contentShown)
+
+        camera.pause()
+        policy.lockVisible = true
+        camera.resume()
+
+        assertTrue("a resume under the lock closes the camera", camera.get().isFinishing)
+        assertTrue(camera.get().isSecure())
     }
 
     @Test
@@ -125,6 +144,10 @@ class ConversationCameraPrivacyCoverageTest {
         val install =
             onCreate.indexOf("ConversationCameraPrivacyGuard.install(this, restored = savedInstanceState != null)")
         assertTrue("ConversationCameraActivity must install the privacy guard", install >= 0)
+        assertTrue(
+            "a camera closing for App Lock must not set content",
+            "ConversationCameraPrivacyGuard.install(this, restored = savedInstanceState != null)) return" in onCreate,
+        )
         assertTrue("the guard must be installed before the camera content", install < onCreate.indexOf("setContent"))
         assertTrue("the guard must be installed before an early finish", install < onCreate.indexOf("finish()"))
 
@@ -164,12 +187,18 @@ private const val MEDIA = "src/main/java/dev/ipf/whitenoise/android/ui/conversat
 internal class GuardedCameraActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ConversationCameraPrivacyGuard.install(
-            this,
-            restored = savedInstanceState != null,
-            policy = checkNotNull(policy),
-        )
+        val showing =
+            ConversationCameraPrivacyGuard.install(
+                this,
+                restored = savedInstanceState != null,
+                policy = checkNotNull(policy),
+            )
+        if (showing) contentShown = true
     }
+
+    /** Whether onCreate went on to set content, as the camera does when the guard lets it. */
+    var contentShown = false
+        private set
 
     companion object {
         var policy: ConversationCameraPrivacyPolicy? = null

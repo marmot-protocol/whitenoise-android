@@ -49,7 +49,7 @@ class ConversationCameraActivity : ComponentActivity() {
      */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ConversationCameraPrivacyGuard.install(this, restored = savedInstanceState != null)
+        if (!ConversationCameraPrivacyGuard.install(this, restored = savedInstanceState != null)) return
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

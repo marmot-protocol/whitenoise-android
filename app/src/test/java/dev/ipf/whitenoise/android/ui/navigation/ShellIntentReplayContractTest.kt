@@ -439,6 +439,12 @@ class ShellIntentReplayContractTest {
             assertFalse("a forged tile action must not queue the chooser", tileRoute(activity).pending)
             assertEquals("a forged update action must not queue the sheet", 0, activity.updateTaps().pending)
 
+            // Under any other action the update URI is an ordinary unsupported link and never opens the sheet.
+            activity.newIntent(Intent(forgedUpdate).setAction(Intent.ACTION_VIEW))
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertEquals("an update URI under another action never queues the sheet", 0, activity.updateTaps().pending)
+            val beforeMinted = inboundState(activity).routeGeneration
+
             activity.newIntent(NotificationProfileTileRoute.launchIntent(context))
             val updateTap = Intent(context, MainActivity::class.java)
             AppUpdateNavigation.applyToIntent(updateTap, "2026.6.20", NotificationTapTokens.create(context))
@@ -447,7 +453,7 @@ class ShellIntentReplayContractTest {
             assertTrue("the tile's own launch still queues the chooser", tileRoute(activity).pending)
             assertEquals("the update notification's own tap still queues the sheet", 1, activity.updateTaps().pending)
             val afterMinted = inboundState(activity).routeGeneration
-            assertEquals("the app's own taps are the newest routes", generation + 2, afterMinted)
+            assertEquals("the app's own taps are the newest routes", beforeMinted + 2, afterMinted)
         }
     }
 
