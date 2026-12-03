@@ -54,11 +54,16 @@ class StartupUnreadHydrationCoverageTest {
     @Test
     fun suppressionAwareUnreadReconciliationStartsAfterTheFirstLocalFrame() {
         val source = appStateSource().readText()
-        val recorder = source.functionBody("recordStartupLocalSnapshotRendered")
+        val recorder = source.functionBody("startDeferredStartupUnreadRefresh")
+        val firstFrame = traceSource().readText().functionBody("recordStartupLocalSnapshotRendered")
 
         assertTrue(
             "the first-frame hook must release the deferred unread pass",
-            "pendingStartupUnreadRefresh" in recorder,
+            "pendingStartupUnreadRefresh" in recorder && "host.onStartupFirstLocalFrameRecorded()" in firstFrame,
+        )
+        assertTrue(
+            "the AppState host must forward the first-frame hook to the deferred unread pass",
+            "onStartupFirstLocalFrameRecorded() = startDeferredStartupUnreadRefresh()" in source,
         )
         assertTrue(
             "the deferred pass must run on a process-lifetime scope",
@@ -73,6 +78,12 @@ class StartupUnreadHydrationCoverageTest {
             "accountListLifetime.isCurrent" in recorder && "stillCurrent = accountListIsCurrent" in recorder,
         )
     }
+
+    private fun traceSource(): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/state/AppPerformanceTrace.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppPerformanceTrace.kt"),
+        ).firstOrNull(File::exists) ?: error("Missing AppPerformanceTrace.kt source file")
 
     private fun appStateSource(): File =
         listOf(

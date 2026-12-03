@@ -69,13 +69,16 @@ class AppStartupReadinessTest {
     @Test
     fun unreadFoldStartsOnlyAfterTheFirstLocalFrame() {
         val source = appStateSource()
-        val recorder = source.functionBody("recordStartupLocalSnapshotRendered")
+        val firstFrame = traceSource().functionBody("recordStartupLocalSnapshotRendered")
+        val recorder = source.functionBody("startDeferredStartupUnreadRefresh")
 
-        assertTrue(recorder.indexOf("startupFirstLocalFrameRecorded = true") >= 0)
+        assertTrue(firstFrame.indexOf("startupFirstLocalFrameRecorded = true") >= 0)
         assertTrue(
-            recorder.indexOf("refreshAccountUnreadCounts") >
-                recorder.indexOf("startupFirstLocalFrameRecorded = true"),
+            firstFrame.indexOf("host.onStartupFirstLocalFrameRecorded()") >
+                firstFrame.indexOf("startupFirstLocalFrameRecorded = true"),
         )
+        assertTrue(source.contains("onStartupFirstLocalFrameRecorded() = startDeferredStartupUnreadRefresh()"))
+        assertTrue(recorder.contains("refreshAccountUnreadCounts"))
         assertTrue("The deferred fold must survive screen disposal", recorder.contains("mutationsScope.launch"))
         assertTrue(recorder.contains("accountListLifetime.isCurrent"))
         assertTrue(recorder.contains("stillCurrent = accountListIsCurrent"))
@@ -86,6 +89,12 @@ class AppStartupReadinessTest {
             File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
             File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
         ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppState.kt")
+
+    private fun traceSource(): String =
+        sequenceOf(
+            File("src/main/java/dev/ipf/whitenoise/android/state/AppPerformanceTrace.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppPerformanceTrace.kt"),
+        ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppPerformanceTrace.kt")
 
     private fun accountUnreadRefreshSource(): String =
         sequenceOf(

@@ -109,7 +109,7 @@ class StalenessGuardCoverageTest {
                         "runtimeGeneration == requestRuntimeGeneration",
                         "localNotificationSettings = settings",
                     ),
-                "AppState.kt:recordStartupLocalSnapshotRendered" to
+                "AppState.kt:startDeferredStartupUnreadRefresh" to
                     listOf("accountListLifetime.isCurrent", "stillCurrent = accountListIsCurrent"),
                 "AppLauncherShortcuts.kt:refreshPinnedConversationPresentation" to
                     listOf("isPublicationCurrent(publicationGeneration)", "runtimeGeneration == runtime"),
