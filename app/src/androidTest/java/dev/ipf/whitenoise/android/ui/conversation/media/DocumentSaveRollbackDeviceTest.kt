@@ -42,8 +42,8 @@ class DocumentSaveRollbackDeviceTest {
                             selectDestination = { uri },
                         )
                     }
-                assertSame(retired, result.exceptionOrNull())
-                // FileProvider does not implement document deletion. The real resolver must truncate the output.
+                assertSame(retired, generateSequence(result.exceptionOrNull()) { it.cause }.last())
+                // This was an empty file. Rollback must restore it through the real resolver without deleting it.
                 assertArrayEquals(byteArrayOf(), destination.readBytes())
                 assertArrayEquals(bytes, source.readBytes())
                 assertEquals(2, checks)

@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.common.discardIncompleteCreatedDocument
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -119,7 +118,7 @@ internal fun rememberDocumentSaveFallback(
 }
 
 /**
- * Holds [source] until the chosen CREATE_DOCUMENT destination is written or rolled back.
+ * Holds [source] until the chosen CREATE_DOCUMENT destination is settled.
  * [beforePublish] checks ownership before writing and after closing the output.
  */
 internal suspend fun saveDocumentToChosenDestination(
@@ -134,16 +133,16 @@ internal suspend fun saveDocumentToChosenDestination(
         val destination = selectDestination()
         // Once the picker has delivered a URI, caller cancellation must still settle its destination.
         withContext(NonCancellable + Dispatchers.IO) {
-            writeCreatedDocument(context, source, destination, beforePublish, caller::ensureActive)
+            writePickedDocument(context, source, destination, beforePublish, caller::ensureActive)
         }
     } finally {
         AttachmentPlaintextCache.unprotectPublicationFile(source)
     }
 }
 
-/** An unused result can only be removed if empty. A save that attempted to write must clear what it may have written. */
+/** Keeps the owner checks around the write, with cleanup on the same IO dispatcher. */
 @Suppress("TooGenericExceptionCaught")
-private fun writeCreatedDocument(
+private fun writePickedDocument(
     context: Context,
     source: File,
     destination: Uri,
@@ -158,18 +157,23 @@ private fun writeCreatedDocument(
         throw failure
     }
 
-    try {
-        copyDocumentToDestination(context, source, destination, checkCancellation)
+    copyDocumentToDestination(context, source, destination, checkCancellation) {
         beforePublish()
         checkCancellation()
-    } catch (failure: Throwable) {
-        runCatching { discardIncompleteCreatedDocument(context.contentResolver, destination) }
-            .exceptionOrNull()
-            ?.takeIf { it !== failure }
-            ?.let(failure::addSuppressed)
-        throw failure
     }
 }
+
+/** Only an explicitly reported zero qualifies as empty. */
+internal fun documentReportsEmpty(
+    context: Context,
+    destination: Uri,
+): Boolean =
+    runCatching {
+        context.contentResolver.query(destination, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+            cursor.moveToFirst() && column >= 0 && !cursor.isNull(column) && cursor.getLong(column) == 0L
+        } == true
+    }.getOrDefault(false)
 
 /** Best-effort cleanup only when the provider proves this unused CREATE_DOCUMENT output is empty. */
 internal fun discardEmptyCreatedDocument(
@@ -177,12 +181,9 @@ internal fun discardEmptyCreatedDocument(
     destination: Uri,
 ) {
     runCatching {
-        val empty =
-            context.contentResolver.query(destination, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                val column = cursor.getColumnIndex(OpenableColumns.SIZE)
-                cursor.moveToFirst() && column >= 0 && !cursor.isNull(column) && cursor.getLong(column) == 0L
-            } == true
-        if (empty) DocumentsContract.deleteDocument(context.contentResolver, destination)
+        if (documentReportsEmpty(context, destination)) {
+            DocumentsContract.deleteDocument(context.contentResolver, destination)
+        }
     }
 }
 

@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.DocumentsContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -35,5 +38,24 @@ internal suspend fun saveAuditLogArchive(
             failure.addSuppressed(cleanupFailure)
         }
         throw failure
+    }
+}
+
+/** Removes an incomplete document, or truncates it when the provider does not support deletion. */
+internal fun discardAuditLogArchiveDocument(
+    resolver: ContentResolver,
+    uri: Uri,
+) {
+    val deleted =
+        try {
+            DocumentsContract.deleteDocument(resolver, uri)
+        } catch (_: Exception) {
+            false
+        }
+    if (!deleted) {
+        val output =
+            resolver.openOutputStream(uri, "wt")
+                ?: throw IOException("Could not clear the incomplete export")
+        output.close()
     }
 }

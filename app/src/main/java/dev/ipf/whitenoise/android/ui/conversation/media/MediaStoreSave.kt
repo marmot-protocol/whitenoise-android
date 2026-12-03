@@ -8,6 +8,7 @@ import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.core.DiagnosticErrorMetadata
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -295,21 +296,46 @@ private inline fun <T> attachmentSaveStage(
         throw AttachmentSaveException(stage, failure)
     }
 
+/**
+ * Writes a picker result, which may represent an existing document selected for replacement.
+ * Restore a destination that was empty before opening to zero bytes if the write does not complete.
+ */
+@Suppress("TooGenericExceptionCaught")
 internal fun copyDocumentToDestination(
     context: Context,
     source: java.io.File,
     destination: Uri,
     checkCancellation: () -> Unit = {},
+    beforeComplete: () -> Unit = {},
 ) {
+    val resolver = context.contentResolver
+    val wasEmpty = documentReportsEmpty(context, destination)
+    checkCancellation()
     val output =
         attachmentSaveStage(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN) {
-            context.contentResolver.openOutputStream(destination, "w")
-                ?: throw java.io.IOException("document provider returned no output stream")
+            resolver.openOutputStream(destination, "w")
+                ?: throw IOException("document provider returned no output stream")
         }
-    attachmentSaveStage(AttachmentSaveStage.DOCUMENT_DESTINATION_WRITE) {
-        output.use { destinationStream ->
-            source.inputStream().use { input -> copyDocumentBytes(input, destinationStream, checkCancellation) }
+    try {
+        attachmentSaveStage(AttachmentSaveStage.DOCUMENT_DESTINATION_WRITE) {
+            output.use { destinationStream ->
+                source.inputStream().use { input -> copyDocumentBytes(input, destinationStream, checkCancellation) }
+            }
         }
+        beforeComplete()
+    } catch (failure: Throwable) {
+        if (wasEmpty) {
+            // Picker results do not distinguish new files from existing empty files. Preserve the document itself.
+            runCatching {
+                val truncated =
+                    resolver.openOutputStream(destination, "wt")
+                        ?: throw IOException("Could not clear the incomplete attachment")
+                truncated.close()
+            }.exceptionOrNull()
+                ?.takeIf { it !== failure }
+                ?.let(failure::addSuppressed)
+        }
+        throw failure
     }
 }
 
