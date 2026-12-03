@@ -9,20 +9,31 @@ class ConversationDictationPlaybackHandoffSourceCoverageTest {
     @Test
     fun appStateUsesPairedPauseAndResumeCallbacksForDictationCapture() {
         val appState = source("state/AppState.kt")
+        val dictation = source("state/AppConversationDictation.kt")
         assertTrue(appState.contains("conversationDictation.interruptForAudioFocusLoss()"))
         assertTrue(
-            appState.contains(
-                "writeConversationDictationDraftWhenUnlocked(appLock.screenVisible, appLock.evaluationPending)",
+            dictation.contains(
+                "writeConversationDictationDraftWhenUnlocked(" +
+                    "host.appLockScreenVisible, host.appLockEvaluationPending)",
             ),
         )
+        assertTrue(appState.contains("override val appLockScreenVisible: Boolean get() = appLock.screenVisible"))
+        assertTrue(
+            appState.contains("override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending"),
+        )
+        assertTrue(appState.contains("get() = dictation.controller"))
         assertTrue(appState.contains("initializedConversationDictation()?.onAppForegrounded()"))
         assertTrue(
             !appState.contains(
                 "createConversationDictationMediaHandoff(ttsController, appContext) { conversationDictation.cancel() }",
             ),
         )
-        assertTrue(appState.contains("onBeforeRecognition = conversationDictationMediaHandoff::beforeRecognition"))
-        assertTrue(appState.contains("onAfterAudioCapture = conversationDictationMediaHandoff::afterAudioCapture"))
+        val handoff = "host.conversationDictationMediaHandoff"
+        assertTrue(dictation.contains("onBeforeRecognition = $handoff::beforeRecognition"))
+        assertTrue(dictation.contains("onAfterAudioCapture = $handoff::afterAudioCapture"))
+        assertTrue(
+            appState.contains("get() = this@WhiteNoiseAppState.conversationDictationMediaHandoff"),
+        )
 
         val source = source("state/ConversationDictationPlaybackHandoff.kt")
         val capture =
