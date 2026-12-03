@@ -27,7 +27,7 @@ internal class NotificationInteractionFactory(
                     this,
                     target,
                     content.notificationTag,
-                    tapTokens.tokenFor(content.notificationTag),
+                    tapTokens.tokenFor(content.notificationTag, target.accountRef),
                 )
             }
         }
@@ -162,7 +162,8 @@ internal class NotificationInteractionFactory(
                     if (signature != null) {
                         NotificationNavigation.applyBoundToIntent(this, destination, tag, signature)
                     } else {
-                        NotificationNavigation.applyToIntent(this, destination, tag, tapTokens.tokenFor(tag))
+                        val token = tapTokens.tokenFor(tag, destination.accountRef)
+                        NotificationNavigation.applyToIntent(this, destination, tag, token)
                     }
                 }
             }

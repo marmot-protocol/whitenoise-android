@@ -361,7 +361,7 @@
   ],
   "files": {
     "app/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
-    "app/gradle.lockfile": "a881c68c99259ff0fabcbd9d0326091b47bd578b78938a390a39b3ffb6fecec6",
+    "app/gradle.lockfile": "f2f68d7d8fd2283d2e15476f112174d13cc50c3f8943c9469fdf7f513149d4da",
     "benchmark/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
     "benchmark/gradle.lockfile": "9e29b9c2c403096aae05037ff8d979322778fb126a83bfb784889106ef34fd4e",
     "buildscript-gradle.lockfile": "e993c927eae6ec6c151e9b4de0c954caa4759297375f5978a40ac59c4df28ae4",
@@ -901,13 +901,13 @@
     }
   ],
   "reviewed_from": {
-    "evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/47061705455/artifacts/15696819937",
+    "evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/47177123257/artifacts/15761362469",
     "repository": "marmot-protocol/whitenoise-android",
     "retained": {
       "path": "gradle/dependency-evidence/capture.json",
-      "sha256": "2166826f59b30cad83e7b0baf6a641473cf60ff80626ceb324085644b66b0014"
+      "sha256": "98a032907b7565335cb92cbc445d793c30f4981f14adda298925ec4c2ead1e01"
     },
-    "source_sha": "07ebe661c487c839174cf9d6311ca017f37d8af6"
+    "source_sha": "bfc6a66820d71993b12d3730476c400f968db2c5"
   },
   "schema": 1,
   "supplemental_tools": {

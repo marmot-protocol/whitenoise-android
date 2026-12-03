@@ -36,7 +36,7 @@ class ConversationWidgetTapActivity : ComponentActivity() {
                         root,
                         NotificationTarget(request.account, request.group, null, NotificationTargetKind.MESSAGE),
                         key,
-                        NotificationTapTokens.create(this@ConversationWidgetTapActivity).tokenFor(key),
+                        NotificationTapTokens.create(this@ConversationWidgetTapActivity).tokenFor(key, request.account),
                     )
                 }
             }

@@ -5,6 +5,11 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+internal const val TRANSLATION_PREFERENCES_NAME = "translation_choices"
+
+/** Per-chat keys are `chat:<account length>:<account>:<group>`, plus `:target` and `:outgoing` variants. */
+internal const val TRANSLATION_CHAT_KEY_PREFIX = "chat:"
+
 internal enum class TranslationOverride { INHERIT, ON, OFF }
 
 /**
@@ -23,7 +28,7 @@ internal class TranslationPreferences(
 ) {
     private val preferences =
         context.applicationContext.getSharedPreferences(
-            "translation_choices",
+            TRANSLATION_PREFERENCES_NAME,
             Context.MODE_PRIVATE,
         )
     private val revision = MutableStateFlow(0)
@@ -181,7 +186,7 @@ internal class TranslationPreferences(
         group: String,
     ): String {
         require(account.isNotBlank() && group.isNotBlank())
-        return "chat:${account.length}:$account:$group"
+        return "$TRANSLATION_CHAT_KEY_PREFIX${account.length}:$account:$group"
     }
 
     private companion object {

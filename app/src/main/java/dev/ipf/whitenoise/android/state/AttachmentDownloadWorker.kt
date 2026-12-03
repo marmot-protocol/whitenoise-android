@@ -27,8 +27,6 @@ import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
-private const val ATTACHMENT_PREFERENCES_NAME = "whitenoise"
-
 /**
  * Durable owner for received attachments of every type and for explicit downloads. Foreground UI callers still
  * join the same app-level in-flight Deferred for immediate response; this worker makes the intent survive process
@@ -312,6 +310,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
                         .build(),
                 ).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .addTag(attachmentIdentityTag(request))
+                .addTag(attachmentAccountTag(request.accountRef))
                 .apply {
                     if (id != null) setId(id)
                     if (ordinary) {
@@ -355,6 +354,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 .setInputData(AttachmentDownloadWorkData.encode(request, retired = true))
                 .setConstraints(constraints)
                 .addTag(attachmentIdentityTag(request))
+                .addTag(attachmentAccountTag(request.accountRef))
                 .addTag(RETIRED_TAG)
                 .build()
 
@@ -608,12 +608,6 @@ class AttachmentDownloadWorker : CoroutineWorker {
         }
     }
 }
-
-internal fun attachmentIntentStore(context: Context): AttachmentDownloadIntentStore =
-    AttachmentDownloadIntentStore(
-        context.getSharedPreferences(ATTACHMENT_PREFERENCES_NAME, Context.MODE_PRIVATE),
-        EncryptedAttachmentInstallerHandoffRecordStore.create(context),
-    )
 
 private fun AttachmentDownloadIntentStore.priorityFor(request: AttachmentTransferRequest): AttachmentDownloadPriority =
     if (isInteractive(request)) {

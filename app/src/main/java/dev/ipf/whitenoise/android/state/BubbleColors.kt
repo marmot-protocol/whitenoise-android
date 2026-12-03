@@ -44,7 +44,7 @@ internal enum class BubbleSide {
 }
 
 internal object ActionColorPreferences {
-    private const val PREFIX = "action_color:"
+    internal const val PREFIX = "action_color:"
 
     fun readColor(
         preferences: SharedPreferences,
@@ -124,8 +124,8 @@ internal fun readableBlueFreeTextArgb(backgroundArgb: Long): Long? {
 /** Local-only appearance preferences. Chat keys are account-scoped so two local
  * identities can style the same Marmot group independently. */
 internal object BubbleColorPreferences {
-    private const val GLOBAL_PREFIX = "bubble_color_global:"
-    private const val CHAT_PREFIX = "bubble_color_chat:"
+    internal const val GLOBAL_PREFIX = "bubble_color_global:"
+    internal const val CHAT_PREFIX = "bubble_color_chat:"
 
     fun readLegacyGlobalColor(
         preferences: SharedPreferences,

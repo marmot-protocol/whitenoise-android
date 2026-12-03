@@ -179,7 +179,7 @@ internal object SignInAlertNavigation {
         Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             action = ACTION_OPEN
-            val token = NotificationTapTokens.create(context).tokenFor(tapKey(accountRef, id))
+            val token = NotificationTapTokens.create(context).tokenFor(tapKey(accountRef, id), accountRef)
             data =
                 Uri
                     .Builder()
