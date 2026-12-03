@@ -28,6 +28,7 @@ internal val agentHarnesses =
     )
 
 /** The harness's display name for an agent-reported [id], or null when the app does not know it. */
-internal fun agentHarnessName(id: String): String? =
-    agentHarnesses.firstOrNull { it.id.equals(id, ignoreCase = true) }?.name
-
+internal fun agentHarnessName(id: String): String? {
+    val harness = agentHarnesses.firstOrNull { it.id.equals(id, ignoreCase = true) }
+    return harness?.name
+}
