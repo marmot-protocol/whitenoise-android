@@ -271,23 +271,7 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             "search.HistoryBackups.4",
             account = true,
         )
-        control(
-            "AiAgents.setup_prompt",
-            R.string.ai_agents_copy_setup_prompt,
-            R.string.ai_agents,
-            SettingsDetail.AiAgents,
-            "search.AiAgents.4",
-            account = true,
-        )
-        control(
-            "AiAgents.review_agent_key",
-            R.string.ai_agent_review_key,
-            R.string.ai_agents,
-            SettingsDetail.AiAgents,
-            "search.AiAgents.7",
-            "review_agent_key",
-            account = true,
-        )
+        addAll(settingsSearchAiAgentsActions())
         control(
             "Account.public_key",
             R.string.public_key,
@@ -490,6 +474,28 @@ private fun settingsSearchOtherStableActions(): List<SettingsSearchEntry> =
             categoryRes = R.string.support,
             destination = SettingsDetail.Support,
             itemKey = "search.SupportScreen.5",
+            accountRequired = true,
+        ),
+    )
+
+/** The AI agents screen's setup prompt and agent key review. */
+private fun settingsSearchAiAgentsActions(): List<SettingsSearchEntry> =
+    listOf(
+        SettingsSearchEntry(
+            id = "AiAgents.setup_prompt",
+            titleRes = R.string.ai_agents_copy_setup_prompt,
+            categoryRes = R.string.ai_agents,
+            destination = SettingsDetail.AiAgents,
+            itemKey = "search.AiAgents.4",
+            accountRequired = true,
+        ),
+        SettingsSearchEntry(
+            id = "AiAgents.review_agent_key",
+            titleRes = R.string.ai_agent_review_key,
+            categoryRes = R.string.ai_agents,
+            destination = SettingsDetail.AiAgents,
+            itemKey = "search.AiAgents.7",
+            rowKey = "review_agent_key",
             accountRequired = true,
         ),
     )

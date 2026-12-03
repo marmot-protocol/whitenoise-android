@@ -1863,12 +1863,12 @@
     <string name="ai_agents_prompt_copied">Indicación copiada — pégala en tu agente.</string>
     <string name="ai_agents_public_key_unavailable">Clave pública no disponible. Vuelve y elige otro perfil.</string>
     <string name="ai_agent_review_key">Revisar la llave del agente</string>
-    <string name="ai_agent_key_intro">Pega la llave pública o el enlace al perfil que muestra tu conector.</string>
+    <string name="ai_agent_key_intro">Pega la llave pública o el enlace al perfil que muestra tu agente.</string>
     <string name="ai_agent_key_label">Llave pública del agente</string>
     <string name="ai_agent_check_key">Comprobar llave</string>
     <string name="ai_agent_key_invalid">Introduce una llave pública o un enlace al perfil del agente que sea válido.</string>
     <string name="ai_agent_key_self">Esta es tu propia llave pública. Usa la de tu agente.</string>
-    <string name="ai_agent_key_compare">Compara esta llave con la que muestra tu conector. Si coinciden, abre el perfil para iniciar un chat.</string>
+    <string name="ai_agent_key_compare">Compara esta llave con la que muestra tu agente. Si coinciden, abre el perfil para iniciar un chat.</string>
     <string name="ai_agent_open_profile">Abrir perfil</string>
     <string name="help">Ayuda</string>
     <string name="report_message">Denunciar</string>

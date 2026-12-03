@@ -2,10 +2,12 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -22,11 +24,13 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -111,7 +115,7 @@ class AiAgentsScreenTest {
 
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsEnabled().performClick()
 
-        val prompt = app.getString(R.string.ai_agents_setup_prompt, TEST_NPUB)
+        val prompt = app.getString(R.string.ai_agents_setup_prompt, TEST_NPUB, WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW)
         assertTrue(prompt.contains(TEST_NPUB))
         composeRule.runOnIdle { assertEquals(listOf(app.getString(R.string.ai_agents) to prompt), copies) }
         composeRule.onNodeWithTag("ai_agents.feedback").assertExists()
@@ -210,6 +214,50 @@ class AiAgentsScreenTest {
         composeRule.runOnIdle { assertEquals(2, documentationHandOffs) }
     }
 
+    /**
+     * On a phone-height screen at font scale 2.0, each outcome appears on screen under the control that caused it,
+     * including a guide failure under the last row.
+     */
+    @Test
+    @Config(qualifiers = "en-w360dp-h780dp-mdpi")
+    fun outcomesStayOnScreenAtLargeFontOnAPhoneHeightScreen() {
+        render(fontScale = 2f)
+
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertIsDisplayed()
+
+        documentationOpens = false
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
+        composeRule.onNodeWithTag("ai_agents.docs").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_guide_failed)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertDoesNotExist()
+    }
+
+    /** A repeated tap re-creates the polite live region, so TalkBack announces the same outcome again. */
+    @Test
+    fun repeatedCopyReplacesTheAnnouncedOutcome() {
+        render()
+        val button = composeRule.onNodeWithTag("ai_agents.copy_setup_prompt")
+
+        button.performClick()
+        val first = composeRule.onNodeWithTag("ai_agents.feedback").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, first.config[SemanticsProperties.LiveRegion])
+        button.performClick()
+        val second = composeRule.onNodeWithTag("ai_agents.feedback").fetchSemanticsNode()
+
+        assertNotEquals(first.id, second.id)
+        assertEquals(LiveRegionMode.Polite, second.config[SemanticsProperties.LiveRegion])
+    }
+
+    /** Columns are counted in whole pixels, so each cell fits the widest name word on any density. */
+    @Test
+    fun harnessColumnsKeepEveryCellWideEnough() {
+        assertEquals(3, harnessColumns(availablePx = 300, cellPx = 96, spacingPx = 6))
+        assertEquals(2, harnessColumns(availablePx = 300, cellPx = 97, spacingPx = 6))
+        assertEquals(1, harnessColumns(availablePx = 100, cellPx = 97, spacingPx = 6))
+        assertEquals(1, harnessColumns(availablePx = 50, cellPx = 97, spacingPx = 6))
+    }
+
     /** Without a usable public key the screen explains recovery and no setup action can run. */
     @Test
     fun withoutAPublicKeySetupIsExplainedAndDisabled() {
@@ -222,6 +270,9 @@ class AiAgentsScreenTest {
         composeRule.onNodeWithTag("ai_agents.copy_public_key").assertIsNotEnabled().performClick()
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.review_key"))
         composeRule.onNodeWithTag("ai_agents.review_key").assertIsNotEnabled()
+        // SET-017: the guide needs no identity, so it stays available.
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
+        composeRule.onNodeWithTag("ai_agents.docs").assertIsEnabled()
         composeRule.runOnIdle { assertTrue(copies.isEmpty()) }
         composeRule.onNodeWithTag("ai_agents.feedback").assertDoesNotExist()
     }
@@ -250,16 +301,22 @@ class AiAgentsScreenTest {
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
         composeRule.waitForIdle()
 
-        assertEquals(app.getString(R.string.ai_agents_setup_prompt, TEST_NPUB), clipboardText())
+        assertEquals(
+            app.getString(R.string.ai_agents_setup_prompt, TEST_NPUB, WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW),
+            clipboardText(),
+        )
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.review_key"))
         composeRule.onNodeWithTag("ai_agents.review_key").performClick()
         composeRule.runOnIdle { assertEquals(1, reviewRequests) }
     }
 
     /** Composes the surface under test with the given fixture. */
-    private fun render(npub: String? = TEST_NPUB) {
+    private fun render(
+        npub: String? = TEST_NPUB,
+        fontScale: Float = 1f,
+    ) {
         composeRule.setContent {
-            WhiteNoiseTheme {
+            WhiteNoiseTheme(fontScale = fontScale) {
                 AiAgentsContent(
                     npub = npub,
                     onBack = { backCount++ },

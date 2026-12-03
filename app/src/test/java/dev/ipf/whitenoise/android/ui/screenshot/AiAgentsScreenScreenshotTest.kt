@@ -35,7 +35,7 @@ class AiAgentsScreenScreenshotTest {
     @Test
     fun aiAgentsScreenAmoled() = capture("ai_agents_screen_amoled", dark = true, amoled = true)
 
-    /** RTL: the copy button, key row and harness grid mirror, logos staying ahead of their names. */
+    /** RTL: the copy button, key row and harness grid mirror, each logo staying above its name. */
     @Test
     fun aiAgentsScreenRtl() = capture("ai_agents_screen_rtl", dark = false, rtl = true)
 

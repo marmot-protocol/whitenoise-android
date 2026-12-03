@@ -1828,12 +1828,12 @@
     <string name="ai_agents_prompt_copied">提示已复制——请粘贴到你的代理中。</string>
     <string name="ai_agents_public_key_unavailable">公钥不可用。返回并尝试其他个人资料。</string>
     <string name="ai_agent_review_key">核对代理公钥</string>
-    <string name="ai_agent_key_intro">粘贴连接器显示的公钥或个人资料链接。</string>
+    <string name="ai_agent_key_intro">粘贴代理显示的公钥或个人资料链接。</string>
     <string name="ai_agent_key_label">代理公钥</string>
     <string name="ai_agent_check_key">检查公钥</string>
     <string name="ai_agent_key_invalid">请输入有效的代理公钥或个人资料链接。</string>
     <string name="ai_agent_key_self">这是你自己的公钥。请使用代理的公钥。</string>
-    <string name="ai_agent_key_compare">请将此公钥与连接器显示的公钥进行比较。如果一致，请打开个人资料并开始聊天。</string>
+    <string name="ai_agent_key_compare">请将此公钥与代理显示的公钥进行比较。如果一致，请打开个人资料并开始聊天。</string>
     <string name="ai_agent_open_profile">打开个人资料</string>
     <string name="help">帮助</string>
     <string name="report_message">举报</string>

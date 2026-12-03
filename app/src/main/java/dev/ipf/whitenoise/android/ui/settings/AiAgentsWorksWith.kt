@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -64,16 +65,19 @@ internal fun agentHarnessName(id: String): String? =
 internal fun AgentHarnessGrid(modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
-    val density = LocalDensity.current
-    val longestWord =
-        remember(measurer, style, density) {
-            val widest = agentHarnesses.flatMap { it.name.split(' ') }.maxOf { measurer.measure(it, style).size.width }
-            with(density) { widest.toDp() }
+    val widestWord =
+        remember(measurer, style) {
+            agentHarnesses.flatMap { it.name.split(' ') }.maxOf { measurer.measure(it, style).size.width }
         }
     SettingsPanel(modifier = modifier.testTag("ai_agents.works_with")) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.FormField)) {
-            val cell = maxOf(longestWord, HarnessCellMinWidth) + WhiteNoiseSpacing.Related
-            val columns = ((maxWidth + WhiteNoiseSpacing.Related) / cell).toInt().coerceIn(1, MAX_COLUMNS)
+            val density = LocalDensity.current
+            val columns =
+                harnessColumns(
+                    availablePx = constraints.maxWidth,
+                    cellPx = maxOf(widestWord, with(density) { HarnessCellMinWidth.roundToPx() }) + CELL_CUSHION_PX,
+                    spacingPx = with(density) { WhiteNoiseSpacing.Related.roundToPx() },
+                )
             Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) {
                 agentHarnesses.chunked(columns).forEach { rowHarnesses ->
                     Row(horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
@@ -88,7 +92,18 @@ internal fun AgentHarnessGrid(modifier: Modifier = Modifier) {
     }
 }
 
-/** A harness mark over its name. The mark is decorative; the name is what TalkBack reads. */
+/**
+ * The most columns, up to [MAX_COLUMNS], whose cells are each at least [cellPx] wide once [spacingPx] gaps are taken
+ * out of [availablePx]. Whole pixels match how the row divides its width, so a fractional density cannot leave a
+ * cell a pixel too narrow and wrap a name mid-word.
+ */
+internal fun harnessColumns(
+    availablePx: Int,
+    cellPx: Int,
+    spacingPx: Int,
+): Int = (MAX_COLUMNS downTo 2).firstOrNull { (availablePx - spacingPx * (it - 1)) / it >= cellPx } ?: 1
+
+/** A harness mark over its name, read by TalkBack as one item. The mark is decorative; the name is what it reads. */
 @Suppress("FunctionNaming")
 @Composable
 private fun AgentHarnessCell(
@@ -96,7 +111,7 @@ private fun AgentHarnessCell(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.testTag("ai_agents.works_with.${harness.id}"),
+        modifier = modifier.semantics(mergeDescendants = true) {}.testTag("ai_agents.works_with.${harness.id}"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
@@ -119,3 +134,6 @@ private fun AgentHarnessCell(
 private val HarnessMarkSize = 28.dp
 private val HarnessCellMinWidth = 88.dp
 private const val MAX_COLUMNS = 3
+
+// Absorbs the row's rounding when it splits leftover pixels between weighted cells.
+private const val CELL_CUSHION_PX = 2

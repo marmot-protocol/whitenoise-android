@@ -20,6 +20,30 @@
           "SET-016",
           "SET-017"
         ]
+      },
+      {
+        "surface": "CopySetupPromptButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
+        "anchor": "fun CopySetupPromptButton(",
+        "test_ids": [
+          "SET-016"
+        ]
+      },
+      {
+        "surface": "OutcomeCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
+        "anchor": "fun OutcomeCallout(",
+        "test_ids": [
+          "SET-016"
+        ]
+      },
+      {
+        "surface": "WithOutcome",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
+        "anchor": "fun WithOutcome(",
+        "test_ids": [
+          "SET-016"
+        ]
       }
     ],
     "settings_controls": [
@@ -169,7 +193,7 @@
       {
         "surface": "Public key confirmation follows the latest copy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-        "anchor": "feedback = if (onCopy(publicKeyLabel, it)) R.string.public_key_copied else null",
+        "anchor": "copyAndReport(publicKeyLabel, it, R.string.public_key_copied)",
         "test_ids": [
           "SET-016"
         ]
@@ -193,7 +217,7 @@
       {
         "surface": "Setup prompt confirmation follows the latest copy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-        "anchor": "feedback = if (onCopy(promptLabel, it)) R.string.ai_agents_prompt_copied else null",
+        "anchor": "copyAndReport(promptLabel, it, R.string.ai_agents_prompt_copied)",
         "test_ids": [
           "SET-016"
         ]
@@ -201,7 +225,7 @@
       {
         "surface": "Setup prompt carries only the active public key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-        "anchor": "stringResource(R.string.ai_agents_setup_prompt, it)",
+        "anchor": "stringResource(R.string.ai_agents_setup_prompt, it, WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW)",
         "test_ids": [
           "SET-016"
         ]

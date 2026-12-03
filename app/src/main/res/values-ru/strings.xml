@@ -1955,12 +1955,12 @@
     <string name="ai_agents_prompt_copied">Запрос скопирован — вставьте его в ваш агент.</string>
     <string name="ai_agents_public_key_unavailable">Открытый ключ недоступен. Вернитесь и попробуйте другой профиль.</string>
     <string name="ai_agent_review_key">Проверить ключ агента</string>
-    <string name="ai_agent_key_intro">Вставьте публичный ключ или ссылку на профиль, которые показывает коннектор.</string>
+    <string name="ai_agent_key_intro">Вставьте публичный ключ или ссылку на профиль, которые показывает агент.</string>
     <string name="ai_agent_key_label">Публичный ключ агента</string>
     <string name="ai_agent_check_key">Проверить ключ</string>
     <string name="ai_agent_key_invalid">Введите действительный публичный ключ агента или ссылку на его профиль.</string>
     <string name="ai_agent_key_self">Это ваш публичный ключ. Используйте ключ агента.</string>
-    <string name="ai_agent_key_compare">Сравните этот ключ с тем, который показывает коннектор. Если ключи совпадают, откройте профиль, чтобы начать чат.</string>
+    <string name="ai_agent_key_compare">Сравните этот ключ с тем, который показывает агент. Если ключи совпадают, откройте профиль, чтобы начать чат.</string>
     <string name="ai_agent_open_profile">Открыть профиль</string>
     <string name="help">Помощь</string>
     <string name="report_message">Пожаловаться</string>

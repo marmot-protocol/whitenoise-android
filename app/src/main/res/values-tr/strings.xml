@@ -1856,12 +1856,12 @@
     <string name="ai_agents_prompt_copied">İstem kopyalandı — ajana yapıştırın.</string>
     <string name="ai_agents_public_key_unavailable">Açık anahtar kullanılamıyor. Geri dönüp başka bir profil deneyin.</string>
     <string name="ai_agent_review_key">Ajanın anahtarını incele</string>
-    <string name="ai_agent_key_intro">Bağlayıcının gösterdiği açık anahtarı veya profil bağlantısını yapıştır.</string>
+    <string name="ai_agent_key_intro">Ajanının gösterdiği açık anahtarı veya profil bağlantısını yapıştır.</string>
     <string name="ai_agent_key_label">Ajanın açık anahtarı</string>
     <string name="ai_agent_check_key">Anahtarı kontrol et</string>
     <string name="ai_agent_key_invalid">Geçerli bir ajan açık anahtarı veya profil bağlantısı gir.</string>
     <string name="ai_agent_key_self">Bu senin açık anahtarın. Ajanının açık anahtarını kullan.</string>
-    <string name="ai_agent_key_compare">Bu anahtarı bağlayıcının gösterdiği anahtarla karşılaştır. Eşleşiyorsa sohbet başlatmak için profili aç.</string>
+    <string name="ai_agent_key_compare">Bu anahtarı ajanının gösterdiği anahtarla karşılaştır. Eşleşiyorsa sohbet başlatmak için profili aç.</string>
     <string name="ai_agent_open_profile">Profili aç</string>
     <string name="help">Yardım</string>
     <string name="report_message">Bildir</string>

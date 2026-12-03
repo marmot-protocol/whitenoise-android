@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Deterministic visual coverage for the AI agents screen and key review. */
+/** Deterministic visual coverage for agent key review; AiAgentsScreenScreenshotTest covers the AI agents screen. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
@@ -39,31 +39,6 @@ class AiAgentsScreenshotTest {
         composeRule.onNodeWithTag("ai_agents.key_input").performTextReplacement(TEST_NPUB)
         composeRule.onNodeWithTag("ai_agents.key_action").performClick()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/ai_agents_checked_key_amoled.png")
-    }
-
-    /** The full-height baseline covers the setup prompt, key row, Works with and the guide. */
-    @Test
-    fun agentsScreen() {
-        render()
-
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/ai_agents_screen.png")
-    }
-
-    /** Renders the shared deterministic AI agents fixture before each screenshot exercises its own state. */
-    private fun render() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AiAgentsContent(
-                    npub = TEST_NPUB,
-                    onBack = {},
-                    onCopy = { _, _ -> true },
-                    onOpenDocs = { true },
-                )
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
     }
 
     companion object {

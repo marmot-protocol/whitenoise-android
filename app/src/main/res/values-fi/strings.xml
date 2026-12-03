@@ -756,12 +756,12 @@
     <string name="ai_agents_prompt_copied">Kehote kopioitu. Liitä se agenttiisi.</string>
     <string name="ai_agents_public_key_unavailable">Julkinen avain ei ole saatavilla. Palaa takaisin ja kokeile toista profiilia.</string>
     <string name="ai_agent_review_key">Tarkista agentin avain</string>
-    <string name="ai_agent_key_intro">Liitä connectorisi näyttämä julkinen avain tai profiililinkki.</string>
+    <string name="ai_agent_key_intro">Liitä agenttisi näyttämä julkinen avain tai profiililinkki.</string>
     <string name="ai_agent_key_label">Agentin julkinen avain</string>
     <string name="ai_agent_check_key">Tarkista avain</string>
     <string name="ai_agent_key_invalid">Anna kelvollinen agentin julkinen avain tai profiililinkki.</string>
     <string name="ai_agent_key_self">Tämä on oma julkinen avaimesi. Käytä agenttisi avainta.</string>
-    <string name="ai_agent_key_compare">Vertaa tätä avainta connectorisi näyttämään avaimeen. Jos ne täsmäävät, aloita keskustelu avaamalla profiili.</string>
+    <string name="ai_agent_key_compare">Vertaa tätä avainta agenttisi näyttämään avaimeen. Jos ne täsmäävät, aloita keskustelu avaamalla profiili.</string>
     <string name="ai_agent_open_profile">Avaa profiili</string>
     <string name="help">Ohje</string>
     <string name="report_message">Ilmianna</string>
