@@ -63,6 +63,24 @@ class AppLockBackgroundSecureFlagTest {
         assertFalse(windowIsSecure())
     }
 
+    /**
+     * Returning to a locked app raises the cover before the content recomposes, so the resume must read the cover as
+     * it stands now. A value captured by the last composition would release the reference under the cover.
+     */
+    @Test
+    fun resumeBeforeRecompositionKeepsTheReferenceUnderANewCover() {
+        coverVisible = false
+        mountRelease()
+        composeRule.runOnUiThread { flag.retainIf(required = true) }
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeRule.mainClock.autoAdvance = false
+
+        coverVisible = true
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+        assertTrue("the cover is up again, so the Activity must still hold its reference", windowIsSecure())
+    }
+
     /** A protected screen or the screenshot preference keeps the window secure after this reference is gone. */
     @Test
     fun anotherHolderKeepsTheWindowSecureAfterTheCoverClears() {

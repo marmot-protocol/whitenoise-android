@@ -45,14 +45,16 @@ internal class AppLockBackgroundSecureFlag(
  * leave the window secure for the rest of that foreground session. A cover that clears while the Activity is paused
  * keeps the reference for the Recents snapshot, and the next resume gives it back.
  */
+@Suppress("FunctionNaming")
 @Composable
 internal fun AppLockBackgroundSecureFlagRelease(
     flag: AppLockBackgroundSecureFlag,
     coverVisible: () -> Boolean,
 ) {
-    val covered = coverVisible()
-    LifecycleResumeEffect(flag, covered) {
-        flag.releaseUnless(covered)
+    // Keyed on the composed value so a cleared cover re-runs the effect, which reads the cover as it stands then. A
+    // resume can land before the content recomposes, and a captured value would release under a cover just raised.
+    LifecycleResumeEffect(flag, coverVisible()) {
+        flag.releaseUnless(coverVisible())
         onPauseOrDispose { }
     }
 }
