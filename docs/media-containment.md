@@ -27,8 +27,9 @@ Debug instrumentation may pass the exact path of an existing synthetic `media-co
 - Failed source revisions have bounded in-memory quarantine. Account teardown retires the image worker, media delivery and pending reply capabilities; host cache-generation checks remain authoritative for UI publication.
 
 Automatic A/V retirement checks process absence at 10 ms intervals for its first
-four scheduled observations, then applies the regular backoff. The exact PID
-witness and cleanup acknowledgments still govern result publication and admission.
+four scheduled observations and keeps the regular 100 ms check on schedule.
+The exact PID witness and cleanup acknowledgments still govern result publication
+and admission.
 
 If an automatic A/V worker disconnects before the parent establishes its kernel
 process identity, that lane remains held in the app process. No selected input

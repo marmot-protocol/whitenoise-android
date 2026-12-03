@@ -15,12 +15,12 @@ internal object AutomaticAvIdentity {
     private const val AUTOMATIC_FAST_POLLS = 4
     private const val AUTOMATIC_FAST_POLL_MS = 10L
 
-    /** Check promptly at the start of automatic retirement, then use the normal held-worker backoff. */
+    /** Check promptly at the start of automatic retirement while preserving the regular poll times. */
     fun automaticObservationDelay(attempt: Int): Long =
-        if (attempt < AUTOMATIC_FAST_POLLS) {
-            AUTOMATIC_FAST_POLL_MS
-        } else {
-            observationDelay(attempt - AUTOMATIC_FAST_POLLS)
+        when {
+            attempt < AUTOMATIC_FAST_POLLS -> AUTOMATIC_FAST_POLL_MS
+            attempt == AUTOMATIC_FAST_POLLS -> POLL_MS - AUTOMATIC_FAST_POLLS * AUTOMATIC_FAST_POLL_MS
+            else -> observationDelay(attempt - AUTOMATIC_FAST_POLLS)
         }
 
     /** Returns the bounded backoff used by process-absence observation rather than an admission timeout. */

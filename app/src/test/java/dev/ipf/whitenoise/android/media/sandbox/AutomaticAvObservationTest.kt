@@ -8,9 +8,13 @@ class AutomaticAvObservationTest {
     /** Automatic probes get four prompt checks before the usual held-worker backoff. */
     @Test
     fun automaticRetirementObservesExitPromptlyThenBacksOff() {
-        val automaticDelays = (0..4).map(AutomaticAvIdentity::automaticObservationDelay)
-        assertEquals(listOf(10L, 10L, 10L, 10L, 100L), automaticDelays)
-        assertEquals(100L, AutomaticAvIdentity.automaticObservationDelay(83))
-        assertEquals(1_000L, AutomaticAvIdentity.automaticObservationDelay(84))
+        val pollTimes =
+            (0..84)
+                .map(AutomaticAvIdentity::automaticObservationDelay)
+                .runningFold(0L, Long::plus)
+                .drop(1)
+        val regularPollTimes = (1..80).map { it * 100L } + 9_000L
+
+        assertEquals(listOf(10L, 20L, 30L, 40L) + regularPollTimes, pollTimes)
     }
 }
