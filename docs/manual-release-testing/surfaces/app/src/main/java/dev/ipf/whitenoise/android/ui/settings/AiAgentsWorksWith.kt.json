@@ -19,16 +19,6 @@
           "SET-097"
         ]
       }
-    ],
-    "source_coverage": [
-      {
-        "surface": "Works with names every supported harness",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsWorksWith.kt",
-        "anchor": "val agentHarnesses",
-        "test_ids": [
-          "SET-097"
-        ]
-      }
     ]
   },
   "discovery_exceptions": []
