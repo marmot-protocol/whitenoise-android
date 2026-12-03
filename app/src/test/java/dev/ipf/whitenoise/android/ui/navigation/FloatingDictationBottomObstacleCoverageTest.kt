@@ -218,16 +218,16 @@ class FloatingDictationBottomObstacleCoverageTest {
         }
     }
 
-    /** The form rail keeps its painted background behind system insets while dictation is present. */
+    /** The rounded form rail ends above the system navigation inset while dictation is present. */
     @Test
-    fun formRailPaintIncludesTheConsumedNavigationInset() = assertInsetPaint(settings = false)
+    fun formRailLeavesNavigationInsetPaintToTheScreen() = assertInsetPaint(settings = false, expectedInsetColor = Color.Red)
 
-    /** Settings uses the same inside-Surface inset contract as the form rail. */
+    /** The full-width settings rail continues to paint behind system navigation. */
     @Test
-    fun settingsRailPaintIncludesTheConsumedNavigationInset() = assertInsetPaint(settings = true)
+    fun settingsRailPaintIncludesTheConsumedNavigationInset() = assertInsetPaint(settings = true, expectedInsetColor = Color.Green)
 
-    /** A red underlay exposes inset padding outside the green production Surface without a golden waiver. */
-    private fun assertInsetPaint(settings: Boolean) {
+    /** Both rails keep the action above the inset, with independently checked paint ownership. */
+    private fun assertInsetPaint(settings: Boolean, expectedInsetColor: Color) {
         lateinit var view: View
         val anchor = FloatingDictationAnchor()
         composeRule.setContent {
@@ -271,10 +271,7 @@ class FloatingDictationBottomObstacleCoverageTest {
         assertTrue(save.bottom <= root.fetchSemanticsNode().boundsInRoot.bottom - 48)
         val pixels = root.captureToImage().toPixelMap()
         val insetPixel = pixels[pixels.width / 2, pixels.height - 10]
-        assertTrue(
-            "the system-bar inset must retain the footer paint",
-            insetPixel.green > 0.9f && insetPixel.red < 0.1f,
-        )
+        assertEquals("the expected surface must paint behind system navigation", expectedInsetColor, insetPixel)
     }
 
     /** The shell-edge capsule stays painted and reachable when adaptive actions occupy a narrower centered pane. */
