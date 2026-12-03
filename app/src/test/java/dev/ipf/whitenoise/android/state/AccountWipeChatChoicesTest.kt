@@ -127,7 +127,7 @@ class AccountWipeChatChoicesTest {
 
         assertTrue(NotificationActionWorkData.accountTag(WIPED_ACCOUNT) in tags)
         assertFalse(tags.any { WIPED_ACCOUNT in it })
-        }
+    }
 
     private fun appState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
