@@ -39,6 +39,10 @@ PARSERS = ("h264", "hevc", "vp8", "vp9", "av1", "aac", "aac_latm", "opus", "vorb
 ALLOWED_NEEDED = {"libc.so", "libm.so", "libdl.so"}
 # Wheel script location in the exact Ninja 1.13.2 archive pinned by lock.json.
 NINJA_RELATIVE_PATH = Path("ninja-1.13.2.data/scripts/ninja")
+# The FFmpeg engine, and the codec-free filter library loaded by the still-image and animation workers.
+LIBRARIES = ("libmedia_decoder.so", "libmedia_seccomp.so")
+NATIVE_INPUTS = ("lock.json", "media_decoder.cpp", "exports.map", "media_seccomp.cpp", "seccomp_exports.map",
+                 "process_restriction.h", "seccomp_filter.h", "generate_seccomp_filter.py")
 
 
 def require(condition, reason):
@@ -64,8 +68,8 @@ def cache_key(abis):
     """Bind the requested ABI set, pinned native inputs and builder bytes into one reusable artifact identity."""
     require(abis and len(set(abis)) == len(abis) and all(abi in ABIS for abi in abis), "unique supported ABIs required")
     verify_seccomp_header()
-    values = {"abis": sorted(abis), "inputs": {name: sha(NATIVE / name)
-              for name in ("lock.json", "media_decoder.cpp", "exports.map", "seccomp_filter.h", "generate_seccomp_filter.py")}, "builder": sha(__file__)}
+    values = {"abis": sorted(abis), "inputs": {name: sha(NATIVE / name) for name in NATIVE_INPUTS},
+              "builder": sha(__file__)}
     return hashlib.sha256(json.dumps(values, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -330,17 +334,26 @@ def build_abi(ndk, abi, lock, sources, tools, output, jobs, command=run):
                  NATIVE / "media_decoder.cpp", "-o", library, "-Wl,--start-group",
                  *[install / ("lib/lib" + name + ".a") for name in ("avformat", "avcodec", "swscale", "swresample", "avutil")],
                  dav1d_install / "lib/libdav1d.a", "-Wl,--end-group", "-lm"], cwd=work, env=env)
-        command([binary / "llvm-strip", "--strip-unneeded", library], cwd=work, env=env)
-        dynamic = subprocess.check_output([binary / "llvm-readelf", "--dynamic", library], text=True, env=env)
-        audit_elf(library, abi, dynamic)
+        restriction = work / "libmedia_seccomp.so"
+        command([str(compiler) + "++", "-std=c++17", *flags.split(), "-fvisibility=hidden", "-shared",
+                 "-static-libstdc++", "-Wl,-z,max-page-size=16384", "-Wl,-z,relro,-z,now,--no-undefined",
+                 "-Wl,-soname,libmedia_seccomp.so", "-Wl,--version-script=" + str(NATIVE / "seccomp_exports.map"),
+                 NATIVE / "media_seccomp.cpp", "-o", restriction], cwd=work, env=env)
+        dynamic = {}
+        for path in (library, restriction):
+            command([binary / "llvm-strip", "--strip-unneeded", path], cwd=work, env=env)
+            dynamic[path] = subprocess.check_output([binary / "llvm-readelf", "--dynamic", path], text=True, env=env)
+            audit_elf(path, abi, dynamic[path])
         destination.mkdir(parents=True)
-        shutil.copyfile(library, destination / library.name)
+        for path in (library, restriction):
+            shutil.copyfile(path, destination / path.name)
         (output / (abi + "-ffmpeg-config.h")).write_bytes((ffmpeg_build / "config.h").read_bytes())
         (output / (abi + "-ffmpeg-components.h")).write_bytes((ffmpeg_build / "config_components.h").read_bytes())
         return {"abi": abi, "sha256": sha(destination / library.name),
+                "seccomp_sha256": sha(destination / restriction.name),
                 "configure": [argument.replace(str(work), "/media-build").replace(str(ndk), "/android-ndk").replace(str(ROOT), "/src")
                               for argument in arguments],
-                "elf_needed": sorted(set(re.findall(r"Shared library: \[([^\]]+)\]", dynamic)))}
+                "elf_needed": sorted(set(re.findall(r"Shared library: \[([^\]]+)\]", dynamic[library])))}
 
 
 def require_entries(directory, expected, reason):
@@ -384,11 +397,12 @@ def prepare(ndk, output, abis, *, jobs=2, opener=urllib.request.urlopen, command
             require_entries(libraries, set(abis), "cached decoder ABI directories differ")
             for item in manifest["artifacts"]:
                 directory = libraries / item["abi"]
-                library = directory / "libmedia_decoder.so"
                 require(directory.is_dir() and not directory.is_symlink(), "cached decoder output differs")
-                require_entries(directory, {library.name}, "cached decoder files differ in " + item["abi"])
-                require(library.is_file() and not library.is_symlink() and sha(library) == item.get("sha256"),
-                        "cached decoder output differs")
+                require_entries(directory, set(LIBRARIES), "cached decoder files differ in " + item["abi"])
+                for name, field in zip(LIBRARIES, ("sha256", "seccomp_sha256")):
+                    library = directory / name
+                    require(library.is_file() and not library.is_symlink() and sha(library) == item.get(field),
+                            "cached decoder output differs")
             return manifest
         require(can_build, missing_cache)
         downloads = output / "downloads"
@@ -403,6 +417,9 @@ def prepare(ndk, output, abis, *, jobs=2, opener=urllib.request.urlopen, command
         built = [build_abi(ndk, abi, lock, inputs, tools, output, jobs, command) for abi in abis]
         manifest = {"schema": 1, "cache_key": key, "lock_sha256": sha(NATIVE / "lock.json"),
                     "wrapper_sha256": sha(NATIVE / "media_decoder.cpp"), "build_script_sha256": sha(__file__),
+                    "seccomp_wrapper_sha256": sha(NATIVE / "media_seccomp.cpp"),
+                    "seccomp_exports_sha256": sha(NATIVE / "seccomp_exports.map"),
+                    "process_restriction_sha256": sha(NATIVE / "process_restriction.h"),
                     "seccomp_header_sha256": sha(NATIVE / "seccomp_filter.h"),
                     "seccomp_generator_sha256": sha(NATIVE / "generate_seccomp_filter.py"),
                     "ndk": lock["ndk"], "api": lock["api"], "artifacts": built,
