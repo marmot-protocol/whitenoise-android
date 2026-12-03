@@ -237,8 +237,7 @@ class MaestroRuntimeHostTest {
                                 preferences = context.getSharedPreferences(directory.name, Context.MODE_PRIVATE),
                             ).also {
                                 state = it
-                                // Share scenarios start after the one-time notification choice so it cannot cover the draft.
-                                if (fixture.startsWith("share-")) it.markDefaultNotificationsEnableAttempted()
+                                it.settleShareFixtureNotificationChoice(fixture)
                             }
                         }
                     (context.applicationContext as MaestroFixtureApplication).fixtureState = app
@@ -572,6 +571,11 @@ private suspend fun loadMaestroPresentation(
             null
         }
     return MaestroPresentationFixture(scenario, actions, peerAccountIdHex, nativeChat)
+}
+
+/** Inbound-share fixtures start after the one-time notification choice. */
+private fun WhiteNoiseAppState.settleShareFixtureNotificationChoice(fixture: String) {
+    if (fixture.startsWith("share-")) markDefaultNotificationsEnableAttempted()
 }
 
 /** The outer setup deadline remains authoritative; each member also has a bounded diagnostic retry. */
