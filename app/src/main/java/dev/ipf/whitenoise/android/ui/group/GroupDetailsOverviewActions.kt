@@ -10,10 +10,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.updateMessageRetention
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
@@ -45,9 +47,7 @@ internal fun GroupDetailsOverviewActions(
     val activityTitle = inputs.activityTitle
     val ttsAutoReadPrefs = inputs.pickers.ttsAutoReadPrefs
     val autoReadOverride = inputs.pickers.autoReadOverride
-    val autoReadSettingLabel = inputs.pickers.autoReadSettingLabel
-    val autoReadPopupOwner = inputs.pickers.autoReadPopupOwner
-    var autoReadPopupSource by inputs.pickers.autoReadPopupSourceState
+    val autoReadPopupSource by inputs.pickers.autoReadPopupSourceState
     var showAutoReadPicker by inputs.pickers.showAutoReadPickerState
     var showTranslationPicker by inputs.pickers.showTranslationPickerState
     var showDisappearingPicker by inputs.pickers.showDisappearingPickerState
@@ -90,19 +90,7 @@ internal fun GroupDetailsOverviewActions(
                 leading = { SettingsLeadingIcon(R.drawable.ic_wrap_text) },
             )
         }
-        if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback) {
-            row("auto_read") { rowContext ->
-                TtsAutoReadGroupActionRow(
-                    context = rowContext,
-                    title = stringResource(R.string.tts_auto_read_title),
-                    provenanceLabel = autoReadSettingLabel,
-                    sourceOwner = autoReadPopupOwner,
-                    onSourceActivated = { autoReadPopupSource = it },
-                    sourceActivation = autoReadPopupSource,
-                    onClick = { showAutoReadPicker = true },
-                )
-            }
-        }
+        autoReadRow(appState, inputs.pickers) { showAutoReadPicker = true }
         if (controller.boundAccountRef != null) {
             row("translation") { rowContext ->
                 SettingsLink(
@@ -181,4 +169,26 @@ internal fun GroupDetailsOverviewActions(
             )
         },
     )
+}
+
+/** Adds the per-chat auto-read row once speech discovery confirms a usable engine. */
+private fun SettingsGroupScope.autoReadRow(
+    appState: WhiteNoiseAppState,
+    pickers: GroupDetailsPickerInputs,
+    onOpenPicker: () -> Unit,
+) {
+    if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback) {
+        row("auto_read") { rowContext ->
+            var autoReadPopupSource by pickers.autoReadPopupSourceState
+            TtsAutoReadGroupActionRow(
+                context = rowContext,
+                title = stringResource(R.string.tts_auto_read_title),
+                provenanceLabel = pickers.autoReadSettingLabel,
+                sourceOwner = pickers.autoReadPopupOwner,
+                onSourceActivated = { autoReadPopupSource = it },
+                sourceActivation = autoReadPopupSource,
+                onClick = onOpenPicker,
+            )
+        }
+    }
 }
