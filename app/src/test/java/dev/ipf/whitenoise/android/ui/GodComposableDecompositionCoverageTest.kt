@@ -47,6 +47,15 @@ class GodComposableDecompositionCoverageTest {
                 "ConversationTopBar" to "ConversationTopBarSlot",
                 "ConversationBottomBar" to "ConversationBottomBarSlot",
             )
+        // The transcript's rows render through a chain of named composables, each of which delegates to the next.
+        val transcriptChain =
+            listOf(
+                "ConversationTranscriptContent",
+                "ConversationTranscriptBody",
+                "ConversationMessageList",
+                "ConversationTimelineItem",
+                "TimelineRow",
+            )
         val componentFiles =
             mapOf(
                 "ConversationTopBar" to "conversation/ConversationTopBar.kt",
@@ -55,7 +64,13 @@ class GodComposableDecompositionCoverageTest {
             )
         componentFiles.forEach { (component, path) ->
             val slot = barSlots[component]
-            if (slot == null) {
+            if (component == transcriptChain.last()) {
+                val entry = transcriptChain.first()
+                assertTrue("ConversationScreen must delegate to $entry", "$entry(" in screenBody)
+                transcriptChain.zipWithNext().forEach { (owner, next) ->
+                    assertTrue("$owner must delegate to $next", "$next(" in screenSource.functionBody(owner))
+                }
+            } else if (slot == null) {
                 assertTrue("ConversationScreen must delegate to $component", "$component(" in screenBody)
             } else {
                 assertTrue("ConversationScreen must delegate to $slot", "$slot(" in screenBody)

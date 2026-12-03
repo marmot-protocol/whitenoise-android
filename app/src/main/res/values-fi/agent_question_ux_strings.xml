@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_question_reply_mention">Vastaa keskustelussa. Ryhmässä mainitse agentti tai vastaa sen viestiin, jotta se näkee vastauksesi.</string>
+    <string name="agent_question_pick_send">Lähetä vastaus</string>
+    <string name="agent_question_pick_insert">Lisää viestiin</string>
+</resources>

@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.PendingForwardRequestStore
 import dev.ipf.whitenoise.android.state.SerializedPendingForwardRequestStore
-import dev.ipf.whitenoise.android.state.ValidatedInternetNetworkTracker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
@@ -306,12 +305,8 @@ class AddProfileSignUpEntryTest {
 
     /** Sets the same native connectivity snapshot consumed by the real form's internet gate. */
     private fun allowValidatedInternet(app: WhiteNoiseAppState) {
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("hasActiveNetworkSnapshot")
-            .apply { isAccessible = true }
-            .setBoolean(app, true)
-        (field(app, "validatedInternetNetworks") as ValidatedInternetNetworkTracker)
-            .update(1L, true)
+        app.network.hasActiveNetworkSnapshot = true
+        app.network.validatedInternetNetworks.update(1L, true)
         assertTrue(app.hasValidatedInternet())
     }
 
@@ -325,16 +320,6 @@ class AddProfileSignUpEntryTest {
             .apply { isAccessible = true }
             .invoke(app, value)
     }
-
-    /** Reads only retained owners needed to establish an already-bootstrapped root fixture. */
-    private fun field(
-        app: WhiteNoiseAppState,
-        name: String,
-    ): Any? =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField(name)
-            .apply { isAccessible = true }
-            .get(app)
 
     /** Native operations execute on IO; their real adapter continuations return to the main looper. */
     private fun waitFor(condition: () -> Boolean) {

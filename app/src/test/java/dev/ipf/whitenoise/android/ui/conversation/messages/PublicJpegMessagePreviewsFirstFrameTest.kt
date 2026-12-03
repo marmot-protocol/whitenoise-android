@@ -17,7 +17,6 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
-import dev.ipf.whitenoise.android.state.ValidatedInternetNetworkTracker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
@@ -135,12 +134,10 @@ class PublicJpegMessagePreviewsFirstFrameTest {
     ): WhiteNoiseAppState {
         val appState = emptyAppState(accounts = listOf(account, other), activeAccountRef = activeAccount.label)
 
-        fun field(name: String) = appState.javaClass.getDeclaredField(name).apply { isAccessible = true }
         if (network) {
-            field("hasActiveNetworkSnapshot").setBoolean(appState, true)
-            field("activeNetworkTypesSnapshot").set(appState, setOf(MediaAutoDownloadNetwork.WiFi))
-            (field("validatedInternetNetworks").get(appState) as ValidatedInternetNetworkTracker)
-                .update(1L, available = true)
+            appState.network.hasActiveNetworkSnapshot = true
+            appState.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
+            appState.network.validatedInternetNetworks.update(1L, available = true)
         }
         assertEquals(network, appState.publicJpegPreviewNetworkAllowed())
         if (consent) {

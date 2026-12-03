@@ -4,9 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import dev.ipf.marmotkit.AttachmentAutomaticPermissionFfi
-import dev.ipf.whitenoise.android.state.ActiveDefaultNetworkTracker
 import dev.ipf.whitenoise.android.state.NativeAttachmentPermissions
-import dev.ipf.whitenoise.android.state.ValidatedInternetNetworkTracker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -48,8 +46,8 @@ internal class PlatformResumeHostDiagnostics(
 
     /** Captures mirrors and coordinator state without Binder calls, new subscriptions, or native mutations. */
     private fun capture(): JSONObject {
-        val defaults = readResumeField(state, "activeDefaultNetwork") as ActiveDefaultNetworkTracker
-        val validated = readResumeField(state, "validatedInternetNetworks") as ValidatedInternetNetworkTracker
+        val defaults = state.network.activeDefaultNetwork
+        val validated = state.network.validatedInternetNetworks
         val current =
             Inputs(
                 defaults.identitySnapshot(),

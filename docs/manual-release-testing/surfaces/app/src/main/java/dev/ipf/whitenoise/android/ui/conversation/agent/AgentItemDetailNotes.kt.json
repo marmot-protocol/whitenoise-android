@@ -1,0 +1,353 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "agentTurnMeta",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "fun agentTurnMeta(",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "agentNoticeReasonWords",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "fun agentNoticeReasonWords(",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "agentErrorStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "fun agentErrorStatus(",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "AgentCutNoteLines",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "fun AgentCutNoteLines(",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_busy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_busy",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_not_allowed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_not_allowed",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_field",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_field",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_item",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_item",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_left_out",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_left_out",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_choices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_choices",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_command",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_command",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_description",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_error",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_error",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_input",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_input",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_plan",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_plan",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_questions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_questions",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_steps",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_steps",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_text",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_cut_name_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_cut_name_title",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_error_final",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_error_final",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_error_retrying",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_error_retrying",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_model_changed_reason",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_model_changed_reason",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_already_answered",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_already_answered",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_failed",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_invalid",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_invalid",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_no_effect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_no_effect",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_not_delivered",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_not_delivered",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_nothing_to_do",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_nothing_to_do",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_not_supported",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_not_supported",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_not_waiting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_not_waiting",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_other",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_other",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_too_large",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_too_large",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_refused_unknown_item",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_refused_unknown_item",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_started_by_agent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_turn_started_by_agent",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_started_by_control",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_turn_started_by_control",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_started_by_member",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_turn_started_by_member",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_started_by_user",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_turn_started_by_user",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_tokens_in",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_turn_tokens_in",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_tokens_out",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_turn_tokens_out",
+        "test_ids": [
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_warning_not_delivered",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_warning_not_delivered",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      },
+      {
+        "surface": "R.string.agent_warning_too_large",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemDetailNotes.kt",
+        "anchor": "R.string.agent_warning_too_large",
+        "test_ids": [
+          "CON-058",
+          "CON-097"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -14,17 +14,29 @@ internal suspend fun retainShareAtDestination(
     commit: suspend (droppedCount: Int) -> Boolean,
 ): Boolean {
     val files = PrivateShareFiles(context)
-    val previous = mutableMapOf<String, List<android.net.Uri>>()
+    val previous = mutableMapOf<String, PrivateShareShelfSnapshot>()
     var committed = false
     return try {
         val dropped =
             withContext(Dispatchers.IO) {
+                val incomingDocs =
+                    classifyImportedShareStreams(
+                        payload.streamUris,
+                        { uri ->
+                            val metadata = files.metadata(uri)
+                            val mime = metadata?.optString("mime").orEmpty()
+                            mime.ifBlank { shareResolveMime(context, uri) }
+                        },
+                        payload.intentMimeType,
+                        payload.importReady,
+                    ).documentUris.toSet()
                 synchronized(privateShareLock) {
                     groups
                         .distinct()
                         .map { group ->
-                            previous[group] = files.leases.loadShelf(account, group)
-                            val retained = files.leases.changeShelf(account, group, emptyList(), payload.streamUris)
+                            previous[group] = files.leases.loadShelfSnapshot(account, group)
+                            val retained =
+                                files.leases.changeShelf(account, group, emptyList(), payload.streamUris, incomingDocs)
                             payload.streamUris.count { files.owns(it) && it !in retained }
                         }.maxOrNull() ?: 0
                 }
@@ -33,8 +45,14 @@ internal suspend fun retainShareAtDestination(
     } finally {
         if (!committed) {
             withContext(NonCancellable + Dispatchers.IO) {
-                previous.forEach { (group, shelf) ->
-                    files.leases.changeShelf(account, group, shelf + payload.streamUris, shelf)
+                previous.forEach { (group, snapshot) ->
+                    files.leases.changeShelf(
+                        account,
+                        group,
+                        snapshot.uris + payload.streamUris,
+                        snapshot.uris,
+                        snapshot.documentUris,
+                    )
                 }
             }
         }

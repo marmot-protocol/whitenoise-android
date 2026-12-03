@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +17,11 @@ class ConversationHeaderShortcutCoverageTest {
     private val topBar = appModuleSource("$UI/conversation/ConversationTopBar.kt")
     private val headerShortcuts = appModuleSource("$UI/conversation/ConversationHeaderShortcuts.kt")
     private val accountActions = appModuleSource("$UI/conversation/ConversationHeaderAccountActions.kt")
-    private val details = appModuleSource("$UI/group/GroupDetailsScreen.kt")
+
+    // The details screen composes its child routes and dialogs, including the mute duration host, from its sheets.
+    private val detailsScreen = appModuleFile("$UI/group/GroupDetailsScreen.kt").motionOwnerSource()
+    private val detailsSheets = appModuleSource("$UI/group/GroupDetailsSheets.kt")
+    private val details = detailsScreen + detailsSheets
     private val overview = appModuleSource("$UI/group/ChatInfoOverview.kt")
 
     /** Header and details mount the same mute control and duration host; only Chat Info hosts the timer editor. */
@@ -26,7 +32,10 @@ class ConversationHeaderShortcutCoverageTest {
             assertContains(source, "rememberConversationMuteControl(appState, controller)")
             assertContains(source, "MuteDurationHost(")
         }
-        assertContains(details, "muteControl = muteControl")
+        assertContains(detailsScreen, "muteControl = muteControl")
+        assertContains(detailsScreen, "GroupDetailsSheets(sheetInputs, sheetActions)")
+        assertContains(detailsSheets, "val muteControl = inputs.muteControl")
+        assertContains(detailsSheets, "MuteDurationHost(muteControl)")
         assertContains(overview, "onClick = muteControl::toggle")
         assertContains(details, "DisappearingTimerEditor(")
         assertContains(details, "disappearingTimerEditable(")

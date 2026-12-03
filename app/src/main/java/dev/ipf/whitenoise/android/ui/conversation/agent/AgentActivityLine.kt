@@ -56,7 +56,9 @@ internal fun AgentActivityLine(
     val expandable = agentActivityExpandable(item)
     val title = agentActivityTitle(item)
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
-    val failed = item.state == AgentItemState.Failed || item.body is AgentItemBody.Error
+    // An error the agent will retry is still in progress, so only a final one reads as a failure.
+    val retrying = (item.body as? AgentItemBody.Error)?.willRetry == true
+    val failed = !retrying && (item.state == AgentItemState.Failed || item.body is AgentItemBody.Error)
     val toggleLabel =
         stringResource(if (expanded) R.string.group_system_hide_details else R.string.group_system_show_details)
     Column(modifier.fillMaxWidth().animateContentSize()) {

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_turn_started_by_member">Gestartet von %1$s</string>
+    <string name="agent_turn_started_by_user">Von einem Mitglied gestartet</string>
+    <string name="agent_turn_started_by_agent">Vom Agenten gestartet</string>
+    <string name="agent_turn_started_by_control">Durch eine Steuerung gestartet</string>
+    <string name="agent_turn_tokens_in">%1$s ein</string>
+    <string name="agent_turn_tokens_out">%1$s aus</string>
+    <string name="agent_error_retrying">Neuer Versuch…</string>
+    <string name="agent_error_final">Fehlgeschlagen, keine weiteren Versuche</string>
+    <string name="agent_error_request">Anfrage %1$s</string>
+    <string name="agent_refused_unknown_item">Dieses Element gibt es nicht mehr</string>
+    <string name="agent_refused_not_waiting">Der Agent hat nicht darauf gewartet</string>
+    <string name="agent_refused_already_answered">Das wurde schon beantwortet</string>
+    <string name="agent_refused_nothing_to_do">Es gab nichts zu tun</string>
+    <string name="agent_refused_not_supported">Dieser Agent unterstützt das nicht</string>
+    <string name="agent_refused_invalid">Die Anfrage war ungültig</string>
+    <string name="agent_refused_failed">Die Anfrage ist fehlgeschlagen</string>
+    <string name="agent_refused_no_effect">Der Agent hat die Anfrage angenommen, aber nichts hat sich geändert</string>
+    <string name="agent_refused_too_large">Das war zu groß zum Senden</string>
+    <string name="agent_refused_not_delivered">Das wurde nicht zugestellt</string>
+    <string name="agent_refused_other">Nicht ausgeführt: %1$s</string>
+    <string name="agent_warning_too_large">Ein Update war zu groß zum Senden</string>
+    <string name="agent_warning_not_delivered">Nicht zugestellt: Ein Update ist möglicherweise nicht im Chat angekommen</string>
+    <string name="agent_model_changed_reason">Grund: %1$s</string>
+    <string name="agent_cut_field">%1$s: gekürzt, um das Größenlimit einzuhalten</string>
+    <string name="agent_cut_item">Element zu groß zum Anzeigen (%1$s)</string>
+    <string name="agent_cut_left_out">%1$s ausgelassen (%2$s)</string>
+    <string name="agent_cut_name_text">Text</string>
+    <string name="agent_cut_name_title">Titel</string>
+    <string name="agent_cut_name_command">Befehl</string>
+    <string name="agent_cut_name_error">Fehler</string>
+    <string name="agent_cut_name_input">Eingabe</string>
+    <string name="agent_cut_name_plan">Plan</string>
+    <string name="agent_cut_name_steps">Schritte</string>
+    <string name="agent_cut_name_choices">Auswahlmöglichkeiten</string>
+    <string name="agent_cut_name_questions">Fragen</string>
+    <string name="agent_cut_name_description">Beschreibung</string>
+    <plurals name="agent_cut_changes">
+        <item quantity="one">Änderungen gekürzt (%1$d insgesamt)</item>
+        <item quantity="other">Änderungen gekürzt (%1$d insgesamt)</item>
+    </plurals>
+    <plurals name="agent_cut_entries">
+        <item quantity="one">Planschritte gekürzt (%1$d insgesamt)</item>
+        <item quantity="other">Planschritte gekürzt (%1$d insgesamt)</item>
+    </plurals>
+    <plurals name="agent_cut_descriptions">
+        <item quantity="one">%1$d Befehlsbeschreibung ausgelassen</item>
+        <item quantity="other">%1$d Befehlsbeschreibungen ausgelassen</item>
+    </plurals>
+</resources>

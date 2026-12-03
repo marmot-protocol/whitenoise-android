@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_question_reply_mention">Responda no chat. Em um grupo, mencione o agente ou responda à mensagem dele para que ele veja sua resposta.</string>
+    <string name="agent_question_pick_send">Enviar resposta</string>
+    <string name="agent_question_pick_insert">Adicionar à mensagem</string>
+</resources>

@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // The read-state topic owns its visit-start cursor model.
+
 package dev.ipf.whitenoise.android.state
 
 import android.util.Log
@@ -7,29 +9,99 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
+/** The native read cursor and its timestamp that a visit's send-time deferral is fixed to. */
+internal data class VisitStartRead(
+    val messageId: String?,
+    val timelineAt: ULong?,
+) {
+    companion object {
+        /** The read cursor [row] reports, with a blank message id treated as none. */
+        fun of(row: ChatListRowFfi): VisitStartRead {
+            val messageId = row.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
+            return VisitStartRead(messageId, row.lastReadTimelineAt)
+        }
+    }
+}
+
+/**
+ * Fixes the visit-start read cursor once, from MDK's first answer when the chat opened without its row, such as an
+ * invite fallback opening a joined chat from group details: the first authoritative row, or the chat's read state
+ * (no row reads as no saved cursor). Visible reads wait for this cursor, so no answer can echo this visit's own read.
+ * Rows already loaded may become due, so the timeline, deadline watchers and the foreground sweep re-check them.
+ */
+internal fun ConversationController.captureVisitStartRead(row: ChatListRowFfi?) {
+    if (visitStartRead.value != null) return
+    visitStartRead.value = row?.let(VisitStartRead::of) ?: VisitStartRead(null, null)
+    readAnchorRevision++
+    signalForegroundSweepScheduleChanged()
+    publishTimelineFromIndexes()
+}
+
+/**
+ * Establishes MDK's read state for this chat, and fixes the visit-start cursor from it if no row has arrived yet. A
+ * failed answer says nothing about the saved cursor, so it leaves the cursor for the next row or a later attempt.
+ */
 internal suspend fun ConversationController.initializeReadState(account: String) {
     runCatchingCancellable {
         appState.marmotIo { initializeChatReadState(account, group.groupIdHex) }
+    }.onSuccess { row ->
+        captureVisitStartRead(row ?: latestChatListRow)
     }.onFailure {
         if (BuildConfig.DEBUG) Log.w("DMConversation", "initialize read state failed", it)
     }
 }
 
 /**
+ * The visit-start cursor, waiting up to [VISIT_START_WAIT_MILLIS] for MDK's first answer and then asking once more.
+ * Null when MDK still cannot say, so the caller skips this read rather than guess, and a later visible read retries.
+ */
+private suspend fun ConversationController.awaitVisitStartRead(account: String): VisitStartRead? =
+    visitStartRead.value
+        ?: withTimeoutOrNull(VISIT_START_WAIT_MILLIS) { visitStartRead.filterNotNull().first() }
+        ?: run {
+            initializeReadState(account)
+            visitStartRead.value
+        }
+
+/**
+ * What a visible read of [trimmed] starts from: the visit-start cursor, and whether the read consumes a manual unread
+ * reminder. Null when MDK cannot say the cursor, this chat stopped being visibly read while waiting for it, or the read
+ * repeats the last submitted one with no reminder to consume.
+ */
+private suspend fun ConversationController.visibleReadStart(
+    account: String,
+    trimmed: String,
+): Pair<VisitStartRead, Boolean>? {
+    val visitStart = awaitVisitStartRead(account)
+    val stillVisible =
+        conversationAccountRef == account && appState.isConversationReadVisible(account, group.groupIdHex)
+    val consumeManualReminder = shouldConsumeManualUnreadReminder(account)
+    val duplicate = trimmed == lastSubmittedReadMessageId && !consumeManualReminder
+    return visitStart?.takeIf { stillVisible && !duplicate }?.let { it to consumeManualReminder }
+}
+
+private const val VISIT_START_WAIT_MILLIS = 5_000L
+
+/**
  * Submits the visit's visible cursor to MDK, including a saved cursor with pending manual attention.
  * Successful rows fold monotonically; after failures, only the latest remaining request restores display state.
  * A latest failure clears request dedupe for retry, and cancellation is rethrown. A null success acknowledges
  * this row instance until a new native row arrives. Already-confirmed reads do not restart retention deadlines.
+ * Send-time deferral keeps the visit's opening cursor, so only the anchors written after success end it. A chat
+ * opened without its row waits for that cursor before its first read, so the read cannot be mistaken for it, and
+ * submits only if the conversation is still this account's visible chat once the wait ends.
  */
 internal suspend fun ConversationController.submitVisibleReadUpTo(
     account: String,
     trimmed: String,
 ) {
-    val consumeManualReminder = shouldConsumeManualUnreadReminder(account)
-    if (trimmed == lastSubmittedReadMessageId && !consumeManualReminder) return
-    val readWasAlreadyConfirmed = trimmed == latestChatListRow?.lastReadMessageIdHex
+    val (visitStart, consumeManualReminder) = visibleReadStart(account, trimmed) ?: return
+    // Confirmed before this visit, not by a native echo of a read whose call was cancelled before anchoring.
+    val readWasAlreadyConfirmed = trimmed == visitStart.messageId
     val requestId = ++nextReadRequestId
     lastReadRequestId = requestId
     pendingReadRequestIds += requestId
@@ -84,21 +156,21 @@ private fun ConversationController.confirmedReadMessageId(): String? =
     successfulReadWithoutRow?.takeIf { it.first === latestChatListRow }?.second
         ?: latestChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
 
-/** Folds MDK's read result into the matching list, or monotonically into this conversation if no list is bound. */
+/**
+ * Folds MDK's read result into the matching list, or monotonically into this conversation if no list is bound.
+ * Out-of-order successes are safe: the monotonic row merge rejects rows that are already superseded.
+ */
 private fun ConversationController.foldVisibleReadRow(
     accountRef: String,
     row: ChatListRowFfi,
 ) {
-    persistedLastReadTimelineAt =
-        foldMarkReadReturnedRow(row, persistedLastReadTimelineAt) { incoming ->
-            if (!appState.applyChatListRowFromMarkRead(accountRef, incoming)) {
-                val folded =
-                    latestChatListRow?.let { current ->
-                        reduceSubscriptionChatListRow(current, incoming, ChatListUpdateTriggerFfi.UNREAD_CHANGED)
-                    } ?: incoming
-                applyAuthoritativeChatListRow(accountRef, folded)
-            }
-        }
+    if (!appState.applyChatListRowFromMarkRead(accountRef, row)) {
+        val folded =
+            latestChatListRow?.let { current ->
+                reduceSubscriptionChatListRow(current, row, ChatListUpdateTriggerFfi.UNREAD_CHANGED)
+            } ?: row
+        applyAuthoritativeChatListRow(accountRef, folded)
+    }
 }
 
 /** Retries an unconsumed native manual reminder only while this account's conversation is visibly owned. */
@@ -106,11 +178,15 @@ private fun ConversationController.shouldConsumeManualUnreadReminder(accountRef:
     !manualUnreadReminderConsumed &&
         appState.hasManualUnreadReminder(accountRef, group.groupIdHex, latestChatListRow)
 
-/** Anchors local disappearing expiry for [messageId] and every older loaded row in display order. */
+/**
+ * Anchors local disappearing expiry for [messageId] and every older loaded row in display order, then bumps
+ * [ConversationController.readAnchorRevision] so open deadline watchers re-evaluate the newly read rows.
+ */
 private fun ConversationController.anchorReadExpiryUpTo(
     messageId: String,
     anchoredAtSeconds: ULong,
 ) {
+    readAnchorRevision++
     val ordered = loadedTimelineMessagesInDisplayOrder().map { it.record.messageIdHex }
     val upToIdx = ordered.indexOf(messageId)
     if (upToIdx < 0) {
