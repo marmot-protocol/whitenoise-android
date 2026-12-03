@@ -29,7 +29,7 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt",
-        "surface": "Unread mention count and jump targets follow the current entry session's read anchor, including same-chat notification re-entry",
+        "surface": "Unread mention count and jump targets follow the current read anchor when entry-session state objects change",
         "anchor": "fun rememberConversationUnreadMentions(",
         "test_ids": [
           "CON-028"

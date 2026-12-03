@@ -153,10 +153,8 @@ class FreshSweepCoverageTest {
         val cacheKeys = "remember(controller, chat.id, selfAccountIdHex)"
         assertTrue("val mentionDetectionCache = $cacheKeys { MentionDetectionCache() }" in mentions)
         val mentionIds = mentions.section("val unreadMentionMessageIdsState =", "// #4030")
-        assertTrue(
-            "remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache, readAnchor, initialTimelineAnchoredState)"
-                in mentionIds,
-        )
+        val sessionKeys = "mentionDetectionCache, readAnchor, initialTimelineAnchoredState"
+        assertTrue("remember( controller, chat.id, selfAccountIdHex, $sessionKeys, )" in mentionIds)
         assertTrue("mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens)" in mentions)
     }
 

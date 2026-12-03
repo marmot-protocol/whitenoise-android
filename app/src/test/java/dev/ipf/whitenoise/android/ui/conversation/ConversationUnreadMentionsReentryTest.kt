@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Exercises the real remembered projection while the chat and controller survive notification re-entry. */
+/** Exercises the real remembered projection while entry-session state changes with the same chat and controller. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationUnreadMentionsReentryTest {
@@ -61,7 +61,7 @@ class ConversationUnreadMentionsReentryTest {
         rule.runOnIdle { session.anchor.value = "mention-2" }
         assertMentions()
 
-        // Another notification starts a distinct visit even when the previous visit had no remaining mentions.
+        // A new entry session can start even when the previous visit had no remaining mentions.
         rule.runOnIdle { session = EntrySession(anchor = mutableStateOf("mention-1")) }
         assertMentions("mention-2")
         rule.runOnIdle { session.anchor.value = "mention-2" }
@@ -112,6 +112,7 @@ class ConversationUnreadMentionsReentryTest {
         }
     }
 
+    /** Creates a local timeline message whose content mentions the test reader. */
     private fun mention(id: String) =
         localTimelineMessage(
             timelineAppMessage(id).copy(
