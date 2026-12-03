@@ -16,8 +16,6 @@ internal data class TranslationChoice(
     val target: String?,
 )
 
-/** Platform choices only: no source text, rendition, error, revision or request identity is persisted. */
-@Suppress("TooManyFunctions")
 private const val TRANSLATION_PREFERENCES_NAME = "translation_choices"
 
 /** Removes every per-chat translation choice [account] saved, leaving global choices and other accounts. */
@@ -34,6 +32,8 @@ internal fun clearAccountTranslationChoices(
     preferences.edit().apply { owned.forEach(::remove) }.apply()
 }
 
+/** Platform choices only: no source text, rendition, error, revision or request identity is persisted. */
+@Suppress("TooManyFunctions")
 internal class TranslationPreferences(
     context: Context,
 ) {
