@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
+import dev.ipf.whitenoise.android.ui.chats.liveChatListItem
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -152,7 +153,7 @@ fun WhiteNoiseEntityPickerSheet(
     }
 }
 
-/** A chat item with [appState] draws the chat list's own row; any other item draws a [WhiteNoisePickerRow]. */
+/** A chat item with [appState] draws the chat list's current row; any other item draws a [WhiteNoisePickerRow]. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun WhiteNoiseEntityPickerItemRow(
@@ -169,7 +170,7 @@ private fun WhiteNoiseEntityPickerItemRow(
     if (chat != null && appState != null) {
         ChatPickerRow(
             appState = appState,
-            item = chat,
+            item = appState.liveChatListItem(chat),
             selected = checked,
             onToggle = { onSelect?.invoke(item.id) },
             title = item.title,

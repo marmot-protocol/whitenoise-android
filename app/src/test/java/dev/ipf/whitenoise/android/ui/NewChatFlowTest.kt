@@ -403,6 +403,7 @@ class NewChatFlowTest {
         )
     }
 
+    /** A direct chat whose name is only default-ignorable characters still gets the direct-chat avatar. */
     @Test
     fun chatPickerAvatarTreatsDefaultIgnorableNameAsDirectChat() {
         val item =
