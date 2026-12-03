@@ -353,7 +353,6 @@
     <ID>MagicNumber:ChatsController.kt:9uL</ID>
     <ID>MagicNumber:ChatsController.kt:ChatsController$8</ID>
     <ID>MagicNumber:ChatsControllerInitialMembers.kt:8</ID>
-    <ID>MagicNumber:ChatsControllerMemberSnapshots.kt:8</ID>
     <ID>MagicNumber:ComposerBar.kt:900L</ID>
     <ID>MagicNumber:ConversationCardPostSynchronizer.kt:ConversationCardPostSynchronizer$31</ID>
     <ID>MagicNumber:ConversationControllerProjection.kt:8</ID>
@@ -1111,7 +1110,6 @@
     <ID>TooGenericExceptionCaught:BackgroundConnectionBootReceiver.kt:BackgroundConnectionBootReceiver$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:Cancellation.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ChatsController.kt:ChatsController$throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:ChatsControllerMemberSnapshots.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ChatsControllerRowEnrichment.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationController.kt:ConversationController$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerAdministration.kt:throwable: Throwable</ID>
