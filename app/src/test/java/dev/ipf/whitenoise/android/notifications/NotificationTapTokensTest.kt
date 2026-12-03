@@ -27,7 +27,7 @@ class NotificationTapTokensTest {
             )
         assertEquals(0, opens)
 
-        val token = tokens.tokenFor("invite-key")
+        val token = tokens.tokenFor("invite-key", ACCOUNT)
         assertTrue(tokens.isValid("invite-key", token))
         assertEquals(1, opens)
     }
