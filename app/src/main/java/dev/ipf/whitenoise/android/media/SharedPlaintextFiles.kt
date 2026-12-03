@@ -146,10 +146,12 @@ private fun finishSharedPlaintextWipe(
         owners.forEach { accountGenerations.getOrPut(it) { AtomicLong() }.incrementAndGet() }
     }
     var failed = false
-    deleteSharedPlaintext(context, owners, includeUnscoped) { area, error ->
+    val reportFailure: (String, Throwable) -> Unit = { area, error ->
         failed = true
         onFailure(area, error)
     }
+    deleteSharedPlaintext(context, owners, includeUnscoped, reportFailure)
+    wipeTranscriptSaveStaging(context.cacheDir, owners, reportFailure)
     if (!failed && !removePendingWipe(context, prefixes)) {
         onFailure(WIPE_PREFERENCES, IOException("could not record shared plaintext cleanup"))
     }

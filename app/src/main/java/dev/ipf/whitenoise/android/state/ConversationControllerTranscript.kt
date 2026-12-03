@@ -45,6 +45,8 @@ internal suspend fun ConversationController.exportConversationTranscriptFile(cac
                 ConversationTranscriptExport.encodeJson(document)
             }
         withSharedPlaintextWrite(writePermit) {
+            // A wipe can remove an admitted save's private staging directory before the export gets here.
+            check(cacheDir.isDirectory) { "transcript staging no longer exists" }
             ConversationTranscriptExport.writeTemporaryFile(
                 cacheDir = cacheDir,
                 prefixes =
