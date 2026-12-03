@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -136,6 +135,9 @@ internal fun ConversationMessageList(
                     // settled rows paint a frame before TalkBack exposure and
                     // first-useful-frame reporting. An oversized cached final row
                     // or unknown notification roster still waits for both owners.
+                    // The gate is read in this draw block alone. It reads derived state, and a
+                    // layer block doing that lets Compose run other layers' updates inside its
+                    // own — which left the whole transcript clipped to a message link (#4708).
                     .drawWithContent {
                         if (transcriptRevealReady()) {
                             drawContent()
@@ -147,8 +149,6 @@ internal fun ConversationMessageList(
                         } else {
                             ConversationTranscriptDrawProbe.retire(controller)
                         }
-                    }.graphicsLayer {
-                        alpha = if (transcriptRevealReady()) 1f else 0f
                     }.semantics {
                         if (!transcriptReadyToReveal) hideFromAccessibility()
                     }.performanceTestTag(
