@@ -61,6 +61,7 @@ import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAccessoryRemoveButton
+import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -82,7 +83,7 @@ private const val MEDIA_BADGE_ALPHA = 0.88f
 private val SHELF_GUTTER = 8.dp
 private val SHELF_DIVIDER_INSET = 12.dp
 private val CARD_SHAPE =
-    RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
+    RoundedCornerShape(topStart = Radii.lg, topEnd = Radii.lg, bottomStart = Radii.md, bottomEnd = Radii.md)
 
 /** The three card silhouettes the prototype shelf draws: visual media, a shared contact, any other file. */
 internal enum class ComposerAttachmentCardKind {
