@@ -1,0 +1,366 @@
+package dev.ipf.whitenoise.android.state
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.whitenoise.android.amber.AmberSignerController
+import dev.ipf.whitenoise.android.core.DiagnosticFormatter
+import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
+import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Callbacks [AppIdentityImport] needs from the process-wide app state; every read is live at call time. */
+internal interface AppIdentityImportHost {
+    val runtimeGeneration: Int
+
+    /** Isolated sign-in tests replace only the signer round trip. */
+    val amberPublicKeyRequest: () -> String
+    val accountSession: AppAccountSessionCoordinator
+    val accountSetup: AccountSetupCoordinator
+
+    /** The current runtime, failing like any native call when none is initialized. */
+    fun marmot(): MarmotInterface
+
+    /** The current runtime without requiring one. */
+    fun marmotOrNull(): MarmotInterface?
+
+    suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
+
+    suspend fun <T> withAccountLifetime(block: suspend () -> T): T
+
+    suspend fun refreshAccounts()
+
+    suspend fun activateAccountSession(request: AccountSessionActivationRequest): AccountSessionActivationReceipt?
+
+    suspend fun refreshLocalNotificationSettings()
+
+    /** Moves the app to its Ready phase and announces the imported identity. */
+    fun publishImportedIdentityReady()
+
+    fun warmProfile(accountIdHex: String)
+
+    fun rememberRemoteSignerAccount(
+        accountIdHex: String,
+        remote: Boolean,
+    )
+
+    /** Shows a cancelled notice for a signer rejection, otherwise logs and presents the sign-in failure. */
+    fun presentAmberSignInFailure(error: Throwable)
+}
+
+/**
+ * Owns direct identity import, consent-gated setup recovery and Amber (NIP-55) login that
+ * [WhiteNoiseAppState] used to hold inline. Account activation, sign-out and wipe stay in the host.
+ */
+@Suppress("TooManyFunctions") // One cohesive sign-in owner; each function is one import or login step.
+internal class AppIdentityImport(
+    private val identityLoginCalls: IdentityLoginCalls?,
+    private val amberSigner: AmberSignerController,
+    private val marmotIoDispatcher: CoroutineDispatcher,
+    private val host: AppIdentityImportHost,
+) {
+    // Which of the two sequential signer round-trips the Amber sign-in is
+    // waiting on (1 = identity request, 2 = identity proof), or null when
+    // idle. The prompts are protocol-sequential — the proof can't be built
+    // before the signer reveals which key signs it — so the fix for the
+    // "sign-in hangs" perception is telling the user where they are.
+    var amberSignInStage by mutableStateOf<Int?>(null)
+        private set
+
+    /**
+     * Reports how the import ended. Failures are reported to the caller (not
+     * toasted from here) so the identity-entry form can show a readable inline
+     * error next to the field — the raw engine message only goes to the debug
+     * log.
+     */
+    @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
+    internal suspend fun importIdentity(identity: String): IdentityImportOutcome {
+        val trimmed = identity.trim()
+        if (!permitsDirectIdentityImport(trimmed)) return IdentityImportOutcome.Failed
+        return try {
+            // Read without requiring a runtime, so an injected login seam reaches its engine calls unchanged.
+            val originRuntime = host.marmotOrNull()
+            val originEpoch = host.runtimeGeneration
+            val originSelection = host.accountSession.handoff.capture()
+            val ownsOrigin = {
+                host.runtimeGeneration == originEpoch &&
+                    host.marmotOrNull() === originRuntime &&
+                    host.accountSession.handoff.isCurrent(originSelection)
+            }
+            val setup = beginIdentitySetup(trimmed, originRuntime, originEpoch, ownsOrigin)
+            if (setup != null) {
+                IdentityImportOutcome.SetupStarted
+            } else {
+                val summary = engineLogin(trimmed, ownsOrigin)
+                activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
+                IdentityImportOutcome.Success
+            }
+        } catch (error: Throwable) {
+            rethrowIfCancellation(error)
+            logRedactedIdentityFailure("identity import", error)
+            identityImportOutcome(error)
+        }
+    }
+
+    /**
+     * Consent-gated recovery for an account whose pre-journal setup left an
+     * ambiguous partial shape behind. Reachable only after the engine reported
+     * [IdentityImportOutcome.SetupRecoveryRequired] and the user affirmed that
+     * an already-published KeyPackage may be left orphaned — the engine refuses
+     * the rotation without that acknowledgement, so it is never inferred here.
+     *
+     * The one-call engine API clears the partial shape and retries login
+     * itself, so no separate reset step is issued.
+     */
+    @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
+    internal suspend fun recoverIncompleteIdentitySetup(identity: String): IdentityImportOutcome {
+        val trimmed = identity.trim()
+        if (!permitsDirectIdentityImport(trimmed)) return IdentityImportOutcome.Failed
+        return try {
+            val originRuntime = host.marmotOrNull()
+            val originEpoch = host.runtimeGeneration
+            val originSelection = host.accountSession.handoff.capture()
+            val ownsOrigin = {
+                host.runtimeGeneration == originEpoch &&
+                    host.marmotOrNull() === originRuntime &&
+                    host.accountSession.handoff.isCurrent(originSelection)
+            }
+            val summary = engineRecoveringLogin(trimmed, ownsOrigin)
+            activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
+            IdentityImportOutcome.Success
+        } catch (error: Throwable) {
+            rethrowIfCancellation(error)
+            logRedactedIdentityFailure("identity setup recovery", error)
+            identityImportOutcome(error)
+        }
+    }
+
+    /** The import's captured runtime, failing like any native call when the import started without one. */
+    @Suppress("MaxLineLength")
+    private fun requireImportRuntime(runtime: MarmotInterface?): MarmotInterface = requireNotNull(runtime) { "Marmot is not initialized" }
+
+    /** Only MDK's explicit legacy-account refusal retains the consent-gated old login path. */
+    private suspend fun beginIdentitySetup(
+        nsec: String,
+        originRuntime: MarmotInterface?,
+        originEpoch: Int,
+        ownsOrigin: () -> Boolean,
+    ): OnboardingSnapshotFfi? {
+        identityLoginCalls?.let { calls ->
+            val snapshot =
+                host.withAccountLifetime {
+                    if (!ownsOrigin()) throw CancellationException("Import origin was replaced")
+                    calls.beginOnboarding(nsec)
+                }
+            snapshot?.let { host.accountSetup.open(it, requireImportRuntime(originRuntime), originEpoch, ownsOrigin) }
+            return snapshot
+        }
+        return try {
+            host.accountSetup.begin(nsec, ownsOrigin)
+        } catch (_: MarmotKitException.OnboardingActionUnavailable) {
+            // An unfinished interactive checkpoint is returned by begin, never routed here.
+            // MDK also rejects legacy login for interactive ownership as a second barrier.
+            null
+        }
+    }
+
+    /** Imports an identity with public NIP-65 defaults and White Noise key-package and inbox routes. */
+    private suspend fun engineLogin(
+        nsec: String,
+        ownsOrigin: () -> Boolean,
+    ): AccountSummaryFfi =
+        host.withAccountLifetime {
+            if (!ownsOrigin()) throw CancellationException("Import origin was replaced")
+            engineLoginLocked(nsec)
+        }
+
+    private suspend fun engineLoginLocked(nsec: String): AccountSummaryFfi {
+        val relays = MarmotClient.bootstrapRelays
+        val injected = identityLoginCalls
+        if (injected != null) return injected.login(nsec, whiteNoiseNip65Relays, relays)
+        return host.marmotIo { login(nsec, whiteNoiseNip65Relays, relays, whiteNoiseInboxRelays) }
+    }
+
+    /**
+     * Recovers an incomplete setup only after the consent prompt confirms the invitation-key risk.
+     * The acknowledgement is constant; recovery keeps the same NIP-65 and inbox defaults as login.
+     */
+    private suspend fun engineRecoveringLogin(
+        nsec: String,
+        ownsOrigin: () -> Boolean,
+    ): AccountSummaryFfi =
+        host.withAccountLifetime {
+            if (!ownsOrigin()) throw CancellationException("Import origin was replaced")
+            engineRecoveringLoginLocked(nsec)
+        }
+
+    private suspend fun engineRecoveringLoginLocked(nsec: String): AccountSummaryFfi {
+        val relays = MarmotClient.bootstrapRelays
+        val injected = identityLoginCalls
+        if (injected != null) {
+            return injected.loginRecoveringIncompleteSetup(
+                nsec,
+                whiteNoiseNip65Relays,
+                relays,
+                acknowledgePossibleKeyPackageOrphan = true,
+            )
+        }
+        return host.marmotIo {
+            loginRecoveringIncompleteSetup(
+                nsec,
+                whiteNoiseNip65Relays,
+                relays,
+                acknowledgePossibleKeyPackageOrphan = true,
+                inboxRelays = whiteNoiseInboxRelays,
+            )
+        }
+    }
+
+    /**
+     * Pending setup keeps its route; only a completed activation receipt can announce an imported identity.
+     * An import that started without a runtime fails its ownership check like any native call.
+     */
+    internal suspend fun activateImportedIdentity(
+        summary: AccountSummaryFfi,
+        expectedRuntime: MarmotInterface?,
+        expectedEpoch: Int,
+        expectedSelection: Long? = null,
+    ) {
+        val ownsRuntime = { host.runtimeGeneration == expectedEpoch && host.marmot() === expectedRuntime }
+        host.withAccountLifetime {
+            if (!ownsRuntime()) throw CancellationException("Import runtime was replaced")
+            host.marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
+        }
+        host.refreshAccounts()
+        if (expectedSelection != null && !host.accountSession.handoff.isCurrent(expectedSelection)) {
+            throw CancellationException("Import selection was replaced")
+        }
+        val receipt =
+            host.activateAccountSession(AccountSessionActivationRequest(summary.label, shouldActivate = ownsRuntime))
+        if (receipt != null) {
+            host.accountSession.finishImportedIdentity(
+                receipt = receipt,
+                refreshSettings = host::refreshLocalNotificationSettings,
+                publishReady = host::publishImportedIdentityReady,
+                warmProfile = { host.warmProfile(summary.accountIdHex) },
+            )
+        }
+    }
+
+    // The submitted nsec can surface in the engine's error text, so redact
+    // before logging (mirrors exportActiveAccountNsec) and don't pass the raw
+    // throwable to the logger, whose stack trace would echo the unredacted
+    // message.
+    private fun logRedactedIdentityFailure(
+        stage: String,
+        error: Throwable,
+    ) {
+        appStateDebug { "$stage failed: ${DiagnosticFormatter.redactError(error.readableMessage())}" }
+    }
+
+    /**
+     * Opens staged Amber setup or legacy login with public NIP-65 defaults and White Noise inbox routes.
+     * Re-registers the signer before exposing the account; failures keep existing accounts intact.
+     */
+    @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
+    suspend fun loginWithAmber() {
+        try {
+            val runtime = host.marmot()
+            val epoch = host.runtimeGeneration
+            val selection = host.accountSession.handoff.capture()
+            amberSignInStage = 1
+            val reportedPubkey = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
+
+            // Normalize npub/hex to the canonical hex the account is keyed by, so
+            // the login-time signer and the startup re-registration signer share
+            // the same current_user.
+            fun requireRuntime() {
+                if (
+                    host.runtimeGeneration != epoch ||
+                    host.marmot() !== runtime ||
+                    !host.accountSession.handoff.isCurrent(selection)
+                ) {
+                    throw CancellationException("Amber owner was replaced")
+                }
+            }
+            val pubkeyHex =
+                host.withAccountLifetime {
+                    requireRuntime()
+                    withContext(marmotIoDispatcher) { runtime.accountIdHex(reportedPubkey) }
+                }
+                    ?: throw MarmotKitException.Runtime("signer returned an invalid public key")
+            amberSignInStage = 2
+            val snapshot =
+                try {
+                    host.withAccountLifetime {
+                        requireRuntime()
+                        withContext(marmotIoDispatcher) {
+                            runtime.beginExternalSignerOnboarding(
+                                pubkeyHex,
+                                amberSigner.buildSigner(pubkeyHex),
+                                setupOptions(),
+                            )
+                        }
+                    }
+                } catch (_: MarmotKitException.OnboardingActionUnavailable) {
+                    null
+                }
+            if (snapshot != null) {
+                requireRuntime()
+                host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
+                host.accountSetup.open(snapshot, runtime, epoch) { host.accountSession.handoff.isCurrent(selection) }
+                return
+            }
+            val summary = loginAmberFallback(runtime, pubkeyHex, ::requireRuntime)
+            host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
+            activateImportedIdentity(summary, runtime, epoch, selection)
+        } catch (error: Throwable) {
+            rethrowIfCancellation(error)
+            host.presentAmberSignInFailure(error)
+        } finally {
+            amberSignInStage = null
+        }
+    }
+
+    private suspend fun loginAmberFallback(
+        runtime: MarmotInterface,
+        pubkeyHex: String,
+        requireRuntime: () -> Unit,
+    ): AccountSummaryFfi {
+        val summary =
+            host.withAccountLifetime {
+                requireRuntime()
+                withContext(marmotIoDispatcher) {
+                    runtime.loginExternalSigner(
+                        pubkeyHex,
+                        amberSigner.buildSigner(pubkeyHex),
+                        whiteNoiseNip65Relays,
+                        MarmotClient.bootstrapRelays,
+                        whiteNoiseInboxRelays,
+                    )
+                }
+            }
+        // Mirror the cold-start restore barrier before exposing the main
+        // shell. loginExternalSigner creates and reconciles the account,
+        // but a fresh account's worker/relay runtime can still be replacing
+        // its setup-time signer as that call returns. Re-registering through
+        // the restore path performs one final reconciliation with a stable
+        // callback, so an immediate createGroup cannot race that transition
+        // and fail until the next process restart (issue #1551).
+        host.withAccountLifetime {
+            requireRuntime()
+            withContext(marmotIoDispatcher) {
+                runtime.registerExternalSigner(summary.label, amberSigner.buildSigner(pubkeyHex))
+            }
+        }
+        return summary
+    }
+}

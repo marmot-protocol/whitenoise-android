@@ -1,0 +1,34 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Private-key sign-in opens setup or activates the imported identity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt",
+        "anchor": "internal suspend fun importIdentity(",
+        "test_ids": [
+          "ONB-006",
+          "ONB-007"
+        ]
+      },
+      {
+        "surface": "Setup recovery consent signs in again after clearing an unfinished setup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt",
+        "anchor": "internal suspend fun recoverIncompleteIdentitySetup(",
+        "test_ids": [
+          "ONB-008"
+        ]
+      },
+      {
+        "surface": "Amber sign-in shows its two signer steps and opens setup or activates the account",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt",
+        "anchor": "suspend fun loginWithAmber(",
+        "test_ids": [
+          "ONB-012"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
