@@ -122,13 +122,21 @@ internal fun Modifier.verticalEdgeFade(
     bottomInset: Dp = 0.dp,
 ): Modifier = verticalEdgeFade(topFade = { topFade }, bottomFade = { bottomFade }, bottomInset = { bottomInset })
 
-/** Applies a vertical edge mask while deferring animated values to the draw phase. */
+/**
+ * Applies a vertical edge mask while deferring animated values to the draw phase.
+ *
+ * [masked] says whether any band paints, and is the only caller code the layer block runs. It must read plain
+ * state: a derived state recomputed inside a layer block lets other layers update nested inside this one, and
+ * this layer then keeps their clip and shape (#4708). The default asks the band lambdas, which is right whenever
+ * they read plain state themselves.
+ */
 internal fun Modifier.verticalEdgeFade(
     topFade: () -> Dp,
     bottomFade: () -> Dp,
     bottomInset: () -> Dp = { 0.dp },
     maxBandFraction: Float = 1f,
     stableRenderTarget: Boolean = false,
+    masked: () -> Boolean = { topFade() > 0.dp || bottomFade() > 0.dp || bottomInset() > 0.dp },
 ): Modifier =
     this
         .graphicsLayer {
@@ -137,7 +145,7 @@ internal fun Modifier.verticalEdgeFade(
             compositingStrategy =
                 when {
                     stableRenderTarget -> CompositingStrategy.Offscreen
-                    topFade() > 0.dp || bottomFade() > 0.dp || bottomInset() > 0.dp -> CompositingStrategy.Offscreen
+                    masked() -> CompositingStrategy.Offscreen
                     else -> CompositingStrategy.Auto
                 }
         }.drawWithCache {

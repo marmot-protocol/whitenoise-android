@@ -49,7 +49,17 @@ internal fun Modifier.scrollEdgeFade(
     fadeEnabled: Boolean = true,
     stableRenderTarget: Boolean = false,
 ): Modifier {
-    val source = remember(state) { ScrollEdgeSource(state, { state.canScrollBackward }, { state.canScrollForward }) }
+    val source =
+        remember(state) {
+            ScrollEdgeSource(
+                owner = state,
+                backward = { state.canScrollBackward },
+                forward = { state.canScrollForward },
+                // ScrollState derives both edges from its position, so the layer block compares the position itself.
+                layerBackward = { state.value > 0 },
+                layerForward = { state.value < state.maxValue },
+            )
+        }
     return scrollEdgeFade(source, reverseScrolling, fadeEnabled, SCROLL_EDGE_FADE_HEIGHT, stableRenderTarget)
 }
 
@@ -88,10 +98,17 @@ internal fun Modifier.scrollEdgeFade(
     return scrollEdgeFade(source, reverseLayout, true, SCROLL_EDGE_FADE_HEIGHT)
 }
 
+/**
+ * One viewport's scroll edges. [backward] and [forward] are read while drawing and by the band animation.
+ * [layerBackward] and [layerForward] give the same answers to the mask's layer block, which may only read plain
+ * state, so a source whose edges are derived states supplies plain equivalents there.
+ */
 private class ScrollEdgeSource(
     val owner: Any,
     val backward: () -> Boolean,
     val forward: () -> Boolean,
+    val layerBackward: () -> Boolean = backward,
+    val layerForward: () -> Boolean = forward,
 )
 
 /**
@@ -152,7 +169,17 @@ private fun Modifier.scrollEdgeFade(
         },
         maxBandFraction = MAX_VIEWPORT_FADE_FRACTION,
         stableRenderTarget = stableRenderTarget,
+        masked = { masking && source.paintsBand(reverseScrolling, localMotion) },
     )
+}
+
+/** Whether either band is taller than zero, answered from the layer-safe edge reads. */
+private fun ScrollEdgeSource.paintsBand(
+    reverseScrolling: Boolean,
+    motion: ScrollEdgeFadeMotion,
+): Boolean {
+    val edges = scrollEdgeFadeState(layerBackward(), layerForward(), reverseScrolling)
+    return (edges.top && motion.top.value > 0.dp) || (edges.bottom && motion.bottom.value > 0.dp)
 }
 
 private suspend fun Animatable<Dp, *>.updateEdge(
