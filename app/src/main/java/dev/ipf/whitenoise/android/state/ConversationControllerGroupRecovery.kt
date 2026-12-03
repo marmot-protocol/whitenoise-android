@@ -219,6 +219,7 @@ internal class ConversationGroupRecovery(
     }
 
     /** Accepts exactly the still-present invitation that the user confirmed. */
+    @Suppress("TooGenericExceptionCaught") // Every non-cancellation rejoin failure is recorded as a mutation failure.
     suspend fun confirmGroupRejoin(invitation: GroupRejoinInvitationFfi) {
         if (groupRecoveryMutationInFlight) return
         val accountRef = host.conversationAccountRef
@@ -258,6 +259,7 @@ internal class ConversationGroupRecovery(
     }
 
     /** Declines exactly the still-present invitation selected by the user. */
+    @Suppress("TooGenericExceptionCaught") // Every non-cancellation decline failure is recorded as a mutation failure.
     suspend fun declineGroupRejoin(invitation: GroupRejoinInvitationFfi) {
         if (groupRecoveryMutationInFlight) return
         val accountRef = host.conversationAccountRef
