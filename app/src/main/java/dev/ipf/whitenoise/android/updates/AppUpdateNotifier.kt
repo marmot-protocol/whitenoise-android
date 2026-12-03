@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.notificationPermissionGranted
 
 class AppUpdateNotifier(
@@ -46,7 +47,7 @@ class AppUpdateNotifier(
         val intent =
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                AppUpdateNavigation.applyToIntent(this, version)
+                AppUpdateNavigation.applyToIntent(this, version, NotificationTapTokens.create(context))
             }
         return PendingIntent.getActivity(
             context,
@@ -69,20 +70,30 @@ object AppUpdateNavigation {
     private const val URI_SCHEME = "darkmatter-update"
     private const val URI_HOST_AVAILABLE = "available"
 
+    private const val TAP_KEY = "app-update"
+
+    /** Makes [intent] this app's update notification tap, stamped with its app-minted token. */
     fun applyToIntent(
         intent: Intent,
         version: String,
+        tokens: NotificationTapTokens,
     ) {
         intent.action = ACTION_OPEN_UPDATE
         intent.data = Uri.parse("$URI_SCHEME://$URI_HOST_AVAILABLE/${Uri.encode(version)}")
+        tokens.stamp(intent, TAP_KEY)
     }
 
-    fun isUpdateTap(intent: Intent?): Boolean {
+    /** Whether [intent] is this app's update notification tap rather than another app naming the exported Activity. */
+    fun isUpdateTap(
+        intent: Intent?,
+        tokens: NotificationTapTokens,
+    ): Boolean {
         if (intent?.action != ACTION_OPEN_UPDATE) return false
         val data = intent.data ?: return false
         return data.scheme == URI_SCHEME &&
             data.host == URI_HOST_AVAILABLE &&
             data.pathSegments.size == 1 &&
-            !data.lastPathSegment.isNullOrBlank()
+            !data.lastPathSegment.isNullOrBlank() &&
+            tokens.isStamped(intent, TAP_KEY)
     }
 }

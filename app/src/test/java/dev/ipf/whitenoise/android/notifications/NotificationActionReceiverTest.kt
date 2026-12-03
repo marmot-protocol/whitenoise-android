@@ -4,7 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import androidx.work.WorkManager
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -40,8 +42,7 @@ class NotificationActionReceiverTest {
         application = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(application)
         seedNotificationReplyCipherForTests()
-        // Keep the synchronously-executed mark-read work observable (retrying,
-        // not finished) without reaching the engine.
+        // Start locked; tests that expect work release the lock first.
         application.appState.setAppLockScreenVisibleForTest(true)
     }
 
@@ -120,6 +121,7 @@ class NotificationActionReceiverTest {
     @Test
     fun aValidMarkReadBroadcastEnqueuesOneDurableUniqueWorkAndFinishes() =
         runTest {
+            unlockWithHeldWorkers()
             val action = testNotificationAction(NotificationActionKind.MARK_READ)
 
             dispatch(markReadIntent(action))
@@ -132,6 +134,7 @@ class NotificationActionReceiverTest {
     @Test
     fun aRepeatedMarkReadBroadcastKeepsTheExistingWork() =
         runTest {
+            unlockWithHeldWorkers()
             val action = testNotificationAction(NotificationActionKind.MARK_READ)
 
             dispatch(markReadIntent(action))
@@ -140,6 +143,23 @@ class NotificationActionReceiverTest {
             awaitWorkerCondition("repeated broadcasts must coalesce into one durable work item") {
                 unfinishedUniqueWork(NotificationMarkReadWorker.notificationMarkReadWorkName(action)) == 1
             }
+        }
+
+    /** Under App Lock, Mark read is refused like reply and reaction, so the chat target never reaches WorkManager. */
+    @Test
+    fun aMarkReadBroadcastUnderAppLockIsRefusedBeforeItIsQueued() =
+        runTest {
+            val action = testNotificationAction(NotificationActionKind.MARK_READ)
+
+            dispatch(markReadIntent(action))
+
+            val notice = application.getString(R.string.notification_action_unlock_required)
+            pumpingMainLooper {
+                withTimeout(10_000L) {
+                    while (ShadowToast.getTextOfLatestToast() != notice) delay(10L)
+                }
+            }
+            assertEquals(0, allReceiverWorkCount())
         }
 
     @Test
@@ -283,6 +303,23 @@ class NotificationActionReceiverTest {
         // Give the receiver's Default-dispatcher enqueue path time to run;
         // negative assertions re-check after this bounded settle.
         pumpingMainLooper { kotlinx.coroutines.delay(150L) }
+    }
+
+    /**
+     * Releases the lock and holds every worker body, so enqueued mark-read work stays observable (running, not
+     * finished) without the worker starting the native runtime.
+     */
+    private fun unlockWithHeldWorkers() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            application,
+            Configuration
+                .Builder()
+                .setExecutor { }
+                .setTaskExecutor(SynchronousExecutor())
+                .build(),
+            WorkManagerTestInitHelper.ExecutorsMode.PRESERVE_EXECUTORS,
+        )
+        application.appState.setAppLockScreenVisibleForTest(false)
     }
 
     private fun markReadIntent(action: NotificationAction): Intent {

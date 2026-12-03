@@ -180,6 +180,18 @@ class NotificationActionReceiver : BroadcastReceiver() {
         appContext: Context,
         action: NotificationAction,
     ) {
+        val application = appContext as? WhiteNoiseApplication ?: return
+        // Refused before queueing, like reply and reaction: a locked app never writes the chat target to WorkManager.
+        val notificationActionsAllowed =
+            withContext(Dispatchers.Main.immediate) {
+                application.appState.appLock.notificationActionsAllowed
+            }
+        if (!notificationActionsAllowed) {
+            withContext(Dispatchers.Main.immediate) {
+                Toast.makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         val enqueued =
             withContext(Dispatchers.IO) {
                 NotificationMarkReadWorker.enqueue(appContext, action)

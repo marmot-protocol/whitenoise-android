@@ -39,6 +39,8 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import dev.ipf.whitenoise.android.updates.AppUpdateTapState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -400,7 +402,7 @@ class ShellIntentReplayContractTest {
     @Test
     fun aProfileTileTapWaitingForTheLockDecisionSurvivesRecreation() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val tileTap = Intent(context, MainActivity::class.java).setAction(NotificationProfileTileRoute.ACTION_OPEN)
+        val tileTap = NotificationProfileTileRoute.launchIntent(context)
         withLaunchedActivity(notificationTapIntent()) { activity, fixture ->
             composeRule.runOnIdle { setAppLockEvaluationPending(fixture.appState, true) }
             activity.newIntent(tileTap)
@@ -410,6 +412,42 @@ class ShellIntentReplayContractTest {
             repeat(SETTLE_ROUNDS) { settle() }
 
             assertTrue("recreation must keep the tile tap", tileRoute(activity).pending)
+        }
+    }
+
+    /**
+     * MainActivity is exported, so any app can name the tile and update actions. Without the token this app minted
+     * they must neither open their sheet nor retire the pending route; the app's own stamped intents still do.
+     */
+    @Test
+    fun internalActionsWithoutTheAppMintedTokenAreDropped() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val forgedTile = Intent(context, MainActivity::class.java).setAction(NotificationProfileTileRoute.ACTION_OPEN)
+        val forgedUpdate =
+            Intent(AppUpdateNavigation.ACTION_OPEN_UPDATE, Uri.parse("darkmatter-update://available/2026.6.20"))
+                .setClass(context, MainActivity::class.java)
+        val wrongToken = Intent(forgedTile).putExtra("dev.ipf.whitenoise.android.extra.INTERNAL_TAP_TOKEN", "guess")
+        withLaunchedActivity(notificationTapIntent()) { activity, fixture ->
+            composeRule.runOnIdle { setAppLockEvaluationPending(fixture.appState, true) }
+            val generation = inboundState(activity).routeGeneration
+
+            listOf(forgedTile, forgedUpdate, wrongToken).forEach { activity.newIntent(it) }
+            repeat(SETTLE_ROUNDS) { settle() }
+
+            val afterForged = inboundState(activity).routeGeneration
+            assertEquals("a forged action must not retire the pending route", generation, afterForged)
+            assertFalse("a forged tile action must not queue the chooser", tileRoute(activity).pending)
+            assertEquals("a forged update action must not queue the sheet", 0, activity.updateTaps().pending)
+
+            activity.newIntent(NotificationProfileTileRoute.launchIntent(context))
+            val updateTap = Intent(context, MainActivity::class.java)
+            AppUpdateNavigation.applyToIntent(updateTap, "2026.6.20", NotificationTapTokens.create(context))
+            activity.newIntent(updateTap)
+
+            assertTrue("the tile's own launch still queues the chooser", tileRoute(activity).pending)
+            assertEquals("the update notification's own tap still queues the sheet", 1, activity.updateTaps().pending)
+            val afterMinted = inboundState(activity).routeGeneration
+            assertEquals("the app's own taps are the newest routes", generation + 2, afterMinted)
         }
     }
 
@@ -516,6 +554,8 @@ class ShellIntentReplayContractTest {
 
     private fun tileRoute(activity: ActivityController<MainActivity>): NotificationProfileTileRoute =
         ViewModelProvider(activity.get())[NotificationProfileTileRoute::class.java]
+
+    private fun ActivityController<MainActivity>.updateTaps() = ViewModelProvider(get())[AppUpdateTapState::class.java]
 
     /** True while the chat link's account chooser is composed. */
     private fun chooserShown(): Boolean {

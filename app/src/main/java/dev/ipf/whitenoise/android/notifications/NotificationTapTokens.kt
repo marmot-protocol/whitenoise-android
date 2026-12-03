@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -73,6 +74,21 @@ class NotificationTapTokens(
         )
     }
 
+    /**
+     * Marks [intent] as minted by this app for the fixed app-internal hand-off [tapKey]. MainActivity is exported, so
+     * any app can name it with an internal action; only the app can read this token to attach it.
+     */
+    fun stamp(
+        intent: Intent,
+        tapKey: String,
+    ): Intent = intent.putExtra(EXTRA_INTERNAL_TAP_TOKEN, tokenFor(tapKey))
+
+    /** Whether [intent] carries this app's live token for the internal hand-off [tapKey]. */
+    fun isStamped(
+        intent: Intent,
+        tapKey: String,
+    ): Boolean = isValid(tapKey, intent.getStringExtra(EXTRA_INTERNAL_TAP_TOKEN))
+
     private fun pruneIfNeeded() {
         val tokenKeys =
             preferences.all.keys
@@ -96,6 +112,7 @@ class NotificationTapTokens(
 
     companion object {
         private const val PREFERENCES_NAME = "notification_tap_tokens"
+        private const val EXTRA_INTERNAL_TAP_TOKEN = "dev.ipf.whitenoise.android.extra.INTERNAL_TAP_TOKEN"
         private const val TOKEN_KEY_PREFIX = "tap_"
         private const val TOKEN_TIME_KEY_PREFIX = "tap_time_"
         private const val TOKEN_BYTES = 24

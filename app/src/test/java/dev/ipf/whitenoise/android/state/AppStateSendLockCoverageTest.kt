@@ -104,6 +104,26 @@ class AppStateSendLockCoverageTest {
         }
     }
 
+    /** Each notification action is refused under App Lock before its chat target is written to WorkManager. */
+    @Test
+    fun notificationActionReceiverRefusesUnderAppLockBeforeQueueing() {
+        val receiver =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt")
+        listOf(
+            "enqueueReplyAction" to "NotificationReplyWorker.enqueue(",
+            "enqueueMarkReadAction" to "NotificationMarkReadWorker.enqueue(",
+            "enqueueReactionAction" to "NotificationReactionWorker.enqueue(",
+        ).forEach { (path, enqueue) ->
+            val body = receiver.functionBody(path)
+            val gate = body.indexOf("appLock.notificationActionsAllowed")
+            assertTrue("$path must consult App Lock", gate >= 0)
+            assertTrue("$path must consult App Lock before it queues work", gate < body.indexOf(enqueue))
+        }
+        val markRead = receiver.functionBody("enqueueMarkReadAction")
+        val refusal = markRead.indexOf("if (!notificationActionsAllowed)")
+        assertTrue(refusal in 0 until markRead.indexOf("NotificationMarkReadWorker.enqueue("))
+    }
+
     /** The dictation notification's Send consults the same gate; past it the transcript is pasted instead. */
     @Test
     fun dictationNotificationSendChecksAppLock() {

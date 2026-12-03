@@ -43,9 +43,13 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
  * through [CaptureConversationMedia]; closing it returns nothing, and a recording in progress is discarded.
  */
 class ConversationCameraActivity : ComponentActivity() {
-    /** Shows the camera over its reserved outputs, or finishes at once when the launch carried none. */
+    /**
+     * Shows the camera over its reserved outputs, or finishes at once when the launch carried none. The privacy guard
+     * applies the app's screenshot and App Lock window policy and closes the camera when App Lock shows.
+     */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ConversationCameraPrivacyGuard.install(this, restored = savedInstanceState != null)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

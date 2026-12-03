@@ -10,7 +10,6 @@ import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.view.WindowManager
-import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,13 +108,13 @@ class NotificationProfileTileService : TileService() {
                 if (lockedSinceTap || currentModel() == NotificationProfileTileModel.Unavailable) return@launch
                 if (notificationProfileTileAppLockRequired(context)) {
                     val intent =
-                        Intent(context, MainActivity::class.java)
-                            .setAction(NotificationProfileTileRoute.ACTION_OPEN)
+                        NotificationProfileTileRoute
+                            .launchIntent(context)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        startActivityAndCollapse(
-                            PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE),
-                        )
+                        // Replace extras, so a retained earlier PendingIntent never carries a retired token.
+                        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                        startActivityAndCollapse(PendingIntent.getActivity(context, 0, intent, flags))
                     } else {
                         startActivityAndCollapse(intent)
                     }

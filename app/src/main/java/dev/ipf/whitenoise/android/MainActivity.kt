@@ -408,7 +408,8 @@ class MainActivity : AppCompatActivity() {
         deliveredToRunningActivity: Boolean = false,
     ) {
         val signInAlertAccount = SignInAlertNavigation.accountRef(intent, notificationTapTokens)
-        val opensProfileChooser = signInAlertAccount == null && notificationProfileTileRoute.accept(intent)
+        val opensProfileChooser =
+            signInAlertAccount == null && notificationProfileTileRoute.accept(intent, notificationTapTokens)
         signInAlertAccount?.let {
             SignInAlertNavigation.open(
                 it,
@@ -418,7 +419,8 @@ class MainActivity : AppCompatActivity() {
                 foregroundConversationDismissal,
             )
         }
-        if (signInAlertAccount != null || opensProfileChooser || AppUpdateNavigation.isUpdateTap(intent)) {
+        val updateTap = AppUpdateNavigation.isUpdateTap(intent, notificationTapTokens)
+        if (signInAlertAccount != null || opensProfileChooser || updateTap) {
             notificationInboundState.supersede()
             if (signInAlertAccount == null && !opensProfileChooser) {
                 pinTapGate.supersede()
@@ -448,7 +450,7 @@ class MainActivity : AppCompatActivity() {
         val parsedShare = parseShareRequest(intent.takeUnless { retainedShare })
         val profileData =
             ProfileIntentData(
-                intent?.dataString.takeUnless { retainNotification },
+                inboundLinkData(intent, notificationTapTokens).takeUnless { retainNotification },
                 retainPendingShareOnRecreation,
                 notificationInboundState.pendingLink,
             )
