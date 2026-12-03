@@ -395,9 +395,8 @@ internal class IsolatedAvStream private constructor(
                 AvStreamProtocol.OUTPUT_AUDIO -> {
                     val source = checkNotNull(audio).value.mapReadOnly()
                     try {
-                        val bytes = ByteArray(output.byteCount)
                         source.limit(output.byteCount)
-                        source.get(bytes)
+                        val bytes = ByteArray(output.byteCount).also { source.get(it) }
                         if (lifetime.closed || !admissions.isCurrent(lane, ownerEpoch, this)) {
                             throw IOException("Media session retired during output copy")
                         }
