@@ -75,7 +75,10 @@ output in `config/licenses/evidence/`, so a catalogue edit cannot drop one.
 `bundled_notice_ids` lists notices that always ship without a runtime artifact:
 the native FFmpeg and dav1d builds, the Checker Qual and FindBugs-jsr305
 baseline rows, which stayed after Guava 33.7.2 stopped depending on those jars,
-and LobeHub Icons, whose OpenAI and Gemini marks the agent avatar draws.
+LobeHub Icons, whose OpenAI and Gemini marks the agent avatar draws, and the
+original Media3 attribution rows for the decoder, extractor, data source and
+ExoPlayer modules removed from the app graph. Their notice rows preserve the
+pinned baseline while the app and benchmark locks exclude those modules.
 
 `verify_notice_resources.py` follows the optimized APK's resource table to the
 actual ZIP entries, validates every UTF-8 range, checks the baseline's full notice
