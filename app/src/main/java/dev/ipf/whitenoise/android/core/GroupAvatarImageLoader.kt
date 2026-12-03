@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.ByteSizeLruCache
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.REMOTE_PROFILE_IMAGE_MAX_BYTES
 import dev.ipf.whitenoise.android.state.StalenessGuard
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -152,29 +153,39 @@ internal object GroupAvatarImageLoader {
                 val launchedRequest = requestLifetime.capture()
                 scope.launch {
                     var animation: ByteArray? = null
-                    val image =
-                        runCatching {
-                            loadPermits.withPermit {
-                                if (!isCurrentGeneration(launchedGeneration, launchedRequest)) return@withPermit null
-                                AvatarCacheDiagnostics.fetch(AvatarCacheKind.GROUP)
-                                val bytes = fetchBytes()
-                                if (!isCurrentGeneration(launchedGeneration, launchedRequest)) return@withPermit null
-                                if (!isGroupAvatarPayloadAccepted(bytes)) return@withPermit null
-                                animation = profileAvatarAnimationSource(bytes)
-                                AvatarCacheDiagnostics.decode(AvatarCacheKind.GROUP)
-                                MediaPipeline
-                                    .decodeSampledBitmap(bytes, MAX_EDGE_PX, domain = domain)
-                                    ?.asImageBitmap()
+                    var image: ImageBitmap? = null
+                    try {
+                        image =
+                            runCatchingCancellable {
+                                loadPermits.withPermit {
+                                    if (!isCurrentGeneration(launchedGeneration, launchedRequest)) {
+                                        return@withPermit null
+                                    }
+                                    AvatarCacheDiagnostics.fetch(AvatarCacheKind.GROUP)
+                                    val bytes = fetchBytes()
+                                    if (!isCurrentGeneration(launchedGeneration, launchedRequest)) {
+                                        return@withPermit null
+                                    }
+                                    if (!isGroupAvatarPayloadAccepted(bytes)) return@withPermit null
+                                    animation = profileAvatarAnimationSource(bytes)
+                                    AvatarCacheDiagnostics.decode(AvatarCacheKind.GROUP)
+                                    MediaPipeline
+                                        .decodeSampledBitmap(bytes, MAX_EDGE_PX, domain = domain)
+                                        ?.asImageBitmap()
+                                }
+                            }.getOrNull()
+                    } finally {
+                        // Cancellation propagates, but every waiter on this request still completes.
+                        synchronized(lock) {
+                            val current = isCurrentGeneration(launchedGeneration, launchedRequest)
+                            val loaded = image
+                            if (current && loaded != null) {
+                                cache.put(key, CachedAvatar(loaded, animation))
+                                AvatarCacheChanges.published()
                             }
-                        }.getOrNull()
-                    synchronized(lock) {
-                        val current = isCurrentGeneration(launchedGeneration, launchedRequest)
-                        if (current && image != null) {
-                            cache.put(key, CachedAvatar(image, animation))
-                            AvatarCacheChanges.published()
+                            inFlight.remove(key, deferred)
+                            deferred.complete(if (current) loaded else null)
                         }
-                        inFlight.remove(key, deferred)
-                        deferred.complete(if (current) image else null)
                     }
                 }
                 PendingGroupAvatarRequest(deferred)

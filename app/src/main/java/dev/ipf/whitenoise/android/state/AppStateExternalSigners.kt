@@ -116,6 +116,19 @@ internal sealed interface RemoteSignerResume {
     ) : RemoteSignerResume
 }
 
+/**
+ * Resumes [accountRef]'s NIP-46 session on [runtime]. A cancellation as the IO context returns closes the session
+ * here instead of dropping it unclosed (#3718); a delivered session belongs to the caller.
+ */
+@Suppress("MissingUseCall") // The caller owns the delivered session; openOwnedAcrossDispatch closes an undelivered one.
+private suspend fun resumeOwnedRemoteSignerSession(
+    runtime: MarmotInterface,
+    accountRef: String,
+): Nip46SessionFfi =
+    openOwnedAcrossDispatch(close = Nip46SessionFfi::close) { deliver ->
+        withContext(Dispatchers.IO) { deliver(runtime.nip46Resume(accountRef)) }
+    }
+
 /** Resumes [accountIdHex]'s session on [runtime] and records the outcome for display. */
 internal suspend fun WhiteNoiseAppState.resumeRemoteSigner(
     runtime: MarmotInterface,
@@ -123,10 +136,10 @@ internal suspend fun WhiteNoiseAppState.resumeRemoteSigner(
     accountIdHex: String,
     showResumeFailure: Boolean = true,
 ): RemoteSignerResume =
-    runCatchingCancellable { withContext(Dispatchers.IO) { runtime.nip46Resume(accountRef) } }.fold(
+    runCatchingCancellable { resumeOwnedRemoteSignerSession(runtime, accountRef) }.fold(
         onSuccess = { session ->
-            // A runtime replaced while resume ran owns its own handles; this one is stale and is not recorded.
-            if (marmotOrNull() === runtime) remoteSigners.adopt(runtime, accountIdHex, session)
+            // A runtime replaced while resume ran owns its own handles, so this stale session is closed, not recorded.
+            if (marmotOrNull() === runtime) remoteSigners.adopt(runtime, accountIdHex, session) else session.close()
             RemoteSignerResume.Restored
         },
         onFailure = { error ->
