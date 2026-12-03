@@ -38,16 +38,13 @@ import kotlin.concurrent.write
  * its message isn't currently loaded (the in-memory hash→key map only covers
  * loaded rows). The hash is non-secret metadata bound into the GCM AAD.
  *
- * Index state is guarded by `this` for pure in-memory operations only — no disk
- * I/O runs under `this`, so main-thread [contains] probes never block on
- * background cache work. [publicationLock] fences rename, publication, and same-key
- * deletion. [directoryMutationLock] fences file creation and publication during an entire [clear].
- * Both `hydrationLock` and `directoryMutationLock` precede `publicationLock`,
- * then `this` and `fileNameMemo`.
+ * The index monitor (`this`) protects memory only, so [contains] skips disk waits.
+ * [publicationLock] guards rename, publication and same-key deletion.
+ * [directoryMutationLock] fences file creation and publication throughout [clear].
+ * Acquire `hydrationLock` and `directoryMutationLock` before `publicationLock`, then `this` and `fileNameMemo`.
  *
- * Eviction is LRU by access order via `LinkedHashMap(accessOrder=true)`.
- * During preparation, the directory is scanned and the in-memory index is
- * repopulated using file `lastModified` as the proxy for recency.
+ * Eviction follows LRU access order via `LinkedHashMap(accessOrder=true)`.
+ * Index hydration uses file `lastModified` as its initial recency estimate.
  */
 internal class DiskByteCache(
     private val cacheDir: File,
@@ -299,34 +296,29 @@ internal class DiskByteCache(
     ): DiskByteCacheLease? {
         val hashed = fileNameFor(key)
         ensureHydrated()
-        val (entry, generationAtLookup) =
+        val (entry, generation) =
             synchronized(this) {
                 (index[hashed] ?: return null) to cacheLifetime.capture()
             }
+
+        fun stillCurrent() = synchronized(this) { cacheLifetime.isCurrent(generation) && index[hashed] === entry }
+
         val tmp = uniqueDiskCacheTempFile(cacheDir, hashed, "lease", TMP_SUFFIX)
         var leased = false
         try {
             cancellationCheck()
+            @Suppress("MissingUseCall") // The stream is closed by use after releasing the directory lock.
             val output =
                 directoryMutationLock.read {
-                    val current =
-                        synchronized(this) {
-                            cacheLifetime.isCurrent(generationAtLookup) && index[hashed] === entry
-                        }
-                    if (!current) return null
+                    if (!stillCurrent()) return null
                     cacheDir.mkdirs()
                     openPrivateCacheLease(tmp)
                 }
-            // Leases are ephemeral; publication performs the durability fsync once,
-            // after moving or copying the plaintext into its presentation directory.
-            if (!output.use { readEncryptedTo(entry, hashed, it, cancellationCheck) }) {
-                return null
-            }
+            // Publication performs the fsync after moving or copying the lease to its presentation directory.
+            if (!output.use { readEncryptedTo(entry, hashed, it, cancellationCheck) }) return null
             afterLeasePlaintextWritten()
             cancellationCheck()
-            synchronized(this) {
-                if (!cacheLifetime.isCurrent(generationAtLookup) || index[hashed] !== entry) return null
-            }
+            if (!stillCurrent()) return null
             entry.file.setLastModified(System.currentTimeMillis())
             leased = true
             return DiskByteCacheLease(tmp)
@@ -334,14 +326,14 @@ internal class DiskByteCache(
             throw cancelled
         } catch (error: IOException) {
             if (error.isAuthenticationFailure() || error.isMalformedEnvelope()) {
-                evictPoisonedEntry(hashed, entry, generationAtLookup)
+                evictPoisonedEntry(hashed, entry, generation)
             } else if (!entry.file.isFile) {
                 dropIndexedEntry(hashed, entry)
             }
             return null
         } catch (error: GeneralSecurityException) {
             if (error.isAuthenticationFailure()) {
-                evictPoisonedEntry(hashed, entry, generationAtLookup)
+                evictPoisonedEntry(hashed, entry, generation)
             }
             return null
         } catch (_: ProviderException) {
