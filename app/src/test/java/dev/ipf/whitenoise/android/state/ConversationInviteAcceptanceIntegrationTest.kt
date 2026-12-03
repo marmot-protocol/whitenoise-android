@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.source
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -260,6 +261,34 @@ class ConversationInviteAcceptanceIntegrationTest {
             assertFalse(controller.inviteAcceptanceResolutionPending)
             assertFalse(controller.isSelfMember)
             assertNull(appState.transientNotice)
+        }
+
+    /** Cancelling Join restores its still-current invite without reporting a failure. */
+    @Test
+    fun cancellationRestoresTheCurrentInvite() =
+        runTest {
+            val started = CompletableDeferred<Unit>()
+            val appState = appState()
+            val controller =
+                controller(
+                    appState = appState,
+                    accept = { _, _ ->
+                        started.complete(Unit)
+                        awaitCancellation()
+                    },
+                )
+            val originalGroup = controller.group
+            assertTrue(originalGroup.pendingConfirmation)
+            val acceptance = async { controller.acceptInvite() }
+            started.await()
+            assertFalse(controller.group.pendingConfirmation)
+
+            acceptance.cancelAndJoin()
+
+            assertEquals(originalGroup, controller.group)
+            assertFalse(controller.inviteAcceptanceResolutionPending)
+            assertNull(appState.transientNotice)
+            assertNull(appState.toast)
         }
 
     /** Cancelling an old action cannot roll a terminal group back to its captured invite. */

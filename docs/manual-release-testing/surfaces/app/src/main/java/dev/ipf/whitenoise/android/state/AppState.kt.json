@@ -65,12 +65,13 @@
         ]
       },
       {
-        "surface": "Private share account wipe",
+        "surface": "Wiped account residue cleanup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "purgeWipedAccountSources(wipedRef, wipedShareAccount)",
+        "anchor": "clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)",
         "test_ids": [
           "SYS-005",
-          "SET-066"
+          "SET-066",
+          "ACC-015"
         ]
       },
       {

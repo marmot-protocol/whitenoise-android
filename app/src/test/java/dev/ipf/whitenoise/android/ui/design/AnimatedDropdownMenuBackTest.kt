@@ -7,9 +7,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import org.junit.Assert.assertEquals
@@ -69,8 +76,7 @@ class AnimatedDropdownMenuBackTest {
         rule.runOnIdle { assertEquals(0, registrations) }
         rule.runOnIdle {
             expanded.value = true
-            androidx.compose.runtime.snapshots.Snapshot
-                .sendApplyNotifications()
+            Snapshot.sendApplyNotifications()
         }
         rule.mainClock.advanceTimeBy(400)
         rule.runOnIdle {
@@ -95,6 +101,37 @@ class AnimatedDropdownMenuBackTest {
             assertEquals(false, mounted)
             assertNull(callback)
         }
+    }
+
+    /** A physical outside tap can finish after recomposition and invoke the current owner's callback. */
+    @Test
+    fun outsideTapSurvivesRecomposition() {
+        val version = mutableIntStateOf(1)
+        val dismissed = mutableListOf<Int>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val currentVersion = version.intValue
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                AnimatedDropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { dismissed.add(currentVersion) },
+                    keyboardPreserving = true,
+                ) {
+                    Box(Modifier.size(120.dp).testTag("menu-content"))
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(400)
+        val scrim = rule.onNode(isPopup() and !hasAnyDescendant(hasTestTag("menu-content")), useUnmergedTree = true)
+        scrim.performTouchInput { down(center) }
+        rule.runOnIdle {
+            version.intValue = 2
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        scrim.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(400)
+        rule.runOnIdle { assertEquals(listOf(2), dismissed) }
     }
 
     /**

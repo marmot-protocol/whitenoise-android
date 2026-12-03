@@ -33,7 +33,7 @@ internal object ChatScreenshotPreferences {
 }
 
 internal object LongMessageCollapsePreferences {
-    private const val KEY_PREFIX = "collapse_long_messages:"
+    internal const val KEY_PREFIX = "collapse_long_messages:"
 
     fun normalizedAccountRef(accountRef: String?): String? =
         accountRef
