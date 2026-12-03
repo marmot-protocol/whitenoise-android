@@ -77,13 +77,14 @@ class AttachmentPolicyStartupOrderingTest {
     @Test
     fun importedIdentitiesAreContainedBeforeActivation() {
         val appState = source("AppState.kt").readText()
-        val imported = appState.functionBody("activateImportedIdentity")
+        val identityImport = source("AppIdentityImport.kt").readText()
+        val imported = identityImport.functionBody("activateImportedIdentity")
         assertOrdered(imported, "enforceAppOwnedAttachmentAcquisitionPolicy", "refreshAccounts()")
         assertOrdered(imported, "refreshAccounts()", "activateAccountSession(")
 
-        val amberFallback = appState.functionBody("loginAmberFallback")
+        val amberFallback = identityImport.functionBody("loginAmberFallback")
         assertOrdered(amberFallback, "loginExternalSigner(", "registerExternalSigner(")
-        val amber = appState.functionBody("loginWithAmber")
+        val amber = identityImport.functionBody("loginWithAmber")
         assertOrdered(amber, "loginAmberFallback(", "activateImportedIdentity(summary, runtime, epoch, selection)")
 
         val refresh = appState.functionBody("refreshAccountSnapshot")
