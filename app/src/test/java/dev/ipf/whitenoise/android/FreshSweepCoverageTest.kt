@@ -143,7 +143,7 @@ class FreshSweepCoverageTest {
         )
     }
 
-    /** The unread mention ids rebind to the visible controller, chat and account, and reuse the detection cache. */
+    /** Mention ids follow the visible chat and entry-session state objects while reusing the detection cache. */
     @Test
     fun conversationUnreadMentionsRebindToTheVisibleController() {
         val mentions =
@@ -152,9 +152,10 @@ class FreshSweepCoverageTest {
                 .replace(Regex("\\s+"), " ")
         val cacheKeys = "remember(controller, chat.id, selfAccountIdHex)"
         assertTrue("val mentionDetectionCache = $cacheKeys { MentionDetectionCache() }" in mentions)
+        val mentionIds = mentions.section("val unreadMentionMessageIdsState =", "// #4030")
         assertTrue(
-            "val unreadMentionMessageIdsState = remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache)"
-                in mentions,
+            "remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache, readAnchor, initialTimelineAnchoredState)"
+                in mentionIds,
         )
         assertTrue("mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens)" in mentions)
     }
