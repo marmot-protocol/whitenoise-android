@@ -198,7 +198,8 @@ class ConversationJumpToNewestIntentCoverageTest {
     @Test
     fun conversationScreenUsesTheIntentAwareVisibility() {
         val screen =
-            appModuleSource("$CONVERSATION_SOURCE/ConversationScreen.kt")
+            appModuleSource("$CONVERSATION_SOURCE/ConversationMessageList.kt")
+                .functionBody("ConversationJumpControls")
                 .replace(Regex("\\s+"), " ")
         assertTrue(
             screen.contains(

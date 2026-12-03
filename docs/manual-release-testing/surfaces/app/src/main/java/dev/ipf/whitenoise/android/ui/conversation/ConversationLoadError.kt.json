@@ -1,0 +1,31 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLoadError.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationLoadErrorContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLoadError.kt",
+        "anchor": "fun ConversationLoadErrorContent(",
+        "test_ids": [
+          "CON-001",
+          "NTF-009",
+          "FIND-013",
+          "FIND-014"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "Conversation load failure message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLoadError.kt",
+        "anchor": "R.string.couldnt_load_conversation",
+        "test_ids": [
+          "CON-001",
+          "NTF-009"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

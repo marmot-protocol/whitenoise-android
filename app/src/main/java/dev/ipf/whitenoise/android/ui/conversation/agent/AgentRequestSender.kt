@@ -25,6 +25,11 @@ internal data class AgentItemActions(
     val status: AgentRequestStatus = AgentRequestStatus.Idle,
     val onSend: (AgentRequest) -> Unit = {},
     val sessionControls: Boolean = false,
+    /**
+     * Display only: names of the members an approval waits for when the agent lists them and not the viewer. Empty
+     * means the agent lists nobody; null means no note.
+     */
+    val approvalHolders: List<String>? = null,
     /** True only in a chat of the viewer and the agent alone, the one place a secret answer may be typed (D-041). */
     val secretAnswers: Boolean = false,
     /**
@@ -32,6 +37,10 @@ internal data class AgentItemActions(
      * whether MDK admitted it. By default it refuses and sends nothing.
      */
     val onSendSecret: SecretAnswerSend = RefuseSecretAnswer,
+    /** True when more than two people share the chat, where the agent hears only messages that mention it (D-075). */
+    val groupChat: Boolean = false,
+    /** Puts text in the composer draft without sending it; null where this row has no composer to fill. */
+    val onInsertDraft: ((String) -> Unit)? = null,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
 }

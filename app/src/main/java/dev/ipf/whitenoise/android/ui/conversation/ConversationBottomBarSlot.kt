@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
-import dev.ipf.whitenoise.android.ui.conversation.composer.conversationDictationDraftWriter
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalPickMediaDomains
 import dev.ipf.whitenoise.android.ui.conversation.media.aggregateMessageAttachmentSaveSummaries
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
@@ -175,18 +174,7 @@ internal fun ConversationBottomBarSlot(
             messageTextCopy = input.messageTextCopy,
             onBack = input.exitConversation,
             initialDraft = input.restoredDraftSnapshot?.textFieldValue ?: TextFieldValue(""),
-            onDraftChange =
-                conversationDictationDraftWriter(
-                    dictation = appState.conversationDictation,
-                    accountRef = input.draftAccountRef,
-                    groupIdHex = controller.group.groupIdHex,
-                    presentationRevision = input.dictationRevision,
-                    write = { value, textChanged ->
-                        // A local edit is not a newly restored navigation-entry draft.
-                        input.autoFocusConsumed.value = true
-                        appState.setDraft(input.draftAccountRef, controller.group.groupIdHex, value, textChanged)
-                    },
-                ),
+            onDraftChange = input.draftWriter,
             composerTextState = input.textState,
             composerAttachmentSheet = attachments.sheet,
             hasPendingAttachments =

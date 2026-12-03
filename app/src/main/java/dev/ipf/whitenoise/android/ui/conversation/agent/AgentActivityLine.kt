@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -50,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 internal fun AgentActivityLine(
     item: AgentItem,
     modifier: Modifier = Modifier,
+    actions: AgentItemActions? = null,
 ) {
     val expandable = agentActivityExpandable(item)
     val title = agentActivityTitle(item)
@@ -89,6 +91,7 @@ internal fun AgentActivityLine(
                 modifier = Modifier.weight(1f),
             )
             AgentActivityTrailing(item, expandable, expanded)
+            if (actions != null && actions.enabled && item.isOpenSubagentTask()) AgentStopButton(actions)
         }
         if (expanded) {
             // Details start under the title: the line inset, its icon and the gap after it.

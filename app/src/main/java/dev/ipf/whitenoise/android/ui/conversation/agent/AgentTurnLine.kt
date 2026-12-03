@@ -82,7 +82,7 @@ internal fun AgentTurnLine(
 
 /** Sends an interrupt to the agent, reading Stopping and staying disabled while a request for this turn is pending. */
 @Composable
-private fun AgentStopButton(actions: AgentItemActions) {
+internal fun AgentStopButton(actions: AgentItemActions) {
     val stopping = actions.status != AgentRequestStatus.Idle
     val stopWords = stringResource(R.string.agent_turn_stop)
     val description = stringResource(R.string.agent_turn_stop_description, actions.agentName)
@@ -144,7 +144,9 @@ internal fun AgentSessionDivider(
     val session = item.body as? AgentItemBody.Session
     val model = session?.settings?.firstOrNull { it.id == "model" }?.value
     val started = stringResource(R.string.agent_session_started, agentName)
-    val label = model?.let { "$started · ${stringResource(R.string.agent_session_model, it)}" } ?: started
+    val label =
+        listOfNotNull(started, model?.let { stringResource(R.string.agent_session_model, it) }, session?.label)
+            .joinToString(" · ")
     Box(modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related), contentAlignment = Alignment.Center) {
         Text(
             text = label,

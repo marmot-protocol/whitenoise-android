@@ -20,7 +20,6 @@ private const val MAX_ANIMATED_SCROLL_ITEMS = 10
 private const val MAX_TARGET_REPOSITION_ATTEMPTS = 3
 private const val DEFAULT_TAIL_LAYOUT_SETTLE_FRAMES = 8
 private const val MIN_TAIL_LAYOUT_SETTLE_FRAMES = 4
-private const val REQUIRED_STABLE_TAIL_LAYOUT_FRAMES = 2
 
 /** Reasons a target-less jump only keeps a tail follower at the newest edge, never a reader's own navigation. */
 private val PASSIVE_TAIL_CORRECTIONS =
@@ -343,6 +342,27 @@ internal class ConversationScrollCoordinator(
         }
     }
 
+    /** Presents an accepted send before stable-key anchoring can keep a previously placed newest row. */
+    fun requestAcceptedSendTailOnNextMeasure(
+        index: Int,
+        replacesPlacedReadingStart: Boolean,
+    ) {
+        if (foregroundRestorePending || userGestureInProgress) return
+        val jump = mode as? ConversationScrollMode.ProgrammaticJump
+        val sendAlreadyOwnsScroll = jump?.reason == ConversationScrollReason.Send && jump.targetMessageId == null
+        if (!sendAlreadyOwnsScroll) {
+            val landingOwnsScroll =
+                mode is ConversationScrollMode.ReadingHistory || jump?.reason == ConversationScrollReason.ViewportChange
+            val replacesLanding = replacesPlacedReadingStart && landingOwnsScroll
+            if (!replacesLanding && !isFollowingTailThroughPassiveCorrection) return
+            // Retire passive work and the old placement before structure effects can put it back.
+            invalidateActiveCommand()
+            setSettledMode(ConversationScrollMode.FollowingTail)
+        }
+        // An existing Send command can still finish paging and settle the measured tail.
+        writer.requestTailOnNextMeasure(index.coerceAtLeast(0))
+    }
+
     /**
      * Repositions only while the settled user intent still follows the tail.
      * A zero [frameCount] consumes geometry already measured by the caller;
@@ -453,60 +473,6 @@ internal class ConversationScrollCoordinator(
             }
         }
     }
-
-    /**
-     * Re-issues the tail scroll while the tail is unmeasured or still under the composer inset, or whenever the
-     * layout or tail index changed since the last frame. An identical, already-clear measurement needs none.
-     */
-    private fun ConversationTailLayout.needsTailCorrection(
-        previous: ConversationTailLayout?,
-        tailIndex: Int,
-        previousTailIndex: Int?,
-    ): Boolean {
-        if (measuredTailKey == null || !tailClearsViewportStart) return true
-        return this != previous || tailIndex != previousTailIndex
-    }
-
-    /** Preserves reaction geometry; an unready layout or absent prior frame is not stable. */
-    private fun ConversationTailLayout.isStableAfter(
-        previous: ConversationTailLayout?,
-        trigger: ConversationTailSettleTrigger,
-    ): Boolean {
-        if (!isReady || previous == null) return false
-        return when (trigger) {
-            ConversationTailSettleTrigger.RowHeight ->
-                lastRowHeightPx == previous.lastRowHeightPx &&
-                    tailOffsetPx == previous.tailOffsetPx &&
-                    tailSizePx == previous.tailSizePx &&
-                    viewportEndOffsetPx == previous.viewportEndOffsetPx
-            ConversationTailSettleTrigger.BottomGeometry -> this == previous
-        }
-    }
-
-    /** Separates trigger-specific change detection from the bounded settle loop. */
-    private fun ConversationTailLayout.observesSettleTrigger(
-        trigger: ConversationTailSettleTrigger,
-        baselineRowHeightPx: Int?,
-        baselineBottomGeometry: ConversationTailBottomGeometry,
-    ): Boolean =
-        when (trigger) {
-            ConversationTailSettleTrigger.RowHeight ->
-                lastRowHeightPx != null && baselineRowHeightPx != null && lastRowHeightPx != baselineRowHeightPx
-            ConversationTailSettleTrigger.BottomGeometry -> bottomGeometry != baselineBottomGeometry
-        }
-
-    /** Requires the trigger, stable geometry, frame budget and optional composer clearance together. */
-    private fun ConversationTailLayout.canFinishSettle(
-        observedSettleTrigger: Boolean,
-        frame: Int,
-        minimumSettleFrames: Int,
-        stableFrames: Int,
-        requireTailClearance: Boolean,
-    ): Boolean =
-        observedSettleTrigger &&
-            frame >= minimumSettleFrames.coerceAtLeast(1) &&
-            stableFrames >= REQUIRED_STABLE_TAIL_LAYOUT_FRAMES &&
-            (!requireTailClearance || tailClearsViewportStart)
 
     /** Runs an explicit jump under the shared latest-wins scroll-command fence. */
     suspend fun programmaticJump(

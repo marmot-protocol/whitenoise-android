@@ -5,6 +5,9 @@ import androidx.compose.foundation.lazy.LazyListState
 internal interface ConversationScrollWriter {
     val firstVisibleItemIndex: Int
 
+    /** Bypasses stable-key anchoring for the next native measure, if the writer supports it. */
+    fun requestTailOnNextMeasure(index: Int) = Unit
+
     suspend fun scrollToItem(
         index: Int,
         scrollOffset: Int = 0,
@@ -33,6 +36,10 @@ internal class LazyListConversationScrollWriter(
 ) : ConversationScrollWriter {
     override val firstVisibleItemIndex: Int
         get() = listState.firstVisibleItemIndex
+
+    override fun requestTailOnNextMeasure(index: Int) {
+        listState.requestScrollToItem(index)
+    }
 
     override suspend fun scrollToItem(
         index: Int,

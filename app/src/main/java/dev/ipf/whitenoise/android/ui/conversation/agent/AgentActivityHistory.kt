@@ -78,6 +78,8 @@ internal fun AgentActivityHistory(
                 ?.let { activityHistoryRows(it, deleted, threadTaskId = threadTaskId, threadParents = threadParents) }
                 .orEmpty()
         }
+    val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
+    subagentTask?.let { AgentSubagentThreadHeader(it, appState, controller, readOnly) }
     if (rows.isNotEmpty()) {
         val sessions =
             if (threadTaskId == null) activeAgentSessions(history, appState, controller, account) else emptyMap()
@@ -91,6 +93,7 @@ internal fun AgentActivityHistory(
             )
         }
     }
+    if (threadTaskId != null) AgentSubagentThreadNote()
     AgentActivityHistoryState(
         disconnected = history.disconnected,
         loading = page == null,

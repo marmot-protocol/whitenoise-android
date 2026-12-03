@@ -43,6 +43,12 @@ internal val agentConnectors =
             promptRes = R.string.agent_connector_claude_prompt,
         ),
         AgentConnector(
+            id = "pi",
+            nameRes = R.string.agent_connector_pi_name,
+            subtitleRes = R.string.agent_connector_pi_subtitle,
+            promptRes = R.string.agent_connector_pi_prompt,
+        ),
+        AgentConnector(
             id = "goose",
             nameRes = R.string.agent_connector_goose_name,
             subtitleRes = R.string.agent_connector_goose_subtitle,

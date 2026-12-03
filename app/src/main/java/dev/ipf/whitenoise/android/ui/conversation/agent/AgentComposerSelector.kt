@@ -94,6 +94,7 @@ private fun AgentComposerSelector(
         agents.map { slot ->
             val hex = slot.pubkeyHex
             val name = appState.displayNameForAccount(account, hex)
+            val nameOf = { key: String -> appState.displayNameForAccount(account, key) }
             val picture = appState.contactAvatarSource(hex, accountRef = account)
             val overview = slot.agent?.overview
             if (overview == null) {
@@ -109,6 +110,8 @@ private fun AgentComposerSelector(
                         pictureUrl = picture,
                         status = overview.status,
                         session = overview.session.session,
+                        label = overview.body.label,
+                        promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
                         lab = agentLabForSettings(overview.body.settings),
                         settings = agentSelectorSettings(overview, viewer, readOnly, idle),
                     )

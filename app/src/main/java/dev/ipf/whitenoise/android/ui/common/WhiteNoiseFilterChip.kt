@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
@@ -51,6 +52,7 @@ internal fun WhiteNoiseFilterChip(
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
     role: Role? = null,
+    contentPadding: PaddingValues = FilterChipDefaults.ContentPadding,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val lead = if (selected && showCheck && !isAmoledSurfaceTheme()) ({ WhiteNoiseFilterChipCheck() }) else leadingIcon
@@ -77,6 +79,7 @@ internal fun WhiteNoiseFilterChip(
             shape = CircleShape,
             colors = whiteNoiseFilterChipColors(),
             border = border,
+            contentPadding = contentPadding,
             interactionSource = interactions,
         )
     }

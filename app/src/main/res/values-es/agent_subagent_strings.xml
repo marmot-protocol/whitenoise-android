@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="agent_subagents_running">
+        <item quantity="one">%1$d subagente en ejecución</item>
+        <item quantity="many">%1$d de subagentes en ejecución</item>
+        <item quantity="other">%1$d subagentes en ejecución</item>
+    </plurals>
+    <plurals name="agent_subagents_need_you">
+        <item quantity="one">%1$d te necesita</item>
+        <item quantity="many">%1$d de ellos te necesitan</item>
+        <item quantity="other">%1$d te necesitan</item>
+    </plurals>
+    <string name="agent_subagents_thread_note">Los subagentes no reciben mensajes directos. Escribe en el chat principal.</string>
+    <string name="agent_subagents_review_description">Revisar solicitudes de subagentes</string>
+</resources>
