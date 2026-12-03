@@ -17,30 +17,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "Composer callbacks retain the displayed dictation revision",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBottomBarSlot.kt",
-        "anchor": "conversationDictationDraftWriter(",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBottomBarSlot.kt",
-        "surface": "Local clipboard draft persistence does not consume a new navigation-entry keyboard restore",
-        "anchor": "input.autoFocusConsumed.value = true",
-        "test_ids": [
-          "CON-013"
-        ]
-      },
-      {
-        "surface": "Actual composer text edits remain distinct from unchanged presentation across draft hydration and remount",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBottomBarSlot.kt",
-        "anchor": "conversationDictationDraftWriter(",
-        "test_ids": [
-          "DIC-011"
-        ]
-      },
-      {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBottomBarSlot.kt",
         "surface": "Create poll hidden while replying to an unsent message",
         "anchor": "controller.createPollAction { routes.pollCreateOpen = true }",

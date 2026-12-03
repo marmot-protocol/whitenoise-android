@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_turn_started_by_member">Aloittanut %1$s</string>
+    <string name="agent_turn_started_by_user">Jäsenen aloittama</string>
+    <string name="agent_turn_started_by_agent">Agentin aloittama</string>
+    <string name="agent_turn_started_by_control">Ohjauksen aloittama</string>
+    <string name="agent_turn_tokens_in">%1$s sisään</string>
+    <string name="agent_turn_tokens_out">%1$s ulos</string>
+    <string name="agent_error_retrying">Yritetään uudelleen…</string>
+    <string name="agent_error_final">Epäonnistui, ei enää uusintayrityksiä</string>
+    <string name="agent_error_request">Pyyntö %1$s</string>
+    <string name="agent_refused_unknown_item">Tätä kohdetta ei enää ole</string>
+    <string name="agent_refused_not_waiting">Agentti ei odottanut sitä</string>
+    <string name="agent_refused_already_answered">Siihen on jo vastattu</string>
+    <string name="agent_refused_nothing_to_do">Ei ollut mitään tehtävää</string>
+    <string name="agent_refused_not_supported">Tämä agentti ei tue sitä</string>
+    <string name="agent_refused_invalid">Pyyntö ei ollut kelvollinen</string>
+    <string name="agent_refused_failed">Pyyntö epäonnistui</string>
+    <string name="agent_refused_no_effect">Agentti otti pyynnön vastaan, mutta mikään ei muuttunut</string>
+    <string name="agent_refused_too_large">Se oli liian suuri lähetettäväksi</string>
+    <string name="agent_refused_not_delivered">Sitä ei toimitettu perille</string>
+    <string name="agent_refused_other">Ei tehty: %1$s</string>
+    <string name="agent_warning_too_large">Päivitys oli liian suuri lähetettäväksi</string>
+    <string name="agent_warning_not_delivered">Ei toimitettu: päivitys ei ehkä päätynyt keskusteluun</string>
+    <string name="agent_model_changed_reason">Syy: %1$s</string>
+    <string name="agent_cut_field">%1$s: lyhennetty kokorajan vuoksi</string>
+    <string name="agent_cut_item">Kohde on liian suuri näytettäväksi (%1$s)</string>
+    <string name="agent_cut_left_out">%1$s jätetty pois (%2$s)</string>
+    <string name="agent_cut_name_text">Teksti</string>
+    <string name="agent_cut_name_title">Otsikko</string>
+    <string name="agent_cut_name_command">Komento</string>
+    <string name="agent_cut_name_error">Virhe</string>
+    <string name="agent_cut_name_input">Syöte</string>
+    <string name="agent_cut_name_plan">Suunnitelma</string>
+    <string name="agent_cut_name_steps">Vaiheet</string>
+    <string name="agent_cut_name_choices">Vaihtoehdot</string>
+    <string name="agent_cut_name_questions">Kysymykset</string>
+    <string name="agent_cut_name_description">Kuvaus</string>
+    <plurals name="agent_cut_changes">
+        <item quantity="one">Muutoksia lyhennetty (yhteensä %1$d)</item>
+        <item quantity="other">Muutoksia lyhennetty (yhteensä %1$d)</item>
+    </plurals>
+    <plurals name="agent_cut_entries">
+        <item quantity="one">Suunnitelman vaiheita lyhennetty (yhteensä %1$d)</item>
+        <item quantity="other">Suunnitelman vaiheita lyhennetty (yhteensä %1$d)</item>
+    </plurals>
+    <plurals name="agent_cut_descriptions">
+        <item quantity="one">%1$d komennon kuvaus jätetty pois</item>
+        <item quantity="other">%1$d komennon kuvausta jätetty pois</item>
+    </plurals>
+</resources>

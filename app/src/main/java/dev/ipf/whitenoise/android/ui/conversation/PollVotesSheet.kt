@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.state.pollProjectionTouched
 import dev.ipf.whitenoise.android.state.pollVoteRows
 import dev.ipf.whitenoise.android.state.pollVotesPage
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.subscribeEventsOwned
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -126,7 +127,7 @@ private fun PollProjectionWatch(
     val currentOnEnded by rememberUpdatedState(onEnded)
     LaunchedEffect(owner) {
         while (true) {
-            val subscription = runCatchingCancellable { appState.marmotIo { subscribeEvents() } }.getOrNull()
+            val subscription = runCatchingCancellable { appState.subscribeEventsOwned() }.getOrNull()
             try {
                 if (subscription != null) {
                     observePollProjection(

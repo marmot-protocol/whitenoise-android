@@ -46,6 +46,7 @@ class CancellationHandlingTest {
     @Test
     fun issue1457FallbackSitesUseCancellationSafeWrappers() {
         val appState = appStateSource().readText()
+        val profilePresentations = sourceFile("AppProfilePresentations.kt").readText()
         val forwardText = sourceFile("AppStateForwarding.kt").readText().functionBody("forwardText")
         val wrapperStart = forwardText.indexOf("runCatchingCancellable {")
         assertTrue("forwardText must use cancellation-safe result handling", wrapperStart >= 0)
@@ -58,7 +59,7 @@ class CancellationHandlingTest {
         assertFalse("forwardText must not use plain runCatching around sendText", Regex("""runCatching\s*\{[^}]*sendText""").containsMatchIn(forwardText))
 
         val compactAppState =
-            (appState + sourceFile("AppStateRelayLists.kt").readText())
+            (appState + sourceFile("AppStateRelayLists.kt").readText() + profilePresentations)
                 .replace(Regex("""\s+"""), " ")
                 .replace(Regex("""\s+\."""), ".")
         listOf(
@@ -88,7 +89,7 @@ class CancellationHandlingTest {
         }
 
         assertNotificationIdentityReadPreservesCancellation(appState)
-        assertLocalProfileReadUsesExtractedBoundary(appState)
+        assertLocalProfileReadUsesExtractedBoundary(profilePresentations)
 
         val controllers = conversationControllerSource()
         val unsafeRelayHealth = "runCatching { appState.marmotIo { relayHealth() } }.getOrNull()"
@@ -132,10 +133,10 @@ class CancellationHandlingTest {
     }
 
     /** Pins production adapter wiring while executable tests audit the extracted fallback behavior. */
-    private fun assertLocalProfileReadUsesExtractedBoundary(appState: String) {
-        assertTrue("local profile adapter must exist", "internal suspend fun loadAccountSwitchProfileSeed(" in appState)
+    private fun assertLocalProfileReadUsesExtractedBoundary(source: String) {
+        assertTrue("local profile adapter must exist", "internal suspend fun loadAccountSwitchProfileSeed(" in source)
         val adapter =
-            appState
+            source
                 .substringAfter("internal suspend fun loadAccountSwitchProfileSeed(")
                 .substringBefore("/**")
                 .replace(Regex("""\s+"""), " ")

@@ -34,6 +34,14 @@
         "test_ids": [
           "CON-058"
         ]
+      },
+      {
+        "surface": "AgentRowAvatar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemTimelineRow.kt",
+        "anchor": "fun AgentRowAvatar(",
+        "test_ids": [
+          "CON-060"
+        ]
       }
     ]
   },

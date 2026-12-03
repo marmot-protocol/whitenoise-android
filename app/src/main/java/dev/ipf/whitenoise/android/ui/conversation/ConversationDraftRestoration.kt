@@ -169,7 +169,7 @@ internal fun planDraftRestoration(
     val removedDocuments = restoredDocumentsMissingFrom(inputs.documents, inputs.preparedDocuments, nativeIds)
     val retainedSlots = inputs.slots.filterNot { it.id in removedPhotos }
     val retainedDocuments = inputs.documents.filterNot { it in removedDocuments }
-    val reconciliation =
+    val baseReconciliation =
         reconcilePersistedDraftAttachments(
             accountRef = accountRef,
             groupIdHex = groupIdHex,
@@ -181,6 +181,8 @@ internal fun planDraftRestoration(
             attachments = attachments,
             removedAttachmentIds = removedAttachmentIds,
         )
+    val reconciliation =
+        reconcileCrossShelfImportedDrafts(accountRef, groupIdHex, retainedSlots, retainedDocuments, baseReconciliation)
     return DraftRestorationPlan(removedPhotos, removedDocuments, retainedSlots, retainedDocuments, reconciliation)
 }
 

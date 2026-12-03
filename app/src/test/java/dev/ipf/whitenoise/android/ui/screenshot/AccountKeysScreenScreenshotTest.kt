@@ -16,7 +16,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.AccountKeysScreen
@@ -176,9 +175,7 @@ class AccountKeysScreenScreenshotTest {
                     ),
                 activeAccountRef = "personal",
             )
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("npubs")
-        field.isAccessible = true
-        (field.get(appState) as BoundedNpubCache).put(ACCOUNT_HEX, NPUB)
+        appState.profiles.npubs.put(ACCOUNT_HEX, NPUB)
         return appState
     }
 

@@ -247,7 +247,8 @@ class TtsAutoReadWiringCoverageTest {
             "reading bounds, then speech bounds, then viewport evidence must launch in that order",
             readingBounds >= 0 && speechBounds > readingBounds && viewportEvidence > speechBounds,
         )
-        assertEquals(3, Regex("""readAloudFollow\.suspendForDirectDrag\(\)""").findAll(screen).count())
+        val rows = ownSource("ui/conversation/ConversationTimelineItem.kt")
+        assertEquals(3, Regex("""readAloudFollow\.suspendForDirectDrag\(\)""").findAll(screen + rows).count())
     }
 
     @Test

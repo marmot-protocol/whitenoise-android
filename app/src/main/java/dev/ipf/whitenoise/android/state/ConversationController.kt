@@ -993,15 +993,14 @@ class ConversationController(
     internal var lastSuccessfulReadRequestId = 0L
     internal var successfulReadWithoutRow: Pair<ChatListRowFfi?, String>? = null
 
-    // Persisted read watermark from the chat-list projection / mark-read FFI.
-    // Drives read-anchored disappearing-message deferral (#797).
-    internal var persistedLastReadTimelineAt: ULong? = initialChatListRow?.lastReadTimelineAt
-
-    // Session display/read anchors for received rows and local optimistic
-    // sends. They override send-time expiry only when the row also carries
-    // its pinned retention duration; projected sends otherwise use MDK's
-    // authoritative deadline.
+    // Session read anchors for received rows and optimistic sends (see localExpiryRow), and an observable
+    // revision bumped by each read anchoring or late visit-start cursor so deadline watchers re-check.
     internal val readAnchoredAtSeconds = mutableMapOf<String, ULong>()
+    var readAnchorRevision by mutableLongStateOf(0L)
+        internal set
+
+    // The read cursor this visit opened with, null until MDK reports it (#797), see captureVisitStartRead.
+    internal val visitStartRead = kotlinx.coroutines.flow.MutableStateFlow(initialChatListRow?.let(VisitStartRead::of))
 
     val title: String
         get() = title()
@@ -1498,6 +1497,7 @@ class ConversationController(
         row: ChatListRowFfi,
     ) {
         if (!matchesConversation(accountRef, row.groupIdHex)) return
+        captureVisitStartRead(row)
         // A new native row supersedes a null-result acknowledgement, including
         // a new reminder whose preceding manual=false echo was not observed.
         if (successfulReadWithoutRow?.let { it.first !== row } == true) {

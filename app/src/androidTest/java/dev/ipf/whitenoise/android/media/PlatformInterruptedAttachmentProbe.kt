@@ -458,11 +458,7 @@ internal object PlatformInterruptedAttachmentProbe {
     ) {
         withContext(Dispatchers.IO) {
             // The injected test constructor skips process callbacks; register the unchanged real listener explicitly.
-            WhiteNoiseAppState::class.java
-                .getDeclaredMethod("registerActiveNetworkListener")
-                .apply {
-                    isAccessible = true
-                }.invoke(state)
+            state.network.registerActiveNetworkListener()
         }
         withContext(Dispatchers.Main.immediate) {
             state.setAppInForeground(true)

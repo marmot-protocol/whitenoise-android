@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_question_reply_mention">Ответьте в чате. В группе упомяните агента или ответьте на его сообщение, чтобы он увидел ваш ответ.</string>
+    <string name="agent_question_pick_send">Отправить ответ</string>
+    <string name="agent_question_pick_insert">Добавить в сообщение</string>
+</resources>

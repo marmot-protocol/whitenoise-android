@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.core.openExternalStoreListing
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.discoverDictationProviders
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -77,7 +78,7 @@ internal fun DictationSettingsScreen(
     }
     LaunchedEffect(appState, refreshToken, preferences.providerSelection) {
         providerResolved = false
-        selectedProviderPackage = runCatching { resolveProviderPackage(context, appState) }.getOrNull()
+        selectedProviderPackage = runCatchingCancellable { resolveProviderPackage(context, appState) }.getOrNull()
         providerResolved = true
     }
 
