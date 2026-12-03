@@ -955,9 +955,7 @@ internal class NotificationBootstrapTestFixture(
     }
 
     /** Reads the startup milestone so settlement tests can reject premature readiness publication. */
-    fun startupRelayCatchUpRecorded(): Boolean {
-        return appState.performanceTrace.startupRelayCatchUpRecorded
-    }
+    fun startupRelayCatchUpRecorded(): Boolean = appState.performanceTrace.startupRelayCatchUpRecorded
 
     /** Delivers an engine update through the real process-owned notification listener. */
     fun emitNotification(notification: NotificationUpdateFfi = update) {
