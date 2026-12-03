@@ -48,7 +48,8 @@ class PublicJpegPreviewsTest {
         assertFalse(state.publicJpegPreviewNetworkAllowed())
         tracker.update(1L, available = true)
         assertTrue(state.publicJpegPreviewNetworkAllowed())
-        state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered)
+        state.network.activeNetworkTypesSnapshot =
+            setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered)
         assertFalse(state.publicJpegPreviewNetworkAllowed())
         tracker.remove(1L)
         assertFalse(state.publicJpegPreviewNetworkAllowed())

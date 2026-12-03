@@ -37,6 +37,11 @@ class NotificationNetworkReconnectCoverageTest {
             "an armed push catch-up must still drain when the initial snapshot is online",
             "if (network != null) host.schedulePendingPushWakeCatchUpDrain()" in seed,
         )
+        val drainOverride = "override fun schedulePendingPushWakeCatchUpDrain() = "
+        assertTrue(
+            "the connectivity host must route catch-up scheduling to push-wake recovery",
+            "${drainOverride}pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()" in appStateSource().readText(),
+        )
     }
 
     /** Availability without capabilities clears transport details until Android supplies them. */
@@ -115,6 +120,8 @@ class NotificationNetworkReconnectCoverageTest {
         val networkSnapshot = networkConnectivity.functionBody("noteActiveNetworkSnapshot")
         val validatedListener = networkConnectivity.functionBody("registerValidatedInternetListener")
         val usableRecovery = networkConnectivity.functionBody("noteUsableValidatedInternetSnapshot")
+        val restoringOverride = "override fun onUsableInternetRestoring() ="
+        val restoredOverride = "override fun onUsableInternetRestored(generation: Long) ="
         val recovery = notificationNetworkRecoverySource().readText()
         val noteRecovery = recovery.functionBody("noteNetworkRestored")
         val reconnect = recovery.functionBody("schedule")
@@ -139,7 +146,19 @@ class NotificationNetworkReconnectCoverageTest {
             "if (!recovery.restored) return" in usableRecovery &&
                 "validatedConnectivityRecoveryGenerationMutable.update" in usableRecovery &&
                 "host.onUsableInternetRestored(" in usableRecovery &&
-                "notificationNetworkRecovery.noteNetworkRestored(generation)" in appState,
+                "$restoredOverride notificationNetworkRecovery.noteNetworkRestored(generation)" in appState,
+        )
+        val restoredEdge =
+            listOf(
+                "host.onUsableInternetRestoring()",
+                "AvatarLoadRecovery.onNetworkRestored()",
+                "validatedConnectivityRecoveryGenerationMutable.update",
+                "host.onUsableInternetRestored(",
+            ).map(usableRecovery::indexOf)
+        assertTrue(
+            "the restored edge must resume push-wake, recover avatars, then publish the new generation",
+            restoredEdge.none { it < 0 } && restoredEdge == restoredEdge.sorted() &&
+                "$restoringOverride pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()" in appState,
         )
         assertTrue(
             "notification reconnect must reuse the current listener and await its shared receiver state",
