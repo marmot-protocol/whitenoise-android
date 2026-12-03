@@ -222,16 +222,21 @@ class FloatingDictationBottomObstacleCoverageTest {
 
     /** The Share-style footer leaves the screen background visible beside the button and behind navigation. */
     @Test
-    fun formRailLeavesNavigationInsetPaintToTheScreen() =
+    fun formRailLeavesNavigationInsetPaintToTheScreen() {
         assertInsetPaint(settings = false, expectedInsetColor = Color.Red)
+    }
 
     /** The full-width settings rail continues to paint behind system navigation. */
     @Test
-    fun settingsRailPaintIncludesTheConsumedNavigationInset() =
+    fun settingsRailPaintIncludesTheConsumedNavigationInset() {
         assertInsetPaint(settings = true, expectedInsetColor = Color.Green)
+    }
 
     /** Both rails keep the action above the inset, with independently checked paint ownership. */
-    private fun assertInsetPaint(settings: Boolean, expectedInsetColor: Color) {
+    private fun assertInsetPaint(
+        settings: Boolean,
+        expectedInsetColor: Color,
+    ) {
         lateinit var view: View
         val anchor = FloatingDictationAnchor()
         composeRule.setContent {
