@@ -40,10 +40,12 @@ void check(bool condition, const char* message) {
 """
 
 REPLAY = r"""
-/** Write the last pixel of every plane so ASan rejects storage smaller than the declared frame. */
+/** Check each plane fits its buffer, then write its last byte so ASan also rejects undersized storage. */
 void touchLastRow(AVFrame* frame) {
+    const auto* end = frame->buf[0]->data + frame->buf[0]->size;
     for (int plane = 0; plane < AV_NUM_DATA_POINTERS && frame->data[plane]; ++plane) {
         int rows = plane == 0 || frame->format == AV_PIX_FMT_RGBA ? frame->height : (frame->height + 1) / 2;
+        assert(frame->data[plane] + int64_t(rows) * frame->linesize[plane] <= end);
         frame->data[plane][int64_t(rows - 1) * frame->linesize[plane] + frame->linesize[plane] - 1] = 1;
     }
 }
