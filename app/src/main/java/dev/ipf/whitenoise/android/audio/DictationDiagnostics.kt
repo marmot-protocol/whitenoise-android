@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import dev.ipf.whitenoise.android.AppRevision
+import dev.ipf.whitenoise.android.BuildConfig
 import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutionException
@@ -15,6 +16,15 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val DIAGNOSTIC_BARRIER_TIMEOUT_SECONDS = 5L
+
+/**
+ * Local diagnostic streams reach Logcat only in debug builds or while the user has opted into recording them, so a
+ * release build with diagnostics off writes nothing to Logcat.
+ */
+internal fun diagnosticLogcatAllowed(
+    recording: Boolean,
+    debugBuild: Boolean = BuildConfig.DEBUG,
+): Boolean = recording || debugBuild
 
 /** A process-wide diagnostic sink; capture and speech callbacks never perform disk IO. */
 internal object DictationDiagnostics {
@@ -40,8 +50,9 @@ internal object DictationDiagnostics {
 
     fun record(event: String) {
         val correlated = "$event active_session=$activeSession uptime_ms=${SystemClock.elapsedRealtime()}"
-        Log.i("WNDictation", correlated)
-        recorder?.record(correlated)
+        val current = recorder
+        if (diagnosticLogcatAllowed(current?.isEnabled == true)) Log.i("WNDictation", correlated)
+        current?.record(correlated)
     }
 
     /** Called on the export IO dispatcher; a barrier includes accepted events before the snapshot. */
@@ -69,6 +80,8 @@ internal class DictationDiagnosticRecorder(
     private val epoch = AtomicLong()
 
     @Volatile private var enabled = false
+
+    val isEnabled: Boolean get() = enabled
 
     /** Revocation invalidates queued work immediately and preserves previously stored files. */
     @Synchronized

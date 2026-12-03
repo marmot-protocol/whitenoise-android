@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticRecorder
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticStore
+import dev.ipf.whitenoise.android.audio.diagnosticLogcatAllowed
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
@@ -207,8 +208,11 @@ internal object DmCreationDiagnostics {
         val safe = creationDiagnosticFields(fields) ?: return
         val context = safe + buildContext
         // Logging never throws into an invitation, and never carries raw exceptions or identities.
-        runCatching { Log.i("GroupCreation", context.entries.joinToString(" ") { "${it.key}=${it.value}" }) }
-        if (enabled) runCatching { recorder?.recordFields(context) }
+        val recording = enabled
+        if (diagnosticLogcatAllowed(recording)) {
+            runCatching { Log.i("GroupCreation", context.entries.joinToString(" ") { "${it.key}=${it.value}" }) }
+        }
+        if (recording) runCatching { recorder?.recordFields(context) }
     }
 
     private val buildContext by lazy {

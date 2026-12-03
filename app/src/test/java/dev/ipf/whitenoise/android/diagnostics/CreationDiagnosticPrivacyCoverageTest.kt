@@ -12,7 +12,7 @@ import org.robolectric.shadows.ShadowLog
 @RunWith(RobolectricTestRunner::class)
 class CreationDiagnosticPrivacyCoverageTest {
     @Test
-    fun groupFailuresReachReleaseLogWithoutPrivateRecordingOrExceptionText() {
+    fun groupFailuresReachDebugLogWithoutPrivateRecordingOrExceptionText() {
         DmCreationDiagnostics.setEnabled(false)
         ShadowLog.clear()
         val attempt = DmCreationInteraction(operation = CreationOperation.GROUP_INVITE).nextAttempt()

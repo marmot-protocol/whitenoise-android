@@ -63,7 +63,11 @@ internal class AuditUploadConsent(
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
-            Log.w("WhiteNoiseAudit", "Could not delete unshared diagnostic logs; retrying at next start", failure)
+            Log.w(
+                "WhiteNoiseAudit",
+                "Could not delete unshared diagnostic logs; retrying at next start " +
+                    "type=${failure.javaClass.simpleName}",
+            )
         }
     }
 

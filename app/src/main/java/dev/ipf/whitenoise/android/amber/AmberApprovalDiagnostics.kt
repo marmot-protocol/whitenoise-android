@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.amber
 
 import android.util.Log
+import dev.ipf.whitenoise.android.BuildConfig
 
 /** Privacy-safe grouped signer state; deliberately carries no account, request, event, or package data. */
 internal enum class AmberGroupedSessionState {
@@ -51,11 +52,13 @@ internal object AmberApprovalDiagnostics {
                 launchCount = launchCount.coerceAtLeast(0),
                 terminal = terminal,
             )
-        Log.d(
-            TAG,
-            "operation=${diagnostic.operationType} grouped_session=${diagnostic.sessionState.name.lowercase()} " +
-                "launch_count=${diagnostic.launchCount} terminal=${diagnostic.terminal.name.lowercase()}",
-        )
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "operation=${diagnostic.operationType} grouped_session=${diagnostic.sessionState.name.lowercase()} " +
+                    "launch_count=${diagnostic.launchCount} terminal=${diagnostic.terminal.name.lowercase()}",
+            )
+        }
         testObserver?.invoke(diagnostic)
     }
 

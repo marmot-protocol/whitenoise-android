@@ -2,6 +2,15 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
+# --- android.util.Log ---
+# Release builds drop verbose and debug log calls. Release diagnostics that must
+# survive (opt-in WNPerf, benchmark and tooling markers, operator-enabled stats)
+# log at INFO or above behind their own gates.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}
+
 # --- JNA (used by UniFFI) ---
 -dontwarn java.awt.**
 -keep class com.sun.jna.** { *; }
