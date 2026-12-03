@@ -588,14 +588,9 @@ class DurableAutomaticAttachmentAdmissionTest {
         validated: Boolean = true,
     ) {
         val state = fixture.state
-        setField(state, "hasActiveNetworkSnapshot", true)
-        setField(state, "activeNetworkTypesSnapshot", types)
-        val tracker =
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("validatedInternetNetworks")
-                .apply { isAccessible = true }
-                .get(state) as ValidatedInternetNetworkTracker
-        tracker.update(1L, available = validated)
+        state.network.hasActiveNetworkSnapshot = true
+        state.network.activeNetworkTypesSnapshot = types
+        state.network.validatedInternetNetworks.update(1L, available = validated)
     }
 
     /** Asks for a coalesced network-triggered permission refresh, as a network callback does. */
@@ -604,18 +599,6 @@ class DurableAutomaticAttachmentAdmissionTest {
             .getDeclaredMethod("requestNetworkPermissionRefresh")
             .apply { isAccessible = true }
             .invoke(fixture.state)
-    }
-
-    /** Writes one private AppState field. */
-    private fun setField(
-        target: Any,
-        name: String,
-        value: Any,
-    ) {
-        WhiteNoiseAppState::class.java
-            .getDeclaredField(name)
-            .apply { isAccessible = true }
-            .set(target, value)
     }
 
     /** The fixture's account, signed in, so the permission refresh applies an approval for it. */
