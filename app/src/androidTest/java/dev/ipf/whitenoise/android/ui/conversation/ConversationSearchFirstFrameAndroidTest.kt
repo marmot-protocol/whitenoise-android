@@ -1,0 +1,164 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.view.ViewTreeObserver
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.TimelinePageOutcome
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+/** Observes the viewport on the real Android draw that first exposes a global search result. */
+@PullRequestDeviceSmoke
+@RunWith(AndroidJUnit4::class)
+class ConversationSearchFirstFrameAndroidTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun olderSearchHitIsVisibleInFirstTranscriptDraw() {
+        val activity = composeRule.activity
+        val fixture = composeRule.runOnUiThread { OlderSearchHitFixture() }
+        val mounted = mutableStateOf(true)
+        try {
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.latestWindowReady }
+            composeRule.runOnUiThread { ConversationTranscriptDrawProbe.observer = fixture::recordFirstDraw }
+            composeRule.setContent {
+                if (mounted.value) {
+                    fixture.ObserveRootDraws()
+                    WhiteNoiseTheme {
+                        ConversationScreen(
+                            appState = fixture.appState,
+                            chat = fixture.chat,
+                            controller = fixture.controller,
+                            onBack = {},
+                            focusMessageId = fixture.targetId,
+                            focusFromSearch = true,
+                            chatListOpen = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.jumpRequested.isCompleted }
+            // Require a real window draw while the target window is still held.
+            val drawsBeforeCheckpoint =
+                composeRule.runOnUiThread {
+                    activity.window.decorView.invalidate()
+                    fixture.startedRootDraws
+                }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.completedRootDraws.get() > drawsBeforeCheckpoint }
+            assertTrue("the transcript must stay hidden while the target window is held", fixture.firstDraw.get() == null)
+
+            fixture.jumpReply.complete(Unit)
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.firstDraw.get() != null }
+            val first = checkNotNull(fixture.firstDraw.get())
+            assertTrue("the first painted viewport must contain the older search hit", "msg:${fixture.targetId}" in first.visibleItemKeys)
+        } finally {
+            composeRule.runOnUiThread {
+                mounted.value = false
+                ConversationTranscriptDrawProbe.observer = null
+                fixture.controller.onCleared()
+                fixture.jumpReply.cancel()
+            }
+        }
+    }
+}
+
+private const val DRAW_TIMEOUT_MS = 10_000L
+
+/** The recent page excludes the hit and the exact jump returns enough newer rows to require scrolling. */
+private class OlderSearchHitFixture {
+    private val group = conversationTimelineTestGroup()
+    private val members = conversationTimelineMemberSnapshot()
+    private val rows =
+        (1..48).map { index ->
+            timelineRecord(index.toString(16).padStart(64, '0'), index.toULong(), "Fixture message $index")
+        }
+    val targetId = rows[5].messageIdHex
+    val jumpRequested = CompletableDeferred<Unit>()
+    val jumpReply = CompletableDeferred<Unit>()
+    private val window =
+        ScriptedConversationTimelineSubscription(
+            snapshotPage = timelinePage(*rows.takeLast(30).toTypedArray()).copy(hasMoreBefore = true),
+            jumpOutcomes = mutableListOf(ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(timelinePage(*rows.toTypedArray())))),
+        ).apply {
+            beforeJumpReply = {
+                jumpRequested.complete(Unit)
+                jumpReply.await()
+            }
+        }
+    val appState =
+        conversationTimelineTestAppState(ScriptedConversationLiveSubscriptions(listOf(window), group).subscriptions).also {
+            WhiteNoiseAppState::class.java
+                .getDeclaredMethod("setPhase", AppPhase::class.java)
+                .apply { isAccessible = true }
+                .invoke(it, AppPhase.Ready)
+        }
+    private val chatRow =
+        notificationChatListRow().copy(lastMessage = null, unreadCount = 0uL, hasUnread = false, firstUnreadMessageIdHex = null)
+    val chat = ChatListItem(group, null, null, 1, members, projection = chatRow)
+    val controller =
+        ConversationController(
+            appState,
+            group,
+            initialMemberSnapshot = members,
+            initialChatListRow = chatRow,
+            groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+            startOnConstruction = true,
+        )
+    val latestWindowReady: Boolean
+        get() = controller.hasPublishedAuthoritativeTimeline && !controller.isLoading && controller.timeline.isNotEmpty()
+
+    var startedRootDraws = 0
+        private set
+    val completedRootDraws = AtomicInteger()
+    val firstDraw = AtomicReference<ConversationTranscriptDraw?>()
+
+    fun recordFirstDraw(frame: ConversationTranscriptDraw) {
+        if (frame.controller === controller) firstDraw.compareAndSet(null, frame)
+    }
+
+    @Composable
+    fun ObserveRootDraws() {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val observer = view.viewTreeObserver
+            val listener =
+                ViewTreeObserver.OnDrawListener {
+                    val drawNumber = ++startedRootDraws
+                    val completed = ConversationTranscriptDrawProbe.beginRootDraw()
+                    view.post {
+                        completed?.invoke()
+                        completedRootDraws.set(drawNumber)
+                    }
+                }
+            observer.addOnDrawListener(listener)
+            onDispose { if (observer.isAlive) observer.removeOnDrawListener(listener) }
+        }
+    }
+}

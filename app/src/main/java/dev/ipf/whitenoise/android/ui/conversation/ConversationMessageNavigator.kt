@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
@@ -23,6 +24,10 @@ import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -202,40 +207,50 @@ internal class ConversationMessageNavigator(
     }
 
     /**
-     * The conversation's steps for landing the global-search result [target] (#1945). The landing stays current
-     * only while [request] owns navigation and no user scroll intent arrived after [intent]. [target] is the
-     * canonical lowercase id the open recorded, and the reader's position before the window load is kept so a
-     * target that turns out to be gone can put them back.
+     * Waits for the initial unread/newest anchor, then lands the exact search [target]. On an initial
+     * search open, the list still measures and scrolls while hidden. Reveal after centering, or after
+     * the existing fallback restores the reader's prior position.
      */
-    fun searchResultLandingSteps(
+    suspend fun landSearchFocus(
         target: String,
         request: MessageTargetNavigationOwner.Request,
-        intent: ConversationScrollIntentToken,
-    ): SearchResultLandingSteps {
-        val before = scrollCoordinator.bookmark(currentScrollAnchor())
+        initialTimelineAnchored: State<Boolean>,
+    ) {
+        try {
+            snapshotFlow { initialTimelineAnchored.value }.first { it }
+            if (!request.isCurrent()) return
+            val intent = scrollCoordinator.intentToken
+            val before = scrollCoordinator.bookmark(currentScrollAnchor())
 
-        /** The loaded row of [target], whose id the open already canonicalized. */
-        fun loaded(): TimelineMessage? = controller.timeline.firstOrNull { it.record.messageIdHex == target }
-
-        return SearchResultLandingSteps(
-            isCurrent = { request.isCurrent() && scrollCoordinator.intentToken.revision == intent.revision },
-            ownsNavigation = { request.isCurrent() },
-            hidden = {
-                appState
-                    .hiddenMessageIdsInGroup(conversationAccountRef, controller.group.groupIdHex)
-                    .any { canonicalMessageId(it) == target }
-            },
-            loadWindow = { controller.loadMessageAvailability(target) },
-            loadedRecord = { loaded()?.projected },
-            center = {
-                val index = currentTimelineListIndex(target)
-                index != null && centerTimelineItemAt(target, index, ConversationScrollReason.FocusMessage)
-            },
-            highlight = { showTransientMessageHighlight(target) },
-            unavailable = { appState.present(R.string.search_result_unavailable) },
-            failed = { navigationState.focusTargetRetry.failed(request) },
-            restoreAnchor = { restoreReader(before) { request.isCurrent() } },
-        )
+            landSearchResult(
+                SearchResultLandingSteps(
+                    isCurrent = { request.isCurrent() && scrollCoordinator.intentToken.revision == intent.revision },
+                    ownsNavigation = request::isCurrent,
+                    hidden = {
+                        appState
+                            .hiddenMessageIdsInGroup(conversationAccountRef, controller.group.groupIdHex)
+                            .any { canonicalMessageId(it) == target }
+                    },
+                    loadWindow = { controller.loadMessageAvailability(target) },
+                    loadedRecord = { controller.timeline.firstOrNull { it.record.messageIdHex == target }?.projected },
+                    center = {
+                        val index = currentTimelineListIndex(target)
+                        index != null && centerTimelineItemAt(target, index, ConversationScrollReason.FocusMessage)
+                    },
+                    highlight = {
+                        currentCoroutineContext().ensureActive()
+                        navigationState.initialSearchRevealPending = false
+                        showTransientMessageHighlight(target)
+                    },
+                    unavailable = { appState.present(R.string.search_result_unavailable) },
+                    failed = { navigationState.focusTargetRetry.failed(request) },
+                    restoreAnchor = { restoreReader(before, request::isCurrent) },
+                ),
+            )
+        } finally {
+            // A replacement route cancels this effect and keeps ownership of the first reveal.
+            if (currentCoroutineContext().isActive) navigationState.initialSearchRevealPending = false
+        }
     }
 
     /**

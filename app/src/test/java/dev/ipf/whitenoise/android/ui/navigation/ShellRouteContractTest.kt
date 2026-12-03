@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,7 +14,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -28,11 +27,11 @@ import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -159,13 +158,7 @@ class ShellRouteContractTest {
                 openTarget(fixture, holder)
                 awaitCondition { composed(OPEN_CHAT_MESSAGE) == 1 }
 
-                // Hold the clock so a route that still waits for the page cannot reach the selection.
-                composeRule.mainClock.autoAdvance = false
-                composeRule.onNodeWithTag("chat.row.$nextGroup").assertIsDisplayed().performClick()
-                composeRule.mainClock.advanceTimeBy(TAP_FRAME_MILLIS)
-                shadowOf(Looper.getMainLooper()).idle()
-                assertEquals(nextGroup, holder.selectedChat.value?.id)
-                composeRule.mainClock.autoAdvance = true
+                tapRowAndAssertImmediateSelection(nextGroup, holder)
                 awaitCondition { secondOpenReached.isCompleted }
                 settle()
 
@@ -185,6 +178,51 @@ class ShellRouteContractTest {
         } finally {
             // A reader left suspended would hold a shared IO worker for every later test.
             secondOpenMayAnswer.complete(Unit)
+        }
+    }
+
+    /** In a compact window the first tap selects the route while its first page is still blocked. */
+    @Test
+    fun compactListTapOpensTheConversationBeforeItsPageLoads() {
+        val pageReadStarted = CompletableDeferred<Unit>()
+        val pageMayAnswer = CompletableDeferred<Unit>()
+        val text = "first page from compact list tap"
+        val fixture =
+            ReturnFixture(
+                timelineScripts = listOf(messageScript(ConversationTimelineTestIds.GROUP_ID, "ab", text)),
+                beforeTimelineOpen = {
+                    pageReadStarted.complete(Unit)
+                    pageMayAnswer.await()
+                },
+            )
+        try {
+            withMountedShell(mutableStateOf(COMPACT_WIDTH), fixture) { _, holder ->
+                tapRowAndAssertImmediateSelection(fixture.target.groupIdHex, holder)
+                awaitCondition { pageReadStarted.isCompleted }
+                settle()
+
+                assertEquals(0, composed(text))
+                composeRule.onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG, true).assertCountEquals(0)
+                conversationComposer().assertIsDisplayed()
+
+                pageMayAnswer.complete(Unit)
+                awaitCondition { composed(text) == 1 }
+            }
+        } finally {
+            pageMayAnswer.complete(Unit)
+        }
+    }
+
+    /** Reads the committed selection in the tap callback's main-thread turn, before Compose can advance a frame. */
+    private fun tapRowAndAssertImmediateSelection(
+        groupId: String,
+        holder: MainShellStateHolder,
+    ) {
+        val row = composeRule.onNodeWithTag("chat.row.$groupId").assertIsDisplayed()
+        val tap = requireNotNull(row.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        composeRule.runOnUiThread {
+            assertTrue(tap())
+            assertEquals(groupId, holder.selectedChat.value?.id)
         }
     }
 
@@ -234,9 +272,6 @@ class ShellRouteContractTest {
         val EXPANDED_WIDTH = 661.dp
         val COMPACT_WIDTH = 660.dp
         const val OTHER_ACCOUNT_REF = "other-contract-account"
-
-        /** A few frames, well inside the retired 300 ms pending-open wait. */
-        const val TAP_FRAME_MILLIS = 100L
 
         const val OPEN_CHAT_MESSAGE = "open chat only message"
         const val TAPPED_CHAT_MESSAGE = "tapped chat only message"

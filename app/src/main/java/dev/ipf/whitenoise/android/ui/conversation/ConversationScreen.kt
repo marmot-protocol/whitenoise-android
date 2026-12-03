@@ -87,6 +87,7 @@ import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
 import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerformance
 import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
+import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
@@ -158,7 +159,6 @@ import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -231,7 +231,19 @@ internal fun ConversationScreen(
     onBroadenSearch: (GlobalSearchState) -> Unit = {},
     onStartGroupWithPeerMeasured: ((RecipientSearch.Candidate, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
 ) {
-    ConversationProductObservationEffect(controller, chat.id, appState, notificationOpenRequestId)
+    /** Records a conversation product observation per controller, chat, runtime and notification open. */
+    @Composable
+    fun productObservationEffect() {
+        androidx.compose.runtime.LaunchedEffect(
+            controller,
+            chat.id,
+            appState.runtimeGeneration,
+            notificationOpenRequestId,
+        ) {
+            appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.CONVERSATION)
+        }
+    }
+    productObservationEffect()
     WindowSecureFlag(enabled = !appState.allowChatScreenshotsInChats)
     // Protected windows and decorative pixels must disappear in the lock-producing frame.
     if (appState.appLock.screenVisible) return
@@ -475,6 +487,8 @@ internal fun ConversationScreen(
             initialFollowedLatestId = firstFrameSeed.latestTimelineId,
             initialSeedTailAwaitingAuthoritative = firstFrameSeed.awaitingAuthoritativeTimeline,
             surfaceState = presentationState,
+            deferInitialRevealForSearch =
+                chatListOpen && landsAsSearchResult(focusMessageId, focusFromSearch, ttsFocusSessionId),
         )
     // Reveal from the first frame only when the authoritative page is already
     // loaded (the preloaded chat-list-tap path anchors at the tail immediately).
@@ -532,6 +546,7 @@ internal fun ConversationScreen(
                 transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
             notificationOpenRequestId = notificationOpenRequestId,
             transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
+            initialSearchRevealPending = navigationState.initialSearchRevealPending,
         )
     }
     val transcriptReadyToReveal = transcriptRevealReady()
@@ -2181,6 +2196,7 @@ internal fun ConversationScreen(
         LaunchedEffect(
             controller,
             focusMessageId,
+            focusFromSearch,
             focusMessageRequestId,
             ttsFocusSessionId,
             navigationState.focusTargetRetry.generation,
@@ -2198,18 +2214,19 @@ internal fun ConversationScreen(
                     ?.messageIdHex
             }
 
+            val searchFocus = landsAsSearchResult(focusMessageId, focusFromSearch, ttsFocusSessionId)
+            if (!searchFocus) navigationState.initialSearchRevealPending = false
             var focus = latestFocusMessageId() ?: return@LaunchedEffect
-            navigationState.focusTargetRetry.clear()
             val navigationRequest = navigationState.targetNavigation.begin()
-            // Let the initial unread/newest anchor run first so our scroll isn't
-            // immediately overwritten by it.
-            snapshotFlow { initialTimelineAnchored }.filter { it }.first()
-            if (!navigationRequest.isCurrent()) return@LaunchedEffect
-            val scrollIntent = scrollCoordinator.intentToken
-            if (landsAsSearchResult(focus, focusFromSearch, ttsFocusSessionId)) {
-                landSearchResult(messageNavigator.searchResultLandingSteps(focus, navigationRequest, scrollIntent))
+            if (searchFocus) {
+                messageNavigator.landSearchFocus(focus, navigationRequest, seededTailState.initialTimelineAnchored)
                 return@LaunchedEffect
             }
+            // Let the initial unread/newest anchor run first so our scroll isn't
+            // immediately overwritten by it.
+            snapshotFlow { initialTimelineAnchored }.first { it }
+            if (!navigationRequest.isCurrent()) return@LaunchedEffect
+            val scrollIntent = scrollCoordinator.intentToken
             var target = controller.loadScrollNavigationTarget(focus)
             if (!navigationRequest.isCurrent() || scrollCoordinator.intentToken.revision != scrollIntent.revision) {
                 return@LaunchedEffect
@@ -2224,16 +2241,8 @@ internal fun ConversationScreen(
                 return@LaunchedEffect
             }
             if (ttsFocusSessionId != null && latestFocusMessageId() != focus) return@LaunchedEffect
-            if (target == null) {
-                if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)
-                appState.present(R.string.toast_original_message_unavailable)
-                return@LaunchedEffect
-            }
-            val timelineIndex =
-                controller.timeline
-                    .filter(::conversationTimelineRowVisible)
-                    .indexOfFirst { it.record.messageIdHex == target }
-            if (timelineIndex < 0) {
+            val timelineIndex = target?.let(::currentTimelineListIndex)
+            if (target == null || timelineIndex == null) {
                 if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)
                 appState.present(R.string.toast_original_message_unavailable)
                 return@LaunchedEffect
@@ -2242,7 +2251,7 @@ internal fun ConversationScreen(
             val centered =
                 messageNavigator.centerTimelineItemAt(
                     target,
-                    requireNotNull(currentTimelineListIndex(target)),
+                    timelineIndex,
                     ConversationScrollReason.FocusMessage,
                 )
             if (!centered || !navigationRequest.isCurrent()) return@LaunchedEffect

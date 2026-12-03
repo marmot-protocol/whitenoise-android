@@ -63,6 +63,9 @@ internal class ScriptedConversationTimelineSubscription(
     /** Holds an anchor reply while its controller retires the visible window owner. */
     var beforeAnchorReply: suspend () -> Unit = {}
 
+    /** Holds an exact-message window reply while the published page can still lay out. */
+    var beforeJumpReply: suspend () -> Unit = {}
+
     /** The newest window a test installed, which a controller commits in place of the page it was handed. */
     @Volatile var installedWindow: InstalledConversationWindow? = null
 
@@ -152,7 +155,9 @@ internal class ScriptedConversationTimelineSubscription(
     override suspend fun jumpToMessage(messageIdHex: String): ConversationJumpOutcome {
         lifecycleEvents += "jumpToMessage"
         jumpFailure?.let { throw it }
-        return jumpOutcomes.removeFirstOrNull() ?: ConversationJumpOutcome.Unsupported
+        val outcome = jumpOutcomes.removeFirstOrNull() ?: ConversationJumpOutcome.Unsupported
+        beforeJumpReply()
+        return outcome
     }
 
     /** Records closure and unblocks any pending live-window read. */

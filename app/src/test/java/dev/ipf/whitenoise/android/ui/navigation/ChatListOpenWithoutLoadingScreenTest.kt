@@ -7,15 +7,19 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
 import dev.ipf.whitenoise.android.state.awaitOpenedTimelineSubscriptionsClosed
 import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
@@ -25,6 +29,7 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
+import dev.ipf.whitenoise.android.ui.conversation.SEARCH_TARGET_RETRY_CHIP_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.conversation.nostr.noteBech32
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -93,6 +98,109 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             open.awaitRevealed()
             composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true).assertIsDisplayed()
             assertNoIndicator()
+        }
+    }
+
+    /** An older global hit owns the first reveal even after the latest page has been published and measured. */
+    @Test
+    fun olderSearchHitIsVisibleOnTheFirstRevealAfterItsHeldWindowArrives() {
+        val older = history(count = SEARCH_WINDOW_ROWS)
+        val match = older[older.size / 2].messageIdHex
+        val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
+        val jump = ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(timelinePage(*older.toTypedArray())))
+        withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(jump)) { open ->
+            open.mount(chatListOpen = true, focusMessageId = match, focusFromSearch = true)
+            open.releasePage()
+            open.awaitJumpRequested(attempt = 1)
+            open.assertChromeWithoutIndicator()
+
+            composeRule.mainClock.autoAdvance = false
+            try {
+                open.releaseJump(attempt = 1)
+                open.awaitRevealed()
+                composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true).assertIsDisplayed()
+                assertNoIndicator()
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+        }
+    }
+
+    /** Selecting a different hit in the open pane hands off the pending reveal to that hit. */
+    @Test
+    fun replacingPendingSearchHitKeepsFirstRevealWithTheNewHit() {
+        val older = history(count = SEARCH_WINDOW_ROWS)
+        val firstMatch = older.first().messageIdHex
+        val nextMatch = older[older.size / 2].messageIdHex
+        val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
+        val jump = ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(timelinePage(*older.toTypedArray())))
+        withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(jump, jump)) { open ->
+            open.mount(chatListOpen = true, focusMessageId = firstMatch, focusFromSearch = true)
+            open.releasePage()
+            open.awaitJumpRequested(attempt = 1)
+            open.assertChromeWithoutIndicator()
+            open.replaceFocus(nextMatch)
+            open.awaitJumpRequested(attempt = 2)
+            open.assertChromeWithoutIndicator()
+            open.releaseJump(attempt = 2)
+            open.awaitRevealed()
+            composeRule.onNodeWithTag(messageBubbleRowTestTag(nextMatch), useUnmergedTree = true).assertIsDisplayed()
+        }
+    }
+
+    /** Replacing a pending search with an ordinary route allows the existing tail to reveal. */
+    @Test
+    fun replacingPendingSearchWithOrdinaryOpenRevealsTheTail() {
+        val latest = history(count = SEARCH_WINDOW_ROWS)
+        withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(ConversationJumpOutcome.Missing)) { open ->
+            open.mount(chatListOpen = true, focusMessageId = FIRST_UNREAD_ID, focusFromSearch = true)
+            open.releasePage()
+            open.awaitJumpRequested(attempt = 1)
+            open.assertChromeWithoutIndicator()
+            open.replaceFocus(null)
+            open.awaitRevealed()
+            composeRule
+                .onNodeWithTag(messageBubbleRowTestTag(latest.last().messageIdHex), useUnmergedTree = true)
+                .assertIsDisplayed()
+            assertNoIndicator()
+        }
+    }
+
+    /** A failed first search opens the prior position and its Retry. The retry keeps that transcript visible. */
+    @Test
+    fun olderSearchHitFailureRevealsLatestPageAndRetryKeepsItVisible() {
+        val older = history(count = SEARCH_WINDOW_ROWS)
+        val match = older[older.size / 2].messageIdHex
+        val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
+        val timedOut =
+            ConversationJumpOutcome.Window(
+                TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.TIMED_OUT, current = null),
+            )
+        val succeeds = ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(timelinePage(*older.toTypedArray())))
+        withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(timedOut, succeeds)) { open ->
+            open.mount(chatListOpen = true, focusMessageId = match, focusFromSearch = true)
+            open.releasePage()
+            open.awaitJumpRequested(attempt = 1)
+            open.assertChromeWithoutIndicator()
+            open.releaseJump(attempt = 1)
+            open.awaitRevealed()
+            val latestRow =
+                composeRule.onNodeWithTag(messageBubbleRowTestTag(latest.last().messageIdHex), useUnmergedTree = true)
+            latestRow.assertIsDisplayed()
+            composeRule.onNodeWithTag(SEARCH_TARGET_RETRY_CHIP_TAG).performClick()
+
+            open.awaitJumpRequested(attempt = 2)
+            composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertExists()
+            latestRow.assertIsDisplayed()
+            assertNoIndicator()
+            open.releaseJump(attempt = 2)
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule
+                    .onAllNodesWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true).assertIsDisplayed()
         }
     }
 
@@ -209,8 +317,11 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         composeRule.onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertCountEquals(0)
     }
 
-    private fun history(): List<TimelineMessageRecordFfi> =
-        (0 until HISTORY).map { index ->
+    private fun history(
+        count: Int = HISTORY,
+        start: Int = 0,
+    ): List<TimelineMessageRecordFfi> =
+        (start until start + count).map { index ->
             timelineRecord(index.toString(16).padStart(2, '0').repeat(32), (index + 1).toULong(), "body $index")
         }
 
@@ -225,11 +336,18 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         rows: List<TimelineMessageRecordFfi>,
         unreadCount: Int,
         rosterGate: CompletableDeferred<Unit>? = null,
+        jumpOutcomes: List<ConversationJumpOutcome> = emptyList(),
         block: (DelayedOpen) -> Unit,
     ) {
         val gate = CountDownLatch(1)
-        val timeline = ScriptedConversationTimelineSubscription(timelinePage(*rows.toTypedArray()))
+        val timeline =
+            ScriptedConversationTimelineSubscription(
+                timelinePage(*rows.toTypedArray()).copy(hasMoreBefore = jumpOutcomes.isNotEmpty()),
+                jumpOutcomes = jumpOutcomes.toMutableList(),
+            )
+        val jumpGates = List(jumpOutcomes.size) { CompletableDeferred<Unit>() }
         timeline.beforeSnapshotReply = { gate.await(GATE_SECONDS, TimeUnit.SECONDS) }
+        timeline.beforeJumpReply = { jumpGates.getOrNull(timeline.jumpCallCount - 1)?.await() }
         val scripted = ScriptedConversationLiveSubscriptions(listOf(timeline), conversationTimelineTestGroup())
         val row =
             NotificationScenario.chatListRow(
@@ -250,9 +368,10 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             )
         val mounted = mutableStateOf(true)
         try {
-            block(DelayedOpen(fixture, mounted, gate))
+            block(DelayedOpen(fixture, mounted, gate, timeline, jumpGates))
         } finally {
             gate.countDown()
+            jumpGates.forEach { it.complete(Unit) }
             rosterGate?.complete(Unit)
             try {
                 harness.dispose(fixture, mounted)
@@ -267,8 +386,11 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         private val fixture: DirectNotificationConversationFixture,
         private val mounted: androidx.compose.runtime.MutableState<Boolean>,
         private val gate: CountDownLatch,
+        private val timeline: ScriptedConversationTimelineSubscription,
+        private val jumpGates: List<CompletableDeferred<Unit>>,
     ) {
         val controller get() = fixture.controller
+        private val focus = mutableStateOf<String?>(null)
 
         fun mount(
             chatListOpen: Boolean,
@@ -276,6 +398,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             focusFromSearch: Boolean = false,
             notificationOpenRequestId: Long = 0L,
         ) {
+            focus.value = focusMessageId
             composeRule.setContent {
                 if (mounted.value) {
                     WhiteNoiseTheme {
@@ -284,7 +407,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                             chat = fixture.chat,
                             controller = fixture.controller,
                             onBack = {},
-                            focusMessageId = focusMessageId,
+                            focusMessageId = focus.value,
                             focusFromSearch = focusFromSearch,
                             notificationOpenRequestId = notificationOpenRequestId,
                             chatListOpen = chatListOpen,
@@ -292,6 +415,10 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                     }
                 }
             }
+        }
+
+        fun replaceFocus(messageId: String?) {
+            composeRule.runOnIdle { focus.value = messageId }
         }
 
         /** The composer is usable and no indicator appears through well past both loader grace periods. */
@@ -311,8 +438,15 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
 
         fun releasePage() = gate.countDown()
 
+        fun awaitJumpRequested(attempt: Int) {
+            composeRule.waitUntil(WAIT_MILLIS) { timeline.jumpCallCount >= attempt }
+        }
+
+        fun releaseJump(attempt: Int) = jumpGates[attempt - 1].complete(Unit)
+
         fun awaitRevealed() {
             composeRule.waitUntil(WAIT_MILLIS) {
+                if (!composeRule.mainClock.autoAdvance) composeRule.mainClock.advanceTimeByFrame()
                 composeRule
                     .onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
                     .fetchSemanticsNodes()
@@ -323,6 +457,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
 
     private companion object {
         const val HISTORY = 12
+        const val SEARCH_WINDOW_ROWS = 36
         const val UNREAD = 3
         const val INDICATOR_WAIT_MILLIS = 1_500L
         const val GATE_SECONDS = 30L

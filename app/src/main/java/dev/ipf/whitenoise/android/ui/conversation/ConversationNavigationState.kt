@@ -27,6 +27,7 @@ internal class ConversationNavigationState(
     initialFollowedLatestId: String?,
     initialSeedTailAwaitingAuthoritative: Boolean,
     surfaceState: ConversationSurfaceState,
+    deferInitialRevealForSearch: Boolean = false,
 ) {
     /**
      * Id of the newest row the tail follow has reacted to. Plain bookkeeping on purpose: composition reads it only
@@ -40,6 +41,10 @@ internal class ConversationNavigationState(
     var initialTimelineBackfillRetryGeneration by mutableLongStateOf(0L)
     val targetHighlight = MessageTargetHighlightLifecycle()
     val focusTargetRetry = SearchTargetRetryState()
+
+    // Opens once per mounted transcript. Later search requests and retries keep the visible transcript.
+    var initialSearchRevealPending by mutableStateOf(deferInitialRevealForSearch)
+    val initialEmptyStateMayReveal get() = initialTimelineLoadStarted && !initialSearchRevealPending
 
     // Any newer navigation or a reader scroll supersedes a failed search landing, so its Retry leaves with it.
     val targetNavigation = MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)
@@ -93,6 +98,7 @@ internal fun rememberConversationNavigationState(
     initialFollowedLatestId: String?,
     initialSeedTailAwaitingAuthoritative: Boolean,
     surfaceState: ConversationSurfaceState,
+    deferInitialRevealForSearch: Boolean,
 ): ConversationNavigationState {
     val state =
         remember(controller, surfaceState) {
@@ -100,6 +106,7 @@ internal fun rememberConversationNavigationState(
                 initialFollowedLatestId = initialFollowedLatestId,
                 initialSeedTailAwaitingAuthoritative = initialSeedTailAwaitingAuthoritative,
                 surfaceState = surfaceState,
+                deferInitialRevealForSearch = deferInitialRevealForSearch,
             )
         }
     DisposableEffect(state) {

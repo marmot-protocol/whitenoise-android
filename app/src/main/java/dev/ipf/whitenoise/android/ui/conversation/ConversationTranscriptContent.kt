@@ -247,7 +247,7 @@ private fun ConversationTranscriptBody(
             !controller.hasMoreAfterTimeline &&
             !controller.isLoadingPage &&
             !controller.isLoading &&
-            navigationState.initialTimelineLoadStarted -> {
+            navigationState.initialEmptyStateMayReveal -> {
             if (
                 canInviteFromEmptyGroup(
                     isSelfMember = controller.isSelfMember,

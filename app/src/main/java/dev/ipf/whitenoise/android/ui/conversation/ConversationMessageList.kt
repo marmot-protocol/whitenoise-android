@@ -57,7 +57,6 @@ internal fun ConversationMessageList(
     val scope = transcript.scope
     val navigationState = transcript.search.navigationState
     val loadFailurePlacement = transcript.search.loadFailurePlacement
-    val transcriptPresentationNeedsRetry = transcript.search.transcriptPresentationNeedsRetry
     val timelineViewport = transcript.chrome.timelineViewport
     val routeTransitionInProgress = transcript.routeTransitionInProgress
     val list = transcript.list
@@ -67,6 +66,7 @@ internal fun ConversationMessageList(
     val trailingRowCount = list.trailingRowCount
     val indicatorItemCount = list.indicatorItemCount
     val hasRetentionHistoryBoundary = list.hasRetentionHistoryBoundary
+    val timelinePublication = list.timelinePublication
     val transcriptReadyToReveal = list.transcriptReadyToReveal
     val transcriptRevealReady = list.transcriptRevealReady
     var seededTailAlignmentRecoveryVisible by list.seededTailState.recoveryVisible
@@ -127,7 +127,7 @@ internal fun ConversationMessageList(
                         timelineViewport,
                         CONVERSATION_TIMELINE_TAIL_GAP,
                         overlayPadding,
-                        list.timelinePublication,
+                        timelinePublication,
                         floatingTailPadding,
                     ).trackWhiteNoiseHeader(listState)
                     .padding(horizontal = 12.dp)
@@ -272,11 +272,7 @@ internal fun ConversationMessageList(
             item(key = "top-spacer", contentType = TimelineContentType.TopSpacer) { Spacer(Modifier.height(4.dp)) }
         }
         ConversationInitialLoadingOverlay(
-            visible =
-                !transcript.chatListOpen &&
-                    !transcriptReadyToReveal &&
-                    !transcriptPresentationNeedsRetry &&
-                    !seededTailAlignmentRecoveryVisible,
+            visible = transcript.showsAnchoredLoadingOverlay(),
             graceMillis = CONVERSATION_ANCHORED_LOADING_GRACE_MILLIS,
             routeTransitionInProgress = routeTransitionInProgress,
         )

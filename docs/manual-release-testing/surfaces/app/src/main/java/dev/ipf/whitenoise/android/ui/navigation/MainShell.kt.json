@@ -108,8 +108,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"
       },
       {
-        "surface": "Chat-list open of a conversation whose first page waits for its event cards",
-        "anchor": "chatListOpen = true,",
+        "surface": "Immediate route selection from the chat list and search results",
+        "anchor": "fun openChatFromList(",
         "test_ids": [
           "CON-002",
           "STB-002"
