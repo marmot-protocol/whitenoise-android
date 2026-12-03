@@ -11,11 +11,15 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.MainActivity
+import dev.ipf.whitenoise.android.PushWakeRecoveryStart
+import dev.ipf.whitenoise.android.PushWakeRecoveryStartTest
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.detachFrom
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
@@ -32,6 +36,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -70,6 +75,42 @@ class ShellActivityRecreationContractTest {
             seededBootstrap.complete(Unit)
             // The last Activity is gone, so the process-owned shell state ends with it, as the task's removal does.
             ApplicationProvider.getApplicationContext<WhiteNoiseApplication>().mainShellProcessState.release()
+            ContractShellTestApplication.fixtureAppState = null
+        }
+    }
+
+    /**
+     * A launch that Android delivers after the Application has started holds the interrupted push-wake check, a
+     * configuration change before the first frame keeps it held, and only the screen really leaving releases it.
+     */
+    @Test
+    fun aLaunchAfterApplicationStartHoldsThePushWakeCheckThroughRecreation() {
+        val fixture = ReturnFixture()
+        val seededBootstrap = CompletableDeferred<Unit>()
+        seedReadyStartup(fixture.appState, seededBootstrap)
+        ContractShellTestApplication.fixtureAppState = fixture.appState
+        val application = ApplicationProvider.getApplicationContext<WhiteNoiseApplication>()
+        var checks = 0
+        val start = PushWakeRecoveryStart { checks++ }
+        start.attach(application)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("nothing says what started the process until Android delivers it", 0, checks)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                Robolectric.buildService(PushWakeRecoveryStartTest.ProbeService::class.java)
+                assertEquals("the launched main screen must hold the check", 0, checks)
+
+                scenario.recreate()
+                Robolectric.buildService(PushWakeRecoveryStartTest.ProbeService::class.java)
+                assertEquals("a configuration change is not the main screen leaving", 0, checks)
+
+                scenario.moveToState(Lifecycle.State.CREATED)
+                assertEquals("a main screen stopped without its first-frame signal owes the check", 1, checks)
+            }
+        } finally {
+            start.detachFrom(application)
+            seededBootstrap.complete(Unit)
+            application.mainShellProcessState.release()
             ContractShellTestApplication.fixtureAppState = null
         }
     }

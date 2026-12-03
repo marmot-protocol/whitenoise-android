@@ -13,9 +13,13 @@ import kotlinx.coroutines.flow.asStateFlow
 @Suppress("TooManyFunctions") // Cohesive preference store + migration.
 class TtsAutoReadPreferences(
     context: Context,
-    private val preferences: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+    providedPreferences: SharedPreferences? = null,
 ) {
+    // Opened on first use as well: opening a file starts its load, and app state is built before the first frame.
+    private val preferences by lazy {
+        providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
+
     private val mutationLock = Any()
 
     // Read on first use: app state is built on the main thread before the first frame, which never shows this. The

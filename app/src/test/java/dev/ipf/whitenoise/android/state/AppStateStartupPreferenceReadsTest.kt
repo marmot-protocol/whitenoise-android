@@ -15,17 +15,18 @@ import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 
 /**
- * Which preference files building the app state reads. `MainActivity.onCreate` builds it on the main thread before
- * the first frame, and the first read of a preference file waits there for the whole file to load from disk.
+ * Which preference files building the app state opens and reads. `MainActivity.onCreate` builds it on the main thread
+ * before the first frame. Opening a file there starts a thread to load it, and the first read waits for that load.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AppStateStartupPreferenceReadsTest {
-    /** Hands out preference files that record a read made on the thread that built this context. */
+    /** Hands out preference files that record an open or a read made on the thread that built this context. */
     private class RecordingContext(
         base: Context,
     ) : ContextWrapper(base) {
         private val builder = Thread.currentThread()
+        val openers = linkedMapOf<String, String>()
         val readers = linkedMapOf<String, String>()
 
         /** Keeps holders that ask for the application context on this recorder. */
@@ -36,6 +37,7 @@ class AppStateStartupPreferenceReadsTest {
             name: String,
             mode: Int,
         ): SharedPreferences {
+            if (Thread.currentThread() === builder) openers.getOrPut(name, ::firstAppFrames)
             val real = super.getSharedPreferences(name, mode)
             return Proxy.newProxyInstance(
                 SharedPreferences::class.java.classLoader,
@@ -52,7 +54,7 @@ class AppStateStartupPreferenceReadsTest {
             } as SharedPreferences
         }
 
-        /** Names the app frames behind a read, so a failure says which holder to make load on first use. */
+        /** Names the app frames behind a call, so a failure says which holder to make load on first use. */
         private fun firstAppFrames(): String =
             Throwable()
                 .stackTrace
@@ -61,9 +63,9 @@ class AppStateStartupPreferenceReadsTest {
                 .joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
     }
 
-    /** Building the app state, and the main-thread work it queues, reads only what the first screen draws. */
+    /** Building the app state, and the main-thread work it queues, opens and reads only what the first screen draws. */
     @Test
-    fun constructionReadsOnlyTheFilesTheFirstScreenDraws() {
+    fun constructionOpensOnlyTheFilesTheFirstScreenDraws() {
         val context = RecordingContext(ApplicationProvider.getApplicationContext())
 
         WhiteNoiseAppState(
@@ -75,9 +77,10 @@ class AppStateStartupPreferenceReadsTest {
         )
         shadowOf(Looper.getMainLooper()).idle()
 
-        val unexpected = context.readers.filterKeys { it !in FIRST_SCREEN_FILES }
-        assertEquals("read on the main thread before the first frame", emptyMap<String, String>(), unexpected)
+        val unexpected = context.openers.filterKeys { it !in FIRST_SCREEN_FILES + OPENED_UNREAD_FILES }
+        assertEquals("opened on the main thread before the first frame", emptyMap<String, String>(), unexpected)
         assertEquals(FIRST_SCREEN_FILES, context.readers.keys.toSet())
+        assertEquals(FIRST_SCREEN_FILES + OPENED_UNREAD_FILES, context.openers.keys.toSet())
     }
 
     private companion object {
@@ -85,5 +88,9 @@ class AppStateStartupPreferenceReadsTest {
 
         // First-run and swipe state, per-chat mute badges, and the update banner all draw on the chat list.
         val FIRST_SCREEN_FILES = setOf("whitenoise", "whitenoise.chat_mute", "darkmatter_app_updates")
+
+        // Opened but not read while the state is built: the chat list reads its folders once an account is active,
+        // and the push store's holder opens its plain safety file, leaving the Keystore-backed store for first use.
+        val OPENED_UNREAD_FILES = setOf("whitenoise.chat_folders", "whitenoise.push.safety")
     }
 }
