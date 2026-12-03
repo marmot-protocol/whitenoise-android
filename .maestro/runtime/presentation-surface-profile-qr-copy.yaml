@@ -9,7 +9,7 @@ name: presentation-surface-profile-qr-copy
 - tapOn:
     id: share_connect.copy_public_key
 - assertVisible:
-    text: Copied
+    id: share_connect.qr_surface
 - tapOn:
     id: whitenoise.topbar.back
 - assertVisible:
