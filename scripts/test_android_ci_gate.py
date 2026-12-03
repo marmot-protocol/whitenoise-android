@@ -664,7 +664,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertNotIn('run cancel', calls)
 
     def test_job_caches(self):
-        """Every workload restores its own task cache; only master writes.
+        """Every workload restores its own task cache; only shared branches write.
 
         Branch-scoped PR entries cannot be shared yet still count toward the
         repository quota, where they evicted the master entries every PR restores.
@@ -685,13 +685,22 @@ class AndroidCiGateTest(unittest.TestCase):
             else:
                 self.assertIn('cache-read-only: ${{ ' + shared, step)
         self.assertNotIn('uses: actions/cache@', self.workflow)
-        self.assertEqual(self.workflow.count('uses: actions/cache/restore@'), 7)
-        self.assertEqual(self.workflow.count('uses: actions/cache/save@'), 1)
+        self.assertEqual(self.workflow.count('uses: actions/cache/restore@'), 8)
+        self.assertEqual(self.workflow.count('uses: actions/cache/save@'), 2)
         save_step = self.named_step(self.tests_job, 'Save MarmotKit artifact')
         # Zapstore is the only flavor every event runs.
         self.assertIn("matrix.flavor == 'Zapstore' && matrix.shard == 0", save_step)
         self.assertIn("github.ref == 'refs/heads/master'", save_step)
         self.assertIn("steps.marmotkit-cache.outputs.cache-hit != 'true'", save_step)
+        ffmpeg_restore = self.named_step(self.tooling_contracts, 'Restore pinned FFmpeg archive')
+        ffmpeg_save = self.named_step(self.tooling_contracts, 'Save pinned FFmpeg archive')
+        self.assertIn("(github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') &&", ffmpeg_save)
+        self.assertIn("steps.ffmpeg-replay-cache.outputs.cache-hit != 'true'", ffmpeg_save)
+        for step in (ffmpeg_restore, ffmpeg_save):
+            self.assertIn("steps.video-replay.outputs.ffmpeg-sha != ''", step)
+            self.assertIn('path: ${{ runner.temp }}/video-replay-archive', step)
+            self.assertIn('key: video-replay-ffmpeg-${{ steps.video-replay.outputs.ffmpeg-sha }}', step)
+            self.assertNotIn('restore-keys:', step)
 
     def test_gradle_cache_writers_outside_ci(self):
         """Master keeps one Gradle home entry per lane that PR runs restore.
