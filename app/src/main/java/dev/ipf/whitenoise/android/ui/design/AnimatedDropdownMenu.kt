@@ -16,7 +16,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,6 +45,7 @@ internal fun AnimatedDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
     offset: DpOffset = DpOffset.Zero,
     scrollState: ScrollState = rememberScrollState(),
     shape: Shape = MenuDefaults.shape,
@@ -71,7 +74,7 @@ internal fun AnimatedDropdownMenu(
             border = border,
         ) {
             Column(
-                Modifier
+                contentModifier
                     .padding(vertical = 8.dp)
                     .boundedIntrinsicWidth(IntrinsicSize.Max)
                     .verticalScroll(scrollState),
@@ -87,6 +90,7 @@ internal fun AnimatedDropdownMenu(
         // A keyboard-preserving menu leaves keys with the activity, so its shortcuts wait for the menu.
         if (modal) HardwareShortcutBlocker()
         if (keyboardPreserving && modal) {
+            val dismiss by rememberUpdatedState(surface.dismiss)
             if (platformBackCallbacksEnabled()) {
                 KeyboardSafePopupPlatformBackHandler(
                     priority = OnBackInvokedDispatcher.PRIORITY_OVERLAY,
@@ -106,8 +110,8 @@ internal fun AnimatedDropdownMenu(
                     ),
             ) {
                 androidx.compose.foundation.layout.Box(
-                    Modifier.fillMaxSize().pointerInput(surface) {
-                        detectTapGestures { surface.dismiss() }
+                    Modifier.fillMaxSize().pointerInput(Unit) {
+                        detectTapGestures { dismiss() }
                     },
                 )
             }

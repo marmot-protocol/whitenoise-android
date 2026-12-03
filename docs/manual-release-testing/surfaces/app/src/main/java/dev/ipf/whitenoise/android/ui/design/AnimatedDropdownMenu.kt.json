@@ -9,7 +9,9 @@
         "anchor": "fun AnimatedDropdownMenu(",
         "test_ids": [
           "CON-035",
-          "NAV-011"
+          "NAV-011",
+          "MED-001",
+          "SCR-001"
         ]
       }
     ]
