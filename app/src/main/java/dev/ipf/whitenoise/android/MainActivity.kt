@@ -69,7 +69,7 @@ import dev.ipf.whitenoise.android.ui.navigation.WarmResumeLifecycleClass
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
 import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import dev.ipf.whitenoise.android.updates.AppUpdateNavigation.isUpdateTap
 import dev.ipf.whitenoise.android.updates.AppUpdateTapState
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
@@ -83,12 +83,12 @@ class MainActivity : AppCompatActivity() {
         get() = notificationInboundState.target
     private val inboundNotificationRequestId: Long
         get() = notificationInboundState.requestId
-    private val notificationProfileTileRoute: NotificationProfileTileRoute by viewModels()
+    private val profileTileRoute: NotificationProfileTileRoute by viewModels()
     private val appUpdateTaps: AppUpdateTapState by viewModels()
     private val launchReplay =
         LaunchIntentReplay({ notificationInboundState.routeGeneration }) {
             listOf(inboundNotificationTarget, pendingPinTapState.held, appState.signInAlerts.devicesRequest) +
-                listOf(appUpdateTaps.route, notificationProfileTileRoute.route, mainShellStateHolder.unsavedShareRoute)
+                listOf(appUpdateTaps.route, profileTileRoute.route, mainShellStateHolder.unsavedShareRoute)
         }
 
     /** Pending launcher capabilities belong to this task's retained owner, never saved instance state. */
@@ -273,7 +273,7 @@ class MainActivity : AppCompatActivity() {
                 appFont = state.appFont,
             ) {
                 ProvideWindowLayout {
-                    notificationProfileTileRoute.Content(state)
+                    profileTileRoute.Content(state)
                     WhiteNoiseApp(
                         appState = state,
                         mainShellStateHolder = mainShellStateHolder,
@@ -408,8 +408,7 @@ class MainActivity : AppCompatActivity() {
         deliveredToRunningActivity: Boolean = false,
     ) {
         val signInAlertAccount = SignInAlertNavigation.accountRef(intent, notificationTapTokens)
-        val opensProfileChooser =
-            signInAlertAccount == null && notificationProfileTileRoute.accept(intent, notificationTapTokens)
+        val opensProfileChooser = signInAlertAccount == null && profileTileRoute.accept(intent, notificationTapTokens)
         signInAlertAccount?.let {
             SignInAlertNavigation.open(
                 it,
@@ -419,8 +418,7 @@ class MainActivity : AppCompatActivity() {
                 foregroundConversationDismissal,
             )
         }
-        val updateTap = AppUpdateNavigation.isUpdateTap(intent, notificationTapTokens)
-        if (signInAlertAccount != null || opensProfileChooser || updateTap) {
+        if (signInAlertAccount != null || opensProfileChooser || isUpdateTap(intent, notificationTapTokens)) {
             notificationInboundState.supersede()
             if (signInAlertAccount == null && !opensProfileChooser) {
                 pinTapGate.supersede()
