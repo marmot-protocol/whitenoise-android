@@ -11,6 +11,17 @@ import java.io.File
 
 /** Guards attachment and referenced-media routes; debug experiments are separate. */
 class AttachmentMediaContainmentCoverageTest {
+    /** Shipping app dependencies keep Media3 UI and PCM helpers without adding compressed playback modules. */
+    @Test
+    fun appBuildDoesNotLinkUnusedMedia3Extractors() {
+        val root = invariantGateRepositoryRoot()
+        val appBuild = File(root, "app/build.gradle.kts").readText()
+        val catalog = File(root, "gradle/libs.versions.toml").readText()
+        val unusedModules = Regex("""androidx\.media3(?::media3-|\.)(?:exoplayer|datasource|extractor)""")
+        assertFalse("The app must not link the unused Media3 parser stack", unusedModules.containsMatchIn(appBuild))
+        assertFalse("The unused parser aliases must stay removed", unusedModules.containsMatchIn(catalog))
+    }
+
     @Test
     fun pdfConstructionStaysInTheIsolatedService() {
         val constructors =
