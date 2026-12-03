@@ -1,0 +1,234 @@
+package dev.ipf.whitenoise.android.state
+
+import android.os.SystemClock
+import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.NotificationTriggerFfi
+import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
+import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
+import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
+import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private const val NOTIFICATION_CANDIDATE_ATTEMPTS = 2
+private const val NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS = 1_500L
+
+/** The latest timeline window a candidate is looked up in before the wider reconciliation page. */
+private const val NOTIFICATION_CANDIDATE_PAGE_LIMIT = 30u
+
+/** The read key's message slot for a group's pending-invite check, which no message id can collide with. */
+private const val PENDING_INVITE_READ = "pending-invite"
+
+/** What [NotificationCandidateGate] reads: MDK's durable state, this process's removals and its generations. */
+internal interface NotificationCandidateGateHost {
+    /** Advances when the notification post generation changes, so a read never outlives it. */
+    val notificationPostEpoch: StalenessGuard
+
+    /** Advances when the account cache is replaced, so a read never outlives it. */
+    val profileCacheLifetime: StalenessGuard
+
+    /** Whether this process recorded [messageIdHex] as removed from its conversation. */
+    fun isContentRemoved(
+        accountRef: String,
+        groupIdHex: String,
+        messageIdHex: String,
+    ): Boolean
+
+    /** The message ids this device hid in the conversation, a blocking read. */
+    fun hiddenMessageIds(
+        accountRef: String,
+        groupIdHex: String,
+    ): Collection<String>
+
+    /** MDK's chat-list row for the conversation, or null when it has none. */
+    suspend fun chatListRow(
+        accountRef: String,
+        groupIdHex: String,
+    ): ChatListRowFfi?
+
+    /** Whether MDK's group record still awaits this account's acceptance, throwing when it cannot be read. */
+    suspend fun groupPendingConfirmation(
+        accountRef: String,
+        groupIdHex: String,
+    ): Boolean
+
+    /** The conversation's latest timeline page of at most [limit] messages. */
+    suspend fun timelinePage(
+        accountRef: String,
+        groupIdHex: String,
+        limit: UInt,
+    ): List<TimelineMessageRecordFfi>
+}
+
+/**
+ * Decides whether one notification candidate may still alert or be enriched, from MDK's durable read state (#2065,
+ * #3323). It owns the bounded read coordinators for message candidates and for pending-invite checks, so an
+ * abandoned invite read never holds the slot a message's read-state check needs.
+ */
+internal class NotificationCandidateGate(
+    scope: CoroutineScope,
+    private val host: NotificationCandidateGateHost,
+) {
+    private val candidateReads = NotificationCandidateReadCoordinator(scope, Dispatchers.IO)
+    private val pendingInviteReads = NotificationCandidateReadCoordinator(scope, Dispatchers.IO)
+
+    /**
+     * Reads MDK's durable state for one message candidate right before it may alert or be enriched (#2065, #3323).
+     * Only incoming timeline messages are governed by the read state: reactions, invites and membership events
+     * pass, except that nothing but the invitation itself rings for a group this account has not accepted, since
+     * MDK still emits that group's messages and admin changes. A read, deleted or hidden candidate is withheld. A
+     * read that fails or exceeds its bounded time is retried once, and a state that still cannot be read is
+     * [NotificationCandidateState.Unknown]: the first write is withheld, because a stale alert is worse than a
+     * missed one, while enrichment of an already-posted card proceeds. The outcome is logged without identifiers
+     * or content.
+     */
+    suspend fun state(
+        update: NotificationUpdateFfi,
+        phase: String,
+    ): NotificationCandidateState {
+        val messageIdHex = update.messageIdHex?.takeIf(String::isNotBlank)
+        val governed =
+            update.trigger == NotificationTriggerFfi.NEW_MESSAGE &&
+                !update.isFromSelf &&
+                !LocalNotificationFormatter.isReaction(update)
+        if (!governed || messageIdHex == null) {
+            val invitation = update.trigger == NotificationTriggerFfi.GROUP_INVITE
+            return if (invitation) NotificationCandidateState.Unread else pendingInviteState(update)
+        }
+        val state =
+            if (host.isContentRemoved(update.accountRef, update.groupIdHex, messageIdHex)) {
+                NotificationCandidateState.Removed
+            } else {
+                readStateWithinBudget(update, messageIdHex)
+            }
+        appStateDebug { "notification candidate phase=$phase outcome=${state.logValue}" }
+        return state
+    }
+
+    /** [state] for the first post, emitting its admission and read wait through opt-in WNPerf without identifiers. */
+    suspend fun measuredPostState(update: NotificationUpdateFfi): NotificationCandidateState {
+        val trace = PerformanceDiagnostics.begin(PerformanceOperation.NOTIFICATION_POST)
+        val startedAt = SystemClock.elapsedRealtime()
+        val state = state(update, "post")
+        val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+        PerformanceDiagnostics.record(
+            trace = trace,
+            phase = PerformancePhase.NOTIFICATION_CANDIDATE_GATE,
+            elapsedMs = elapsed,
+            durationMs = elapsed,
+            result =
+                when (state) {
+                    NotificationCandidateState.Unread -> PerformanceResult.SUCCESS
+                    NotificationCandidateState.Read,
+                    NotificationCandidateState.Removed,
+                    NotificationCandidateState.PendingInvite,
+                    -> PerformanceResult.DROPPED
+                    NotificationCandidateState.Unknown -> PerformanceResult.FAILURE
+                },
+            layer = PerformanceLayer.ANDROID,
+        )
+        return state
+    }
+
+    /**
+     * Bounds each await to [NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS], at most [NOTIFICATION_CANDIDATE_ATTEMPTS]
+     * times. A synchronous binding may keep running; retries join it and its slot stays occupied until completion.
+     * Different candidates fail fast behind an abandoned holder, including globally when all slots are abandoned.
+     */
+    private suspend fun readStateWithinBudget(
+        update: NotificationUpdateFfi,
+        messageIdHex: String,
+    ): NotificationCandidateState {
+        repeat(NOTIFICATION_CANDIDATE_ATTEMPTS) {
+            runCatchingCancellable {
+                candidateReads.read(
+                    key = readKey(update, messageIdHex.lowercase()),
+                    timeoutMillis = NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS,
+                ) { readState(update, messageIdHex) }
+            }.getOrNull()?.let { return it }
+        }
+        return NotificationCandidateState.Unknown
+    }
+
+    /**
+     * Resolves one governed candidate from its hidden mark, chat-list row and timeline record, off main. The record
+     * is always looked up, first in the latest page and then in the wider reconciliation page, so a deletion MDK
+     * already accepted is honoured even when nothing has been read yet or the removal mark did not survive a
+     * restart. A message in a group this account has not accepted is withheld before its timeline is read.
+     */
+    @Suppress("ReturnCount") // Hidden, pending-invite and read-state outcomes each end the lookup at another read.
+    private suspend fun readState(
+        update: NotificationUpdateFfi,
+        messageIdHex: String,
+    ): NotificationCandidateState {
+        val hidden = withContext(Dispatchers.IO) { host.hiddenMessageIds(update.accountRef, update.groupIdHex) }
+        if (hidden.any { it.equals(messageIdHex, ignoreCase = true) }) return NotificationCandidateState.Removed
+        val row = host.chatListRow(update.accountRef, update.groupIdHex)
+        // A message whose pending state cannot be confirmed still rings, so the first message after Accept is kept.
+        val pendingInvite = unacceptedInvite(update.accountRef, update.groupIdHex, row) == true
+        if (pendingInvite) return NotificationCandidateState.PendingInvite
+        val latest = host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_CANDIDATE_PAGE_LIMIT)
+        val page =
+            if (latest.any { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }) {
+                latest
+            } else {
+                host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_RECONCILIATION_PAGE_LIMIT)
+            }
+        return notificationCandidateState(messageIdHex, row, page)
+    }
+
+    /**
+     * Whether [groupIdHex] is an invitation [accountRef] has not accepted. Only a chat-list [row] that says pending
+     * is considered, and it is confirmed with the group record, because the row can lag an Accept and the first
+     * message after accepting must still ring. No row, or a failed confirmation, counts as accepted, as before this
+     * check. MDK should withhold these notifications itself (mdk#3469), and this guard can go once it does.
+     */
+    private suspend fun unacceptedInvite(
+        accountRef: String,
+        groupIdHex: String,
+        row: ChatListRowFfi?,
+    ): Boolean? {
+        if (row?.pendingConfirmation != true) return false
+        return runCatchingCancellable { host.groupPendingConfirmation(accountRef, groupIdHex) }.getOrNull()
+    }
+
+    /**
+     * [unacceptedInvite] for an update the read state does not govern, such as a reaction or an admin change. The
+     * blocking chat-row read runs through its own coordinator, so the serial listener stops waiting after
+     * [NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS] even while the binding still runs, and an abandoned invite read never
+     * holds the slot a message's read-state check needs. A row that says pending but whose group record cannot be
+     * read withholds the update as [NotificationCandidateState.Unknown]. A read that times out lets the update ring,
+     * as it did before this check.
+     */
+    private suspend fun pendingInviteState(update: NotificationUpdateFfi): NotificationCandidateState {
+        val state =
+            runCatchingCancellable {
+                pendingInviteReads.read(readKey(update, PENDING_INVITE_READ), NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS) {
+                    val row = host.chatListRow(update.accountRef, update.groupIdHex)
+                    when (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {
+                        true -> NotificationCandidateState.PendingInvite
+                        null -> NotificationCandidateState.Unknown
+                        false -> NotificationCandidateState.Unread
+                    }
+                }
+            }.getOrNull()
+        return state ?: NotificationCandidateState.Unread
+    }
+
+    /** One read's identity under the current post and account-cache generations, so no read outlives either. */
+    private fun readKey(
+        update: NotificationUpdateFfi,
+        slot: String,
+    ) = NotificationCandidateReadKey(
+        update.accountRef,
+        update.groupIdHex.lowercase(),
+        slot,
+        host.notificationPostEpoch.capture(),
+        host.profileCacheLifetime.capture(),
+    )
+}

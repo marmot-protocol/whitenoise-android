@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.asAndroidBitmap
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -17,11 +16,6 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
-import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
-import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
-import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
-import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
-import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.notifications.ActiveConversationCard
 import dev.ipf.whitenoise.android.notifications.LocalNotificationContent
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
@@ -50,11 +44,10 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 private const val NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS = 1_000L
-private const val NOTIFICATION_CANDIDATE_PAGE_LIMIT = 30u
-private const val NOTIFICATION_RECONCILIATION_PAGE_LIMIT = 200u
+
+/** The wider timeline window card reconciliation reads, and the candidate gate's fallback page. */
+internal const val NOTIFICATION_RECONCILIATION_PAGE_LIMIT = 200u
 private const val NOTIFICATION_RECONCILIATION_ATTEMPTS = 3
-private const val NOTIFICATION_CANDIDATE_ATTEMPTS = 2
-private const val NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS = 1_500L
 private const val NOTIFICATION_READ_RECONCILE_FOLLOW_UP_MILLIS = 1_000L
 private const val CARD_SNAPSHOT_SLACK_MILLIS = 1_000L
 private const val NOTIFICATION_RECONCILIATION_RETRY_MILLIS = 1_000L
@@ -229,151 +222,11 @@ internal suspend fun WhiteNoiseAppState.notificationTimelineRecord(update: Notif
             ?.firstOrNull { it.messageIdHex.equals(messageId, ignoreCase = true) }
     }
 
-/**
- * Reads MDK's durable state for one message candidate right before it may alert or be enriched (#2065, #3323).
- * Only incoming timeline messages are governed by the read state: reactions, invites and membership events pass,
- * except that nothing but the invitation itself rings for a group this account has not accepted, since MDK still
- * emits that group's messages and admin changes. A read, deleted or hidden candidate is withheld. A read that fails
- * or exceeds its bounded time is retried once, and a state that still cannot be read is
- * [NotificationCandidateState.Unknown]: the first write is withheld, because a
- * stale alert is worse than a missed one, while enrichment of an already-posted card proceeds. The outcome is
- * logged without identifiers or content.
- */
-private suspend fun WhiteNoiseAppState.notificationCandidateGate(
-    update: NotificationUpdateFfi,
-    phase: String,
-): NotificationCandidateState {
-    val messageIdHex = update.messageIdHex?.takeIf(String::isNotBlank)
-    val governed =
-        update.trigger == NotificationTriggerFfi.NEW_MESSAGE &&
-            !update.isFromSelf &&
-            !LocalNotificationFormatter.isReaction(update)
-    if (!governed || messageIdHex == null) {
-        val invitation = update.trigger == NotificationTriggerFfi.GROUP_INVITE
-        return if (invitation) NotificationCandidateState.Unread else pendingInviteState(update)
-    }
-    val state =
-        if (notificationContentInvalidations.isRemoved(update.accountRef, update.groupIdHex, messageIdHex)) {
-            NotificationCandidateState.Removed
-        } else {
-            readNotificationCandidateStateWithinBudget(update, messageIdHex)
-        }
-    appStateDebug { "notification candidate phase=$phase outcome=${state.logValue}" }
-    return state
-}
-
-/**
- * Bounds each await to [NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS], at most [NOTIFICATION_CANDIDATE_ATTEMPTS]
- * times. A synchronous binding may keep running; retries join it and its slot stays occupied until completion.
- * Different candidates fail fast behind an abandoned holder, including globally when all slots are abandoned.
- */
-private suspend fun WhiteNoiseAppState.readNotificationCandidateStateWithinBudget(
-    update: NotificationUpdateFfi,
-    messageIdHex: String,
-): NotificationCandidateState {
-    repeat(NOTIFICATION_CANDIDATE_ATTEMPTS) {
-        runCatchingCancellable {
-            notificationCandidateReads.read(
-                key =
-                    NotificationCandidateReadKey(
-                        update.accountRef,
-                        update.groupIdHex.lowercase(),
-                        messageIdHex.lowercase(),
-                        notificationPostEpoch.capture(),
-                        profileCacheLifetime.capture(),
-                    ),
-                timeoutMillis = NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS,
-            ) { readNotificationCandidateState(update, messageIdHex) }
-        }.getOrNull()?.let { return it }
-    }
-    return NotificationCandidateState.Unknown
-}
-
-/**
- * Resolves one governed candidate from its hidden mark, chat-list row and timeline record, off main. The record
- * is always looked up, first in the latest page and then in the wider reconciliation page, so a deletion MDK
- * already accepted is honoured even when nothing has been read yet or the removal mark did not survive a restart.
- * A message in a group this account has not accepted is withheld before its timeline is read.
- */
-@Suppress("ReturnCount") // Hidden, pending-invite and read-state outcomes each end the lookup at a different read.
-private suspend fun WhiteNoiseAppState.readNotificationCandidateState(
-    update: NotificationUpdateFfi,
-    messageIdHex: String,
-): NotificationCandidateState {
-    val hidden =
-        withContext(Dispatchers.IO) { hiddenMessageIdsInGroup(update.accountRef, update.groupIdHex) }
-    if (hidden.any { it.equals(messageIdHex, ignoreCase = true) }) return NotificationCandidateState.Removed
-    val row = marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(update.accountRef, update.groupIdHex) }
-    // A message whose pending state cannot be confirmed still rings, so the first message after an Accept is kept.
-    val pendingInvite = unacceptedInvite(update.accountRef, update.groupIdHex, row) == true
-    if (pendingInvite) return NotificationCandidateState.PendingInvite
-    val latest = notificationTimelinePage(update.accountRef, update.groupIdHex)
-    val page =
-        if (latest.any { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }) {
-            latest
-        } else {
-            notificationTimelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_RECONCILIATION_PAGE_LIMIT)
-        }
-    return notificationCandidateState(messageIdHex, row, page)
-}
-
-/**
- * Whether [groupIdHex] is an invitation [accountRef] has not accepted. Only a chat-list [row] that says pending is
- * considered, and it is confirmed with the group record, because the row can lag an Accept and the first message after
- * accepting must still ring. No row, or a failed confirmation, counts as accepted, as before this check. MDK should
- * withhold these notifications itself (mdk#3469), and this guard can go once it does.
- */
-private suspend fun WhiteNoiseAppState.unacceptedInvite(
-    accountRef: String,
-    groupIdHex: String,
-    row: ChatListRowFfi?,
-): Boolean? {
-    if (row?.pendingConfirmation != true) return false
-    val details = runCatchingCancellable { marmotIo { groupDetails(accountRef, groupIdHex) } }.getOrNull()
-    return details?.group?.pendingConfirmation
-}
-
-/**
- * [unacceptedInvite] for an update the read state does not govern, such as a reaction or an admin change. The
- * blocking chat-row read runs through its own [PendingInviteReads] coordinator, so the serial listener stops waiting
- * after [NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS] even while the binding still runs, and an abandoned invite read never
- * holds the slot a message's read-state check needs. A row that says pending but whose group record cannot be read
- * withholds the update as [NotificationCandidateState.Unknown]. A read that times out lets the update ring, as it did
- * before this check.
- */
-private suspend fun WhiteNoiseAppState.pendingInviteState(update: NotificationUpdateFfi): NotificationCandidateState {
-    val key =
-        NotificationCandidateReadKey(
-            update.accountRef,
-            update.groupIdHex.lowercase(),
-            PENDING_INVITE_READ,
-            notificationPostEpoch.capture(),
-            profileCacheLifetime.capture(),
-        )
-    val reads = runtimeMirrors.pendingInviteReads.coordinator(notificationScope)
-    val state =
-        runCatchingCancellable {
-            reads.read(key, NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS) {
-                val row =
-                    marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(update.accountRef, update.groupIdHex) }
-                when (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {
-                    true -> NotificationCandidateState.PendingInvite
-                    null -> NotificationCandidateState.Unknown
-                    false -> NotificationCandidateState.Unread
-                }
-            }
-        }.getOrNull()
-    return state ?: NotificationCandidateState.Unread
-}
-
-/** The read key's message slot for a group's pending-invite check, which no message id can collide with. */
-private const val PENDING_INVITE_READ = "pending-invite"
-
-/** The conversation's latest bounded timeline page, the same window notification preparation reads. */
+/** The conversation's latest timeline page of at most [limit] messages. */
 private suspend fun WhiteNoiseAppState.notificationTimelinePage(
     accountRef: String,
     groupIdHex: String,
-    limit: UInt = NOTIFICATION_CANDIDATE_PAGE_LIMIT,
+    limit: UInt,
 ): List<TimelineMessageRecordFfi> =
     marmotIo {
         timelineMessages(
@@ -948,7 +801,11 @@ private suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
     }
     val gateStartedAt = SystemClock.elapsedRealtime()
     val candidateState =
-        if (firstPost.shouldPost) measureNotificationCandidateGate(update) else NotificationCandidateState.Unknown
+        if (firstPost.shouldPost) {
+            notificationCandidateGate.measuredPostState(update)
+        } else {
+            NotificationCandidateState.Unknown
+        }
     recordNotificationFirstPostTiming(
         stage = NotificationFirstPostTimingStage.CandidateGateComplete,
         receivedAtElapsedMs = receivedAtElapsedMs,
@@ -980,31 +837,6 @@ private suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
     rememberPostedGroupInvite(update, firstPost, posted, postedRedacted)
     PushWakeDiagnostics.event(if (posted) PushWakeEvent.Posted else PushWakeEvent.Suppressed)
     return posted
-}
-
-/** Emits the actual admission/read wait through opt-in WNPerf, without account or message identifiers. */
-private suspend fun WhiteNoiseAppState.measureNotificationCandidateGate(update: NotificationUpdateFfi): NotificationCandidateState {
-    val trace = PerformanceDiagnostics.begin(PerformanceOperation.NOTIFICATION_POST)
-    val startedAt = SystemClock.elapsedRealtime()
-    val state = notificationCandidateGate(update, "post")
-    val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
-    PerformanceDiagnostics.record(
-        trace = trace,
-        phase = PerformancePhase.NOTIFICATION_CANDIDATE_GATE,
-        elapsedMs = elapsed,
-        durationMs = elapsed,
-        result =
-            when (state) {
-                NotificationCandidateState.Unread -> PerformanceResult.SUCCESS
-                NotificationCandidateState.Read,
-                NotificationCandidateState.Removed,
-                NotificationCandidateState.PendingInvite,
-                -> PerformanceResult.DROPPED
-                NotificationCandidateState.Unknown -> PerformanceResult.FAILURE
-            },
-        layer = PerformanceLayer.ANDROID,
-    )
-    return state
 }
 
 /** Executes the resolved or fallback first write under the captured fences. */
@@ -1139,7 +971,7 @@ private suspend fun WhiteNoiseAppState.isNotificationCandidateStillUnread(
     update: NotificationUpdateFfi,
     phase: String,
 ): Boolean {
-    val state = notificationCandidateGate(update, phase)
+    val state = notificationCandidateGate.state(update, phase)
     if (state == NotificationCandidateState.Read) {
         withContext(Dispatchers.Default) {
             localNotificationPresenter.cancelNotificationUpdateCardIfCurrent(update)
@@ -1611,3 +1443,40 @@ private fun WhiteNoiseAppState.schedulePostNotificationMaintenance(update: Notif
     unreadRefreshScheduler.schedule(update.accountRef)
     signalNotificationDrain()
 }
+
+/** The candidate gate, reading MDK through this app state with the same calls and trace sections as before. */
+internal fun WhiteNoiseAppState.newNotificationCandidateGate() =
+    NotificationCandidateGate(
+        notificationScope,
+        object : NotificationCandidateGateHost {
+            override val notificationPostEpoch get() = this@newNotificationCandidateGate.notificationPostEpoch
+            override val profileCacheLifetime get() = this@newNotificationCandidateGate.profileCacheLifetime
+
+            override fun isContentRemoved(
+                accountRef: String,
+                groupIdHex: String,
+                messageIdHex: String,
+            ) = notificationContentInvalidations.isRemoved(accountRef, groupIdHex, messageIdHex)
+
+            override fun hiddenMessageIds(
+                accountRef: String,
+                groupIdHex: String,
+            ) = hiddenMessageIdsInGroup(accountRef, groupIdHex)
+
+            override suspend fun chatListRow(
+                accountRef: String,
+                groupIdHex: String,
+            ) = marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, groupIdHex) }
+
+            override suspend fun groupPendingConfirmation(
+                accountRef: String,
+                groupIdHex: String,
+            ) = marmotIo { groupDetails(accountRef, groupIdHex) }.group.pendingConfirmation
+
+            override suspend fun timelinePage(
+                accountRef: String,
+                groupIdHex: String,
+                limit: UInt,
+            ) = notificationTimelinePage(accountRef, groupIdHex, limit)
+        },
+    )
