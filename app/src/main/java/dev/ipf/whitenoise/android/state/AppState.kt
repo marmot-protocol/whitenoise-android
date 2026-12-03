@@ -78,10 +78,7 @@ import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
-import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
-import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
-import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupPerformanceDiagnostics
@@ -196,12 +193,6 @@ private val processNotificationCardCancellationDispatcher: CoroutineDispatcher b
             Thread(task, "wn-notification-cancel").apply { isDaemon = true }
         }.asCoroutineDispatcher()
 }
-
-private data class PendingAccountSwitchTrace(
-    val accountRef: String,
-    val startedAtMs: Long,
-    val performance: PerformanceTrace? = null,
-)
 
 private data class StartupUnreadRefresh(
     val accounts: List<AccountSummaryFfi>,
@@ -934,11 +925,18 @@ class WhiteNoiseAppState private constructor(
 
     private val bootstrapRuntime = BootstrapRuntimeCoordinator<AppMarmotRuntime>()
     private val startupPerformance = StartupPerformanceDiagnostics()
-    private var startupSystemSplashHandoffRecorded = false
-    private var startupLocalRowsRecorded = false
-    private var startupMemberDerivedLocalRecorded = false
-    private var startupFirstLocalFrameRecorded = false
-    private var startupRelayCatchUpRecorded = false
+
+    internal val performanceTrace: AppPerformanceTrace =
+        AppPerformanceTrace(
+            startupPerformance,
+            object : AppPerformanceTraceHost {
+                override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
+                override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
+
+                override fun onStartupFirstLocalFrameRecorded() = startDeferredStartupUnreadRefresh()
+            },
+        )
+
     internal val accountListLifetime = StalenessGuard()
     private var pendingStartupUnreadRefresh: StartupUnreadRefresh? = null
 
@@ -1915,9 +1913,7 @@ class WhiteNoiseAppState private constructor(
                     @Suppress("MaxLineLength")
                     override fun isNetworkGenerationCurrent(generation: Long): Boolean = network.connectivitySignalOwner.isNetworkGenerationCurrent(generation)
 
-                    override fun recordStartupRelayCatchUpReady() {
-                        this@WhiteNoiseAppState.recordStartupRelayCatchUpReady()
-                    }
+                    override fun recordStartupRelayCatchUpReady() = performanceTrace.recordStartupRelayCatchUpReady()
 
                     override suspend fun <T> marmotIo(
                         traceSection: String,
@@ -1940,7 +1936,6 @@ class WhiteNoiseAppState private constructor(
                     override suspend fun syncNativePushRegistrationIfEnabled(): Boolean = this@WhiteNoiseAppState.syncNativePushRegistrationIfEnabled()
                 },
         )
-    private var pendingAccountSwitchTrace: PendingAccountSwitchTrace? = null
 
     /** Native identity commands and lifecycle transitions share the account-session owner. */
     internal suspend fun <T> withAccountLifetime(block: suspend () -> T): T = accountSession.withLifetime(block)
@@ -4076,28 +4071,12 @@ class WhiteNoiseAppState private constructor(
         accountRef: String,
         stage: String,
         rowCount: Int,
-    ) {
-        val trace = pendingAccountSwitchTrace ?: return
-        if (trace.accountRef != accountRef) return
-        val elapsedMs = (SystemClock.elapsedRealtime() - trace.startedAtMs).coerceAtLeast(0L)
-        recordAccountSwitchPerformance(trace.performance, stage, elapsedMs, rowCount)
-        appStateDebug { "account-switch $stage +${elapsedMs}ms rows=$rowCount" }
-    }
+    ) = performanceTrace.recordAccountSwitchPreloadStage(accountRef, stage, rowCount)
 
     internal fun recordAccountSwitchIdentityState(
         accountRef: String,
         snapshot: AccountSwitchLocalSnapshot,
-    ) {
-        val trace = pendingAccountSwitchTrace ?: return
-        if (trace.accountRef != accountRef) return
-        val elapsedMs = (SystemClock.elapsedRealtime() - trace.startedAtMs).coerceAtLeast(0L)
-        val counts =
-            accountSwitchIdentityStateCounts(
-                snapshot = snapshot,
-                topBarProfileIds = accountSwitchProfileSeedIds(emptyList(), accounts, accountRef),
-            )
-        appStateDebug { "account-switch identity-state +${elapsedMs}ms ${counts.privacySafeTrace()}" }
-    }
+    ) = performanceTrace.recordAccountSwitchIdentityState(accountRef, snapshot)
 
     internal fun consumeAccountSwitchLocalSnapshot(accountRef: String?) = accountSwitchHandoff.consume(accountRef)
 
@@ -4185,7 +4164,10 @@ class WhiteNoiseAppState private constructor(
                 null
             }
         var accountSwitchOutcome = HostPerformanceOutcomeFfi.UNAVAILABLE
-        updatePendingAccountSwitchTrace(request.label, switchingAccounts = request.label != activeAccountRef)
+        performanceTrace.updatePendingAccountSwitchTrace(
+            label = request.label,
+            switchingAccounts = request.label != activeAccountRef,
+        )
         try {
             val receipt =
                 accountSession.activate(
@@ -4294,36 +4276,6 @@ class WhiteNoiseAppState private constructor(
     }
 
     /**
-     * Starts or clears the latency trace when a switch is requested, before setup routing and restoration, so its
-     * elapsed time covers the whole path from the tap. Debug builds always trace, and any build traces while a
-     * WNPerf diagnostic session is active, so release switches can be measured.
-     */
-    private fun updatePendingAccountSwitchTrace(
-        label: String,
-        switchingAccounts: Boolean,
-    ) {
-        // A first activation has no previous account, so it is not a switch and is not traced.
-        val tracked = switchingAccounts && activeAccountRef != null
-        val performance =
-            if (tracked) {
-                PerformanceDiagnostics.begin(PerformanceOperation.ACCOUNT_SWITCH)
-            } else {
-                null
-            }
-        if (tracked && (BuildConfig.DEBUG || performance != null)) {
-            pendingAccountSwitchTrace =
-                PendingAccountSwitchTrace(
-                    accountRef = label,
-                    startedAtMs = SystemClock.elapsedRealtime(),
-                    performance = performance,
-                )
-        } else {
-            // Any newer request supersedes a pending trace, so its stages cannot land on an older operation.
-            pendingAccountSwitchTrace = null
-        }
-    }
-
-    /**
      * Restores an account retained by non-destructive sign-out and crosses the
      * onboarding boundary only after [setActiveAccount] reaches local-ready.
      * This deliberately uses MDK's account reactivation path rather than
@@ -4348,92 +4300,30 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    /**
-     * Records the local SQLite chat-row boundary independently from roster and
-     * profile projection. Logs timing and a small count only—never account ids.
-     */
     internal fun recordAccountSwitchLocalRowsReady(
         accountRef: String,
         rowCount: Int,
-    ) {
-        if (activeAccountRef != accountRef) return
-        if (!startupLocalRowsRecorded) {
-            startupLocalRowsRecorded = true
-            startupPerformance.record(PerformancePhase.CACHED_CHAT_ROWS_READY)
-        }
-        recordPendingAccountSwitchStage(accountRef, "cached-chat-rows-ready", rowCount)
-    }
+    ) = performanceTrace.recordAccountSwitchLocalRowsReady(accountRef, rowCount)
 
-    /** Records how many stored chat images are available and decoded at activation. */
     internal fun recordStartupAvatarPreparation(
         renderableAssets: Int,
         decodedAssets: Int,
-    ) {
-        startupPerformance.record(PerformancePhase.STARTUP_AVATARS_RENDERABLE, count = renderableAssets)
-        startupPerformance.record(PerformancePhase.STARTUP_AVATARS_DECODED, count = decodedAssets)
-    }
+    ) = performanceTrace.recordStartupAvatarPreparation(renderableAssets, decodedAssets)
 
-    /** Records the point where every cached row has a local member projection. */
     internal fun recordAccountSwitchMemberDerivedLocalReady(
         accountRef: String,
         rowCount: Int,
-    ) {
-        if (activeAccountRef != accountRef) return
-        if (!startupMemberDerivedLocalRecorded) {
-            startupMemberDerivedLocalRecorded = true
-            startupPerformance.record(PerformancePhase.MEMBER_DERIVED_LOCAL_READY)
-        }
-        recordPendingAccountSwitchStage(accountRef, "member-derived-local-ready", rowCount)
-    }
+    ) = performanceTrace.recordAccountSwitchMemberDerivedLocalReady(accountRef, rowCount)
 
-    /**
-     * Logs an elapsed-time mark for the account switch in flight. Debug builds only. A mark naming [accountRef]
-     * is dropped unless that account is the switch's target, so the outgoing account's rebind cannot pose as it.
-     */
     internal fun recordAccountSwitchMark(
         stage: String,
         accountRef: String? = null,
-    ) {
-        val trace = pendingAccountSwitchTrace ?: return
-        if (accountRef != null && trace.accountRef != accountRef) return
-        val elapsedMs = (SystemClock.elapsedRealtime() - trace.startedAtMs).coerceAtLeast(0L)
-        recordAccountSwitchPerformance(trace.performance, stage, elapsedMs)
-        appStateDebug { "account-switch $stage +${elapsedMs}ms" }
-    }
+    ) = performanceTrace.recordAccountSwitchMark(stage, accountRef)
 
-    private fun recordPendingAccountSwitchStage(
-        accountRef: String,
-        stage: String,
-        rowCount: Int,
-    ) {
-        val trace = pendingAccountSwitchTrace ?: return
-        if (trace.accountRef != accountRef) return
-        val elapsedMs = (SystemClock.elapsedRealtime() - trace.startedAtMs).coerceAtLeast(0L)
-        recordAccountSwitchPerformance(trace.performance, stage, elapsedMs, rowCount)
-        appStateDebug { "account-switch $stage +${elapsedMs}ms rows=$rowCount" }
-    }
-
-    /**
-     * Records switch-to-first-local-frame latency without logging an account id.
-     * A stale controller cannot finish a newer switch's trace.
-     */
-    @Suppress("ReturnCount") // Stale controllers and absent/superseded traces are independent terminal states.
     internal fun recordAccountSwitchLocalSnapshotRendered(
         accountRef: String,
         rowCount: Int,
-    ) {
-        // A controller that was superseded during startup can still finish its
-        // already-awaited draw. It must not publish the process-wide local-ready
-        // boundary or start the deferred unread fold for the new account.
-        if (activeAccountRef != accountRef) return
-        recordStartupLocalSnapshotRendered()
-        val trace = pendingAccountSwitchTrace ?: return
-        if (trace.accountRef != accountRef) return
-        pendingAccountSwitchTrace = null
-        val elapsedMs = (SystemClock.elapsedRealtime() - trace.startedAtMs).coerceAtLeast(0L)
-        recordAccountSwitchPerformance(trace.performance, "first-local-frame", elapsedMs, rowCount)
-        appStateDebug { "account-switch first-local-frame +${elapsedMs}ms rows=$rowCount" }
-    }
+    ) = performanceTrace.recordAccountSwitchLocalSnapshotRendered(accountRef, rowCount)
 
     /** Starts startup unread reconciliation under the current account-list lifetime. */
     private fun prepareStartupUnreadRefresh(accountSummaries: List<AccountSummaryFfi>) {
@@ -4444,12 +4334,8 @@ class WhiteNoiseAppState private constructor(
             )
     }
 
-    /** Called only after the controller's authoritative SQLite snapshot drew. */
-    private fun recordStartupLocalSnapshotRendered() {
-        if (!startupFirstLocalFrameRecorded) {
-            startupFirstLocalFrameRecorded = true
-            startupPerformance.record(PerformancePhase.FIRST_LOCAL_FRAME)
-        }
+    /** Releases the deferred unread fold once the controller's authoritative SQLite snapshot drew its first frame. */
+    private fun startDeferredStartupUnreadRefresh() {
         val pending = pendingStartupUnreadRefresh ?: return
         pendingStartupUnreadRefresh = null
         val accountListToken = pending.accountListRevision
@@ -4464,18 +4350,7 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    /** Records the first frame where app-owned Compose UI replaces the system splash. */
-    internal fun recordStartupSystemSplashHandoff() {
-        if (startupSystemSplashHandoffRecorded) return
-        startupSystemSplashHandoffRecorded = true
-        startupPerformance.record(PerformancePhase.SYSTEM_SPLASH_HANDOFF)
-    }
-
-    private fun recordStartupRelayCatchUpReady() {
-        if (startupRelayCatchUpRecorded) return
-        startupRelayCatchUpRecorded = true
-        startupPerformance.record(PerformancePhase.RELAY_CATCH_UP_READY)
-    }
+    internal fun recordStartupSystemSplashHandoff() = performanceTrace.recordStartupSystemSplashHandoff()
 
     /**
      * Wipe per-account in-memory media caches on account switch. The

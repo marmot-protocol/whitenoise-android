@@ -13,9 +13,15 @@ class AccountSwitchPerformanceCoverageTest {
     /** Each stage label the trace emits maps to one closed WNPerf phase. */
     @Test
     fun everyEmittedStageHasAPhase() {
+        val stateFiles =
+            listOf(
+                "AppState.kt",
+                "AppPerformanceTrace.kt",
+                "AppStateAccountSwitchPreload.kt",
+                "AccountSwitchLocalSnapshot.kt",
+            )
         val sources =
-            listOf("AppState.kt", "AppStateAccountSwitchPreload.kt", "AccountSwitchLocalSnapshot.kt")
-                .joinToString("\n") { File(STATE_SOURCE_DIR, it).readText() } +
+            stateFiles.joinToString("\n") { File(STATE_SOURCE_DIR, it).readText() } +
                 "\n" + chatsControllerSource() + "\n" + conversationControllerSource()
         val emitted =
             STAGE_CALL.findAll(sources).map { it.groupValues[1] }.toSet() +
