@@ -8,6 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
         "anchor": "fun MainShell(",
         "test_ids": [
+          "CHL-044",
+          "CHL-045",
           "NAV-001",
           "NTF-009",
           "SEC-012",

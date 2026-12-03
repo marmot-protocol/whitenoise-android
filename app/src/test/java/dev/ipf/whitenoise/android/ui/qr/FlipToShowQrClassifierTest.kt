@@ -1,4 +1,4 @@
-package dev.ipf.whitenoise.android.ui.chats
+package dev.ipf.whitenoise.android.ui.qr
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -8,7 +8,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Synthetic gravity traces at the production 40 ms sampling period. Pitch is the angle in the device's y–z plane
+ * Synthetic gravity traces near the production 40 ms sampling period. Pitch is the angle in the device's y–z plane
  * (0° upright portrait, 90° face up, 180° inverted portrait facing away); roll tilts gravity onto the x axis.
  */
 class FlipToShowQrClassifierTest {
@@ -19,12 +19,12 @@ class FlipToShowQrClassifierTest {
                     Trace()
                         .hold(startPitch, 400)
                         .turn(startPitch, 180f, turnMillis)
-                        .hold(180f, 600)
+                val heldAt = trace.endMillis
+                trace.hold(180f, 600)
                 val fired = trace.fireTimes()
                 assertEquals("turn=$turnMillis start=$startPitch", 1, fired.size)
-                val heldAt = trace.firstInvertedMillis()
-                assertTrue("fired before dwell: $fired vs $heldAt", fired.single() - heldAt >= 200)
-                assertTrue("QR later than 500 ms after the held pose", fired.single() - heldAt <= 500)
+                val delay = fired.single() - heldAt
+                assertTrue("turn=$turnMillis start=$startPitch delay=$delay", delay in 120L..240L)
             }
         }
     }
@@ -41,6 +41,73 @@ class FlipToShowQrClassifierTest {
         }
     }
 
+    @Test fun sharingAtAnAngleStillOpensTheQr() {
+        for (heldPitch in listOf(140f, 220f)) {
+            val trace = Trace().hold(20f, 400).turn(20f, heldPitch, 650).hold(heldPitch, 500)
+            assertEquals("held at $heldPitch°", 1, trace.fireTimes().size)
+        }
+    }
+
+    @Test fun aShortForwardTipFromAReadingAngleOpensWithoutOvertilting() {
+        for (startPitch in listOf(25f, 55f, 70f)) {
+            for (endPitch in listOf(125f, 135f)) {
+                for (roll in listOf(-42f, -36f, 0f, 36f, 42f)) {
+                    val trace =
+                        Trace(noiseDegrees = 2f)
+                            .hold(startPitch, 320, roll)
+                            .turn(startPitch, endPitch, 440, roll)
+                    val heldAt = trace.endMillis
+                    trace.hold(endPitch, 400, roll)
+                    assertTrue(
+                        "$startPitch° to $endPitch° at roll $roll°",
+                        trace.fireTimes().singleOrNull()?.let { it - heldAt in 0L..240L } == true,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun aSmallForwardTipThatStopsBeforeSharingDoesNotOpenTheQr() {
+        val trace = Trace().hold(70f, 320).turn(70f, 99f, 360).hold(99f, 800)
+        assertTrue(trace.fireTimes().isEmpty())
+    }
+
+    @Test fun shallowSharingHoldsOpenWithEitherWristAcrossSampleRates() {
+        for (pitch in listOf(106f, 112f, 118f, 122f, 133f)) {
+            for (roll in listOf(-42f, -24f, 0f, 24f, 42f)) {
+                for (cadenceMillis in listOf(31L, 43L)) {
+                    val trace =
+                        Trace(noiseDegrees = 1.3f, sampleMillis = cadenceMillis)
+                            .hold(38f, 100)
+                            .turn(38f, pitch, 400, rollTo = roll)
+                    val heldAt = trace.endMillis
+                    trace.hold(pitch, 400, roll)
+                    val delay = trace.fireTimes().singleOrNull()?.minus(heldAt)
+                    assertTrue(
+                        "pitch=$pitch roll=$roll cadence=$cadenceMillis delay=$delay",
+                        delay != null && delay in 0L..260L,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun shallowSharingToleratesBriefJitterAroundThePitchAndRollLimits() {
+        for (roll in listOf(-42f, 42f)) {
+            val trace =
+                Trace()
+                    .hold(38f, 320, roll)
+                    .turn(38f, 106f, 400, roll)
+                    .hold(103f, 40, roll * 45f / 42f)
+                    .hold(109f, 40, roll)
+                    .hold(106f, 40, roll)
+            val heldAt = trace.endMillis
+            trace.hold(106f, 400, roll)
+            val delay = trace.fireTimes().singleOrNull()?.minus(heldAt)
+            assertTrue("roll=$roll delay=$delay", delay != null && delay in 0L..260L)
+        }
+    }
+
     @Test fun wristRollDuringTheFlipCanSettleIntoInvertedPortrait() {
         for (direction in listOf(-1f, 1f)) {
             val trace =
@@ -51,7 +118,7 @@ class FlipToShowQrClassifierTest {
             val heldAt = trace.endMillis
             trace.hold(180f, 500, roll = 28f * direction)
 
-            assertTrue(trace.fireTimes().single() - heldAt in 200L..500L)
+            assertTrue(trace.fireTimes().single() - heldAt in 120L..240L)
         }
     }
 
@@ -67,18 +134,20 @@ class FlipToShowQrClassifierTest {
         assertTrue(trace.fireTimes().single() - heldAt in 160L..500L)
     }
 
-    @Test fun theFinalPoseStillNeedsToBeCloseToInvertedPortrait() {
+    @Test fun sharingDoesNotFinishWhenThePhoneStaysTooFarSideways() {
         val trace =
             Trace()
                 .hold(20f, 300)
-                .turn(20f, 180f, 480, rollTo = 38f)
-                .hold(180f, 400, roll = 38f)
+                .turn(20f, 165f, 480, rollTo = 42f)
+                .turn(165f, 180f, 80, roll = 42f, rollTo = 47f)
+                .hold(180f, 400, roll = 47f)
         assertTrue(trace.fireTimes().isEmpty())
 
-        trace.rollTurn(38f, 20f, 180f, 200)
+        trace.rollTurn(47f, 40f, 180f, 160)
         val heldAt = trace.endMillis
-        trace.hold(180f, 400, roll = 20f)
-        assertTrue(trace.fireTimes().single() - heldAt in 160L..240L)
+        trace.hold(180f, 400, roll = 40f)
+        val delay = trace.fireTimes().singleOrNull()?.minus(heldAt)
+        assertTrue("settle delay=$delay", delay != null && delay in 0L..240L)
     }
 
     @Test fun reverseFlipThroughFaceDownNeverFires() {
@@ -138,6 +207,68 @@ class FlipToShowQrClassifierTest {
         assertTrue("slowing", slowing.fireTimes().isEmpty())
     }
 
+    @Test fun shallowSlopedRestsAndBriefPausesWhilePuttingDownDoNotOpenTheQr() {
+        for (roll in listOf(-35f, 0f, 35f)) {
+            val faceUp = Trace().hold(30f, 320).turn(30f, 101f, 440, rollTo = roll).hold(101f, 500, roll)
+            assertTrue("face up at roll=$roll", faceUp.fireTimes().isEmpty())
+        }
+        val faceDown =
+            Trace()
+                .hold(30f, 320)
+                .turn(30f, 112f, 440)
+                .hold(112f, 80)
+                .turn(112f, 270f, 600)
+                .hold(270f, 500)
+        assertTrue("face down", faceDown.fireTimes().isEmpty())
+    }
+
+    @Test fun slowingNearTheSharingAngleDoesNotCountAsHolding() {
+        val trace =
+            Trace()
+                .hold(20f, 320)
+                .turn(20f, 140f, 600)
+                .turn(140f, 146f, 240)
+                .turn(146f, 270f, 720)
+                .hold(270f, 800)
+        assertTrue(trace.fireTimes().isEmpty())
+    }
+
+    @Test fun passingThroughTheShallowerSharingPoseDoesNotCountAsHolding() {
+        for (pitch in listOf(115f, 121f)) {
+            val trace =
+                Trace(noiseDegrees = 0.5f)
+                    .hold(55f, 320)
+                    .turn(55f, 106f, 400)
+                    .turn(106f, pitch, ((pitch - 106f) / 15f * 1_000).toLong())
+                    .turn(pitch, 270f, 800)
+            assertTrue("continues through $pitch", trace.fireTimes().isEmpty())
+        }
+    }
+
+    @Test fun turningBackFromAShallowTipDoesNotOpenTheQrWhileReturning() {
+        val trace =
+            Trace()
+                .hold(55f, 320)
+                .turn(55f, 106f, 400)
+                .turn(106f, 111f, 360)
+                .turn(111f, 90f, 400)
+                .hold(90f, 500)
+        assertTrue(trace.fireTimes().isEmpty())
+    }
+
+    @Test fun aSlowTurnThroughADeeperPoseOnlyOpensAfterThePhoneStops() {
+        val trace = Trace()
+        for (pitch in listOf(20f, 60f, 100f, 125f, 125.6f, 126.2f, 126.8f, 127.4f)) {
+            trace.hold(pitch, 40)
+        }
+        assertTrue(trace.fireTimes().isEmpty())
+
+        val heldAt = trace.endMillis
+        trace.hold(127.4f, 400)
+        val delay = trace.fireTimes().singleOrNull()?.minus(heldAt)
+        assertTrue("settle delay=$delay", delay != null && delay in 1L..240L)
+    }
+
     @Test fun sidewaysTiltDoesNotHideAContinuingForwardTurn() {
         val trace =
             Trace()
@@ -155,17 +286,19 @@ class FlipToShowQrClassifierTest {
 
         val lastRollSample = trace.endMillis
         trace.hold(180f, 400, roll = 20f)
-        assertTrue(trace.fireTimes().single() - lastRollSample in 160L..240L)
+        val delay = trace.fireTimes().single() - lastRollSample
+        assertTrue("settle delay=$delay", delay in 120L..240L)
     }
 
     @Test fun theTurnDeadlineAppliesToTheFirstInvertedSample() {
         fun reachInvertedAfter(millis: Long) =
             Trace()
                 .hold(20f, 300)
-                .turn(20f, 60f, 160)
-                .turn(60f, 140f, millis)
-                .hold(150f, 600)
-        assertEquals("1,440 ms", 1, reachInvertedAfter(1_400).fireTimes().size)
+                .turn(20f, 70f, 160)
+                .turn(70f, 99f, 40)
+                .hold(99f, millis - 40)
+                .hold(125f, 600)
+        assertEquals("1,480 ms", 1, reachInvertedAfter(1_440).fireTimes().size)
         assertTrue("1,520 ms", reachInvertedAfter(1_480).fireTimes().isEmpty())
     }
 
@@ -256,7 +389,6 @@ class FlipToShowQrClassifierTest {
         val x: Float,
         val y: Float,
         val z: Float,
-        val pitch: Float,
     ) {
         val nanos get() = millis * 1_000_000L
     }
@@ -266,11 +398,12 @@ class FlipToShowQrClassifierTest {
         private val noiseDegrees: Float = 0f,
         private val random: Random = Random(0),
         startMillis: Long = 1_000L,
+        private val sampleMillis: Long = 40L,
     ) {
         val samples = mutableListOf<Sample>()
         private var now = startMillis
         private var lastPitch = 0f
-        val endMillis get() = now - STEP
+        val endMillis get() = now - sampleMillis
 
         fun hold(
             pitch: Float,
@@ -290,7 +423,7 @@ class FlipToShowQrClassifierTest {
             roll: Float = 0f,
             rollTo: Float = roll,
         ) = apply {
-            val steps = (millis / STEP).coerceAtLeast(1)
+            val steps = (millis / sampleMillis).coerceAtLeast(1)
             for (i in 1..steps) {
                 val f = i.toFloat() / steps
                 add(from + (to - from) * f, roll + (rollTo - roll) * f)
@@ -304,7 +437,7 @@ class FlipToShowQrClassifierTest {
             pitch: Float,
             millis: Long,
         ) = apply {
-            val steps = (millis / STEP).coerceAtLeast(1)
+            val steps = (millis / sampleMillis).coerceAtLeast(1)
             for (i in 1..steps) add(pitch, fromRoll + (toRoll - fromRoll) * i / steps)
         }
 
@@ -329,13 +462,11 @@ class FlipToShowQrClassifierTest {
             return samples.filter { classifier.onSample(it.nanos, it.x, it.y, it.z) }.map { it.millis }
         }
 
-        fun firstInvertedMillis(): Long = samples.first { it.pitch >= 145f }.millis
-
         private fun repeatFor(
             millis: Long,
             block: () -> Unit,
         ) {
-            repeat((millis / STEP).toInt().coerceAtLeast(1)) { block() }
+            repeat((millis / sampleMillis).toInt().coerceAtLeast(1)) { block() }
         }
 
         private fun add(
@@ -350,16 +481,14 @@ class FlipToShowQrClassifierTest {
                     x = (G * sin(r)).toFloat(),
                     y = (G * cos(r) * cos(p)).toFloat(),
                     z = (G * cos(r) * sin(p)).toFloat(),
-                    pitch = pitch,
                 )
             lastPitch = pitch
-            now += STEP
+            now += sampleMillis
         }
 
         private fun jitter(): Float = if (noiseDegrees == 0f) 0f else (random.nextFloat() * 2 - 1) * noiseDegrees
 
         private companion object {
-            const val STEP = 40L
             const val G = 9.81
         }
     }

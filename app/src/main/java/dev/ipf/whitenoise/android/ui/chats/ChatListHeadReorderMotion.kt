@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LongState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -118,12 +119,13 @@ internal fun LazyListState.chatListViewportAnchor(visibleChatIds: Set<String>): 
             }
     }
 
+/** Retains drag generation as state so the calling screen can defer reads to motion owners. */
 @Composable
-internal fun rememberChatListUserGestureGeneration(listState: LazyListState): Long {
-    var generation by remember(listState) { mutableLongStateOf(0L) }
+internal fun rememberChatListUserGestureGeneration(listState: LazyListState): LongState {
+    val generation = remember(listState) { mutableLongStateOf(0L) }
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start) generation += 1L
+            if (interaction is DragInteraction.Start) generation.longValue += 1L
         }
     }
     return generation
@@ -136,7 +138,7 @@ private fun chatListViewportAnchorEffect(
     userHeadDemotion: ChatListHeadDemotion?,
     userHeadDemotionSettled: Boolean,
     userHeadDemotionTargetIndex: Int?,
-    viewportGeneration: Long,
+    viewportGeneration: () -> Long,
     onConsumed: (ChatListHeadDemotion) -> Unit,
 ) {
     var consumedTransactionId by
@@ -148,7 +150,7 @@ private fun chatListViewportAnchorEffect(
             val anchor = demotion.viewportAnchor
             val viewportAuthorityIsCurrent =
                 anchor != null &&
-                    demotion.viewportGeneration == viewportGeneration &&
+                    demotion.viewportGeneration == viewportGeneration() &&
                     !listState.isScrollInProgress
             if (viewportAuthorityIsCurrent) {
                 val demotedRowWasViewportAnchor = anchor.chatId == demotion.chatId
@@ -263,8 +265,8 @@ internal fun ChatListActiveHeadScrollEffect(
     userHeadDemotion: ChatListHeadDemotion? = null,
     userHeadDemotionSettled: Boolean = false,
     userHeadDemotionTargetIndex: Int? = null,
-    viewportGeneration: Long = 0L,
-    userGestureGeneration: Long = viewportGeneration,
+    viewportGeneration: () -> Long = { 0L },
+    userGestureGeneration: () -> Long = viewportGeneration,
     onUserHeadDemotionConsumed: (ChatListHeadDemotion) -> Unit = {},
     onHeadReorderInProgressChange: (Boolean) -> Unit = {},
     resumeBaseline: ChatListResumeBaseline = ChatListResumeBaseline.None,
@@ -283,7 +285,7 @@ internal fun ChatListActiveHeadScrollEffect(
             ChatListHeadMotionState(
                 activeHeadId = activeHeadId,
                 pinnedOrder = pinnedOrder,
-                userGestureGeneration = userGestureGeneration,
+                userGestureGeneration = userGestureGeneration(),
                 resumeBaseline = resumeBaseline.active,
                 resumeEpoch = resumeBaseline.epoch,
             ),

@@ -85,7 +85,6 @@
     <ID>FunctionNaming:AccountSwitcher.kt:@Composable fun AccountAvatarButton</ID>
     <ID>FunctionNaming:AccountSwitcher.kt:@Composable private fun OverflowAccountChip</ID>
     <ID>FunctionNaming:AnimatedAttachmentImage.kt:@Composable fun AnimatedDrawableAttachmentImage</ID>
-    <ID>FunctionNaming:AppMenus.kt:@Composable internal fun KeyboardPreservingDropdownMenu</ID>
     <ID>FunctionNaming:AppSelfUpdateDialog.kt:@Composable fun AppSelfUpdateDialog</ID>
     <ID>FunctionNaming:AppSheets.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun KeyboardPreservingBottomSheet</ID>
     <ID>FunctionNaming:Avatar.kt:@Composable internal fun Avatar</ID>
@@ -822,8 +821,6 @@
     <ID>MaxLineLength:OptimisticMessageReconciliationTest.kt:OptimisticMessageReconciliationTest$val optimisticMessages = linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, plaintext = "confirmed retry"))</ID>
     <ID>MaxLineLength:OptimisticMessageReconciliationTest.kt:OptimisticMessageReconciliationTest$val optimisticMessages = linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, plaintext = "retry me"))</ID>
     <ID>MaxLineLength:ProfileLink.kt:ProfileLink.Companion$private val PROFILE_HTTPS_HOSTS = setOf("whitenoise.chat", "www.whitenoise.chat", "marmot.app", "www.marmot.app")</ID>
-    <ID>MaxLineLength:ProfileQrSheet.kt:Text(appState.displayName(accountIdHex), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)</ID>
-    <ID>MaxLineLength:ProfileQrSheet.kt:Text(if (copied) stringResource(R.string.copied) else IdentityFormatter.short(npub, prefix = 16, suffix = 14))</ID>
     <ID>MaxLineLength:ProjectedPreviewTextTest.kt:ProjectedPreviewTextTest$defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"))</ID>
     <ID>MaxLineLength:ProjectedPreviewTextTest.kt:ProjectedPreviewTextTest$resolvedMediaPreviewFallback = MediaPreviewFallback(filename = "442929.jpg", kind = ReplyMediaKind.Photo)</ID>
     <ID>MaxLineLength:ProjectedPreviewTextTest.kt:ProjectedPreviewTextTest$resolvedMediaPreviewFallback = MediaPreviewFallback(filename = "invoice.pdf", kind = ReplyMediaKind.Document)</ID>

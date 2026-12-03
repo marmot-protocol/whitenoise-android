@@ -30,7 +30,7 @@ internal fun rememberComposerDictationAction(
     controller: ConversationDictationController,
     accountRef: String,
     groupIdHex: String,
-    draft: TextFieldValue,
+    draft: () -> TextFieldValue,
     replyToMessageIdHex: String?,
     translation: () -> ConversationDictationTranslation? = { null },
 ): () -> Unit {
@@ -55,7 +55,7 @@ internal fun rememberComposerDictationAction(
             controller.requestFreshComposerStart(
                 accountRef,
                 groupIdHex,
-                draft,
+                draft(),
                 replyToMessageIdHex,
                 outgoingTranslation = currentTranslation.value()?.choice,
             )

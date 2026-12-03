@@ -42,6 +42,23 @@ class ChatPinFollowToTopTest {
 
     private val dataset = ChatListDatasetKey(showArchived = false, folderId = null, query = "", accountRef = "a")
 
+    /** An action that starts after scrolling captures the latest generation without a screen recompose. */
+    @Test
+    fun pinReadsTheCurrentGestureWhenItStarts() {
+        var currentGesture = 0L
+        val owner =
+            ChatPinFollowOwner().apply {
+                scopeSource = { ChatPinFollowScope(dataset, currentGesture) }
+            }
+        val beforeDrag = owner.currentScope
+        currentGesture += 1L
+
+        owner.issue(owner.currentScope, setOf("chat"))
+
+        assertEquals(0L, checkNotNull(beforeDrag).userGestureGeneration)
+        assertEquals(1L, checkNotNull(owner.request).userGestureGeneration)
+    }
+
     /** Only CHANGED outcomes of a PIN batch count; failed, unconfirmed, unstarted and already-pinned do not. */
     @Test fun onlyConfirmedPinOutcomesFollow() {
         val attempt =
@@ -128,7 +145,7 @@ class ChatPinFollowToTopTest {
                 listState = listState,
                 request = request,
                 datasetKey = dataset,
-                userGestureGeneration = 0L,
+                userGestureGeneration = { 0L },
                 unpinnedVisibleIds = emptySet(),
                 motionSettled = true,
                 hasEarlierRows = { rows.first() != head.first() },
@@ -175,7 +192,7 @@ class ChatPinFollowToTopTest {
                 listState = listState,
                 request = request,
                 datasetKey = dataset.copy(folderId = "other"),
-                userGestureGeneration = 0L,
+                userGestureGeneration = { 0L },
                 unpinnedVisibleIds = emptySet(),
                 motionSettled = true,
                 hasEarlierRows = { false },
@@ -213,7 +230,7 @@ class ChatPinFollowToTopTest {
                 listState = listState,
                 request = request,
                 datasetKey = dataset,
-                userGestureGeneration = 0L,
+                userGestureGeneration = { 0L },
                 unpinnedVisibleIds = emptySet(),
                 motionSettled = true,
                 hasEarlierRows = { rows.first() != head.first() },
@@ -270,7 +287,7 @@ class ChatPinFollowToTopTest {
                 listState = listState,
                 request = request,
                 datasetKey = datasetKey,
-                userGestureGeneration = 0L,
+                userGestureGeneration = { 0L },
                 unpinnedVisibleIds = emptySet(),
                 motionSettled = true,
                 hasEarlierRows = { true },
@@ -325,7 +342,7 @@ class ChatPinFollowToTopTest {
                 listState = listState,
                 request = request,
                 datasetKey = dataset,
-                userGestureGeneration = 0L,
+                userGestureGeneration = { 0L },
                 unpinnedVisibleIds = emptySet(),
                 motionSettled = true,
                 hasEarlierRows = { rows.first() != head.first() },
@@ -381,7 +398,7 @@ class ChatPinFollowToTopTest {
                 listState = listState,
                 request = request,
                 datasetKey = datasetKey,
-                userGestureGeneration = 0L,
+                userGestureGeneration = { 0L },
                 unpinnedVisibleIds = emptySet(),
                 motionSettled = true,
                 hasEarlierRows = { true },

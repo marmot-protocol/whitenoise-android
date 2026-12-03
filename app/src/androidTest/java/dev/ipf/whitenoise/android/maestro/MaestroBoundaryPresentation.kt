@@ -11,7 +11,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscribeDisc
 import dev.ipf.whitenoise.android.ui.navigation.TtsReturnTransitionScreen
-import dev.ipf.whitenoise.android.ui.settings.TtsCustomRateDialog
+import dev.ipf.whitenoise.android.ui.settings.TtsCustomRateEditor
 
 /** Boundary actions qualify visible dispatch/cancellation, not hardware or network completion. */
 @Composable
@@ -34,7 +34,7 @@ internal fun MaestroBoundaryPresentation(fixture: MaestroPresentationFixture) {
                 onDismiss = { fixture.finish("dismiss") },
             )
         "tts-custom-cancel", "tts-custom-apply" ->
-            TtsCustomRateDialog(
+            TtsCustomRateEditor(
                 initialRate = 1.1f,
                 onDismiss = { fixture.finish("dismiss") },
                 onRateSelected = {

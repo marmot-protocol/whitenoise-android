@@ -99,7 +99,6 @@ class FullPublicKeyPresentationCoverageTest {
             listOf(
                 "ui/profile/PersonProfileContent.kt" to "person.publicKey",
                 "ui/settings/ShareConnectScreen.kt" to "profile.npub",
-                "ui/profile/ProfileQrSheet.kt" to "npub",
                 ACCOUNT_KEYS to "value",
             )
     }

@@ -100,6 +100,7 @@ class MainThreadConfinementCoverageTest {
         }
 
         val appState = appStateSource().readText()
+        val downloads = sourceFile("AppAttachmentDownloads.kt").readText()
         val resolver = sourceFile("AttachmentPlaintextResolver.kt").readText()
         val download = resolver.functionSection("downloadAttachmentPlaintextSource")
         assertTrue(
@@ -110,7 +111,11 @@ class MainThreadConfinementCoverageTest {
         assertTrue("downloadAttachmentPlaintext must keep disk access on IO", "withContext(Dispatchers.IO)" in diskLoad)
         assertTrue(
             "memoized download publication must run on the main-confined mutation scope",
-            "mutationsScope.async" in appState.functionSection("memoizedDownload"),
+            "mutationsScope.async" in downloads.functionSection("memoizedDownload"),
+        )
+        assertTrue(
+            "AppState must forward memoizedDownload to the downloads owner",
+            "downloads.memoizedDownload(" in appState.functionSection("memoizedDownload"),
         )
 
         val decode = source.functionSection("decodeMediaThumbnailOffMain")

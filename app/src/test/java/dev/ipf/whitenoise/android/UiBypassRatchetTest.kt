@@ -201,7 +201,6 @@ internal enum class UiBypassRule(
         setOf(
             "${UI_COMMON}WhiteNoiseMenus.kt",
             "/android/ui/design/AnimatedDropdownMenu.kt",
-            "/android/ui/design/AppMenus.kt",
         ),
     ),
     FONT_SIZE(

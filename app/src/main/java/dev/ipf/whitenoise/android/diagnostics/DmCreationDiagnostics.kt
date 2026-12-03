@@ -207,7 +207,10 @@ internal object DmCreationDiagnostics {
         val safe = creationDiagnosticFields(fields) ?: return
         val context = safe + buildContext
         // Logging never throws into an invitation, and never carries raw exceptions or identities.
-        runCatching { Log.i("GroupCreation", context.entries.joinToString(" ") { "${it.key}=${it.value}" }) }
+        // Release builds reach Logcat only while the person has local diagnostics turned on.
+        if (enabled || BuildConfig.DEBUG) {
+            runCatching { Log.i("GroupCreation", context.entries.joinToString(" ") { "${it.key}=${it.value}" }) }
+        }
         if (enabled) runCatching { recorder?.recordFields(context) }
     }
 

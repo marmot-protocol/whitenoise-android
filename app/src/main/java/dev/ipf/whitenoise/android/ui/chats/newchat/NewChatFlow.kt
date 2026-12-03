@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
+import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
@@ -47,7 +48,6 @@ import dev.ipf.whitenoise.android.state.startProfileChatFailureIsMissingSetup
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
-import dev.ipf.whitenoise.android.ui.profile.profileQrContentForNpub
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
 import dev.ipf.whitenoise.android.ui.settings.AgentKeyReviewRoute
@@ -388,7 +388,7 @@ private fun NewMessageAccountScreen(
 
     val activeHex = appState.activeAccount?.accountIdHex
     val myNpub = activeHex?.let(appState::npubForDisplay)
-    val myQrContent = myNpub?.let(::profileQrContentForNpub)
+    val myQrContent = myNpub?.let { ProfileLink.parse(it)?.qrUri }
     val candidates =
         remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
             deriveRecipientCandidates(appState, activeHex)

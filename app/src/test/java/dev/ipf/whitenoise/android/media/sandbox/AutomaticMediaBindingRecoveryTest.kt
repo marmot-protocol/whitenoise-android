@@ -191,11 +191,7 @@ class AutomaticMediaBindingRecoveryTest {
     fun missingAttestationAndContentionDoNotQuarantineAndAccountResetClearsConfirmedRefusal() {
         val context = BindingFixture(ApplicationProvider.getApplicationContext(), reply = false)
         val transport =
-            IsolatedAutomaticAvTransport(
-                context,
-                "automatic_av",
-                processWitnessFactory = context::processWitness,
-            )
+            IsolatedAutomaticAvTransport(context, "automatic_av", processWitnessFactory = context::processWitness)
         val file = java.io.File.createTempFile("av-reset-refusal-", ".bin")
         val calls = mutableListOf<AutomaticCall>()
 
@@ -216,8 +212,9 @@ class AutomaticMediaBindingRecoveryTest {
             first.remote.die()
             assertTrue(awaitAutomaticRelease(transport))
             val confirmed = request()
-            deliverAutomaticReply(context.next(), success = false)
+            deliverAutomaticReply(context.next(), success = false, retirementTransport = transport)
             confirmed.join()
+            assertTrue(awaitAutomaticRelease(transport))
             assertNull(transport.probe(file, 1, false))
             assertEquals(2, context.bindings.size)
             transport.invalidateSession()

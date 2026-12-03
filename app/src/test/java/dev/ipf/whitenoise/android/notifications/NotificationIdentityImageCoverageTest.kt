@@ -228,12 +228,7 @@ class NotificationIdentityImageCoverageTest {
             "avatarAccount" in rule,
         )
         assertTrue("unless the group owns its picture", "GroupProjector.ownsGroupPicture(this)" in rule)
-        assertTrue(
-            "Direct Share applies the same rule",
-            "avatarOverride = { account, item -> contactPictureOverride(account, item) }" in appState,
-        )
-        val override = appState.functionBody("contactPictureOverride")
-        assertTrue("through the same peer", "item.privatePictureContact()" in override)
+        assertDirectShareUsesTheRowsPeer()
         assertTrue(
             "and drawn first, for a direct chat as for a group",
             "return storedConversationBitmap ?: own" in avatars.declaration("fun conversationBitmap("),
@@ -272,6 +267,21 @@ class NotificationIdentityImageCoverageTest {
             "a stored copy with the shown pixels changes nothing",
             "sameAs(" in presenter.declaration("internal suspend fun LocalNotificationPresenter.arrivedPictures("),
         )
+    }
+
+    /** Direct Share draws a conversation's picture through the same peer rule as the chat row. */
+    private fun assertDirectShareUsesTheRowsPeer() {
+        assertTrue(
+            "Direct Share applies the same rule",
+            "avatarOverride = { account, item -> host.contactPictureOverride(account, item) }" in
+                stateSource("AppLauncherShortcuts.kt"),
+        )
+        assertTrue(
+            "through the app state's own override",
+            "this@WhiteNoiseAppState.contactPictureOverride(account, item)" in stateSource("AppState.kt"),
+        )
+        val override = stateSource(CONTENT_SLICE).functionBody("contactPictureOverride")
+        assertTrue("through the same peer", "item.privatePictureContact()" in override)
     }
 
     /**
@@ -450,8 +460,8 @@ class NotificationIdentityImageCoverageTest {
      */
     @Test
     fun clearedPictureShowsWhatTheChatRowShows() {
-        val choice = stateSource("AppState.kt").functionBody("contactAvatarOverride")
-        val lock = choice.indexOf("if (appLock.screenVisible) return true to null")
+        val choice = stateSource("AppContactDetails.kt").functionBody("contactAvatarOverride")
+        val lock = choice.indexOf("if (host.appLockScreenVisible) return true to null")
         val fallback = choice.indexOf("?: contactRowPicture(account, contact)")
         assertTrue("the row's stored copy follows the public picture", fallback > choice.indexOf("peekBitmap("))
         assertTrue("and only after the lock check", lock in 0 until fallback)
@@ -459,6 +469,11 @@ class NotificationIdentityImageCoverageTest {
             stateSource("PreWarmedNotificationAvatars.kt")
                 .declaration("internal fun List<ChatListItem>.readyContactRowPicture(")
         assertTrue("through the chat row's own peer rule", "privatePictureContact().equals(contact" in row)
+        assertTrue(
+            "the app state's host reads the live app lock for it",
+            "override val appLockScreenVisible: Boolean get() = appLock.screenVisible" in
+                stateSource("AppState.kt").substringAfter("object : AppContactDetailsHost"),
+        )
     }
 
     /** An unchanged snapshot is re-read under the publication lock before only reporting use of the shortcut. */

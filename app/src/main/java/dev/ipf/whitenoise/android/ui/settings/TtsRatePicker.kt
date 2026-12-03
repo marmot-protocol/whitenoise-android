@@ -27,9 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TtsRatePreferences
-import dev.ipf.whitenoise.android.ui.common.AnimatedBasicAlertDialog
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogSurface
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.text.ParsePosition
@@ -97,24 +95,6 @@ internal fun speechRateChoices(
             keepOpen = true,
             onClick = onCustom,
         )
-
-@Suppress("FunctionNaming")
-@Composable
-internal fun TtsCustomRateDialog(
-    initialRate: Float,
-    onDismiss: () -> Unit,
-    onRateSelected: (Float) -> Unit,
-) {
-    AnimatedBasicAlertDialog(onDismissRequest = onDismiss) {
-        WhiteNoiseDialogSurface {
-            TtsCustomRateEditor(
-                initialRate = initialRate,
-                onDismiss = dismiss,
-                onRateSelected = { rate -> close { onRateSelected(rate) } },
-            )
-        }
-    }
-}
 
 @Suppress("FunctionNaming")
 @Composable

@@ -55,3 +55,9 @@ internal sealed interface ForwardEligibility {
         val reason: ForwardBlockedReason,
     ) : ForwardEligibility
 }
+
+/** A host-era attachment whose source has no remote locator can only be forwarded from local bytes. */
+internal fun forwardMediaNeedsLocalBytes(reference: MediaAttachmentReferenceFfi): Boolean {
+    val hasSourceEpoch = reference.sourceEpoch != 0uL
+    return hasSourceEpoch && reference.locators.isEmpty()
+}

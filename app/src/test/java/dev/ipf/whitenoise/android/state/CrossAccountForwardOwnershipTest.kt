@@ -374,13 +374,8 @@ class CrossAccountForwardOwnershipTest {
     }
 
     /** Replays the account-switch teardown against the shared download pool. */
-    @Suppress("UNCHECKED_CAST")
     private fun cancelSharedDownloads(appState: WhiteNoiseAppState) {
-        val map =
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("inFlightDownloads")
-                .apply { isAccessible = true }
-                .get(appState) as MutableMap<String, kotlinx.coroutines.Deferred<ByteArray>>
+        val map = appState.downloads.inFlightDownloads
         synchronized(map) {
             map.values.forEach { it.cancel() }
             map.clear()
