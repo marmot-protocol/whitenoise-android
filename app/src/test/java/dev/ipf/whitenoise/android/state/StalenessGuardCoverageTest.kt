@@ -77,6 +77,7 @@ class StalenessGuardCoverageTest {
     fun awaitThenPublishPathsAreGuardedOrExplicitlyExempt() {
         val appState = productionSource("AppState.kt")
         val profilePresentations = productionSource("AppProfilePresentations.kt")
+        val launcherShortcuts = productionSource("AppLauncherShortcuts.kt")
         val notificationContent = productionSource("AppStateNotificationContent.kt")
         val notificationDelivery = productionSource("NotificationDeliveryController.kt")
         val chats = productionSource("ChatsController.kt")
@@ -110,7 +111,7 @@ class StalenessGuardCoverageTest {
                     ),
                 "AppState.kt:recordStartupLocalSnapshotRendered" to
                     listOf("accountListLifetime.isCurrent", "stillCurrent = accountListIsCurrent"),
-                "AppState.kt:refreshPinnedConversationPresentation" to
+                "AppLauncherShortcuts.kt:refreshPinnedConversationPresentation" to
                     listOf("isPublicationCurrent(publicationGeneration)", "runtimeGeneration == runtime"),
                 "AppProfilePresentations.kt:refreshProfile" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
@@ -382,6 +383,7 @@ class StalenessGuardCoverageTest {
         val candidates =
             asyncPublicationCandidates("AppState.kt", appState) +
                 asyncPublicationCandidates("AppProfilePresentations.kt", profilePresentations) +
+                asyncPublicationCandidates("AppLauncherShortcuts.kt", launcherShortcuts) +
                 asyncPublicationCandidates(
                     "AppStateNotificationContent.kt",
                     appState,
@@ -593,6 +595,7 @@ class StalenessGuardCoverageTest {
             "StalenessGuard.kt",
             "AppState.kt",
             "AppProfilePresentations.kt",
+            "AppLauncherShortcuts.kt",
             "NotificationDeliveryController.kt",
             "ChatsController.kt",
             "ConversationController.kt",

@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLauncherShortcuts.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Direct Share publication replaced by a newer one",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLauncherShortcuts.kt",
+        "anchor": "fun publishShareShortcuts(",
+        "test_ids": [
+          "SYS-011"
+        ]
+      },
+      {
+        "surface": "Pinned conversation shortcut presentation refresh",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLauncherShortcuts.kt",
+        "anchor": "fun refreshApprovedPinnedShortcut(",
+        "test_ids": [
+          "SYS-012"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
