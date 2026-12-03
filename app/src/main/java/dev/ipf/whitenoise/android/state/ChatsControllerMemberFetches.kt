@@ -112,14 +112,20 @@ internal class ChatListMemberFetches(
         selfOnlyDirectGraceRetryGroups.add(groupIdHex)
     }
 
+    /**
+     * Claims [groupIds] for a roster read started outside the scheduler, such as the initial member load.
+     * The caller must release each claim with [finishInFlight] once that read publishes or fails.
+     */
     fun markInFlight(groupIds: Collection<String>) {
         inFlightMemberFetches.addAll(groupIds)
     }
 
+    /** Releases a claim taken by [markInFlight]. */
     fun finishInFlight(groupIdHex: String) {
         inFlightMemberFetches.remove(groupIdHex)
     }
 
+    /** Releases the claims taken by [markInFlight] for [groupIds]. */
     fun finishInFlight(groupIds: Iterable<String>) {
         groupIds.forEach { inFlightMemberFetches.remove(it) }
     }
@@ -168,7 +174,7 @@ internal class ChatListMemberFetches(
         schedulePendingMemberFetches(groupIds)
     }
 
-    fun cancelMemberSnapshotRetry(groupIdHex: String) {
+    private fun cancelMemberSnapshotRetry(groupIdHex: String) {
         memberFetchRetryJobsByGroup.remove(groupIdHex)?.cancel()
     }
 

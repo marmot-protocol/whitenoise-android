@@ -83,6 +83,7 @@ class StalenessGuardCoverageTest {
         val notificationContent = productionSource("AppStateNotificationContent.kt")
         val notificationDelivery = productionSource("NotificationDeliveryController.kt")
         val chats = productionSource("ChatsController.kt")
+        val memberFetches = productionSource("ChatsControllerMemberFetches.kt")
         val conversation = productionSource("ConversationController.kt")
         val nativePushFallback = productionSource("NativePushFallbackRuntime.kt")
         val directChatResolution = productionSource("DirectChatResolution.kt")
@@ -404,6 +405,7 @@ class StalenessGuardCoverageTest {
                     chats,
                     controllerFunctionSections(chatsControllerFiles()),
                 ) +
+                asyncPublicationCandidates("ChatsControllerMemberFetches.kt", memberFetches) +
                 asyncPublicationCandidates(
                     "ConversationController.kt",
                     conversation,
