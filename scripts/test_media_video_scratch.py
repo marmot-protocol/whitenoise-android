@@ -286,7 +286,9 @@ LIBRARIES = ("libswscale/libswscale.a", "libavutil/libavutil.a")
 def build_pinned_ffmpeg(work: Path) -> Path:
     """Verify and build the host libswscale and libavutil needed by the replay."""
     pin = load_lock()["ffmpeg"]
-    archive = fetch(pin, work)
+    archive_dir = Path(os.environ.get("FFMPEG_ARCHIVE_DIR", "").strip() or work)
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    archive = fetch(pin, archive_dir)
     ffmpeg = extract_source(archive, work, f"ffmpeg-{pin['version']}")
     subprocess.run(
         [
