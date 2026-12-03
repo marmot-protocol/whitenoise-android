@@ -1841,6 +1841,7 @@
     <string name="tts_settings_rate_system">Sistema (segui l\'impostazione del dispositivo)</string>
     <string name="speech_discovering">Controllo dei motori vocali…</string>
     <string name="speech_no_engine">Nessun motore vocale utilizzabile è disponibile.</string>
+    <string name="speech_engine_no_voice_for_language">Questo motore non ha voci in %1$s</string>
     <string name="speech_android_settings">Apri le impostazioni di Android</string>
     <string name="android_settings_open_failed">Impossibile aprire le impostazioni di Android.</string>
     <string name="tts_bar_rate_control">Velocità di lettura, attuale %1$s</string>

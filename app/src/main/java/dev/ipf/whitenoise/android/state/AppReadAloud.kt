@@ -70,12 +70,32 @@ internal class AppReadAloud(
     /** Reports whether the connected engine still requires playback consent. */
     internal fun ttsEngineNeedsAcknowledgment(): Boolean = ttsPlaybackTrust.needsAcknowledgment()
 
-    /** Discovers the engine on demand and checks the playback owner's consent before sending text. */
-    internal suspend fun confirmTtsPlaybackTrust(current: () -> Boolean): Boolean {
+    /**
+     * Discovers the engine on demand and checks the playback owner's consent before sending text in [locale]. An engine
+     * with no voice for [locale] asks nothing: its start is refused before any text is sent.
+     */
+    internal suspend fun confirmTtsPlaybackTrust(
+        locale: Locale,
+        current: () -> Boolean,
+    ): Boolean {
         if (!current()) return false
         refreshTtsAvailability(onlyIfUnresolved = true)
-        return ttsPlaybackTrust.confirm(current)
+        return ttsLacksVoiceFor(locale) || ttsPlaybackTrust.confirm(current)
     }
+
+    /** The language of the latest start refused because the engine has no voice for it, or null. */
+    internal var ttsRefusedLanguageWithoutVoice: Locale? = null
+        private set
+
+    /** True when the attached engine reported, as it connected, that it has no voice for [locale]'s language. */
+    internal fun ttsLacksVoiceFor(locale: Locale): Boolean {
+        val resolution = ttsResolution ?: return false
+        return resolution.handle === attachedTtsHandle && resolution.lacksVoiceFor(locale)
+    }
+
+    /** Refuses a start in a language the engine has no voice for, before it binds, and records it for the notice. */
+    private fun refuseLanguageWithoutVoice(locale: Locale): Boolean =
+        ttsLacksVoiceFor(locale).also { refused -> ttsRefusedLanguageWithoutVoice = locale.takeIf { refused } }
 
     internal val ttsEnginePreferences = TtsEnginePreferences(appContext)
     internal val ttsRatePreferences = TtsRatePreferences(appContext)
@@ -127,21 +147,22 @@ internal class AppReadAloud(
         startSentenceIndex: Int = 0,
     ): Boolean {
         val started =
-            synchronized(ttsController) {
-                val previousGeneration = ttsController.state.value.messageProgressGeneration
-                val previousCallbackGeneration = ttsController.playbackCallbackGeneration()
-                val accepted =
-                    !ttsEngineNeedsAcknowledgment() && ttsController.speak(entries, locale, startSentenceIndex)
-                // A pre-playback refusal (offline-language) tears down the queue without a new message generation.
-                if (accepted ||
-                    ttsController.state.value.messageProgressGeneration != previousGeneration ||
-                    ttsController.playbackCallbackGeneration() != previousCallbackGeneration
-                ) {
-                    clearTtsPlaybackOwnership()
+            !refuseLanguageWithoutVoice(locale) &&
+                synchronized(ttsController) {
+                    val previousGeneration = ttsController.state.value.messageProgressGeneration
+                    val previousCallbackGeneration = ttsController.playbackCallbackGeneration()
+                    val accepted =
+                        !ttsEngineNeedsAcknowledgment() && ttsController.speak(entries, locale, startSentenceIndex)
+                    // A pre-playback refusal (offline-language) tears down the queue without a new message generation.
+                    if (accepted ||
+                        ttsController.state.value.messageProgressGeneration != previousGeneration ||
+                        ttsController.playbackCallbackGeneration() != previousCallbackGeneration
+                    ) {
+                        clearTtsPlaybackOwnership()
+                    }
+                    if (accepted) ttsSpeechAccountRef = host.activeAccountRef
+                    accepted
                 }
-                if (accepted) ttsSpeechAccountRef = host.activeAccountRef
-                accepted
-            }
         if (!started) return false
 
         // Stop private speech if its foreground service fails to provide a visible stop control.
@@ -182,7 +203,7 @@ internal class AppReadAloud(
         startRenderedHit: PreparedRenderedHit? = null,
         isCurrent: () -> Boolean = { true },
     ): Boolean {
-        if (ttsEngineNeedsAcknowledgment()) return false
+        if (refuseLanguageWithoutVoice(locale) || ttsEngineNeedsAcknowledgment()) return false
         val ownerAccount = host.activeAccountRef
         val ownerGeneration = host.accountSwitchHandoff.capture()
         var preparingSessionId: Long? = null

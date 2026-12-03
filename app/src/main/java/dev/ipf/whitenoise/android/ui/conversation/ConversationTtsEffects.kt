@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureTtsAccountOwner
 import dev.ipf.whitenoise.android.state.captureTtsAutoReadPolicy
+import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
@@ -176,11 +177,12 @@ internal fun ConversationTtsAutoReadEffects(
         val canCommit = captureAutoReadOwner()
         if (!canCommit()) return@LaunchedEffect
         val entries = autoReadBacklogEntries()
-        if (entries.isNotEmpty() && appState.confirmTtsPlaybackTrust(canCommit)) {
+        val locale = Locale.getDefault()
+        if (entries.isNotEmpty() && appState.confirmTtsPlaybackTrust(locale, canCommit)) {
             appState.speakAloudAutoRead(
                 controller.group.groupIdHex,
                 entries,
-                Locale.getDefault(),
+                locale,
                 backgroundPreparation = true,
                 canCommit = canCommit,
             )
@@ -251,11 +253,12 @@ internal fun ConversationTtsAutoReadEffects(
         ) {
             return@LaunchedEffect
         }
-        if (!appState.confirmTtsPlaybackTrust(canCommit)) return@LaunchedEffect
+        val locale = Locale.getDefault()
+        if (!appState.confirmTtsPlaybackTrust(locale, canCommit)) return@LaunchedEffect
         appState.speakAloudAutoRead(
             controller.group.groupIdHex,
             entries,
-            Locale.getDefault(),
+            locale,
             backgroundPreparation = true,
             canCommit = canCommit,
         )

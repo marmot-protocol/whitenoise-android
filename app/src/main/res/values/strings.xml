@@ -2129,6 +2129,7 @@
     <string name="tts_settings_rate_system">System (follow device setting)</string>
     <string name="speech_discovering">Checking speech engines…</string>
     <string name="speech_no_engine">No usable speech engine is available.</string>
+    <string name="speech_engine_no_voice_for_language">This engine has no voice for %1$s</string>
     <string name="speech_android_settings">Open Android settings</string>
     <string name="android_settings_open_failed">Couldn’t open Android settings.</string>
     <string name="tts_bar_rate_control">Speech rate, current %1$s</string>

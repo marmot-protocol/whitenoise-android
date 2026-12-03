@@ -1001,10 +1001,6 @@ class WhiteNoiseAppState private constructor(
     /** Reports whether the connected engine still requires playback consent. */
     internal fun ttsEngineNeedsAcknowledgment(): Boolean = readAloud.ttsEngineNeedsAcknowledgment()
 
-    /** Checks engine consent and the playback owner before any text can be sent. */
-    @Suppress("MaxLineLength")
-    internal suspend fun confirmTtsPlaybackTrust(current: () -> Boolean): Boolean = readAloud.confirmTtsPlaybackTrust(current)
-
     internal val ttsVoicePreferences get() = readAloud.ttsVoicePreferences
     internal val ttsRatePreferences get() = readAloud.ttsRatePreferences
     internal val ttsMediaMixPreferences get() = readAloud.ttsMediaMixPreferences

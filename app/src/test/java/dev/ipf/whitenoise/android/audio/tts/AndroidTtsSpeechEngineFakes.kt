@@ -101,10 +101,30 @@ internal class CountingVoiceTextToSpeech(
     @Volatile
     var languageStarted = CountDownLatch(1)
 
+    /** Languages with no voice in this engine: a support query and a language change both answer not supported. */
+    @Volatile
+    var unsupportedLanguages: Set<String> = emptySet()
+
+    /** When set, a support query throws it, as a broken binder call can. */
+    @Volatile
+    var languageQueryFailure: RuntimeException? = null
+
     /** Answers a language change with [languageStatus], once no voice read holds the instance. */
     override fun setLanguage(locale: Locale?): Int {
         languageStarted.countDown()
-        return synchronized(instanceLock) { languageStatus }
+        return synchronized(instanceLock) { languageAnswer(locale) }
+    }
+
+    /** Answers a support query the way a change of [loc] would be answered. */
+    override fun isLanguageAvailable(loc: Locale?): Int {
+        languageQueryFailure?.let { throw it }
+        return synchronized(instanceLock) { languageAnswer(loc) }
+    }
+
+    /** Not supported for [unsupportedLanguages], otherwise [languageStatus]. */
+    private fun languageAnswer(locale: Locale?): Int {
+        val unsupported = locale?.language in unsupportedLanguages
+        return if (unsupported) TextToSpeech.LANG_NOT_SUPPORTED else languageStatus
     }
 
     /** Offers only the active voice, holding the instance like Android and optionally the read on [voicesGate]. */

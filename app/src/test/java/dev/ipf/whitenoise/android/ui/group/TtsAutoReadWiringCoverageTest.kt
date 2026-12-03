@@ -149,6 +149,7 @@ class TtsAutoReadWiringCoverageTest {
         )
     }
 
+    /** Each projected start checks ownership, then asks consent for the language it then reads in, then starts. */
     @Test
     fun projectedSpeechRequiresCurrentOwnershipAndExternalEngineConsent() {
         val effects = source("ui/conversation/ConversationTtsEffects.kt")
@@ -163,26 +164,29 @@ class TtsAutoReadWiringCoverageTest {
         for ((effect, projection) in listOf(open to "autoReadBacklogEntries()", resume to "withTimeoutOrNull(")) {
             val capture = effect.indexOf("val canCommit = captureAutoReadOwner()")
             val projected = effect.indexOf(projection)
-            val consent = effect.indexOf("confirmTtsPlaybackTrust(canCommit)")
+            val consent = effect.indexOf("confirmTtsPlaybackTrust(locale, canCommit)")
             val start = effect.indexOf("speakAloudAutoRead(")
             assertTrue(capture >= 0 && capture < projected && projected < consent && consent < start)
             assertTrue("canCommit = canCommit" in effect)
+            assertTrue("entries, locale," in effect.replace(Regex("\\s+"), " "))
         }
         // A refused or discarded consent result must leave the effect before any start call.
         val openGate = open.replace(Regex("\\s+"), " ")
         assertTrue(
             "open-time start must sit inside the consent condition",
-            "if (entries.isNotEmpty() && appState.confirmTtsPlaybackTrust(canCommit)) { appState.speakAloudAutoRead(" in
+            "if (entries.isNotEmpty() && appState.confirmTtsPlaybackTrust(locale, canCommit)) " +
+                "{ appState.speakAloudAutoRead(" in
                 openGate,
         )
         assertTrue(
             "resume start must follow an early return on refused consent",
-            "if (!appState.confirmTtsPlaybackTrust(canCommit)) return@LaunchedEffect appState.speakAloudAutoRead(" in
+            "if (!appState.confirmTtsPlaybackTrust(locale, canCommit)) return@LaunchedEffect " +
+                "appState.speakAloudAutoRead(" in
                 resume.replace(Regex("\\s+"), " "),
         )
         val message = source("ui/conversation/messages/MessageBubbleReadAloud.kt").functionBody("startSpeakAloud")
         val reader = source("ui/conversation/media/TextAttachmentSpeech.kt")
-        val messageConsent = message.indexOf("confirmTtsPlaybackTrust(canCommit)")
+        val messageConsent = message.indexOf("confirmTtsPlaybackTrust(locale, canCommit)")
         assertTrue(messageConsent in 0 until message.indexOf("speakAloudAutoRead("))
         assertTrue(reader.indexOf("confirmTtsPlaybackTrust(") in 0 until reader.indexOf("speakAloudPrepared("))
         // Long-press only captures its start; speech begins in startSpeakAloud(press = ...), which confirms first.

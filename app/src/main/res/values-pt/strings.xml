@@ -1830,6 +1830,7 @@
     <string name="tts_settings_rate_system">Sistema (seguir a configuração do dispositivo)</string>
     <string name="speech_discovering">Verificando mecanismos de voz…</string>
     <string name="speech_no_engine">Nenhum mecanismo de voz utilizável está disponível.</string>
+    <string name="speech_engine_no_voice_for_language">Este motor não tem voz em %1$s</string>
     <string name="speech_android_settings">Abrir as configurações do Android</string>
     <string name="android_settings_open_failed">Não foi possível abrir as configurações do Android.</string>
     <string name="tts_bar_rate_control">Velocidade da fala, atual %1$s</string>

@@ -1795,6 +1795,7 @@
     <string name="tts_settings_rate_system">系统（跟随设备设置）</string>
     <string name="speech_discovering">正在检查语音引擎…</string>
     <string name="speech_no_engine">没有可用的语音引擎。</string>
+    <string name="speech_engine_no_voice_for_language">此引擎没有%1$s语音</string>
     <string name="speech_android_settings">打开 Android 设置</string>
     <string name="android_settings_open_failed">无法打开 Android 设置。</string>
     <string name="tts_bar_rate_control">语速，当前为 %1$s</string>
