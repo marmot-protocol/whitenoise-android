@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.util.Log
-import androidx.compose.runtime.snapshotFlow
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.Operation
@@ -18,9 +17,11 @@ import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
@@ -121,12 +122,16 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
         // while staying far off any hot path.
         private const val SWEEP_INTERVAL_HOURS = 1L
 
-        /** Keeps persisted work in sync with the current runtime, even before any Activity opens. */
+        /**
+         * Keeps persisted work in sync with the account list its owner publishes, even before any Activity opens.
+         * A null list is an unknown inventory and leaves the current schedule alone.
+         */
         internal suspend fun observeAccountInventory(
             context: Context,
-            accounts: () -> List<AccountSummaryFfi>?,
+            authoritativeAccounts: Flow<List<AccountSummaryFfi>?>,
         ) {
-            snapshotFlow { accounts()?.let(::hasSignedInAccount) }
+            authoritativeAccounts
+                .map { accounts -> accounts?.let(::hasSignedInAccount) }
                 .filterNotNull()
                 .distinctUntilChanged()
                 .onEach { eligible -> reconcileSchedule(context, eligible).await() }

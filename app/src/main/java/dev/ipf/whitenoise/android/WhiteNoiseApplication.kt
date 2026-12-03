@@ -66,9 +66,10 @@ open class WhiteNoiseApplication :
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
                     .observe(this, state)
                 applicationScope.launch(Dispatchers.IO) {
-                    DisappearingMessageSweepWorker.observeAccountInventory(this@WhiteNoiseApplication) {
-                        if (state.accountListLoaded) state.accounts else null
-                    }
+                    DisappearingMessageSweepWorker.observeAccountInventory(
+                        this@WhiteNoiseApplication,
+                        state.accountInventory.authoritativeAccounts,
+                    )
                 }
             }
         }
