@@ -347,7 +347,7 @@ class PhotoDraftStagerTest {
             )
             assertEquals(0, encodes)
 
-            fixture.stager.removePrepared(ACCOUNT, GROUP, result.photo)
+            fixture.stager.removeAttachment(ACCOUNT, GROUP, result.photo.attachment.id, result.photo.attachmentDigest)
             assertNull(fixture.gateway.current)
         }
 

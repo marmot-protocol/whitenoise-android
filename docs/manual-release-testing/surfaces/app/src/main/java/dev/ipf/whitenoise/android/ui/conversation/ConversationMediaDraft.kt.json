@@ -77,6 +77,14 @@
         "test_ids": [
           "MED-067"
         ]
+      },
+      {
+        "surface": "Explicit visual attachment removal from the composer shelf",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
+        "anchor": "fun releasePreparedPhoto(",
+        "test_ids": [
+          "MED-067"
+        ]
       }
     ]
   },

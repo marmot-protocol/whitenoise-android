@@ -1545,7 +1545,7 @@ class WhiteNoiseAppState private constructor(
     // staleness-exempt: observable draft version combined into the composer revision.
     private var draftHydrationRevision by mutableIntStateOf(0)
 
-    /** Only committed cleanup of this exact owner may refresh its native-restored media shelf. */
+    /** Revision used to reconcile this exact owner's native-restored media shelf during cleanup. */
     internal fun nativeComposerCleanupRevision(
         accountRef: String?,
         groupIdHex: String,

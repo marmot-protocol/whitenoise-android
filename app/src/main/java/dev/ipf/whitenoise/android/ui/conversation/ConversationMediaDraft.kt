@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -56,22 +55,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
-
-internal data class PhotoEditorMessages(
-    val animationNotEditable: String,
-    val sourceNotEditable: String,
-    val sourceUnavailable: String,
-    val saveFailed: String,
-    val budgetExceeded: String = saveFailed,
-)
-
-internal data class ActivePhotoEditor(
-    val slot: PendingMediaSlot,
-    val photo: DraftBackedPhoto,
-    val previewBitmap: Bitmap,
-    val stateHolder: PhotoEditorStateHolder,
-    val origin: Rect? = null,
-)
 
 /** Owns the transient photo-draft workflow for one conversation without growing [ConversationScreen]. */
 @Stable
@@ -126,6 +109,7 @@ internal class ConversationMediaDraftState(
     private var inputsRevision = 0L
     private var editsRevision = 0L
     private val preparationMutex = Mutex()
+    private val visualRemovals = ConversationVisualDraftRemovals(appState, controller.group.groupIdHex, stager, preparationMutex)
     private val documentOwnerFence = DraftDocumentOwnerFence()
     private var documentRemovalFence = DraftDocumentRemovalFence()
 
@@ -206,7 +190,7 @@ internal class ConversationMediaDraftState(
         val trackedSlotIds =
             backedPhotos.keys + preparedPhotos.keys + preparingSlotIds + nonEditableDescriptions.keys
         currentSlots.forEach { slot ->
-            if (slot.id !in trackedSlotIds) preparePhoto(slot)
+            if (slot.id !in trackedSlotIds && documentOwnerFence.isCurrent(owner)) preparePhoto(slot)
         }
         // Saved document grants may still work; restore their native ownership before staging.
         if (restoredDraftRevision == null) return
@@ -231,7 +215,12 @@ internal class ConversationMediaDraftState(
     ) {
         if (slot.id in nonEditableDescriptions) return
         requestedEditor = EditorRequest(slot.id, origin)
-        if (slot.id !in preparingSlotIds) scope.launch { preparePhoto(slot) }
+        if (slot.id in preparingSlotIds) return
+        scope.launch {
+            preparationMutex.withLock {
+                if (requestedEditor?.slotId == slot.id) preparePhoto(slot)
+            }
+        }
     }
 
     /** Starts a user quality edit and revokes any earlier send's ownership before replacing native bytes. */
@@ -265,12 +254,12 @@ internal class ConversationMediaDraftState(
                             attachmentDigest = result.attachment.editorDigest(),
                             quality = quality,
                         )
-                    if (currentSlots.any { it.id == slot.id }) {
+                    if (ownsSlot(slot.id, accountRef)) {
                         backedPhotos += slot.id to updated
-                    } else if (!keepsNativeDraft(accountRef, updated.attachment.id)) {
+                    } else if (!visualRemovals.isRemoving(accountRef, slot) && !keepsNativeDraft(accountRef, updated.attachment.id)) {
                         stager.remove(accountRef, controller.group.groupIdHex, updated)
                     }
-                } else if (currentSlots.any { it.id == slot.id }) {
+                } else if (ownsSlot(slot.id, accountRef)) {
                     appState.presentText(AppText.Plain(messages.saveFailed), copyable = true)
                 }
             } finally {
@@ -281,24 +270,19 @@ internal class ConversationMediaDraftState(
 
     /** Revokes send ownership immediately, including removal before background preparation has completed. */
     fun releasePreparedPhoto(slotId: String) {
+        val slot = currentSlots.firstOrNull { it.id == slotId } ?: return
         clearRequestedEditor(slotId)
         activeEditor?.takeIf { it.slot.id == slotId }?.let(::dismissEditor)
         editsRevision += 1L
         val photo = backedPhotos[slotId]
         val prepared = preparedPhotos[slotId]
-        if (photo == null && prepared == null) return
-
         backedPhotos -= slotId
         preparedPhotos -= slotId
         nonEditableDescriptions -= slotId
+        currentSlots = currentSlots.filterNot { it.id == slotId }
+        if (currentSlots.none { it.uri == slot.uri }) pendingCameraFiles?.discard(slot.uri)
         val accountRef = currentAccountRef ?: return
-        appState.launchMutation {
-            if (photo != null) {
-                stager.remove(accountRef, controller.group.groupIdHex, photo)
-            } else if (prepared != null) {
-                stager.removePrepared(accountRef, controller.group.groupIdHex, prepared)
-            }
-        }
+        visualRemovals.remove(accountRef, slot, photo, prepared)
     }
 
     fun dismissEditor() {
@@ -426,7 +410,7 @@ internal class ConversationMediaDraftState(
                         ?.mediaAttachments
                         ?.firstOrNull { it.id == attachmentId }
                         ?.let { DraftPreparedPhoto(it, it.editorDigest()) }
-                if (removed != null) stager.removePrepared(accountRef, groupId, removed)
+                if (removed != null) stager.removeAttachment(accountRef, groupId, removed.attachment.id, removed.attachmentDigest)
                 appState.draftAttachmentRemovalTombstones.complete(sharedRemoval)
                 removalFence.completeRemoval(ownedRemoval.removal)
                 val currentUris = currentDocumentUris.map(Uri::toString)
@@ -584,6 +568,8 @@ internal class ConversationMediaDraftState(
         if (slotId in preparingSlotIds || slotId in nonEditableDescriptions) return
         if (preparedPhotos[slotId]?.attachment?.hasInlineBody() == false) return clearRequestedEditor(slotId)
         val accountRef = currentAccountRef ?: return
+        if (visualRemovals.isRemoving(accountRef, slot)) return
+        val occurrence = legacyOccurrenceIndex(currentSlots, slot)
         preparingSlotIds += slotId
         try {
             val existing = backedPhotos[slotId]
@@ -603,7 +589,7 @@ internal class ConversationMediaDraftState(
                         accountRef = accountRef,
                         groupIdHex = controller.group.groupIdHex,
                         quality = appState.mediaQuality,
-                        legacyOccurrenceIndex = legacyOccurrenceIndex(currentSlots, slot),
+                        legacyOccurrenceIndex = occurrence,
                     )
             handleStageResult(slot, accountRef, staged)
         } finally {
@@ -619,12 +605,11 @@ internal class ConversationMediaDraftState(
         when (result) {
             is PhotoDraftStageResult.Success -> handleStagedPhoto(slot, accountRef, result.photo)
             is PhotoDraftStageResult.NotEditable -> {
-                markNotEditable(slot.id, result)
+                if (ownsSlot(slot.id, accountRef)) markNotEditable(slot.id, result)
                 stageVisualAttachment(slot, accountRef)
             }
             is PhotoDraftStageResult.PreparedOnly -> {
-                markPreparedOnly(slot.id, result.photo)
-                pendingCameraFiles?.releasePersisted(slot.uri)
+                publishPreparedVisual(slot, accountRef, result.photo, sourceUnavailable = true)
             }
             PhotoDraftStageResult.DraftUnavailable,
             PhotoDraftStageResult.SourceUnavailable,
@@ -640,7 +625,10 @@ internal class ConversationMediaDraftState(
         slot: PendingMediaSlot,
         accountRef: String,
     ) {
-        val pending = attachmentReader.readVisualDraft(slot.uri, slot.id, toFile = true) ?: return
+        val pending =
+            slot.takeUnless { visualRemovals.isRemoving(accountRef, it) }
+                ?.let { attachmentReader.readVisualDraft(it.uri, it.id, toFile = true) }
+                ?: return
         val prepared =
             stageVisualDraft(
                 appState.messageDraftRepository,
@@ -649,11 +637,25 @@ internal class ConversationMediaDraftState(
                 slot,
                 pending,
             ) ?: return
+        publishPreparedVisual(slot, accountRef, prepared)
+    }
+
+    private suspend fun publishPreparedVisual(
+        slot: PendingMediaSlot,
+        accountRef: String,
+        prepared: DraftPreparedPhoto,
+        sourceUnavailable: Boolean = false,
+    ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
-        if (currentSlots.any { it.id == slot.id }) {
+        if (visualRemovals.acceptPrepared(accountRef, slot.id, prepared.attachment.id)) return
+        if (ownsSlot(slot.id, accountRef)) {
             preparedPhotos += slot.id to prepared
+            if (sourceUnavailable) {
+                nonEditableDescriptions += slot.id to messages.sourceUnavailable
+                showUnavailableIfRequested(slot.id)
+            }
         } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
-            stager.removePrepared(accountRef, controller.group.groupIdHex, prepared)
+            stager.removeAttachment(accountRef, controller.group.groupIdHex, prepared.attachment.id, prepared.attachmentDigest)
         }
     }
 
@@ -683,7 +685,7 @@ internal class ConversationMediaDraftState(
             if (stillSelected && canPublishDocument(uri.toString(), currentUris, owner, removalFence)) {
                 preparedDocuments += uri to prepared
             } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
-                stager.removePrepared(accountRef, controller.group.groupIdHex, prepared)
+                stager.removeAttachment(accountRef, controller.group.groupIdHex, prepared.attachment.id, prepared.attachmentDigest)
             }
         } finally {
             preparingSlotIds -= attachmentId
@@ -708,6 +710,7 @@ internal class ConversationMediaDraftState(
         photo: DraftBackedPhoto,
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
+        if (visualRemovals.acceptPrepared(accountRef, slot.id, photo.attachment.id, photo.sourceLeaseId)) return
         if (!ownsSlot(slot.id, accountRef)) {
             if (!keepsNativeDraft(accountRef, photo.attachment.id)) {
                 stager.remove(accountRef, controller.group.groupIdHex, photo)
@@ -758,15 +761,6 @@ internal class ConversationMediaDraftState(
             requestedEditor = null
             appState.presentText(AppText.Plain(description), copyable = true)
         }
-    }
-
-    private fun markPreparedOnly(
-        slotId: String,
-        photo: DraftPreparedPhoto,
-    ) {
-        preparedPhotos += slotId to photo
-        nonEditableDescriptions += slotId to messages.sourceUnavailable
-        showUnavailableIfRequested(slotId)
     }
 
     private fun showUnavailableIfRequested(slotId: String) {
@@ -887,7 +881,7 @@ internal fun ConversationMediaDraftContent(
                         if (onClosePreview != null) {
                             onClosePreview()
                         } else {
-                            (state.backedPhotos.keys + state.preparedPhotos.keys).forEach(state::releasePreparedPhoto)
+                            mediaSlots.forEach { state.releasePreparedPhoto(it.id) }
                             documentUris.forEach(state::releasePreparedDocument)
                             onMediaSlotsChange(emptyList())
                             onDocumentUrisChange(emptyList())
@@ -980,27 +974,3 @@ internal fun removeStagedDocumentAt(
     documents.getOrNull(index)?.takeIf { it !in kept }?.let(release)
     return kept
 }
-
-private data class DraftPhotoEdit(
-    val recipe: PhotoEditRecipe,
-    val quality: MediaQuality,
-)
-
-/** Commits [edit] to the native draft, guarded by the backed photo's expected digest, rendering in [domain]. */
-private suspend fun PhotoEditorCommitter.commitPhoto(
-    accountRef: String,
-    groupIdHex: String,
-    photo: DraftBackedPhoto,
-    edit: DraftPhotoEdit,
-    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
-): PhotoEditorCommitResult =
-    commit(
-        accountRef = accountRef,
-        groupIdHex = groupIdHex,
-        currentAttachment = photo.attachment,
-        expectedDigest = photo.attachmentDigest,
-        sourceLeaseId = photo.sourceLeaseId,
-        recipe = edit.recipe,
-        quality = edit.quality,
-        domain = domain,
-    )

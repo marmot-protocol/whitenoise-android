@@ -83,6 +83,18 @@ internal fun legacyImportedDocumentId(
     return if (slotId == identity.mediaSlotId(uri)) identity.documentAttachmentId(uri) else null
 }
 
+/** Native identities a saved visual occurrence may already own, including its legacy imported form. */
+internal fun visualDraftAttachmentIds(
+    accountRef: String,
+    groupIdHex: String,
+    slot: PendingMediaSlot,
+): Set<String> =
+    buildSet {
+        add(stagedPhotoAttachmentId(accountRef, groupIdHex, slot.id))
+        add(slot.id)
+        legacyImportedDocumentId(accountRef, groupIdHex, slot.id, slot.uri)?.let(::add)
+    }
+
 /** Adds one shelf video, or an image that cannot be edited, under its slot's stable attachment id. */
 internal suspend fun stageVisualDraft(
     drafts: MessageDraftRepository,
@@ -92,12 +104,7 @@ internal suspend fun stageVisualDraft(
     pending: PendingAttachment,
 ): DraftPreparedPhoto? {
     val attachmentId = stagedPhotoAttachmentId(accountRef, groupIdHex, slot.id)
-    val candidateIds =
-        buildSet {
-            add(attachmentId)
-            add(slot.id)
-            legacyImportedDocumentId(accountRef, groupIdHex, slot.id, slot.uri)?.let(::add)
-        }
+    val candidateIds = visualDraftAttachmentIds(accountRef, groupIdHex, slot)
     val existing =
         drafts
             .draft(accountRef, groupIdHex)
