@@ -162,9 +162,9 @@ private fun NotificationIdentityImage.refreshInputs(): Bundle =
  * write, the same way the sender Person is refreshed, so a concurrent Save or Clear never posts stale private pixels.
  * A cleared choice draws the public or stored picture [contactAvatar] hands back. A choice without pixels, such as
  * the app lock, falls back to the monogram, never to captured private pixels. Groups are left unchanged, and so is
- * a card in the group template that records a contact, such as a direct chat MDK reports as a group: it carries no
- * large icon (#4719), and its shortcut follows the contact's choice. The card keeps its custom views, such as a
- * reaction's artwork, and its group alert behavior.
+ * a card in the group template that records a contact, such as one posted before its chat row was known to be
+ * direct: it carries no large icon (#4719), and its shortcut follows the contact's choice. The card keeps its custom
+ * views, such as a reaction's artwork, and its group alert behavior.
  */
 internal fun withCurrentIdentityContact(
     context: Context,

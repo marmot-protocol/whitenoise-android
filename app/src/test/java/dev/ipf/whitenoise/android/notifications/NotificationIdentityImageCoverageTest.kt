@@ -116,11 +116,14 @@ class NotificationIdentityImageCoverageTest {
         assertTrue("redacted cards are never refreshed", "EXTRA_CONTENT_REDACTED" in refresh)
     }
 
-    /** A late picture or contact refresh rewrites the live card, so no rewrite may drop or replace the identity. */
+    /**
+     * A late picture or contact refresh rewrites the live card, so no rewrite may drop or replace a direct chat's
+     * picture. Only the shared writer leaves one off, for a group card (#4719).
+     */
     @Test
-    fun liveCardRewritesNeverDropTheIdentityPicture() {
+    fun liveCardRewritesNeverDropADirectChatsIdentityPicture() {
         val presenter = localNotificationPresenterSource()
-        assertFalse("no path clears the picture", "setLargeIcon(null" in presenter)
+        assertFalse("no presenter path clears the picture", "setLargeIcon(null" in presenter)
         assertFalse(
             "no content rewrite clears the picture",
             "setLargeIcon(null" in source("NotificationCardContent.kt"),
