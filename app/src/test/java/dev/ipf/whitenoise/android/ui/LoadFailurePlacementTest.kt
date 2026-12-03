@@ -112,7 +112,7 @@ class LoadFailurePlacementTest {
             "transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady," in
                 screen,
         )
-        assertTrue("if (!transcriptReadyToReveal) hideFromAccessibility()" in screen)
+        assertTrue(".withheldTranscriptSemantics(withheld = !transcriptReadyToReveal)" in screen)
     }
 
     /** Rejects missing, duplicated, or inverted source windows before substring assertions run. */

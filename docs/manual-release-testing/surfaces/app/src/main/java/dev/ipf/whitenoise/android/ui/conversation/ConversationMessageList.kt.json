@@ -57,6 +57,14 @@
         "test_ids": [
           "CON-033"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt",
+        "surface": "A message link laid out again never clips the transcript",
+        "anchor": ".drawWithContent {",
+        "test_ids": [
+          "NAV-015"
+        ]
       }
     ]
   },
