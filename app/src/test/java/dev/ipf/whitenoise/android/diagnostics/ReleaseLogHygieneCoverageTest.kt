@@ -102,7 +102,20 @@ class ReleaseLogHygieneCoverageTest {
         val widened = "$exact\n-assumenosideeffects class android.util.Log { public static int i(...); }"
         assertTrue("public static int i(...);" in requireNotNull(logStripMembers(widened)))
         assertNull(logStripMembers("$exact\n-assumenosideeffects class android.util.Log"))
-        val logPatterns = listOf("**", "android.**", "android.util.*", "android.util.Lo?", "* extends android.util.Log")
+        val blockless = "$exact\n-assumenosideeffects class android.util.Log\n-keep class com.sun.jna.** { *; }"
+        assertNull(blockless, logStripMembers(blockless))
+        val logPatterns =
+            listOf(
+                "**",
+                "*",
+                "* extends java.lang.Object",
+                "android.**",
+                "android.util.*",
+                "android.util.Lo?",
+                "* extends android.util.Log",
+                "com.example.Foo, android.util.Log",
+                "!com.example.Keep, **",
+            )
         logPatterns.forEach { pattern ->
             val wildcard = "$exact\n-assumenosideeffects class $pattern { public static int i(...); }"
             assertTrue(pattern, "public static int i(...);" in requireNotNull(logStripMembers(wildcard)))
@@ -162,12 +175,15 @@ class ReleaseLogHygieneCoverageTest {
             "Log.e(tag = \"T\", msg = \"failed\", tr = t)",
             "Log.w(\"T\", t.cause)",
             "Log.wtf(\"T\", describe(t))",
+            "Log.w(\"T\", \"failed \${t!!.message}\")",
+            "Log.w(\"T\", \"failed \" + t!!.cause)",
         ).forEach { log -> assertEquals(log, 1, throwableLogLeaks(caught(log)).size) }
         listOf(
             "fun report(error: IllegalStateException) {\n    Log.e(\"T\", \"failed \$error\")\n}",
             "val log = { failure: Throwable -> Log.e(\"T\", \"\${failure.message}\") }",
             "fun report(problem: OutOfMemoryError) = Log.e(\"T\", \"failed \" + problem)",
             "fun report(cause: kotlin.Exception?) = Log.i(\"T\", \"failed \${cause?.localizedMessage}\")",
+            "val failure = runCatching { work() }.exceptionOrNull()\nLog.e(\"T\", \"failed \$failure\")",
         ).forEach { source -> assertEquals(source, 1, throwableLogLeaks(source).size) }
         listOf(
             "Log.w(\"T\", \"failed type=\${t.javaClass.simpleName}\")",
@@ -175,6 +191,7 @@ class ReleaseLogHygieneCoverageTest {
             "if (BuildConfig.DEBUG) {\n    Log.w(\"T\", \"failed\", t)\n}",
             "if (BuildConfig.DEBUG) /* trace */ Log.w(\"T\", \"failed\", t)",
             "Log.w(\"T\", \"failed type=\${t?.javaClass?.simpleName}\")",
+            "Log.w(\"T\", \"failed type=\${t!!.javaClass.simpleName}\")",
             "Log.w(tag = \"T\", msg = \"see wss://host\")",
             "// Log.w(\"T\", \"failed\", t)",
         ).forEach { log -> assertEquals(log, emptyList<String>(), throwableLogLeaks(caught(log))) }

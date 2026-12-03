@@ -14,11 +14,12 @@ private val ELSE_KEYWORD = Regex("""\belse\b""")
 private val CATCH_NAME = Regex("""\bcatch\s*\(\s*(\w+)\s*:""")
 private val FAILURE_LAMBDA_NAME = Regex("""\bonFailure\s*\{\s*(\w+)\s*->""")
 private val THROWABLE_TYPED_NAME = Regex("""\b(\w+)\s*:\s*(?:\w+\.)*(?:Throwable|\w*Exception|\w*Error)\b""")
+private val EXCEPTION_OR_NULL_NAME = Regex("""\b(?:val|var)\s+(\w+)\s*=[^\n]*\.exceptionOrNull\(\)""")
 private val NAMED_ARGUMENT = Regex("""^(\w+)\s*=(?!=)\s*""")
 private val STACK_TRACE_TEXT = Regex("""\b(?:stackTraceToString|getStackTraceString|printStackTrace)\b""")
 private val ASSUME_NO_SIDE_EFFECTS = Regex("""-assumenosideeffects\b""")
-private val SIDE_EFFECT_RULE = Regex("""-assumenosideeffects\b([^{]*)\{([^}]*)\}""")
-private val CLASS_PATTERN = Regex("""\b(?:class|interface|enum)\s+(\S+)""")
+private val SIDE_EFFECT_RULE = Regex("""-assumenosideeffects\b((?:(?!\s-[a-zA-Z])[^{])*)\{([^}]*)\}""")
+private val CLASS_PATTERN = Regex("""\b(?:class|interface|enum)\s+([^\s,]+(?:\s*,\s*[^\s,]+)*)""")
 private val CLASS_PATTERN_PART = Regex("""\*\*|\*|\?|<\d+>|[^*?<]+|<""")
 private val DONT_OPTIMIZE = Regex("""(?m)^\s*-dontoptimize\b""")
 private const val ANDROID_LOG_CLASS = "android.util.Log"
@@ -133,13 +134,13 @@ internal fun topLevelArguments(call: String): List<String> {
 /**
  * Uncommented Log calls outside a `BuildConfig.DEBUG` guard that hand Logcat a Throwable: as a trailing, named `tr` or
  * non-string second argument, interpolated or concatenated, or through its message, cause or stack trace. Throwables
- * are caught exceptions, `onFailure` values and any parameter or value typed `Throwable`, `*Exception` or `*Error`.
- * Only the class name is allowed.
+ * are caught exceptions, `onFailure` values, `exceptionOrNull()` results and any parameter or value typed `Throwable`,
+ * `*Exception` or `*Error`. Only the class name is allowed.
  */
 internal fun throwableLogLeaks(source: String): List<String> {
     val code = source.maskComments()
     val names =
-        listOf(CATCH_NAME, FAILURE_LAMBDA_NAME, THROWABLE_TYPED_NAME)
+        listOf(CATCH_NAME, FAILURE_LAMBDA_NAME, THROWABLE_TYPED_NAME, EXCEPTION_OR_NULL_NAME)
             .flatMap { pattern -> pattern.findAll(code).map { it.groupValues[1] } }
             .toSet() + "it"
     return ANDROID_LOG_CALL
@@ -169,8 +170,8 @@ private fun leaksThrowable(
 private fun throwableReference(name: String): Regex {
     val quoted = Regex.escape(name)
     return Regex(
-        """\$$quoted\b|\$\{\s*$quoted\s*}|\+\s*$quoted\b(?!\s*\??\.)""" +
-            """|\b$quoted\s*\??\.\s*(?:message|localizedMessage|cause|stackTrace|toString)\b""",
+        """\$$quoted\b|\$\{\s*$quoted\s*}|\+\s*$quoted\b(?!\s*(?:\?|!!)?\.)""" +
+            """|\b$quoted\s*(?:\?|!!)?\.\s*(?:message|localizedMessage|cause|stackTrace|toString)\b""",
     )
 }
 
@@ -203,8 +204,10 @@ private fun String.mayMatchAndroidLog(): Boolean {
     return included || pattern == null || EXTENDS_ANDROID_LOG.containsMatchIn(this)
 }
 
-private fun String.proguardClassRegex(): Regex =
-    Regex(
+/** A bare `*` matches every class in ProGuard and R8, like `**`; elsewhere `*` stops at a package separator. */
+private fun String.proguardClassRegex(): Regex {
+    if (this == "*") return Regex(".*")
+    return Regex(
         CLASS_PATTERN_PART.replace(this) { part ->
             when {
                 part.value == "**" -> ".*"
@@ -215,6 +218,7 @@ private fun String.proguardClassRegex(): Regex =
             }
         },
     )
+}
 
 /** Whether an active rule disables R8 optimization, which would stop `-assumenosideeffects` from removing calls. */
 internal fun disablesOptimization(rules: String): Boolean = DONT_OPTIMIZE.containsMatchIn(rules.uncommentedProguard())
