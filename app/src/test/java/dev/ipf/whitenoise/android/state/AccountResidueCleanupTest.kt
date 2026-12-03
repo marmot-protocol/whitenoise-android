@@ -83,7 +83,11 @@ class AccountResidueCleanupTest {
             val capture = cameraCapture()
 
             state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true)
-            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = accountId(LEAVING), knownGroupIds = setOf(GROUP))
+            state.clearWipedAccountResidue(
+                LEAVING,
+                wipedShareAccount = accountId(LEAVING),
+                knownGroupIds = setOf(GROUP),
+            )
 
             assertSeeded(state, LEAVING, present = false)
             assertSeeded(state, STAYING, present = true)
@@ -199,13 +203,17 @@ class AccountResidueCleanupTest {
             .commit()
         waves().edit().putBoolean(waveKeyPrefix(account) + "$GROUP:$MESSAGE", true).commit()
         val shortcut = checkNotNull(conversationShortcutId(account, GROUP))
-        ConversationNotificationRoutingPreferences(context)
-            .set(shortcut, OverridableConversationNotificationCategory.MENTIONS, ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT)
+        ConversationNotificationRoutingPreferences(context).set(
+            shortcut,
+            OverridableConversationNotificationCategory.MENTIONS,
+            ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT,
+        )
         val main = state.preferences.edit()
         mainKeys(account).forEach { main.putString(it, "1") }
         check(main.putString(MATRIX_DEFAULT, "1").putString(LEGACY_BUBBLE_GLOBAL, "1").commit())
         check(ConversationWidgetConfiguration(context).save(widgetId(account), ConversationWidgetChoice(account)))
-        state.localGroupDeleteCleanupJournal.stage(PendingLocalGroupDeleteCleanup(account, GROUP, emptyList(), emptySet()))
+        val pendingDelete = PendingLocalGroupDeleteCleanup(account, GROUP, emptyList(), emptySet())
+        state.localGroupDeleteCleanupJournal.stage(pendingDelete)
         seedAttachments(account)
         seedNotificationAction(account)
     }
@@ -228,7 +236,8 @@ class AccountResidueCleanupTest {
         val work = NotificationReplyWorker.notificationReplyRequest(action, UUID.randomUUID(), sealed)
         manager.enqueue(work).result.get()
         NotificationActionRetryStore.create(context).recordOperationFailureAttempt(work.id.toString())
-        NotificationReplyCompletionStore.create(context).markCompleted(NotificationReplyWorker.notificationReplyCompletionKey(work.id))
+        val completionKey = NotificationReplyWorker.notificationReplyCompletionKey(work.id)
+        NotificationReplyCompletionStore.create(context).markCompleted(completionKey)
         queued[account] = queued[account].orEmpty() + work.id
     }
 
@@ -237,15 +246,19 @@ class AccountResidueCleanupTest {
         account: String,
         present: Boolean,
     ) {
-        assertEquals("vibration for $account", present, vibration().pattern(account, GROUP) == ConversationVibrationPattern.LONG)
-        assertEquals("read aloud for $account", present, state.ttsAutoReadPreferences.overrideFor(account, GROUP) != null)
-        assertEquals("stored read aloud for $account", present, TtsAutoReadPreferences(context).overrideFor(account, GROUP) != null)
+        val vibrates = vibration().pattern(account, GROUP) == ConversationVibrationPattern.LONG
+        assertEquals("vibration for $account", present, vibrates)
+        val readAloud = state.ttsAutoReadPreferences.overrideFor(account, GROUP)
+        assertEquals("read aloud for $account", present, readAloud != null)
+        val storedReadAloud = TtsAutoReadPreferences(context).overrideFor(account, GROUP)
+        assertEquals("stored read aloud for $account", present, storedReadAloud != null)
         val translationKeys = translations().all.keys.filter { it.startsWith(translationKey(account)) }
         assertEquals("translation for $account", if (present) 3 else 0, translationKeys.size)
         val waveKeys = waves().all.keys.filter { it.startsWith(waveKeyPrefix(account)) }
         assertEquals("wave dismissal for $account", if (present) 1 else 0, waveKeys.size)
         mainKeys(account).forEach { key -> assertEquals(key, present, key in state.preferences.all) }
-        assertEquals("widget for $account", present, ConversationWidgetConfiguration(context).read(widgetId(account)) != null)
+        val widget = ConversationWidgetConfiguration(context).read(widgetId(account))
+        assertEquals("widget for $account", present, widget != null)
         val journaled = state.localGroupDeleteCleanupJournal.pending().any { it.account == account }
         assertEquals("local delete journal for $account", present, journaled)
         val intents = attachmentIntentStore(context)
@@ -264,10 +277,15 @@ class AccountResidueCleanupTest {
         val replies = NotificationReplyCompletionStore.create(context)
         queued.getValue(account).forEach { id ->
             val info = manager.getWorkInfoById(id).get()
-            if (present) assertEquals(WorkInfo.State.ENQUEUED, info?.state) else assertNull("pruned work for $account", info)
+            if (present) {
+                assertEquals(WorkInfo.State.ENQUEUED, info?.state)
+            } else {
+                assertNull("pruned work for $account", info)
+            }
         }
         val reply = queued.getValue(account).last()
-        assertEquals("action retry for $account", if (present) 1 else 0, retries.operationFailureCount(reply.toString()))
+        val retryCount = retries.operationFailureCount(reply.toString())
+        assertEquals("action retry for $account", if (present) 1 else 0, retryCount)
         assertEquals(
             "reply record for $account",
             present,
@@ -276,11 +294,14 @@ class AccountResidueCleanupTest {
     }
 
     private fun routed(account: String) =
-        ConversationNotificationRoutingPreferences(context)
-            .get(checkNotNull(conversationShortcutId(account, GROUP)), OverridableConversationNotificationCategory.MENTIONS) != null
+        ConversationNotificationRoutingPreferences(context).get(
+            checkNotNull(conversationShortcutId(account, GROUP)),
+            OverridableConversationNotificationCategory.MENTIONS,
+        ) != null
 
     private fun cameraCapture() =
-        File(File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }, "capture_1.jpg").apply { writeText("photo") }
+        File(File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }, "capture_1.jpg")
+            .apply { writeText("photo") }
 
     private fun mainKeys(account: String) =
         listOf(
@@ -317,7 +338,12 @@ class AccountResidueCleanupTest {
         unlinked = false,
     )
 
-    private fun accountId(label: String) = label.hashCode().toUInt().toString(16).padStart(8, '0')
+    private fun accountId(label: String) =
+        label
+            .hashCode()
+            .toUInt()
+            .toString(16)
+            .padStart(8, '0')
 
     private fun vibration() = ConversationVibrationPreferences(context)
 

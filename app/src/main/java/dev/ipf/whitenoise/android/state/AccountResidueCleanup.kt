@@ -41,7 +41,13 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     cancelNotificationActionsFor(wipedRef)
     withContext(NonCancellable + Dispatchers.IO) {
         // Nothing reads a finished row back, and cancelled rows hold the account label and chat ids in plaintext.
-        attemptResidueCleanup("finished work") { WorkManager.getInstance(appContext).pruneWork().result.get() }
+        attemptResidueCleanup("finished work") {
+            WorkManager
+                .getInstance(appContext)
+                .pruneWork()
+                .result
+                .get()
+        }
     }
 }
 

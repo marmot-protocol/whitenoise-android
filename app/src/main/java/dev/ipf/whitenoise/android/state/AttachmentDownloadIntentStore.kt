@@ -116,11 +116,14 @@ internal class AttachmentDownloadIntentStore(
         identityTags: Set<String>,
         departed: (accountToken: String) -> Boolean,
     ) = synchronized(LOCK) {
-        val owners = readSet(CANCELLED_OWNERS).filterTo(mutableSetOf()) { departed(it.substringBefore(OPEN_TOKEN_SEPARATOR)) }
+        val owners = readSet(CANCELLED_OWNERS).filter { departed(it.substringBefore(OPEN_TOKEN_SEPARATOR)) }
         val cancelled = owners.mapTo(identityTags.toMutableSet()) { it.substringAfter(OPEN_TOKEN_SEPARATOR) }
-        val editor = preferences.edit().putStringSet(PAUSED_ACCOUNTS, readSet(PAUSED_ACCOUNTS).filterNotTo(mutableSetOf(), departed))
-        editor.putStringSet(CANCELLED_OWNERS, readSet(CANCELLED_OWNERS) - owners).putStringSet(CANCELLED, readSet(CANCELLED) - cancelled)
-        listOf(INTERACTIVE_IDENTITIES, TRANSIENT_RETRY_SPENT).forEach { editor.putStringSet(it, readSet(it) - identityTags) }
+        val editor = preferences.edit()
+        val drop = { key: String, gone: Collection<String> -> editor.putStringSet(key, readSet(key) - gone.toSet()) }
+        drop(PAUSED_ACCOUNTS, readSet(PAUSED_ACCOUNTS).filter(departed))
+        drop(CANCELLED_OWNERS, owners)
+        drop(CANCELLED, cancelled)
+        listOf(INTERACTIVE_IDENTITIES, TRANSIENT_RETRY_SPENT).forEach { drop(it, identityTags) }
         check(editor.commit()) { "attachment intent cleanup not saved" }
     }
 

@@ -110,11 +110,6 @@ internal class LocalGroupDeleteCleanupJournal(
         return pending
     }
 
-    /** Drops the intents of every account [removeAccount] accepts, since a departed account can never replay them. */
-    fun removeAccounts(removeAccount: (String) -> Boolean) {
-        pending().filter { removeAccount(it.account) }.forEach(::finish)
-    }
-
     fun finish(pending: PendingLocalGroupDeleteCleanup) {
         atomicFile(pending.account, pending.groupIdHex).delete()
         pendingKnown = directory.listFiles()?.isNotEmpty() == true

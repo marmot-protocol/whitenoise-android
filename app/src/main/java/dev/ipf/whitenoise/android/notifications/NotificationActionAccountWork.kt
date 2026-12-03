@@ -6,11 +6,10 @@ import androidx.work.WorkManager
 import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
 import java.util.UUID
 
-private const val NOTIFICATION_ACTION_ACCOUNT_TAG_PREFIX = "notification_action_account_"
+private const val ACCOUNT_TAG_PREFIX = "notification_action_account_"
 
 /** Tags one account's queued reply, reaction and mark-read work; the digest keeps the account label out of the tag. */
-internal fun notificationActionAccountTag(accountRef: String): String =
-    NOTIFICATION_ACTION_ACCOUNT_TAG_PREFIX + attachmentIdentityDigest(accountRef)
+internal fun notificationActionAccountTag(account: String) = ACCOUNT_TAG_PREFIX + attachmentIdentityDigest(account)
 
 /**
  * Cancels the departing account's queued notification actions and forgets their retry and reply-recovery records.

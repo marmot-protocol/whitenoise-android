@@ -66,7 +66,10 @@ internal class ConversationWidgetConfiguration(
     fun removeAccounts(removeAccount: (String) -> Boolean) {
         synchronized(mutationLock) {
             val current = store.readAll()
-            val kept = current.filterValues { value -> !runCatching { removeAccount(JSONObject(value).getString("account")) }.getOrDefault(false) }
+            val kept =
+                current.filterValues { value ->
+                    !runCatching { removeAccount(JSONObject(value).getString("account")) }.getOrDefault(false)
+                }
             if (kept.size != current.size) check(store.replaceAllDurably(kept)) { "widget cleanup not saved" }
         }
     }

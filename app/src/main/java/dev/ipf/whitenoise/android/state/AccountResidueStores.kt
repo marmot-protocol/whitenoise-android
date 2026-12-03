@@ -65,7 +65,10 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { ttsAutoReadPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { ConversationWidgetConfiguration(appContext).removeAccounts(it::label) },
         AccountResidueStore { forgetAttachmentAccounts(appContext, it) },
-        AccountResidueStore { localGroupDeleteCleanupJournal.removeAccounts(it::label) },
+        // A departed account can never replay its pending local delete intents.
+        AccountResidueStore { match ->
+            localGroupDeleteCleanupJournal.run { pending().filter { match.label(it.account) }.forEach(::finish) }
+        },
         appContext.lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME, TRANSLATION_CHAT_KEY_PREFIX),
         appContext.lengthPrefixedAccountStore(WAVE_DISMISSAL_PREFERENCES_NAME, keyPrefix = ""),
         AccountResidueStore { match -> preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) } },
@@ -89,7 +92,10 @@ internal fun mainPreferenceAccountKey(
     match: AccountResidueMatch,
 ): Boolean {
     val matrix = key.removePrefix(AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX)
-    if (matrix != key) return matrix.substringBefore(':').let { it != MEDIA_MATRIX_DEFAULT_BUCKET && match.accountId(it) }
+    if (matrix != key) {
+        val bucket = matrix.substringBefore(':')
+        return bucket != MEDIA_MATRIX_DEFAULT_BUCKET && match.accountId(bucket)
+    }
     return MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES.any { (prefix, segments) ->
         key.startsWith(prefix) && key.removePrefix(prefix).withoutSegments(segments)?.let(match::trimmedLabel) == true
     }
@@ -124,11 +130,16 @@ internal fun lengthPrefixedAccount(
     key: String,
     keyPrefix: String,
 ): String? {
-    if (!key.startsWith(keyPrefix)) return null
-    val lengthEnd = key.indexOf(':', keyPrefix.length)
-    val digits = if (lengthEnd > keyPrefix.length) key.substring(keyPrefix.length, lengthEnd) else return null
-    val length = digits.takeIf { it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it > 0 } ?: return null
-    val accountEnd = lengthEnd + 1 + length
-    if (accountEnd >= key.length || accountEnd < 0 || key[accountEnd] != ':') return null
-    return key.substring(lengthEnd + 1, accountEnd)
+    val lengthEnd = if (key.startsWith(keyPrefix)) key.indexOf(':', keyPrefix.length) else -1
+    val length =
+        key
+            .takeIf { lengthEnd > keyPrefix.length }
+            ?.substring(keyPrefix.length, lengthEnd)
+            ?.takeIf { it.all(Char::isDigit) }
+            ?.toIntOrNull()
+            ?.takeIf { it > 0 }
+    val accountEnd = length?.let { lengthEnd + 1 + it }
+    return accountEnd
+        ?.takeIf { it in 0 until key.length && key[it] == ':' }
+        ?.let { key.substring(lengthEnd + 1, it) }
 }

@@ -15,7 +15,10 @@ import org.junit.Test
  */
 class AccountResidueCoverageTest {
     private sealed interface Decision {
-        /** Cleared through `accountResidueStores()` or the wipe-only steps of the residue cleaner, which call [call]. */
+        /**
+         * Cleared through `accountResidueStores()` or the wipe-only steps of
+         * the residue cleaner, which call [call].
+         */
         data class Registry(
             val call: String,
         ) : Decision
@@ -44,8 +47,10 @@ class AccountResidueCoverageTest {
     private val preferenceFiles: Map<String, Decision> =
         mapOf(
             "amber_signer_prefs" to Decision.Device("signer package name"),
-            "conversation_widget_choices" to Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
-            "conversation_widget_choices.keystore" to Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
+            "conversation_widget_choices" to
+                Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
+            "conversation_widget_choices.keystore" to
+                Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
             "darkmatter_app_updates" to Decision.Device("update check state"),
             "device_link_request_history" to Decision.Own("deviceLinkRequests.forgetAccount(account)"),
             "missed_device_links" to Decision.Own("deviceLinkRequests.forgetAccount(account)"),
@@ -53,7 +58,8 @@ class AccountResidueCoverageTest {
             "pinned_conversation_token_verifiers" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
             "pinned_conversation_tokens" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
             "pinned_conversation_tokens.keystore" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
-            "review_demo_receipt_secure_v1" to Decision.Device("one Developer Tools demo checkpoint, checked against the accounts"),
+            "review_demo_receipt_secure_v1" to
+                Decision.Device("one Developer Tools demo checkpoint, checked against the accounts"),
             "shared_plaintext_wipe" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
             "sign_in_alerts" to Decision.Own("signInAlerts.wipe("),
             "translation_choices" to Decision.Registry("lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME"),
@@ -67,16 +73,21 @@ class AccountResidueCoverageTest {
             "whitenoise.composer_dictation" to Decision.Device("dictation setting"),
             "whitenoise.conversation_alerts" to Decision.Own("conversationAlertPreferences.clearAccount("),
             "whitenoise.conversation_channel_owners" to Decision.Own("deleteAccountNotificationChannels("),
-            "whitenoise.conversation_notification_routing" to Decision.Registry("conversationNotificationRouting.forgetShortcuts("),
-            "whitenoise.conversation_vibration" to Decision.Registry("conversationVibrationPreferences.removeAccounts("),
+            "whitenoise.conversation_notification_routing" to
+                Decision.Registry("conversationNotificationRouting.forgetShortcuts("),
+            "whitenoise.conversation_vibration" to
+                Decision.Registry("conversationVibrationPreferences.removeAccounts("),
             "whitenoise.device_link_offers" to Decision.Own("offers.retainAccounts(accountIds)"),
             "whitenoise.drafts.keystore" to Decision.Own("draftWriter.removeAccount(wipedRef)"),
-            "whitenoise.linked_device_notices" to Decision.Own("LinkedDeviceNotices.shared(appContext).forgetAccount(account)"),
+            "whitenoise.linked_device_notices" to
+                Decision.Own("LinkedDeviceNotices.shared(appContext).forgetAccount(account)"),
             "whitenoise.member_mute" to Decision.Own("memberMutePreferences.clearAccount("),
-            "whitenoise.notification_action_retries" to Decision.Registry("NotificationActionRetryStore.create(appContext).forget("),
+            "whitenoise.notification_action_retries" to
+                Decision.Registry("NotificationActionRetryStore.create(appContext).forget("),
             "whitenoise.notification_profile_repeats" to Decision.Own("notificationProfileRepeats.retainAccounts("),
             "whitenoise.notification_profiles" to Decision.Own("notificationProfiles.retainAccounts("),
-            "whitenoise.notification_replies" to Decision.Registry("NotificationReplyWorker.notificationReplyCompletionKey"),
+            "whitenoise.notification_replies" to
+                Decision.Registry("NotificationReplyWorker.notificationReplyCompletionKey"),
             "whitenoise.photo_editor_sessions" to Decision.Own("editorSessionStore.removeAccount(wipedRef)"),
             "whitenoise.photo_editor_source_records" to Decision.Own("editorSourceStore::reconcile"),
             "whitenoise.profile_notification_overrides" to Decision.Own("profileNotificationOverrides.clearAccount("),
@@ -89,7 +100,8 @@ class AccountResidueCoverageTest {
             "whitenoise.tts_rate" to Decision.Device("speech rate setting"),
             "whitenoise.tts_voice" to Decision.Device("speech voice setting"),
             "whitenoise.tts_warning" to Decision.Device("speech warning acknowledgement"),
-            "whitenoise.wave_dismissals" to Decision.Registry("lengthPrefixedAccountStore(WAVE_DISMISSAL_PREFERENCES_NAME"),
+            "whitenoise.wave_dismissals" to
+                Decision.Registry("lengthPrefixedAccountStore(WAVE_DISMISSAL_PREFERENCES_NAME"),
             "whitenoise_ui" to Decision.Device("emoji sets and recent emoji"),
         )
 
@@ -97,13 +109,18 @@ class AccountResidueCoverageTest {
     private val forwarders =
         mapOf(
             "media/editor/EditorStorePersistence.kt|fileName" to "the editor stores' own constant names",
-            "notifications/PushTokenStore.kt|source" to "legacy push stores, imported into the keystore store and deleted",
+            "notifications/PushTokenStore.kt|source" to
+                "legacy push stores, imported into the keystore store and deleted",
             "state/AccountResidueStores.kt|preferencesName" to "the registry opening registered stores",
-            "state/AttachmentInstallerHandoffRecordStore.kt|fileName" to "callers' constant names or the declared default",
+            "state/AttachmentInstallerHandoffRecordStore.kt|fileName" to
+                "callers' constant names or the declared default",
             "state/KeystoreSecureStore.kt|fileName" to "the encrypted store's backing file, named by each caller",
         )
 
-    /** Key prefix written to a shared preference file -> decision. Keys without a dynamic part cannot name an account. */
+    /**
+     * Key prefix written to a shared preference file -> decision. Keys without
+     * a dynamic part cannot name an account.
+     */
     private val keyPrefixes: Map<String, Decision> =
         mapOf(
             "action_color:" to Decision.MainKey,
@@ -117,13 +134,12 @@ class AccountResidueCoverageTest {
             "contact_nickname:" to Decision.Own("clearContactPrivateDetails("),
             "contact_notes:" to Decision.Own("clearContactPrivateDetails("),
             "contact_picture:" to Decision.Own("clearContactPrivateDetails("),
-            "default_disappearing_messages:" to Decision.Own("defaultDisappearingMessagesPreferences.removeAccount(wipedRef)"),
+            "default_disappearing_messages:" to
+                Decision.Own("defaultDisappearingMessagesPreferences.removeAccount(wipedRef)"),
             "hidden_messages:" to Decision.Own("clearHiddenMessagesForAccount(wipedRef)"),
             "marmot-avatar:" to Decision.Device("in-memory image cache key"),
             "media_auto_download_matrix:" to Decision.MainKey,
-            "private:" to Decision.Device("in-memory avatar image key"),
             "private_key_reminder." to Decision.Own("privateKeyReminders.forget(id)"),
-            "public:" to Decision.Device("in-memory avatar image key"),
             "repair.rotation." to Decision.Own("offers.retainAccounts(accountIds)"),
             "review-demo:" to Decision.Device("Developer Tools demo run token"),
         )
@@ -159,8 +175,9 @@ class AccountResidueCoverageTest {
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
             "noBackupFilesDir/dm-create-diagnostics" to Decision.Device("random interaction id and phases"),
             "noBackupFilesDir/inbound-share-files" to Decision.Own("files.leases.releaseAccount(account)"),
-            "noBackupFilesDir/local-group-delete-cleanup" to Decision.Registry("localGroupDeleteCleanupJournal.removeAccounts("),
-            "noBackupFilesDir/pending-forward-requests" to Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
+            "noBackupFilesDir/local-group-delete-cleanup" to Decision.Registry("localGroupDeleteCleanupJournal.run {"),
+            "noBackupFilesDir/pending-forward-requests" to
+                Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
             "noBackupFilesDir/pending-share-requests" to Decision.Device("one inbound share awaiting a destination"),
             "noBackupFilesDir/photo-editor-sources" to Decision.Own("editorSourceStore::reconcile"),
             "noBackupFilesDir/voice-draft-evictions" to Decision.Own("voiceDraftEvictions.completeAccount(account)"),
@@ -181,7 +198,11 @@ class AccountResidueCoverageTest {
     @Test
     fun everyPreferenceFileHasAnAccountCleanupDecision() {
         val unresolved = openings.filter { it.name == null }.mapTo(sortedSetOf()) { "${it.path}|${it.argument}" }
-        assertEquals("Name each new preference file with a constant, or list its forwarder", forwarders.keys.toSortedSet(), unresolved)
+        assertEquals(
+            "Name each new preference file with a constant, or list its forwarder",
+            forwarders.keys.toSortedSet(),
+            unresolved,
+        )
         assertEquals(
             "Classify each new preference file; account-keyed stores join accountResidueStores()",
             preferenceFiles.keys.toSortedSet(),
@@ -194,9 +215,14 @@ class AccountResidueCoverageTest {
     @Test
     fun everySharedPreferenceKeyPrefixHasAnAccountCleanupDecision() {
         val shared = openings.filter { preferenceFiles[it.name] == Decision.ByKey }.mapTo(mutableSetOf()) { it.path }
-        val injected = sources.filter { (path, text) -> INJECTED.containsMatchIn(text) && openings.none { it.path == path } }.keys
+        val injected =
+            sources.filter { (path, text) -> INJECTED.containsMatchIn(text) && openings.none { it.path == path } }.keys
         val discovered = (shared + injected).flatMapTo(sortedSetOf()) { keyPrefixesIn(it) }
-        assertEquals("Classify each new dynamic preference key prefix; account keys join accountResidueStores()", keyPrefixes.keys.toSortedSet(), discovered)
+        assertEquals(
+            "Classify each new dynamic preference key prefix; account keys join accountResidueStores()",
+            keyPrefixes.keys.toSortedSet(),
+            discovered,
+        )
         assertEquals(
             MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES.keys + AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX,
             keyPrefixes.filterValues { it == Decision.MainKey }.keys,
@@ -213,8 +239,15 @@ class AccountResidueCoverageTest {
             dynamicDirectories.keys.toSortedSet(),
             dynamic.mapTo(sortedSetOf()) { (path, match) -> "$path|${directoryArgument(match).trim()}" },
         )
-        val named = (found - dynamic.toSet()).mapTo(sortedSetOf()) { (path, match) -> "${directoryBase(match)}/${resolve(path, directoryArgument(match))}" }
-        assertEquals("Classify each new app directory; account data joins accountResidueStores()", directories.keys.toSortedSet(), named)
+        val named =
+            (found - dynamic.toSet()).mapTo(sortedSetOf()) { (path, match) ->
+                "${directoryBase(match)}/${resolve(path, directoryArgument(match))}"
+            }
+        assertEquals(
+            "Classify each new app directory; account data joins accountResidueStores()",
+            directories.keys.toSortedSet(),
+            named,
+        )
         val session = sessionPlaintextDirectories()
         directories.filterValues { it == Decision.SessionPlaintext }.keys.forEach { key ->
             assertTrue(key, key.substringAfter('/').substringBefore('/') in session)
@@ -257,8 +290,12 @@ class AccountResidueCoverageTest {
         listOf("cancelNotificationActionsFor(", "wipeSignedOutMedia(").forEach { assertTrue(it, it in signedOut) }
         assertFalse("pruneWork()" in signedOut)
         val retained = cleaner.functionBody("scheduleAccountResidueReconciliation")
-        listOf("scheduleDisplayAvatarAccountReconciliation(", "accountListLifetime.runIfCurrent(", "removeAccounts(AccountResidueMatch.absentFrom(")
-            .forEach { assertTrue(it, it in retained) }
+        listOf(
+            "scheduleDisplayAvatarAccountReconciliation(",
+            "accountListLifetime.runIfCurrent(",
+            "AccountResidueMatch.absentFrom(accounts)",
+            "store.removeAccounts(absent)",
+        ).forEach { assertTrue(it, it in retained) }
     }
 
     @Test
@@ -267,7 +304,10 @@ class AccountResidueCoverageTest {
         assertEquals(3, encoders.size)
         encoders.forEach { (path, source) ->
             val builders = Regex("""OneTimeWorkRequestBuilder<""").findAll(source).count()
-            val tagged = Regex("""\.addTag\(notificationActionAccountTag\(action\.target\.accountRef\)\)""").findAll(source).count()
+            val tagged =
+                Regex("""\.addTag\(notificationActionAccountTag\(action\.target\.accountRef\)\)""")
+                    .findAll(source)
+                    .count()
             assertEquals(path, builders, tagged)
         }
         val cancel = actionWork.functionBody("cancelAccountNotificationActions")
@@ -292,7 +332,8 @@ class AccountResidueCoverageTest {
     private fun assertEvidence(ledger: Map<String, Decision>) {
         ledger.forEach { (entry, decision) ->
             when (decision) {
-                is Decision.Registry -> assertTrue("$entry: ${decision.call}", residueSources.any { decision.call in it })
+                is Decision.Registry ->
+                    assertTrue("$entry: ${decision.call}", residueSources.any { decision.call in it })
                 is Decision.Own -> assertTrue("$entry: ${decision.call}", sources.values.any { decision.call in it })
                 is Decision.Device -> assertTrue(entry, decision.reason.isNotBlank())
                 else -> Unit
@@ -304,7 +345,10 @@ class AccountResidueCoverageTest {
         val text = sources.getValue(path)
         val declared = DECLARED_PREFIX.findAll(text).map { it.groupValues[1] }
         val templated = TEMPLATE_PREFIX.findAll(text).map { it.groupValues[1] }
-        val referenced = PREFIX_REFERENCE.findAll(text).mapNotNull { match -> resolve(path, match.groupValues.drop(1).first(String::isNotEmpty)) }
+        val referenced =
+            PREFIX_REFERENCE.findAll(text).mapNotNull { match ->
+                resolve(path, match.groupValues.drop(1).first(String::isNotEmpty))
+            }
         return (declared + templated + referenced).filterTo(mutableSetOf()) { KEY_PREFIX.matches(it) }
     }
 
@@ -347,9 +391,11 @@ class AccountResidueCoverageTest {
                     .findAll(text)
                     .map { match ->
                         val args = arguments(text, match.range.last)
-                        val given = args.firstOrNull(FILE_NAME_ARGUMENT::containsMatchIn) ?: args.getOrNull(opener.index)
+                        val given =
+                            args.firstOrNull(FILE_NAME_ARGUMENT::containsMatchIn) ?: args.getOrNull(opener.index)
                         val owner = if (given == null) checkNotNull(opener.defaultIn) else path
-                        val argument = given ?: checkNotNull(DEFAULT_FILE_NAME.find(sources.getValue(owner))).groupValues[1]
+                        val argument =
+                            given ?: checkNotNull(DEFAULT_FILE_NAME.find(sources.getValue(owner))).groupValues[1]
                         Opening(path, argument.replace(NAMED_ARGUMENT, ""), resolve(owner, argument))
                     }.toList()
             }
@@ -363,11 +409,12 @@ class AccountResidueCoverageTest {
         depth: Int = 0,
     ): String? {
         val text = expression.trim().replace(NAMED_ARGUMENT, "")
-        LITERAL.matchEntire(text)?.let { return it.groupValues[1] }
-        if (depth > MAX_ALIAS_DEPTH || !REFERENCE.matches(text)) return null
+        val literal = LITERAL.matchEntire(text)?.groupValues?.get(1)
+        if (literal != null || depth > MAX_ALIAS_DEPTH || !REFERENCE.matches(text)) return literal
         val owner = text.substringBeforeLast('.', "").substringAfterLast('.')
         val named = constants.filter { it.name == text.substringAfterLast('.') }
-        val owned = named.filter { owner.isNotEmpty() && Regex("""\b(object|class) $owner\b""").containsMatchIn(sources.getValue(it.path)) }
+        val ownerDeclaration = Regex("""\b(object|class) $owner\b""")
+        val owned = named.filter { owner.isNotEmpty() && ownerDeclaration.containsMatchIn(sources.getValue(it.path)) }
         val candidates = owned.ifEmpty { named.filter { it.path == path } }.ifEmpty { named }
         return candidates.mapNotNull { resolve(it.path, it.value, depth + 1) }.distinct().singleOrNull()
     }
@@ -395,7 +442,11 @@ class AccountResidueCoverageTest {
                 Opener(Regex("""\bgetSharedPreferences\("""), 0),
                 Opener(Regex("""(?<!class )\bKeystoreSecureStore\("""), 1),
                 Opener(Regex("""(?<!class )\bKeystoreEditorStringStore\("""), 1),
-                Opener(Regex("""\bEncryptedAttachmentInstallerHandoffRecordStore\.create\("""), 1, "state/AttachmentInstallerHandoffRecordStore.kt"),
+                Opener(
+                    Regex("""\bEncryptedAttachmentInstallerHandoffRecordStore\.create\("""),
+                    1,
+                    "state/AttachmentInstallerHandoffRecordStore.kt",
+                ),
             )
         val DEFAULT_FILE_NAME = Regex("""fileName: String = (\w+)""")
         val CONSTANT = Regex("""\bconst val (\w+)\s*(?::\s*String)?\s*=\s*("[^"\n]*"|[A-Za-z_][\w.]*)""")
@@ -436,7 +487,13 @@ class AccountResidueCoverageTest {
             while (++index < text.length) {
                 val char = text[index]
                 when {
-                    quote != null -> if (char == '\\') index++ else if (char == quote) quote = null
+                    quote != null -> {
+                        if (char == '\\') {
+                            index++
+                        } else if (char == quote) {
+                            quote = null
+                        }
+                    }
                     char == '"' || char == '\'' -> quote = char
                     char in "([{" -> depth++
                     char in ")]}" && depth > 0 -> depth--

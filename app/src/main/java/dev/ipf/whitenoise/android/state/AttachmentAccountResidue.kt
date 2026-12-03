@@ -5,7 +5,10 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.work.WorkManager
 
-/** Forgets the attachment pauses, owned cancels and pending installer handoff of every account [match] marks departed. */
+/**
+ * Forgets the attachment pauses, owned cancels and pending installer handoff
+ * of every account [match] marks departed.
+ */
 internal fun forgetAttachmentAccounts(
     context: Context,
     match: AccountResidueMatch,

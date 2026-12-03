@@ -86,7 +86,8 @@ class ConversationVibrationPreferences(
             val updated = current.filterKeys { key -> !removeAccount(key.substringBeforeLast('|')) }
             if (updated.size != current.size) {
                 val encoded = updated.map(::encodeSelection).toSet()
-                check(preferences.edit().putStringSet(KEY_SELECTIONS, encoded).commit()) { "vibration cleanup not saved" }
+                val saved = preferences.edit().putStringSet(KEY_SELECTIONS, encoded).commit()
+                check(saved) { "vibration cleanup not saved" }
             }
             _state.value = updated
         }

@@ -34,7 +34,11 @@ class NotificationActionAccountWorkTest {
         val tag = notificationActionAccountTag(LEAVING)
         val requests =
             listOf(
-                NotificationReplyWorker.notificationReplyRequest(action(NotificationActionKind.REPLY), UUID.randomUUID(), sealed()),
+                NotificationReplyWorker.notificationReplyRequest(
+                    action(NotificationActionKind.REPLY),
+                    UUID.randomUUID(),
+                    sealed(),
+                ),
                 NotificationReactionWorker.notificationReactionRequest(
                     action(NotificationActionKind.REACT),
                     UUID.randomUUID(),
@@ -54,7 +58,11 @@ class NotificationActionAccountWorkTest {
     @Test
     fun cancellingOneAccountKeepsAnotherAccountsActionsAndRecords() {
         val leaving =
-            NotificationReplyWorker.notificationReplyRequest(action(NotificationActionKind.REPLY), UUID.randomUUID(), sealed())
+            NotificationReplyWorker.notificationReplyRequest(
+                action(NotificationActionKind.REPLY),
+                UUID.randomUUID(),
+                sealed(),
+            )
         val staying =
             NotificationReplyWorker.notificationReplyRequest(
                 action(NotificationActionKind.REPLY, STAYING),
