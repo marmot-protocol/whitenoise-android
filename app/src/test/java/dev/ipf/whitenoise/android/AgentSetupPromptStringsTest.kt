@@ -87,6 +87,22 @@ class AgentSetupPromptStringsTest {
         }
     }
 
+    /**
+     * Each slot stays in its reviewed clause: the guide comes before the repository it points to, and the owner's
+     * key after the rules. A translation that swapped `%1$s` and `%2$s` would send the agent to read the key and
+     * make the address its owner.
+     */
+    @Test
+    fun everyPromptKeepsEachSlotInItsClause() {
+        localeDirs().forEach { dir ->
+            val name = dir.name
+            val prompt = prompt(dir)
+            val repository = prompt.indexOf("marmot-protocol/marmot-agents")
+            assertTrue("$name: guide slot before the repository", prompt.indexOf(GUIDE_SLOT) in 0 until repository)
+            assertTrue("$name: key slot after the rules", prompt.indexOf(NPUB_SLOT) > prompt.indexOf("sudo"))
+        }
+    }
+
     /** Product and command names stay untranslated, and nothing weakens the agent's safeguards. */
     @Test
     fun everyPromptKeepsItsAnchorsAndSafeguards() {

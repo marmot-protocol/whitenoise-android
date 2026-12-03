@@ -5,11 +5,13 @@ import android.content.Context
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -224,13 +226,25 @@ class AiAgentsScreenTest {
         render(fontScale = 2f)
 
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
-        composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertIsDisplayed()
+        assertWhollyInList(composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)))
 
         documentationOpens = false
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
         composeRule.onNodeWithTag("ai_agents.docs").performClick()
-        composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_guide_failed)).assertIsDisplayed()
+        assertWhollyInList(composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_guide_failed)))
+
+        // The guide's outcome replaced the prompt's: back at the prompt button, no confirmation remains.
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_setup_prompt"))
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertDoesNotExist()
+    }
+
+    /** The whole node, not only its top, lies inside the list's viewport. */
+    private fun assertWhollyInList(node: SemanticsNodeInteraction) {
+        node.assertIsDisplayed()
+        val bounds = node.getUnclippedBoundsInRoot()
+        val list = composeRule.onNodeWithTag("settings.list").getUnclippedBoundsInRoot()
+        assertTrue("$bounds inside $list", bounds.top >= list.top && bounds.bottom <= list.bottom)
     }
 
     /** A repeated tap re-creates the polite live region, so TalkBack announces the same outcome again. */
