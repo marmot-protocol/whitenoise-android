@@ -192,7 +192,8 @@ class NativeBuildTests(unittest.TestCase):
         self.patch = patch.object(build, "NATIVE", self.native)
         self.patch.start()
         self.addCleanup(self.patch.stop)
-        for name in ("media_decoder.cpp", "exports.map"):
+        for name in ("media_decoder.cpp", "exports.map", "media_seccomp.cpp", "seccomp_exports.map",
+                     "process_restriction.h"):
             (self.native / name).write_text("synthetic " + name)
         self.data = {
             "ffmpeg": archive("ffmpeg-9.0.2", {"configure": b"#!/bin/sh\nexit 99\n"}),
@@ -302,7 +303,7 @@ class NativeBuildTests(unittest.TestCase):
             manifest = build.prepare(self.ndk, self.root / "output", list(build.ABIS), opener=self.opener,
                                      command=self.fake_command)
         self.assertEqual(list(build.ABIS), [item["abi"] for item in manifest["artifacts"]])
-        self.assertEqual(4, len([command for command in self.commands if "-shared" in command]))
+        self.assertEqual(8, len([command for command in self.commands if "-shared" in command]))
         self.assertEqual(4, len(self.downloads))
 
     def test_invalid_platform_is_refused_before_any_transport_or_compiler(self):
@@ -352,7 +353,7 @@ class NativeBuildTests(unittest.TestCase):
                     reuse(["arm64-v8a"])
                 library.write_bytes(expected)
         self.assertEqual(4, len(self.downloads))
-        self.assertEqual(1, len([command for command in self.commands if "-shared" in command]))
+        self.assertEqual(2, len([command for command in self.commands if "-shared" in command]))
 
     def test_macos_cache_miss_reports_how_to_build_without_creating_cache(self):
         """A cold macOS build points to the required cache and leaves preparation to Linux."""
@@ -430,6 +431,38 @@ class NativeBuildTests(unittest.TestCase):
         library.write_bytes(b"changed output")
         with self.assertRaisesRegex(ValueError, "cached decoder output differs"):
             self.prepare()
+
+    def test_codec_free_filter_library_is_built_audited_and_bound_beside_the_engine(self):
+        """The still-image filter library links no codec, exports only its loader hook and is cache-verified."""
+        manifest = self.prepare()
+        compile_filter = next(command for command in self.commands
+                              if "-shared" in command and "-Wl,-soname,libmedia_seccomp.so" in command)
+        self.assertTrue(compile_filter[compile_filter.index("-o") - 1].endswith("/native/media_seccomp.cpp"))
+        self.assertIn("-Wl,--version-script=" + str(self.native / "seccomp_exports.map"), compile_filter)
+        self.assertFalse(any(value.endswith(".a") for value in compile_filter))
+        self.assertIn("-Wl,-z,relro,-z,now,--no-undefined", compile_filter)
+        directory = self.root / "output/jniLibs/arm64-v8a"
+        filter_library = directory / "libmedia_seccomp.so"
+        self.assertEqual(build.sha(filter_library), manifest["artifacts"][0]["seccomp_sha256"])
+        expected = filter_library.read_bytes()
+        filter_library.write_bytes(b"changed output")
+        with self.assertRaisesRegex(ValueError, "cached decoder output differs"):
+            self.prepare()
+        filter_library.unlink()
+        with self.assertRaisesRegex(ValueError, re.escape(
+                "cached decoder files differ in arm64-v8a: unexpected [], missing ['libmedia_seccomp.so']")):
+            self.prepare()
+        filter_library.write_bytes(expected)
+        self.assertEqual(manifest, self.prepare())
+
+    def test_changed_filter_library_inputs_cannot_reuse_a_build_identity(self):
+        """Every filter library source and the shared installer header bind the cache identity."""
+        for name in ("media_seccomp.cpp", "seccomp_exports.map", "process_restriction.h"):
+            with self.subTest(name=name):
+                before = build.cache_key(["arm64-v8a"])
+                with (self.native / name).open("a") as output:
+                    output.write("\n// changed\n")
+                self.assertNotEqual(before, build.cache_key(["arm64-v8a"]))
 
     def test_changed_wrapper_or_abi_cannot_reuse_cached_native_outputs(self):
         """Changed wrapper or abi cannot reuse cached native outputs."""

@@ -182,7 +182,7 @@ class FloatingDictationBottomObstacleCoverageTest {
         }
     }
 
-    /** Form actions register their complete painted rail and retire its obstacle when removed. */
+    /** The Share-style footer registers its complete area and retires the obstacle when removed. */
     @Test
     fun stickyFormActionBarRegistersItsWholeAreaAndDisposesIt() {
         val anchor = FloatingDictationAnchor()
@@ -196,7 +196,9 @@ class FloatingDictationBottomObstacleCoverageTest {
                             content = {
                                 Box(Modifier.fillMaxSize()) {
                                     if (visible.value) {
-                                        StickyFormActionBar(Modifier.align(Alignment.BottomCenter)) {
+                                        StickyFormActionBar(
+                                            Modifier.align(Alignment.BottomCenter).floatingDictationFooter(),
+                                        ) {
                                             Button(onClick = {}) { Text("Save") }
                                         }
                                     }
@@ -218,16 +220,23 @@ class FloatingDictationBottomObstacleCoverageTest {
         }
     }
 
-    /** The form rail keeps its painted background behind system insets while dictation is present. */
+    /** The Share-style footer leaves the screen background visible beside the button and behind navigation. */
     @Test
-    fun formRailPaintIncludesTheConsumedNavigationInset() = assertInsetPaint(settings = false)
+    fun formRailLeavesNavigationInsetPaintToTheScreen() {
+        assertInsetPaint(settings = false, expectedInsetColor = Color.Red)
+    }
 
-    /** Settings uses the same inside-Surface inset contract as the form rail. */
+    /** The full-width settings rail continues to paint behind system navigation. */
     @Test
-    fun settingsRailPaintIncludesTheConsumedNavigationInset() = assertInsetPaint(settings = true)
+    fun settingsRailPaintIncludesTheConsumedNavigationInset() {
+        assertInsetPaint(settings = true, expectedInsetColor = Color.Green)
+    }
 
-    /** A red underlay exposes inset padding outside the green production Surface without a golden waiver. */
-    private fun assertInsetPaint(settings: Boolean) {
+    /** Both rails keep the action above the inset, with independently checked paint ownership. */
+    private fun assertInsetPaint(
+        settings: Boolean,
+        expectedInsetColor: Color,
+    ) {
         lateinit var view: View
         val anchor = FloatingDictationAnchor()
         composeRule.setContent {
@@ -244,7 +253,9 @@ class FloatingDictationBottomObstacleCoverageTest {
                                             Button(onClick = {}) { Text("Save") }
                                         }
                                     } else {
-                                        StickyFormActionBar(Modifier.align(Alignment.BottomCenter)) {
+                                        StickyFormActionBar(
+                                            Modifier.align(Alignment.BottomCenter).floatingDictationFooter(),
+                                        ) {
                                             Button(onClick = {}) { Text("Save") }
                                         }
                                     }
@@ -271,10 +282,11 @@ class FloatingDictationBottomObstacleCoverageTest {
         assertTrue(save.bottom <= root.fetchSemanticsNode().boundsInRoot.bottom - 48)
         val pixels = root.captureToImage().toPixelMap()
         val insetPixel = pixels[pixels.width / 2, pixels.height - 10]
-        assertTrue(
-            "the system-bar inset must retain the footer paint",
-            insetPixel.green > 0.9f && insetPixel.red < 0.1f,
-        )
+        assertEquals("the expected surface must paint behind system navigation", expectedInsetColor, insetPixel)
+        if (!settings) {
+            val footerEdgePixel = pixels[2, pixels.height - 48 - 22]
+            assertEquals("the button footer must show the screen background", Color.Red, footerEdgePixel)
+        }
     }
 
     /** The shell-edge capsule stays painted and reachable when adaptive actions occupy a narrower centered pane. */

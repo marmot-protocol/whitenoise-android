@@ -30,6 +30,15 @@ requires `CLONE_THREAD`, `CLONE_VM` and `CLONE_SIGHAND` together, allowing nativ
 threads while preventing a separate child process. It checks the compiled audit
 architecture and rejects x32 syscall numbers on x86_64.
 
+All four isolated media workers carry this filter. The FFmpeg workers
+(`:media_av_decoder`, `:media_av_playback`) install it by loading
+`libmedia_decoder.so`. The still-image (`:media_decoder`) and animation
+(`:animation_decoder`) workers load `libmedia_seccomp.so` in `onBind`, before
+returning the binder that delivers input. That library links no codec and
+exports only `JNI_OnLoad`. Both libraries share `process_restriction.h`, so a
+failed install refuses either load. The still-image app zygote must never load
+either library, because the filter refuses the fork that creates each worker.
+
 `generate_seccomp_filter.py` produces the committed `seccomp_filter.h`. The
 builder requires byte identity and includes both files in cache and provenance
 digests. Host tests evaluate those emitted BPF records for every supported ABI;
@@ -52,7 +61,8 @@ alone is not proof that the worker process has exited.
 `python3 scripts/prepare_media_decoder.py --cache-key` prints the content key
 without downloading or compiling. Repeat `--abi NAME` to select a subset;
 omitting it selects arm64-v8a, armeabi-v7a, x86 and x86_64. The key includes those
-ABIs, the dependency lock, JNI source, export map, seccomp header and generator,
+ABIs, the dependency lock, both JNI sources and export maps, the shared installer
+header, the seccomp header and generator,
 and build script.
 
 The source build uses a Linux x86_64 host, Python 3.12 or newer, and Android NDK
@@ -64,7 +74,8 @@ python3 scripts/prepare_media_decoder.py \
   --ndk "$ANDROID_HOME/ndk/29.0.14206865" --output BUILD_DIRECTORY
 ```
 
-The output contains `jniLibs/ABI/libmedia_decoder.so` and `manifest.json` with
+The output contains `jniLibs/ABI/libmedia_decoder.so`, `jniLibs/ABI/libmedia_seccomp.so`
+and `manifest.json` with
 input and output digests. Completed cache entries are checked before reuse.
 Interrupted downloads and partial builds require inspection. The build uses
 static libraries and hides their symbols behind the JNI export map. ARM builds
