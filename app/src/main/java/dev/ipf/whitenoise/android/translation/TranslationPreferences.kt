@@ -18,12 +18,28 @@ internal data class TranslationChoice(
 
 /** Platform choices only: no source text, rendition, error, revision or request identity is persisted. */
 @Suppress("TooManyFunctions")
+private const val TRANSLATION_PREFERENCES_NAME = "translation_choices"
+
+/** Removes every per-chat translation choice [account] saved, leaving global choices and other accounts. */
+internal fun clearAccountTranslationChoices(
+    context: Context,
+    account: String,
+) {
+    if (account.isBlank()) return
+    val preferences =
+        context.applicationContext.getSharedPreferences(TRANSLATION_PREFERENCES_NAME, Context.MODE_PRIVATE)
+    val prefix = "chat:${account.length}:$account:"
+    val owned = preferences.all.keys.filter { it.startsWith(prefix) }
+    if (owned.isEmpty()) return
+    preferences.edit().apply { owned.forEach(::remove) }.apply()
+}
+
 internal class TranslationPreferences(
     context: Context,
 ) {
     private val preferences =
         context.applicationContext.getSharedPreferences(
-            "translation_choices",
+            TRANSLATION_PREFERENCES_NAME,
             Context.MODE_PRIVATE,
         )
     private val revision = MutableStateFlow(0)

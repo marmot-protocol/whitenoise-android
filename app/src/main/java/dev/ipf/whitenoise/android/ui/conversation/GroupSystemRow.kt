@@ -160,7 +160,7 @@ private fun rememberGroupSystemWave(
     val context = LocalContext.current.applicationContext
     val waveKey =
         waveAccountRef?.takeIf { record.messageIdHex.isNotBlank() }?.let { account ->
-            "${account.length}:$account:${record.groupIdHex}:${record.messageIdHex}"
+            waveHiDismissalKey(account, record.groupIdHex, record.messageIdHex)
         }
     return if (enabled && waveKey != null) {
         rememberWaveHiPreparation("$runtime:$waveKey") {

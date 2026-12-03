@@ -119,8 +119,10 @@ import dev.ipf.whitenoise.android.share.ShareInboundStager
 import dev.ipf.whitenoise.android.share.ShareShortcutPublisher
 import dev.ipf.whitenoise.android.share.ShareStagingStore
 import dev.ipf.whitenoise.android.share.shareResolveMime
+import dev.ipf.whitenoise.android.translation.clearAccountTranslationChoices
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
 import dev.ipf.whitenoise.android.ui.chats.relaysConnectedFromHealth
+import dev.ipf.whitenoise.android.ui.conversation.clearAccountWaveHiDismissals
 import dev.ipf.whitenoise.android.ui.conversation.media.ReceivedVoiceTranscripts
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
@@ -5356,6 +5358,10 @@ class WhiteNoiseAppState private constructor(
                 if (!alertsCleared) {
                     appStateDebug { "local alert preference cleanup will retry during account retention" }
                 }
+                // Channel cleanup above already read the vibration inventory it needs.
+                runCatching { conversationVibrationPreferences.clearAccount(wipedRef) }
+                runCatching { clearAccountTranslationChoices(appContext, wipedRef) }
+                runCatching { clearAccountWaveHiDismissals(appContext, wipedRef) }
             }
             if (!clearHiddenMessagesForAccount(wipedRef)) {
                 appStateDebug { "hidden-message cleanup failed after wipe account=${wipedRef.take(8)}" }

@@ -22,6 +22,9 @@ object MediaCacheDirs {
     const val NATIVE_ATTACHMENT_LEASES = "native_attachment_leases"
     const val COMPOSER_PASTE = "composer_paste"
 
+    /** Photos and videos taken with the in-app camera before they are sent; `file_paths.xml` shares this path. */
+    const val CAMERA = "camera"
+
     /** Private temporary copies of PDFs open in the in-app reader; no FileProvider path exposes them. */
     const val DOCUMENT_READER = "document_reader"
 
@@ -41,6 +44,7 @@ internal fun wipeSessionAttachmentPlaintext(
         MediaCacheDirs.VOICE,
         MediaCacheDirs.VIDEO,
         MediaCacheDirs.COMPOSER_PASTE,
+        MediaCacheDirs.CAMERA,
         MediaCacheDirs.NATIVE_ATTACHMENT_LEASES,
         MediaCacheDirs.UPLOAD_SOURCES,
         MediaCacheDirs.DOCUMENT_READER,

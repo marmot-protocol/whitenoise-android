@@ -68,6 +68,19 @@ class ConversationVibrationPreferences(
         }
     }
 
+    /** Removes every vibration selection [accountRef] made, leaving other accounts' selections. */
+    fun clearAccount(accountRef: String) {
+        val account = accountRef.trim().takeIf(String::isNotEmpty) ?: return
+        val prefix = "$account|"
+        synchronized(mutationLock) {
+            val current = readSelections(preferences)
+            val updated = current.filterKeys { !it.startsWith(prefix) }
+            _state.value = updated
+            if (updated.size == current.size) return
+            preferences.edit().putStringSet(KEY_SELECTIONS, updated.map(::encodeSelection).toSet()).apply()
+        }
+    }
+
     /** Returns every group id with a stored local vibration selection for [accountRef]. */
     fun groupIdsForAccount(accountRef: String): Set<String> {
         val account = accountRef.trim().takeIf(String::isNotEmpty) ?: return emptySet()

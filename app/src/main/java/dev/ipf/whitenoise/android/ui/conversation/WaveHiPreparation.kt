@@ -13,6 +13,28 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val WAVE_DISMISSAL_READ_TIMEOUT_MS = 5_000L
+private const val WAVE_DISMISSALS_PREFERENCES_NAME = "whitenoise.wave_dismissals"
+
+/** The dismissal key for one Wave Hi prompt; it starts with the account so a wipe can find that account's entries. */
+internal fun waveHiDismissalKey(
+    account: String,
+    groupIdHex: String,
+    messageIdHex: String,
+): String = "${account.length}:$account:$groupIdHex:$messageIdHex"
+
+/** Removes every Wave Hi dismissal [account] saved, leaving other accounts' dismissals. */
+internal fun clearAccountWaveHiDismissals(
+    context: Context,
+    account: String,
+) {
+    if (account.isEmpty()) return
+    val preferences =
+        context.applicationContext.getSharedPreferences(WAVE_DISMISSALS_PREFERENCES_NAME, Context.MODE_PRIVATE)
+    val prefix = "${account.length}:$account:"
+    val owned = preferences.all.keys.filter { it.startsWith(prefix) }
+    if (owned.isEmpty()) return
+    preferences.edit().apply { owned.forEach(::remove) }.apply()
+}
 
 /** Only an Android action dismissal; membership and send acceptance remain native-owned. */
 internal class WaveHiDismissal(
@@ -25,7 +47,7 @@ internal suspend fun loadWaveHiDismissal(
     key: String,
 ): WaveHiDismissal =
     withContext(Dispatchers.IO) {
-        val preferences = context.getSharedPreferences("whitenoise.wave_dismissals", Context.MODE_PRIVATE)
+        val preferences = context.getSharedPreferences(WAVE_DISMISSALS_PREFERENCES_NAME, Context.MODE_PRIVATE)
         WaveHiDismissal(preferences.getBoolean(key, false)) {
             preferences.edit().putBoolean(key, true).apply()
         }
