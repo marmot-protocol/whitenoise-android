@@ -102,6 +102,15 @@ class ReleaseLogHygieneCoverageTest {
         val widened = "$exact\n-assumenosideeffects class android.util.Log { public static int i(...); }"
         assertTrue("public static int i(...);" in requireNotNull(logStripMembers(widened)))
         assertNull(logStripMembers("$exact\n-assumenosideeffects class android.util.Log"))
+        val logPatterns = listOf("**", "android.**", "android.util.*", "android.util.Lo?", "* extends android.util.Log")
+        logPatterns.forEach { pattern ->
+            val wildcard = "$exact\n-assumenosideeffects class $pattern { public static int i(...); }"
+            assertTrue(pattern, "public static int i(...);" in requireNotNull(logStripMembers(wildcard)))
+        }
+        listOf("kotlin.jvm.internal.Intrinsics", "android.*", "!android.util.Log,**").forEach { pattern ->
+            val other = "$exact\n-assumenosideeffects class $pattern { public static void check(...); }"
+            assertEquals(pattern, logStripMembers(exact), logStripMembers(other))
+        }
         assertTrue(disablesOptimization("$exact\n-dontoptimize"))
         assertFalse(disablesOptimization("$exact\n# -dontoptimize"))
     }
@@ -109,15 +118,24 @@ class ReleaseLogHygieneCoverageTest {
     @Test
     fun guardParserFollowsTheGuardedBlockOrStatement() {
         val call = "Log.i(\"T\", line)"
-        listOf("if (gate) $call", "if (gate) {\n  runCatching { $call }\n}", "if (gate)\n  $call").forEach { source ->
-            assertTrue(source, source.isGuardedBy(source.indexOf(call), "gate"))
-        }
+        listOf(
+            "if (gate) $call",
+            "if (gate) {\n  runCatching { $call }\n}",
+            "if (gate)\n  $call",
+            "if (gate) /* why */ $call",
+            "val url = \"wss://host\" // note\nif (gate) $call",
+            "if (gate) Log.i(\n    \"T\",\n    line,\n)",
+        ).forEach { source -> assertTrue(source, source.isGuardedBy(source.indexOf(call.take(6)), "gate")) }
         listOf(
             "if (gate) {}\n$call",
             "if (gate) other()\n$call",
             "if (gate) { other() }\n$call",
             "if (other) $call",
             "if (gate || debug) $call",
+            "if (gate) Unit else $call",
+            "if (gate) return; $call",
+            "// if (gate)\n$call",
+            "/* if (gate) { /* nested */ } */ $call",
         ).forEach { source -> assertFalse(source, source.isGuardedBy(source.indexOf(call), "gate")) }
     }
 
@@ -134,24 +152,44 @@ class ReleaseLogHygieneCoverageTest {
             "Log.w(\"T\", Log.getStackTraceString(t))",
             "Log.w(\"T\", t.stackTraceToString())",
             "if (BuildConfig.DEBUG) other()\nLog.w(\"T\", \"failed\", t)",
+            "if (BuildConfig.DEBUG) Unit else Log.w(\"T\", \"failed\", t)",
+            "if (BuildConfig.DEBUG) return; Log.w(\"T\", \"failed\", t)",
+            "// if (BuildConfig.DEBUG)\nLog.w(\"T\", \"failed\", t)",
+            "/* if (BuildConfig.DEBUG) { /* nested */ } */ Log.w(\"T\", \"failed\", t)",
+            "Log.w(\"T\", \"failed \${t?.message}\")",
+            "Log.w(\"T\", \"failed \" + t?.cause)",
+            "Log.w(tag = \"T\", tr = t)",
+            "Log.e(tag = \"T\", msg = \"failed\", tr = t)",
+            "Log.w(\"T\", t.cause)",
+            "Log.wtf(\"T\", describe(t))",
         ).forEach { log -> assertEquals(log, 1, throwableLogLeaks(caught(log)).size) }
+        listOf(
+            "fun report(error: IllegalStateException) {\n    Log.e(\"T\", \"failed \$error\")\n}",
+            "val log = { failure: Throwable -> Log.e(\"T\", \"\${failure.message}\") }",
+            "fun report(problem: OutOfMemoryError) = Log.e(\"T\", \"failed \" + problem)",
+            "fun report(cause: kotlin.Exception?) = Log.i(\"T\", \"failed \${cause?.localizedMessage}\")",
+        ).forEach { source -> assertEquals(source, 1, throwableLogLeaks(source).size) }
         listOf(
             "Log.w(\"T\", \"failed type=\${t.javaClass.simpleName}\")",
             "if (BuildConfig.DEBUG) Log.w(\"T\", \"failed\", t)",
             "if (BuildConfig.DEBUG) {\n    Log.w(\"T\", \"failed\", t)\n}",
+            "if (BuildConfig.DEBUG) /* trace */ Log.w(\"T\", \"failed\", t)",
+            "Log.w(\"T\", \"failed type=\${t?.javaClass?.simpleName}\")",
+            "Log.w(tag = \"T\", msg = \"see wss://host\")",
+            "// Log.w(\"T\", \"failed\", t)",
         ).forEach { log -> assertEquals(log, emptyList<String>(), throwableLogLeaks(caught(log))) }
     }
 
     private fun caught(log: String) = "try {\n    work()\n} catch (t: Exception) {\n    $log\n}"
 
-    private fun assertOnlyLogCall(file: String) = assertEquals(1, ANDROID_LOG_CALL.findAll(file).count())
+    private fun assertOnlyLogCall(file: String) = assertEquals(1, ANDROID_LOG_CALL.findAll(file.maskComments()).count())
 
     private fun assertGuardedOnlyCall(
         body: String,
         call: String,
         condition: String,
     ) {
-        val callAt = body.indexOf(call)
+        val callAt = body.maskComments().indexOf(call)
         assertTrue("$call is missing", callAt >= 0)
         assertTrue("$call must sit inside if ($condition)", body.isGuardedBy(callAt, condition))
     }
