@@ -173,6 +173,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNativeForegroundMeasureAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/KeptMediaCardDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/SharedImageViewerPinchDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentSaveRollbackDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReplyConstraintSafetyAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/medialibrary/AccountAttachmentLibraryFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsImeTest.kt'

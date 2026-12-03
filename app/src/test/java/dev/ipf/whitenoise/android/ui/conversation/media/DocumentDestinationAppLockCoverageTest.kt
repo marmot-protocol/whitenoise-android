@@ -173,6 +173,26 @@ class DocumentDestinationAppLockCoverageTest {
             assertArrayEquals(payload, source.readBytes())
         }
 
+    @Test
+    fun rollbackFailurePreservesTheSaveFailure() =
+        runBlocking {
+            createDocument(empty = true)
+            provider.deleteAllowed = false
+            val truncateFailure = UnsupportedOperationException("synthetic truncate failure")
+            provider.truncateFailure = truncateFailure
+            val ownerRetired = CancellationException("synthetic owner retirement")
+            val requireOwner = { if (provider.openModes.isNotEmpty()) throw ownerRetired }
+
+            val failure =
+                runCatching {
+                    saveDocumentToChosenDestination(context, source, requireOwner) { destination }
+                }.exceptionOrNull()
+
+            assertSame(ownerRetired, failure)
+            assertSame(truncateFailure, ownerRetired.suppressed.single())
+            assertEquals(listOf("w", "wt"), provider.openModes)
+        }
+
     /** Parent cancellation during the write still rolls the picked document back. */
     @Test
     fun cancellationDuringCopyRemovesCreatedDocument() =
@@ -476,6 +496,7 @@ class FixtureDocuments : ContentProvider() {
     val deletionAttempts = mutableListOf<Long>()
     val openModes = mutableListOf<String>()
     var deleteAllowed = true
+    var truncateFailure: RuntimeException? = null
 
     /** Accepts creation without extra setup. */
     override fun onCreate() = true
@@ -498,6 +519,7 @@ class FixtureDocuments : ContentProvider() {
         mode: String,
     ): ParcelFileDescriptor {
         openModes += mode
+        if (mode == "wt") truncateFailure?.let { throw it }
         return ParcelFileDescriptor.open(fileFor(uri), ParcelFileDescriptor.parseMode(mode))
     }
 
