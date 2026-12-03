@@ -13,7 +13,6 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
@@ -64,10 +63,7 @@ class NativeRetainedMediaOfflineTest {
                 appState = fixture.state,
                 initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
             )
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("activeNetworkTypesSnapshot")
-            .apply { isAccessible = true }
-            .set(fixture.state, emptySet<MediaAutoDownloadNetwork>())
+        fixture.state.network.activeNetworkTypesSnapshot = emptySet<MediaAutoDownloadNetwork>()
     }
 
     /** Cancels fixture transfers and removes its private temporary cache. */

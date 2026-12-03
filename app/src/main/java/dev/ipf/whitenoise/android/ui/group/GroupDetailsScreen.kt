@@ -5,31 +5,14 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,112 +32,55 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.LeaveAction
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.core.chatFolderChatIds
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.acknowledgeDisbandFailure
 import dev.ipf.whitenoise.android.state.cancelBlockedLeave
-import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.conversationNotifyMode
 import dev.ipf.whitenoise.android.state.conversationVibrationPattern
-import dev.ipf.whitenoise.android.state.disbandGroup
-import dev.ipf.whitenoise.android.state.enableAccountDevices
-import dev.ipf.whitenoise.android.state.enableGroupDisbanding
 import dev.ipf.whitenoise.android.state.exportConversationTranscriptFile
-import dev.ipf.whitenoise.android.state.folderMemberIds
 import dev.ipf.whitenoise.android.state.inviteProfileToGroups
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
-import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
-import dev.ipf.whitenoise.android.state.updateMessageRetention
-import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
-import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.ErrorCallout
-import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
-import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
-import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
-import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
-import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
-import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.medialibrary.MediaLibraryRoute
-import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedAttachmentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTiles
 import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileGroupPickerState
-import dev.ipf.whitenoise.android.ui.settings.DiagnosticRow
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
-import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
-import dev.ipf.whitenoise.android.ui.settings.SettingsSection
-import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
-import dev.ipf.whitenoise.android.ui.settings.rememberMeasuredContourClick
-import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
-import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
-import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
-import dev.ipf.whitenoise.android.ui.theme.Dimens
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 @Composable
 internal fun GroupDetailsLocalDeleteControl(
@@ -201,9 +127,6 @@ internal fun GroupDetailsLocalDeleteControl(
         )
     }
 }
-
-// Members shown in Group Details before the "See all" expander.
-private const val GROUP_MEMBERS_PREVIEW_COUNT = 5
 
 /** Save just the stable picker fields needed to restore an in-progress Add Members selection. */
 internal val AddMemberSelectionSaver =
@@ -277,20 +200,28 @@ internal fun GroupDetailsScreen(
             }
         }
         // Child destinations replace the scaffold; retain its geometry with the retained scroll owner.
-        var nameBottom by remember(controller) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
-        var headerBottom by remember(controller) { mutableFloatStateOf(0f) }
-        val showHeaderIdentity by remember(detailsScrollState, controller) {
-            derivedStateOf { detailsScrollState.value > 0 && headerBottom > 0f && nameBottom <= headerBottom }
-        }
+        val nameBottomState = remember(controller) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+        val nameBottom by nameBottomState
+        val headerBottomState = remember(controller) { mutableFloatStateOf(0f) }
+        val headerBottom by headerBottomState
+        val showHeaderIdentityState =
+            remember(detailsScrollState, controller) {
+                derivedStateOf { detailsScrollState.value > 0 && headerBottom > 0f && nameBottom <= headerBottom }
+            }
+        val showHeaderIdentity by showHeaderIdentityState
         val membersListState = key(controller) { rememberLazyListState() }
         // Saved together so a recreated shortcut-opened Members page reopens with its Back-to-chat origin.
-        var membersExpanded by rememberSaveable(controller.group.groupIdHex) {
-            mutableStateOf(autoOpenMembers && !controller.isDm)
-        }
-        var membersAutoOpened by rememberSaveable(controller.group.groupIdHex) { mutableStateOf(autoOpenMembers) }
-        var memberSearchOpen by remember(controller) { mutableStateOf(false) }
-        var memberQuery by remember(controller, appState.activeAccountRef) { mutableStateOf("") }
-        var memberSearchRetry by remember(controller) { mutableIntStateOf(0) }
+        val membersExpandedState =
+            rememberSaveable(controller.group.groupIdHex) { mutableStateOf(autoOpenMembers && !controller.isDm) }
+        var membersExpanded by membersExpandedState
+        val membersAutoOpenedState =
+            rememberSaveable(controller.group.groupIdHex) { mutableStateOf(autoOpenMembers) }
+        var membersAutoOpened by membersAutoOpenedState
+        val memberSearchOpenState = remember(controller) { mutableStateOf(false) }
+        val memberQueryState = remember(controller, appState.activeAccountRef) { mutableStateOf("") }
+        val memberQuery by memberQueryState
+        val memberSearchRetryState = remember(controller) { mutableIntStateOf(0) }
+        val memberSearchRetry by memberSearchRetryState
         val memberResolution =
             rememberGroupMemberSearchResolution(memberQuery, appState, controller, memberSearchRetry)
         // Reuse the established account/runtime admission owner for protected route drawing.
@@ -304,12 +235,15 @@ internal fun GroupDetailsScreen(
         val showGroupInfo = subScreens.current == ChatDetailsDestination.GroupInfo
         val showNotificationSettings = subScreens.current == ChatDetailsDestination.NotificationSettings
         val showVibrationPatternDialogState = remember { mutableStateOf(false) }
-        var showDmAddToGroups by remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var mediaLibraryCategory by remember(controller) { mutableStateOf<SharedContentCategory?>(null) }
+        val showDmAddToGroupsState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        var showDmAddToGroups by showDmAddToGroupsState
+        val mediaLibraryCategoryState = remember(controller) { mutableStateOf<SharedContentCategory?>(null) }
+        var mediaLibraryCategory by mediaLibraryCategoryState
         val showBubbleColors = subScreens.current == ChatDetailsDestination.BubbleColors
         val showFolderCreateState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var showFolderCreate by showFolderCreateState
-        var addingDmPeerToGroups by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val addingDmPeerToGroupsState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        var addingDmPeerToGroups by addingDmPeerToGroupsState
         // A requested picker stays closed until the roster is authoritative. This
         // avoids excluding candidates against a stale or empty member snapshot.
         val showAddMemberState =
@@ -349,10 +283,10 @@ internal fun GroupDetailsScreen(
         // role to another member (issue #417).
         val showTransferAdminState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var showTransferAdmin by showTransferAdminState
-        var disbandConfirmOpen by remember(controller, appState.activeAccountRef, appState.runtimeGeneration) {
-            mutableStateOf(false)
-        }
-        var accountDevicesConfirmOpen by rememberGroupAccountDevicesConfirmation(controller)
+        val disbandConfirmOpenState =
+            remember(controller, appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf(false) }
+        val accountDevicesConfirmOpenState = rememberGroupAccountDevicesConfirmation(controller)
+        var accountDevicesConfirmOpen by accountDevicesConfirmOpenState
         val accountDevicesReadiness =
             observeGroupAccountDevicesReadiness(controller) { accountDevicesConfirmOpen = false }
         // #1131: when set, the transfer-admin picker is being used as the first step
@@ -363,10 +297,14 @@ internal fun GroupDetailsScreen(
         var transferThenLeaveName by transferThenLeaveNameState
         // Follow remote admin changes while the details screen stays open.
         GroupManagementSnapshotRefreshEffect(controller)
-        var mlsState by remember(controller.group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
-        var mlsLoading by remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var pushDebugInfo by remember(controller.group.groupIdHex) { mutableStateOf<GroupPushDebugInfoFfi?>(null) }
-        var pushDebugLoading by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val mlsStateState = remember(controller.group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
+        var mlsState by mlsStateState
+        val mlsLoadingState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        var mlsLoading by mlsLoadingState
+        val pushDebugInfoState = remember(controller.group.groupIdHex) { mutableStateOf<GroupPushDebugInfoFfi?>(null) }
+        var pushDebugInfo by pushDebugInfoState
+        val pushDebugLoadingState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        var pushDebugLoading by pushDebugLoadingState
         // Scoped to the visible group; the controller mutation continues on appState
         // if the user switches conversations, but this sheet stops tracking it.
         val activeMutationState =
@@ -387,8 +325,11 @@ internal fun GroupDetailsScreen(
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
         val transcriptSave = rememberConversationTranscriptSave(appState, controller)
-        var transcriptExportInFlight by remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var pendingTranscriptShareFile by remember(controller.group.groupIdHex) { mutableStateOf<java.io.File?>(null) }
+        val transcriptExportInFlightState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        var transcriptExportInFlight by transcriptExportInFlightState
+        val pendingTranscriptShareFileState =
+            remember(controller.group.groupIdHex) { mutableStateOf<java.io.File?>(null) }
+        var pendingTranscriptShareFile by pendingTranscriptShareFileState
         val transcriptShareLauncher =
             rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
                 pendingTranscriptShareFile?.delete()
@@ -665,7 +606,7 @@ internal fun GroupDetailsScreen(
         // user's role in the group. Shared by the overflow item and the bottom
         // destructive button so both surfaces stay in lockstep. The display name
         // is resolved here (not in the dialog) so the variants read the same title.
-        fun requestLeave(displayName: String) {
+        fun requestGroupLeave(displayName: String) {
             controller.clearLastMutationError()
             appState.launchMutation {
                 when (controller.leaveAction()) {
@@ -706,7 +647,7 @@ internal fun GroupDetailsScreen(
             )
         }
 
-        fun exportTranscript() {
+        fun exportGroupTranscript() {
             if (transcriptExportInFlight || transcriptSave.busy) return
             transcriptExportInFlight = true
             appState.launchMutation {
@@ -797,13 +738,14 @@ internal fun GroupDetailsScreen(
                 ),
             )
         val autoReadPopupOwner = remember(controller, appState.activeAccountRef, appState.runtimeGeneration) { Any() }
-        var autoReadPopupSource by remember(autoReadPopupOwner) {
-            mutableStateOf<dev.ipf.whitenoise.android.ui.common.PopupSourceActivation?>(null)
-        }
-        var showAutoReadPicker by remember(autoReadPopupOwner) { mutableStateOf(false) }
-        var showTranslationPicker by remember(controller) { mutableStateOf(false) }
-        var showDisappearingPicker by remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var showFolderPicker by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val autoReadPopupSourceState =
+            remember(autoReadPopupOwner) {
+                mutableStateOf<dev.ipf.whitenoise.android.ui.common.PopupSourceActivation?>(null)
+            }
+        val showAutoReadPickerState = remember(autoReadPopupOwner) { mutableStateOf(false) }
+        val showTranslationPickerState = remember(controller) { mutableStateOf(false) }
+        val showDisappearingPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
 
         mediaLibraryCategory?.let { category ->
             BackHandler { mediaLibraryCategory = null }
@@ -879,6 +821,10 @@ internal fun GroupDetailsScreen(
                     ) = runGroupMutation(action, mutation, target, onSuccess, onAccepted)
 
                     override fun reviewAbandonment() = requestAbandonment()
+
+                    override fun requestLeave(displayName: String) = requestGroupLeave(displayName)
+
+                    override fun exportTranscript() = exportGroupTranscript()
                 },
             )
         if (GroupDetailsSheets(sheetInputs, sheetActions)) return@PreparedGroupAvatarContent
@@ -917,1063 +863,94 @@ internal fun GroupDetailsScreen(
                 },
             )
         }
-        // #612 order (groupMembersInDisplayOrder) over display names resolved once into a map, so the sort
-        // does pure reads. Prefetch member profiles here so the title map can stay a pure read
-        // (contactDisplayNameCached); the profile/nickname revision key rebuilds it once names or local
-        // aliases land, and an unchanged map skips the re-sort.
-        val memberRoster: @Composable () -> GroupMemberRosterLists = {
-            val presentedMembers = controller.presentedMembers
-            LaunchedEffect(presentedMembers, controller.pendingInviteMemberRefs) {
-                appState.requestProfiles(
-                    presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs,
-                )
-            }
-            val memberTitlesByHex =
-                remember(presentedMembers, appState.profileRevisionForCompose) {
-                    presentedMembers.associate {
-                        it.memberIdHex to appState.contactDisplayNameCached(it.memberIdHex)
-                    }
-                }
-            val displayedMembers =
-                remember(presentedMembers, activeAccountIdHex, memberTitlesByHex) {
-                    groupMembersInDisplayOrder(
-                        presentedMembers,
-                        memberTitlesByHex,
-                        isSelf = { GroupProjector.isActiveAccountMember(it, activeAccountIdHex) },
-                        isAdmin = controller::isAdmin,
-                    )
-                }
-            val memberNeedle = memberQuery.trim()
-            val visibleMembers =
-                when {
-                    memberNeedle.isNotEmpty() ->
-                        displayedMembers.filter {
-                            GroupMemberIdentitySearch.matches(
-                                memberNeedle,
-                                memberResolution.hex,
-                                it.memberIdHex,
-                                memberTitlesByHex[it.memberIdHex].orEmpty(),
-                            )
-                        }
-                    membersExpanded || displayedMembers.size <= GROUP_MEMBERS_PREVIEW_COUNT ->
-                        displayedMembers
-                    else -> displayedMembers.take(GROUP_MEMBERS_PREVIEW_COUNT)
-                }
-            GroupMemberRosterLists(displayedMembers, visibleMembers)
-        }
-        // The members heading with its search toggle and field, then the search status.
-        val memberHeader: @Composable (List<AppGroupMemberRecordFfi>) -> Unit = { visibleMembers ->
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f)) {
-                    SettingsSection(stringResource(R.string.members))
-                }
-                IconButton(
-                    onClick = {
-                        memberSearchOpen = !memberSearchOpen
-                        if (!memberSearchOpen) memberQuery = ""
-                    },
-                    modifier = Modifier.padding(end = Dimens.spaceSm),
-                ) {
-                    Icon(
-                        painterResource(
-                            if (memberSearchOpen) R.drawable.ic_close else R.drawable.ic_search,
-                        ),
-                        contentDescription = stringResource(R.string.search_members),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            val memberSearchCollapse = rememberSearchCollapse(memberSearchOpen)
-            if (memberSearchOpen || memberSearchCollapse.closing) {
-                // The slot keeps its height while the closed field shrinks into the icon.
-                Box(Modifier.fillMaxWidth().searchCollapseHost(memberSearchCollapse)) {
-                    if (memberSearchOpen) {
-                        CompositionLocalProvider(LocalSearchCollapse provides memberSearchCollapse) {
-                            FlowSearchField(
-                                value = memberQuery,
-                                onValueChange = { memberQuery = it },
-                                placeholder = stringResource(R.string.search_members),
-                                clipboardInput = GroupMemberIdentitySearch::clipboardInput,
-                                modifier =
-                                    Modifier
-                                        .testTag("chat_info.member_search")
-                                        .padding(horizontal = Dimens.spaceLg)
-                                        .padding(bottom = Dimens.spaceSm)
-                                        .searchExpandReveal(memberQuery),
-                            )
-                        }
-                    } else {
-                        val heightDp =
-                            with(LocalDensity.current) { memberSearchCollapse.hostHeightPx.toDp() }
-                        Spacer(Modifier.fillMaxWidth().height(heightDp))
-                    }
-                }
-            }
-            val memberNeedle = memberQuery.trim()
-            if (memberResolution.resolving) {
-                val resolvingDescription = stringResource(R.string.recipient_preview_resolving)
-                CircularProgressIndicator(
-                    Modifier
-                        .padding(horizontal = Dimens.spaceLg)
-                        .semantics {
-                            contentDescription = resolvingDescription
-                            liveRegion = LiveRegionMode.Polite
-                        },
-                )
-            } else if (memberNeedle.isNotEmpty() && visibleMembers.isEmpty()) {
-                Text(
-                    stringResource(R.string.no_matches),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Dimens.spaceLg),
-                )
-                if (memberResolution.canRetry) {
-                    TextButton(onClick = { memberSearchRetry++ }) { Text(stringResource(R.string.retry)) }
-                }
-            }
-        }
-        val inviteDeliveries = if (isDm) null else rememberGroupInviteDeliveries(appState, controller)
-        val accountDeviceBlockers = rememberGroupAccountDeviceBlockers(accountDevicesReadiness, controller.isSelfAdmin)
-        val memberRow: @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit =
-            { index, member, count, roster ->
-                GroupMemberRosterRow(
-                    appState = appState,
-                    controller = controller,
-                    member = member,
-                    index = index,
-                    count = count,
-                    isSelfRow = GroupProjector.isActiveAccountMember(member, activeAccountIdHex),
-                    mutationPending =
-                        controller.isMemberMutationPending(member.memberIdHex) ||
-                            activeMutation?.target == member.memberIdHex,
-                    nativeGroup = roster.token,
-                    suppressChrome = roster.suppressChrome,
-                    inviteDeliveries = inviteDeliveries,
-                    accountDeviceBlock = accountDeviceBlockers[member.memberIdHex.lowercase()],
-                )
-            }
-        val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
-            GroupPendingInviteRow(appState, invite) { clipboard.copy(it) }
-        }
-        val memberContent: @Composable () -> Unit = {
-            if (!isDm) {
-                // Keep the member header, identities, pending invitations and the
-                // full-roster action in one contiguous primary section. PersonRow
-                // already provides Material touch heights and internal padding.
-                Column(Modifier.testTag("chat_info.members")) {
-                    if (!rosterReady) {
-                        rosterLoadStatus()
-                    } else {
-                        val (displayedMembers, visibleMembers) = memberRoster()
-                        memberHeader(visibleMembers)
-                        val memberNeedle = memberQuery.trim()
-                        val roster = rememberGroupMemberRosterSurface(detailsMorph, membersExpanded)
-                        Column(Modifier.fillMaxWidth().then(roster.modifier)) {
-                            GroupMemberIdentityRows(visibleMembers) { index, member ->
-                                memberRow(index, member, visibleMembers.size, roster)
-                            }
-                        }
-                        val canExpandMembers =
-                            memberNeedle.isEmpty() &&
-                                !membersExpanded &&
-                                displayedMembers.size > GROUP_MEMBERS_PREVIEW_COUNT
-                        if (canExpandMembers) {
-                            SettingsGroup(
-                                modifier =
-                                    Modifier
-                                        .padding(top = WhiteNoiseSpacing.Related)
-                                        .testTag("chat_info.all_members"),
-                            ) {
-                                row("all_members") { rowContext ->
-                                    SettingsLink(
-                                        context = rowContext,
-                                        title = stringResource(R.string.see_all_members),
-                                        routeKey = "members",
-                                        onClick = {
-                                            membersAutoOpened = false
-                                            membersExpanded = true
-                                        },
-                                        leading = {
-                                            SettingsLeadingIcon(R.drawable.ic_group)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        groupPendingInvites(controller, inviteDeliveries).forEach { pendingInviteRow(it) }
-                    }
-                }
-            }
-        }
+        val memberInputs =
+            GroupDetailsMembersInputs(
+                sheets = sheetInputs,
+                listState = membersListState,
+                expandedState = membersExpandedState,
+                autoOpenedState = membersAutoOpenedState,
+                searchOpenState = memberSearchOpenState,
+                queryState = memberQueryState,
+                searchRetryState = memberSearchRetryState,
+                resolution = memberResolution,
+                accountDevicesReadiness = accountDevicesReadiness,
+                clipboard = clipboard,
+                groupFeedback = groupFeedback,
+                rosterLoadStatus = rosterLoadStatus,
+            )
+        val memberSections = groupDetailsMemberSections(memberInputs)
         if (membersExpanded && !isDm) {
-            val closeMembers = { if (membersAutoOpened) onBack() else membersExpanded = false }
-            BackHandler(onBack = closeMembers)
-            detailsRoute {
-                // Lazy: opening a large group composes only the member rows on screen.
-                val lists = if (rosterReady) memberRoster() else null
-                val memberCount = lists?.visible?.size ?: 0
-                val roster = rememberMembersPageRoster(detailsMorph, membersExpanded, membersListState, memberCount)
-                GroupMembersScreen(
-                    onBack = closeMembers,
-                    listState = membersListState,
-                    feedback = groupFeedback,
-                    roster = roster,
-                ) {
-                    if (lists == null) {
-                        item(key = "roster-status") { rosterLoadStatus() }
-                    } else {
-                        val visibleMembers = lists.visible
-                        val keys = groupMemberRowKeys(visibleMembers)
-                        item(key = "roster-header") { PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) } }
-                        items(
-                            count = visibleMembers.size,
-                            key = { keys[it] },
-                            contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE },
-                        ) { index ->
-                            memberRow(index, visibleMembers[index], visibleMembers.size, roster)
-                        }
-                        items(groupPendingInvites(controller, inviteDeliveries)) { pendingInviteRow(it) }
-                    }
-                }
-            }
+            GroupDetailsMembersPage(memberInputs, memberSections)
             return@PreparedGroupAvatarContent
         }
         if (subScreens.current == ChatDetailsDestination.Relays) {
-            BackHandler { subScreens.close() }
-            detailsRoute {
-                GroupRelaySettingsScreen(
-                    relays = controller.group.relays,
-                    isDm = isDm,
-                    isAdmin = controller.isSelfAdmin,
-                    onBack = subScreens::close,
-                    feedback = groupFeedback,
-                )
-            }
+            GroupDetailsRelaysPage(sheetInputs, groupFeedback)
             return@PreparedGroupAvatarContent
         }
 
         val groupAvatar = rememberConversationGroupAvatar(appState, controller)
-        val encryptedGroupAvatar = groupAvatar.image
-        detailsRoute {
-            WhiteNoiseScaffold(
-                scrollBehavior = detailsScrollBehavior,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                topBar = {
-                    WhiteNoiseTopBar(
-                        title = conversationTitle,
-                        onBack = onBack,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier =
-                            Modifier.onGloballyPositioned {
-                                headerBottom = it.positionInWindow().y + it.size.height
-                            },
-                        titleContent = {
-                            if (showHeaderIdentity) {
-                                Row(
-                                    modifier = Modifier.testTag("chat_info.header_identity"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(Modifier.size(32.dp).testTag("chat_info.header_avatar")) {
-                                        Avatar(
-                                            title = conversationTitle,
-                                            seed = controller.avatarAccount ?: controller.group.groupIdHex,
-                                            size = 32.dp,
-                                            pictureUrl = groupAvatar.pictureUrl.takeIf { encryptedGroupAvatar == null },
-                                            picture = encryptedGroupAvatar,
-                                            groupAnimation = groupAvatar.groupAnimation,
-                                            pictureDomain = groupAvatar.pictureDomain,
-                                            followedAccount = controller.avatarAccount?.takeIf { isDm },
-                                        )
-                                    }
-                                    EmojiLabel(
-                                        conversationTitle,
-                                        modifier = Modifier.weight(1f).testTag("chat_info.header_name"),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.titleLarge,
-                                    )
-                                }
-                            }
-                        },
-                    )
-                },
-            ) { padding ->
-                // The engine rejects all ordinary outbound group work while a disband
-                // converges and forever after it lands; don't advertise actions that
-                // can only fail. Local-only actions (archive, local delete) keep the
-                // plain in-flight gate.
-                val collapseLongMessages = appState.collapseLongMessagesInGroup(controller.group.groupIdHex)
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .then(detailsViewport.second)
-                        .fadingVerticalScroll(detailsScrollState)
-                        .testTag("chat_info.list")
-                        .padding(bottom = 24.dp),
-                ) {
-                    // The chat header unfolds into this card, like the other details cards.
-                    Box(Modifier.settingsCardMorph()) {
-                        GroupDetailsHeader(
-                            title = conversationTitle,
-                            subtitle =
-                                if (isDm) {
-                                    ""
-                                } else if (!rosterReady) {
-                                    stringResource(R.string.members)
-                                } else {
-                                    stringResource(R.string.group_details_subtitle, controller.presentedMemberCount)
-                                },
-                            description =
-                                if (isDm) {
-                                    dmPeerNpub
-                                        ?.let { IdentityFormatter.short(it, prefix = 12, suffix = 8) }
-                                        .orEmpty()
-                                } else {
-                                    controller.group.description
-                                },
-                            // Show the DM peer's avatar + initials seed here — the same
-                            // peer metadata the top bar and chat-list row resolve (#837).
-                            // A group keeps its own avatar (controller.avatarUrl falls back
-                            // to the group avatar; avatarAccount is null for groups).
-                            seed = controller.avatarAccount ?: controller.group.groupIdHex,
-                            pictureUrl = groupAvatar.pictureUrl,
-                            picture = encryptedGroupAvatar,
-                            groupAnimation = groupAvatar.groupAnimation,
-                            archived = controller.presentedArchived,
-                            readLocalBytes = groupAvatar.readOriginalBytes,
-                            followedAccount = controller.avatarAccount?.takeIf { isDm },
-                            // A group's URL picture decodes single-use, a direct chat's peer picture
-                            // in the public profiles.
-                            pictureDomain = groupAvatar.pictureDomain,
-                            onEdit =
-                                if (canShowEditAction) {
-                                    { showEditGroup = true }
-                                } else {
-                                    null
-                                },
-                            editEnabled = activeMutation == null && !controller.mutationInFlight,
-                            onAddDescription =
-                                if (!isDm && canEdit && controller.group.description.isBlank()) {
-                                    { showEditGroup = true }
-                                } else {
-                                    null
-                                },
-                            descriptionCopyValue = dmPeerNpub.takeIf { isDm },
-                            onNameBottom = { nameBottom = it },
-                        )
-                    }
-
-                    ChatInfoQuickActions(
-                        onOpenProfile =
-                            dmPeerNpub?.takeIf { isDm }?.let { npub ->
-                                { origin -> appState.presentProfile(npub, origin = origin) }
-                            },
-                        onAddMembers = openAddMembers.takeIf { !isDm && canEdit },
-                        addMembersEnabled = canAdministerMembers && !mutationsBlocked,
-                        muteControl = muteControl,
-                        disappearingState =
-                            disappearingMessagesLabel(controller.group.disappearingMessageSecs),
-                        disappearingEnabled = disappearingTimerEditable(canEdit, mutationsBlocked),
-                        onOpenDisappearing = { showDisappearingPicker = true },
-                        onOpenSearch = onOpenSearch,
-                    )
-                    if (isDm && dmPeerAccountIdHex != null && dmPeerNpub != null) {
-                        SettingsSection(stringResource(R.string.profile_actions))
-                        SettingsGroup(modifier = Modifier.testTag("chat_info.group_actions")) {
-                            row("start_group") { rowContext ->
-                                val launch =
-                                    rememberMeasuredControlClick { origin ->
-                                        val candidate =
-                                            RecipientSearch.Candidate(
-                                                dmPeerAccountIdHex,
-                                                conversationTitle,
-                                                dmPeerNpub,
-                                            )
-                                        onStartGroupWithPeerMeasured?.invoke(candidate, origin)
-                                            ?: onStartGroupWithPeer(candidate)
-                                    }
-                                SettingsAction(
-                                    context = rowContext,
-                                    title = stringResource(R.string.person_start_group),
-                                    onClick = launch.second,
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_group_add) },
-                                    modifier = launch.first.testTag("chat_info.start_group"),
-                                )
-                            }
-                            row("groups_in_common") { rowContext ->
-                                val profileLaunch =
-                                    rememberMeasuredContourClick { origin, contour ->
-                                        appState.presentProfileWithContour(
-                                            dmPeerNpub,
-                                            groupsInCommon = true,
-                                            origin = origin,
-                                            contour = contour,
-                                        )
-                                    }
-                                SettingsAction(
-                                    context = rowContext,
-                                    title = stringResource(R.string.person_groups_in_common),
-                                    onClick = profileLaunch.second,
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_group) },
-                                    modifier = profileLaunch.first.testTag("chat_info.groups_in_common"),
-                                )
-                            }
-                            row("add_to_group") { rowContext ->
-                                SettingsAction(
-                                    context = rowContext,
-                                    title = stringResource(R.string.person_add_to_group),
-                                    opensRoute = true,
-                                    routeKey = "add-to-groups",
-                                    onClick = { showDmAddToGroups = true },
-                                    enabled = !addingDmPeerToGroups,
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_group_add) },
-                                    modifier = Modifier.testTag("chat_info.add_to_group"),
-                                )
-                            }
-                        }
-                    }
-                    controller.lastMutationError?.let { error ->
-                        Box(Modifier.padding(horizontal = Dimens.spaceLg)) {
-                            GroupMutationErrorBanner(error = error, onDismiss = { controller.clearLastMutationError() })
-                        }
-                    }
-                    leaveBlockedNotice(Modifier.padding(horizontal = Dimens.spaceLg).padding(top = 8.dp))
-                    ChatHistoryBackupHint(appState, controller)
-
-                    memberContent()
-
-                    if (!isDm && canEdit) {
-                        SettingsGroup(
-                            modifier =
-                                Modifier
-                                    .padding(
-                                        top = WhiteNoiseSpacing.Section,
-                                    ).testTag("chat_info.management"),
-                        ) {
-                            row("edit_group") { rowContext ->
-                                SettingsLink(
-                                    context = rowContext,
-                                    title = stringResource(R.string.edit_group_info_title),
-                                    routeKey = "edit",
-                                    onClick = { showEditGroup = true },
-                                    enabled = activeMutation == null && !controller.mutationInFlight,
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_edit) },
-                                )
-                            }
-                            row("add_member") { rowContext ->
-                                SettingsLink(
-                                    context = rowContext,
-                                    title = stringResource(R.string.add_member),
-                                    routeKey = "add-members",
-                                    onClick = openAddMembers,
-                                    modifier = Modifier.testTag("chat_info.add_people"),
-                                    enabled = canAdministerMembers && !mutationsBlocked,
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_group_add) },
-                                )
-                            }
-                        }
-                    }
-
-                    SharedContentCategories(
-                        tiles = sharedMediaTiles,
-                        history = sharedAttachmentHistory,
-                        onOpen = { mediaLibraryCategory = it },
-                        modifier = Modifier.testTag("chat_info.shared_media"),
-                    )
-
-                    // Custom folders containing this chat — manual membership or a
-                    // live rule match — so the value tracks membership changes made
-                    // anywhere (chat list, Settings, or a rule flipping).
-                    val folderStoreState by appState.chatFolderPreferences.state.collectAsState()
-                    val chatIdLower = controller.group.groupIdHex.lowercase(Locale.ROOT)
-                    val folderNames =
-                        remember(
-                            folderStoreState,
-                            appState.chatListItems,
-                            appState.archivedChatListItems,
-                            appState.profileRevisionForCompose,
-                            folderAccountRef,
-                            chatIdLower,
-                            groupTitleCopy,
-                            appState.chatFolderMembership?.folders,
-                        ) {
-                            val accountRef = folderAccountRef ?: return@remember emptyList()
-                            val thisChatRow =
-                                (appState.chatListItems + appState.archivedChatListItems).filter {
-                                    it.id.equals(
-                                        chatIdLower,
-                                        ignoreCase = true,
-                                    )
-                                }
-                            appState.chatFolderPreferences
-                                .foldersFor(accountRef)
-                                .mapNotNull { folder ->
-                                    val manual =
-                                        chatIdLower in
-                                            appState.chatFolderPreferences.membershipFor(accountRef, folder.id)
-                                    val effective =
-                                        chatIdLower in
-                                            appState.folderMemberIds(accountRef, folder.id) {
-                                                chatFolderChatIds(
-                                                    items = thisChatRow,
-                                                    manualChatIds =
-                                                        appState.chatFolderPreferences.membershipFor(
-                                                            accountRef,
-                                                            folder.id,
-                                                        ),
-                                                    rule =
-                                                        appState.chatFolderPreferences.folderRule(
-                                                            accountRef,
-                                                            folder.id,
-                                                        ),
-                                                    excludedChatIds =
-                                                        appState.chatFolderPreferences.excludedChats(
-                                                            accountRef,
-                                                            folder.id,
-                                                        ),
-                                                    activeAccountIdHex = appState.activeAccount?.accountIdHex,
-                                                    isMuted = { groupIdHex ->
-                                                        thisChatRow.any {
-                                                            it.group.groupIdHex == groupIdHex && it.engineMuted()
-                                                        }
-                                                    },
-                                                    displayTitle = {
-                                                        chatListItemDisplayTitle(it, appState, groupTitleCopy)
-                                                    },
-                                                )
-                                            }
-                                    if (effective) folder to manual else null
-                                }
-                        }
-
-                    SettingsSection(stringResource(if (isDm) R.string.chat_actions else R.string.advanced))
-                    SettingsGroup(modifier = Modifier.testTag("chat_info.actions")) {
-                        row("pin_shortcut") { rowContext ->
-                            PinConversationAction(
-                                rowContext,
-                                appState,
-                                controller,
-                                conversationTitle,
-                            )
-                        }
-                        // A chat link only opens for people already in the chat;
-                        // a DM shares its profile link instead (#3658).
-                        if (!isDm && !readOnlyInvite) {
-                            row("copy_chat_link") { rowContext ->
-                                SettingsLink(
-                                    context = rowContext,
-                                    title = stringResource(R.string.copy_chat_link),
-                                    subtitle = stringResource(R.string.copy_chat_link_subtitle),
-                                    explanation = stringResource(R.string.explanation_chat_info_copy_chat_link),
-                                    onClick = {
-                                        clipboard.copy(ChatLink.uri(controller.group.groupIdHex))
-                                    },
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_link) },
-                                )
-                            }
-                        }
-                        row("collapse_long_messages") { rowContext ->
-                            SettingsSwitch(
-                                context = rowContext,
-                                title = stringResource(R.string.collapse_long_messages),
-                                checked = collapseLongMessages,
-                                onCheckedChange = {
-                                    appState.updateCollapseLongMessagesInGroup(controller.group.groupIdHex, it)
-                                },
-                                subtitle = stringResource(R.string.collapse_long_messages_subtitle),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_wrap_text) },
-                            )
-                        }
-                        if (appState.ttsHasUsableEngine) {
-                            row("auto_read") { rowContext ->
-                                TtsAutoReadGroupActionRow(
-                                    context = rowContext,
-                                    title = stringResource(R.string.tts_auto_read_title),
-                                    provenanceLabel = autoReadSettingLabel,
-                                    sourceOwner = autoReadPopupOwner,
-                                    onSourceActivated = { autoReadPopupSource = it },
-                                    sourceActivation = autoReadPopupSource,
-                                    onClick = { showAutoReadPicker = true },
-                                )
-                            }
-                        }
-                        if (controller.boundAccountRef != null) {
-                            row("translation") { rowContext ->
-                                SettingsLink(
-                                    context = rowContext,
-                                    title = stringResource(R.string.translation_automatic),
-                                    leading = {
-                                        SettingsLeadingIcon(R.drawable.ic_translate)
-                                    },
-                                    onClick = { showTranslationPicker = true },
-                                )
-                            }
-                        }
-                        row("notifications") { rowContext ->
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(R.string.sounds_and_notifications),
-                                routeKey = "notifications",
-                                onClick = { subScreens.open(ChatDetailsDestination.NotificationSettings) },
-                                modifier = Modifier.performanceTestTag(PerformanceTestTags.GROUP_NOTIFICATION_SETTINGS),
-                                value =
-                                    conversationNotificationSummary(
-                                        appState,
-                                        controller.group.groupIdHex,
-                                        conversationNotifyMode,
-                                    ),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
-                            )
-                        }
-                        if (onOpenActivity != null) agentActivityDetailsRow(activityTitle, onOpenActivity)
-                        row("bubble_colors") { rowContext ->
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(R.string.chat_bubble_colors),
-                                routeKey = "bubble-colors",
-                                onClick = { subScreens.open(ChatDetailsDestination.BubbleColors) },
-                                leading = { SettingsLeadingIcon(R.drawable.ic_palette) },
-                            )
-                        }
-                    }
-
-                    if (showTranslationPicker) {
-                        controller.boundAccountRef?.let { account ->
-                            dev.ipf.whitenoise.android.translation.TranslationChatSettingsDialog(
-                                account,
-                                controller.group.groupIdHex,
-                                { showTranslationPicker = false },
-                                ownerCurrent = {
-                                    appState.activeAccountRef == account && !appState.appLock.screenVisible
-                                },
-                            )
-                        }
-                    }
-                    if (showAutoReadPicker) {
-                        TtsAutoReadPickerDialog(
-                            source = autoReadPopupSource,
-                            globalDefaultEnabled = ttsAutoReadPrefs.globalDefaultEnabled,
-                            selectedOverride = autoReadOverride,
-                            onDismiss = { showAutoReadPicker = false },
-                            onSelect = { override ->
-                                appState.setConversationAutoReadOverride(controller.group.groupIdHex, override)
-                            },
-                        )
-                    }
-
-                    DisappearingTimerEditor(
-                        open = showDisappearingPicker,
-                        currentSecs = controller.group.disappearingMessageSecs,
-                        editable = disappearingTimerEditable(canEdit, mutationsBlocked),
-                        identity = ownIdentity,
-                        resetKeys = arrayOf(controller, appState.activeAccountRef, appState.runtimeGeneration),
-                        onDismiss = { showDisappearingPicker = false },
-                        onApply = { secs ->
-                            runGroupMutation(
-                                action = GroupMutationAction.DisappearingMessages,
-                                mutation = { controller.updateMessageRetention(secs.toULong()) },
-                            )
-                        },
-                    )
-
-                    // Rows shared by the DM technical group and the group lifecycle group.
-
-                    /** Add to Folder row. */
-                    fun SettingsGroupScope.folderRow() {
-                        row("folders") { rowContext ->
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(R.string.chat_list_action_add_to_folder),
-                                onClick = { showFolderPicker = true },
-                                modifier = Modifier.testTag("chat_info.folders"),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_add) },
-                            )
-                        }
-                    }
-
-                    /** Archive / Unarchive row. */
-                    fun SettingsGroupScope.archiveRow() {
-                        if (!readOnlyInvite) {
-                            row("archive") { rowContext ->
-                                SettingsAction(
-                                    context = rowContext,
-                                    title =
-                                        stringResource(
-                                            if (controller.presentedArchived) {
-                                                R.string.unarchive_chat
-                                            } else {
-                                                R.string.archive_chat
-                                            },
-                                        ),
-                                    onClick = {
-                                        runGroupMutation(
-                                            action = GroupMutationAction.Archive,
-                                            mutation = { controller.setArchived(!controller.presentedArchived) },
-                                        )
-                                    },
-                                    enabled = !mutationsBlocked,
-                                    leading = {
-                                        DangerLeading(
-                                            icon =
-                                                if (controller.presentedArchived) {
-                                                    R.drawable.ic_unarchive
-                                                } else {
-                                                    R.drawable.ic_archive
-                                                },
-                                            inProgress = activeMutation?.action == GroupMutationAction.Archive,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    /** Leave row. */
-                    fun SettingsGroupScope.leaveRow() {
-                        if (controller.isSelfMember && !controller.showsBlockedLeave) {
-                            row("leave") { rowContext ->
-                                SettingsAction(
-                                    context = rowContext,
-                                    title = stringResource(if (isDm) R.string.leave_chat else R.string.leave_group),
-                                    // Leave is refused for disbanding/terminal groups; local delete below is the
-                                    // exit for a dead group.
-                                    onClick = { requestLeave(controller.title(groupTitleCopy)) },
-                                    enabled = !mutationsBlocked && controller.membersLoaded && !groupTerminal,
-                                    destructive = true,
-                                    leading = {
-                                        DangerLeading(
-                                            icon = R.drawable.ic_logout,
-                                            inProgress = activeMutation?.action == GroupMutationAction.Leave,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    /** Developer-only transcript and transport diagnostics. */
-                    @Composable
-                    fun developerPanels() {
-                        if (!appState.developerMode) return
-                        Column(
-                            Modifier.padding(top = WhiteNoiseSpacing.Related),
-                            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-                        ) {
-                            ConversationTranscriptActions(
-                                shareInFlight = transcriptExportInFlight,
-                                saveInFlight = transcriptSave.busy,
-                                sharePending = pendingTranscriptShareFile != null,
-                                accountAvailable = appState.activeAccountRef != null,
-                                onShare = { exportTranscript() },
-                                onSave = {
-                                    if (!transcriptExportInFlight && pendingTranscriptShareFile == null) {
-                                        transcriptSave.save()
-                                    }
-                                },
-                            )
-
-                            DeveloperInfoPanel(title = stringResource(R.string.mls)) {
-                                when {
-                                    mlsLoading ->
-                                        Text(
-                                            stringResource(R.string.loading_mls_state),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    mlsState == null ->
-                                        Text(
-                                            stringResource(R.string.mls_state_unavailable),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    else -> {
-                                        val state = requireNotNull(mlsState)
-                                        DiagnosticRow(
-                                            stringResource(R.string.group_id),
-                                            IdentityFormatter.short(state.groupIdHex),
-                                            copyValue = state.groupIdHex,
-                                        )
-                                        DiagnosticRow(stringResource(R.string.epoch), state.epoch.toString())
-                                        DiagnosticRow(
-                                            stringResource(R.string.mls_members),
-                                            state.memberCount.toString(),
-                                        )
-                                        DiagnosticRow(
-                                            stringResource(R.string.required_components),
-                                            state.requiredAppComponents.joinToString(", "),
-                                        )
-                                    }
-                                }
-                            }
-
-                            PushDeliveryDebugSection(
-                                info = pushDebugInfo,
-                                loading = pushDebugLoading,
-                                appState = appState,
-                            )
-                        }
-                    }
-
-                    SettingsGroup(
-                        modifier = Modifier.padding(top = WhiteNoiseSpacing.Section).testTag("chat_info.technical"),
-                    ) {
-                        row("relays") { rowContext ->
-                            val relayCount = groupRelayDisplayList(controller.group.relays).size
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(groupRelaysTitleRes(isDm)),
-                                routeKey = "relays",
-                                explanation = stringResource(R.string.explanation_chat_info_relays),
-                                onClick = { subScreens.open(ChatDetailsDestination.Relays) },
-                                modifier = Modifier.testTag("chat_info.relays"),
-                                subtitle = pluralStringResource(R.plurals.chat_relay_count, relayCount, relayCount),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_tune) },
-                            )
-                        }
-                        if (isDm) {
-                            row("developer_tools") { rowContext ->
-                                SettingsLink(
-                                    context = rowContext,
-                                    title = stringResource(R.string.developer_tools),
-                                    routeKey = "group-info",
-                                    onClick = { subScreens.open(ChatDetailsDestination.GroupInfo) },
-                                    modifier = Modifier.testTag("chat_info.developer_tools"),
-                                    leading = {
-                                        SettingsLeadingIcon(R.drawable.ic_bug_report)
-                                    },
-                                )
-                            }
-                            folderRow()
-                            archiveRow()
-                            leaveRow()
-                        }
-                    }
-                    if (isDm) developerPanels()
-
-                    // Danger zone (#416): leave routes through requestLeave so the
-                    // sole-admin and sole-member cases get their own confirm copy. On
-                    // failure the controller's lastMutationError surfaces inline here
-                    // (in addition to the snackbar) so the user can retry in place.
-                    Column(Modifier.padding(top = WhiteNoiseSpacing.Section)) {
-                        val selfMember =
-                            controller.members.firstOrNull {
-                                GroupProjector.isActiveAccountMember(
-                                    it,
-                                    activeAccountIdHex,
-                                )
-                            }
-                        if (!isDm) {
-                            SettingsGroup(modifier = Modifier.testTag("chat_info.lifecycle")) {
-                                folderRow()
-                                if (canEdit) {
-                                    row("transfer_admin") { rowContext ->
-                                        SettingsAction(
-                                            context = rowContext,
-                                            title = stringResource(R.string.transfer_admin),
-                                            explanation = stringResource(R.string.explanation_chat_info_transfer_admin),
-                                            onClick = {
-                                                transferThenLeaveName = null
-                                                showTransferAdmin = true
-                                            },
-                                            modifier = Modifier.testTag("chat_info.transfer_admin"),
-                                            enabled =
-                                                !mutationsBlocked && controller.transferAdminCandidates().isNotEmpty(),
-                                            leading = {
-                                                SettingsLeadingIcon(R.drawable.ic_swap_vert)
-                                            },
-                                        )
-                                    }
-                                }
-                                if (canEdit && selfMember != null) {
-                                    row("step_down") { rowContext ->
-                                        SettingsAction(
-                                            context = rowContext,
-                                            title = stringResource(R.string.step_down_as_admin),
-                                            explanation = stringResource(R.string.explanation_chat_info_step_down),
-                                            onClick = {
-                                                pendingConfirm =
-                                                    if (controller.isSoleAdminWithOtherMembers) {
-                                                        DetailsConfirm.StepDownSoleAdmin
-                                                    } else {
-                                                        DetailsConfirm.StepDownAdmin(selfMember)
-                                                    }
-                                            },
-                                            enabled = !mutationsBlocked,
-                                            leading = {
-                                                DangerLeading(
-                                                    icon = R.drawable.ic_admin_panel_settings,
-                                                    inProgress =
-                                                        activeMutation?.action == GroupMutationAction.SelfDemoteAdmin,
-                                                )
-                                            },
-                                        )
-                                    }
-                                }
-                                archiveRow()
-                                if (controller.isSelfMember) {
-                                    groupDisbandRows(
-                                        management = controller.managementState,
-                                        enabled = !mutationsBlocked,
-                                        enableInProgress =
-                                            activeMutation?.action == GroupMutationAction.EnableDisbanding,
-                                        disbandInProgress = activeMutation?.action == GroupMutationAction.Disband,
-                                        onEnable = {
-                                            runGroupMutation(
-                                                action = GroupMutationAction.EnableDisbanding,
-                                                mutation = { controller.enableGroupDisbanding() },
-                                            )
-                                        },
-                                        onDisbandRequested = { disbandConfirmOpen = true },
-                                    )
-                                    groupAccountDevicesRows(accountDevicesReadiness, enabled = !mutationsBlocked) {
-                                        accountDevicesConfirmOpen = true
-                                    }
-                                }
-                                leaveRow()
-                            }
-                        }
-                        if (showFolderPicker) {
-                            ChatFolderPickerSheet(
-                                appState = appState,
-                                targetChatIds = listOf(chatIdLower),
-                                // Rule-matched membership is visible in the row above but
-                                // not toggleable here — the sheet edits manual membership
-                                // only, so it must say why a checked-looking folder shows
-                                // an unchecked box.
-                                ruleMatchedFolderIds =
-                                    folderNames
-                                        .filterNot { (_, manual) -> manual }
-                                        .mapTo(HashSet()) { (folder, _) -> folder.id },
-                                onCreateFolder = {
-                                    showFolderPicker = false
-                                    showFolderCreate = true
-                                },
-                                onDismiss = { showFolderPicker = false },
-                            )
-                        }
-                        if (!isDm && controller.isSelfMember) {
-                            GroupDisbandStatus(
-                                management = controller.managementState,
-                                onAcknowledgeFailure = {
-                                    runGroupMutation(
-                                        action = GroupMutationAction.Disband,
-                                        mutation = { controller.acknowledgeDisbandFailure() },
-                                    )
-                                },
-                            )
-                        }
-                        if (accountDevicesConfirmOpen) {
-                            GroupAccountDevicesConfirmDialog(
-                                identity = ownIdentity,
-                                enabled =
-                                    !mutationsBlocked &&
-                                        actingMemberHex != null &&
-                                        controller.isSelfAdmin &&
-                                        accountDevicesReadiness?.activation == AccountDevicesActivationFfi.ELIGIBLE,
-                                onConfirm = {
-                                    accountDevicesConfirmOpen = false
-                                    runGroupMutation(
-                                        action = GroupMutationAction.EnableAccountDevices,
-                                        mutation = { controller.enableAccountDevices() },
-                                    )
-                                },
-                                onDismiss = { accountDevicesConfirmOpen = false },
-                            )
-                        }
-                        if (disbandConfirmOpen) {
-                            val request = remember(controller) { Any() }
-                            GroupDisbandConfirmDialog(
-                                ownerKey =
-                                    Triple(
-                                        controller,
-                                        appState.activeAccountRef,
-                                        appState.runtimeGeneration,
-                                    ) to request,
-                                identity = ownIdentity,
-                                enabled = !mutationsBlocked && actingMemberHex != null,
-                                onConfirm = {
-                                    disbandConfirmOpen = false
-                                    runGroupMutation(
-                                        action = GroupMutationAction.Disband,
-                                        mutation = { controller.disbandGroup() },
-                                    )
-                                },
-                                onDismiss = { disbandConfirmOpen = false },
-                            )
-                        }
-                        // A disbanded group has ended even while its roster still lists this account, and the shared
-                        // abandonment rule withdraws Reset there, so local deletion is its way out of Details.
-                        val disbanded = controller.group.disbanded
-                        GroupDetailsLocalDeleteControl(
-                            ownerKey = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration),
-                            identity = ownIdentity,
-                            isDm = isDm,
-                            readOnlyInvite = readOnlyInvite,
-                            isSelfMember = controller.isSelfMember && !disbanded,
-                            membersVerified = controller.membersVerified || disbanded,
-                            enabled = !mutationsBlocked && (isDm || actingMemberHex != null),
-                            inProgress = activeMutation?.action == GroupMutationAction.Delete,
-                            onDeleteConfirmed = {
-                                runGroupMutation(
-                                    action = GroupMutationAction.Delete,
-                                    mutation = { controller.deleteGroupLocal() },
-                                    onSuccess = onLeft,
-                                )
-                            },
-                        )
-                        GroupDetailsResetControl(
-                            isDm = isDm,
-                            offered = controller.group.offersLocalAbandonment(),
-                            enabled = !mutationsBlocked,
-                            inProgress = activeMutation?.action == GroupMutationAction.Reset,
-                            onRequest = ::requestAbandonment,
-                        )
-                    }
-
-                    if (!isDm) {
-                        SettingsGroup(
-                            modifier = Modifier.padding(top = WhiteNoiseSpacing.Section).testTag("chat_info.developer"),
-                        ) {
-                            row("developer_tools") { rowContext ->
-                                SettingsLink(
-                                    context = rowContext,
-                                    title = stringResource(R.string.developer_tools),
-                                    routeKey = "group-info",
-                                    onClick = { subScreens.open(ChatDetailsDestination.GroupInfo) },
-                                    modifier = Modifier.testTag("chat_info.developer_tools"),
-                                    leading = {
-                                        SettingsLeadingIcon(R.drawable.ic_bug_report)
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    if (!isDm) developerPanels()
-                }
-            }
-        }
+        val overviewInputs =
+            GroupDetailsOverviewInputs(
+                sheets = sheetInputs,
+                members = memberSections,
+                detailsScrollState = detailsScrollState,
+                detailsScrollBehavior = detailsScrollBehavior,
+                nameBottomState = nameBottomState,
+                headerBottomState = headerBottomState,
+                showHeaderIdentityState = showHeaderIdentityState,
+                viewportModifier = detailsViewport.second,
+                groupAvatar = groupAvatar,
+                canEdit = canEdit,
+                canShowEditAction = canShowEditAction,
+                readOnlyInvite = readOnlyInvite,
+                groupTerminal = groupTerminal,
+                dmPeerAccountIdHex = dmPeerAccountIdHex,
+                dmPeerNpub = dmPeerNpub,
+                showDmAddToGroupsState = showDmAddToGroupsState,
+                addingDmPeerToGroupsState = addingDmPeerToGroupsState,
+                mediaLibraryCategoryState = mediaLibraryCategoryState,
+                openAddMembers = openAddMembers,
+                sharedMediaTiles = sharedMediaTiles,
+                sharedAttachmentHistory = sharedAttachmentHistory,
+                groupTitleCopy = groupTitleCopy,
+                folderAccountRef = folderAccountRef,
+                conversationNotifyMode = conversationNotifyMode,
+                ownIdentity = ownIdentity,
+                clipboard = clipboard,
+                leaveBlockedNotice = leaveBlockedNotice,
+                disbandConfirmOpenState = disbandConfirmOpenState,
+                accountDevicesConfirmOpenState = accountDevicesConfirmOpenState,
+                accountDevicesReadiness = accountDevicesReadiness,
+                onOpenSearch = onOpenSearch,
+                onOpenActivity = onOpenActivity,
+                activityTitle = activityTitle,
+                onStartGroupWithPeer = onStartGroupWithPeer,
+                onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
+                pickers =
+                    GroupDetailsPickerInputs(
+                        ttsAutoReadPrefs = ttsAutoReadPrefs,
+                        autoReadOverride = autoReadOverride,
+                        autoReadSettingLabel = autoReadSettingLabel,
+                        autoReadPopupOwner = autoReadPopupOwner,
+                        autoReadPopupSourceState = autoReadPopupSourceState,
+                        showAutoReadPickerState = showAutoReadPickerState,
+                        showTranslationPickerState = showTranslationPickerState,
+                        showDisappearingPickerState = showDisappearingPickerState,
+                        showFolderPickerState = showFolderPickerState,
+                    ),
+                developer =
+                    GroupDetailsDeveloperInputs(
+                        transcriptSave = transcriptSave,
+                        transcriptExportInFlightState = transcriptExportInFlightState,
+                        pendingTranscriptShareFileState = pendingTranscriptShareFileState,
+                        mlsStateState = mlsStateState,
+                        mlsLoadingState = mlsLoadingState,
+                        pushDebugInfoState = pushDebugInfoState,
+                        pushDebugLoadingState = pushDebugLoadingState,
+                    ),
+            )
+        detailsRoute { GroupDetailsOverview(overviewInputs, sheetActions) }
     }
-}
-
-/** Dismissible banner for the latest group mutation failure. */
-@Composable
-private fun GroupMutationErrorBanner(
-    error: ErrorPresentation,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    ErrorCallout(
-        message = stringResource(R.string.latest_group_error, error.message.resolve(context)),
-        report = error.report,
-        onDismiss = onDismiss,
-    )
 }
 
 internal sealed class DetailsConfirm {

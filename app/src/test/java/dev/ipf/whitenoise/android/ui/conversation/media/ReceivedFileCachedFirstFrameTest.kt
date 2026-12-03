@@ -418,10 +418,7 @@ class ReceivedFileCachedFirstFrameTest {
     }
 
     private fun WhiteNoiseAppState.setActiveNetworkForTest() {
-        WhiteNoiseAppState::class.java
-            .getDeclaredMethod("noteActiveNetworkSnapshot", Boolean::class.javaPrimitiveType, Set::class.java)
-            .apply { isAccessible = true }
-            .invoke(this, true, setOf(MediaAutoDownloadNetwork.WiFi))
+        network.noteActiveNetworkSnapshot(isOnline = true, networkTypes = setOf(MediaAutoDownloadNetwork.WiFi))
     }
 
     private fun fileReference(fileName: String) =

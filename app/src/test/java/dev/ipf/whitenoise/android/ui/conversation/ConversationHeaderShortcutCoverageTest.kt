@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +19,7 @@ class ConversationHeaderShortcutCoverageTest {
     private val accountActions = appModuleSource("$UI/conversation/ConversationHeaderAccountActions.kt")
 
     // The details screen composes its child routes and dialogs, including the mute duration host, from its sheets.
-    private val detailsScreen = appModuleSource("$UI/group/GroupDetailsScreen.kt")
+    private val detailsScreen = appModuleFile("$UI/group/GroupDetailsScreen.kt").motionOwnerSource()
     private val detailsSheets = appModuleSource("$UI/group/GroupDetailsSheets.kt")
     private val details = detailsScreen + detailsSheets
     private val overview = appModuleSource("$UI/group/ChatInfoOverview.kt")

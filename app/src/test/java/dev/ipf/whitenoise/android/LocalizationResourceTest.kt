@@ -623,6 +623,15 @@ class LocalizationResourceTest {
                 // in DE/ES/IT/PT). Keep just the brand-shared tokens here
                 // — everything else gets a real translation enforced by
                 // localizedStringFilesDoNotCopyEnglishUserVisibleText.
+                // Field names in a cut note that read the same as English in some locales
+                // ("Text" in DE, "Plan" in DE/ES/FR/TR, "Error" in ES, "Description" and
+                // "Questions" in FR, "Input" in IT).
+                "agent_cut_name_text",
+                "agent_cut_name_plan",
+                "agent_cut_name_error",
+                "agent_cut_name_questions",
+                "agent_cut_name_description",
+                "agent_cut_name_input",
                 "reply_media_photo",
                 "reply_media_video",
                 // The in-app camera's mode names: "Video" in DE/IT/TR and "Photo" in FR.

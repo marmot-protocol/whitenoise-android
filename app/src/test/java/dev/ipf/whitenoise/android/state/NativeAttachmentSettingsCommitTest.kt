@@ -100,15 +100,9 @@ class NativeAttachmentSettingsCommitTest {
 
     /** Keep the unit test focused on preference ordering, with an explicit validated-Wi-Fi input. */
     private fun setValidatedWifi(state: WhiteNoiseAppState) {
-        setField(state, "hasActiveNetworkSnapshot", true)
-        setField(state, "activeNetworkTypesSnapshot", setOf(MediaAutoDownloadNetwork.WiFi))
-        val tracker =
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("validatedInternetNetworks")
-                .apply {
-                    isAccessible = true
-                }.get(state) as ValidatedInternetNetworkTracker
-        tracker.update(1L, available = true)
+        state.network.hasActiveNetworkSnapshot = true
+        state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
+        state.network.validatedInternetNetworks.update(1L, available = true)
     }
 
     /** Bind a generated account to the scripted native boundary without starting Android services. */
@@ -166,16 +160,4 @@ class NativeAttachmentSettingsCommitTest {
                 method.invoke(delegate, *args.orEmpty())
             }
         } as SharedPreferences
-
-    /** Inject only unit-test connectivity inputs; device probes use real Android callbacks. */
-    private fun setField(
-        state: WhiteNoiseAppState,
-        name: String,
-        value: Any,
-    ) {
-        WhiteNoiseAppState::class.java
-            .getDeclaredField(name)
-            .apply { isAccessible = true }
-            .set(state, value)
-    }
 }

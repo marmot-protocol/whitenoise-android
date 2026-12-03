@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_turn_started_by_member">Запустил(а): %1$s</string>
+    <string name="agent_turn_started_by_user">Запущено участником</string>
+    <string name="agent_turn_started_by_agent">Запущено агентом</string>
+    <string name="agent_turn_started_by_control">Запущено управляющей командой</string>
+    <string name="agent_turn_tokens_in">%1$s вход</string>
+    <string name="agent_turn_tokens_out">%1$s выход</string>
+    <string name="agent_error_retrying">Повторная попытка…</string>
+    <string name="agent_error_final">Не удалось, повторов больше не будет</string>
+    <string name="agent_error_request">Запрос %1$s</string>
+    <string name="agent_refused_unknown_item">Этого элемента больше нет</string>
+    <string name="agent_refused_not_waiting">Агент этого не ждал</string>
+    <string name="agent_refused_already_answered">На это уже ответили</string>
+    <string name="agent_refused_nothing_to_do">Делать было нечего</string>
+    <string name="agent_refused_not_supported">Этот агент это не поддерживает</string>
+    <string name="agent_refused_invalid">Запрос был недопустим</string>
+    <string name="agent_refused_failed">Запрос не выполнен</string>
+    <string name="agent_refused_no_effect">Агент принял запрос, но ничего не изменилось</string>
+    <string name="agent_refused_too_large">Это слишком велико для отправки</string>
+    <string name="agent_refused_not_delivered">Это не было доставлено</string>
+    <string name="agent_refused_other">Не выполнено: %1$s</string>
+    <string name="agent_warning_too_large">Обновление слишком велико для отправки</string>
+    <string name="agent_warning_not_delivered">Не доставлено: обновление могло не дойти до чата</string>
+    <string name="agent_model_changed_reason">Причина: %1$s</string>
+    <string name="agent_cut_field">%1$s: сокращено из-за ограничения размера</string>
+    <string name="agent_cut_item">Элемент слишком велик для показа (%1$s)</string>
+    <string name="agent_cut_left_out">%1$s: пропущено (%2$s)</string>
+    <string name="agent_cut_name_text">Текст</string>
+    <string name="agent_cut_name_title">Заголовок</string>
+    <string name="agent_cut_name_command">Команда</string>
+    <string name="agent_cut_name_error">Ошибка</string>
+    <string name="agent_cut_name_input">Ввод</string>
+    <string name="agent_cut_name_plan">План</string>
+    <string name="agent_cut_name_steps">Шаги</string>
+    <string name="agent_cut_name_choices">Варианты</string>
+    <string name="agent_cut_name_questions">Вопросы</string>
+    <string name="agent_cut_name_description">Описание</string>
+    <plurals name="agent_cut_changes">
+        <item quantity="one">Изменения сокращены (всего %1$d)</item>
+        <item quantity="few">Изменения сокращены (всего %1$d)</item>
+        <item quantity="many">Изменения сокращены (всего %1$d)</item>
+        <item quantity="other">Изменения сокращены (всего %1$d)</item>
+    </plurals>
+    <plurals name="agent_cut_entries">
+        <item quantity="one">Шаги плана сокращены (всего %1$d)</item>
+        <item quantity="few">Шаги плана сокращены (всего %1$d)</item>
+        <item quantity="many">Шаги плана сокращены (всего %1$d)</item>
+        <item quantity="other">Шаги плана сокращены (всего %1$d)</item>
+    </plurals>
+    <plurals name="agent_cut_descriptions">
+        <item quantity="one">Пропущено описание %1$d команды</item>
+        <item quantity="few">Пропущены описания %1$d команд</item>
+        <item quantity="many">Пропущены описания %1$d команд</item>
+        <item quantity="other">Пропущены описания %1$d команды</item>
+    </plurals>
+</resources>

@@ -70,6 +70,7 @@ internal fun AgentApprovalCard(
                 maxLines = APPROVAL_SUBJECT_MAX_LINES,
             )
         }
+        AgentCutNoteLines(item)
         AgentRequestStatusLabel(actions)
         actions.approvalHolders?.let { holders ->
             Text(
