@@ -38,12 +38,15 @@ class TranscriptSaveStagingDeviceTest {
                 val owned = createTranscriptSaveDirectory(fixture, "fixture-removed")
                 val live = createTranscriptSaveDirectory(fixture, "fixture-retained")
                 val abandoned = Files.createTempDirectory(fixture.toPath(), "transcript-save-").toFile()
-                listOf(owned, live, abandoned).forEach { directory ->
+                val previousName = "${legacySharedPlaintextPrefix("fixture-retained")}process-fixture-other"
+                val previousProcess = File(live.parentFile, previousName).apply { mkdir() }
+                listOf(owned, live, abandoned, previousProcess).forEach { directory ->
                     File(directory, "fixture.json").writeText("fixture")
                 }
 
                 sweepStaleSharedMedia(context, maxAgeMillis = Long.MAX_VALUE)
                 assertFalse(abandoned.exists())
+                assertFalse(previousProcess.exists())
                 wipeSharedPlaintext(context, "fixture-removed", includeUnscoped = false) { _, error ->
                     throw AssertionError(error)
                 }

@@ -145,7 +145,13 @@ class ConversationTranscriptSaveTest {
             var discarded = false
             val owner = TranscriptSaveOwner(current = { true }, export = { null })
             expectIoFailure {
-                saveConversationTranscript(temporary.root, "account-a", owner, { error("Must not open") }, { discarded = true })
+                saveConversationTranscript(
+                    temporary.root,
+                    "account-a",
+                    owner,
+                    { error("Must not open") },
+                    { discarded = true },
+                )
             }
             assertTrue(discarded)
             assertNoTemporaryFiles()

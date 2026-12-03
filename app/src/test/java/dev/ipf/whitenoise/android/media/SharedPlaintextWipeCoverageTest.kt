@@ -102,7 +102,8 @@ class SharedPlaintextWipeCoverageTest {
     @Test
     fun startupReapsAbandonedTranscriptStaging() {
         val live = createTranscriptSaveDirectory(application.cacheDir, "retained")
-        val previous = File(live.parentFile, "${legacySharedPlaintextPrefix("retained")}process-old-1").apply { mkdir() }
+        val previousName = "${legacySharedPlaintextPrefix("retained")}process-old-1"
+        val previous = File(live.parentFile, previousName).apply { mkdir() }
         val legacy = File(application.cacheDir, "transcript-save-123").apply { mkdir() }
         val unrelated = File(application.cacheDir, "transcript-save-not-a-temp").apply { mkdir() }
         listOf(live, previous, legacy, unrelated).forEach { directory ->

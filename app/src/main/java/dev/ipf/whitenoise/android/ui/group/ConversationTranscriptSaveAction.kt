@@ -90,7 +90,7 @@ internal fun rememberConversationTranscriptSave(
         val requestedAccount = pendingAccount
         val uri = acceptedDestination?.let(Uri::parse)
         val currentOrigin = "${appState.runtimeGeneration}:${appState.activeAccountRef}:$groupId"
-        val request = requests.claimResult(accepted = uri != null && requestedAccount != null && pendingOrigin == currentOrigin)
+        val request = requests.claimResult(uri != null && requestedAccount != null && pendingOrigin == currentOrigin)
         if (request == null || uri == null || requestedAccount == null) {
             pendingOrigin = null
             pendingAccount = null
