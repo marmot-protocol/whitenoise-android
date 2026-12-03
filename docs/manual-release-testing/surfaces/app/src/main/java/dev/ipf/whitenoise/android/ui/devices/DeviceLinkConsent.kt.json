@@ -123,6 +123,16 @@
           "SET-079"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Device linking credential prompt bound to a credential-only Keystore cipher",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
+        "anchor": "DEVICE_LINK_CIPHER_GATE::createCipher",
+        "test_ids": [
+          "SET-079"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

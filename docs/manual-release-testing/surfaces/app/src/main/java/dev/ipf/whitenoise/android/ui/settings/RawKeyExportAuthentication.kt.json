@@ -20,6 +20,15 @@
           "ACC-010",
           "ACC-011"
         ]
+      },
+      {
+        "surface": "Private key and protected-action prompt bound to a Keystore cipher",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RawKeyExportAuthentication.kt",
+        "anchor": "PROTECTED_ACTION_CIPHER_GATE::createCipher",
+        "test_ids": [
+          "ACC-010",
+          "ACC-011"
+        ]
       }
     ]
   },
