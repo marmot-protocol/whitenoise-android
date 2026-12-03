@@ -57,8 +57,14 @@ internal class ScriptedConversationTimelineSubscription(
     /** Holds a page reply while the receive loop commits an independently delivered replacement. */
     var beforeBackwardsReply: suspend () -> Unit = {}
 
+    /** Blocks the initial window read, which runs off the main thread, so a test can delay the first page. */
+    @Volatile var beforeSnapshotReply: () -> Unit = {}
+
     /** Holds an anchor reply while its controller retires the visible window owner. */
     var beforeAnchorReply: suspend () -> Unit = {}
+
+    /** Holds an exact-message window reply while the published page can still lay out. */
+    var beforeJumpReply: suspend () -> Unit = {}
 
     /** The newest window a test installed, which a controller commits in place of the page it was handed. */
     @Volatile var installedWindow: InstalledConversationWindow? = null
@@ -90,6 +96,7 @@ internal class ScriptedConversationTimelineSubscription(
     /** Records and returns the configured initial authoritative window. */
     override fun snapshot(): TimelinePageFfi? {
         lifecycleEvents += "snapshot"
+        beforeSnapshotReply()
         return snapshotPage
     }
 
@@ -148,7 +155,9 @@ internal class ScriptedConversationTimelineSubscription(
     override suspend fun jumpToMessage(messageIdHex: String): ConversationJumpOutcome {
         lifecycleEvents += "jumpToMessage"
         jumpFailure?.let { throw it }
-        return jumpOutcomes.removeFirstOrNull() ?: ConversationJumpOutcome.Unsupported
+        val outcome = jumpOutcomes.removeFirstOrNull() ?: ConversationJumpOutcome.Unsupported
+        beforeJumpReply()
+        return outcome
     }
 
     /** Records closure and unblocks any pending live-window read. */

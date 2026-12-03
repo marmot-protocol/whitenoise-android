@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
 import dev.ipf.whitenoise.android.ui.common.WindowLayout
@@ -123,15 +124,7 @@ class TwoPaneChatLayoutScreenshotTest {
             awaitCondition { controller.items.size == fixture.rows.size && !controller.isLoading }
             composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
             composeRule.waitForIdle()
-            if (openChat) {
-                val row = "chat.row.${fixture.target.groupIdHex}"
-                // A short phone window shows only the first rows; bring the target into view first.
-                composeRule.onNodeWithTag("chats.list").performScrollToNode(hasTestTag(row))
-                composeRule.onNodeWithTag(row).performClick()
-                awaitCondition { holder.selectedChat.value?.id == fixture.target.groupIdHex }
-                composeRule.mainClock.advanceTimeBy(1_000)
-                composeRule.waitForIdle()
-            }
+            if (openChat) openAndSettleChat(fixture, holder)
             if (cutout != null) {
                 composeRule.runOnUiThread {
                     val insets =
@@ -151,6 +144,30 @@ class TwoPaneChatLayoutScreenshotTest {
             }
             composeRule.waitForIdle()
         }
+    }
+
+    private fun openAndSettleChat(
+        fixture: ReturnFixture,
+        holder: MainShellStateHolder,
+    ) {
+        val targetId = fixture.target.groupIdHex
+        val row = "chat.row.$targetId"
+        // A short phone window shows only the first rows; bring the target into view first.
+        composeRule.onNodeWithTag("chats.list").performScrollToNode(hasTestTag(row))
+        composeRule.onNodeWithTag(row).performClick()
+        val groupName = conversationTimelineTestGroup().name
+        // The settled empty pane includes the notice from the fixture's failed recovery read.
+        awaitCondition {
+            val conversation =
+                fixture.appState.attachedConversationControllers().singleOrNull { it.group.groupIdHex == targetId }
+                    ?: return@awaitCondition false
+            val pageReady = conversation.hasPublishedAuthoritativeTimeline && conversation.error == null
+            val metadataReady =
+                !conversation.isLoading && conversation.group.name == groupName && conversation.groupRecoveryReadFailed
+            holder.selectedChat.value?.id == targetId && pageReady && metadataReady
+        }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        awaitCondition { fixture.appState.chatTitle(ConversationTimelineTestIds.ACCOUNT_REF, targetId) == groupName }
     }
 
     private fun awaitCondition(condition: () -> Boolean) {

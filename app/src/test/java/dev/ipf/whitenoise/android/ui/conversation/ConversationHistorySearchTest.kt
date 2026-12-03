@@ -191,13 +191,13 @@ class ConversationHistorySearchTest {
             assertEquals(listOf("load", "failed", "restore"), steps.calls)
         }
 
-    /** A loaded target that could not be centered is offered for Retry instead of landing silently. */
+    /** A loaded target that could not be centered offers Retry and restores the previous position. */
     @Test
     fun centeringFailureOffersRetry() =
         runBlocking {
-            val steps = RecordingLanding(centers = false)
+            val steps = RecordingLanding(placement = SearchResultPlacementOutcome.RETRY)
             assertEquals(SearchTargetLanding.RETRY, landSearchResult(steps.steps()))
-            assertEquals(listOf("load", "center", "failed"), steps.calls)
+            assertEquals(listOf("load", "center", "failed", "restore"), steps.calls)
         }
 
     /** A newer tap or gesture during the window load supersedes it: nothing is reported, centered or highlighted. */
@@ -216,6 +216,22 @@ class ConversationHistorySearchTest {
             val steps = RecordingLanding(supersedeAfter = "center")
             assertNull(landSearchResult(steps.steps()))
             assertEquals(listOf("load", "center"), steps.calls)
+        }
+
+    @Test
+    fun competingScrollNeverRetriesOrRestoresSearchPosition() =
+        runBlocking {
+            val steps = RecordingLanding(placement = SearchResultPlacementOutcome.SUPERSEDED)
+            assertNull(landSearchResult(steps.steps()))
+            assertEquals(listOf("load", "center"), steps.calls)
+        }
+
+    @Test
+    fun hitDeletedDuringPositioningIsUnavailableAndNotHighlighted() =
+        runBlocking {
+            val steps = RecordingLanding(deleteDuringPlacement = true)
+            assertEquals(SearchTargetLanding.UNAVAILABLE, landSearchResult(steps.steps()))
+            assertEquals(listOf("load", "center", "unavailable", "restore"), steps.calls)
         }
 
     /** A failed search landing offers Retry, and a newer navigation or reader scroll withdraws it. */
@@ -284,10 +300,11 @@ class ConversationHistorySearchTest {
     private class RecordingLanding(
         val hidden: Boolean = false,
         val availability: MessageAvailability = MessageAvailability.AVAILABLE,
-        val target: TimelineMessageRecordFfi = record("g", "m", at = 10uL),
-        val centers: Boolean = true,
+        var target: TimelineMessageRecordFfi = record("g", "m", at = 10uL),
+        val placement: SearchResultPlacementOutcome = SearchResultPlacementOutcome.PLACED,
         val supersedeAfter: String? = null,
         val intentAdvancesAfter: String? = null,
+        val deleteDuringPlacement: Boolean = false,
     ) {
         val calls = mutableListOf<String>()
         private var owned = true
@@ -311,9 +328,10 @@ class ConversationHistorySearchTest {
                     availability
                 },
                 loadedRecord = { target },
-                center = {
+                center = { isUnavailable ->
                     step("center")
-                    centers
+                    if (deleteDuringPlacement) target = target.copy(deleted = true)
+                    if (isUnavailable()) SearchResultPlacementOutcome.UNAVAILABLE else placement
                 },
                 highlight = { step("highlight") },
                 unavailable = { step("unavailable") },
