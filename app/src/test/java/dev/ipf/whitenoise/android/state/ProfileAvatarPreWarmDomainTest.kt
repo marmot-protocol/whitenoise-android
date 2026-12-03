@@ -9,7 +9,6 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
-import dev.ipf.whitenoise.android.media.sandbox.privateField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,8 +31,7 @@ class ProfileAvatarPreWarmDomainTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val app = WhiteNoiseAppState(context, DraftStore(NoPreWarmDrafts), { null }, emptyList(), ACTIVE_ACCOUNT)
 
-        @Suppress("UNCHECKED_CAST")
-        val presentations = privateField(app, "profilePresentations") as ScopedCache<String, ProfilePresentation>
+        val presentations = app.profiles.profilePresentations
         presentations.put(PROFILE_ID, ProfilePresentation(displayName = null, avatarUrl = PICTURE_URL))
         val decoded = CopyOnWriteArrayList<MediaTrustDomain>()
         IsolatedMediaDecoder.installTestTransport(

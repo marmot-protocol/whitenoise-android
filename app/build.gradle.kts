@@ -1,5 +1,7 @@
 import com.android.build.api.attributes.ProductFlavorAttr
 import com.android.build.api.variant.HostTestBuilder
+import dev.detekt.gradle.Detekt
+import dev.detekt.gradle.DetektCreateBaselineTask
 import groovy.json.JsonSlurper
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
@@ -1202,6 +1204,43 @@ detekt {
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
     baseline = rootProject.file("config/detekt/detekt-baseline.xml")
     parallel = true
+}
+
+// Coroutine cancellation and resource rules need type resolution, which plain :app:detekt lacks.
+// CI runs this one variant task with only those rules and their own baseline, so the other type-resolved findings
+// stay out of scope.
+val typeResolvedDetektConfig = rootProject.file("config/detekt/detekt-type-resolved.yml")
+// BuildConfig and the translator AIDL interfaces are generated Java that detekt cannot read as source. Compiling
+// only those few files against android.jar lets the Kotlin that uses them resolve, without compiling the app.
+val typeResolvedDetektGeneratedClasses =
+    tasks.register<JavaCompile>("compileDetektGeneratedJavaDevZapstoreDebug") {
+        source(tasks.named("generateDevZapstoreDebugBuildConfig"), tasks.named("compileDevZapstoreDebugAidl"))
+        include("**/*.java")
+        classpath = files(androidComponents.sdkComponents.bootClasspath)
+        destinationDirectory.set(layout.buildDirectory.dir("intermediates/detekt_generated_classes/devZapstoreDebug"))
+        sourceCompatibility = JavaVersion.VERSION_17.toString()
+        targetCompatibility = JavaVersion.VERSION_17.toString()
+    }
+val typeResolvedDetektBaseline = rootProject.file("config/detekt/detekt-type-resolved-baseline.xml")
+// scripts/check_type_resolved_detekt_probes.py adds one known violation per rule to prove the task still fails on them.
+val typeResolvedDetektProbes = providers.gradleProperty("typeResolvedDetektProbes").isPresent
+tasks.withType<Detekt>().matching { it.name == "detektDevZapstoreDebug" }.configureEach {
+    buildUponDefaultConfig.set(false)
+    config.setFrom(typeResolvedDetektConfig)
+    baseline.set(typeResolvedDetektBaseline)
+    if (typeResolvedDetektProbes) source(rootProject.file("config/detekt/type-resolved-probes"))
+}
+tasks.withType<DetektCreateBaselineTask>().matching { it.name == "detektBaselineDevZapstoreDebug" }.configureEach {
+    buildUponDefaultConfig.set(false)
+    config.setFrom(typeResolvedDetektConfig)
+    baseline.set(typeResolvedDetektBaseline)
+}
+// The plugin sets each variant task's compile classpath when it links the task, so the generated classes come after.
+afterEvaluate {
+    tasks.named<Detekt>("detektDevZapstoreDebug") { classpath.from(typeResolvedDetektGeneratedClasses) }
+    tasks.named<DetektCreateBaselineTask>("detektBaselineDevZapstoreDebug") {
+        classpath.from(typeResolvedDetektGeneratedClasses)
+    }
 }
 
 ktlint {

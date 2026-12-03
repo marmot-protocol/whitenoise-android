@@ -20,7 +20,6 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.clearMediaDiskCaches
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
@@ -360,11 +359,7 @@ class MediaDisplayThumbnailPersistenceTest {
 
     /** Makes the synthetic acquisition policy eligible without broadcasting a device network change. */
     private fun enableAutomaticImages() {
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("activeNetworkTypesSnapshot")
-            .apply {
-                isAccessible = true
-            }.set(fixture.state, setOf(MediaAutoDownloadNetwork.WiFi))
+        fixture.state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
         fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
         assertTrue(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
     }

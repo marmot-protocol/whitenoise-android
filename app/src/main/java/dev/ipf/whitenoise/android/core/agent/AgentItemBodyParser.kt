@@ -13,7 +13,7 @@ internal object AgentItemBodyParser {
         val type = fields.optString("type")
         val body = fields.optJSONObject("body") ?: JSONObject()
         return when (type) {
-            "turn" -> AgentItemBody.Turn(durationMs = body.longOrNull("duration_ms"))
+            "turn" -> turn(body)
             "reasoning" -> AgentItemBody.Reasoning
             "tool" -> tool(body)
             "approval" -> approval(body)
@@ -26,10 +26,27 @@ internal object AgentItemBodyParser {
                     durationMs = body.longOrNull("duration_ms"),
                     reason = body.stringOrNull("reason"),
                 )
-            "error" -> AgentItemBody.Error(code = body.longOrNull("code"))
+            "error" ->
+                AgentItemBody.Error(
+                    code = body.longOrNull("code"),
+                    request = body.stringOrNull("request"),
+                    willRetry =
+                        body.optBoolean("will_retry").takeIf { body.has("will_retry") && !body.isNull("will_retry") },
+                )
             "session" -> session(body)
             else -> AgentItemBody.Unknown(type)
         }
+    }
+
+    /** Reads a turn's starter, duration and token usage; every part is optional. */
+    private fun turn(body: JSONObject): AgentItemBody.Turn {
+        val usage = body.optJSONObject("usage")
+        return AgentItemBody.Turn(
+            durationMs = body.longOrNull("duration_ms"),
+            startedBy = body.stringOrNull("started_by"),
+            inputTokens = usage?.longOrNull("input_tokens"),
+            outputTokens = usage?.longOrNull("output_tokens"),
+        )
     }
 
     /**

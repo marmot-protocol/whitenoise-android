@@ -9,7 +9,6 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
-import dev.ipf.whitenoise.android.state.ValidatedInternetNetworkTracker
 import dev.ipf.whitenoise.android.ui.conversation.messages.publicJpegPreviewOwnerCurrent
 import dev.ipf.whitenoise.android.ui.conversation.messages.publicJpegPreviewUrls
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
@@ -43,17 +42,14 @@ class PublicJpegPreviewsTest {
         val account = testAccount("alice", "aa".repeat(32))
         val state = emptyAppState(accounts = listOf(account), activeAccountRef = "alice")
 
-        fun field(name: String) = state.javaClass.getDeclaredField(name).apply { isAccessible = true }
-        field("hasActiveNetworkSnapshot").setBoolean(state, true)
-        field("activeNetworkTypesSnapshot").set(state, setOf(MediaAutoDownloadNetwork.WiFi))
-        val tracker = field("validatedInternetNetworks").get(state) as ValidatedInternetNetworkTracker
+        state.network.hasActiveNetworkSnapshot = true
+        state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
+        val tracker = state.network.validatedInternetNetworks
         assertFalse(state.publicJpegPreviewNetworkAllowed())
         tracker.update(1L, available = true)
         assertTrue(state.publicJpegPreviewNetworkAllowed())
-        field("activeNetworkTypesSnapshot").set(
-            state,
-            setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered),
-        )
+        state.network.activeNetworkTypesSnapshot =
+            setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered)
         assertFalse(state.publicJpegPreviewNetworkAllowed())
         tracker.remove(1L)
         assertFalse(state.publicJpegPreviewNetworkAllowed())

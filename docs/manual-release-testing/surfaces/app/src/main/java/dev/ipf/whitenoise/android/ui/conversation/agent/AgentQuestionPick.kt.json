@@ -1,0 +1,50 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionPick.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentQuestionPickRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionPick.kt",
+        "anchor": "fun AgentQuestionPickRow(",
+        "test_ids": [
+          "CON-095",
+          "CON-096"
+        ]
+      },
+      {
+        "surface": "rememberAgentDraftInsert",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionPick.kt",
+        "anchor": "fun rememberAgentDraftInsert(",
+        "test_ids": [
+          "CON-096"
+        ]
+      },
+      {
+        "surface": "AgentItemActions.withDraftContext",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionPick.kt",
+        "anchor": "fun AgentItemActions.withDraftContext(",
+        "test_ids": [
+          "CON-096"
+        ]
+      },
+      {
+        "surface": "R.string.agent_question_pick_send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionPick.kt",
+        "anchor": "R.string.agent_question_pick_send",
+        "test_ids": [
+          "CON-095"
+        ]
+      },
+      {
+        "surface": "R.string.agent_question_pick_insert",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionPick.kt",
+        "anchor": "R.string.agent_question_pick_insert",
+        "test_ids": [
+          "CON-096"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

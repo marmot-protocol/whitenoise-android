@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.Nip46SessionFfi
 import dev.ipf.marmotkit.Nip46SessionFfiInterface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.loginWithRemoteSigner
+import dev.ipf.whitenoise.android.state.openOwnedAcrossDispatch
 import dev.ipf.whitenoise.android.state.repairRemoteSigner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,10 +33,23 @@ private class AppRemoteSignerHost(
         paste: BunkerClipboardPaste?,
     ) = clearClipboardIfHolding(appState.appContext, link, paste)
 
+    /** Creates a pairing session on this runtime, cancelling it if the caller is cancelled before receiving it. */
     override suspend fun newSession(configJson: String): Nip46SessionFfiInterface {
         val current = appState.marmot()
         runtime = current
-        return withContext(Dispatchers.IO) { current.nip46New(configJson) }
+        // A cancellation as the IO context returns would otherwise drop the new session uncancelled (#3718).
+        return openOwnedAcrossDispatch(close = ::cancelAndRelease) { deliver ->
+            withContext(Dispatchers.IO) { deliver(current.nip46New(configJson)) }
+        }
+    }
+
+    /** Stops an undelivered pairing session and releases its native handle, which no caller will ever close. */
+    private fun cancelAndRelease(session: Nip46SessionFfiInterface) {
+        try {
+            session.cancel()
+        } finally {
+            (session as? AutoCloseable)?.close()
+        }
     }
 
     override suspend fun finish(

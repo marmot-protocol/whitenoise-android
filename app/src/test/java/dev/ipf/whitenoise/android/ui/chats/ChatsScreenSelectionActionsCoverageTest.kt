@@ -360,7 +360,7 @@ class ChatsScreenSelectionActionsCoverageTest {
     /** Chat details and the timer editor refuse protocol changes for groups the person can no longer change. */
     @Test
     fun groupDetailsGatesProtocolMutationsForTerminalGroups() {
-        val source = groupDetailsSource().readText()
+        val source = groupDetailsSource().motionOwnerSource()
         val editor = sourceFile("ui/group/DisappearingTimerEditor.kt").readText()
 
         assertTrue(

@@ -36,7 +36,10 @@ internal fun WhiteNoiseAppState.presentEventNotices(
     deviceUnlinkedAccount(event)?.let { account ->
         // Captured before the handler is queued, so a removal that reaches the main thread first still outdates it.
         val copy = accountSession.copyLifetimes.capture(account)
-        scope.launch(Dispatchers.Main) { presentDeviceUnlinked(account, copy) }
+        // The privacy cleanup belongs to the mutation scope from here, so cancelling this listener before its queued
+        // notice runs cannot leave the account's cards and shortcuts behind. Only the notice stays on [scope].
+        val cleanup = startUnlinkedAccountCleanup(account, copy, Dispatchers.Main)
+        scope.launch(Dispatchers.Main) { presentDeviceUnlinked(account, copy, cleanup) }
     }
     // MDK found a sign-in or changed the security warning: the banner, badge and notifications follow it.
     signInAlertAccount(event)?.let { account -> scope.launch { refreshSignInAlerts(account) } }

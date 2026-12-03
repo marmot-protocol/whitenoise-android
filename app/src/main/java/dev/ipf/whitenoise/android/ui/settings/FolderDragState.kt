@@ -25,7 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -54,7 +54,7 @@ internal class FolderDragState(
         private set
     val targetId by derivedStateOf { target(ids()) }
 
-    /** Captures authoritative geometry and pins the held row through release, including rejected offscreen saves. */
+    /** Starts from the list's measured slot and pins the held row through release, even if an offscreen save fails. */
     fun start(
         id: String,
         pinnable: PinnableContainer? = null,
@@ -64,7 +64,7 @@ internal class FolderDragState(
         pinned = pinnable?.pin()
         releaseGeneration++
         sourceIds = ids().toList()
-        center = (placements.top(id) ?: item.offset.toFloat()) + item.size / 2f
+        center = item.offset + item.size / 2f
         height = item.size
         folderId = id
     }
@@ -246,7 +246,7 @@ internal fun folderDragRowModifier(
     DisposableEffect(id, drag) { onDispose { drag.placements.forget(id) } }
     return Modifier
         .zIndex(if (moving) 1f else 0f)
-        .onPlaced { drag.placements.record(id, it.positionInParent().y) }
+        .onPlaced { drag.placements.record(id, it.positionInWindow().y) }
         .offset {
             val translation = if (moving || drag.releasing) drag.translation(id) else siblingOffset
             drag.placements.recordTranslation(id, translation)

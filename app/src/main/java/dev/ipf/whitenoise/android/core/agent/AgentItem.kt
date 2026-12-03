@@ -26,6 +26,10 @@ data class AgentItem(
     val outputCutLength: Long? = null,
     /** How many file diffs the agent left out to fit the 64 KB limit. */
     val diffsCut: Int = 0,
+    /** Every other `cut` and `left_out` mark the agent put on the item, other than output and diffs. */
+    val cuts: List<AgentItemCut> = emptyList(),
+    /** The chat message that started this turn, as MDK reports it from the turn's `started_by` tag. */
+    val startedByMessageId: String? = null,
     val firstEventMissing: Boolean = false,
     /** The harness the agent runs, such as `codex`, as the agent names it. */
     val harness: String = "",
@@ -66,6 +70,10 @@ sealed interface AgentItemBody {
     /** A turn: the agent's work on one request, with how long it took once it ends. */
     data class Turn(
         val durationMs: Long?,
+        /** Who started it, as the agent says: `user`, `agent` or `control`. */
+        val startedBy: String? = null,
+        val inputTokens: Long? = null,
+        val outputTokens: Long? = null,
     ) : AgentItemBody
 
     /** The agent's visible thinking; the text is the item's plain rendering. */
@@ -121,6 +129,10 @@ sealed interface AgentItemBody {
     /** A failure the agent reports, with the harness's error code when it gives one. */
     data class Error(
         val code: Long?,
+        /** The request the failure answers, when the agent names one. */
+        val request: String? = null,
+        /** True while the agent will try again, false once it has given up, null when it does not say. */
+        val willRetry: Boolean? = null,
     ) : AgentItemBody
 
     /**

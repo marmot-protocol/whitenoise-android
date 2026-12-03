@@ -24,7 +24,6 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -227,9 +226,7 @@ class GroupInviteRetrySelectionTest {
             )
 
         init {
-            val field = WhiteNoiseAppState::class.java.getDeclaredField("npubs")
-            field.isAccessible = true
-            (field.get(state) as BoundedNpubCache).put(PEER, REVIEW_FIRST_MEMBER_NPUB)
+            state.profiles.npubs.put(PEER, REVIEW_FIRST_MEMBER_NPUB)
             state.setContactNickname(PEER, "Retry peer")
         }
     }

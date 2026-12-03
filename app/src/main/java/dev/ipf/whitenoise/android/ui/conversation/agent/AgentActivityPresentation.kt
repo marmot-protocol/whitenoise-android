@@ -93,12 +93,7 @@ internal fun agentActivityTitle(item: AgentItem): String =
     when (val body = item.body) {
         is AgentItemBody.Approval -> approvalTitle(item, body)
         is AgentItemBody.Question -> questionTitle(item, body)
-        is AgentItemBody.Notice ->
-            when (body.reason) {
-                "not_allowed" -> stringResource(R.string.agent_refused_not_allowed)
-                "busy" -> stringResource(R.string.agent_refused_busy)
-                else -> item.title
-            }
+        is AgentItemBody.Notice -> agentNoticeReasonWords(body) ?: item.title
         else -> item.title
     }.ifBlank {
         item.text

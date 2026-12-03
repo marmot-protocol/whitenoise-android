@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Under an AI agent's turn: the chat member whose message started it. %1$s is their name. -->
+    <string name="agent_turn_started_by_member">Started by %1$s</string>
+    <!-- Under an AI agent's turn: a chat member started it. -->
+    <string name="agent_turn_started_by_user">Started by a member</string>
+    <!-- Under an AI agent's turn: the agent started it itself, for example background work. -->
+    <string name="agent_turn_started_by_agent">Started by the agent</string>
+    <!-- Under an AI agent's turn: a control such as compaction started it. -->
+    <string name="agent_turn_started_by_control">Started by a control</string>
+    <!-- Token count an AI agent read in a turn. %1$s is a short number such as 1.2K. -->
+    <string name="agent_turn_tokens_in">%1$s in</string>
+    <!-- Token count an AI agent wrote in a turn. %1$s is a short number such as 340. -->
+    <string name="agent_turn_tokens_out">%1$s out</string>
+    <!-- An AI agent's error that it will try again. -->
+    <string name="agent_error_retrying">Retrying…</string>
+    <!-- An AI agent's error that it will not try again. -->
+    <string name="agent_error_final">Failed, no more retries</string>
+    <!-- Names the request an AI agent's error is about. %1$s is its id. -->
+    <string name="agent_error_request">Request %1$s</string>
+    <!-- The AI agent did not act because the item it was sent to is gone. -->
+    <string name="agent_refused_unknown_item">That item is no longer there</string>
+    <!-- The AI agent did not act because it was not waiting for an answer. -->
+    <string name="agent_refused_not_waiting">The agent wasn\'t waiting for that</string>
+    <!-- The AI agent did not act because the request was already answered. -->
+    <string name="agent_refused_already_answered">That was already answered</string>
+    <!-- The AI agent did not act because there was nothing to act on. -->
+    <string name="agent_refused_nothing_to_do">There was nothing to do</string>
+    <!-- The AI agent did not act because it does not support the request. -->
+    <string name="agent_refused_not_supported">This agent doesn\'t support that</string>
+    <!-- The AI agent did not act because the request was not valid. -->
+    <string name="agent_refused_invalid">The request wasn\'t valid</string>
+    <!-- The AI agent tried the request and it failed. -->
+    <string name="agent_refused_failed">The request failed</string>
+    <!-- The AI agent accepted a control but nothing happened afterwards. -->
+    <string name="agent_refused_no_effect">The agent took the request but nothing changed</string>
+    <!-- The request could not be sent because it was too large. -->
+    <string name="agent_refused_too_large">That was too large to send</string>
+    <!-- The request did not reach the AI agent. -->
+    <string name="agent_refused_not_delivered">That was not delivered</string>
+    <!-- The AI agent refused for a reason this app has no words for. %1$s is the reason. -->
+    <string name="agent_refused_other">Not done: %1$s</string>
+    <!-- Warning from an AI agent: an item was too big to send. -->
+    <string name="agent_warning_too_large">An update was too large to send</string>
+    <!-- Warning from an AI agent: the last update of an item may have been lost. -->
+    <string name="agent_warning_not_delivered">Not delivered: an update may not have reached the chat</string>
+    <!-- Why an AI agent switched model. %1$s is the agent's own words. -->
+    <string name="agent_model_changed_reason">Reason: %1$s</string>
+    <!-- Note on an AI agent item that was cut to fit the size limit. %1$s is the cut part, such as Text. -->
+    <string name="agent_cut_field">%1$s: shortened to fit the size limit</string>
+    <!-- Note on an AI agent item. %1$s is its size, such as 70 KB. -->
+    <string name="agent_cut_item">Item too large to show (%1$s)</string>
+    <!-- Note on an AI agent item: a part was not sent. %1$s is the part, %2$s its size. -->
+    <string name="agent_cut_left_out">%1$s left out (%2$s)</string>
+    <!-- Part of an AI agent item that can be cut to fit the size limit. -->
+    <string name="agent_cut_name_text">Text</string>
+    <string name="agent_cut_name_title">Title</string>
+    <string name="agent_cut_name_command">Command</string>
+    <string name="agent_cut_name_error">Error</string>
+    <string name="agent_cut_name_input">Input</string>
+    <string name="agent_cut_name_plan">Plan</string>
+    <string name="agent_cut_name_steps">Steps</string>
+    <string name="agent_cut_name_choices">Choices</string>
+    <string name="agent_cut_name_questions">Questions</string>
+    <string name="agent_cut_name_description">Description</string>
+    <!-- Note on an AI agent item: the list of file changes was thinned. %1$d is how many it held. -->
+    <plurals name="agent_cut_changes">
+        <item quantity="one">Changes trimmed (%1$d in total)</item>
+        <item quantity="other">Changes trimmed (%1$d in total)</item>
+    </plurals>
+    <!-- Note on an AI agent item: the plan's steps were thinned. %1$d is how many it held. -->
+    <plurals name="agent_cut_entries">
+        <item quantity="one">Plan steps trimmed (%1$d in total)</item>
+        <item quantity="other">Plan steps trimmed (%1$d in total)</item>
+    </plurals>
+    <!-- Note on an AI agent item: slash command descriptions were dropped. %1$d is how many. -->
+    <plurals name="agent_cut_descriptions">
+        <item quantity="one">%1$d command description left out</item>
+        <item quantity="other">%1$d command descriptions left out</item>
+    </plurals>
+</resources>
