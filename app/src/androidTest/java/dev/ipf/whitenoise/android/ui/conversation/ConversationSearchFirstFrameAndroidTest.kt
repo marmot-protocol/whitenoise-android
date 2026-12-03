@@ -83,9 +83,11 @@ class ConversationSearchFirstFrameAndroidTest {
             assertTrue("the transcript stays hidden while the destination is moving", fixture.firstDraw.get() == null)
 
             if (pauseDuringPlacement) {
-                composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.placementStarted.get() }
+                composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.placementActive.get() }
                 composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+                composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { !fixture.placementActive.get() }
                 composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+                composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.placementActive.get() }
                 assertTrue("the transcript stays hidden during restoration", fixture.firstDraw.get() == null)
             }
 
@@ -186,13 +188,11 @@ private class OlderSearchHitFixture : ConversationScrollEvidenceSink {
         private set
     val completedRootDraws = AtomicInteger()
     val firstDraw = AtomicReference<ConversationTranscriptDraw?>()
-    val placementStarted = AtomicBoolean()
+    val placementActive = AtomicBoolean()
 
     override fun onViewport(snapshot: ConversationViewportEvidence) {
         val jump = snapshot.mode as? ConversationScrollMode.ProgrammaticJump
-        if (jump?.reason == ConversationScrollReason.FocusMessage && jump.targetMessageId == targetId) {
-            placementStarted.set(true)
-        }
+        placementActive.set(jump?.reason == ConversationScrollReason.FocusMessage && jump.targetMessageId == targetId)
     }
 
     override fun onWrite(write: ConversationScrollWriteEvidence) = Unit
