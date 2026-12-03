@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.content.SharedPreferences
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.notifications.NotificationActionRetryStore
+import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.translation.TRANSLATION_CHAT_KEY_PREFIX
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
@@ -15,7 +18,8 @@ import dev.ipf.whitenoise.android.widget.ConversationWidgetConfiguration
 internal class AccountResidueMatch private constructor(
     private val labels: Set<String>,
     private val accountIds: Set<String>,
-    private val departed: Boolean,
+    /** True for Sign Out & Wipe, which may also drop records written before they carried an owner. */
+    val departed: Boolean,
 ) {
     private val trimmedLabels by lazy { labels.mapTo(mutableSetOf(), String::trim) }
     private val labelTokens by lazy { labels.mapTo(mutableSetOf(), ::attachmentIdentityDigest) }
@@ -65,6 +69,13 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { ttsAutoReadPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { ConversationWidgetConfiguration(appContext).removeAccounts(it::label) },
         AccountResidueStore { forgetAttachmentAccounts(appContext, it) },
+        AccountResidueStore { match ->
+            check(AutomaticAttachmentNetworkWaits.get(appContext).forgetAccounts(match::label)) { "waits not saved" }
+        },
+        // Owner-tagged records, so a finished action WorkManager already pruned still leaves with its account.
+        AccountResidueStore { NotificationActionRetryStore.create(appContext).removeAccounts(it) },
+        AccountResidueStore { NotificationReplyCompletionStore.create(appContext).removeAccounts(it) },
+        AccountResidueStore { NotificationTapTokens.create(appContext).removeAccounts(it) },
         // A departed account can never replay its pending local delete intents.
         AccountResidueStore { match ->
             localGroupDeleteCleanupJournal.run { pending().filter { match.label(it.account) }.forEach(::finish) }

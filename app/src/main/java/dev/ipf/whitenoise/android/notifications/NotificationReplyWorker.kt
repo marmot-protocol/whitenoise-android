@@ -46,7 +46,7 @@ class NotificationReplyWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val application = applicationContext as? WhiteNoiseApplication ?: return Result.success()
-        val retryStore = NotificationActionRetryStore.create(applicationContext)
+        val retryStore = NotificationActionRetryStore.create(applicationContext, actionOwner)
         val retryKey = id.toString()
         val action =
             notificationReplyActionFromInput(inputData)
@@ -73,7 +73,7 @@ class NotificationReplyWorker(
                 NotificationReplyInput.Malformed -> return Result.failure().also { retryStore.clear(retryKey) }
             }
         if (reply.isBlank()) return Result.success().also { retryStore.clear(retryKey) }
-        val completionStore = NotificationReplyCompletionStore.create(applicationContext)
+        val completionStore = NotificationReplyCompletionStore.create(applicationContext, actionOwner)
         // WorkManager keeps this id stable across retries and assigns a new one
         // to every separately enqueued reply, even when the text is identical.
         val completionKey = notificationReplyCompletionKey(id)
@@ -304,7 +304,7 @@ class NotificationReplyWorker(
                 finalizeReplyFailure(
                     action = action,
                     containsLegacyPlaintext = containsLegacyPlaintext,
-                    completionStore = NotificationReplyCompletionStore.create(applicationContext),
+                    completionStore = NotificationReplyCompletionStore.create(applicationContext, actionOwner),
                     completionKey = notificationReplyCompletionKey(id),
                     retryStore = retryStore,
                     retryKey = retryKey,

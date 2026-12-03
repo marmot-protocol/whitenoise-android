@@ -73,7 +73,7 @@ class NotificationReplyDraftNavigationTest {
     @Test
     fun legacyImmutableTapKeepsNavigatingButCannotImportInjectedText() {
         val intent = Intent(context, MainActivity::class.java)
-        NotificationNavigation.applyToIntent(intent, target, TAG, tokens.tokenFor(TAG))
+        NotificationNavigation.applyToIntent(intent, target, TAG, tokens.tokenFor(TAG, target.accountRef))
         intent.putExtra(Notification.EXTRA_REMOTE_INPUT_DRAFT, "injected")
         assertEquals(target, parse(intent))
     }

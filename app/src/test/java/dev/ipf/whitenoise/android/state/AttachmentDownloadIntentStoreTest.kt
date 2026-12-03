@@ -408,6 +408,33 @@ class AttachmentDownloadIntentStoreTest {
         assertFalse(store.hasOpenIntent(OPEN_REQUEST_A))
     }
 
+    /** Account cleanup finds every mark by its owner index, so it needs no WorkManager identity tags. */
+    @Test
+    fun forgetAccountsDropsTheDepartedAccountsMarksWithoutIdentityTags() {
+        val store = AttachmentDownloadIntentStore(preferences)
+        listOf(REQUEST_A, REQUEST_B).forEach { request ->
+            store.setInteractive(request, true)
+            store.spendTransientRetry(request)
+            store.suppressAutomatic(request)
+        }
+        val departed = attachmentIdentityDigest(ACCOUNT_A)
+
+        store.forgetAccounts(emptySet()) { it == departed }
+
+        assertFalse(store.isInteractive(REQUEST_A))
+        assertFalse(store.hasSpentTransientRetry(REQUEST_A))
+        assertFalse(store.isAutomaticSuppressed(REQUEST_A))
+        assertTrue(store.isInteractive(REQUEST_B))
+        assertTrue(store.hasSpentTransientRetry(REQUEST_B))
+        assertTrue(store.isAutomaticSuppressed(REQUEST_B))
+        val stored =
+            preferences.all.values
+                .filterIsInstance<Set<*>>()
+                .flatten()
+                .joinToString()
+        assertFalse(departed in stored)
+    }
+
     /** Creates a store whose installer record survives simulated process-owner recreation. */
     private fun intentStore(): AttachmentDownloadIntentStore =
         AttachmentDownloadIntentStore(

@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import androidx.work.Data
+import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -17,6 +19,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationActionKind
 import dev.ipf.whitenoise.android.notifications.NotificationActionRetryStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyWorker
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.testNotificationAction
@@ -31,6 +34,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -70,6 +74,42 @@ class AccountResidueCleanupTest {
     @After
     fun restoreKeystore() {
         ConversationWidgetConfiguration.installKeyProvider(null)
+        AutomaticAttachmentNetworkWaits.installForTest(null)
+    }
+
+    /**
+     * A finished action's WorkManager row can be gone before its account leaves, pruned by WorkManager or by another
+     * account's wipe, so the records it left are removed by their owner rather than found through that row.
+     */
+    @Test
+    fun wipeDropsFinishedRecordsWhoseWorkAnotherWipeAlreadyPruned() =
+        runBlocking {
+            AutomaticAttachmentNetworkWaits.installForTest(
+                AutomaticAttachmentNetworkWaits(VolatileAttachmentInstallerHandoffRecordStore()),
+            )
+            val state = appState()
+            seedFinishedRecords(LEAVING)
+            seedFinishedRecords(STAYING)
+
+            state.clearWipedAccountResidue(STAYING, wipedShareAccount = null, knownGroupIds = setOf(GROUP))
+            assertFinishedRecords(STAYING, present = false)
+            assertFinishedRecords(LEAVING, present = true)
+
+            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = null, knownGroupIds = setOf(GROUP))
+            assertFinishedRecords(LEAVING, present = false)
+        }
+
+    @Test
+    fun theSpecReplacingUnfinishedTransfersKeepsTheirTagsButNoTransfer() {
+        val work = AttachmentDownloadWorker.buildRequest(transfer(LEAVING), AttachmentDownloadPriority.Automatic)
+        manager.enqueue(work).result.get()
+
+        val inert = inertAttachmentWork(checkNotNull(manager.getWorkInfoById(work.id).get()))
+
+        assertEquals(work.id, inert.id)
+        assertEquals(work.tags, inert.tags)
+        assertEquals(Data.EMPTY, inert.workSpec.input)
+        assertNotEquals(true, inert.workSpec.backOffOnSystemInterruptions)
     }
 
     @Test
@@ -240,6 +280,41 @@ class AccountResidueCleanupTest {
         NotificationReplyCompletionStore.create(context).markCompleted(completionKey)
         queued[account] = queued[account].orEmpty() + work.id
     }
+
+    private fun seedFinishedRecords(account: String) {
+        val owner = attachmentIdentityDigest(account)
+        NotificationActionRetryStore.create(context, owner).recordOperationFailureAttempt(actionKey(account))
+        NotificationReplyCompletionStore.create(context, owner).markCompleted(actionKey(account))
+        attachmentIntentStore(context).run {
+            setInteractive(transfer(account), true)
+            spendTransientRetry(transfer(account))
+        }
+        NotificationTapTokens.create(context).tokenFor(tapKey(account), account)
+        AutomaticAttachmentNetworkWaits
+            .get(context)
+            .register(transfer(account), MediaAutoDownloadType.Image, NetworkType.UNMETERED)
+    }
+
+    private fun assertFinishedRecords(
+        account: String,
+        present: Boolean,
+    ) {
+        val retries = NotificationActionRetryStore.create(context).operationFailureCount(actionKey(account))
+        assertEquals("action retry for $account", if (present) 1 else 0, retries)
+        val replied = NotificationReplyCompletionStore.create(context).isCompleted(actionKey(account))
+        assertEquals("reply record for $account", present, replied)
+        val intents = attachmentIntentStore(context)
+        assertEquals("attachment interactive for $account", present, intents.isInteractive(transfer(account)))
+        assertEquals("attachment retry for $account", present, intents.hasSpentTransientRetry(transfer(account)))
+        val tapKeys = context.getSharedPreferences("notification_tap_tokens", Context.MODE_PRIVATE).all.keys
+        assertEquals("tap token for $account", present, NotificationTapTokens.storageKey(tapKey(account)) in tapKeys)
+        val waits = AutomaticAttachmentNetworkWaits.get(context).waiting(account)
+        assertEquals("network wait for $account", present, waits.isNotEmpty())
+    }
+
+    private fun actionKey(account: String) = "finished-$account"
+
+    private fun tapKey(account: String) = "conversation:$account:$GROUP"
 
     private fun assertSeeded(
         state: WhiteNoiseAppState,

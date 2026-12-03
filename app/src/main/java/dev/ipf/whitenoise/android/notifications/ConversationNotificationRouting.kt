@@ -91,6 +91,9 @@ internal class ConversationNotificationRouting(
     /** Forgets per-chat category choices for a wiped account's [shortcutIds]. */
     fun forgetShortcuts(shortcutIds: Set<String>) = preferences.forgetShortcuts(shortcutIds)
 
+    /** Forgets every per-chat category choice, once no account is left on the device. */
+    fun forgetAll() = preferences.forgetShortcuts(state.value.keys.mapTo(mutableSetOf()) { it.shortcutId })
+
     /** Resolves the channel for a post, materializing and recording ownership of `:conv:` children. */
     @Suppress("LongParameterList") // Post routing inputs plus lock-guarded write predicate.
     fun resolveForPost(

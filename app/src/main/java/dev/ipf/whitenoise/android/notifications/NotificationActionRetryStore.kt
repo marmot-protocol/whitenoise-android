@@ -2,10 +2,15 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.state.AccountResidueMatch
 
-/** Durable retry accounting that keeps app-lock deferrals separate from operation failures. */
+/**
+ * Durable retry accounting that keeps app-lock deferrals separate from operation failures. Each entry written with an
+ * [owner], the account digest of the action, can be removed by account even after WorkManager pruned its work.
+ */
 internal class NotificationActionRetryStore(
     private val preferences: SharedPreferences,
+    private val owner: String? = null,
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     /** Records one real operation failure and returns its zero-based attempt index. */
@@ -18,6 +23,7 @@ internal class NotificationActionRetryStore(
                     .edit()
                     .putInt(failureCountKey(workKey), count + 1)
                     .putLong(touchedAtKey(workKey), nowMillis())
+                    .owned(workKey)
                     .commit()
             pruneStaleEntries(activeWorkKey = workKey)
             count.takeIf { persisted }
@@ -51,6 +57,7 @@ internal class NotificationActionRetryStore(
                     .edit()
                     .putLong(lockStartedAtKey(workKey), startedAt)
                     .putLong(touchedAtKey(workKey), now)
+                    .owned(workKey)
                     .commit()
             pruneStaleEntries(activeWorkKey = workKey)
             persisted && now - startedAt < maximumWaitMillis
@@ -59,12 +66,7 @@ internal class NotificationActionRetryStore(
 
     fun clear(workKey: String) {
         synchronized(STATE_LOCK) {
-            preferences
-                .edit()
-                .remove(failureCountKey(workKey))
-                .remove(lockStartedAtKey(workKey))
-                .remove(touchedAtKey(workKey))
-                .apply()
+            preferences.edit().removeEntry(workKey).apply()
         }
     }
 
@@ -73,12 +75,29 @@ internal class NotificationActionRetryStore(
         if (workKeys.isEmpty()) return
         synchronized(STATE_LOCK) {
             val editor = preferences.edit()
-            workKeys.forEach { workKey ->
-                editor.remove(failureCountKey(workKey)).remove(lockStartedAtKey(workKey)).remove(touchedAtKey(workKey))
-            }
+            workKeys.forEach { workKey -> editor.removeEntry(workKey) }
             check(editor.commit()) { "retry cleanup not saved" }
         }
     }
+
+    /**
+     * Forgets the entries owned by accounts [match] accepts, whether or not WorkManager still holds their work. On
+     * Sign Out & Wipe, entries written before owners were recorded go too once untouched past the stale horizon.
+     */
+    fun removeAccounts(match: AccountResidueMatch) {
+        synchronized(STATE_LOCK) {
+            forget(ownedRecordKeys(preferences.all, match))
+            if (match.departed) pruneStaleEntries(activeWorkKey = null)
+        }
+    }
+
+    private fun SharedPreferences.Editor.owned(key: String) = putRecordOwner(key, owner)
+
+    private fun SharedPreferences.Editor.removeEntry(workKey: String) =
+        remove(failureCountKey(workKey))
+            .remove(lockStartedAtKey(workKey))
+            .remove(touchedAtKey(workKey))
+            .removeRecordOwner(workKey)
 
     /**
      * Drops entries whose work item died out-of-band (WorkManager pruning,
@@ -92,7 +111,7 @@ internal class NotificationActionRetryStore(
      * stamped (grace) rather than dropped, so a live worker keeps one full
      * window to act.
      */
-    private fun pruneStaleEntries(activeWorkKey: String) {
+    private fun pruneStaleEntries(activeWorkKey: String?) {
         val now = nowMillis()
         val workKeys =
             preferences.all.keys
@@ -116,10 +135,7 @@ internal class NotificationActionRetryStore(
                     mutated = true
                 }
                 now - touchedAt > STALE_ENTRY_MAX_AGE_MILLIS -> {
-                    editor
-                        .remove(failureCountKey(workKey))
-                        .remove(lockStartedAtKey(workKey))
-                        .remove(touchedAtKey(workKey))
+                    editor.removeEntry(workKey)
                     mutated = true
                 }
             }
@@ -160,9 +176,14 @@ internal class NotificationActionRetryStore(
         private const val MISSING_TIMESTAMP = Long.MIN_VALUE
         private val STATE_LOCK = Any()
 
-        fun create(context: Context): NotificationActionRetryStore =
+        /** Opens the store; entries it writes carry [ownerToken], the digest of the action's account, when known. */
+        fun create(
+            context: Context,
+            ownerToken: String? = null,
+        ): NotificationActionRetryStore =
             NotificationActionRetryStore(
                 context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+                ownerToken,
             )
 
         private fun failureCountKey(workKey: String): String = FAILURE_COUNT_PREFIX + workKey

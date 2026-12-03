@@ -32,14 +32,12 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
             conversationNotificationRouting.forgetShortcuts(groupChannelShortcutIds(wipedRef, groupIds))
         }
         attemptResidueCleanup("attachment work") { cancelAccountAttachmentWork(appContext, wipedRef) }
+        attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, wipedRef) }
         val departing = AccountResidueMatch.departing(wipedRef, wipedShareAccount)
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice") { store.removeAccounts(departing) }
         }
         attemptResidueCleanup("diagnostic export") { clearPreparedAuditLogShares(appContext.cacheDir) }
-    }
-    cancelNotificationActionsFor(wipedRef)
-    withContext(NonCancellable + Dispatchers.IO) {
         // Nothing reads a finished row back, and cancelled rows hold the account label and chat ids in plaintext.
         attemptResidueCleanup("finished work") {
             WorkManager
@@ -64,6 +62,12 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
                 accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
             }
         }
+        // Routing keys are one-way digests of account and chat, so only an empty device can clear them wholesale.
+        if (accounts.isEmpty()) {
+            attemptResidueCleanup("notification routing retention") {
+                accountListLifetime.runIfCurrent(accountListToken) { conversationNotificationRouting.forgetAll() }
+            }
+        }
     }
 }
 
@@ -74,7 +78,7 @@ private suspend fun WhiteNoiseAppState.cancelNotificationActionsFor(accountRef: 
 }
 
 /** Failures stay identifier-free and never interrupt sign-out; account retention retries on the next list. */
-private inline fun attemptResidueCleanup(
+internal inline fun attemptResidueCleanup(
     area: String,
     cleanup: () -> Unit,
 ) {

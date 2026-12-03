@@ -36,6 +36,11 @@ class AccountResidueCoverageTest {
         /** Opened by several stores, so each key prefix written to it is classified in [keyPrefixes]. */
         data object ByKey : Decision
 
+        /** Written only to the store's own preference [file], whose decision covers it. */
+        data class OwnFile(
+            val file: String,
+        ) : Decision
+
         /** A main-preference key prefix that `mainPreferenceAccountKey` matches by account. */
         data object MainKey : Decision
 
@@ -54,7 +59,7 @@ class AccountResidueCoverageTest {
             "darkmatter_app_updates" to Decision.Device("update check state"),
             "device_link_request_history" to Decision.Own("deviceLinkRequests.forgetAccount(account)"),
             "missed_device_links" to Decision.Own("deviceLinkRequests.forgetAccount(account)"),
-            "notification_tap_tokens" to Decision.Device("hashed keys holding random tokens, capped"),
+            "notification_tap_tokens" to Decision.Registry("NotificationTapTokens.create(appContext).removeAccounts("),
             "pinned_conversation_token_verifiers" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
             "pinned_conversation_tokens" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
             "pinned_conversation_tokens.keystore" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
@@ -67,7 +72,8 @@ class AccountResidueCoverageTest {
             "whitenoise" to Decision.ByKey,
             "whitenoise.app_lock.keystore" to Decision.Device("app lock setting"),
             "whitenoise.attachment_installer_handoff.keystore" to Decision.Registry("consumeInstallerHandoff"),
-            "whitenoise.attachment_network_waits.keystore" to Decision.Registry("waiting(accountRef).forEach"),
+            "whitenoise.attachment_network_waits.keystore" to
+                Decision.Registry("AutomaticAttachmentNetworkWaits.get(appContext).forgetAccounts("),
             "whitenoise.chat_folders" to Decision.Own("chatFolderPreferences.clearAllForAccount("),
             "whitenoise.chat_mute" to Decision.Own("chatMutePreferences.removeAccount(wipedRef)"),
             "whitenoise.composer_dictation" to Decision.Device("dictation setting"),
@@ -83,11 +89,11 @@ class AccountResidueCoverageTest {
                 Decision.Own("LinkedDeviceNotices.shared(appContext).forgetAccount(account)"),
             "whitenoise.member_mute" to Decision.Own("memberMutePreferences.clearAccount("),
             "whitenoise.notification_action_retries" to
-                Decision.Registry("NotificationActionRetryStore.create(appContext).forget("),
+                Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),
             "whitenoise.notification_profile_repeats" to Decision.Own("notificationProfileRepeats.retainAccounts("),
             "whitenoise.notification_profiles" to Decision.Own("notificationProfiles.retainAccounts("),
             "whitenoise.notification_replies" to
-                Decision.Registry("NotificationReplyWorker.notificationReplyCompletionKey"),
+                Decision.Registry("NotificationReplyCompletionStore.create(appContext).removeAccounts("),
             "whitenoise.photo_editor_sessions" to Decision.Own("editorSessionStore.removeAccount(wipedRef)"),
             "whitenoise.photo_editor_source_records" to Decision.Own("editorSourceStore::reconcile"),
             "whitenoise.profile_notification_overrides" to Decision.Own("profileNotificationOverrides.clearAccount("),
@@ -123,6 +129,11 @@ class AccountResidueCoverageTest {
      */
     private val keyPrefixes: Map<String, Decision> =
         mapOf(
+            ":conv:" to Decision.Device("notification channel id infix, not a preference key"),
+            ":vibration:" to Decision.Device("notification channel id marker, not a preference key"),
+            "abandoned_" to Decision.OwnFile("whitenoise.notification_replies"),
+            "abandoned_outcome_" to Decision.OwnFile("whitenoise.notification_replies"),
+            "account." to Decision.OwnFile("pinned_conversation_tokens"),
             "action_color:" to Decision.MainKey,
             "attachment_download_" to Decision.Device("WorkManager unique name, not a preference key"),
             "attachment_download_account_" to Decision.Registry("attachmentAccountTag(accountRef)"),
@@ -130,18 +141,41 @@ class AccountResidueCoverageTest {
             "attachment_download_identity_" to Decision.Registry("ATTACHMENT_IDENTITY_TAG_PREFIX"),
             "bubble_color_chat:" to Decision.MainKey,
             "bubble_color_global:" to Decision.MainKey,
+            "cf:" to Decision.OwnFile("whitenoise.chat_folders"),
             "collapse_long_messages:" to Decision.MainKey,
+            "committed_message_id_" to Decision.OwnFile("whitenoise.notification_replies"),
+            "completed_" to Decision.OwnFile("whitenoise.notification_replies"),
             "contact_nickname:" to Decision.Own("clearContactPrivateDetails("),
             "contact_notes:" to Decision.Own("clearContactPrivateDetails("),
             "contact_picture:" to Decision.Own("clearContactPrivateDetails("),
+            "conversation-" to Decision.Device("conversation shortcut id prefix, not a preference key"),
             "default_disappearing_messages:" to
                 Decision.Own("defaultDisappearingMessagesPreferences.removeAccount(wipedRef)"),
+            "failure_count_" to Decision.OwnFile("whitenoise.notification_action_retries"),
+            "group." to Decision.OwnFile("pinned_conversation_tokens"),
             "hidden_messages:" to Decision.Own("clearHiddenMessagesForAccount(wipedRef)"),
+            "lock_started_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "marmot-avatar:" to Decision.Device("in-memory image cache key"),
             "media_auto_download_matrix:" to Decision.MainKey,
+            "notification_action_account_" to Decision.Registry("cancelAccountNotificationActions("),
+            // The account digest each action record and tap token carries, removed with its record.
+            "owner_" to Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),
+            "post_link." to Decision.OwnFile("whitenoise.linked_device_notices"),
             "private_key_reminder." to Decision.Own("privateKeyReminders.forget(id)"),
+            "profile_messages_v1:" to Decision.Device("notification channel id prefix, not a preference key"),
+            "ready_until." to Decision.OwnFile("whitenoise.linked_device_notices"),
+            "recovery_message_id_" to Decision.OwnFile("whitenoise.notification_replies"),
+            "recovery_scope_" to Decision.OwnFile("whitenoise.notification_replies"),
+            "recovery_sequence_" to Decision.OwnFile("whitenoise.notification_replies"),
+            "recovery_timeline_at_" to Decision.OwnFile("whitenoise.notification_replies"),
             "repair.rotation." to Decision.Own("offers.retainAccounts(accountIds)"),
             "review-demo:" to Decision.Device("Developer Tools demo run token"),
+            "stage." to Decision.OwnFile("whitenoise.device_link_offers"),
+            "started_" to Decision.OwnFile("whitenoise.notification_replies"),
+            "tap_" to Decision.OwnFile("notification_tap_tokens"),
+            "tap_time_" to Decision.OwnFile("notification_tap_tokens"),
+            "touched_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
+            "voice." to Decision.OwnFile("whitenoise.tts_voice"),
         )
 
     /** `base/name` of an app-private file or directory -> decision. */
@@ -215,8 +249,14 @@ class AccountResidueCoverageTest {
     @Test
     fun everySharedPreferenceKeyPrefixHasAnAccountCleanupDecision() {
         val shared = openings.filter { preferenceFiles[it.name] == Decision.ByKey }.mapTo(mutableSetOf()) { it.path }
+        // A store that also opens its own file still has every key it writes classified, because the preferences it
+        // receives may be the shared file.
         val injected =
-            sources.filter { (path, text) -> INJECTED.containsMatchIn(text) && openings.none { it.path == path } }.keys
+            sources
+                .filter { (path, text) ->
+                    val receivesOnly = INJECTED.containsMatchIn(text) && openings.none { it.path == path }
+                    PARAMETER.containsMatchIn(text) || receivesOnly
+                }.keys
         val discovered = (shared + injected).flatMapTo(sortedSetOf()) { keyPrefixesIn(it) }
         assertEquals(
             "Classify each new dynamic preference key prefix; account keys join accountResidueStores()",
@@ -278,9 +318,9 @@ class AccountResidueCoverageTest {
             listOf(
                 "purgeWipedAccountSources(",
                 "cancelAccountAttachmentWork(",
+                "cancelAccountNotificationActions(",
                 "accountResidueStores()",
                 "clearPreparedAuditLogShares(",
-                "cancelNotificationActionsFor(",
                 "pruneWork()",
             )
         steps.forEach { assertTrue(it, it in wiped) }
@@ -295,6 +335,7 @@ class AccountResidueCoverageTest {
             "accountListLifetime.runIfCurrent(",
             "AccountResidueMatch.absentFrom(accounts)",
             "store.removeAccounts(absent)",
+            "conversationNotificationRouting.forgetAll()",
         ).forEach { assertTrue(it, it in retained) }
     }
 
@@ -314,8 +355,10 @@ class AccountResidueCoverageTest {
         listOf("cancelAllWorkByTag(tag)", "getWorkInfosByTag(tag)").forEach { assertTrue(it, it in cancel) }
 
         val attachments = sources.filterValues { "OneTimeWorkRequestBuilder<AttachmentDownloadWorker>" in it }
-        assertEquals(setOf("state/AttachmentDownloadWorker.kt"), attachments.keys)
-        attachments.values.forEach { source ->
+        assertEquals(setOf("state/AttachmentAccountResidue.kt", "state/AttachmentDownloadWorker.kt"), attachments.keys)
+        // The inert spec that replaces an account's unfinished transfers before cancelling keeps that work's tags.
+        assertTrue("info.tags.forEach(::addTag)" in attachments.getValue("state/AttachmentAccountResidue.kt"))
+        attachments.filterKeys { it.endsWith("Worker.kt") }.values.forEach { source ->
             val builders = Regex("""OneTimeWorkRequestBuilder<AttachmentDownloadWorker>""").findAll(source).count()
             val tagged = Regex("""\.addTag\(attachmentAccountTag\(request\.accountRef\)\)""").findAll(source).count()
             assertEquals(builders, tagged)
@@ -336,6 +379,10 @@ class AccountResidueCoverageTest {
                     assertTrue("$entry: ${decision.call}", residueSources.any { decision.call in it })
                 is Decision.Own -> assertTrue("$entry: ${decision.call}", sources.values.any { decision.call in it })
                 is Decision.Device -> assertTrue(entry, decision.reason.isNotBlank())
+                is Decision.OwnFile -> {
+                    assertFalse(entry, preferenceFiles[decision.file] in setOf(null, Decision.ByKey))
+                    assertTrue(entry, openings.any { it.name == decision.file && entry in keyPrefixesIn(it.path) })
+                }
                 else -> Unit
             }
         }
@@ -457,6 +504,9 @@ class AccountResidueCoverageTest {
 
         /** A file that receives a SharedPreferences from its owner instead of opening one. */
         val INJECTED = Regex("""\bSharedPreferences\b""")
+
+        /** A file that takes a SharedPreferences parameter, whatever else it opens. */
+        val PARAMETER = Regex("""\b\w+\s*:\s*SharedPreferences\s*[,)=]""")
 
         /** A key prefix: no spaces, ending with a separator, so an account or other value follows it. */
         val KEY_PREFIX = Regex("""[A-Za-z0-9_.:|-]*[A-Za-z0-9][A-Za-z0-9_.:|-]*[:._|-]""")
