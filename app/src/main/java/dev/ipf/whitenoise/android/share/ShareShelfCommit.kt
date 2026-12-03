@@ -23,7 +23,9 @@ internal suspend fun retainShareAtDestination(
                     classifyImportedShareStreams(
                         payload.streamUris,
                         { uri ->
-                            files.metadata(uri)?.optString("mime").orEmpty().ifBlank { shareResolveMime(context, uri) }
+                            val metadata = files.metadata(uri)
+                            val mime = metadata?.optString("mime").orEmpty()
+                            mime.ifBlank { shareResolveMime(context, uri) }
                         },
                         payload.intentMimeType,
                         payload.importReady,

@@ -24,12 +24,13 @@ internal data class ImportedShareIdentity(
     val documentDraftIds: Map<String, String> = emptyMap(),
 ) {
     /** Stable native attachment ID for one imported media URI, or null without a bound account. */
-    fun mediaSlotId(uri: Uri): String? =
-        accountRef?.let { stagedPhotoAttachmentId(it, groupIdHex, "imported:$uri") }
+    fun mediaSlotId(uri: Uri): String? = accountRef?.let { stagedPhotoAttachmentId(it, groupIdHex, "imported:$uri") }
 
     /** Deterministic slot for one imported private-share media URI, falling back to a fresh UUID without an account. */
-    fun mediaSlot(uri: Uri): PendingMediaSlot =
-        mediaSlotId(uri)?.let { PendingMediaSlot(it, uri) } ?: newPendingMediaSlot(uri)
+    fun mediaSlot(uri: Uri): PendingMediaSlot {
+        val id = mediaSlotId(uri)
+        return if (id != null) PendingMediaSlot(id, uri) else newPendingMediaSlot(uri)
+    }
 
     /** Native attachment ID for one imported private-share document URI, or null without an account. */
     fun documentAttachmentId(uri: Uri): String? =

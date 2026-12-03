@@ -104,11 +104,11 @@ internal class ConversationMediaDraftState(
     private val committer = PhotoEditorCommitter(appState.editorSourceStore, renderer, appState.messageDraftRepository)
     private val attachmentReader =
         ConversationAttachmentReader(appState, context, domain = controller::outgoingMediaTrustDomain)
-
     private var currentSlots: List<PendingMediaSlot> = emptyList()
     private var currentDocumentUris: List<Uri> = emptyList()
     private var currentDocumentIds: Map<String, String> = emptyMap()
     private var currentAccountRef: String? = null
+
     @Volatile private var preservedOnExitIds: Set<String> = emptySet()
 
     fun preserveOnExit(attachmentIds: Collection<String>) {
