@@ -1,0 +1,73 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationTranscriptContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+        "anchor": "fun ConversationTranscriptContent(",
+        "test_ids": [
+          "NAV-015",
+          "GRP-039",
+          "FIND-014"
+        ]
+      },
+      {
+        "surface": "ConversationTranscriptBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+        "anchor": "fun ConversationTranscriptBody(",
+        "test_ids": [
+          "NTF-009",
+          "GRP-039",
+          "FIND-014"
+        ]
+      },
+      {
+        "surface": "Empty timeline recovery clears the composer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+        "anchor": ".padding(bottom = overlayPadding)",
+        "test_ids": [
+          "GRP-039"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "MED-008"
+        ]
+      },
+      {
+        "surface": "Retryable exact-message jump notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+        "anchor": "R.string.error_loaded_content_kept",
+        "test_ids": [
+          "CON-003"
+        ]
+      },
+      {
+        "surface": "string:you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+        "anchor": "R.string.you",
+        "test_ids": [
+          "MED-008"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+        "surface": "Transcript overlap follows the bottom chrome only when its value changes",
+        "anchor": "derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }",
+        "test_ids": [
+          "CON-010"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

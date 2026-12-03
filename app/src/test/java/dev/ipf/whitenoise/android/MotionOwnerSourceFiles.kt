@@ -21,6 +21,11 @@ internal fun File.motionOwnerSource(): String {
                     "ConversationBarInputs.kt",
                     "ConversationTopBarSlot.kt",
                     "ConversationBottomBarSlot.kt",
+                    "ConversationTranscriptActions.kt",
+                    "ConversationTranscriptInputs.kt",
+                    "ConversationTranscriptContent.kt",
+                    "ConversationMessageList.kt",
+                    "ConversationTimelineItem.kt",
                 )
             "ChatsScreen.kt" ->
                 listOf(
