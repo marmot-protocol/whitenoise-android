@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import dev.ipf.whitenoise.android.AppRevision
+import dev.ipf.whitenoise.android.BuildConfig
 import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutionException
@@ -22,9 +23,12 @@ internal object DictationDiagnostics {
 
     @Volatile var activeSession: Long = 0
 
+    @Volatile private var enabled = false
+
     fun attach(context: Context) {
         recorder?.close()
         activeSession = 0
+        enabled = false
         recorder =
             DictationDiagnosticRecorder(
                 DictationDiagnosticStore(
@@ -35,12 +39,14 @@ internal object DictationDiagnostics {
     }
 
     fun setEnabled(enabled: Boolean) {
+        this.enabled = enabled
         recorder?.setEnabled(enabled)
     }
 
     fun record(event: String) {
         val correlated = "$event active_session=$activeSession uptime_ms=${SystemClock.elapsedRealtime()}"
-        Log.i("WNDictation", correlated)
+        // Release builds reach Logcat only while the person has local diagnostics turned on.
+        if (enabled || BuildConfig.DEBUG) Log.i("WNDictation", correlated)
         recorder?.record(correlated)
     }
 
