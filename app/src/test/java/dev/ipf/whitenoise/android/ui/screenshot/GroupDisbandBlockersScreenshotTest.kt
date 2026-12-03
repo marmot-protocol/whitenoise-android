@@ -70,7 +70,8 @@ class GroupDisbandBlockersScreenshotTest {
                 requestProfiles = { error("A member has no blocker profiles to request") },
             ) {}
         }
-        compose.onNodeWithText("Your account is blocking disbanding. Check for app updates on your devices.")
+        compose
+            .onNodeWithText("Your account is blocking disbanding. Check for app updates on your devices.")
             .assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/group_disband_blockers_member_amoled_rtl.png")
     }
@@ -92,7 +93,8 @@ class GroupDisbandBlockersScreenshotTest {
                 requestProfiles = { error("A former admin has no blocker profiles to request") },
             ) {}
         }
-        compose.onNodeWithText("Your account is blocking disbanding. Check for app updates on your devices.")
+        compose
+            .onNodeWithText("Your account is blocking disbanding. Check for app updates on your devices.")
             .assertExists()
         compose.onNodeWithText("Waiting for", substring = true).assertDoesNotExist()
     }
