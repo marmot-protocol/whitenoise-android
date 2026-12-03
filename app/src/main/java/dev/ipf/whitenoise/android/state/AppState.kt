@@ -67,6 +67,7 @@ import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import dev.ipf.whitenoise.android.core.MessageProjector
@@ -100,20 +101,15 @@ import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import dev.ipf.whitenoise.android.notifications.PinnedConversationCapability
-import dev.ipf.whitenoise.android.notifications.PinnedConversationPicture
 import dev.ipf.whitenoise.android.notifications.PinnedConversationPresentation
-import dev.ipf.whitenoise.android.notifications.PinnedConversationShortcuts
-import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushStorageRecovery
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.notifications.clearPendingRestore
 import dev.ipf.whitenoise.android.notifications.hasLegacyContactShortcuts
-import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
 import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
 import dev.ipf.whitenoise.android.share.ShareInboundStager
-import dev.ipf.whitenoise.android.share.ShareShortcutPublisher
 import dev.ipf.whitenoise.android.share.ShareStagingStore
 import dev.ipf.whitenoise.android.share.shareResolveMime
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
@@ -163,7 +159,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.yield
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -1541,11 +1536,43 @@ class WhiteNoiseAppState private constructor(
             shareStaging = shareStaging,
             resolveMime = { context, uri -> shareResolveMime(context, uri) },
         )
-    private val shareShortcutPublisher =
-        ShareShortcutPublisher(appContext, avatarOverride = { account, item -> contactPictureOverride(account, item) })
-    private var shareShortcutPublishJob: Job? = null
-    private var pinnedShortcutRefreshJob: Job? = null
-    private val pinnedShortcutPresentationRevision = AtomicLong()
+
+    /** Direct Share and pinned-conversation launcher shortcuts, bound to the active account and runtime. */
+    @Suppress("MaxLineLength")
+    internal val shortcuts =
+        AppLauncherShortcuts(
+            appContext = appContext,
+            contactPictureStore = contactPictureStore,
+            host =
+                object : AppLauncherShortcutHost {
+                    override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
+                    override val runtimeGeneration: Int get() = this@WhiteNoiseAppState.runtimeGeneration
+                    override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
+                    override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
+                    override val appLockScreenVisible: Boolean get() = appLock.screenVisible
+                    override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending
+
+                    override fun isContactRefBeingCleared(accountRef: String): Boolean = this@WhiteNoiseAppState.isContactRefBeingCleared(accountRef)
+
+                    override fun profileAvatarUrl(accountIdHex: String): String? =
+                        synchronized(profilePresentationLock) { profilePresentations[accountIdHex]?.avatarUrl }
+
+                    override fun contactPictureOverride(
+                        account: String,
+                        item: ChatListItem,
+                    ): Pair<Boolean, Bitmap?> = this@WhiteNoiseAppState.contactPictureOverride(account, item)
+
+                    override fun displayTitle(
+                        item: ChatListItem,
+                        copy: GroupTitleCopy,
+                    ): String = chatListItemDisplayTitle(item, this@WhiteNoiseAppState, copy)
+
+                    override suspend fun preloadChatListItem(
+                        account: String,
+                        groupIdHex: String,
+                    ): ChatListItem = preloadNotificationChatListItem(account, groupIdHex)
+                },
+        )
 
     /**
      * `SupervisorJob` isolates siblings but does not swallow exceptions — an
@@ -2902,201 +2929,20 @@ class WhiteNoiseAppState private constructor(
         }
 
     /** Publishes Direct Share, then refreshes pinned labels, replacing any earlier publication still in flight. */
-    fun publishShareShortcuts(chats: List<ChatListItem>) {
-        val accountRef = activeAccountRef ?: return
-        val runtime = runtimeGeneration
-        val publicationGeneration = PinnedConversationTokens.captureRequest()
-        val presentationRevision = pinnedShortcutPresentationRevision.incrementAndGet()
-        val titleCopy = notificationGroupTitleCopy(appContext)
-        val shareTitles =
-            chats
-                .filterNot { it.group.pendingConfirmation }
-                .take(dev.ipf.whitenoise.android.share.MAX_SHARE_SHORTCUTS)
-                .associate { item -> item.group.groupIdHex to chatListItemDisplayTitle(item, this, titleCopy) }
-        shareShortcutPublishJob?.cancel()
-        shareShortcutPublishJob =
-            mutationsScope.launch {
-                runCatchingCancellable {
-                    withContext(Dispatchers.IO) {
-                        shareShortcutPublisher.publishWithEmojiLabels(
-                            accountRef,
-                            chats,
-                            {
-                                val ownsRuntime =
-                                    isActive && activeAccountRef == accountRef && runtimeGeneration == runtime
-                                val ownsPublication =
-                                    PinnedConversationTokens.isPublicationCurrent(publicationGeneration)
-                                ownsRuntime && ownsPublication
-                            },
-                        ) { item -> shareTitles[item.group.groupIdHex].orEmpty() }
-                    }
-                    refreshPinnedConversationPresentation(
-                        accountRef,
-                        runtime,
-                        publicationGeneration,
-                        presentationRevision,
-                        chats,
-                        titleCopy,
-                    )
-                }.onFailure { failure -> appStateDebug(failure) { "share shortcut publication failed" } }
-            }
-    }
+    fun publishShareShortcuts(chats: List<ChatListItem>) = shortcuts.publishShareShortcuts(chats)
 
-    /**
-     * Decoded avatar pixels change only pin presentation, so they never re-issue the Direct Share inventory;
-     * a newer refresh replaces an older one still waiting for the launcher.
-     */
-    fun refreshPinnedShortcuts(chats: List<ChatListItem>) {
-        val accountRef = activeAccountRef ?: return
-        val runtime = runtimeGeneration
-        val publicationGeneration = PinnedConversationTokens.captureRequest()
-        val presentationRevision = pinnedShortcutPresentationRevision.incrementAndGet()
-        val titleCopy = notificationGroupTitleCopy(appContext)
-        pinnedShortcutRefreshJob?.cancel()
-        pinnedShortcutRefreshJob =
-            mutationsScope.launch {
-                runCatchingCancellable {
-                    refreshPinnedConversationPresentation(
-                        accountRef,
-                        runtime,
-                        publicationGeneration,
-                        presentationRevision,
-                        chats,
-                        titleCopy,
-                    )
-                }.onFailure { failure -> appStateDebug(failure) { "pinned shortcut presentation refresh failed" } }
-            }
-    }
+    /** Refreshes pinned-conversation labels and pixels without re-issuing the Direct Share inventory. */
+    fun refreshPinnedShortcuts(chats: List<ChatListItem>) = shortcuts.refreshPinnedShortcuts(chats)
 
-    /** Resolves private contact pixels at the final launcher write; group-owned pictures retain precedence. */
     internal fun pinnedConversationPresentation(
         account: String,
         item: ChatListItem,
         title: String,
-    ): PinnedConversationPresentation {
-        val peer =
-            item.avatarAccount
-                ?.takeUnless { GroupProjector.ownsGroupPicture(item) }
-        return PinnedConversationPresentation(
-            title = title,
-            contact = peer,
-            currentPicture = { pinnedConversationPicture(account, item, peer) },
-        )
-    }
+    ): PinnedConversationPresentation = shortcuts.pinnedConversationPresentation(account, item, title)
 
-    /** Resolve pixels and their opaque selection together; cache eviction cannot impersonate a picture removal. */
-    private fun pinnedConversationPicture(
-        account: String,
-        item: ChatListItem,
-        peer: String?,
-    ): PinnedConversationPicture {
-        val available = accounts.any { it.label == account && !it.signedOut }
-        if (!available || appLock.screenVisible || isContactRefBeingCleared(account)) {
-            return PinnedConversationPicture(null)
-        }
-        val privatePeer = peer?.takeIf { contactNicknameAccountRefForAccess(account, accounts, it) != null }
-        val privateRef = privatePeer?.let { contactPictureStore.reference(account, it) }
-        val publicFallback =
-            privatePeer?.takeIf { contactPictureStore.hasChoice(account, it) }?.let {
-                synchronized(profilePresentationLock) { profilePresentations[it]?.avatarUrl }
-            }
-        val sources =
-            sequence {
-                privateRef?.let { ref ->
-                    val read = { AvatarImageLoader.cachedImage(ref.cacheKey)?.asAndroidBitmap() }
-                    yield("private:${ref.cacheKey}" to read)
-                }
-                publicFallback?.let { url -> yield("public:$url" to { AvatarImageLoader.peekBitmap(url) }) }
-                val nativeSources =
-                    firstFrameGroupAvatarSources(item, account) { contact ->
-                        synchronized(profilePresentationLock) { profilePresentations[contact]?.avatarUrl }
-                    }
-                for ((kind, key) in nativeSources) {
-                    val read = { firstFrameGroupAvatarSeed(sequenceOf(kind to key), account)?.image?.asAndroidBitmap() }
-                    yield("$kind:$key" to read)
-                }
-            }
-        return dev.ipf.whitenoise.android.notifications.resolvePinnedConversationPicture(
-            account,
-            AvatarImageLoader.currentCacheLifetime(),
-            sources,
-        )
-    }
-
-    /**
-     * Approval may outlive a private-picture edit and the bounded chat projection. Re-read its exact native row;
-     * failed lookup, account changes and cold approval leave the scrubbed pin generic until a later refresh.
-     * Existing broad jobs finish first; this narrow update never invalidates another pin's queued presentation.
-     */
-    internal suspend fun refreshApprovedPinnedShortcut(capability: PinnedConversationCapability) {
-        val account = capability.accountRef
-        val runtime = runtimeGeneration
-        if (!canRefreshApprovedPin(account, runtime)) return
-        val revision = pinnedShortcutPresentationRevision.get()
-        shareShortcutPublishJob?.join()
-        pinnedShortcutRefreshJob?.join()
-        if (pinnedShortcutPresentationRevision.get() != revision) return
-        val item = preloadNotificationChatListItem(account, capability.groupIdHex)
-        val available = item.group.selfMembership == SelfMembershipFfi.MEMBER && !item.group.pendingConfirmation
-        if (available && canRefreshApprovedPin(account, runtime)) {
-            val title = chatListItemDisplayTitle(item, this, notificationGroupTitleCopy(appContext))
-            appContext.prepareEmojiLabels(listOf(title))
-            val presentation = pinnedConversationPresentation(account, item, title)
-            withContext(Dispatchers.IO) {
-                val tokens = PinnedConversationTokens.create(appContext)
-                PinnedConversationShortcuts(appContext).refresh(account, mapOf(capability.groupIdHex to presentation)) {
-                    isActive &&
-                        canRefreshApprovedPin(account, runtime) &&
-                        pinnedShortcutPresentationRevision.get() == revision &&
-                        tokens.isValid(capability)
-                }
-            }
-        }
-    }
-
-    /** A background callback never switches accounts or publishes through an undecided or showing App Lock. */
-    private fun canRefreshApprovedPin(
-        account: String,
-        runtime: Int,
-    ): Boolean =
-        activeAccountRef == account &&
-            runtimeGeneration == runtime &&
-            !appLock.screenVisible &&
-            !appLock.evaluationPending &&
-            accounts.any { it.label == account && it.isSignedInSigningAccount() }
-
-    /** Rebuilds approved pins' labels and cached pixels for one captured account/runtime; no pins means no work. */
-    private suspend fun refreshPinnedConversationPresentation(
-        accountRef: String,
-        runtime: Int,
-        publicationGeneration: Long,
-        presentationRevision: Long,
-        chats: List<ChatListItem>,
-        titleCopy: dev.ipf.whitenoise.android.core.GroupTitleCopy,
-    ) {
-        val shortcuts = withContext(Dispatchers.IO) { PinnedConversationShortcuts(appContext) }
-        val hasPins = withContext(Dispatchers.IO) { shortcuts.hasPinnedConversations(accountRef) }
-        val ownsRuntime =
-            currentCoroutineContext().isActive && activeAccountRef == accountRef && runtimeGeneration == runtime
-        val ownsPublication =
-            withContext(Dispatchers.IO) { PinnedConversationTokens.isPublicationCurrent(publicationGeneration) }
-        if (!hasPins || !ownsRuntime || !ownsPublication) return
-        if (pinnedShortcutPresentationRevision.get() != presentationRevision) return
-        val presentations =
-            chats.associate { item ->
-                item.group.groupIdHex.lowercase(Locale.ROOT) to
-                    pinnedConversationPresentation(accountRef, item, chatListItemDisplayTitle(item, this, titleCopy))
-            }
-        appContext.prepareEmojiLabels(presentations.values.map { it.title })
-        withContext(Dispatchers.IO) {
-            shortcuts.refresh(accountRef, presentations) {
-                isActive &&
-                    activeAccountRef == accountRef &&
-                    runtimeGeneration == runtime &&
-                    pinnedShortcutPresentationRevision.get() == presentationRevision
-            }
-        }
-    }
+    /** Re-reads one approved pin's native row and refreshes its launcher label and picture. */
+    @Suppress("MaxLineLength")
+    internal suspend fun refreshApprovedPinnedShortcut(capability: PinnedConversationCapability) = shortcuts.refreshApprovedPinnedShortcut(capability)
 
     /**
      * Start one ordered text/media forward operation with explicit account

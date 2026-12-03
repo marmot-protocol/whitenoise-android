@@ -228,12 +228,7 @@ class NotificationIdentityImageCoverageTest {
             "avatarAccount" in rule,
         )
         assertTrue("unless the group owns its picture", "GroupProjector.ownsGroupPicture(this)" in rule)
-        assertTrue(
-            "Direct Share applies the same rule",
-            "avatarOverride = { account, item -> contactPictureOverride(account, item) }" in appState,
-        )
-        val override = appState.functionBody("contactPictureOverride")
-        assertTrue("through the same peer", "item.privatePictureContact()" in override)
+        assertDirectShareUsesTheRowsPeer()
         assertTrue(
             "and drawn first, for a direct chat as for a group",
             "return storedConversationBitmap ?: own" in avatars.declaration("fun conversationBitmap("),
@@ -272,6 +267,21 @@ class NotificationIdentityImageCoverageTest {
             "a stored copy with the shown pixels changes nothing",
             "sameAs(" in presenter.declaration("internal suspend fun LocalNotificationPresenter.arrivedPictures("),
         )
+    }
+
+    /** Direct Share draws a conversation's picture through the same peer rule as the chat row. */
+    private fun assertDirectShareUsesTheRowsPeer() {
+        assertTrue(
+            "Direct Share applies the same rule",
+            "avatarOverride = { account, item -> host.contactPictureOverride(account, item) }" in
+                stateSource("AppLauncherShortcuts.kt"),
+        )
+        assertTrue(
+            "through the app state's own override",
+            "this@WhiteNoiseAppState.contactPictureOverride(account, item)" in stateSource("AppState.kt"),
+        )
+        val override = stateSource(CONTENT_SLICE).functionBody("contactPictureOverride")
+        assertTrue("through the same peer", "item.privatePictureContact()" in override)
     }
 
     /**
