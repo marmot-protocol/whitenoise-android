@@ -6,6 +6,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.GeneralSecurityException
+import java.util.concurrent.atomic.AtomicLong
 import java.util.logging.Logger
 import javax.crypto.AEADBadTagException
 import javax.crypto.SecretKey
@@ -130,3 +131,13 @@ internal fun IOException.isMalformedEnvelope(): Boolean =
         message == "decrypted cache payload exceeds entry limit" ||
         message == "invalid decrypted cache chunk length" ||
         message == "encrypted cache payload exceeds entry limit"
+
+private val diskCacheTempCounter = AtomicLong()
+
+/** Makes a distinct sibling name for an encrypted publication or an owner-private playback lease. */
+internal fun uniqueDiskCacheTempFile(
+    directory: File,
+    baseName: String,
+    kind: String,
+    suffix: String,
+): File = File(directory, "$baseName-$kind-${diskCacheTempCounter.incrementAndGet()}-${System.nanoTime()}$suffix")

@@ -12,9 +12,11 @@ import java.nio.file.StandardOpenOption
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.security.ProviderException
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /**
  * On-disk byte cache, bounded by total size. Persists across process
@@ -87,7 +89,7 @@ internal class DiskByteCache(
     private var legacyPlaintextWiped = false
     private val hydrationLock = Any()
 
-    private val directoryMutationLock = Any()
+    private val directoryMutationLock = ReentrantReadWriteLock(true)
     private val publicationLock = Any()
 
     // Bumped on every clear(). A deferred put() captures this at schedule time
@@ -301,12 +303,12 @@ internal class DiskByteCache(
             synchronized(this) {
                 (index[hashed] ?: return null) to cacheLifetime.capture()
             }
-        val tmp = uniqueTmpFile(hashed, "lease")
+        val tmp = uniqueDiskCacheTempFile(cacheDir, hashed, "lease", TMP_SUFFIX)
         var leased = false
         try {
             cancellationCheck()
             val output =
-                synchronized(directoryMutationLock) {
+                directoryMutationLock.read {
                     val current = synchronized(this) { cacheLifetime.isCurrent(generationAtLookup) && index[hashed] === entry }
                     if (!current) return null
                     cacheDir.mkdirs()
@@ -401,7 +403,7 @@ internal class DiskByteCache(
                         index[hashed] to unresolvedEnvelopes.contains(hashed)
                     }
                 cacheDir.mkdirs()
-                val tmp = uniqueTmpFile(hashed.removeSuffix(SUFFIX), "enc")
+                val tmp = uniqueDiskCacheTempFile(cacheDir, hashed.removeSuffix(SUFFIX), "enc", TMP_SUFFIX)
                 val output =
                     try {
                         FileOutputStream(tmp)
@@ -619,12 +621,13 @@ internal class DiskByteCache(
 
     /** Wipes every cache surface and invalidates reads, writes, sweeps, and filename memoization. */
     fun clear(onFailure: (Throwable) -> Unit = {}) {
-        synchronized(directoryMutationLock) {
+        directoryMutationLock.write {
             val files =
                 synchronized(publicationLock) {
                     synchronized(this) {
                         // Revoke older readers, writers and filename lookups before exposing the cleared index.
                         cacheLifetime.advance()
+                        // Memoized keys can contain account and attachment identifiers.
                         synchronized(fileNameMemo) {
                             fileNameMemoLifetime.advance()
                             fileNameMemo.clear()
@@ -642,7 +645,7 @@ internal class DiskByteCache(
         onMutation()
     }
 
-    private inline fun <T> withFilePublication(block: () -> T): T = synchronized(directoryMutationLock) { synchronized(publicationLock, block) }
+    private inline fun <T> withFilePublication(block: () -> T): T = directoryMutationLock.read { synchronized(publicationLock, block) }
 
     fun size(): Int {
         ensureHydrated()
@@ -653,15 +656,6 @@ internal class DiskByteCache(
         ensureHydrated()
         return synchronized(this) { residentBytes }
     }
-
-    private fun uniqueTmpFile(
-        baseName: String,
-        kind: String,
-    ): File =
-        File(
-            cacheDir,
-            "$baseName-$kind-${TMP_COUNTER.incrementAndGet()}-${System.nanoTime()}$TMP_SUFFIX",
-        )
 
     private fun abortPut(tmp: File) {
         runCatching { tmp.delete() }
@@ -1440,7 +1434,6 @@ internal class DiskByteCache(
         val ENVELOPE_MAGIC = byteArrayOf('W'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 'C'.code.toByte())
         val METADATA_AAD_DOMAIN = "WN-DC-META".toByteArray(Charsets.UTF_8)
         val PAYLOAD_AAD_DOMAIN = "WN-DC-PAY".toByteArray(Charsets.UTF_8)
-        val TMP_COUNTER = AtomicLong()
 
         val HEX = "0123456789abcdef".toCharArray()
     }

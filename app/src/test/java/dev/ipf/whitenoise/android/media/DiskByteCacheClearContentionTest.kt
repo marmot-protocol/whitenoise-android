@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.media
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,6 +53,40 @@ class DiskByteCacheClearContentionTest {
         } finally {
             releaseScan.countDown()
             clear.get(5, TimeUnit.SECONDS)
+        }
+    }
+
+    /** Unrelated cache publication can fsync without holding up an already available playback source. */
+    @Test
+    fun playbackLeaseDoesNotWaitForOtherEntryPublication() {
+        val syncing = CountDownLatch(1)
+        val releaseSync = CountDownLatch(1)
+        val pause = AtomicBoolean(false)
+        val cache =
+            DiskByteCache(
+                cacheDir = temporary.newFolder(),
+                maxBytes = 1024,
+                keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32), "AES") },
+                syncCacheDirectory = {
+                    if (pause.get()) {
+                        syncing.countDown()
+                        check(releaseSync.await(20, TimeUnit.SECONDS))
+                    }
+                },
+            )
+        val voiceBytes = byteArrayOf(1, 2, 3)
+        cache.put("voice", voiceBytes)
+        pause.set(true)
+        val put = FutureTask { cache.put("unrelated", byteArrayOf(8)) }
+        Thread(put, "cache-publish").start()
+        try {
+            assertTrue(syncing.await(5, TimeUnit.SECONDS))
+            val materialized = FutureTask { cache.materialize("voice")?.use { it.file.readBytes() } }
+            Thread(materialized, "cache-lease").start()
+            assertArrayEquals(voiceBytes, materialized.get(5, TimeUnit.SECONDS))
+        } finally {
+            releaseSync.countDown()
+            put.get(5, TimeUnit.SECONDS)
         }
     }
 }

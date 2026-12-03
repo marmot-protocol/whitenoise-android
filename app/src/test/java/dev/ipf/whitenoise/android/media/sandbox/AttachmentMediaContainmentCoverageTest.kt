@@ -16,10 +16,12 @@ class AttachmentMediaContainmentCoverageTest {
     fun appBuildDoesNotLinkUnusedMedia3Extractors() {
         val root = invariantGateRepositoryRoot()
         val appBuild = File(root, "app/build.gradle.kts").readText()
-        val catalog = File(root, "gradle/libs.versions.toml").readText()
-        val unusedModules = Regex("""androidx\.media3(?::media3-|\.)(?:exoplayer|datasource|extractor)""")
+        val unusedModules = Regex("""androidx\.media3(?::media3-|\.)(?:exoplayer|datasource|extractor|decoder|database)""")
         assertFalse("The app must not link the unused Media3 parser stack", unusedModules.containsMatchIn(appBuild))
-        assertFalse("The unused parser aliases must stay removed", unusedModules.containsMatchIn(catalog))
+        for (module in listOf("app", "benchmark")) {
+            val lock = File(root, "$module/gradle.lockfile").readText()
+            assertFalse("The $module graph must exclude unused Media3 parser modules", unusedModules.containsMatchIn(lock))
+        }
     }
 
     @Test
