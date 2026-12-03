@@ -88,6 +88,9 @@ internal class ConversationNotificationRouting(
     val state: StateFlow<Map<ConversationNotificationRoutingKey, ConversationNotificationScope>> =
         preferences.state
 
+    /** Forgets per-chat category choices for a wiped account's [shortcutIds]. */
+    fun forgetShortcuts(shortcutIds: Set<String>) = preferences.forgetShortcuts(shortcutIds)
+
     /** Resolves the channel for a post, materializing and recording ownership of `:conv:` children. */
     @Suppress("LongParameterList") // Post routing inputs plus lock-guarded write predicate.
     fun resolveForPost(
@@ -324,6 +327,20 @@ internal class ConversationNotificationRoutingPreferences(
             }
             persist(current + (key to scope))
         }
+
+    /** Drops every category choice for [shortcutIds], such as a wiped account's conversations. */
+    fun forgetShortcuts(shortcutIds: Set<String>) {
+        if (shortcutIds.isEmpty()) return
+        synchronized(mutationLock) {
+            val current = read(preferences)
+            val updated = current.filterKeys { it.shortcutId !in shortcutIds }
+            if (updated.size == current.size) {
+                _state.value = current
+                return
+            }
+            check(persist(updated)) { "routing cleanup not saved" }
+        }
+    }
 
     private fun persist(updated: Map<ConversationNotificationRoutingKey, ConversationNotificationScope>): Boolean {
         val encoded = updated.map { (key, scope) -> encode(key, scope) }.toSet()

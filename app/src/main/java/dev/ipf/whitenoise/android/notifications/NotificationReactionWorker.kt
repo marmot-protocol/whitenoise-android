@@ -361,6 +361,7 @@ class NotificationReactionWorker(
             actionStartedAtMs: Long,
         ) = OneTimeWorkRequestBuilder<NotificationReactionWorker>()
             .setId(requestId)
+            .addTag(notificationActionAccountTag(action.target.accountRef))
             .setConstraints(
                 Constraints
                     .Builder()

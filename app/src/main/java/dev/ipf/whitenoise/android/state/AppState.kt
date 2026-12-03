@@ -3677,7 +3677,7 @@ class WhiteNoiseAppState private constructor(
                 reconcilePendingForwardOwners(refreshedAccounts, requestToken)
                 launchMutation { refreshSignInReviewAfterAccountLoad() }
                 retainProfileAlertsForAccounts(refreshedAccounts) { accountListLifetime.isCurrent(requestToken) }
-                scheduleDisplayAvatarAccountReconciliation(refreshedAccounts, requestToken)
+                scheduleAccountResidueReconciliation(refreshedAccounts, requestToken)
             }
             if (accountListLifetime.isCurrent(requestToken)) publishedAccounts else accounts
         }
@@ -4399,7 +4399,7 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
         settings.reloadMediaAutoDownloadMatrix()
         phase = AppPhase.Onboarding
-        wipeSignedOutMedia(account)
+        clearSignedOutAccountResidue(account)
         notificationDelivery.settleFcmAfterSignOut(next, refreshed)
         notificationDelivery.localNotificationSettings = null
         if (!draftsSaved) present(R.string.toast_draft_save_failed)
@@ -4555,7 +4555,7 @@ class WhiteNoiseAppState private constructor(
             if (!clearHiddenMessagesForAccount(wipedRef)) {
                 appStateDebug { "hidden-message cleanup failed after wipe account=${wipedRef.take(8)}" }
             }
-            purgeWipedAccountSources(wipedRef, wipedShareAccount)
+            clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)
             val refreshedAccountsResult =
                 runCatchingCancellable {
                     marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccounts() }

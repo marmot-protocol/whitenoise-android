@@ -163,6 +163,7 @@ class NotificationMarkReadWorker(
                     .putBoolean(DISMISS_CARD_KEY, dismissCard)
                     .build()
             return OneTimeWorkRequestBuilder<NotificationMarkReadWorker>()
+                .addTag(notificationActionAccountTag(action.target.accountRef))
                 .setInputData(input)
                 .setBackoffCriteria(
                     BackoffPolicy.EXPONENTIAL,

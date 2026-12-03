@@ -30,6 +30,9 @@ object MediaCacheDirs {
 
     /** Private snapshots of large picks that the native runtime uploads from a path. */
     const val UPLOAD_SOURCES = "upload_sources"
+
+    /** Composer camera captures the camera app writes through the FileProvider before they are attached. */
+    const val CAMERA = "camera"
 }
 
 /** Deletes session-owned plaintext directories while keeping shared-reader leases alive. */
@@ -45,6 +48,7 @@ internal fun wipeSessionAttachmentPlaintext(
         MediaCacheDirs.UPLOAD_SOURCES,
         MediaCacheDirs.DOCUMENT_READER,
         MediaCacheDirs.NOSTR_VIDEO,
+        MediaCacheDirs.CAMERA,
     ).forEach { name ->
         runCatching {
             check(File(cacheRoot, name).deleteRecursively()) {

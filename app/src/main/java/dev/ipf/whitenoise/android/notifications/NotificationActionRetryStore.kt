@@ -68,6 +68,18 @@ internal class NotificationActionRetryStore(
         }
     }
 
+    /** Forgets the counters of cancelled work items, such as a signed-out account's queued actions. */
+    fun forget(workKeys: Collection<String>) {
+        if (workKeys.isEmpty()) return
+        synchronized(STATE_LOCK) {
+            val editor = preferences.edit()
+            workKeys.forEach { workKey ->
+                editor.remove(failureCountKey(workKey)).remove(lockStartedAtKey(workKey)).remove(touchedAtKey(workKey))
+            }
+            check(editor.commit()) { "retry cleanup not saved" }
+        }
+    }
+
     /**
      * Drops entries whose work item died out-of-band (WorkManager pruning,
      * force-stop mid-retry): unlike the worker success/terminal paths, those

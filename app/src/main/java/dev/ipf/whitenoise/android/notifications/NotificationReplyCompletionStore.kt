@@ -157,6 +157,25 @@ internal class NotificationReplyCompletionStore(
         }
     }
 
+    /**
+     * Forgets every record of cancelled replies, including their recovery message ids, then drops recovery fences
+     * that no remaining active reply needs.
+     */
+    fun forget(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        synchronized(STATE_LOCK) {
+            val editor = preferences.edit()
+            keys.forEach { key ->
+                removeRecoveryState(editor, key)
+                    .remove(completedStorageKey(key))
+                    .remove(abandonedStorageKey(key))
+                    .remove(abandonedOutcomeStorageKey(key))
+            }
+            check(editor.commit()) { "reply cleanup not saved" }
+            pruneUnneededRecoveryStates()
+        }
+    }
+
     private fun strictlyLaterBoundary(
         scope: String,
         proposed: NotificationReplyRecoveryBoundary,

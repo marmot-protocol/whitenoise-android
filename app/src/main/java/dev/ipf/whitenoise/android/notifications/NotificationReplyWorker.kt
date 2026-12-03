@@ -494,6 +494,7 @@ class NotificationReplyWorker(
             encryptedReply: EncryptedNotificationReply,
         ) = OneTimeWorkRequestBuilder<NotificationReplyWorker>()
             .setId(requestId)
+            .addTag(notificationActionAccountTag(action.target.accountRef))
             // An unconstrained request runs immediately while offline, burns
             // MAX_SEND_ATTEMPTS against guaranteed failures in ~90s, and the
             // reply is dropped. Defer the send until connectivity exists.
