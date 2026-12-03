@@ -127,6 +127,8 @@ data class TtsResolutionResult(
      * so other languages keep the ordinary start.
      */
     val languageWithoutVoice: Locale? = null,
+    /** The device language [handle]'s voice catalogue was checked for, or null when no engine was checked. */
+    val checkedLanguage: Locale? = null,
 ) {
     val hasUsableEngine: Boolean
         get() = status == TextToSpeech.SUCCESS && engines.isNotEmpty()
@@ -350,6 +352,7 @@ class TtsEngineResolver(
             defaultEnginePackage = defaultEnginePackage,
             // Read from a catalogue Android returned, not from a failure value that a silent rebind can also produce.
             languageWithoutVoice = locale.takeIf { voiceResolution.options.isEmpty() },
+            checkedLanguage = locale,
             handle =
                 TtsEngineHandle(
                     textToSpeech = tts,

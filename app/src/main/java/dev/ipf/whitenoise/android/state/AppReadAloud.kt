@@ -71,16 +71,24 @@ internal class AppReadAloud(
     internal fun ttsEngineNeedsAcknowledgment(): Boolean = ttsPlaybackTrust.needsAcknowledgment()
 
     /**
-     * Discovers the engine on demand and checks the playback owner's consent before sending text in [locale]. An engine
-     * with no voice for [locale] asks nothing: its start is refused before any text is sent.
+     * Discovers the engine on demand, again after a device language change, and checks the playback owner's consent
+     * before sending text in [locale]. An engine with no voice for [locale] asks nothing: its start is refused before
+     * any text is sent.
      */
     internal suspend fun confirmTtsPlaybackTrust(
         locale: Locale,
         current: () -> Boolean,
     ): Boolean {
         if (!current()) return false
-        refreshTtsAvailability(onlyIfUnresolved = true)
+        // After a device language change, the voice check is about another language, so discovery runs again.
+        if (ttsVoiceCheckIsStale()) refreshTtsAvailability() else refreshTtsAvailability(onlyIfUnresolved = true)
         return ttsLacksVoiceFor(locale) || ttsPlaybackTrust.confirm(current)
+    }
+
+    /** True when the attached engine's voices were checked for a language other than the device's current one. */
+    private fun ttsVoiceCheckIsStale(): Boolean {
+        val checked = ttsResolution?.takeIf { it.handle != null }?.checkedLanguage
+        return checked != null && checked.language != Locale.getDefault().language
     }
 
     /** The language of the latest start refused because the engine has no voice for it, or null. */

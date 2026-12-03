@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -201,6 +202,39 @@ class AppReadAloudTest {
                 assertSame(withVoiceAgain, readAloud.attachedTtsHandle?.textToSpeech)
                 assertFalse(readAloud.ttsLacksVoiceFor(device))
             } finally {
+                readAloud.ttsController.detachEngine()
+                readAloud.attachedTtsHandle?.release()
+            }
+        }
+
+    /** A device language change rechecks the engine at the next start, so its voice check follows the new language. */
+    @Test
+    fun deviceLanguageChangeRechecksTheEngine() =
+        runBlocking {
+            /** Asks consent for a start in [locale], failing rather than waiting if a prompt opens. */
+            suspend fun confirmIn(locale: Locale): Boolean {
+                val start = readAloud
+                return withTimeout(START_DEADLINE_MS) { start.confirmTtsPlaybackTrust(locale) { true } }
+            }
+
+            val previous = Locale.getDefault()
+            val first = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
+            val second = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
+            readAloud = AppReadAloud(context, host, ttsEngineResolver = speechResolver(first, second))
+            host.readAloud = readAloud
+            try {
+                Locale.setDefault(Locale.US)
+                assertTrue(confirmIn(Locale.US))
+                assertTrue(readAloud.ttsLacksVoiceFor(Locale.US))
+
+                // Without a recheck the German start would wait on a consent prompt, so a deadline fails it instead.
+                Locale.setDefault(Locale.GERMANY)
+                assertTrue(confirmIn(Locale.GERMANY))
+                assertSame(second, readAloud.attachedTtsHandle?.textToSpeech)
+                assertTrue(readAloud.ttsLacksVoiceFor(Locale.GERMANY))
+                assertFalse(readAloud.ttsLacksVoiceFor(Locale.US))
+            } finally {
+                Locale.setDefault(previous)
                 readAloud.ttsController.detachEngine()
                 readAloud.attachedTtsHandle?.release()
             }
@@ -514,5 +548,6 @@ class AppReadAloudTest {
         const val GROUP_A = "group-a"
         const val GROUP_B = "group-b"
         const val ENGINE = "test.local.reader"
+        const val START_DEADLINE_MS = 5_000L
     }
 }
