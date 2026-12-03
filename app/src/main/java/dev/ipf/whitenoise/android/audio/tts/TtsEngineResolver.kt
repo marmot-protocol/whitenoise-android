@@ -318,7 +318,8 @@ class TtsEngineResolver(
         val engines = rawEngines.toTtsEngineInfos()
         val verifiedPackage = engineCatalog.connectedEnginePackage(tts, requestedEnginePackage)
         val activePackage = verifiedPackage ?: requestedEnginePackage ?: defaultEnginePackage
-        val locale = deviceLocale()
+        // Every read-aloud start reads in this language, so discovery checks the one a start will set.
+        val locale = Locale.getDefault()
         val voiceResolution =
             activePackage
                 ?.takeIf { active -> engines.any { it.packageName == active } }
@@ -371,12 +372,6 @@ class TtsEngineResolver(
                         },
                 ),
         )
-    }
-
-    /** The device's first configured language, which discovery resolves voices for. */
-    private fun deviceLocale(): Locale {
-        val configuredLocales = appContext.resources.configuration.locales
-        return if (configuredLocales.isEmpty) Locale.getDefault() else configuredLocales[0]
     }
 
     /** Applies a valid saved voice or the deterministic installed offline fallback for [locale]. */

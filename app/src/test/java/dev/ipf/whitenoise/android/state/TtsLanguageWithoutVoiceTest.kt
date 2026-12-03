@@ -12,9 +12,15 @@ import dev.ipf.whitenoise.android.audio.tts.TtsEngineCatalog
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineResolver
 import dev.ipf.whitenoise.android.audio.tts.TtsFactory
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
+import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentCandidate
+import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentFormat
+import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentNativeActions
+import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentPreview
+import dev.ipf.whitenoise.android.ui.conversation.media.speakTextAttachment
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +46,7 @@ import java.util.Locale
 class TtsLanguageWithoutVoiceTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val preferences = context.getSharedPreferences("TtsLanguageWithoutVoiceTest", Context.MODE_PRIVATE)
-    private val deviceLocale: Locale = context.resources.configuration.locales[0]
+    private val deviceLocale: Locale = Locale.getDefault()
 
     // The engine's catalogue holds a French voice only, so it has no voice for the (English) device language.
     private val playback = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
@@ -93,14 +99,26 @@ class TtsLanguageWithoutVoiceTest {
         assertTrue(playback.spokenIds.isEmpty())
     }
 
-    /** The refusal's notice names the missing language rather than the generic failure. */
+    /** Speaking a text attachment in the device language names the language in its notice, not the generic failure. */
     @Test
     fun refusalShowsTheMissingVoiceNotice() {
-        assertFalse(startMessageSpeech(deviceLocale))
+        val actions = TextAttachmentNativeActions({ true }, null) {}
+        val preview =
+            TextAttachmentPreview(
+                TextAttachmentCandidate("notes.txt", "text/plain", TextAttachmentFormat.PlainText),
+                "Hello there.",
+            )
 
-        appState.presentText(appState.ttsStartFailureText())
+        // A regression would wait on a consent prompt, so a deadline fails the test instead of hanging it.
+        runBlocking {
+            withTimeout(START_DEADLINE_MS) {
+                appState.speakTextAttachment(preview, "sender", "Sender", "m1", 0, actions)
+            }
+        }
+        actions.release()
 
         assertEquals("This engine has no voice for English", appState.toast?.title?.resolve(context))
+        assertTrue(playback.spokenIds.isEmpty())
     }
 
     /** Another language keeps today's path: consent is asked, and the device-language notice no longer applies. */
@@ -206,5 +224,6 @@ class TtsLanguageWithoutVoiceTest {
 
     private companion object {
         const val ENGINE = "test.vendor.reader"
+        const val START_DEADLINE_MS = 5_000L
     }
 }

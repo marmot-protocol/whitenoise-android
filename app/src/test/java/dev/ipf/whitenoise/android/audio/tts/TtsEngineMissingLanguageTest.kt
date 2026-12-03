@@ -24,7 +24,7 @@ class TtsEngineMissingLanguageTest {
         get() = RuntimeEnvironment.getApplication().applicationContext
 
     private val deviceLocale: Locale
-        get() = context.resources.configuration.locales[0]
+        get() = Locale.getDefault()
 
     /** A catalogue with no voice in the device language keeps the connection and records that language. */
     @Test
@@ -55,6 +55,30 @@ class TtsEngineMissingLanguageTest {
         assertNull(result.languageWithoutVoice)
         assertFalse(result.lacksVoiceFor(deviceLocale))
         result.handle?.release()
+    }
+
+    /** Discovery checks the language starts read in, even when the app's configured resource language differs. */
+    @Test
+    @Config(qualifiers = "de")
+    fun discoveryChecksTheLanguageStartsReadIn() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+        try {
+            assertEquals(
+                "de",
+                context.resources.configuration.locales[0]
+                    .language,
+            )
+            val playback = connection(Voice("German", Locale.GERMANY, 300, 100, false, emptySet()))
+
+            val result = resolve(playback)
+
+            assertEquals(Locale.US, result.languageWithoutVoice)
+            assertFalse(result.lacksVoiceFor(Locale.GERMAN))
+            result.handle?.release()
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     /** A playback connection whose voice catalogue holds only [voice]. */

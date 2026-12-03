@@ -182,7 +182,7 @@ class AppReadAloudTest {
     @Test
     fun refreshAdoptsACandidateWithADifferentVoiceReport() =
         runBlocking {
-            val device = context.resources.configuration.locales[0]
+            val device = Locale.getDefault()
             val withVoice = CountingVoiceTextToSpeech(Voice("Device", device, 300, 100, false, emptySet()))
             val withoutVoice = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
             val withVoiceAgain = CountingVoiceTextToSpeech(Voice("Device", device, 300, 100, false, emptySet()))
