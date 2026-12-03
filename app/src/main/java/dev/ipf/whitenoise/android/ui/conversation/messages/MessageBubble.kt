@@ -457,7 +457,7 @@ internal fun MessageBubble(
         )
 
     val composerSendMotion = LocalComposerSendMotion.current
-    val textPlacement = messagePlainTextPlacement(textLayouts, textSelection, composerSendMotion, item.presentationId)
+    val textPlacement = messageTextPlacement(textLayouts, textSelection, composerSendMotion, item.presentationId, mine)
     val selectionBounds = messageTextSelectionBounds(textSelectionMode, textLayouts, onTextSelectionBoundsChange)
     // The prototype speaks in the first person whenever this account is
     // responsible for the removal — because it authored the message, or because

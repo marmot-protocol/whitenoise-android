@@ -5,10 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -126,29 +124,29 @@ internal fun MessageBubbleTextSelectionEffects(
     }
 }
 
-/** Tracks live text coordinates and only subscribes to window movement for an active send animation. */
+/**
+ * Tracks text placement and lets outgoing bubbles report landing coordinates without observing the send in composition.
+ */
 @Composable
-internal fun messagePlainTextPlacement(
+internal fun messageTextPlacement(
     textLayouts: MessageBubbleTextLayouts,
     textSelection: MessageBubbleTextSelection,
     sendMotion: ComposerSendMotion?,
     presentationId: String,
-): Modifier {
-    val tracksSend =
-        remember(sendMotion, presentationId) {
-            derivedStateOf(structuralEqualityPolicy()) { sendMotion?.activePresentationId == presentationId }
+    mine: Boolean,
+): Modifier =
+    remember(textLayouts, textSelection, sendMotion, presentationId, mine) {
+        val placement =
+            Modifier.onPlaced { coordinates ->
+                textLayouts.plainTextLayoutTracker.coordinates = coordinates
+                textSelection.reportPlainTextLayoutIfReady()
+            }
+        if (mine && sendMotion != null) {
+            placement.onGloballyPositioned { sendMotion.destinationText(presentationId, it) }
+        } else {
+            placement
         }
-    val textPlacement =
-        Modifier.onPlaced { coordinates ->
-            textLayouts.plainTextLayoutTracker.coordinates = coordinates
-            textSelection.reportPlainTextLayoutIfReady()
-        }
-    return if (tracksSend.value && sendMotion != null) {
-        textPlacement.onGloballyPositioned { sendMotion.destinationText(presentationId, it) }
-    } else {
-        textPlacement
     }
-}
 
 /** Publishes window bounds only while selection handles need to follow the row. */
 internal fun messageTextSelectionBounds(
