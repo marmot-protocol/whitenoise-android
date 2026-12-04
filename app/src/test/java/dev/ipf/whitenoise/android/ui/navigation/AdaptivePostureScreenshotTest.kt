@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.lifecycle.SavedStateHandle
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
@@ -127,10 +128,23 @@ class AdaptivePostureScreenshotTest {
             composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
             composeRule.waitForIdle()
             if (openChat) {
-                val row = "chat.row.${fixture.target.groupIdHex}"
+                val targetId = fixture.target.groupIdHex
+                val row = "chat.row.$targetId"
                 composeRule.onNodeWithTag("chats.list").performScrollToNode(hasTestTag(row))
                 composeRule.onNodeWithTag(row).performClick()
-                awaitCondition { holder.selectedChat.value?.id == fixture.target.groupIdHex }
+                val groupName = conversationTimelineTestGroup().name
+                // The fixture's empty pane includes the notice from its failed recovery status read.
+                awaitCondition {
+                    val conversation = fixture.appState.attachedConversationControllers().singleOrNull()
+                    holder.selectedChat.value?.id == targetId &&
+                        conversation != null &&
+                        conversation.group.groupIdHex == targetId &&
+                        conversation.hasPublishedAuthoritativeTimeline &&
+                        !conversation.isLoading &&
+                        conversation.error == null &&
+                        conversation.group.name == groupName &&
+                        conversation.groupRecoveryReadFailed
+                }
                 composeRule.mainClock.advanceTimeBy(1_000)
                 composeRule.waitForIdle()
             }

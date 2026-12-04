@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -77,15 +78,14 @@ class ChatsControllerBatchActionsTest {
             fixture.controller.onCleared()
         }
 
-    /** A suspended native lookup retains one batch owner and rejects another dispatch. */
-    @Test fun duplicateTapIsRejectedWhileNativeLookupIsSuspended() =
+    /** A suspended native lookup holds admission for commands, result checks and pin reorder. */
+    @Test fun otherBatchActionsAreRejectedWhileNativeLookupIsSuspended() =
         runTest {
             val fixture = Fixture(this)
             val entered = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
             fixture.beforeRead = {
-                entered.complete(Unit)
-                release.await()
+                if (entered.complete(Unit)) release.await()
             }
             val owner = fixture.controller.captureChatListActionOwner()!!
             val running =
@@ -93,9 +93,16 @@ class ChatsControllerBatchActionsTest {
                     fixture.controller.runChatListBatch(listOf(A, B, C), ChatListBatchCommand.READ, owner)
                 }
             entered.await()
+            assertTrue(fixture.controller.chatListBatchInProgress)
             assertNull(fixture.controller.runChatListBatch(listOf(A), ChatListBatchCommand.UNREAD, owner))
+            val unconfirmed = ChatListBatchResult(mapOf(A to ChatListBatchOutcome.UNCONFIRMED), setOf(A))
+            assertNull(fixture.controller.reconcileChatListBatch(unconfirmed, ChatListBatchCommand.READ, owner))
+            val wholeReads = fixture.wholeReads
+            assertEquals(ChatListPinMoveResult.UNAVAILABLE, fixture.controller.movePinnedSelection(setOf(A), 1, owner))
+            assertEquals(wholeReads, fixture.wholeReads)
             release.complete(Unit)
             assertEquals(1, running.await()!!.changed)
+            assertFalse(fixture.controller.chatListBatchInProgress)
             assertEquals(2, fixture.commands.size)
             fixture.controller.onCleared()
         }

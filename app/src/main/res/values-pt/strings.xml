@@ -528,9 +528,6 @@
         <item quantity="one">Encaminhar para %1$d conversa</item>
         <item quantity="other">Encaminhar para %1$d conversas</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Encaminhado para %1$s conversas</string>
-    <string name="toast_forwarded_partial">Encaminhado para %1$s conversas; algumas falharam</string>
-    <string name="toast_forward_failed">Nao foi possivel encaminhar a mensagem</string>
     <string name="share_to">Compartilhar em</string>
     <string name="share_sending_as">Enviar como</string>
     <string name="share_sending_as_value">Enviar como: %1$s</string>
@@ -1070,8 +1067,6 @@
     <string name="batch_delete_failures_local">Remoções locais com falha: %1$d</string>
     <string name="batch_delete_failures_everyone">Exclusões para todos com falha: %1$d</string>
     <string name="batch_delete_failures_mixed">Remoções locais com falha: %1$d · Exclusões para todos com falha: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Algumas mensagens selecionadas foram encaminhadas; outras falharam</string>
-    <string name="toast_forward_batch_failed">Não foi possível encaminhar as mensagens selecionadas</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d mensagem não lida</item>
         <item quantity="other">%1$d mensagens não lidas</item>
@@ -1090,6 +1085,8 @@
     <string name="group_disband_confirm">Dissolver</string>
     <string name="group_disband_pending">A dissolver o grupo…</string>
     <string name="group_disband_failed">Falha ao dissolver</string>
+    <string name="group_disband_own_blocker">A tua conta impede a dissolução do grupo. Verifica se há atualizações da aplicação nos teus dispositivos.</string>
+    <string name="group_disband_member_blockers">Para dissolver o grupo, falta uma aplicação compatível para %1$s.</string>
     <string name="toast_couldnt_disband">Não foi possível dissolver o grupo</string>
     <string name="toast_couldnt_enable_disbanding">Não foi possível ativar a dissolução</string>
     <string name="conversation_disbanding_notice">Este grupo está a ser dissolvido</string>
@@ -1830,6 +1827,7 @@
     <string name="tts_settings_rate_system">Sistema (seguir a configuração do dispositivo)</string>
     <string name="speech_discovering">Verificando mecanismos de voz…</string>
     <string name="speech_no_engine">Nenhum mecanismo de voz utilizável está disponível.</string>
+    <string name="speech_engine_no_voice_for_language">Este motor não tem voz em %1$s</string>
     <string name="speech_android_settings">Abrir as configurações do Android</string>
     <string name="android_settings_open_failed">Não foi possível abrir as configurações do Android.</string>
     <string name="tts_bar_rate_control">Velocidade da fala, atual %1$s</string>

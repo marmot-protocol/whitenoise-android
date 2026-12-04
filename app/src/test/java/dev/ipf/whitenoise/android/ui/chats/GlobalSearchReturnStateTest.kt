@@ -234,15 +234,25 @@ class GlobalSearchReturnStateTest {
         session.refresh()
         idleMain()
         var reads = 0
+        var detachedDuringVerification = false
         while (session.stale) {
             assertEquals(null, session.shownState(query))
+            if (!detachedDuringVerification && session.state.loading) {
+                // Leave again after the capped reread, while the first verification page is waiting for its read.
+                holder.detach()
+                assertEquals(null, session.shownState(query))
+                session.refresh()
+                idleMain()
+                detachedDuringVerification = true
+            }
             permits.trySend(Unit)
             idleMain()
             reads++
             assertTrue("verification never finished", reads < 100)
         }
 
-        // The capped reread alone could not reach the old continuation, so paging had to carry it there.
+        // Returning again must still verify through the original continuation, beyond the shortened loaded range.
+        assertTrue(detachedDuringVerification)
         assertTrue(reads > GLOBAL_SEARCH_REFRESH_MAX_BATCHES)
         val shown = requireNotNull(session.shownState(query)).results.map { it.key }
         assertTrue(loaded[390] !in shown)

@@ -10,6 +10,14 @@
           "STB-002"
         ],
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerTimelinePage.kt"
+      },
+      {
+        "surface": "The post-Join reload re-applies the installed conversation window, so a message received around Join shows without another message",
+        "anchor": "internal suspend fun ConversationController.refreshCurrentTimeline(",
+        "test_ids": [
+          "GRP-012"
+        ],
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerTimelinePage.kt"
       }
     ]
   },

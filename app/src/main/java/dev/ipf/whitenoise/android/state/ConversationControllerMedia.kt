@@ -279,12 +279,9 @@ internal suspend fun ConversationController.performMediaUpload(
                     // The early echo may have seeded only L1 before upload supplied the ciphertext tag.
                     // Register the guarded durable host copy before releasing its retained plaintext.
                     handoffOwnMediaCacheOnReconcile(key, confirmedMessageIdHex)
-                    appState.commitOptimisticSentPreview(
-                        accountRef = conversationAccountRef,
-                        groupIdHex = group.groupIdHex,
-                        optimisticMessageIdHex = tempId,
-                        confirmedMessageIdHex = confirmedMessageIdHex,
-                    )
+                    appState
+                        .boundChats(conversationAccountRef)
+                        ?.commitOptimisticSentPreview(group.groupIdHex, tempId, confirmedMessageIdHex)
                     optimisticMessages.remove(key)
                     messageById.remove(tempId)
                     retainedMediaUploads.remove(key)
@@ -318,12 +315,9 @@ internal suspend fun ConversationController.performMediaUpload(
             val confirmedId = canonicalId ?: tempId
             diagnostics.mediaTransportComplete(tempId)
             transferRetentionAtSend(tempId, confirmedId)
-            appState.commitOptimisticSentPreview(
-                accountRef = conversationAccountRef,
-                groupIdHex = group.groupIdHex,
-                optimisticMessageIdHex = tempId,
-                confirmedMessageIdHex = confirmedId,
-            )
+            appState
+                .boundChats(conversationAccountRef)
+                ?.commitOptimisticSentPreview(group.groupIdHex, tempId, confirmedId)
             // INVARIANT: the discard re-check must run BEFORE any cache mutation
             // below, so a mid-flight discard never seeds the just-sent bytes.
             if (discardedDuringRetry.remove(key)) {

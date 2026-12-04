@@ -41,7 +41,7 @@ internal suspend fun ConversationController.declineInviteWithConsent(
             appState.dismissConversationNotifications(account, invitation.groupIdHex)
             if (mutationPresentation.ownsCurrentPresentation() && inviteGeneration(group) == invitation) {
                 group = group.copy(pendingConfirmation = false, archived = true)
-                appState.applyLocalGroupUpdate(group, account)
+                appState.attachedChatList.applyLocalGroupUpdate(group, account)
                 presentConversationTransient(R.string.toast_invite_declined)
             }
             true

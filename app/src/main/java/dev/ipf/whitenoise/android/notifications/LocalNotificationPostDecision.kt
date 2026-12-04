@@ -134,6 +134,48 @@ internal fun StatusBarNotification.matchesInvite(
     )
 }
 
+/**
+ * What a silent or replacing post finds on its live same-key card: the card generation to rewrite while the card
+ * still shows this message, the channel a card for this message or invite already uses, and whether a replacement
+ * lost the card to a different message.
+ */
+internal data class LiveCardRewriteTarget(
+    val generation: String?,
+    val existingChannel: String?,
+    val replacementHasChanged: Boolean,
+)
+
+/** Reads [card], the live card under [update]'s key, for a silent or replacing post. */
+internal fun liveCardRewriteTarget(
+    update: NotificationUpdateFfi,
+    card: StatusBarNotification?,
+    replaceCurrentMessage: Boolean,
+): LiveCardRewriteTarget {
+    val messageId =
+        card
+            ?.notification
+            ?.extras
+            ?.getString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX)
+    val showsThisMessage = card != null && messageId == update.messageIdHex
+    val matchesThisEvent =
+        if (update.trigger == NotificationTriggerFfi.GROUP_INVITE) {
+            card?.matchesInvite(update.accountRef, update.groupIdHex) == true
+        } else {
+            showsThisMessage
+        }
+    return LiveCardRewriteTarget(
+        generation =
+            card
+                ?.takeIf { showsThisMessage }
+                ?.notification
+                ?.extras
+                ?.getString(UserEventNotificationGroup.EXTRA_GENERATION)
+                ?.takeIf(String::isNotBlank),
+        existingChannel = card?.takeIf { matchesThisEvent }?.notification?.channelId,
+        replacementHasChanged = replaceCurrentMessage && card != null && !showsThisMessage,
+    )
+}
+
 internal fun conversationCardMessageIdHex(notification: Notification?): String? =
     notification
         ?.extras

@@ -513,9 +513,6 @@
         <item quantity="one">转发至 %1$d 个聊天</item>
         <item quantity="other">转发至 %1$d 个聊天</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">已转发至 %1$s 个聊天</string>
-    <string name="toast_forwarded_partial">已转发至 %1$s 个聊天；部分失败</string>
-    <string name="toast_forward_failed">无法转发消息</string>
     <string name="share_to">分享到</string>
     <string name="share_sending_as">发送身份</string>
     <string name="share_sending_as_value">发送身份：%1$s</string>
@@ -1051,8 +1048,6 @@
     <string name="batch_delete_failures_local">本地移除失败：%1$d</string>
     <string name="batch_delete_failures_everyone">为所有人删除失败：%1$d</string>
     <string name="batch_delete_failures_mixed">本地移除失败：%1$d · 为所有人删除失败：%2$d</string>
-    <string name="toast_forwarded_batch_partial">已转发部分所选消息；另一些转发失败</string>
-    <string name="toast_forward_batch_failed">无法转发所选消息</string>
     <plurals name="unread_messages_count">
         <item quantity="other">%1$d 条未读消息</item>
     </plurals>
@@ -1070,6 +1065,8 @@
     <string name="group_disband_confirm">解散</string>
     <string name="group_disband_pending">正在解散群组…</string>
     <string name="group_disband_failed">解散失败</string>
+    <string name="group_disband_own_blocker">你的账号阻止了群组解散。请检查你的设备上是否有应用更新。</string>
+    <string name="group_disband_member_blockers">正在等待 %1$s 使用支持解散群组的应用。</string>
     <string name="toast_couldnt_disband">无法解散群组</string>
     <string name="toast_couldnt_enable_disbanding">无法启用解散</string>
     <string name="conversation_disbanding_notice">此群组正在解散</string>
@@ -1795,6 +1792,7 @@
     <string name="tts_settings_rate_system">系统（跟随设备设置）</string>
     <string name="speech_discovering">正在检查语音引擎…</string>
     <string name="speech_no_engine">没有可用的语音引擎。</string>
+    <string name="speech_engine_no_voice_for_language">此引擎没有%1$s语音</string>
     <string name="speech_android_settings">打开 Android 设置</string>
     <string name="android_settings_open_failed">无法打开 Android 设置。</string>
     <string name="tts_bar_rate_control">语速，当前为 %1$s</string>

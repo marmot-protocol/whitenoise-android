@@ -141,12 +141,10 @@ class NotificationNetworkReconnectCoverageTest {
             "noteUsableValidatedInternetSnapshot()" in networkSnapshot &&
                 "noteUsableValidatedInternetSnapshot()" in validatedListener,
         )
+        // AppNetworkConnectivityTest owns, by behavior, that only a usable-internet edge fires recovery.
         assertTrue(
-            "only validated aggregate recovery may wake pending sends and schedule reconnect",
-            "if (!recovery.restored) return" in usableRecovery &&
-                "validatedConnectivityRecoveryGenerationMutable.update" in usableRecovery &&
-                "host.onUsableInternetRestored(" in usableRecovery &&
-                "$restoredOverride notificationNetworkRecovery.noteNetworkRestored(generation)" in appState,
+            "the restored edge must schedule notification reconnect with its generation",
+            "$restoredOverride notificationNetworkRecovery.noteNetworkRestored(generation)" in appState,
         )
         val restoredEdge =
             listOf(

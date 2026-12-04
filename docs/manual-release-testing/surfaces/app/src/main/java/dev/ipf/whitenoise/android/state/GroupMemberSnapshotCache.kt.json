@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberSnapshotCache.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Seed a reopened conversation from its account-scoped member snapshot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberSnapshotCache.kt",
+        "anchor": "fun read(",
+        "test_ids": [
+          "GRP-010"
+        ]
+      },
+      {
+        "surface": "Store the roster used by conversation and direct-chat presentation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberSnapshotCache.kt",
+        "anchor": "fun store(",
+        "test_ids": [
+          "GRP-010"
+        ]
+      },
+      {
+        "surface": "Remove the departing active member from the retained roster",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberSnapshotCache.kt",
+        "anchor": "fun removeActiveMember(",
+        "test_ids": [
+          "GRP-010"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

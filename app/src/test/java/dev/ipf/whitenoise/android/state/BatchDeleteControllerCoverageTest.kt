@@ -117,7 +117,7 @@ class BatchDeleteControllerCoverageTest {
 
     private fun assertConversationSurfaceOwnership(mainShell: String) {
         assertTrue("rememberConversationSurfaceState(" in mainShell)
-        assertTrue("controllerIdentity = selectedOrPendingConversationController" in mainShell)
+        assertTrue("controllerIdentity = selectedConversationController" in mainShell)
         assertTrue("chatId = controllerChatId" in mainShell)
         assertTrue("accountRef = conversationAccountRef" in mainShell)
         assertTrue("chatId = openChat.id" in mainShell)

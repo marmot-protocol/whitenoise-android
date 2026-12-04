@@ -662,9 +662,6 @@
         <item quantity="one">Forward to %1$d chat</item>
         <item quantity="other">Forward to %1$d chats</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Forwarded to %1$s chats</string>
-    <string name="toast_forwarded_partial">Forwarded to %1$s chats; some failed</string>
-    <string name="toast_forward_failed">Couldn\'t forward message</string>
     <string name="share_to">Share to</string>
     <string name="share_sending_as">Sending as</string>
     <string name="share_sending_as_value">Sending as: %1$s</string>
@@ -1468,8 +1465,6 @@
     <string name="batch_delete_failures_local">Local removals failed: %1$d</string>
     <string name="batch_delete_failures_everyone">Deletes for everyone failed: %1$d</string>
     <string name="batch_delete_failures_mixed">Local removals failed: %1$d · Deletes for everyone failed: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Some selected messages were forwarded; some failed</string>
-    <string name="toast_forward_batch_failed">Couldn\'t forward selected messages</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d unread message</item>
         <item quantity="other">%1$d unread messages</item>
@@ -1488,6 +1483,8 @@
     <string name="group_disband_confirm">Disband</string>
     <string name="group_disband_pending">Disbanding the group…</string>
     <string name="group_disband_failed">Disbanding failed</string>
+    <string name="group_disband_own_blocker">Your account is blocking disbanding. Check for app updates on your devices.</string>
+    <string name="group_disband_member_blockers">Waiting for %1$s to use an app that supports group disbanding.</string>
     <string name="toast_couldnt_disband">Couldn\'t disband group</string>
     <string name="toast_couldnt_enable_disbanding">Couldn\'t enable disbanding</string>
     <string name="conversation_disbanding_notice">This group is being disbanded</string>
@@ -2129,6 +2126,7 @@
     <string name="tts_settings_rate_system">System (follow device setting)</string>
     <string name="speech_discovering">Checking speech engines…</string>
     <string name="speech_no_engine">No usable speech engine is available.</string>
+    <string name="speech_engine_no_voice_for_language">This engine has no voice for %1$s</string>
     <string name="speech_android_settings">Open Android settings</string>
     <string name="android_settings_open_failed">Couldn’t open Android settings.</string>
     <string name="tts_bar_rate_control">Speech rate, current %1$s</string>

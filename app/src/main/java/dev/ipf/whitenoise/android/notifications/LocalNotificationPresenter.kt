@@ -20,7 +20,6 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
-import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.EXTRA_GENERATION
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.dismissalTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
@@ -492,51 +491,29 @@ class LocalNotificationPresenter(
                         notificationContent.notificationId,
                     )
                     if (!profileAllowsPost() || !showGenerationAllowsPost()) return@withRegisteredShow false
-                    var replacementHasChanged = false
-                    var existingCardChannel: String? = null
-                    val rewriteGeneration =
+                    val liveCard =
                         if (silentUpdate || replaceCurrentMessage) {
                             withContext(Dispatchers.Default) {
                                 synchronized(UserEventNotificationGroup.mutationLock) {
-                                    val platform = context.getSystemService(NotificationManager::class.java)
                                     val active =
-                                        platform?.let {
+                                        context.getSystemService(NotificationManager::class.java)?.let {
                                             publisher.activeNotification(
                                                 it,
                                                 notificationContent.notificationTag,
                                                 notificationContent.notificationId,
                                             )
                                         }
-                                    val messageId =
-                                        active?.notification?.extras?.getString(
-                                            LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX,
-                                        )
-                                    val matchingCard =
-                                        active?.takeIf { card ->
-                                            if (update.trigger == NotificationTriggerFfi.GROUP_INVITE) {
-                                                card.matchesInvite(update.accountRef, update.groupIdHex)
-                                            } else {
-                                                messageId == update.messageIdHex
-                                            }
-                                        }
-                                    existingCardChannel = matchingCard?.notification?.channelId
-                                    replacementHasChanged =
-                                        replaceCurrentMessage &&
-                                        active != null &&
-                                        messageId != update.messageIdHex
-                                    active
-                                        ?.takeIf { messageId == update.messageIdHex }
-                                        ?.notification
-                                        ?.extras
-                                        ?.getString(EXTRA_GENERATION)
-                                        ?.takeIf(String::isNotBlank)
-                                        ?.also { rewriteLease = NotificationCardGenerations.register(it) }
+                                    liveCardRewriteTarget(update, active, replaceCurrentMessage).also { target ->
+                                        rewriteLease = target.generation?.let(NotificationCardGenerations::register)
+                                    }
                                 }
                             }
                         } else {
                             null
                         }
-                    if (replacementHasChanged) return@withRegisteredShow false
+                    if (liveCard?.replacementHasChanged == true) return@withRegisteredShow false
+                    val rewriteGeneration = liveCard?.generation
+                    val existingCardChannel = liveCard?.existingChannel
                     val category = NotificationChannelSpec.forUpdate(update)
                     // Re-read category policy at the final platform write as well as before channel selection.
                     // A custom person channel must not outlive category/group disablement while pacing waits.
@@ -733,9 +710,9 @@ class LocalNotificationPresenter(
                                         },
                                     redacted = redactContent || !previewToken.allowed,
                                 )
-                            // #3311: every rich card carries its conversation identity picture in the first
-                            // payload, for a direct chat as well as a group, so the native conversation picture
-                            // never depends on a later shortcut enrichment.
+                            // #3311: every rich card records its conversation identity in the first payload,
+                            // and a direct chat's card carries the picture too. A group card leaves its picture
+                            // to the conversation shortcut published before this post (#4719).
                             // Redacted cards get none.
                             if (!redactContent) {
                                 builder.setConversationIdentityImage(

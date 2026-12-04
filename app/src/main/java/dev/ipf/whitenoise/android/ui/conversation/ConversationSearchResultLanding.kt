@@ -17,6 +17,14 @@ internal enum class SearchTargetLanding {
     RETRY,
 }
 
+/** A scroll that lost ownership must leave the winning command and its viewport alone. */
+internal enum class SearchResultPlacementOutcome {
+    PLACED,
+    RETRY,
+    SUPERSEDED,
+    UNAVAILABLE,
+}
+
 /**
  * Decides a result's landing from what the bounded window load reported. A hidden message is unavailable before
  * any load. A retryable window delay is never reported as a missing message, and a message that loaded but is now
@@ -67,7 +75,7 @@ internal class SearchResultLandingSteps(
     val hidden: () -> Boolean,
     val loadWindow: suspend () -> MessageAvailability,
     val loadedRecord: () -> TimelineMessageRecordFfi?,
-    val center: suspend () -> Boolean,
+    val center: suspend (isUnavailable: () -> Boolean) -> SearchResultPlacementOutcome,
     val highlight: suspend () -> Unit,
     val unavailable: () -> Unit,
     val failed: () -> Unit,
@@ -88,7 +96,8 @@ internal suspend fun landSearchResult(steps: SearchResultLandingSteps): SearchTa
     val hidden = steps.hidden()
     val availability = if (hidden) null else steps.loadWindow()
     if (!steps.isCurrent()) return null
-    val landing = searchTargetLanding(hidden, availability, steps.loadedRecord(), steps.nowMillis())
+    val loadedRecord = steps.loadedRecord()
+    val landing = searchTargetLanding(hidden, availability, loadedRecord, steps.nowMillis())
     when (landing) {
         SearchTargetLanding.UNAVAILABLE -> {
             // Feedback first, so it is not delayed by a window reload.
@@ -100,10 +109,20 @@ internal suspend fun landSearchResult(steps: SearchResultLandingSteps): SearchTa
             steps.restoreAnchor()
         }
         SearchTargetLanding.NAVIGATE -> {
-            val centered = steps.center()
-            if (!steps.ownsNavigation()) return null
-            if (!centered) {
+            val placement =
+                steps.center {
+                    val current = steps.loadedRecord() ?: loadedRecord
+                    steps.hidden() || current?.noLongerShowable(steps.nowMillis()) == true
+                }
+            if (!steps.ownsNavigation() || placement == SearchResultPlacementOutcome.SUPERSEDED) return null
+            if (placement == SearchResultPlacementOutcome.UNAVAILABLE) {
+                steps.unavailable()
+                steps.restoreAnchor()
+                return SearchTargetLanding.UNAVAILABLE
+            }
+            if (placement == SearchResultPlacementOutcome.RETRY) {
                 steps.failed()
+                steps.restoreAnchor()
                 return SearchTargetLanding.RETRY
             }
             steps.highlight()

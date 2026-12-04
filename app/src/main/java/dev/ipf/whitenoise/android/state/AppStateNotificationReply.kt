@@ -266,7 +266,7 @@ internal suspend fun WhiteNoiseAppState.markNotificationMessageReadIfAllowed(
             }
         result?.let { admitted ->
             val row = admitted.getOrThrow()
-            if (!applyChatListRowFromMarkRead(accountRef, row)) {
+            if (!attachedChatList.applyChatListRowFromMarkRead(accountRef, row)) {
                 reconcileAccountUnreadAfterNotificationMarkRead(accountRef, cursorAdvanced = row != null)
             }
             true
