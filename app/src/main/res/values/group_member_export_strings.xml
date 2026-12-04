@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Developer tools row in a chat's details. Copies the chat title and every member's profile name, display name and npub as CSV. Keep "CSV". -->
+    <string name="copy_members_csv">Copy members as CSV</string>
+    <!-- Subtitle of the Copy members as CSV row. %1$d is the member count. Keep "npub". -->
+    <plurals name="copy_members_csv_detail">
+        <item quantity="one">%1$d member with profile names and npub</item>
+        <item quantity="other">%1$d members with profile names and npubs</item>
+    </plurals>
+</resources>

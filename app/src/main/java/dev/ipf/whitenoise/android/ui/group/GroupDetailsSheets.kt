@@ -289,14 +289,7 @@ internal fun GroupDetailsSheets(
     }
 
     if (showGroupInfo) {
-        BackHandler { subScreens.close() }
-        detailsRoute {
-            GroupInfoScreen(
-                groupIdHex = controller.group.groupIdHex,
-                nostrGroupIdHex = controller.group.nostrGroupIdHex,
-                onBack = subScreens::close,
-            )
-        }
+        inputs.GroupInfoRoute()
         return true
     }
 

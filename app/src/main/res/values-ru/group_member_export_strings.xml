@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_members_csv">Скопировать участников в CSV</string>
+    <plurals name="copy_members_csv_detail">
+        <item quantity="one">%1$d участник: имена профилей и npub</item>
+        <item quantity="few">%1$d участника: имена профилей и npub</item>
+        <item quantity="many">%1$d участников: имена профилей и npub</item>
+        <item quantity="other">%1$d участника: имена профилей и npub</item>
+    </plurals>
+</resources>
