@@ -5,7 +5,10 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.Bundle
+import android.text.Spanned
+import android.text.style.ScaleXSpan
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
@@ -14,6 +17,7 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -134,29 +138,40 @@ class LocalNotificationReactionChipsTest {
         assertNull(notificationReactionChoice(tapped, choices - ":wn:"))
     }
 
+    /** With a custom emoji, every reaction is a picture chip on the conversation template and Reply takes text only. */
     @Test
-    fun artworkUsesAnExpandedRowAndKeepsReplyMarkReadAndMessageHistory() {
-        postConversationCard(presenter(listOf(":marmot:", ":wn:", "👍")))
+    fun customEmojiChoicesBecomePictureChipsOnTheConversationTemplate() {
+        val choices = listOf(":marmot:", "👍", ":missing:", ":wn:")
+        postConversationCard(presenter(choices))
         val live = manager.activeNotifications.single().notification
 
-        assertNotNull(live.bigContentView)
-        assertEquals(
-            Notification.DecoratedCustomViewStyle::class.java.name,
-            live.extras.getString(Notification.EXTRA_TEMPLATE),
-        )
-        assertNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(live))
-        assertNull(replyAction().remoteInputs?.single()?.choices)
-        assertTrue(checkNotNull(replyAction().remoteInputs?.single()).allowFreeFormInput)
+        assertNull(live.bigContentView)
+        assertEquals(Notification.MessagingStyle::class.java.name, live.extras.getString(Notification.EXTRA_TEMPLATE))
+        val typed = checkNotNull(replyAction().remoteInputs).single()
+        assertTrue(typed.choices.isNullOrEmpty())
+        assertTrue(typed.allowFreeFormInput)
         assertEquals(
             listOf(context.getString(R.string.reply), context.getString(R.string.chat_row_action_mark_read)),
             actions().filterNot { it.isContextual }.map { it.title.toString() },
         )
-        assertFalse(live.extras.containsKey(LEGACY_EXTRA_EXPANDED_REACTION_CHOICES))
-        assertFalse(live.extras.containsKey(LEGACY_EXTRA_FIXED_REACTION_TARGET))
+        // A custom emoji with no artwork is left out, and the rest keep the configured order.
+        val drawn = choices - ":missing:"
+        val chips = live.actions.filter { it.isContextual }
+        assertEquals(drawn.map { EmojiShortcodes.plainLabel(it, context.resources) }, chips.map { it.title.toString() })
+        chips.forEach { chip ->
+            val label = chip.title as Spanned
+            assertEquals(Icon.TYPE_BITMAP, chip.getIcon().type)
+            assertEquals(0f, label.getSpans(0, label.length, ScaleXSpan::class.java).single().scaleX)
+            assertTrue(shadowOf(chip.actionIntent).isImmutable)
+        }
+        val taps = chips.map { shadowOf(it.actionIntent).savedIntent }
+        assertEquals(drawn, taps.map { notificationReactionChoice(it, choices) })
+        assertEquals(setOf("message-a"), taps.map { NotificationActions.parse(it)?.target?.messageIdHex }.toSet())
     }
 
+    /** When Android refuses the card with picture chips, the retry offers the same reactions as text on Reply. */
     @Test
-    fun rejectsExpandedArtworkAndRetriesWithNativeChoices() {
+    fun refusedPictureChipsRetryWithTextChoicesOnReply() {
         val choices = listOf(":marmot:", "👍")
         val presenter =
             LocalNotificationPresenter(
@@ -164,15 +179,12 @@ class LocalNotificationReactionChipsTest {
                 groupReconciliation = {},
                 quickReactionChoices = { choices },
                 notificationPoster = { target, tag, id, card ->
-                    require(card.bigContentView == null)
+                    require(card.actions.none { it.isContextual })
                     target.notify(tag, id, card)
                 },
             ).also(LocalNotificationPresenter::ensureChannels)
 
         postConversationCard(presenter)
-        val live = manager.activeNotifications.single().notification
-        assertNull(live.bigContentView)
-        assertFalse(live.extras.containsKey(EXTRA_QUICK_REACTION_CHIPS))
         assertEquals(
             choices,
             replyAction()
@@ -181,6 +193,37 @@ class LocalNotificationReactionChipsTest {
                 ?.choices
                 ?.map(CharSequence::toString),
         )
+    }
+
+    /** A card the decorated-layout build posted returns to the conversation template with its actions and messages. */
+    @Test
+    fun decoratedCardFromTheEarlierBuildReturnsToTheConversationTemplate() {
+        postConversationCard(presenter(defaultChoices()))
+        val posted = manager.activeNotifications.single().notification
+        val decorated =
+            Notification.Builder
+                .recoverBuilder(context, posted.clone())
+                .setStyle(Notification.DecoratedCustomViewStyle())
+                .setCustomBigContentView(RemoteViews(context.packageName, R.layout.notification_reaction_inline))
+                .build()
+        val template = decorated.extras.getString(Notification.EXTRA_TEMPLATE)
+        decorated.extras.putAll(posted.extras)
+        decorated.extras.putString(Notification.EXTRA_TEMPLATE, template)
+        decorated.extras.putBundle(LEGACY_EXTRA_QUICK_REACTION_CHIPS, Bundle())
+        decorated.extras.putString(LEGACY_EXTRA_QUICK_REACTION_TARGET, "message-a")
+
+        val standard = withoutLegacyReactionRail(context, decorated)
+
+        assertNull(standard.bigContentView)
+        assertEquals(
+            Notification.MessagingStyle::class.java.name,
+            standard.extras.getString(Notification.EXTRA_TEMPLATE),
+        )
+        assertFalse(standard.extras.containsKey(LEGACY_EXTRA_QUICK_REACTION_CHIPS))
+        assertFalse(standard.extras.containsKey(LEGACY_EXTRA_QUICK_REACTION_TARGET))
+        assertEquals(posted.actions.map { it.title.toString() }, standard.actions.map { it.title.toString() })
+        val style = checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(standard))
+        assertEquals(listOf("message-a"), style.messages.map { it.text.toString() })
     }
 
     /** A card left by the earlier expanded-choice build loses that layout on its next write and keeps its thread. */
