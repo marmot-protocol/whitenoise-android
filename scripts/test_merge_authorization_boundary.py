@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import unittest
 import yaml
 from scripts.check_merge_authorization_boundary import validate
@@ -100,6 +101,28 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         live_events = live.get('on', live.get(True))
         self.assertEqual(set(live_events), {'schedule', 'workflow_dispatch'})
         self.assertTrue(live_events['schedule'])
+
+    def test_staging_tag_write_is_limited_to_the_secret_free_tag_job(self):
+        name = 'android-staging-apk.yml'
+        trigger = {'schedule': [{'cron': '7 3 * * *'}], 'workflow_dispatch': {}}
+        validate(name, {'on': trigger, 'permissions': {'contents': 'read'}, 'jobs': {
+            'tag-staging': {'permissions': {'contents': 'write'}}}})
+        for job in ('build', 'staging-check', 'background-fixture'):
+            with self.subTest(job=job), self.assertRaisesRegex(ValueError, 'unreviewed write permission: contents'):
+                validate(name, {'on': trigger, 'permissions': {'contents': 'read'}, 'jobs': {
+                    job: {'permissions': {'contents': 'write'}}}})
+
+        # The live tag job tags only signed develop builds and never sees signing or telemetry secrets.
+        staging_path = Path(__file__).resolve().parents[1] / '.github/workflows/android-staging-apk.yml'
+        live = yaml.safe_load(staging_path.read_text())
+        tag_job = live['jobs']['tag-staging']
+        self.assertEqual(tag_job['needs'], 'build')
+        self.assertIn("github.ref == 'refs/heads/develop'", tag_job['if'])
+        self.assertNotIn('secrets.', json.dumps(tag_job))
+        self.assertNotIn('actions/checkout', json.dumps(tag_job))
+        writers = {job_id for job_id, job in live['jobs'].items()
+                   if 'write' in (job.get('permissions') or {}).values()}
+        self.assertEqual(writers, {'tag-staging'})
 
     def test_candidate_jobs_cannot_escape_through_reusable_jobs_or_environments(self):
         for job in [{'uses':'organization/repo/.github/workflows/build.yml@main'},

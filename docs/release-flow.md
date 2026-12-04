@@ -20,6 +20,12 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 - A nightly build on `develop` (03:07 UTC, plus manual dispatch when needed) builds
   a signed `White Noise Staging` APK (`.github/workflows/android-staging-apk.yml`)
   with `-staging-<shortsha>` appended.
+- Every successful `develop` staging build is tagged on GitHub, matching the iOS and Mac
+  staging nightlies: a lightweight `staging/YYYY.MM.DD` tag (UTC), or
+  `staging/YYYY.MM.DD-<run_number>` when that day's tag already exists. The nightly
+  skips the build when `develop` HEAD already has a `staging/*` tag. Manual dispatch on
+  `develop` tags by default (untick `tag_staging` to skip); builds from other branches
+  are never tagged.
 - **Do not bump `versionName`, `versionCode`, or release changelogs on `develop`.**
   Staging installs side-by-side with Production in its own package and data container.
 
@@ -39,7 +45,9 @@ When Staging looks healthy and you are ready to start a multi-day release soak:
    just promote-stable --create-staging-tag   # preview diff first
    just promote-stable --create-staging-tag --apply
    ```
-   Push the `staging/*` bookmark tag if one was created (`git push origin staging/...`).
+   The nightly normally tags the soaked commit already; `--create-staging-tag` is only
+   needed for an untagged commit. Push the `staging/*` bookmark tag if one was created
+   (`git push origin staging/...`).
 4. **Bump version, changelog, and Settings baselines once:**
    - Advance `versionName` (`YYYY.MM.DD`) and `versionCode` (`+1`) in `app/build.gradle.kts`.
    - Add `fastlane/metadata/android/en-US/changelogs/<code>.txt` and update `release_notes`

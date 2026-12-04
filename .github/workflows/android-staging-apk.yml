@@ -4,6 +4,11 @@ name: Android Staging APK
 # stays separate from android-ci.yml: PR validation remains credential-free,
 # while a nightly schedule on develop (and manual dispatch) produces a
 # downloadable staging artifact.
+#
+# Staging bookmark tags follow the iOS and Mac staging nightlies: every
+# successful develop build is tagged staging/YYYY.MM.DD (UTC), or
+# staging/YYYY.MM.DD-<run_number> when that day's tag already exists, and a
+# scheduled run skips the build when develop HEAD already has a staging/* tag.
 
 on:
   schedule:
@@ -12,6 +17,11 @@ on:
     - cron: '7 3 * * *'
   workflow_dispatch:
     inputs:
+      tag_staging:
+        description: Create a lightweight staging/YYYY.MM.DD bookmark tag on this develop commit
+        type: boolean
+        required: false
+        default: true
       startup_diagnostics:
         description: Enable bounded local startup stage logging and the Retry-screen share action
         type: boolean
@@ -42,10 +52,37 @@ permissions:
   pull-requests: read
 
 jobs:
-  build:
+  staging-check:
     if: >-
       (github.event_name == 'schedule' && github.repository == 'marmot-protocol/whitenoise-android' && github.ref == 'refs/heads/develop') ||
       (github.event_name == 'workflow_dispatch' && !inputs.background_fixture && inputs.responsiveness_before_sha == '')
+    name: Check if staging build is needed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+    steps:
+      # Lists both lightweight tags and the peeled commits of annotated tags, like
+      # `git tag --points-at HEAD 'staging/*'` in the iOS and Mac nightlies.
+      - name: Skip scheduled builds of an already tagged develop commit
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == schedule ]] &&
+            git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" 'refs/tags/staging/*' \
+              | awk -v sha="$GITHUB_SHA" '$1 == sha { found = 1 } END { exit !found }'; then
+            echo "HEAD already has a staging/* tag; skipping scheduled nightly build."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: staging-check
+    if: needs.staging-check.outputs.should_build == 'true'
     name: Build signed staging APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -294,6 +331,36 @@ jobs:
           # OTLP/audit-log auth tokens, so every day it sits in Actions
           # artifacts is another day those are extractable (#224).
           retention-days: 3
+
+  # Only this secret-free job may write contents, and only to create the tag.
+  tag-staging:
+    needs: build
+    if: >-
+      github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'schedule' || inputs.tag_staging)
+    name: Create staging bookmark tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create staging bookmark tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_TAG="staging/$(date -u +%Y.%m.%d)"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${BASE_TAG}" >/dev/null 2>&1; then
+            TAG="${BASE_TAG}-${GITHUB_RUN_NUMBER}"
+          else
+            TAG="${BASE_TAG}"
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/${TAG}" \
+            -f sha="${GITHUB_SHA}" >/dev/null
+          echo "Created bookmark tag: ${TAG} -> ${GITHUB_SHA}"
+          echo "Staging bookmark tag: \`${TAG}\` → \`${GITHUB_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
 
   background-fixture:
     name: Build disposable-profile background fixture
