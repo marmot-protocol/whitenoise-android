@@ -11,9 +11,11 @@ import androidx.core.app.NotificationCompat
  * Two builds did so. The first replaced the expanded card with an image-choice layout, which hid Reply and Mark as
  * read, and stamped every conversation card with a copy of its routing target. The second drew custom-emoji reaction
  * rows in a decorated layout, which Android does not treat as a conversation, from rows it kept in extras. A rewrite
- * drops the layout and every extra that fed it, so the card keeps its messages, actions, reply history and alert
- * behavior. Any other custom view, such as the received-reaction body, is returned unchanged. Image choices still
- * showing on an old card keep reacting through the receiver's direct-value path and its current allowlist.
+ * drops the layout and every extra that fed it, and the recovered builder rebuilds the conversation style from the
+ * messages the card kept, so the card keeps its messages, actions, reply history and alert behavior. A card from the
+ * second build offers no quick reactions until its next message, because its Reply took typed text only. Any other
+ * custom view, such as the received-reaction body, is returned unchanged. Image choices still showing on an old card
+ * keep reacting through the receiver's direct-value path and its current allowlist.
  */
 internal fun withoutLegacyReactionRail(
     context: Context,
