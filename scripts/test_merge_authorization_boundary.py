@@ -120,6 +120,8 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         live = yaml.safe_load(staging_path.read_text())
         tag_job = live['jobs']['tag-staging']
         self.assertEqual(tag_job['needs'], 'build')
+        # The APK is uploaded before tagging; a tag failure must leave the run successful for delivery.
+        self.assertIs(tag_job['continue-on-error'], True)
         self.assertIn("github.ref == 'refs/heads/develop'", tag_job['if'])
         self.assertNotIn('secrets.', json.dumps(tag_job))
         self.assertNotIn('actions/checkout', json.dumps(tag_job))

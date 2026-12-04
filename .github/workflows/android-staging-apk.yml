@@ -307,6 +307,8 @@ jobs:
           retention-days: 3
 
   # Only this secret-free job may write contents, and only to create the tag.
+  # The APK is already uploaded, so a tagging failure must not fail the run:
+  # nightly delivery only picks successful runs.
   tag-staging:
     needs: build
     if: >-
@@ -315,6 +317,7 @@ jobs:
     name: Create staging bookmark tag
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    continue-on-error: true
     permissions:
       contents: write
     steps:
@@ -327,6 +330,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          trap 'echo "::error title=Staging bookmark tag not created::Tagging ${GITHUB_SHA} failed; the staging APK upload is unaffected."' ERR
           tags=$(git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/tags/staging/*')
           if awk -v sha="$GITHUB_SHA" '$1 == sha { found = 1 } END { exit !found }' <<< "$tags"; then
             echo "${GITHUB_SHA} already has a staging/* tag; not tagging again."
