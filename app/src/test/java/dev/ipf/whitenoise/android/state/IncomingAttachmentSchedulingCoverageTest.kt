@@ -148,7 +148,7 @@ class IncomingAttachmentSchedulingCoverageTest {
      */
     @Test
     fun waitingWorkWidensWithThePolicy() {
-        val refresh = appState().functionBody("refreshNativeAttachmentPermissions")
+        val refresh = source("state/AppAttachmentPermissionRefresh.kt").functionBody("refreshPermissions")
         val sweep = refresh.indexOf("widenWaitingAutomaticDownloads(accountRefs)")
         assertTrue("a permission refresh must widen waiting work", sweep >= 0)
         val runtimeGuard = refresh.indexOf("return runtime?.let")
