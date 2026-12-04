@@ -1811,11 +1811,8 @@ class ConversationController(
         // row and the bubble read the same. The engine echo folds by the
         // confirmed id recorded at commit time, so the placeholder never
         // outlives reconciliation.
-        appState.applyOptimisticSentPreview(
-            conversationAccountRef,
-            group.groupIdHex,
-            sentPreview(tempId, body, optimistic.contentTokens, now),
-        )
+        val preview = sentPreview(tempId, body, optimistic.contentTokens, now)
+        appState.boundChats(conversationAccountRef)?.applyOptimisticSentPreview(group.groupIdHex, preview)
         appState.pendingSendDiagnostics.startMediaSend(tempId)
         return QueuedAttachmentSend(account, key, tempId, optimisticOrder, optimistic)
     }
@@ -2006,7 +2003,9 @@ class ConversationController(
         appState.optimisticCancellationGeneration(conversationAccountRef, initialGroup.groupIdHex)
 
     internal fun rollbackOptimisticChatListPreview(optimisticMessageIdHex: String) {
-        appState.rollbackOptimisticSentPreview(conversationAccountRef, group.groupIdHex, optimisticMessageIdHex)
+        appState
+            .boundChats(conversationAccountRef)
+            ?.rollbackOptimisticSentPreview(group.groupIdHex, optimisticMessageIdHex)
     }
 
     /**

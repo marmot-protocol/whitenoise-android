@@ -274,12 +274,13 @@ internal fun ConversationController.settleAcceptedTextSend(
     }
     if (!reconciliation.acceptedPending) {
         transferRetentionAtSend(tempId, reconciliation.confirmedId)
-        appState.commitOptimisticSentPreview(
-            accountRef = conversationAccountRef,
-            groupIdHex = group.groupIdHex,
-            optimisticMessageIdHex = tempId,
-            confirmedMessageIdHex = reconciliation.confirmedId,
-        )
+        appState
+            .boundChats(conversationAccountRef)
+            ?.commitOptimisticSentPreview(
+                groupIdHex = group.groupIdHex,
+                optimisticMessageIdHex = tempId,
+                confirmedMessageIdHex = reconciliation.confirmedId,
+            )
         invalidatedProjectionIdsMatchingMessage(timelineRecords, reconciliation.confirmed)
             .forEach(::removeProjectedRecord)
     }
@@ -330,7 +331,7 @@ internal fun ConversationController.completeDurableAcceptance(optimisticKey: Str
 internal fun ConversationController.sendFailureAttempt(key: String) = SendFailureAttempt(conversationAccountRef, group.groupIdHex, key)
 
 internal fun ConversationController.failOptimisticChatListPreview(optimisticMessageIdHex: String) {
-    appState.failOptimisticSentPreview(conversationAccountRef, group.groupIdHex, optimisticMessageIdHex)
+    appState.boundChats(conversationAccountRef)?.failOptimisticSentPreview(group.groupIdHex, optimisticMessageIdHex)
 }
 
 /** The pending chat-list preview an outgoing send bumps its row with. */

@@ -164,7 +164,7 @@ private fun ConversationController.foldVisibleReadRow(
     accountRef: String,
     row: ChatListRowFfi,
 ) {
-    if (!appState.applyChatListRowFromMarkRead(accountRef, row)) {
+    if (!appState.attachedChatList.applyChatListRowFromMarkRead(accountRef, row)) {
         val folded =
             latestChatListRow?.let { current ->
                 reduceSubscriptionChatListRow(current, row, ChatListUpdateTriggerFfi.UNREAD_CHANGED)

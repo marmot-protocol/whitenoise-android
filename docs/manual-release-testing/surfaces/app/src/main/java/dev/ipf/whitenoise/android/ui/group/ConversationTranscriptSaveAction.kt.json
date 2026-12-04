@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptSaveAction.kt",
         "anchor": "fun rememberConversationTranscriptSave(",
         "test_ids": [
-          "GRP-022"
+          "GRP-022",
+          "ACC-015"
         ]
       }
     ],
