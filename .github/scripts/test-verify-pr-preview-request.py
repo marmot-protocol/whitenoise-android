@@ -23,11 +23,14 @@ HEAD = "a" * 40
 OTHER_HEAD = "b" * 40
 
 
-def job(name="Resolve preview request", attempt=1, conclusion="success", check_run=900):
+def job(name="Resolve preview request", attempt=1, conclusion="success", check_run=900, started=None):
+    started = started or f"2026-12-04T22:2{attempt}:48Z"
     return {
         "name": name,
         "run_attempt": attempt,
         "conclusion": conclusion,
+        "started_at": started,
+        "completed_at": started.replace(":48Z", ":52Z"),
         "check_run_url": f"https://api.github.com/repos/{REPO}/check-runs/{check_run}",
     }
 
@@ -82,9 +85,15 @@ class SelectJobTests(unittest.TestCase):
         with self.assertRaises(verifier.RequestError):
             verifier.select_request_job(jobs, 1)
 
-    def test_rerun_of_failed_jobs_keeps_the_earlier_successful_request(self):
-        jobs = [job(attempt=1, check_run=900), job("Build untrusted preview candidates (stable)", attempt=2)]
+    def test_partial_rerun_follows_the_reused_request_to_its_original_run(self):
+        # Shape observed from GitHub after rerunning one build job: the request
+        # job is listed again under attempt 2 with a new, unannotated check run.
+        original = job(attempt=1, check_run=900)
+        reused = {**job(attempt=2, check_run=905), "started_at": original["started_at"],
+                  "completed_at": original["completed_at"]}
+        jobs = [original, job("Build untrusted preview candidates (stable)", attempt=2), reused]
         self.assertEqual((f"repos/{REPO}/check-runs/900", 1), verifier.select_request_job(jobs, 2))
+        self.assertEqual((f"repos/{REPO}/check-runs/900", 1), verifier.select_request_job(jobs[:2], 2))
 
     def test_full_rerun_uses_the_newest_request_up_to_the_attempt(self):
         jobs = [job(attempt=1, check_run=900), job(attempt=2, check_run=901), job(attempt=3, check_run=902)]
@@ -98,6 +107,7 @@ class SelectJobTests(unittest.TestCase):
             [job(check_run=900), job(check_run=901)],
             [{**job(), "check_run_url": "https://example.com/repos/a/b/check-runs/1"}],
             [{**job(), "run_attempt": True}],
+            [{**job(), "started_at": None}],
         ):
             with self.subTest(jobs=jobs), self.assertRaises(verifier.RequestError):
                 verifier.select_request_job(jobs, 1)

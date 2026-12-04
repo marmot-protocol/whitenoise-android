@@ -58,7 +58,12 @@ def read_jsonl(path: str) -> list[dict]:
 
 
 def select_request_job(jobs: list[dict], run_attempt: int) -> tuple[str, int]:
-    """Return the check run of the newest successful request job up to this attempt."""
+    """Return the check run and attempt that recorded the request for this attempt.
+
+    A rerun of only some jobs lists each reused job again under the new attempt,
+    with a new check run that has no annotations and the original start and
+    completion times. Such a copy points back to the attempt that ran the job.
+    """
     eligible = [
         job for job in jobs
         if job.get("name") == REQUEST_JOB
@@ -67,12 +72,21 @@ def select_request_job(jobs: list[dict], run_attempt: int) -> tuple[str, int]:
         and job["run_attempt"] <= run_attempt
     ]
     require(bool(eligible), "the builder run has no successful request job for this attempt")
-    attempt = max(job["run_attempt"] for job in eligible)
-    latest = [job for job in eligible if job["run_attempt"] == attempt]
-    require(len(latest) == 1, "the builder run has more than one request job for one attempt")
-    match = CHECK_RUN_URL.fullmatch(str(latest[0].get("check_run_url", "")))
+    by_attempt: dict[int, dict] = {}
+    for job in eligible:
+        require(job["run_attempt"] not in by_attempt, "the builder run has more than one request job for one attempt")
+        by_attempt[job["run_attempt"]] = job
+    selected = by_attempt[max(by_attempt)]
+    timing = (selected.get("started_at"), selected.get("completed_at"))
+    require(all(isinstance(value, str) and value for value in timing), "the request job has no timing")
+    for attempt in sorted(by_attempt):
+        earlier = by_attempt[attempt]
+        if (earlier.get("started_at"), earlier.get("completed_at")) == timing:
+            selected = earlier
+            break
+    match = CHECK_RUN_URL.fullmatch(str(selected.get("check_run_url", "")))
     require(match is not None, "the request job has no usable check run")
-    return match.group(1), attempt
+    return match.group(1), selected["run_attempt"]
 
 
 def parse_record(annotations: list[dict], run_id: int, request_attempt: int) -> dict:
