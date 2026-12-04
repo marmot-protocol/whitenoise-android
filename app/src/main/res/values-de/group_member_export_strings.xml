@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="copy_members_csv">Mitglieder als CSV kopieren</string>
-    <plurals name="copy_members_csv_detail">
-        <item quantity="one">%1$d Mitglied mit Profilnamen und npub</item>
-        <item quantity="other">%1$d Mitglieder mit Profilnamen und npubs</item>
-    </plurals>
-</resources>

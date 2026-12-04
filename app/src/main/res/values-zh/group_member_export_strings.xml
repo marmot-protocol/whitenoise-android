@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="copy_members_csv">将成员复制为 CSV</string>
-    <plurals name="copy_members_csv_detail">
-        <item quantity="other">%1$d 位成员，含个人资料名称和 npub</item>
-    </plurals>
-</resources>

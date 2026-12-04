@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Visual regression coverage for a chat's Developer tools with the member CSV export row. */
+/** Visual regression coverage for a chat's Developer tools with the member list row. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h520dp-xxhdpi")
@@ -24,23 +24,23 @@ class GroupInfoScreenScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Identifiers and member export, light. */
+    /** Identifiers and member list, light. */
     @Test
-    fun membersExportLight() = capture(darkTheme = false, "group_info_members_export_light.png")
+    fun memberListLight() = capture(darkTheme = false, "group_info_member_list_light.png")
 
-    /** Identifiers and member export, dark. */
+    /** Identifiers and member list, dark. */
     @Test
-    fun membersExportDark() = capture(darkTheme = true, "group_info_members_export_dark.png")
+    fun memberListDark() = capture(darkTheme = true, "group_info_member_list_dark.png")
 
     /** Right-to-left layout. */
     @Test
     @Config(qualifiers = "ar-w360dp-h520dp-xxhdpi")
-    fun membersExportRtl() = capture(darkTheme = false, "group_info_members_export_rtl.png")
+    fun memberListRtl() = capture(darkTheme = false, "group_info_member_list_rtl.png")
 
     /** 200% font scale. */
     @Test
     @Config(qualifiers = "en-w360dp-h720dp-xxhdpi")
-    fun membersExportLargeText() = capture(darkTheme = false, "group_info_members_export_font_200.png", fontScale = 2f)
+    fun memberListLargeText() = capture(darkTheme = false, "group_info_member_list_font_200.png", fontScale = 2f)
 
     private fun capture(
         darkTheme: Boolean,
@@ -64,7 +64,7 @@ class GroupInfoScreenScreenshotTest {
                     groupIdHex = "4f1d2c3b5a6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8",
                     nostrGroupIdHex = "9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b",
                     memberCount = 12,
-                    buildMembersCsv = { "" },
+                    buildMemberList = { "" },
                     onBack = {},
                 )
             }

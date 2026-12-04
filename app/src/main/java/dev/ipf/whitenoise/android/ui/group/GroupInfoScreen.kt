@@ -33,8 +33,8 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.launch
 
-/** Test tag of the developer row that copies the member list as CSV. */
-internal const val GROUP_INFO_COPY_MEMBERS_CSV_TAG = "group_info.copy_members_csv"
+/** Test tag of the developer row that copies the member list. */
+internal const val GROUP_INFO_COPY_MEMBER_LIST_TAG = "group_info.copy_member_list"
 
 /** The chat's developer tools above the details list, closing back to it. */
 @Composable
@@ -45,8 +45,8 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute() {
             groupIdHex = controller.group.groupIdHex,
             nostrGroupIdHex = controller.group.nostrGroupIdHex,
             memberCount = controller.presentedMemberCount,
-            buildMembersCsv = {
-                groupMembersCsv(
+            buildMemberList = {
+                groupMemberListText(
                     groupTitle = conversationTitle,
                     members = controller.presentedMembers,
                     loadProfile = appState::loadUserProfile,
@@ -59,8 +59,8 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute() {
 }
 
 /**
- * Read-only technical identifiers of the group, each copyable in full, and a copy of the member list as CSV built by
- * [buildMembersCsv]; relays live on Group relays.
+ * Read-only technical identifiers of the group, each copyable in full, and a readable member list built by
+ * [buildMemberList] to copy; relays live on Group relays.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,7 +68,7 @@ internal fun GroupInfoScreen(
     groupIdHex: String,
     nostrGroupIdHex: String,
     memberCount: Int,
-    buildMembersCsv: suspend () -> String,
+    buildMemberList: suspend () -> String,
     onBack: () -> Unit,
 ) {
     val clipboard = rememberClipboardCopier()
@@ -81,42 +81,42 @@ internal fun GroupInfoScreen(
                     .padding(bottom = WhiteNoiseSpacing.Section),
         ) {
             GroupIdentifierGroup(groupIdHex, nostrGroupIdHex, clipboard)
-            GroupMembersExportGroup(memberCount, buildMembersCsv, clipboard)
+            GroupMemberListGroup(memberCount, buildMemberList, clipboard)
         }
     }
 }
 
-/** Copies every member's kind 0 name, display name and npub under the chat title, one export at a time. */
+/** Copies every member's kind 0 name and npub under the chat title, one copy at a time. */
 @Composable
-private fun GroupMembersExportGroup(
+private fun GroupMemberListGroup(
     memberCount: Int,
-    buildMembersCsv: suspend () -> String,
+    buildMemberList: suspend () -> String,
     clipboard: ClipboardCopier,
 ) {
     val scope = rememberCoroutineScope()
-    var exporting by remember { mutableStateOf(false) }
+    var copying by remember { mutableStateOf(false) }
     SettingsSection(stringResource(R.string.members))
-    SettingsGroup(destination = "group-info", surface = "group-members-export") {
-        row("copy_members_csv") { context ->
+    SettingsGroup(destination = "group-info", surface = "group-member-list") {
+        row("copy_member_list") { context ->
             SettingsAction(
                 context = context,
-                title = stringResource(R.string.copy_members_csv),
-                subtitle = pluralStringResource(R.plurals.copy_members_csv_detail, memberCount, memberCount),
+                title = stringResource(R.string.copy_member_list),
+                subtitle = pluralStringResource(R.plurals.copy_member_list_detail, memberCount, memberCount),
                 onClick = {
-                    if (!exporting) {
-                        exporting = true
+                    if (!copying) {
+                        copying = true
                         scope.launch {
                             try {
-                                clipboard.copy(buildMembersCsv(), label = "members.csv")
+                                clipboard.copy(buildMemberList(), label = "Member list")
                             } finally {
-                                exporting = false
+                                copying = false
                             }
                         }
                     }
                 },
-                enabled = memberCount > 0 && !exporting,
-                modifier = Modifier.testTag(GROUP_INFO_COPY_MEMBERS_CSV_TAG),
-                leading = { DangerLeading(R.drawable.ic_content_copy, inProgress = exporting) },
+                enabled = memberCount > 0 && !copying,
+                modifier = Modifier.testTag(GROUP_INFO_COPY_MEMBER_LIST_TAG),
+                leading = { DangerLeading(R.drawable.ic_content_copy, inProgress = copying) },
             )
         }
     }

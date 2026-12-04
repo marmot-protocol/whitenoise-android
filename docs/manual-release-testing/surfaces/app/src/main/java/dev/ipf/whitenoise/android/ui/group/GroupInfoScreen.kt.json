@@ -20,9 +20,9 @@
         ]
       },
       {
-        "surface": "GroupMembersExportGroup",
+        "surface": "GroupMemberListGroup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
-        "anchor": "fun GroupMembersExportGroup(",
+        "anchor": "fun GroupMemberListGroup(",
         "test_ids": [
           "GRP-053"
         ]
@@ -71,9 +71,9 @@
         ]
       },
       {
-        "surface": "string:copy_members_csv",
+        "surface": "string:copy_member_list",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
-        "anchor": "R.string.copy_members_csv",
+        "anchor": "R.string.copy_member_list",
         "test_ids": [
           "GRP-053"
         ]

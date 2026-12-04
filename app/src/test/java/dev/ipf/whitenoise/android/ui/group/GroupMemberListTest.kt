@@ -6,51 +6,45 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The developer member export: title row, header, kind 0 names and npubs with safe CSV quoting. */
-class GroupMembersCsvTest {
+/** The copied member list: chat title, then each member's kind 0 name over their npub. */
+class GroupMemberListTest {
     @Test
-    fun titleRowHeaderAndOneRowPerMember() {
-        val csv =
-            groupMembersCsv(
+    fun titleThenNameOverNpubForEachMember() {
+        val text =
+            groupMemberListText(
                 "Weekend crew",
                 listOf(
-                    GroupMemberCsvRow("alice", "Alice", "npub1alice"),
-                    GroupMemberCsvRow(null, null, "npub1bob"),
+                    GroupMemberListEntry(name = "alice", displayName = "Alice Liddell", npub = "npub1alice"),
+                    GroupMemberListEntry(name = "bob", displayName = "Bob", npub = "npub1bob"),
+                    GroupMemberListEntry(name = "carol", displayName = null, npub = "npub1carol"),
+                    GroupMemberListEntry(name = null, displayName = " ", npub = "npub1dave"),
                 ),
             )
 
         assertEquals(
-            "group,Weekend crew\nname,display_name,npub\nalice,Alice,npub1alice\n,,npub1bob\n",
-            csv,
+            "Weekend crew\n\n" +
+                "Alice Liddell (alice)\nnpub1alice\n\n" +
+                "Bob\nnpub1bob\n\n" +
+                "carol\nnpub1carol\n\n" +
+                "npub1dave\n",
+            text,
         )
     }
 
     @Test
-    fun quotesCommasQuotesAndLineBreaks() {
-        val csv =
-            groupMembersCsv(
-                "Team, \"core\"",
-                listOf(GroupMemberCsvRow("a,b", "say \"hi\"", "npub1x"), GroupMemberCsvRow("two\nlines", "", "npub1y")),
+    fun namesStayOnOneLineWithoutDirectionOverrides() {
+        val text =
+            groupMemberListText(
+                "Team\nsecond line",
+                listOf(
+                    GroupMemberListEntry(name = null, displayName = "two\nlines\tand  tabs", npub = "npub1x"),
+                    GroupMemberListEntry(name = null, displayName = "\u202Eevil\u202C name", npub = "npub1y"),
+                ),
             )
 
         assertEquals(
-            "group,\"Team, \"\"core\"\"\"\nname,display_name,npub\n" +
-                "\"a,b\",\"say \"\"hi\"\"\",npub1x\n\"two\nlines\",,npub1y\n",
-            csv,
-        )
-    }
-
-    @Test
-    fun neutralizesSpreadsheetFormulas() {
-        val csv =
-            groupMembersCsv(
-                "=HYPERLINK(\"x\")",
-                listOf(GroupMemberCsvRow("+1", "@me", "npub1z"), GroupMemberCsvRow("-x", "\tTab", "npub1w")),
-            )
-
-        assertEquals(
-            "group,\"'=HYPERLINK(\"\"x\"\")\"\nname,display_name,npub\n'+1,'@me,npub1z\n'-x,'\tTab,npub1w\n",
-            csv,
+            "Team second line\n\ntwo lines and tabs\nnpub1x\n\nevil name\nnpub1y\n",
+            text,
         )
     }
 
@@ -64,9 +58,9 @@ class GroupMembersCsvTest {
             )
         val members = listOf(member("aa"), member("bb"), member("AA"), member("cc"))
 
-        val csv =
+        val text =
             runBlocking {
-                groupMembersCsv(
+                groupMemberListText(
                     groupTitle = "Crew",
                     members = members,
                     loadProfile = { id -> profiles[id].also { loaded += id } },
@@ -74,10 +68,7 @@ class GroupMembersCsvTest {
                 )
             }
 
-        assertEquals(
-            "group,Crew\nname,display_name,npub\nalice,Alice,npub1aa\n,Bob,npub1bb\n,,npub1cc\n",
-            csv,
-        )
+        assertEquals("Crew\n\nAlice\nnpub1aa\n\nBob\nnpub1bb\n\nnpub1cc\n", text)
         assertEquals(listOf("aa", "bb", "cc"), loaded)
     }
 

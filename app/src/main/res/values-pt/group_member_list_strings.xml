@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_member_list">Copiar lista de membros</string>
+    <plurals name="copy_member_list_detail">
+        <item quantity="one">%1$d membro com nome e npub</item>
+        <item quantity="other">%1$d membros com nomes e npubs</item>
+    </plurals>
+</resources>

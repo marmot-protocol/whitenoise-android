@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_member_list">Скопировать список участников</string>
+    <plurals name="copy_member_list_detail">
+        <item quantity="one">%1$d участник: имя и npub</item>
+        <item quantity="few">%1$d участника: имена и npub</item>
+        <item quantity="many">%1$d участников: имена и npub</item>
+        <item quantity="other">%1$d участника: имена и npub</item>
+    </plurals>
+</resources>
