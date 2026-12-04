@@ -33,7 +33,7 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineViewport.kt",
-        "surface": "Measured viewport accounts for the native tail clearance, preserving the composer's reading and input interval",
+        "surface": "Measured viewport rounds the tail gap and composer overlap like the native list, preserving the composer's reading and input interval",
         "anchor": "viewport.onPaddingMeasured(totalPaddingPx - overlapPx, overlapPx)",
         "test_ids": [
           "CON-032",
