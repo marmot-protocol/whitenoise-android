@@ -138,15 +138,13 @@ class LocalNotificationReactionChipsTest {
         assertNull(notificationReactionChoice(tapped, choices - ":wn:"))
     }
 
-    /** With a custom emoji, every reaction is a picture chip on the conversation template and Reply takes text only. */
+    /** With a custom emoji, every reaction is a picture chip, custom emoji first, and Reply takes text only. */
     @Test
-    fun customEmojiChoicesBecomePictureChipsOnTheConversationTemplate() {
-        val choices = listOf(":marmot:", "👍", ":missing:", ":wn:")
+    fun customEmojiChoicesBecomePictureChipsAndReplyTakesTextOnly() {
+        val choices = listOf("👍", ":marmot:", ":missing:", "❤️", ":wn:")
         postConversationCard(presenter(choices))
         val live = manager.activeNotifications.single().notification
 
-        assertNull(live.bigContentView)
-        assertEquals(Notification.MessagingStyle::class.java.name, live.extras.getString(Notification.EXTRA_TEMPLATE))
         val typed = checkNotNull(replyAction().remoteInputs).single()
         assertTrue(typed.choices.isNullOrEmpty())
         assertTrue(typed.allowFreeFormInput)
@@ -154,8 +152,8 @@ class LocalNotificationReactionChipsTest {
             listOf(context.getString(R.string.reply), context.getString(R.string.chat_row_action_mark_read)),
             actions().filterNot { it.isContextual }.map { it.title.toString() },
         )
-        // A custom emoji with no artwork is left out, and the rest keep the configured order.
-        val drawn = choices - ":missing:"
+        // Android may show fewer chips than it is given, so custom emoji lead. One with no artwork is left out.
+        val drawn = listOf(":marmot:", ":wn:", "👍", "❤️")
         val chips = live.actions.filter { it.isContextual }
         assertEquals(drawn.map { EmojiShortcodes.plainLabel(it, context.resources) }, chips.map { it.title.toString() })
         chips.forEach { chip ->

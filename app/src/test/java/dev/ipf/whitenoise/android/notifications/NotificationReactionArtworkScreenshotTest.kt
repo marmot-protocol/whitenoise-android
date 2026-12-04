@@ -6,12 +6,15 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -154,6 +157,25 @@ class NotificationReactionArtworkScreenshotTest {
             val card = post("👍", nativeAvatar = avatar)
             assertNotNull(card.shortcutId)
             capture(card, "notification_reaction_native_conversation")
+        }
+
+    /** The pictures Android draws as quick-reaction chips: custom emoji first, text emoji on the same tile. */
+    @Test
+    fun quickReactionChipPictures() =
+        runBlocking {
+            val pictures = notificationReactionChipArtwork(context, listOf("👍", ":marmot:", "❤️", ":wn:", "😂", "😮"))
+            assertEquals(listOf(":marmot:", ":wn:", "👍", "❤️", "😂", "😮"), pictures.keys.toList())
+            val tile = pictures.values.first().width
+            val strip = Bitmap.createBitmap(tile * pictures.size, tile * 2, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(strip)
+            // The same pictures on a light and on a dark chip surface.
+            canvas.drawColor(Color.WHITE)
+            canvas.drawRect(0f, tile.toFloat(), strip.width.toFloat(), strip.height.toFloat(), Paint())
+            pictures.values.forEachIndexed { index, picture ->
+                canvas.drawBitmap(picture, (index * tile).toFloat(), 0f, null)
+                canvas.drawBitmap(picture, (index * tile).toFloat(), tile.toFloat(), null)
+            }
+            strip.captureRoboImage("src/test/snapshots/notification_quick_reaction_chip_pictures.png")
         }
 
     /** Capture real platform RemoteViews, showing collapsed then expanded forms. */

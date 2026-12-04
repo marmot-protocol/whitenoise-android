@@ -17,10 +17,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The picture each quick reaction is drawn with on a card whose choices include a custom emoji, in the configured
- * order. Android draws a text choice as text, and a custom emoji has no text form, so once one resolves every choice
- * is a picture: the custom emoji's own artwork, or a text emoji drawn on the same tile. A custom emoji whose artwork is
- * missing is left out. Empty when no custom emoji resolves, so the card keeps Android's text choices on Reply.
+ * The picture each quick reaction is drawn with on a card whose choices include a custom emoji, in the order the
+ * chips are offered. Android draws a text choice as text, and a custom emoji has no text form, so once one resolves
+ * every choice is a picture: the custom emoji's own artwork, or a text emoji drawn on the same tile. Android shows
+ * only the chips that fit one row, so custom emoji come first and none of them is the one left out, then the text
+ * emoji, each kind in its configured order. A custom emoji whose artwork is missing has no picture. Empty when no
+ * custom emoji resolves, so the card keeps Android's text choices on Reply.
  */
 internal suspend fun notificationReactionChipArtwork(
     context: Context,
@@ -43,7 +45,8 @@ internal suspend fun notificationReactionChipArtwork(
                                 }
                             }
                         }.toMap()
-                if (custom.isEmpty()) custom else choices.mapNotNull { reactionChip(it, custom) }.toMap()
+                val text = choices.filterNot(EmojiShortcodes::isShortcode)
+                if (custom.isEmpty()) custom else custom + text.associateWith(::emojiGlyphChip)
             }
         }.orEmpty()
     } catch (cancelled: CancellationException) {
@@ -56,15 +59,6 @@ internal suspend fun notificationReactionChipArtwork(
     } catch (_: OutOfMemoryError) {
         emptyMap()
     }
-}
-
-/** Pairs [choice] with its picture: its resolved [custom] artwork, or its own glyph when it is a text emoji. */
-private fun reactionChip(
-    choice: String,
-    custom: Map<String, Bitmap>,
-): Pair<String, Bitmap>? {
-    val image = custom[choice] ?: if (EmojiShortcodes.isShortcode(choice)) null else emojiGlyphChip(choice)
-    return image?.let { choice to it }
 }
 
 /**

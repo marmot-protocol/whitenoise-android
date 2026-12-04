@@ -37,9 +37,9 @@ internal class NotificationInteractionFactory(
     /**
      * Adds the card's Reply and Mark read with its quick reactions, on Android's own conversation template. Without
      * a custom emoji the reactions ride on Reply as text choices. With one, every reaction is a chip Android draws
-     * from a picture, in the configured order, and Reply takes typed text only, so no choice is offered twice.
-     * Android shows the chips that fit one row. Returns the step that puts the reactions back on Reply as text, for
-     * the retry after Android refuses a first post, or null when the card has no picture chips.
+     * from a picture, custom emoji first, and Reply takes typed text only, so no choice is offered twice. Returns
+     * the step that puts the reactions back on Reply as text, for the retry after Android refuses a first post, or
+     * null when the card has no picture chips.
      */
     suspend fun addMessageActions(
         builder: NotificationCompat.Builder,
