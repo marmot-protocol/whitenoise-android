@@ -92,7 +92,8 @@ internal class AppForwarding(
                 .filterNot { target -> sourceGroupIds.any { it.equals(target, ignoreCase = true) } }
         val sourceAccount = sourceAccountRef?.takeIf(String::isNotBlank)?.takeIf(isOwnerSignedIn)
         val account = destinationAccountRef?.takeIf(String::isNotBlank)?.takeIf(isOwnerSignedIn)
-        if (sourceAccount == null || account == null || messages.isEmpty() || targets.isEmpty()) return false
+        val hasMessagesAndTargets = messages.isNotEmpty() && targets.isNotEmpty()
+        if (sourceAccount == null || account == null || !hasMessagesAndTargets) return false
         val diagnostics = ForwardDiagnostics.begin()
         val transport = buildTransport(sourceAccount, account, diagnostics)
         val session =
