@@ -22,8 +22,10 @@ import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,6 +55,17 @@ class ConversationHeaderNicknameTest {
 
         composeRule.onNodeWithText("Alex Cousin").assertExists()
         composeRule.onNodeWithText(NETWORK_NAME).assertDoesNotExist()
+    }
+
+    @Test
+    fun exportedTitleUsesThePublicNameForAnUnnamedChat() {
+        val appState = appState()
+        appState.setContactNickname(PEER_ID, "Alex Cousin")
+        appState.profilePresentations.put(PEER_ID, ProfilePresentation(NETWORK_NAME, avatarUrl = null))
+        val controller = directMessageController(appState)
+
+        assertEquals("Alex Cousin", controller.title())
+        assertEquals(NETWORK_NAME, controller.title(includePrivateNicknames = false))
     }
 
     /** Editing and then clearing the nickname moves the header back to the prepared name in place. */

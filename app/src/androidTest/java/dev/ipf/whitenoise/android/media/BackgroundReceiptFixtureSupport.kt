@@ -20,7 +20,6 @@ import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
-import dev.ipf.whitenoise.android.state.NativeAttachmentPermissions
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentDownloadWorkName
 import dev.ipf.whitenoise.android.state.attachmentIntentStore
@@ -294,11 +293,7 @@ internal object BackgroundReceiptFixtureSupport {
         )
 
     /** [state]'s permission coordinator, which owns the approval durable work waits for. */
-    fun permissions(state: WhiteNoiseAppState): NativeAttachmentPermissions =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("nativeAttachmentPermissions")
-            .apply { isAccessible = true }
-            .get(state) as NativeAttachmentPermissions
+    fun permissions(state: WhiteNoiseAppState) = state.attachmentPermissionRefresh.permissions
 
     /** The generated session has no persisted user draft. */
     object DiscardedDrafts : DraftPersistence {

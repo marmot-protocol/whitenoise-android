@@ -4,17 +4,12 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import dev.ipf.marmotkit.AttachmentAutomaticPermissionFfi
-import dev.ipf.whitenoise.android.state.NativeAttachmentPermissions
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
-
-/** Reads the real coordinator used by the fixture; it does not create or refresh an approval. */
-internal fun platformResumePermissions(state: WhiteNoiseAppState): NativeAttachmentPermissions =
-    readResumeField(state, "nativeAttachmentPermissions") as NativeAttachmentPermissions
 
 /** Retains identities only in memory to report changes, never the handles or account reference themselves. */
 internal class PlatformResumeHostDiagnostics(
@@ -86,7 +81,7 @@ internal class PlatformResumeHostDiagnostics(
 
     /** Reads one coordinator generation under its monitor without changing or granting an approval. */
     private fun permissionSnapshot(): JSONObject {
-        val permissions = platformResumePermissions(state)
+        val permissions = state.attachmentPermissionRefresh.permissions
         return synchronized(permissions) {
             val revision = (readResumeField(permissions, "revision") as AtomicLong).get()
             val networkKey = readResumeField(permissions, "networkRefresh")

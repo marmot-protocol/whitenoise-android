@@ -84,21 +84,26 @@ class MainShellShareRoutingCoverageTest {
 
     @Test
     fun pickerAccountFlowsExplicitlyIntoStagingAndCrossAccountNavigation() {
-        val source = mainShellSource().readText()
+        val shell = mainShellSource()
+        val source = shell.readText()
         val pickerCallback =
             source
                 .substringAfter("onStage = { accountRef, groupIds ->", missingDelimiterValue = "")
                 .substringBefore("                },", missingDelimiterValue = "")
         val shareStageSection =
             source
-                .substringAfter("val openAfterStagedShare:", missingDelimiterValue = "")
-                .substringBefore("    LaunchedEffect(\n        pendingStagedShareOpen,", missingDelimiterValue = "")
+                .substringAfter("val stageShareToChats:", missingDelimiterValue = "")
+                .substringBefore("    ConversationShortcutRefreshEffect(", missingDelimiterValue = "")
+        val stagedOpen = shell.parentFile.resolve("StagedShareChatOpen.kt").readText()
         val nonActiveAccountBranch =
-            shareStageSection.substringAfter("        } else {", missingDelimiterValue = "")
+            stagedOpen
+                .substringAfter("        } else {", missingDelimiterValue = "")
+                .substringBefore("private fun StagedShareOpenEffect(", missingDelimiterValue = "")
         val pendingOpenEffect =
-            source
-                .substringAfter("    LaunchedEffect(\n        pendingStagedShareOpen,", missingDelimiterValue = "")
-                .substringBefore("\n\n    LaunchedEffect(", missingDelimiterValue = "")
+            stagedOpen.substringAfter(
+                "    LaunchedEffect(\n        pendingStagedShareOpen,",
+                missingDelimiterValue = "",
+            )
 
         assertTrue(
             "picker callback must forward its chosen account",
@@ -107,6 +112,14 @@ class MainShellShareRoutingCoverageTest {
         assertTrue(
             "staging must not fall back to the globally active account",
             "appState.stageInboundShareForFirstFrame(accountRef, groupIds, request.payload)" in shareStageSection,
+        )
+        assertTrue(
+            "the shell must use the staged-share opener with the retained holder",
+            "stagedShareChatOpener(appState, chatsController, shellStateHolder, openChatForShare)" in source,
+        )
+        assertTrue(
+            "the opener must wire the pending handoff effect to the same holder",
+            "StagedShareOpenEffect(appState, chatsController, shellStateHolder, openChatForShare)" in stagedOpen,
         )
         val pendingIndex = nonActiveAccountBranch.indexOf("pendingStagedShareOpen = pending")
         val switchIndex = nonActiveAccountBranch.indexOf("appState.setActiveAccount(accountRef,")
