@@ -335,12 +335,14 @@ class ConversationScrollCoordinatorTest {
         }
 
     @Test
-    fun searchRetriesWhenForegroundRestoreFinishesBeforeTheCancelledCommandReturns() =
+    fun searchRetriesWhenForegroundRestoreFinishesBeforeTheCancelledCommandReturns() {
         assertSearchAfterFastForegroundRestore(userTookOver = false)
+    }
 
     @Test
-    fun searchYieldsToReadingIntentWhenForegroundRestoreFinishesFirst() =
+    fun searchYieldsToReadingIntentWhenForegroundRestoreFinishesFirst() {
         assertSearchAfterFastForegroundRestore(userTookOver = true)
+    }
 
     private fun assertSearchAfterFastForegroundRestore(userTookOver: Boolean) =
         runTest {
