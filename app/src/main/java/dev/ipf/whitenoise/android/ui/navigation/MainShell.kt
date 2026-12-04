@@ -97,10 +97,8 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsHomeViewportEvent
 import dev.ipf.whitenoise.android.ui.settings.SettingsScreen
 import dev.ipf.whitenoise.android.ui.settings.reduceSettingsHomeViewport
 import dev.ipf.whitenoise.android.ui.share.ShareChatPickerFullScreen
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 
 /** Coordinates account-owned chat-list and conversation routes for the main app surface. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1500,10 +1498,7 @@ internal fun MainShell(
             )
         }
     }
-    val forwardOperationVisible by
-        remember(appState) {
-            appState.activeForwardOperation.map { it != null }.distinctUntilChanged()
-        }.collectAsState(initial = false)
+    val forwardOperationVisible by appState.forwarding.visible.collectAsState(initial = false)
     val playbackVisible = appState.observePlaybackTransportVisible()
     // The open or closing conversation beside the list owns the one player bar.
     val conversationBesideList = twoPane && (selectedChat != null || accountOwnedExitingConversationContent != null)

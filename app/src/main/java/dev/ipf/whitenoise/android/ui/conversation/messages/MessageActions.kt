@@ -499,7 +499,7 @@ internal fun ForwardMessageSheet(
         onForward = { destinationAccountRef, targetGroupIds ->
             val started =
                 sourceAccountRef != null &&
-                    appState.startForwardMessages(
+                    appState.forwarding.start(
                         targetGroupIds = targetGroupIds,
                         messages = payloads,
                         sourceAccountRef = sourceAccountRef,
