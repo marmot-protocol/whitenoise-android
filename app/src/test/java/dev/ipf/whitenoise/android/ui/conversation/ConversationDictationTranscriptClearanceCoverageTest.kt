@@ -56,6 +56,9 @@ import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationLayout
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -156,6 +159,50 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         mount()
         drag(-24f)
         assertAtNewestEdge()
+    }
+
+    @Test
+    fun aFlingThatReachesTheNewestEdgeDoesNotLift() {
+        capsuleHeight.intValue = 48
+        mount()
+        drag(120f)
+        composeRule.runOnIdle { assertTrue(list.canScrollBackward) }
+
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInWindow
+        val start = bounds(LIST).center - Offset(root.left, root.top)
+        composeRule.onRoot().performTouchInput { swipe(start, start - Offset(0f, 60f), durationMillis = 40) }
+        composeRule.waitForIdle()
+        assertAtNewestEdge()
+    }
+
+    @Test
+    fun aShrinkingCapsuleRetargetsASettleInProgress() {
+        capsuleHeight.intValue = 48
+        mount()
+        drag(-48f, release = false)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onRoot().performTouchInput {
+            advanceEventTime(200)
+            up()
+        }
+        composeRule.runOnIdle { capsuleHeight.intValue = 40 }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertLiftedAboveCapsule()
+    }
+
+    @Test
+    fun navigatingToAnEarlierMessageLowersTheLift() {
+        capsuleHeight.intValue = 48
+        mount()
+        drag(-200f)
+        assertLiftedAboveCapsule()
+
+        CoroutineScope(Dispatchers.Main).launch {
+            scrollCoordinator.programmaticJump("3", ConversationScrollReason.Reply) { scrollToItem(3) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(bounds(COMPOSER).top - 8f, bounds("row-3").bottom, 0.5f)
     }
 
     @Test
@@ -303,9 +350,8 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     }
 
     @Test
-    fun pendingAppendIsKeptUntilTheRouteCanPresentIt() {
+    fun pendingAppendIsKeptUntilTheRouteAndCapsuleCanPresentIt() {
         routeCanPresentSend.value = false
-        capsuleHeight.intValue = 48
         mount()
         landOnUnreadRow(1)
         publishAcceptedSend()
@@ -313,6 +359,12 @@ class ConversationDictationTranscriptClearanceCoverageTest {
             assertEquals(1, list.firstVisibleItemIndex)
             routeCanPresentSend.value = true
         }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle {
+            assertEquals(1, list.firstVisibleItemIndex)
+            capsuleHeight.intValue = 48
+        }
+        // Let the shell measure the new capsule before the held append lands.
         composeRule.mainClock.autoAdvance = true
         assertAtNewestEdge()
         composeRule.runOnIdle {
@@ -541,7 +593,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     private fun TestTranscriptList(overlap: Dp) {
         val revision = sendRevision.intValue
         val latest = -revision
-        val capsuleReveal = rememberConversationFloatingCapsuleReveal()
+        val capsuleReveal = rememberConversationFloatingCapsuleReveal(list)
         val entrance =
             rememberConversationTailEntrance(
                 latestItemId = latest.toString(),

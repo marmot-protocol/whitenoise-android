@@ -39,6 +39,14 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
+        "surface": "Navigation to an earlier message lowers a lifted transcript",
+        "anchor": "fun onNewestEdgeLeft()",
+        "test_ids": [
+          "DIC-002"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
         "surface": "An outgoing route keeps the capsule clearance of its last current composition",
         "anchor": "SideEffect { if (current) reveal.requestedClearance = clearance }",
         "test_ids": [

@@ -107,7 +107,7 @@ internal fun ConversationTranscriptContent(
                 derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }
             }
         val overlayPadding by overlayPaddingState
-        val capsuleReveal = rememberConversationFloatingCapsuleReveal()
+        val capsuleReveal = rememberConversationFloatingCapsuleReveal(transcript.list.listState)
         ConversationTransientNoticeLayout(
             notice = appState.transientNotice,
             accountRef = conversationAccountRef,

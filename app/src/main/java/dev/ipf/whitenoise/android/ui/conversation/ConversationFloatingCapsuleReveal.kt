@@ -3,7 +3,12 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clipScrollableContainer
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -13,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -57,12 +61,21 @@ internal class ConversationFloatingCapsuleReveal(
         private set
 
     private var settle: Job? = null
+    private var settleTarget = 0f
 
-    /** Applies the measured limit, lowering a lift the smaller limit no longer allows. */
+    /** Applies the measured limit, lowering a lift or settle the smaller limit no longer allows. */
     fun updateLimit(limit: Float) {
         if (limit == limitPx) return
         limitPx = limit
-        if (liftPx > limit) settleTo(limit)
+        if (liftPx > limit || (settle?.isActive == true && settleTarget > limit)) settleTo(limit)
+    }
+
+    /**
+     * Lowers the lift once the list leaves its newest edge. A reader's drag has already lowered it
+     * by then, so only navigation, such as a jump to a quoted message, still finds it raised.
+     */
+    fun onNewestEdgeLeft() {
+        if (liftPx > 0f) settleTo(0f)
     }
 
     override fun onPreScroll(
@@ -83,9 +96,8 @@ internal class ConversationFloatingCapsuleReveal(
         source: NestedScrollSource,
     ): Offset {
         // Only the reader's own drag lifts the transcript; a fling that reaches the newest edge stops there.
-        if (source != NestedScrollSource.UserInput || available.y >= 0f) return Offset.Zero
         val room = limitPx - liftPx
-        if (room <= 0f) return Offset.Zero
+        if (source != NestedScrollSource.UserInput || available.y >= 0f || room <= 0f) return Offset.Zero
         settle?.cancel()
         val lifted = minOf(-available.y, room)
         liftPx += lifted
@@ -93,6 +105,7 @@ internal class ConversationFloatingCapsuleReveal(
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
+        if (liftPx > limitPx) settleTo(limitPx)
         if (liftPx <= 0f || liftPx >= limitPx) return Velocity.Zero
         return when {
             // Downward fling deltas lower the lift through onPreScroll before history scrolls.
@@ -113,7 +126,12 @@ internal class ConversationFloatingCapsuleReveal(
         available: Velocity,
     ): Velocity {
         // A short downward fling can stop with the transcript part way up; finish lowering it.
-        if (settle?.isActive != true && liftPx > 0f && liftPx < limitPx) settleTo(0f)
+        if (settle?.isActive == true) return Velocity.Zero
+        if (liftPx > limitPx) {
+            settleTo(limitPx)
+        } else if (liftPx > 0f && liftPx < limitPx) {
+            settleTo(0f)
+        }
         return Velocity.Zero
     }
 
@@ -122,6 +140,7 @@ internal class ConversationFloatingCapsuleReveal(
         velocity: Float = 0f,
     ) {
         settle?.cancel()
+        settleTarget = target
         val start = liftPx
         settle =
             scope.launch {
@@ -137,17 +156,25 @@ internal class ConversationFloatingCapsuleReveal(
 
 /** A retained outgoing route keeps the clearance of its last current composition. */
 @Composable
-internal fun rememberConversationFloatingCapsuleReveal(): ConversationFloatingCapsuleReveal {
+internal fun rememberConversationFloatingCapsuleReveal(
+    listState: LazyListState,
+): ConversationFloatingCapsuleReveal {
     val scope = rememberCoroutineScope()
     val reveal = remember(scope) { ConversationFloatingCapsuleReveal(scope) }
     val current = LocalControlHandoffEndpointCurrent.current
     val clearance = LocalFloatingDictationClearance.current
     SideEffect { if (current) reveal.requestedClearance = clearance }
+    LaunchedEffect(reveal, listState) {
+        // The reversed list scrolls backward toward its newest row.
+        snapshotFlow { listState.canScrollBackward }.collect { awayFromNewest ->
+            if (awayFromNewest) reveal.onNewestEdgeLeft()
+        }
+    }
     return reveal
 }
 
 /**
- * Lifts the transcript inside its own bounds while the reader pulls it above the capsule.
+ * Lifts the transcript inside its vertical bounds while the reader pulls it above the capsule.
  *
  * Apply inside the edge fade, so the fade stays fixed over the composer while rows rise. A short
  * window keeps [MIN_VISIBLE_HISTORY] of history visible above the composer.
@@ -162,6 +189,6 @@ internal fun Modifier.floatingCapsuleReveal(
         reveal.updateLimit(minOf(reveal.requestedClearance.roundToPx(), remaining).toFloat())
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
-    }.clipToBounds()
+    }.clipScrollableContainer(Orientation.Vertical)
         .nestedScroll(reveal)
         .graphicsLayer { translationY = -reveal.liftPx }
