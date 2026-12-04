@@ -90,6 +90,73 @@ class ShareIntentTest {
         assertEquals(listOf(first, second), payload?.streamUris)
     }
 
+    private fun mixedStreamIntent(
+        caption: String? = null,
+        clip: android.content.ClipData? = null,
+    ): Pair<Intent, Uri> {
+        val good = Uri.parse("content://example/good")
+        val mixed = arrayListOf<Any>(good, "not a uri") as ArrayList<android.os.Parcelable>
+        val intent =
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "image/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, mixed)
+                caption?.let { putExtra(Intent.EXTRA_TEXT, it) }
+                clipData = clip
+            }
+        return intent to good
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun sendMultiple_mixedStreamList_keepsOnlyUrisOnApi30() {
+        val (intent, good) = mixedStreamIntent(caption = "  keep\n")
+        val payload = parseShareIntent(intent)
+        assertEquals(listOf(good), payload?.streamUris)
+        assertEquals("  keep\n", payload?.text)
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun sendMultiple_mixedStreamList_keepsOnlyUrisOnApi33() {
+        val (intent, good) = mixedStreamIntent()
+        assertEquals(listOf(good), parseShareIntent(intent)?.streamUris)
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun sendMultiple_onlyInvalidStreamElements_fallsBackToClipData() {
+        val clipUri = Uri.parse("content://example/clip")
+        val clip = android.content.ClipData.newRawUri("share", clipUri)
+        val (intent, _) = mixedStreamIntent(clip = clip)
+        intent.putParcelableArrayListExtra(
+            Intent.EXTRA_STREAM,
+            arrayListOf<Any>("a", "b") as ArrayList<android.os.Parcelable>,
+        )
+        assertEquals(listOf(clipUri), parseShareIntent(intent)?.streamUris)
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun sendMultiple_onlyInvalidStreamElements_withoutClipData_isNotAShare() {
+        val (intent, _) = mixedStreamIntent()
+        intent.putParcelableArrayListExtra(
+            Intent.EXTRA_STREAM,
+            arrayListOf<Any>("a") as ArrayList<android.os.Parcelable>,
+        )
+        assertNull(parseShareIntent(intent))
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun sendMultiple_wrongTypedStreamExtra_isNotAShare() {
+        val intent =
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "image/*"
+                putExtra(Intent.EXTRA_STREAM, "not a list")
+            }
+        assertNull(parseShareIntent(intent))
+    }
+
     @Test
     fun sendMultiple_textPlain_returnsPayload() {
         val intent =
