@@ -637,9 +637,6 @@
         <item quantity="one">Välitä %1$d keskusteluun</item>
         <item quantity="other">Välitä %1$d keskusteluun</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Välitetty %1$s keskusteluun</string>
-    <string name="toast_forwarded_partial">Välitetty %1$s keskusteluun, osa epäonnistui</string>
-    <string name="toast_forward_failed">Viestiä ei voitu välittää</string>
     <string name="share_to">Jaa keskusteluun</string>
     <string name="share_sending_as">Lähettäjä</string>
     <string name="share_sending_as_value">Lähettäjä: %1$s</string>
@@ -1388,8 +1385,6 @@
     <string name="batch_delete_failures_local">Paikalliset poistot epäonnistuivat: %1$d</string>
     <string name="batch_delete_failures_everyone">Poistot kaikilta epäonnistuivat: %1$d</string>
     <string name="batch_delete_failures_mixed">Paikalliset poistot epäonnistuivat: %1$d · Poistot kaikilta epäonnistuivat: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Osa valituista viesteistä välitettiin, osa epäonnistui</string>
-    <string name="toast_forward_batch_failed">Valittuja viestejä ei voitu välittää</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d lukematon viesti</item>
         <item quantity="other">%1$d lukematonta viestiä</item>

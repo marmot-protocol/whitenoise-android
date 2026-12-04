@@ -560,9 +560,6 @@
         <item quantity="many">Переслать в %1$d чатов</item>
         <item quantity="other">Переслать в %1$d чатов</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Переслано в %1$s чатов</string>
-    <string name="toast_forwarded_partial">Переслано в %1$s чатов; некоторые не удалось</string>
-    <string name="toast_forward_failed">Не удалось переслать сообщение</string>
     <string name="share_to">Поделиться в</string>
     <string name="share_sending_as">Отправить как</string>
     <string name="share_sending_as_value">Отправить как: %1$s</string>
@@ -1112,8 +1109,6 @@
     <string name="batch_delete_failures_local">Ошибки локального удаления: %1$d</string>
     <string name="batch_delete_failures_everyone">Ошибки удаления для всех: %1$d</string>
     <string name="batch_delete_failures_mixed">Ошибки локального удаления: %1$d · Ошибки удаления для всех: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Некоторые выбранные сообщения пересланы, другие отправить не удалось</string>
-    <string name="toast_forward_batch_failed">Не удалось переслать выбранные сообщения</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d непрочитанное сообщение</item>
         <item quantity="few">%1$d непрочитанных сообщения</item>
