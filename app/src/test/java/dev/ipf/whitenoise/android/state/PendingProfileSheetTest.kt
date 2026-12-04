@@ -36,6 +36,19 @@ class PendingProfileSheetTest {
         assertFalse(sheet.pendingProfileGroupsInCommon)
     }
 
+    /** A link opened after a user-search sheet carries neither that search's metadata nor its entry point. */
+    @Test
+    fun payloadPresentationDropsThePreviousDiscoveryDetails() {
+        val sheet = PendingProfileSheet()
+        sheet.presentDiscoveredProfile(npub, metadata, origin)
+
+        assertTrue(sheet.presentProfilePayload("marmot://profile/$otherNpub"))
+
+        assertNull(sheet.pendingProfileMetadata)
+        assertFalse(sheet.pendingProfileFromDiscovery)
+        assertNull(sheet.pendingProfileOrigin)
+    }
+
     /** User-search metadata and its entry point belong to that sheet only, never to the next row-launched one. */
     @Test
     fun discoveryMetadataAndEntryPointDoNotLeakIntoTheNextPresentation() {
@@ -85,7 +98,6 @@ class PendingProfileSheetTest {
     @Test
     fun clearAdvancesTheGenerationAndClearsEveryDetail() {
         val sheet = PendingProfileSheet()
-        sheet.presentDiscoveredProfile(npub, metadata, origin)
         sheet.presentProfileWithContour(npub, groupsInCommon = true, origin = origin, contour = contour)
         val presentation = sheet.pendingProfilePresentationId
 
@@ -95,8 +107,13 @@ class PendingProfileSheetTest {
         assertNull(sheet.pendingProfileNpub)
         assertNull(sheet.pendingProfileContour)
         assertNull(sheet.pendingProfileOrigin)
+        assertFalse(sheet.pendingProfileGroupsInCommon)
+
+        sheet.presentDiscoveredProfile(npub, metadata, origin)
+        sheet.clearPresentedProfile()
+
+        assertNull(sheet.pendingProfileNpub)
         assertNull(sheet.pendingProfileMetadata)
         assertFalse(sheet.pendingProfileFromDiscovery)
-        assertFalse(sheet.pendingProfileGroupsInCommon)
     }
 }

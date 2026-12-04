@@ -34,10 +34,14 @@ class AppHostSettingsTest {
         preferences.edit().clear().commit()
     }
 
-    /** Debug rows render only while developer mode is on, even though the streaming choice itself is retained. */
+    /** Debug rows render only while both switches are on, and each switch keeps its own value. */
     @Test
     fun streamingDebugRequiresDeveloperMode() {
         val settings = settings()
+        settings.updateDeveloperMode(true)
+        assertFalse(settings.streamingDebugEnabled)
+
+        settings.updateDeveloperMode(false)
         settings.updateStreamingDebugMode(true)
         assertFalse(settings.streamingDebugEnabled)
 
@@ -104,6 +108,22 @@ class AppHostSettingsTest {
 
         host.accounts["bob"] = BOB_HEX
         assertEquals(MediaAutoDownloadMatrix.DEFAULT, settings.loadMediaAutoDownloadMatrix("bob"))
+    }
+
+    /** The legacy `always` choice turns on every cell for the first bound account. */
+    @Test
+    fun legacyAlwaysChoiceEnablesEveryCell() {
+        preferences.edit().putString(LEGACY_KEY, "always").commit()
+        host.accounts["alice"] = ALICE_HEX
+        host.activeAccountRef = "alice"
+
+        val matrix = settings().mediaAutoDownloadMatrix
+
+        MediaAutoDownloadType.entries.forEach { type ->
+            MediaAutoDownloadNetwork.entries.forEach { network ->
+                assertTrue("$type on $network", matrix.isEnabled(type, network))
+            }
+        }
     }
 
     /** Whether the active matrix auto-downloads video while roaming, the cell these cases toggle. */
