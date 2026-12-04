@@ -142,7 +142,13 @@ internal suspend fun retryConversationWindowJump(
 ): ConversationWindowJumpResult {
     if (subscription == null) return ConversationWindowJumpResult.RETRYABLE
     repeat(CONVERSATION_JUMP_RETRY_ATTEMPTS) { attempt ->
-        when (val jump = jumpIfActive(subscription, messageIdHex)) {
+        val jump = jumpIfActive(subscription, messageIdHex)
+        dev.ipf.whitenoise.android.ui.conversation.pr4735Log(
+            "jump attempt=$attempt result=${(jump as? ConversationJumpOutcome.Window)?.outcome?.let { o ->
+                if (o is TimelinePageOutcome.Unchanged) "unchanged ${o.reason}" else "advanced"
+            } ?: jump} loaded=${targetLoaded()}",
+        )
+        when (jump) {
             null -> return ConversationWindowJumpResult.RETRYABLE
             ConversationJumpOutcome.Missing -> return ConversationWindowJumpResult.MISSING
             ConversationJumpOutcome.Unsupported -> return ConversationWindowJumpResult.UNSUPPORTED

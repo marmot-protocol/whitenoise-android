@@ -39,7 +39,9 @@ internal suspend fun <T> ConversationScrollCoordinator.retryAcrossHostInterrupti
         }
         if (!ownsNavigation()) break
         val interruptionsBefore = hostInterruptions.revision
+        pr4735Log("attempt start rev=$interruptionsBefore")
         val outcome = attempt()
+        pr4735Log("attempt end $outcome rev=${hostInterruptions.revision} paused=${hostInterruptions.paused} restoring=$foregroundRestoreInProgress")
         if (!interruptible(outcome) || hostInterruptions.revision == interruptionsBefore) return outcome
     }
     return superseded
@@ -64,6 +66,8 @@ internal class ConversationSearchFocusPositioning(
             placeInViewport(target, needsReplacementWindow, ownsNavigation, isUnavailable)
         }
 
+    private var placementDiagnostics = ""
+
     /** Keeps one scroll command in charge until the exact search row is laid out in the settled viewport. */
     private suspend fun placeInViewport(
         target: String,
@@ -80,6 +84,7 @@ internal class ConversationSearchFocusPositioning(
                     }
             }
         val anchor = landed
+        pr4735Log("place completed=$completed owns=${ownsNavigation()} anchor=$anchor diag=$placementDiagnostics")
         return when {
             !completed || !ownsNavigation() -> SearchResultPlacementOutcome.SUPERSEDED
             isUnavailable() -> SearchResultPlacementOutcome.UNAVAILABLE
@@ -98,8 +103,15 @@ internal class ConversationSearchFocusPositioning(
         ownsNavigation: () -> Boolean,
     ): ConversationScrollAnchor? {
         var placed: SearchResultPlacement? = null
+        placementDiagnostics = ""
+        var frames = 0
         while (ownsNavigation()) {
-            val row = if (geometryReady(needsReplacementWindow)) readSearchResultRow(target) else null
+            frames++
+            val ready = geometryReady(needsReplacementWindow)
+            val row = if (ready) readSearchResultRow(target) else null
+            placementDiagnostics =
+                "frames=$frames ready=$ready row=${row?.index} visible=${row?.visibleItem != null} " +
+                "readable=${row?.isReadable} listIndex=${currentTimelineListIndex(target)}"
             if (row != null) {
                 val placement = row.placement
                 if (placed == placement && row.isReadable) {
