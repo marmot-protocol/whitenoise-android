@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -31,6 +34,32 @@ class StartupCoordinatorTest {
 
             assertEquals(0, runtime.admittedAutomaticRequests)
             assertEquals(true, runtime.policy.automatic)
+        }
+
+    /** Configuration follows construction in the native context, ahead of caller work queued while constructing. */
+    @Test
+    fun configureDoesNotWaitBehindCallerWorkQueuedDuringConstruction() =
+        runTest {
+            val caller = StandardTestDispatcher(testScheduler, name = "caller")
+            val native = StandardTestDispatcher(testScheduler, name = "native")
+            val coordinator = BootstrapRuntimeCoordinator<Any>(nativeContext = native)
+            val events = mutableListOf<String>()
+
+            launch(caller) {
+                coordinator.open(
+                    construct = {
+                        // Stands in for the first composition the main thread produces while the client is built.
+                        launch(caller) { events += "caller work" }
+                        Any()
+                    },
+                    configure = { events += "configure" },
+                    start = { events += "start" },
+                    closeAfterFailure = {},
+                )
+            }
+            advanceUntilIdle()
+
+            assertEquals(listOf("configure", "caller work", "start"), events)
         }
 
     @Test

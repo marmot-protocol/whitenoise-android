@@ -896,7 +896,7 @@ class WhiteNoiseAppState private constructor(
         nativeAttachmentPermissions.invalidate(null)
     }
 
-    private val bootstrapRuntime = BootstrapRuntimeCoordinator<AppMarmotRuntime>()
+    private val bootstrapRuntime = BootstrapRuntimeCoordinator<AppMarmotRuntime>(nativeContext = Dispatchers.IO)
     private val startupPerformance = StartupPerformanceDiagnostics()
 
     internal val performanceTrace: AppPerformanceTrace =
@@ -3045,21 +3045,20 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
+    /** Constructs and configures the runtime in one IO hop (see [BootstrapRuntimeCoordinator]), then starts it. */
     private suspend fun openBootstrapRuntimeLocked(): AppMarmotRuntime =
         bootstrapRuntime.open(
             construct = {
                 startupPerformance.stage(PerformancePhase.CLIENT_CONSTRUCTION) {
-                    withContext(Dispatchers.IO) {
-                        StartupDiagnostics.stage(StartupDiagnosticStage.ROOT_LEASE) {
-                            MarmotClientRootGate.withLease {
-                                marmotRuntimeFactory(appContext).also { runtime ->
-                                    // Publish before start so lifecycle consumers
-                                    // and later listener retries can resolve Marmot.
-                                    publishMarmotRuntime(runtime)
-                                    diagnostics.bind(runtime.marmot)
-                                    AvatarImageLoader.attachProfileImageFetcher { url, maxBytes ->
-                                        runtime.marmot.downloadProfileImage(url, maxBytes)
-                                    }
+                    StartupDiagnostics.stage(StartupDiagnosticStage.ROOT_LEASE) {
+                        MarmotClientRootGate.withLease {
+                            marmotRuntimeFactory(appContext).also { runtime ->
+                                // Publish before start so lifecycle consumers
+                                // and later listener retries can resolve Marmot.
+                                publishMarmotRuntime(runtime)
+                                diagnostics.bind(runtime.marmot)
+                                AvatarImageLoader.attachProfileImageFetcher { url, maxBytes ->
+                                    runtime.marmot.downloadProfileImage(url, maxBytes)
                                 }
                             }
                         }
@@ -3069,10 +3068,8 @@ class WhiteNoiseAppState private constructor(
             configure = { runtime ->
                 appStateDebug { "bootstrap root=${runtime.rootPath}" }
                 startupPerformance.stage(PerformancePhase.PRIVACY_RUNTIME_CONFIGURATION) {
-                    withContext(Dispatchers.IO) {
-                        runtime.marmot.configurePrivacyRuntime()
-                        runtime.marmot.enforceAppOwnedAttachmentAcquisitionForKnownAccounts()
-                    }
+                    runtime.marmot.configurePrivacyRuntime()
+                    runtime.marmot.enforceAppOwnedAttachmentAcquisitionForKnownAccounts()
                 }
             },
             start = { runtime ->
