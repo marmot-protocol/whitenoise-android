@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -21,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -111,7 +113,7 @@ class NotificationConversationAvatarAndroidTest {
         val collapsed = capture("first_card_collapsed")
         assertColor("first direct-chat circle", Color.RED, colorOf(collapsed, DM_NAME, "conversation_icon"))
         assertColor("first group circle", Color.BLUE, colorOf(collapsed, GROUP_NAME, "conversation_icon"))
-        assertColor("first long-message picture", Color.MAGENTA, largeIconColor(collapsed, LONG_NAME))
+        assertColor("first long-message circle", Color.MAGENTA, colorOf(collapsed, LONG_NAME, "conversation_icon"))
         // assertColor fails when the circle was never resolved, so a missing heads-up cannot pass silently.
         assertColor("first heads-up circle", Color.RED, headsUpCircle)
 
@@ -134,6 +136,149 @@ class NotificationConversationAvatarAndroidTest {
         device.wait(Until.hasObject(By.text(DM_NAME)), WAIT_MS)
         val shade = capture("second_card_collapsed")
         assertColor("second direct-chat circle", Color.RED, colorOf(shade, DM_NAME, "conversation_icon"))
+    }
+
+    /**
+     * #4719: a group card draws its group picture once, in the leading conversation circle. No second copy sits on
+     * the trailing edge of the collapsed or the expanded card, where it would take width from the message.
+     */
+    @Test
+    fun groupCardDrawsItsPictureOnlyInTheLeadingCircle() {
+        postGroupBesideADirectChat(presenter(), GROUP, LONG_BODY)
+        openExpandedBundle(GROUP_NAME)
+        val collapsed = capture("group_card_collapsed")
+        record("group collapsed", GROUP_NAME)
+        assertColor("collapsed group circle", Color.BLUE, colorOf(collapsed, GROUP_NAME, "conversation_icon"))
+        assertFalse("the collapsed card draws no trailing picture", drawsTrailingPicture(collapsed, GROUP_NAME))
+
+        expandCard(GROUP_NAME)
+        val expanded = capture("group_card_expanded")
+        record("group expanded", GROUP_NAME)
+        assertColor("expanded group circle", Color.BLUE, colorOf(expanded, GROUP_NAME, "conversation_icon"))
+        assertFalse("the expanded card draws no trailing picture", drawsTrailingPicture(expanded, GROUP_NAME))
+    }
+
+    /**
+     * #4719: when Android refuses the conversation shortcut, the group card falls back to the plain message template.
+     * It still posts, and no group picture takes width from the message on its trailing edge.
+     */
+    @Test
+    fun groupCardWithoutAShortcutDrawsNoTrailingPicture() {
+        postGroupBesideADirectChat(presenter(refuseShortcuts = true), PLAIN_GROUP, LONG_BODY)
+        openExpandedBundle(PLAIN_NAME)
+        val collapsed = capture("group_card_no_shortcut_collapsed")
+        record("no-shortcut collapsed", PLAIN_NAME)
+        assertNull("a card without a shortcut is not a conversation", rowView(PLAIN_NAME, "conversation_icon"))
+        assertFalse("the collapsed card draws no trailing picture", drawsTrailingPicture(collapsed, PLAIN_NAME))
+
+        expandCard(PLAIN_NAME)
+        val expanded = capture("group_card_no_shortcut_expanded")
+        record("no-shortcut expanded", PLAIN_NAME)
+        assertFalse("the expanded card draws no trailing picture", drawsTrailingPicture(expanded, PLAIN_NAME))
+        assertNotNull("Reply stays on the expanded card", actionRow(PLAIN_NAME))
+    }
+
+    /**
+     * #4720: with a long older message carried under a long newer one, the expanded card gives the newest message at
+     * least as much height as the older one, and keeps Reply on the card.
+     */
+    @Test
+    fun newestLongMessageKeepsTheMostRoomInAnExpandedStack() {
+        assertNewestMessageKeepsTheMostRoom(presenter(), GROUP, "stacked_long")
+    }
+
+    /** #4720: the same stack keeps the newest message foremost when the card has no conversation shortcut. */
+    @Test
+    fun newestLongMessageKeepsTheMostRoomWithoutAShortcut() {
+        assertNewestMessageKeepsTheMostRoom(presenter(refuseShortcuts = true), PLAIN_GROUP, "stacked_long_no_shortcut")
+    }
+
+    /** Posts a long older and a long newer group message, expands the card and compares the room each one drew. */
+    private fun assertNewestMessageKeepsTheMostRoom(
+        presenter: LocalNotificationPresenter,
+        groupIdHex: String,
+        captureName: String,
+    ) {
+        val title = names.getValue(groupIdHex)
+        postGroupBesideADirectChat(presenter, groupIdHex, OLDER_BODY, NEWER_BODY)
+        openExpandedBundle(title)
+        capture("${captureName}_collapsed")
+        record("$captureName collapsed", title)
+        expandCard(title)
+        capture("${captureName}_expanded")
+        record("$captureName expanded", title)
+
+        val lines = checkNotNull(row(title)).findObjects(By.res("android", "message_text"))
+        val newest = lines.singleOrNull { it.text == NEWER_BODY }
+        assertNotNull("the newest message is on the expanded card", newest)
+        val older = lines.firstOrNull { it.text == OLDER_BODY }?.visibleBounds?.height() ?: 0
+        val newestHeight = checkNotNull(newest).visibleBounds.height()
+        assertTrue("newest message drew $newestHeight px under an older $older px", newestHeight >= older)
+        assertNotNull("Reply stays on the expanded card", actionRow(title))
+    }
+
+    /**
+     * The expanded card's action row. A tall card, as at a large font, leaves it below the screen, so the shade is
+     * scrolled once to bring it up.
+     */
+    private fun actionRow(title: String): UiObject2? {
+        val visible = rowView(title, "actions")
+        if (visible != null) return visible
+        val x = device.displayWidth / 2
+        device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight * 3 / 8, SWIPE_STEPS)
+        device.waitForIdle()
+        return rowView(title, "actions")
+    }
+
+    /** A production presenter, optionally with Android refusing every conversation shortcut it publishes. */
+    private fun presenter(refuseShortcuts: Boolean = false): LocalNotificationPresenter {
+        val presenter =
+            if (refuseShortcuts) {
+                LocalNotificationPresenter(context, shortcutPublisher = { error("shortcut refused") })
+            } else {
+                LocalNotificationPresenter(context)
+            }
+        return presenter.also { it.ensureChannels() }
+    }
+
+    /**
+     * Posts a direct chat, so the app's cards bundle, then one message per body in the group [groupIdHex], which has a
+     * blue group picture and a green member.
+     */
+    private fun postGroupBesideADirectChat(
+        presenter: LocalNotificationPresenter,
+        groupIdHex: String,
+        vararg bodies: String,
+    ) {
+        post(presenter, DM_GROUP, isDm = true, picture = solid(Color.RED), sender = solid(Color.RED), body = "first")
+        val group = solid(Color.BLUE)
+        val member = solid(Color.GREEN)
+        bodies.forEach { post(presenter, groupIdHex, isDm = false, picture = group, sender = member, body = it) }
+    }
+
+    /** Opens the shade and expands the app's bundle so the card titled [title] draws as its own collapsed card. */
+    private fun openExpandedBundle(title: String) {
+        device.openNotification()
+        device.wait(Until.hasObject(By.text(title)), WAIT_MS)
+        expandBundle()
+    }
+
+    /**
+     * True when the blue group picture was drawn in the trailing half of the card titled [title]. SystemUI leaves the
+     * trailing image view out of the accessibility tree, so this reads the pixels.
+     */
+    private fun drawsTrailingPicture(
+        shot: Bitmap,
+        title: String,
+    ): Boolean {
+        val bounds = checkNotNull(row(title)) { "$title is not on screen" }.visibleBounds
+        var blue = 0
+        for (x in bounds.centerX() until bounds.right.coerceAtMost(shot.width)) {
+            for (y in bounds.top until bounds.bottom.coerceAtMost(shot.height)) {
+                if (close(Color.BLUE, shot.getPixel(x, y))) blue++
+            }
+        }
+        return blue >= MIN_PICTURE_PIXELS
     }
 
     /**
@@ -200,15 +345,6 @@ class NotificationConversationAvatarAndroidTest {
         return shot
     }
 
-    /**
-     * The color of a long-message card's large picture. SystemUI draws it on the right before Android 16 and, in the
-     * Android 16 headerless child row, as the row's left icon, so either slot counts and a missing picture is null.
-     */
-    private fun largeIconColor(
-        shot: Bitmap,
-        title: String,
-    ): Int? = colorOf(shot, title, "right_icon") ?: colorOf(shot, title, "left_icon")
-
     /** The average color SystemUI drew in the named view of the card titled [title], or null when absent. */
     private fun colorOf(
         shot: Bitmap,
@@ -230,6 +366,35 @@ class NotificationConversationAvatarAndroidTest {
             depth++
         }
         return view
+    }
+
+    /** The notification row SystemUI drew for the card titled [title], or null when it is not on screen. */
+    private fun row(title: String): UiObject2? {
+        var node: UiObject2? = device.findObject(By.text(title))
+        while (node != null && node.resourceName?.endsWith(ROW_ID) != true) {
+            node = node.parent
+        }
+        return node
+    }
+
+    /** The platform view named [viewId] inside the card titled [title] only, never a neighbouring card's. */
+    private fun rowView(
+        title: String,
+        viewId: String,
+    ): UiObject2? = row(title)?.findObject(By.res("android", viewId))
+
+    /** Logs where SystemUI drew the card's pictures, text and actions, as layout evidence beside the screenshots. */
+    private fun record(
+        state: String,
+        title: String,
+    ) {
+        val card = row(title)
+        val views = listOf("conversation_icon", "icon", "left_icon", "right_icon", "title", "actions")
+        val drawn = views.joinToString { id -> "$id=${card?.findObject(By.res("android", id))?.visibleBounds}" }
+        Log.i(PROBE_TAG, "$state row=${card?.visibleBounds} $drawn")
+        card?.findObjects(By.res("android", "message_text"))?.forEach { line ->
+            Log.i(PROBE_TAG, "$state message ${line.visibleBounds} chars=${line.text?.length} ${line.text?.take(24)}")
+        }
     }
 
     /** Averages the central quarter of [bounds], away from the circle's anti-aliased edge. */
@@ -289,8 +454,20 @@ class NotificationConversationAvatarAndroidTest {
         const val DM_NAME = "Ruby Identity"
         const val GROUP_NAME = "Blue Identity Group"
         const val LONG_NAME = "Magenta Identity"
-        val names = mapOf(DM_GROUP to DM_NAME, GROUP to GROUP_NAME, LONG_GROUP to LONG_NAME)
+
+        // Android keeps a published conversation shortcut cached, so the refused-shortcut cards use a conversation
+        // that never had one.
+        const val PLAIN_GROUP = "identity-plain-group"
+        const val PLAIN_NAME = "Plain Identity Group"
+        val names =
+            mapOf(DM_GROUP to DM_NAME, GROUP to GROUP_NAME, LONG_GROUP to LONG_NAME, PLAIN_GROUP to PLAIN_NAME)
         val LONG_BODY = "A long message that crosses the expanded text threshold. ".repeat(6).trim()
+        val OLDER_BODY = "Older unread context that came first in this conversation. ".repeat(8).trim()
+        val NEWER_BODY = "Newest unread message that the reader needs to see now. ".repeat(8).trim()
+        const val ROW_ID = ":id/expandableNotificationRow"
+        const val PROBE_TAG = "WNShadeProbe"
+        const val MIN_PICTURE_PIXELS = 400
+        const val SWIPE_STEPS = 40
         const val WAIT_MS = 5_000L
         const val SETTLE_MS = 1_500L
         const val MAX_ROW_DEPTH = 10

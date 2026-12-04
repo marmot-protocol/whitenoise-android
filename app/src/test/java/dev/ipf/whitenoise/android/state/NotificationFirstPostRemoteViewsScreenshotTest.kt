@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
 import dev.ipf.whitenoise.android.notifications.ConversationCardOp
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
+import dev.ipf.whitenoise.android.notifications.publishedShortcutIcon
 import dev.ipf.whitenoise.android.ui.chats.AvatarScreenshotFixtures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -31,6 +32,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -87,7 +89,7 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
     @Test
     fun cachedAvatarRendersOnTheFirstPlatformCard() = captureFirstPost(cachedAvatar = true)
 
-    /** Covers a ready group image without depending on post-publication shortcut enrichment. */
+    /** Covers a ready group image, published in the shortcut before the post and never drawn beside the message. */
     @Test
     fun cachedGroupAvatarRendersOnTheFirstPlatformCard() = captureFirstPost(cachedAvatar = true, isDm = false)
 
@@ -97,7 +99,7 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
         captureFirstPost(cachedAvatar = true, longBody = true, reportedAsGroup = true)
     }
 
-    /** Pins the group picture rather than a member picture for the long first group message. */
+    /** A long first group message keeps the full width, with the member's picture on its row and no trailing one. */
     @Test
     fun longFirstGroupMessageRendersInTheConversationTemplate() =
         captureFirstPost(
@@ -106,7 +108,7 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
             longBody = true,
         )
 
-    /** #3635: the group's picture and its member's keep their own slots in the dark theme. */
+    /** #3635, #4719: the member's picture keeps its row and no group picture trails the text in the dark theme. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h800dp-night-xhdpi")
     fun groupPicturesKeepTheirSlotsInTheDarkTheme() =
@@ -117,8 +119,9 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
         )
 
     /**
-     * #3635: the group's picture and its member's keep their own slots at a 200% font. Robolectric lays these platform
-     * templates out left to right even under an RTL configuration, so right to left stays a manual check (NTF-042).
+     * #3635, #4719: the member's picture keeps its row and no group picture trails the text at a 200% font.
+     * Robolectric lays these platform templates out left to right even under an RTL configuration, so right to left
+     * stays a manual check (NTF-042).
      */
     @Test
     fun groupPicturesKeepTheirSlotsAtALargeFont() {
@@ -213,8 +216,9 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
     }
 
     /**
-     * Checks the resolved payload and visible sender/body before capturing the platform template. A group card shows
-     * the group's picture as its own and the member's picture on the member's row (#3635).
+     * Checks the resolved payload and visible sender/body before capturing the platform template. A group card leaves
+     * the group's picture to its conversation shortcut (#4719) and shows the member's picture on the member's row
+     * (#3635). This plain template has no conversation circle, so the capture pins that no picture trails the text.
      */
     private fun assertFirstPostTemplate(
         notification: Notification,
@@ -224,8 +228,9 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
         val style = checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification))
         assertEquals(!isDm, style.isGroupConversation)
         if (!isDm) {
-            assertTrue("Group image must be in the first payload", notification.getLargeIcon() != null)
-            assertEquals("the group's own picture", Color.BLUE, pixel(notification.getLargeIcon()))
+            assertNull("a group card carries no second picture", notification.getLargeIcon())
+            val shortcut = publishedShortcutIcon(context, checkNotNull(notification.shortcutId))
+            assertEquals("the group's own picture, in its shortcut", Color.BLUE, pixel(shortcut))
             val member = style.messages.last().person
             assertEquals("the member's own picture on their row", Color.RED, pixel(member?.icon?.toIcon(context)))
         } else {

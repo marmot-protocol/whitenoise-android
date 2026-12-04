@@ -41,7 +41,9 @@ internal class NotificationCardContent(
     /**
      * Rewrites the live card with the enriched sender and identity picture, for the conversation template and the
      * pre-upgrade long-message text block alike. It keeps the card's grouping eligible for heads-up while
-     * suppressing a repeat alert, and leaves any other card shape untouched.
+     * suppressing a repeat alert, and leaves any other card shape untouched. The live card's own template decides
+     * whether it carries the picture as a large icon (#4719), so a group card never gains one from a rewrite and a
+     * pre-upgrade text block keeps the one it shows.
      */
     fun enrichedIdentityNotification(
         active: Notification,
@@ -60,7 +62,8 @@ internal class NotificationCardContent(
                 builder.addExtras(Bundle().apply { putBundle(EXTRA_EXPANDED_SINGLE_MESSAGE_SENDER, sender.toBundle()) })
             else -> return null
         }
-        return builder.setConversationIdentityImage(identity).build()
+        val groupCard = enrichedStyle?.isGroupConversation == true
+        return builder.setConversationIdentityImage(identity.copy(groupCard = groupCard)).build()
     }
 
     /**
