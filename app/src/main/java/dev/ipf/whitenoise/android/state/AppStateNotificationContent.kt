@@ -28,7 +28,6 @@ import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.PushWakeDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushWakeEvent
 import dev.ipf.whitenoise.android.notifications.notificationEmojiLabelFormatter
-import dev.ipf.whitenoise.android.state.GroupInviteNotificationIdentityRefreshStore.RefreshCandidate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1090,7 +1089,7 @@ private fun WhiteNoiseAppState.rememberPostedGroupInvite(
             firstPost.content?.senderName
                 ?: notificationDisplayNameHint(update.sender.displayName),
     )?.let { identity ->
-        inviteNotificationIdentityRefreshStore.rememberPosted(
+        inviteNameRefresh.rememberPosted(
             identity = identity.identity,
             displayedName = identity.displayedName,
             postEpoch = firstPost.epoch,
@@ -1611,165 +1610,4 @@ private fun WhiteNoiseAppState.schedulePostNotificationMaintenance(update: Notif
     if (networkNotificationRecoverySuppressed) return
     unreadRefreshScheduler.schedule(update.accountRef)
     signalNotificationDrain()
-}
-
-internal fun WhiteNoiseAppState.scheduleInviteNotificationIdentityRefresh(
-    senderAccountIdHex: String,
-    presentation: ProfilePresentation,
-) {
-    val candidates =
-        inviteNotificationIdentityRefreshStore.refreshCandidates(
-            senderAccountIdHex = senderAccountIdHex,
-            resolvedName = presentation.displayName,
-        )
-    candidates.forEach(::launchInviteNotificationIdentityRefresh)
-}
-
-internal fun WhiteNoiseAppState.resumePendingInviteNotificationIdentityRefreshes() {
-    inviteNotificationIdentityRefreshStore
-        .claimPendingRefreshes()
-        .forEach(::launchInviteNotificationIdentityRefresh)
-}
-
-/** Runs one invite-name correction under the original post generations and shared write permit. */
-private fun WhiteNoiseAppState.launchInviteNotificationIdentityRefresh(initialCandidate: RefreshCandidate) {
-    val update = initialCandidate.identity.asNotificationUpdate()
-    profileScope.launch {
-        inviteNotificationIdentityRefreshStore.runClaimedRefresh(initialCandidate) {
-            refreshInviteNotificationIdentity(initialCandidate, update)
-        }
-    }
-}
-
-/** Applies stale, lock-deferred, single-writer, and active-card rules to one invite candidate. */
-private suspend fun WhiteNoiseAppState.refreshInviteNotificationIdentity(
-    candidate: RefreshCandidate,
-    update: NotificationUpdateFfi,
-) {
-    when {
-        !isInviteNotificationRefreshCurrent(candidate, update) ->
-            inviteNotificationIdentityRefreshStore.forget(candidate)
-
-        appLock.screenVisible -> deferInviteNotificationIdentityRefresh(candidate)
-
-        !isNotificationEnrichmentAllowed(
-            update,
-            candidate.postEpoch,
-            candidate.accountCacheEpoch,
-            candidate.engineMuted,
-        ) -> inviteNotificationIdentityRefreshStore.forget(candidate)
-
-        !candidate.lateCorrectionPermit.acquire() ->
-            inviteNotificationIdentityRefreshStore.forget(candidate)
-
-        else -> postInviteNotificationIdentityCorrection(candidate, update)
-    }
-}
-
-/** Requires both captured generations and the exact active invite card. */
-private fun WhiteNoiseAppState.isInviteNotificationRefreshCurrent(
-    candidate: RefreshCandidate,
-    update: NotificationUpdateFfi,
-): Boolean =
-    inviteNotificationIdentityRefreshStore.isCurrent(candidate) &&
-        isNotificationGenerationPostAllowed(
-            update = update,
-            postEpoch = candidate.postEpoch,
-            accountCacheEpoch = candidate.accountCacheEpoch,
-            engineMuted = candidate.engineMuted,
-            requireUnlocked = false,
-        ) &&
-        localNotificationPresenter.isGroupInviteNotificationActive(update)
-
-/** Releases a locked candidate and closes the unlock/reclaim race. */
-private fun WhiteNoiseAppState.deferInviteNotificationIdentityRefresh(candidate: RefreshCandidate) {
-    inviteNotificationIdentityRefreshStore.release(candidate)
-    if (!appLock.screenVisible) resumePendingInviteNotificationIdentityRefreshes()
-}
-
-/** Consumes or restores the shared write permit according to the platform result. */
-private suspend fun WhiteNoiseAppState.postInviteNotificationIdentityCorrection(
-    candidate: RefreshCandidate,
-    update: NotificationUpdateFfi,
-) {
-    var correctionPosted = false
-    try {
-        if (!isInviteNotificationRefreshCurrent(candidate, update)) {
-            inviteNotificationIdentityRefreshStore.forget(candidate)
-            return
-        }
-        val result =
-            refreshActiveInviteNotificationIdentity(
-                update = update,
-                resolvedProfileName = candidate.resolvedName,
-                postEpoch = candidate.postEpoch,
-                accountCacheEpoch = candidate.accountCacheEpoch,
-                engineMuted = candidate.engineMuted,
-                isCandidateCurrent = { inviteNotificationIdentityRefreshStore.isCurrent(candidate) },
-            ).also { correctionPosted = it.posted }
-        when {
-            result.posted -> inviteNotificationIdentityRefreshStore.forget(candidate)
-            !localNotificationPresenter.isGroupInviteNotificationActive(update) ->
-                inviteNotificationIdentityRefreshStore.forget(candidate)
-            else -> inviteNotificationIdentityRefreshStore.release(candidate)
-        }
-    } finally {
-        candidate.lateCorrectionPermit.complete(correctionPosted)
-    }
-}
-
-/** Re-renders an active invite only if its captured account and notification generation remain current. */
-private suspend fun WhiteNoiseAppState.refreshActiveInviteNotificationIdentity(
-    update: NotificationUpdateFfi,
-    resolvedProfileName: String?,
-    postEpoch: Long,
-    accountCacheEpoch: Long,
-    engineMuted: Boolean,
-    isCandidateCurrent: () -> Boolean,
-): InviteNotificationIdentityRefreshResult {
-    val skipEnrichmentForLock = appLock.screenVisible
-    val resolvedName =
-        if (skipEnrichmentForLock) {
-            null
-        } else {
-            notificationContentResolution.identity.senderName(update)
-                ?: resolvedProfileName
-                ?: notificationDisplayNameHint(update.sender.displayName)
-        }
-    // A lock can arrive during the suspending lookup above. Re-check after
-    // enrichment so the silent update cannot reveal identity behind the lock.
-    val redactContent = skipEnrichmentForLock || appLock.screenVisible
-    val displayedName = resolvedName.takeUnless { redactContent }
-    val posted =
-        localNotificationPresenter.show(
-            update = update,
-            senderNameOverride = displayedName,
-            recipientAccountSubtext =
-                if (redactContent) {
-                    null
-                } else {
-                    notificationContentResolution.firstPost.recipientAccountSubtext(
-                        update,
-                        localOnly = false,
-                    )
-                },
-            redactContent = redactContent,
-            directShareEligible = !redactContent && update.accountRef == activeAccountRef,
-            silentUpdate = true,
-            shortNpub = ::shortNpub,
-            isPostStillAllowed = {
-                isCandidateCurrent() &&
-                    isNotificationEnrichmentAllowed(
-                        update,
-                        postEpoch,
-                        accountCacheEpoch,
-                        engineMuted,
-                    )
-            },
-        )
-    return InviteNotificationIdentityRefreshResult(
-        posted = posted,
-        displayedName = displayedName,
-        contentRedacted = redactContent,
-    )
 }
