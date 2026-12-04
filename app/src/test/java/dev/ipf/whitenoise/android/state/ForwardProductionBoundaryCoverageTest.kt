@@ -168,7 +168,10 @@ class ForwardProductionBoundaryCoverageTest {
         assertFalse("sendMediaAttachments(" in body)
         assertTrue("operation.start(session)" in start)
         assertTrue("session.release()" in start)
-        assertTrue("scope = mutationsScope" in appStateSource().readText().substringAfter("internal val forwarding ="))
+        assertTrue(
+            Regex("""internal val forwarding\s*=\s*AppForwarding\(\s*scope\s*=\s*mutationsScope,""")
+                .containsMatchIn(appStateSource().readText()),
+        )
         assertTrue("scope.launch" in owner)
         assertTrue("candidate.state.first { !it.isActive }" in owner)
         assertTrue("candidate.retryFailed()" in retry)
