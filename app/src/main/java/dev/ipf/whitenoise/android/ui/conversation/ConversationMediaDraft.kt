@@ -218,9 +218,8 @@ internal class ConversationMediaDraftState(
         requestedEditor = EditorRequest(slot.id, origin)
         if (slot.id in preparingSlotIds) return
         scope.launch {
-            preparationMutex.withLock {
-                if (requestedEditor?.slotId == slot.id) preparePhoto(slot)
-            }
+            if (slot.id in backedPhotos && requestedEditor?.slotId == slot.id) return@launch preparePhoto(slot)
+            preparationMutex.withLock { if (requestedEditor?.slotId == slot.id) preparePhoto(slot) }
         }
     }
 

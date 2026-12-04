@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -27,16 +28,22 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -96,6 +103,67 @@ class ConversationVisualDraftRemovalDeviceTest {
                 runBlocking { withTimeout(WAIT_MS) { app.mutationsScope.coroutineContext[Job]?.cancelAndJoin() } }
                 draftPresentationFile(rule.activity, attachment, createDirectory = false)?.delete()
             }
+        }
+    }
+
+    @Test
+    fun preparedPhotoEditorOpensWhileDraftRestorationIsWaiting() {
+        val group = conversationTimelineTestGroup()
+        val gateway = DraftRestoreRemovalGateway(null)
+        val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings))
+        val app = rule.runOnUiThread { createDraftRestoreTestApp(rule.activity, repository, accountRef) }
+        val controller = ConversationController(app, initialGroup = group, startOnConstruction = false)
+        val editorJob = SupervisorJob()
+        val scope = CoroutineScope(editorJob + Dispatchers.Main.immediate)
+        val messages = PhotoEditorMessages("", "", "", "")
+        val owner = rule.runOnUiThread { ConversationMediaDraftState(app, controller, rule.activity, scope, messages) }
+        val source = File.createTempFile("draft-editor-", ".png", rule.activity.cacheDir)
+        val slot = PendingMediaSlot("draft-editor", Uri.fromFile(source))
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        try {
+            source.writeBytes(photoBytes())
+            rule.runOnUiThread {
+                owner.updateInputs(listOf(slot), emptyList(), accountRef)
+                owner.prepareMissingAttachments()
+            }
+            rule.waitUntil(PHOTO_PREPARATION_MS) {
+                rule.runOnUiThread { slot.id in owner.backedPhotos && !owner.isPreparing }
+            }
+
+            gateway.beforeReadReturns = {
+                entered.countDown()
+                check(release.await(15, TimeUnit.SECONDS)) { "fixture draft read was never released" }
+            }
+            val restoration = scope.launch { owner.restorePersistedAttachments() }
+            assertTrue("draft restoration did not enter the gateway", entered.await(WAIT_MS, TimeUnit.MILLISECONDS))
+
+            rule.runOnUiThread { owner.openEditor(slot) }
+            rule.waitUntil(WAIT_MS) { rule.runOnUiThread { owner.activeEditor?.slot?.id == slot.id } }
+            assertFalse(restoration.isCompleted)
+            release.countDown()
+            runBlocking { withTimeout(WAIT_MS) { restoration.join() } }
+        } finally {
+            release.countDown()
+            try {
+                runBlocking { withTimeout(WAIT_MS) { editorJob.cancelAndJoin() } }
+                rule.runOnUiThread {
+                    owner.releasePreparedPhoto(slot)
+                    owner.dispose()
+                }
+                runBlocking { finishFixtureMutations(app) }
+            } finally {
+                source.delete()
+            }
+        }
+    }
+
+    private suspend fun finishFixtureMutations(app: WhiteNoiseAppState) {
+        val mutations = requireNotNull(app.mutationsScope.coroutineContext[Job])
+        try {
+            withTimeout(WAIT_MS) { mutations.children.toList().forEach { it.join() } }
+        } finally {
+            withTimeout(WAIT_MS) { mutations.cancelAndJoin() }
         }
     }
 
@@ -159,5 +227,6 @@ class ConversationVisualDraftRemovalDeviceTest {
         const val ATTACHMENT_TAG = "conversation.composer.attachment.0"
         const val CLOSED = -1
         const val WAIT_MS = 5_000L
+        const val PHOTO_PREPARATION_MS = 20_000L
     }
 }
