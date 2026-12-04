@@ -218,7 +218,9 @@ internal class ConversationMediaDraftState(
         requestedEditor = EditorRequest(slot.id, origin)
         if (slot.id in preparingSlotIds) return
         scope.launch {
-            if (slot.id in backedPhotos && requestedEditor?.slotId == slot.id) return@launch preparePhoto(slot)
+            val accountRef = currentAccountRef ?: return@launch
+            if (!canPreparePhoto(slot, accountRef) || requestedEditor?.slotId != slot.id) return@launch
+            backedPhotos[slot.id]?.let { return@launch openPhotoEditor(slot, accountRef, it) }
             preparationMutex.withLock { if (requestedEditor?.slotId == slot.id) preparePhoto(slot) }
         }
     }
@@ -566,11 +568,10 @@ internal class ConversationMediaDraftState(
         if (preparedPhotos[slotId]?.attachment?.hasInlineBody() == false) return clearRequestedEditor(slotId)
         val accountRef = currentAccountRef ?: return
         if (!canPreparePhoto(slot, accountRef)) return
+        backedPhotos[slotId]?.let { return openPhotoEditor(slot, accountRef, it) }
         val occurrence = legacyOccurrenceIndex(currentSlots, slot)
         preparingSlotIds += slotId
         try {
-            val existing = backedPhotos[slotId]
-            if (existing != null) return openPhotoEditor(slot, accountRef, existing)
             val mime = withContext(Dispatchers.IO) { safeGetType(context.contentResolver, slot.uri) }
             if (!canPreparePhoto(slot, accountRef)) return
             if (mime.startsWith("video/", ignoreCase = true)) {
@@ -717,10 +718,9 @@ internal class ConversationMediaDraftState(
         val request = requestedEditor?.takeIf { it.slotId == slot.id } ?: return
         val sourceBytes = withContext(Dispatchers.IO) { appState.editorSourceStore.bytes(photo.sourceLeaseId) }
         val preview = sourceBytes?.let { renderer.decodePreview(it, controller.outgoingMediaTrustDomain(slot.id)) }
-        if (!currentCoroutineContext().isActive ||
-            requestedEditor !== request ||
-            !ownsSlot(slot.id, accountRef)
-        ) {
+        val stillBacked = backedPhotos[slot.id] === photo && canPreparePhoto(slot, accountRef)
+        if (!currentCoroutineContext().isActive || requestedEditor !== request || !stillBacked) {
+            if (requestedEditor === request) requestedEditor = null
             preview?.recycle()
         } else if (preview == null) {
             requestedEditor = null

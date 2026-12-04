@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
@@ -22,6 +23,7 @@ import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
@@ -108,6 +110,7 @@ class ConversationVisualDraftRemovalDeviceTest {
 
     @Test
     fun preparedPhotoEditorOpensWhileDraftRestorationIsWaiting() {
+        IsolatedMediaDecoder.install(rule.activity)
         val group = conversationTimelineTestGroup()
         val gateway = DraftRestoreRemovalGateway(null)
         val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings))
@@ -127,8 +130,13 @@ class ConversationVisualDraftRemovalDeviceTest {
                 owner.updateInputs(listOf(slot), emptyList(), accountRef)
                 owner.prepareMissingAttachments()
             }
-            rule.waitUntil(PHOTO_PREPARATION_MS) {
-                rule.runOnUiThread { slot.id in owner.backedPhotos && !owner.isPreparing }
+            runBlocking {
+                withTimeout(PHOTO_PREPARATION_MS) {
+                    requireNotNull(app.mutationsScope.coroutineContext[Job]).children.toList().forEach { it.join() }
+                }
+            }
+            rule.runOnUiThread {
+                assertTrue("fixture did not prepare an editable photo", slot.id in owner.backedPhotos)
             }
 
             gateway.beforeReadReturns = {
@@ -138,7 +146,10 @@ class ConversationVisualDraftRemovalDeviceTest {
             val restoration = scope.launch { owner.restorePersistedAttachments() }
             assertTrue("draft restoration did not enter the gateway", entered.await(WAIT_MS, TimeUnit.MILLISECONDS))
 
-            rule.runOnUiThread { owner.openEditor(slot) }
+            rule.runOnUiThread {
+                owner.openEditor(slot)
+                assertFalse("loading an editor is not an attachment write", slot.id in owner.preparingSlotIds)
+            }
             rule.waitUntil(WAIT_MS) { rule.runOnUiThread { owner.activeEditor?.slot?.id == slot.id } }
             assertFalse(restoration.isCompleted)
             release.countDown()
@@ -211,8 +222,9 @@ class ConversationVisualDraftRemovalDeviceTest {
 
     /** Provides real Android image and FileProvider input without touching the user's photos. */
     private fun photoBytes(): ByteArray {
-        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         return try {
+            bitmap.eraseColor(Color.BLUE)
             ByteArrayOutputStream().use { output ->
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
                 output.toByteArray()
