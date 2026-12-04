@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -324,6 +325,38 @@ class ConversationTimelinePagingTest {
                 assertEquals(1, subscription.jumpCallCount)
                 assertEquals(0, subscription.backwardsCallCount)
             }
+        }
+
+    /**
+     * A jump whose own commit a newer apply of the same window overtook, such as its stream echo, waits for that
+     * apply to publish the target instead of offering Retry.
+     */
+    @Test
+    fun jumpOvertakenByANewerApplyOfItsWindowWaitsForTheTarget() =
+        runBlocking {
+            val target = record(TARGET_ID, timelineAt = 50uL)
+            var published = false
+            var jumps = 0
+
+            val result =
+                retryConversationWindowJump(
+                    subscription = ScriptedConversationTimelineSubscription(snapshotPage = page(listOf(target))),
+                    messageIdHex = TARGET_ID,
+                    targetLoaded = { published },
+                    jumpIfActive = { _, _ ->
+                        jumps++
+                        ConversationJumpOutcome.Window(
+                            TimelinePageOutcome.Advanced(page(listOf(target), hasMoreBefore = true)),
+                        )
+                    },
+                    installPage = {
+                        // The newer apply wins the commit and publishes once this one has returned.
+                        launch { published = true }
+                    },
+                )
+
+            assertEquals(ConversationWindowJumpResult.AVAILABLE, result)
+            assertEquals(1, jumps)
         }
 
     /** A timed-out exact jump is retryable and never falls through to a false missing-target result. */

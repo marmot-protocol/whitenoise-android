@@ -156,11 +156,18 @@ internal suspend fun retryConversationWindowJump(
                 when (val outcome = jump.outcome) {
                     is TimelinePageOutcome.Advanced -> {
                         installPage(outcome.page)
-                        return if (targetLoaded()) {
-                            ConversationWindowJumpResult.AVAILABLE
-                        } else {
-                            ConversationWindowJumpResult.RETRYABLE
+                        if (targetLoaded()) return ConversationWindowJumpResult.AVAILABLE
+                        // A newer apply of the same window, such as its stream echo, can overtake this commit
+                        // and publish the target a moment later. A page without the target stays retryable.
+                        val overtaken = outcome.page.messages.any { it.messageIdHex == messageIdHex }
+                        dev.ipf.whitenoise.android.ui.conversation.pr4735Log(
+                            "jump install missed target overtaken=$overtaken attempt=$attempt",
+                        )
+                        if (!overtaken || attempt == CONVERSATION_JUMP_RETRY_ATTEMPTS - 1) {
+                            return ConversationWindowJumpResult.RETRYABLE
                         }
+                        delay(CONVERSATION_WINDOW_SUPERSEDED_RETRY_MS)
+                        if (targetLoaded()) return ConversationWindowJumpResult.AVAILABLE
                     }
                     is TimelinePageOutcome.Unchanged -> {
                         if (targetLoaded()) return ConversationWindowJumpResult.AVAILABLE
