@@ -15,9 +15,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What a chat shows about its sync, most severe first. */
+/** The sync warnings a chat can show. */
 internal enum class GroupSyncIndicator {
-    /** A group-scoped history notice exists, or the group cannot be recovered. */
+    /** A group-scoped history or recovery problem exists. */
     MayBeMissing,
 
     /** MDK escalated an epoch stall this session: the group cannot catch up on its own. */
@@ -25,18 +25,9 @@ internal enum class GroupSyncIndicator {
 
     /** MDK recently refused an event because the group's deferred-message store is full. */
     Delayed,
-
-    /** MDK is fetching this group's history. */
-    CatchingUp,
 }
 
-/** Ordinary catch-up shorter than this shows nothing, so a quick sync never flickers a spinner. */
-internal const val GROUP_SYNC_CATCHING_UP_DEBOUNCE_MS = 3_000L
-
-/** How long a catching-up read is believed without a newer one. */
-internal const val GROUP_SYNC_READ_TRUST_MS = 120_000L
-
-/** How often catching-up is re-read while some group is in it, inside [GROUP_SYNC_READ_TRUST_MS]. */
+/** How often recovery notices are refreshed while MDK is still checking some group's history. */
 internal const val GROUP_SYNC_REREAD_MS = 90_000L
 
 /** How long a failed read waits before trying again. */
@@ -56,14 +47,12 @@ internal const val GROUP_SYNC_REFUSAL_THROTTLE_MS = 10_000L
 internal const val GROUP_SYNC_STALL_TTL_MS = 24 * 60 * 60_000L
 
 /**
- * One account's sync facts. [catchingUpSince] and [noticeGroups] come from MDK's recovery status read; [refusedAt]
- * and [stalledAt] come from events, which MDK cannot be asked for again. Group ids are lowercase hex; times are
+ * One account's sync facts. [noticeGroups] comes from MDK's recovery status read. [refusedAt] and [stalledAt]
+ * come from one-time events. Group ids are lowercase hex. Times are
  * [SystemClock.elapsedRealtime].
  */
 @Immutable
 internal data class GroupSyncFacts(
-    val catchingUpSince: Map<String, Long> = emptyMap(),
-    val readAt: Long? = null,
     val noticeGroups: Set<String> = emptySet(),
     val refusedAt: Map<String, Long> = emptyMap(),
     val stalledAt: Map<String, Long> = emptyMap(),
@@ -72,7 +61,7 @@ internal data class GroupSyncFacts(
 /** Whether the group has a group-scoped history notice in the latest successful read. */
 internal fun GroupSyncFacts?.hasNotice(group: String): Boolean = this != null && group.lowercase() in noticeGroups
 
-/** The group's live sync activity at [now], ignoring history notices; null when nothing is known to be wrong. */
+/** The group's recent stall or delivery delay at [now]. History notices are checked separately. */
 internal fun GroupSyncFacts?.activity(
     groupIdHex: String,
     now: Long,
@@ -81,33 +70,16 @@ internal fun GroupSyncFacts?.activity(
     val group = groupIdHex.lowercase()
     val stalled = facts.stalledAt[group]
     val refused = facts.refusedAt[group]
-    val catchingUp = facts.catchingUpSince[group]
-    val readFresh = facts.readAt != null && now - facts.readAt < GROUP_SYNC_READ_TRUST_MS
     return when {
         stalled != null && now - stalled < GROUP_SYNC_STALL_TTL_MS -> GroupSyncIndicator.Stalled
         refused != null && now - refused < GROUP_SYNC_REFUSAL_TTL_MS -> GroupSyncIndicator.Delayed
-        catchingUp != null && readFresh && now - catchingUp >= GROUP_SYNC_CATCHING_UP_DEBOUNCE_MS ->
-            GroupSyncIndicator.CatchingUp
         else -> null
     }
 }
 
-/** What a chat row shows: a history notice or an unrecoverable group outranks live activity. */
-internal fun GroupSyncFacts?.indicator(
-    groupIdHex: String,
-    unrecoverable: Boolean,
-    now: Long,
-): GroupSyncIndicator? =
-    when {
-        unrecoverable || hasNotice(groupIdHex) -> GroupSyncIndicator.MayBeMissing
-        else -> activity(groupIdHex, now)
-    }
-
 /** The next moment after [now] at which [activity] can change without a new event or read. */
 internal fun GroupSyncFacts.nextDeadline(now: Long): Long? =
     buildList {
-        catchingUpSince.values.forEach { add(it + GROUP_SYNC_CATCHING_UP_DEBOUNCE_MS) }
-        readAt?.let { add(it + GROUP_SYNC_READ_TRUST_MS) }
         refusedAt.values.forEach { add(it + GROUP_SYNC_REFUSAL_TTL_MS) }
         stalledAt.values.forEach { add(it + GROUP_SYNC_STALL_TTL_MS) }
     }.filter { it > now }.minOrNull()
@@ -148,13 +120,6 @@ internal class GroupSyncStatus(
 
     /** Sync facts observed for [accountRef], when any have been recorded. */
     fun factsFor(accountRef: String?): GroupSyncFacts? = accountRef?.let { facts[it] }
-
-    /** The chat row's indicator for one group of [accountRef]. */
-    fun rowIndicator(
-        accountRef: String?,
-        groupIdHex: String,
-        unrecoverable: Boolean,
-    ): GroupSyncIndicator? = factsFor(accountRef).indicator(groupIdHex, unrecoverable, now)
 
     /** Applies one runtime event from any account. Cheap and non-suspending; it runs on the shared event loop. */
     fun onRuntimeEvent(event: MarmotEventFfi) {
@@ -215,8 +180,7 @@ internal class GroupSyncStatus(
 
     /**
      * Reads [accountRef]'s recovery status now, again on each change event, every [GROUP_SYNC_REREAD_MS] while a
-     * group is catching up, and [GROUP_SYNC_READ_RETRY_MS] after a failure. A failed read hides catching-up but
-     * keeps notices.
+     * group is catching up, and [GROUP_SYNC_READ_RETRY_MS] after a failure. A failed read keeps the last notices.
      */
     suspend fun runReads(
         accountRef: String,
@@ -227,7 +191,7 @@ internal class GroupSyncStatus(
         while (true) {
             val request = readRequests.value
             val status = runCatchingCancellable { read() }.getOrNull()
-            applyRead(owner, status)
+            if (status != null) applyRead(owner, status)
             val wait =
                 when {
                     status == null -> GROUP_SYNC_READ_RETRY_MS
@@ -257,28 +221,13 @@ internal class GroupSyncStatus(
         }
     }
 
+    /** Applies notices only while this read still belongs to the visible account. */
     private fun applyRead(
         owner: ReadOwner,
-        status: AccountRecoveryStatusFfi?,
+        status: AccountRecoveryStatusFfi,
     ) {
-        val at = clock()
         update(owner.accountRef, owner) { facts ->
-            // A start from a read that is no longer trusted would skip the debounce for a new catch-up.
-            val trusted = facts.readAt != null && at - facts.readAt < GROUP_SYNC_READ_TRUST_MS
-            val since = if (trusted) facts.catchingUpSince else emptyMap()
-            if (status == null) {
-                facts.copy(catchingUpSince = emptyMap(), readAt = null)
-            } else {
-                facts.copy(
-                    catchingUpSince =
-                        status.catchingUpGroupIdsHex.associate { raw ->
-                            val group = raw.lowercase()
-                            group to (since[group] ?: at)
-                        },
-                    readAt = at,
-                    noticeGroups = status.notices.mapNotNullTo(mutableSetOf()) { it.groupIdHex?.lowercase() },
-                )
-            }
+            facts.copy(noticeGroups = status.notices.mapNotNullTo(mutableSetOf()) { it.groupIdHex?.lowercase() })
         }
     }
 

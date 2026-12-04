@@ -26,6 +26,14 @@
         "test_ids": [
           "GRP-052"
         ]
+      },
+      {
+        "surface": "GroupSyncGlyph",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "fun GroupSyncGlyph(",
+        "test_ids": [
+          "GRP-052"
+        ]
       }
     ],
     "source_coverage": [
@@ -57,6 +65,22 @@
         "surface": "Missing-messages sync line",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
         "anchor": "R.string.group_sync_may_be_missing",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "Delayed-message sync line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.group_sync_delayed",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "Stalled chat sync line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.group_sync_stalled",
         "test_ids": [
           "GRP-052"
         ]
