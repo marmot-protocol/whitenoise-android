@@ -68,7 +68,7 @@ internal fun ConversationDictationCallerAudio.openProviderStream(
 ): ConversationDictationCallerAudioStream? =
     openProviderStream(
         mainThreadDictationCallerAudioFailure(listener, ::acknowledgeFailure),
-        packageManager.conversationDictationContextEdges(component),
+        packageManager.callerAudioContextEdges(component),
     )
 
 internal fun ConversationDictationCallerAudioStream.withCallerAudio(intent: Intent): Intent =
@@ -88,7 +88,7 @@ internal fun conversationDictationContextEdges(
     }
 
 /** Reads the capability from the service's meta-data, and only for the offline service. */
-internal fun PackageManager.conversationDictationContextEdges(component: ComponentName): ConversationDictationContextEdges? =
+internal fun PackageManager.callerAudioContextEdges(component: ComponentName): ConversationDictationContextEdges? =
     conversationDictationContextEdges(component) {
         runCatching {
             getServiceInfo(component, PackageManager.GET_META_DATA)

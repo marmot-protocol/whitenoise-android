@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
+import android.system.Os
 import android.system.OsConstants
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -14,18 +15,48 @@ private const val PIPE_RETRY_MILLIS = 10L
 /** Allows an offline provider to finish binding/loading before declaring its caller-audio pipe dead. */
 private const val PIPE_STALL_TIMEOUT_MILLIS = 10_000L
 
+/** Holds the provider's read descriptor and the caller's nonblocking write descriptor. */
+internal class ConversationDictationAudioPipe private constructor(
+    val providerEnd: ParcelFileDescriptor,
+    val writeEnd: ParcelFileDescriptor,
+) {
+    fun close() {
+        runCatching(writeEnd::close)
+        runCatching(providerEnd::close)
+    }
+
+    companion object {
+        fun open(): ConversationDictationAudioPipe? =
+            runCatching {
+                val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
+                val pipe = ConversationDictationAudioPipe(readEnd, writeEnd)
+                runCatching {
+                    // A blocked writer must be able to detect a stalled provider.
+                    val descriptor = writeEnd.fileDescriptor
+                    val flags = Os.fcntlInt(descriptor, OsConstants.F_GETFL, 0)
+                    Os.fcntlInt(descriptor, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
+                }.onFailure { pipe.close() }.getOrThrow()
+                pipe
+            }.onFailure {
+                conversationDictationDiagnostic("event=caller_audio_pipe_failed type=${it.javaClass.simpleName}")
+            }.getOrNull()
+    }
+}
+
 /** One provider request backed by one exact, retryable caller-audio chunk. */
 @Suppress("TooManyFunctions")
 internal class ConversationDictationCallerAudioStream(
     private val capture: ConversationDictationCallerAudio,
-    private val writeEnd: ParcelFileDescriptor,
-    val providerEnd: ParcelFileDescriptor,
+    pipe: ConversationDictationAudioPipe,
     private val buffer: ConversationDictationAudioChunkBuffer,
     private val pipeWriter: ConversationDictationAudioPipeWriter,
     private val onFailure: (ConversationDictationCallerAudioFailure) -> Unit,
     /** Context lengths declared to the provider; null sends the request audio alone. */
     val contextEdges: ConversationDictationContextEdges? = null,
 ) {
+    private val writeEnd = pipe.writeEnd
+    val providerEnd = pipe.providerEnd
+
     private val feeding = AtomicBoolean(false)
     private val settled = AtomicBoolean(false)
     private val feedClosed = AtomicBoolean(false)

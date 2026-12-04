@@ -52,15 +52,15 @@ class ConversationDictationContextEdgesTest {
                 packageName = offlineService.packageName
                 name = offlineService.className
             }
-        assertNull(packages.conversationDictationContextEdges(offlineService))
+        assertNull(packages.callerAudioContextEdges(offlineService))
         shadowOf(packages).addOrUpdateService(service)
-        assertNull(packages.conversationDictationContextEdges(offlineService))
+        assertNull(packages.callerAudioContextEdges(offlineService))
         service.metaData = Bundle().apply { putBoolean(OFFLINE_SPEECH_TO_TEXT_CAPABILITY_CONTEXT_EDGES, true) }
         shadowOf(packages).addOrUpdateService(service)
-        assertNull(packages.conversationDictationContextEdges(offlineService))
+        assertNull(packages.callerAudioContextEdges(offlineService))
         service.metaData = Bundle().apply { putInt(OFFLINE_SPEECH_TO_TEXT_CAPABILITY_CONTEXT_EDGES, 1) }
         shadowOf(packages).addOrUpdateService(service)
-        assertEquals(ConversationDictationContextEdges(), packages.conversationDictationContextEdges(offlineService))
+        assertEquals(ConversationDictationContextEdges(), packages.callerAudioContextEdges(offlineService))
     }
 
     @Test

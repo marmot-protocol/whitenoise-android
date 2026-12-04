@@ -25,7 +25,7 @@ internal class ConversationDictationAudioRequestLedger(
         val contiguous: Boolean =
             parts.zipWithNext().all { (left, right) -> left.lastSampleExclusive == right.firstSample }
 
-        fun continuesWith(chunk: ConversationDictationAudioChunk): Boolean = parts.last().lastSampleExclusive == chunk.firstSample && contiguous
+        fun continuesAt(sample: Long): Boolean = contiguous && parts.last().lastSampleExclusive == sample
     }
 
     private var anchor: Anchor? = null
@@ -39,7 +39,7 @@ internal class ConversationDictationAudioRequestLedger(
             val chunk = buffer.poll(followingBytes) ?: return@synchronized null
             val previous =
                 anchor?.takeIf {
-                    contextChunkId == chunk.chunkId && (followingBytes == 0 || it.continuesWith(chunk))
+                    contextChunkId == chunk.chunkId && (followingBytes == 0 || it.continuesAt(chunk.firstSample))
                 }
             if (previous == null) contextChunkId = null
             ConversationDictationAudioRequest(chunk, previous?.parts.orEmpty(), previous?.spanId).also {
@@ -92,7 +92,7 @@ internal class ConversationDictationAudioRequestLedger(
             val fits =
                 previous != null &&
                     request.replacedSpanId == null &&
-                    (!requireContiguous || previous.continuesWith(request.chunk)) &&
+                    (!requireContiguous || previous.continuesAt(request.chunk.firstSample)) &&
                     previous.bytes + request.chunk.pcm.size <= buffer.requestBytes
             fits && request === activeRequest
         }
