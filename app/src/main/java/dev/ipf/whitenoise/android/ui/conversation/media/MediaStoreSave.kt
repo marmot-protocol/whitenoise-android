@@ -326,11 +326,8 @@ internal fun copyDocumentToDestination(
         }
     var writeAttempted = false
     val beforeWrite = {
-        checkCancellation()
-        if (!writeAttempted) {
-            checkOwner()
-            writeAttempted = true
-        }
+        checkOwner()
+        writeAttempted = true
     }
     try {
         attachmentSaveStage(AttachmentSaveStage.DOCUMENT_DESTINATION_WRITE) {

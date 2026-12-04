@@ -118,6 +118,19 @@ class DocumentSaveRollbackCoverageTest {
         }
 
     @Test
+    fun checksSourceOwnerBetweenWrites() =
+        runBlocking {
+            val largePayload = ByteArray(DEFAULT_BUFFER_SIZE + 1) { 42 }
+            source.writeBytes(largePayload)
+            val checkedSizes = mutableListOf<Long>()
+
+            save { checkedSizes += document.length() }
+
+            assertTrue(DEFAULT_BUFFER_SIZE.toLong() in checkedSizes)
+            assertArrayEquals(largePayload, document.readBytes())
+        }
+
+    @Test
     fun cancellationBeforeCopyLeavesTheEmptyDestinationIntact() =
         runBlocking {
             var queries = 0
