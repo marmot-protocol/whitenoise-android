@@ -9,8 +9,13 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -82,6 +87,47 @@ class ChatListFirstFrameMarkdownPublicationTest {
             } finally {
                 controller.onCleared()
             }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun lateFallbackCannotPublishOrReleaseTheNextBindingsSameText() =
+        runTest {
+            val rows = listOf(notificationChatListRow().copy(lastMessage = notifiedMessagePreview()))
+            val requests = mutableListOf<CompletableDeferred<MarkdownDocumentFfi>>()
+            var epoch = 1L
+            var publications = 0
+            val enrichment =
+                ChatListPreviewEnrichment(
+                    scope = backgroundScope,
+                    isActiveBindEpoch = { it == epoch },
+                    scheduleRecompute = { publications++ },
+                    parseMarkdown = { CompletableDeferred<MarkdownDocumentFfi>().also { requests.add(it) }.await() },
+                    loadLatestMessagePage = { _, _ -> error("A text row must not resolve a media fallback") },
+                )
+
+            enrichment.schedule(rows, ACCOUNT_REF, epoch)
+            runCurrent()
+            assertEquals(1, requests.size)
+            epoch++
+            enrichment.clear()
+            enrichment.schedule(rows, "bob", epoch)
+            runCurrent()
+            assertEquals(2, requests.size)
+
+            requests.first().complete(markdown("Old"))
+            runCurrent()
+            assertTrue(enrichment.previewTokensByText.isEmpty())
+            assertEquals(0, publications)
+            enrichment.schedule(rows, "bob", epoch)
+            runCurrent()
+            assertEquals(2, requests.size)
+
+            val current = markdown("Current")
+            requests.last().complete(current)
+            runCurrent()
+            assertSame(current, enrichment.previewTokensByText.values.single())
+            assertEquals(1, publications)
         }
 
     /** Creates an account-bound controller without member-fetch side effects. */

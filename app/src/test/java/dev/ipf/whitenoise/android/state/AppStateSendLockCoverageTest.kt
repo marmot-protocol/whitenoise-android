@@ -651,8 +651,8 @@ class AppStateSendLockCoverageTest {
     fun mediaKindResolveFanoutSwallowsUnexpectedProjectionFailures() {
         val body =
             controllerFunctionBody(
-                "ChatsController.schedulePendingMediaKindResolves",
-                "ChatsControllerRowEnrichment.kt",
+                "schedulePendingMediaKindResolves",
+                "ChatListPreviewEnrichment.kt",
             )
 
         assertTrue(
