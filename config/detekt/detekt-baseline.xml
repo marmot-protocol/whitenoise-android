@@ -904,12 +904,9 @@
     <ID>ReturnCount:ChatsController.kt:ChatsController$fun applyChatListRow</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$private suspend fun searchOneChat: MessageBodyMatch?</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun deleteGroupFromChatList: Boolean</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun deleteGroupLocalFromChatList: Boolean</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun leaveGroup: Boolean</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun markAllRead: Boolean</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun searchMessageBodies: Map&lt;String, MessageBodyMatch&gt;</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun soleAdminTransferCandidates: List&lt;AppGroupMemberRecordFfi&gt;?</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun transferAdminThenDeleteFromChatList: Boolean</ID>
     <ID>ReturnCount:ComposerPills.kt:&lt;no name provided&gt;$override fun onReceive: TransferableContent?</ID>
     <ID>ReturnCount:ContactNicknamePreferences.kt:ContactNicknamePreferences$fun clearAllForAccount: Boolean</ID>
     <ID>ReturnCount:ContactNicknamePreferences.kt:ContactNicknamePreferences$fun preferenceKey: String?</ID>

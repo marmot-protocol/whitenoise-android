@@ -1060,7 +1060,8 @@ class OptimisticSentPreviewOrderingTest {
 
         controller.setChatListVisible(false)
         controller.applyOptimisticSentPreview("chat-b", preview("temp-b", "pending B", 20uL))
-        removeAndRestoreChatRow(controller, "chat-b")
+        val snapshot = requireNotNull(controller.removeChatRowOptimistically("chat-b"))
+        controller.restoreRemovedChatRow(snapshot)
         controller.setChatListVisible(true)
 
         assertEquals(listOf("chat-b", "chat-a"), controller.items.map { it.id })
@@ -1399,18 +1400,6 @@ private fun backingRows(controller: ChatsController): Map<String, ChatListRowFfi
             .apply { isAccessible = true }
             .get(controller) as Map<String, ChatListRowFfi>
     ).toMap()
-
-private fun removeAndRestoreChatRow(
-    controller: ChatsController,
-    groupIdHex: String,
-) {
-    val snapshot = requireNotNull(controller.snapshotChatRowForRemoval(groupIdHex))
-    controller.removeChatRow(groupIdHex, false, MembershipRemoval.Ambiguous)
-    ChatsController::class.java
-        .getDeclaredMethod("restoreRemovedChatRow", snapshot.javaClass)
-        .apply { isAccessible = true }
-        .invoke(controller, snapshot)
-}
 
 /** Builds an app state with a single active running account for preview ordering tests. */
 private fun appState(): WhiteNoiseAppState =

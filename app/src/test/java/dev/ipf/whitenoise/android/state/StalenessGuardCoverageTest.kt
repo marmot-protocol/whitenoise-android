@@ -173,9 +173,14 @@ class StalenessGuardCoverageTest {
                 "NativePushFallbackRuntime.kt:disableNativePushAfterFallbackReady" to
                     listOf("recordPendingRegistrationClear", "ensureActive", "ownerIsCurrent", "fallbackIsReady"),
                 "ChatsController.kt:bind" to listOf("bindLifetime.advance", "bindEpoch"),
-                // The captured attempt fences account, bind epoch and runtime before applying native roles.
                 "ChatsController.kt:departJoinedChat" to
-                    listOf("attempt.isCurrent()", "resolveAuthoritativeGroupRoster"),
+                    listOf("if (!attempt.isCurrent()) return false", "requireDepartureRoster"),
+                "ChatsControllerDeparture.kt:requireDepartureRoster" to
+                    listOf(
+                        "resolveAuthoritativeGroupRoster(details, activeAccountId)",
+                        "details.group.groupIdHex.equals(groupIdHex, ignoreCase = true) && " +
+                            "resolution.invariant == null",
+                    ),
                 // The captured account/bind/runtime/view owner fences both native ordering and complete UI settlement.
                 "ChatListBatchActions.kt:movePinnedSelection" to
                     listOf(
@@ -267,6 +272,15 @@ class StalenessGuardCoverageTest {
             }
         }
 
+        val departure = productionSource("ChatsControllerDeparture.kt").functionSection("departJoinedChat")
+        val read = departure.indexOf("marmotIo { groupDetails(")
+        val fence = departure.indexOf("if (!attempt.isCurrent()) return false")
+        val resolve = departure.indexOf("requireDepartureRoster(")
+        assertTrue(
+            "departure must recheck the captured owner after reading roles",
+            read >= 0 && read < fence && fence < resolve,
+        )
+
         assertTrue(
             "pin movement needs its owner fence after settlement read and before projection",
             productionSource("ChatListBatchActions.kt").hasPinMoveSettlementFence(),
@@ -336,7 +350,7 @@ class StalenessGuardCoverageTest {
                 // Search returns a value to its caller and does not publish shared controller state.
                 "ChatsController.kt:searchOneChat" to "pure returned search result",
                 // Both leave entry points serialize the engine mutation through the group commit lock.
-                "ChatsController.kt:leaveGroup" to "serialized authoritative group mutation",
+                "ChatsController.kt:runChatListDeparture" to "serialized authoritative group mutation",
                 "ConversationController.kt:leaveGroup" to "serialized authoritative group mutation",
                 // One subscription attempt owns its handles and consults account teardown under a monitor.
                 "ConversationController.kt:runConversationSubscriptionIteration" to
