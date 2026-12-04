@@ -18,12 +18,10 @@ import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.core.MediaPreviewFallback
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
@@ -44,27 +42,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
-
-/**
- * Message id of a row whose chat-list preview body is blank and must be
- * resolved from the local timeline before a typed media label can render.
- */
-internal fun chatRowNeedsMediaKindResolve(row: ChatListRowFfi): String? {
-    val preview = row.lastMessage ?: return null
-    if (preview.deleted) return null
-    if (preview.kind != 9uL) return null
-    if (preview.plaintext.isNotBlank()) return null
-    // The engine's typed attachment projection already labels this preview —
-    // no local timeline read needed.
-    if (preview.attachmentKind != null) return null
-    return preview.messageIdHex.takeIf { it.isNotBlank() }
-}
 
 /**
  * Build a conversation-open [ChatListItem] from a targeted authoritative
@@ -233,9 +215,6 @@ internal const val INITIAL_MEMBER_FALLBACK_FANOUT = 8
 internal const val INITIAL_MEMBER_FALLBACK_CUTOFF_MS = 500L
 
 private const val NANOS_PER_MILLISECOND = 1_000_000L
-
-private const val PREVIEW_PARSE_FANOUT = 4
-private const val MEDIA_KIND_RESOLVE_FANOUT = 4
 
 /** Retry cadence while MarmotKit reports a documented not-ready state; well under the connectivity backoff. */
 internal const val NOT_READY_RETRY_DELAY_MS = 2_000L
@@ -538,28 +517,6 @@ class ChatsController private constructor(
     // post-removal roster as real removal (a fetch-failure empty roster, which
     // never adds an id here, stays non-removed). Cleared on every bind.
     internal var removedGroupIds: Set<String> = emptySet()
-
-    // Parsed markdown for each row's last-message preview, keyed by the exact
-    // plaintext (tokens must always describe the text beside them — keying by
-    // group or message id would go stale on edits). This is derived UI state
-    // over the live rows, not a second store of protocol data: it's pruned to
-    // the texts the current rows actually show (in
-    // [schedulePendingPreviewParses]) and cleared on bind. A parse failure
-    // caches the empty document, which renders as plaintext and stops the
-    // row from re-parsing on every recompute.
-    internal var previewTokensByText = mapOf<String, MarkdownDocumentFfi>()
-
-    // Resolved media fallbacks for blank chat-list preview rows, keyed by the
-    // last message id. Derived UI state over the live rows (pruned to ids still
-    // on screen), not a protocol cache — same lifecycle as [previewTokensByText].
-    internal var mediaPreviewFallbackByMessageId = mapOf<String, MediaPreviewFallback>()
-
-    // Same single-state invariant as [ChatListMemberFetches] in-flight reads, keyed by
-    // preview plaintext: pending → in flight (here) → cached.
-    internal val inFlightPreviewParses = mutableSetOf<String>()
-    internal val inFlightMediaKindResolves = mutableSetOf<String>()
-    internal val previewParseGate = Semaphore(PREVIEW_PARSE_FANOUT)
-    internal val mediaKindResolveGate = Semaphore(MEDIA_KIND_RESOLVE_FANOUT)
 
     // Monotonically increments on every `bind()`. Captured by each
     // [ChatListMemberFetches.schedulePendingMemberFetches] job; once a later bind has happened
@@ -1873,6 +1830,15 @@ class ChatsController private constructor(
 
     internal val recomputeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    internal val previewEnrichment =
+        ChatListPreviewEnrichment(
+            scope = recomputeScope,
+            isActiveBindEpoch = ::isActiveBindEpoch,
+            scheduleRecompute = ::scheduleRecompute,
+            parseMarkdown = appState::parseMarkdownOrEmpty,
+            loadLatestMessagePage = appState::loadChatListPreviewMessagePage,
+        )
+
     internal val memberFetches: ChatListMemberFetches =
         ChatListMemberFetches(
             host =
@@ -2013,10 +1979,7 @@ class ChatsController private constructor(
         memberSnapshotsRevision += 1L
         removedGroupIds = emptySet()
         memberFetches.clear()
-        previewTokensByText = emptyMap()
-        inFlightPreviewParses.clear()
-        mediaPreviewFallbackByMessageId = emptyMap()
-        inFlightMediaKindResolves.clear()
+        previewEnrichment.clear()
     }
 
     /** Checks that suspended work still belongs to the live account binding. */
@@ -2091,16 +2054,9 @@ class ChatsController private constructor(
             avatarWarmTargets.forEach(::preWarmNotificationAvatars)
         }
         chatsDebug { "recompute visible=${items.size} archived=${archivedItems.size} total=${all.size}" }
-        // For any group we don't yet have members cached for, fan out a
-        // one-shot members fetch so unnamed titles and the profile sheet's
-        // shared-groups list can resolve from local snapshots.
-        if (scheduleBackgroundEnrichment) memberFetches.schedulePendingMemberFetches()
-        // Likewise, fan out off-main markdown parses for any preview text we
-        // haven't tokenized yet; each completion folds back via
-        // scheduleRecompute() so a burst coalesces into one rebuild.
         if (scheduleBackgroundEnrichment) {
-            schedulePendingPreviewParses()
-            schedulePendingMediaKindResolves()
+            memberFetches.schedulePendingMemberFetches()
+            previewEnrichment.schedule(chatRows, accountRef, bindEpoch)
         }
     }
 
