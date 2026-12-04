@@ -185,12 +185,9 @@ internal fun ConversationController.upsertProjectedRecord(
                 ).takeIf { reconcileOptimistic }
             }
     acceptedPendingOptimisticId?.let { optimisticId ->
-        appState.commitOptimisticSentPreview(
-            accountRef = conversationAccountRef,
-            groupIdHex = record.groupIdHex,
-            optimisticMessageIdHex = optimisticId,
-            confirmedMessageIdHex = record.messageIdHex,
-        )
+        appState
+            .boundChats(conversationAccountRef)
+            ?.commitOptimisticSentPreview(record.groupIdHex, optimisticId, record.messageIdHex)
     }
     retentionAtSendSeconds =
         retentionAtSendForProjection(

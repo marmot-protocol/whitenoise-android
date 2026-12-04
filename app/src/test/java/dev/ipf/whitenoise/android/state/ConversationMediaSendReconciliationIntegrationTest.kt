@@ -956,11 +956,7 @@ internal suspend fun finishMediaFixture(
     controller: ConversationController,
     state: WhiteNoiseAppState,
 ) = withContext(NonCancellable) {
-    val chats =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("chatsController")
-            .apply { isAccessible = true }
-            .get(state) as ChatsController?
+    val chats = state.chatsController
     val scopes = fixtureScopes(controller) + fixtureScopes(state) + (chats?.let(::fixtureScopes) ?: emptyList())
     controller.onCleared()
     chats?.onCleared()

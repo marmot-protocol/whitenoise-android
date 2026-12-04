@@ -1505,7 +1505,7 @@ class ChatsController private constructor(
                             }
                         if (isCurrent()) {
                             onStage(ChatDepartureStage.ADMIN_GRANTED)
-                            appState.applyLocalGroupUpdate(promoted.details.group)
+                            appState.attachedChatList.applyLocalGroupUpdate(promoted.details.group)
                         }
                     }
                     true

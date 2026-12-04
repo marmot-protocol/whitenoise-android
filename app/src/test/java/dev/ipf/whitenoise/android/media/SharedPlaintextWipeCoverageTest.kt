@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
+import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -74,6 +75,48 @@ class SharedPlaintextWipeCoverageTest {
             val stale = runCatching { withSharedPlaintextWrite<Unit>(removed) { error("retired writer ran") } }
             assertTrue(stale.exceptionOrNull() is CancellationException)
         }
+
+    /** Account wipe removes private staging without touching another account's export or requesting any grants. */
+    @Test
+    fun accountWipeCleansPrivateTranscriptStaging() =
+        runBlocking {
+            val context = RecordingRevocations(application)
+            val owned = createTranscriptSaveDirectory(context.cacheDir, "removed")
+            val other = createTranscriptSaveDirectory(context.cacheDir, "retained")
+            val legacy = File(context.cacheDir, "transcript-save-18446744073709551615").apply { mkdir() }
+            listOf(owned, other, legacy).forEach { directory ->
+                File(directory, "fixture.json").writeText("fixture")
+            }
+
+            wipeSharedPlaintext(context, "removed", includeUnscoped = false) { _, error ->
+                throw AssertionError(error)
+            }
+
+            assertFalse(owned.exists())
+            assertFalse(legacy.exists())
+            assertEquals("fixture", File(other, "fixture.json").readText())
+            assertTrue(context.revoked.isEmpty())
+        }
+
+    /** The startup sweeper clears legacy and earlier-process staging while a current save can continue. */
+    @Test
+    fun startupReapsAbandonedTranscriptStaging() {
+        val live = createTranscriptSaveDirectory(application.cacheDir, "retained")
+        val previousName = "${legacySharedPlaintextPrefix("retained")}process-old-1"
+        val previous = File(live.parentFile, previousName).apply { mkdir() }
+        val legacy = File(application.cacheDir, "transcript-save-123").apply { mkdir() }
+        val unrelated = File(application.cacheDir, "transcript-save-not-a-temp").apply { mkdir() }
+        listOf(live, previous, legacy, unrelated).forEach { directory ->
+            File(directory, "fixture.json").writeText("fixture")
+        }
+
+        sweepStaleSharedMedia(application, maxAgeMillis = Long.MAX_VALUE)
+
+        assertEquals("fixture", File(live, "fixture.json").readText())
+        assertFalse(previous.exists())
+        assertFalse(legacy.exists())
+        assertTrue(unrelated.isDirectory)
+    }
 
     /** Even if Android refuses a grant revocation, remove the app's bytes and preserve the failure for the report. */
     @Test

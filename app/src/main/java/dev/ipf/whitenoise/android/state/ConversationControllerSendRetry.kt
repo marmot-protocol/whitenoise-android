@@ -30,11 +30,12 @@ internal suspend fun ConversationController.retryFailedMediaSend(
     // The retry is a fresh pending send from the list's point of view:
     // flip the row's failed preview back to pending and re-bump its
     // position. performMediaUpload owns the terminal state.
-    appState.applyOptimisticSentPreview(
-        conversationAccountRef,
-        group.groupIdHex,
-        retryPreview(mediaTempId, current.record),
-    )
+    appState
+        .boundChats(conversationAccountRef)
+        ?.applyOptimisticSentPreview(
+            group.groupIdHex,
+            retryPreview(mediaTempId, current.record),
+        )
     appState.pendingSendDiagnostics.startMediaSend(mediaTempId, manualRetry = true)
     performMediaUpload(account, key, mediaTempId, mediaOrder, current.record)
 }
@@ -121,11 +122,12 @@ internal fun ConversationController.markFailedTextSendPending(
         )
     messageById[tempId] = refreshedRecord
     publishTimelineFromIndexes()
-    appState.applyOptimisticSentPreview(
-        conversationAccountRef,
-        group.groupIdHex,
-        retryPreview(tempId, refreshedRecord),
-    )
+    appState
+        .boundChats(conversationAccountRef)
+        ?.applyOptimisticSentPreview(
+            group.groupIdHex,
+            retryPreview(tempId, refreshedRecord),
+        )
 }
 
 /**
@@ -141,12 +143,13 @@ internal fun ConversationController.settleRetryFromCommittedProjection(
     preserveOptimisticDisplayPosition(committedProjection.messageIdHex, tempId)
     completeDurableAcceptance(key)
     transferRetentionAtSend(tempId, committedProjection.messageIdHex)
-    appState.commitOptimisticSentPreview(
-        accountRef = conversationAccountRef,
-        groupIdHex = group.groupIdHex,
-        optimisticMessageIdHex = tempId,
-        confirmedMessageIdHex = committedProjection.messageIdHex,
-    )
+    appState
+        .boundChats(conversationAccountRef)
+        ?.commitOptimisticSentPreview(
+            groupIdHex = group.groupIdHex,
+            optimisticMessageIdHex = tempId,
+            confirmedMessageIdHex = committedProjection.messageIdHex,
+        )
     optimisticMessages.remove(key)
     messageById.remove(tempId)
     val projectedRecord = upsertProjectedRecord(committedProjection)

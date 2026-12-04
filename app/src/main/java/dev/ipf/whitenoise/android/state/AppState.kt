@@ -19,10 +19,8 @@ import androidx.work.NetworkType
 import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AuditLogSettingsFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
@@ -2077,7 +2075,8 @@ class WhiteNoiseAppState private constructor(
             groupIdHex = groupIdHex,
         )
 
-    internal var chatsController: ChatsController? = null
+    internal val attachedChatList = AttachedChatList(draftStore)
+    internal val chatsController: ChatsController? get() = attachedChatList.controller
     private val conversationControllers = MountedConversationControllers()
 
     val activeAccount: AccountSummaryFfi?
@@ -2500,30 +2499,14 @@ class WhiteNoiseAppState private constructor(
     /** The bound chat list's native folder memberships, or null before a chat list exists. */
     internal val chatFolderMembership: ChatFolderMembership? get() = chatsController?.folderMembership
 
-    /** Attaches or permanently detaches the chat-list projection without transferring private row state. */
-    fun attachChatsController(controller: ChatsController?) {
-        chatsController = controller
-        bindDraftSortOrderCallback()
-    }
+    fun attachChatsController(controller: ChatsController?) = attachedChatList.attach(controller)
 
-    /** Atomically transfers in-flight previews only for a live shell replacement. */
     internal fun replaceChatsController(
         outgoing: ChatsController,
         replacement: ChatsController,
-    ) {
-        val handoff = outgoing.takeIf { chatsController === it }?.captureOptimisticPreviewHandoff()
-        chatsController = replacement
-        handoff?.let { replacement.restoreOptimisticPreviewHandoff(it, activeAccountRef) }
-        bindDraftSortOrderCallback()
-    }
+    ) = attachedChatList.replace(outgoing, replacement, activeAccountRef)
 
-    /** Routes future draft-order invalidations to the controller that is attached at callback time. */
-    private fun bindDraftSortOrderCallback() {
-        // Route draft start/clear and coalesced authoritative-time re-sorts to
-        // whichever controller is attached; resolve the field at call time so
-        // a later re-attach still receives the callback.
-        draftStore.onDraftSortOrderChanged = { chatsController?.onDraftSortOrderChanged() }
-    }
+    internal fun boundChats(owner: String?): ChatsController? = attachedChatList.forAccount(owner)
 
     fun attachConversationController(controller: ConversationController) {
         conversationControllers.attach(controller)
@@ -2631,159 +2614,6 @@ class WhiteNoiseAppState private constructor(
     /** Cancels reconnect producers before stopping the passive notification receiver. */
     internal suspend fun stopNotificationListenerForAccountTeardown() {
         accountSession.stopListenersForAccountTeardown()
-    }
-
-    /** Bridges native projection gaps for matching accounts; null retains active-controller routing. */
-    fun applyLocalGroupUpdate(
-        record: AppGroupRecordFfi,
-        accountRef: String? = null,
-        clearedName: String? = null,
-    ) {
-        chatsController.applyLocalGroupUpdateForAccount(record, accountRef, clearedName)
-    }
-
-    // Same temporary projection backchannel as [applyLocalGroupUpdate], but for
-    // authoritative group-details reads/mutations that also carry the live MLS
-    // roster. Keeping the chat-list member snapshot current prevents Start-DM
-    // from reusing an abandoned unnamed DM after a member removal (#825).
-    fun applyLocalGroupDetails(
-        accountRef: String,
-        record: AppGroupRecordFfi,
-        members: List<AppGroupMemberRecordFfi>,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.applyLocalGroupDetails(record, members)
-    }
-
-    /**
-     * Publishes a materialized optimistic preview only into the sending account's controller.
-     * The row key is a bare group id, so an account-pinned conversation must never write
-     * into a different account's row for that group.
-     */
-    internal fun applyOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        preview: ChatListMessagePreviewFfi,
-    ): Boolean =
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.applyOptimisticSentPreview(groupIdHex, preview) == true
-
-    /** Reserves acceptance-time chat-list order without exposing unparsed Markdown. */
-    internal fun reserveOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        optimisticMessageIdHex: String,
-    ): Boolean =
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.reserveOptimisticSentPreview(groupIdHex, optimisticMessageIdHex) == true
-
-    /** Publishes a parsed preview only when its account-scoped reservation still exists. */
-    internal fun applyReservedOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        preview: ChatListMessagePreviewFfi,
-    ): Boolean =
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.applyReservedOptimisticSentPreview(groupIdHex, preview) == true
-
-    /** Reconciles an optimistic preview to its confirmed id within the sending account. */
-    internal fun commitOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        optimisticMessageIdHex: String,
-        confirmedMessageIdHex: String,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.commitOptimisticSentPreview(groupIdHex, optimisticMessageIdHex, confirmedMessageIdHex)
-    }
-
-    internal fun failOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        optimisticMessageIdHex: String,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.failOptimisticSentPreview(groupIdHex, optimisticMessageIdHex)
-    }
-
-    /**
-     * Begin a presentation-only chat-list archive intent for a
-     * conversation-surface archive/restore, scoped to the bound
-     * [ChatsController] account like the other chat-list bridges so an intent
-     * from one account cannot land on another controller after a switch.
-     */
-    internal fun beginChatListArchiveIntent(
-        accountRef: String?,
-        groupIdHex: String,
-        archived: Boolean,
-    ): OptimisticArchiveIntent? =
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.beginConversationArchiveIntent(groupIdHex, archived)
-
-    /** Retire [intent] once its engine commit settled; a rebound controller ignores it. */
-    internal fun finishChatListArchiveIntent(
-        accountRef: String?,
-        groupIdHex: String,
-        intent: OptimisticArchiveIntent?,
-    ) {
-        intent ?: return
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.finishConversationArchiveIntent(groupIdHex, intent)
-    }
-
-    /**
-     * Apply the authoritative chat-list row returned by [markTimelineMessageRead].
-     * Scoped to the bound [ChatsController] account so a mark-read on one
-     * account cannot fold onto another after a switch. Returns whether the row
-     * reached that bound controller — when it did, the fold's recompute also
-     * reconciles the acting account's per-account unread aggregate.
-     */
-    fun applyChatListRowFromMarkRead(
-        accountRef: String,
-        row: ChatListRowFfi?,
-    ): Boolean {
-        val projected = row ?: return false
-        val boundController = chatsController?.takeIf { it.boundAccountRef == accountRef }
-        boundController?.applyChatListRow(projected)
-        return boundController != null
-    }
-
-    /** Returns only the mounted list bound to this account. */
-    internal fun boundChats(owner: String): ChatsController? = chatsController?.takeIf { it.boundAccountRef == owner }
-
-    internal fun rollbackOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        optimisticMessageIdHex: String,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.rollbackOptimisticSentPreview(groupIdHex, optimisticMessageIdHex)
-    }
-
-    // A self-leave stops that group's subscription, so the engine pushes no
-    // chat-list update to flip the row to its left state. The chat-list
-    // leaveGroup updates its own row state inline, but a leave from the
-    // conversation Details screen runs on a different controller; forward the
-    // removal here so the active ChatsController flips the row immediately
-    // regardless of which surface initiated the leave (issue #767). Scoped to
-    // the leaving account so a switch mid-leave can't flip the row on a
-    // controller that has since rebound to a different account.
-    fun markGroupLeftOnChatList(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.markGroupLeft(groupIdHex)
     }
 
     /** Encrypted no-backup persistence for the single unresolved forward request. */
