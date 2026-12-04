@@ -58,9 +58,10 @@ class ForwardProductionBoundaryCoverageTest {
     @Test
     fun productionTransportGuardsBothOwnersAndSerializesEachDestinationBatch() {
         val body = transportSource().readText().functionBody("WhiteNoiseAppState.forwardTransport")
-        val start = appStateSource().readText().functionBody("startForwardMessages")
+        val start = appForwardingSource().readText().functionBody("start")
 
-        assertTrue("forwardTransport(sourceAccount, account, diagnostics)" in start)
+        assertTrue("buildTransport(sourceAccount, account, diagnostics)" in start)
+        assertTrue("forwardTransport(source, destination, diagnostics)" in appStateSource().readText())
 
         assertTrue("fun requireSourceAccount()" in body)
         assertTrue("fun requireDestinationAccount()" in body)
@@ -147,7 +148,7 @@ class ForwardProductionBoundaryCoverageTest {
     @Test
     fun publishIsTokenBoundAndTheAppScopeOwnsCompletion() {
         val body = transportSource().readText().functionBody("WhiteNoiseAppState.forwardTransport")
-        val start = appStateSource().readText().functionBody("startForwardMessages")
+        val start = appForwardingSource().readText().functionBody("start")
         val ownerSource = messageForwardingSource().readText()
         val owner = ownerSource.functionBody("monitor")
         val retry = ownerSource.functionBody("retryAutomatically")
@@ -165,8 +166,12 @@ class ForwardProductionBoundaryCoverageTest {
         assertFalse("recoverPendingPublish" in body)
         assertFalse("sendText(account" in body)
         assertFalse("sendMediaAttachments(" in body)
-        assertTrue("forwardOperationOwner.start(session)" in start)
+        assertTrue("operation.start(session)" in start)
         assertTrue("session.release()" in start)
+        assertTrue(
+            Regex("""internal val forwarding\s*=\s*AppForwarding\(\s*scope\s*=\s*mutationsScope,""")
+                .containsMatchIn(appStateSource().readText()),
+        )
         assertTrue("scope.launch" in owner)
         assertTrue("candidate.state.first { !it.isActive }" in owner)
         assertTrue("candidate.retryFailed()" in retry)
@@ -178,11 +183,11 @@ class ForwardProductionBoundaryCoverageTest {
         val transportFile = transportSource().readText()
         val body = transportFile.functionBody("WhiteNoiseAppState.forwardTransport")
         val isolated = transportFile.functionBody("WhiteNoiseAppState.materializeAttachmentPlaintextIsolated")
-        val appState = appStateSource().readText()
+        val appForwarding = appForwardingSource().readText()
         val diagnostics = forwardDiagnosticsSource().readText()
 
-        assertTrue("ForwardDiagnostics.begin()" in appState.functionBody("startForwardMessages"))
-        assertTrue("activeForwardDiagnostics?.terminal(snapshot)" in appState)
+        assertTrue("ForwardDiagnostics.begin()" in appForwarding.functionBody("start"))
+        assertTrue("activeDiagnostics?.terminal(snapshot)" in appForwarding)
         assertTrue("diagnostics.span({}, ForwardDiagnostics::sourceReady)" in body)
         assertTrue("diagnostics.span({}, ForwardDiagnostics::sourceReferenceResolved)" in body)
         assertTrue("ForwardDiagnostics::uploadStart, ForwardDiagnostics::uploadReturn" in body)
@@ -210,6 +215,12 @@ class ForwardProductionBoundaryCoverageTest {
             File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
             File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
         ).firstOrNull(File::exists) ?: error("Missing AppState.kt source file")
+
+    private fun appForwardingSource(): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/state/AppForwarding.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppForwarding.kt"),
+        ).firstOrNull(File::exists) ?: error("Missing AppForwarding.kt source file")
 
     /** Locates the extracted production transport in root- and module-scoped test layouts. */
     private fun transportSource(): File =

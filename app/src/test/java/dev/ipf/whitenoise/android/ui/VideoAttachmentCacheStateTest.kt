@@ -327,12 +327,13 @@ class VideoAttachmentCacheStateTest {
     /** A video bubble that already has a cached poster reads only duration metadata and extracts no poster frame. */
     @Test
     fun cachedPosterSkipsPosterFrameExtraction() {
-        val source =
+        val mediaDirectory =
             listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt"),
-            ).firstOrNull { it.exists() }?.readText()
+                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"),
+                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"),
+            ).firstOrNull { File(it, "MediaVideo.kt").isFile }
                 ?: error("Missing MediaVideo.kt source file")
+        val source = File(mediaDirectory, "MediaVideo.kt").readText()
         val bubbleStart = source.indexOf("internal fun MediaVideoBubble(")
         val bubbleEnd = source.indexOf("internal val VIDEO_PLAY_DISC_SIZE", bubbleStart)
         check(bubbleStart >= 0 && bubbleEnd > bubbleStart) {
@@ -347,9 +348,16 @@ class VideoAttachmentCacheStateTest {
             needsPoster >= 0 && posterExtraction > needsPoster,
         )
         assertTrue(
-            "a cached poster disables isolated frame extraction while duration metadata is still read",
-            Regex("""IsolatedMediaDecoder\.probe\(\s*f,\s*MediaPipeline\.THUMBNAIL_MAX_EDGE_PX,\s*needsPoster,""")
-                .containsMatchIn(bubble),
+            "the video bubble passes its cached-poster decision to the probe",
+            Regex("""probeVideoPoster\(\s*f,\s*needsPoster,\s*domain\)""").containsMatchIn(bubble),
+        )
+        val posterProbe = File(mediaDirectory, "ReceivedVideoPoster.kt").readText()
+        assertTrue(
+            "the probe forwards the same decision to the isolated decoder while reading duration",
+            Regex(
+                """IsolatedMediaDecoder\.probe\(\s*file,\s*MediaPipeline\.THUMBNAIL_MAX_EDGE_PX,""" +
+                    """\s*needsPoster,\s*domain\)""",
+            ).containsMatchIn(posterProbe),
         )
     }
 

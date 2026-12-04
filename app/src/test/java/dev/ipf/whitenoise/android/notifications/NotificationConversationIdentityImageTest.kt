@@ -609,11 +609,8 @@ class NotificationConversationIdentityImageTest {
     /** The identity snapshot's recorded inputs, or null when the card carries none. */
     private fun identityExtras(card: Notification) = card.extras.getBundle(EXTRA_IDENTITY_IMAGE)
 
-    /** The top-left pixel of the card's primary identity picture. */
-    private fun identityPixel(card: Notification): Int {
-        val drawable = checkNotNull(card.getLargeIcon()?.loadDrawable(context)) { "the card has no identity picture" }
-        return drawable.toBitmap().getPixel(0, 0)
-    }
+    /** The top-left pixel of the conversation picture Android draws for the card: its own, or its shortcut's. */
+    private fun identityPixel(card: Notification): Int = conversationPicturePixel(context, card)
 
     /** Resolves any requested picture URL to the late magenta picture, and nothing for an absent URL. */
     private suspend fun latePicture(url: String?): Bitmap? = url?.let { solid(Color.MAGENTA) }

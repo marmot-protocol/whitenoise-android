@@ -59,46 +59,6 @@ class AppStateSendLockCoverageTest {
         )
     }
 
-    @Test
-    fun forwardTextsLocksEachTargetsOrderedMessageBatch() {
-        val body = functionBodyIn(forwardingSource().motionOwnerSource(), "forwardTexts")
-
-        assertTrue(
-            "forwardTexts must serialize each target's ordered message batch through the per-group commit lock",
-            Regex(
-                """for\s*\(\s*groupIdHex\s+in\s+targets\s*\).*""" +
-                    """withGroupCommitLock\s*\(\s*account\s*,\s*groupIdHex\s*\).*""" +
-                    """for\s*\(\s*body\s+in\s+bodies\s*\).*""" +
-                    """marmotIo\s*\(MarmotTraceSection\.TEXT_SEND\)\s*\{\s*sendText""" +
-                    """\s*\(\s*account\s*,\s*groupIdHex\s*,\s*body\s*\)\s*\}""",
-                RegexOption.DOT_MATCHES_ALL,
-            ).containsMatchIn(body),
-        )
-        assertTrue(
-            "forwardTexts must validate bodies without trimming user-authored text",
-            "MessageProjector.validatedForwardTextBodies(texts)" in body &&
-                "String::trim" !in body,
-        )
-        assertTrue(
-            "forwardTexts must continue after an individual send failure and report partial batches accurately",
-            "successfulSends += 1" in body &&
-                "targetComplete = false" in body &&
-                "R.string.toast_forwarded_batch_partial" in body,
-        )
-    }
-
-    @Test
-    fun singleMessageForwardKeepsSingleMessageResultCopy() {
-        val body = functionBodyIn(forwardingSource().motionOwnerSource(), "forwardText")
-
-        assertTrue(
-            "forwardText must keep its single-message target breakdown instead of using batch result copy",
-            "R.string.toast_forwarded_partial" in body &&
-                "R.string.toast_forward_failed" in body &&
-                "toast_forwarded_batch_partial" !in body,
-        )
-    }
-
     /** The gate sits inside the IO bridge and precedes each native mutation. */
     @Test
     fun notificationMutationsCheckAppLockAtNativeAdmission() {
@@ -671,19 +631,25 @@ class AppStateSendLockCoverageTest {
         val applyTimelineChanges = controllerFunctionBody("applyTimelineChanges")
         val removeProjectedRecord = controllerFunctionBody("removeProjectedRecord")
         val pruneMessageOverlaysToWindow = controllerFunctionBody("pruneMessageOverlaysToWindow")
+        val reactionRemoval = controllerFunctionBody("removeProjectedRecord", "ConversationControllerReactions.kt")
+        val reactionPruning = controllerFunctionBody("retainOptimisticTargets", "ConversationControllerReactions.kt")
 
         assertTrue("window replacement must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelinePage)
         assertTrue("live timeline updates must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelineChanges)
         assertTrue(
             "direct record removal must clear delete and reaction overlays",
             "deletedMessageIds = deletedMessageIds - messageIdHex" in removeProjectedRecord &&
-                "optimisticReactionChanges.entries.removeAll" in removeProjectedRecord &&
-                "reactionsState.remove(messageIdHex)" in removeProjectedRecord,
+                "reactionState.removeProjectedRecord(messageIdHex)" in removeProjectedRecord &&
+                "optimisticReactionChanges.entries.removeAll" in reactionRemoval &&
+                "change.targetMessageId == messageIdHex" in reactionRemoval &&
+                "reactionsState.remove(messageIdHex)" in reactionRemoval,
         )
         assertTrue(
             "window pruning must retain timeline and optimistic targets only",
             "retainedMessageOverlayTargets(" in pruneMessageOverlaysToWindow &&
-                "optimisticReactionChanges.entries.removeAll" in pruneMessageOverlaysToWindow,
+                "reactionState.retainOptimisticTargets(retained)" in pruneMessageOverlaysToWindow &&
+                "optimisticReactionChanges.entries.removeAll" in reactionPruning &&
+                "change.targetMessageId !in retained" in reactionPruning,
         )
     }
 
@@ -691,8 +657,8 @@ class AppStateSendLockCoverageTest {
     fun mediaKindResolveFanoutSwallowsUnexpectedProjectionFailures() {
         val body =
             controllerFunctionBody(
-                "ChatsController.schedulePendingMediaKindResolves",
-                "ChatsControllerRowEnrichment.kt",
+                "schedulePendingMediaKindResolves",
+                "ChatListPreviewEnrichment.kt",
             )
 
         assertTrue(
@@ -754,14 +720,6 @@ class AppStateSendLockCoverageTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/state/AppStateRetentionSweep.kt"),
         ).firstOrNull { it.exists() }
             ?: error("Missing AppStateRetentionSweep.kt source file")
-
-    /** The forwarding extensions, which fan one message out under each target's commit lock. */
-    private fun forwardingSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppStateForwarding.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppStateForwarding.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppStateForwarding.kt source file")
 
     /** The conversation paging extensions, which own the active-call guard around window pages. */
     private fun pagingSource(): File =

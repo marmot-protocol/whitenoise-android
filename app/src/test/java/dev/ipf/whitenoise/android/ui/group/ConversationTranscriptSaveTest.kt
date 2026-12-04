@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -86,9 +87,10 @@ class ConversationTranscriptSaveTest {
             val owner =
                 TranscriptSaveOwner(current = { true }, export = { directory ->
                     assertNotSame(caller, Thread.currentThread())
+                    assertEquals(File(temporary.root, MediaCacheDirs.TRANSCRIPT_SAVES), directory.parentFile)
                     File(directory, "native.json").apply { writeText("{\"accepted\":true}") }
                 })
-            saveConversationTranscript(temporary.root, owner, openOutput = {
+            saveConversationTranscript(temporary.root, "account-a", owner, openOutput = {
                 assertNotSame(caller, Thread.currentThread())
                 output
             }, discardOutput = { error("Successful output must remain") })
@@ -107,7 +109,7 @@ class ConversationTranscriptSaveTest {
                     File(directory, "native.json").apply { writeText("private") }.also { owner.invalidate() }
                 })
             expectCancellation {
-                saveConversationTranscript(temporary.root, owner, {
+                saveConversationTranscript(temporary.root, "account-a", owner, {
                     opened = true
                     ByteArrayOutputStream()
                 }, {})
@@ -129,7 +131,7 @@ class ConversationTranscriptSaveTest {
                 })
             val job =
                 launch {
-                    saveConversationTranscript(temporary.root, owner, { error("Must not open") }, {})
+                    saveConversationTranscript(temporary.root, "account-a", owner, { error("Must not open") }, {})
                 }
             prepared.await()
             job.cancelAndJoin()
@@ -143,7 +145,13 @@ class ConversationTranscriptSaveTest {
             var discarded = false
             val owner = TranscriptSaveOwner(current = { true }, export = { null })
             expectIoFailure {
-                saveConversationTranscript(temporary.root, owner, { error("Must not open") }, { discarded = true })
+                saveConversationTranscript(
+                    temporary.root,
+                    "account-a",
+                    owner,
+                    { error("Must not open") },
+                    { discarded = true },
+                )
             }
             assertTrue(discarded)
             assertNoTemporaryFiles()
@@ -155,7 +163,7 @@ class ConversationTranscriptSaveTest {
         runBlocking {
             var discarded = false
             expectIoFailure {
-                saveConversationTranscript(temporary.root, fileOwner(), { null }, { discarded = true })
+                saveConversationTranscript(temporary.root, "account-a", fileOwner(), { null }, { discarded = true })
             }
             assertTrue(discarded)
             assertNoTemporaryFiles()
@@ -178,7 +186,7 @@ class ConversationTranscriptSaveTest {
                     }
                 }
             expectIoFailure {
-                saveConversationTranscript(temporary.root, fileOwner(), { output }, { discarded = true })
+                saveConversationTranscript(temporary.root, "account-a", fileOwner(), { output }, { discarded = true })
             }
             assertTrue(closed)
             assertTrue(discarded)
@@ -208,7 +216,7 @@ class ConversationTranscriptSaveTest {
                     }
                 }
             expectCancellation {
-                saveConversationTranscript(temporary.root, owner, { output }, { discarded = true })
+                saveConversationTranscript(temporary.root, "account-a", owner, { output }, { discarded = true })
             }
             assertEquals(DEFAULT_BUFFER_SIZE, written)
             assertTrue(discarded)
@@ -246,7 +254,7 @@ class ConversationTranscriptSaveTest {
     /** Asserts no temporary files. */
     private fun assertNoTemporaryFiles() {
         assertTrue(
-            temporary.root
+            File(temporary.root, MediaCacheDirs.TRANSCRIPT_SAVES)
                 .listFiles()
                 .orEmpty()
                 .isEmpty(),

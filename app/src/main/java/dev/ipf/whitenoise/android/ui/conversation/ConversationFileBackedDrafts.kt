@@ -52,11 +52,12 @@ internal suspend fun stageFileBackedAttachment(
     target: DraftAttachmentTarget,
     pending: PendingAttachment,
     newControl: () -> MediaFileTransferControlFfi = ::MediaFileTransferControlFfi,
+    canStage: () -> Boolean = { true },
 ): DraftPreparedPhoto? {
     val source = requireNotNull(pending.sourceFile) { "only a pick read into a file is staged as a file" }
     try {
         // A refused PDF can still be sent from its picker through the ordinary consent path.
-        if (!withContext(Dispatchers.IO) { source.file.hasVerifiedDraftPdfMetadata() }) return null
+        if (!withContext(Dispatchers.IO) { source.file.hasVerifiedDraftPdfMetadata() } || !canStage()) return null
         val request =
             MessageDraftAttachmentFileRequestFfi(
                 id = target.attachmentId,

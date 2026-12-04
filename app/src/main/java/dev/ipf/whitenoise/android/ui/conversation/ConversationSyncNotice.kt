@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -34,8 +37,6 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.activity
 import dev.ipf.whitenoise.android.state.hasNotice
-import dev.ipf.whitenoise.android.ui.chats.GroupSyncGlyph
-import dev.ipf.whitenoise.android.ui.chats.message
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
@@ -44,7 +45,7 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
  * The one line a conversation shows about its sync. [details] opens the recovery card in a sheet; [activity] is
- * live sync activity that a recovery fact outranks, repeated in that sheet so it is never hidden.
+ * a stall or delay that the sheet explains alongside the recovery card.
  */
 internal data class ConversationSyncNotice(
     @param:StringRes val message: Int,
@@ -55,8 +56,8 @@ internal data class ConversationSyncNotice(
 
 /**
  * Chooses the conversation's sync line. A recovery fact (parked convergence, failed automatic rejoin, or a history
- * notice) outranks live activity. When the transcript is empty the recovery card is already in view, so only live
- * activity is shown. An unrecoverable group already explains itself and shows nothing here.
+ * notice) outranks active warnings. When the transcript is empty the recovery card is already in view.
+ * An unrecoverable group already explains itself.
  */
 @Suppress("LongParameterList") // Each input is one independently owned fact.
 internal fun conversationSyncNotice(
@@ -148,7 +149,7 @@ internal fun ConversationSyncStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            GroupSyncGlyph(notice.indicator, size = 20.dp)
+            GroupSyncGlyph(notice.indicator)
             Text(
                 stringResource(notice.message),
                 style = MaterialTheme.typography.bodyMedium,
@@ -168,7 +169,7 @@ internal fun ConversationSyncStrip(
     }
 }
 
-/** The recovery card in a sheet, under any live sync activity it outranks in the strip. */
+/** The recovery card in a sheet, with any active stall or delay warning. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming")
 @Composable
@@ -186,11 +187,35 @@ internal fun ConversationSyncDetailsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    GroupSyncGlyph(live, size = 20.dp)
+                    GroupSyncGlyph(live)
                     Text(stringResource(live.message), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             card()
         }
     }
+}
+
+/** The message for this sync warning. */
+@get:StringRes
+private val GroupSyncIndicator.message: Int
+    get() =
+        when (this) {
+            GroupSyncIndicator.MayBeMissing -> R.string.group_sync_may_be_missing
+            GroupSyncIndicator.Stalled -> R.string.group_sync_stalled
+            GroupSyncIndicator.Delayed -> R.string.group_sync_delayed
+        }
+
+/** A warning icon paired with visible text in the conversation. */
+@Suppress("FunctionNaming")
+@Composable
+private fun GroupSyncGlyph(indicator: GroupSyncIndicator) {
+    val scheme = MaterialTheme.colorScheme
+    val missing = indicator == GroupSyncIndicator.MayBeMissing
+    Icon(
+        painter = painterResource(if (missing) R.drawable.ic_error else R.drawable.ic_warning),
+        contentDescription = null,
+        modifier = Modifier.size(20.dp),
+        tint = if (missing) scheme.error else scheme.onSurfaceVariant,
+    )
 }

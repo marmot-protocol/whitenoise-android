@@ -3,10 +3,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -16,34 +14,24 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupSyncIndicator
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
-import dev.ipf.whitenoise.android.ui.chats.ChatRowLayout
-import dev.ipf.whitenoise.android.ui.chats.ChatRowSyncStatus
-import dev.ipf.whitenoise.android.ui.chats.message
-import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.chats.ChatRow
+import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,7 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Chat list sync icons and conversation notices, captured on their own surfaces. */
+/** A quiet chat list and in-chat sync warnings, captured on their own surfaces. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -59,30 +47,30 @@ class GroupSyncStatusScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Every row state in the light theme, including a healthy chat. */
+    /** A stalled chat keeps its ordinary list row in the light theme. */
     @Test
     fun syncStatesLight() = captureChatList(Theme.LIGHT)
 
-    /** Chat list glyphs are legible in the dark theme. */
+    /** The quiet list row is legible in the dark theme. */
     @Test
     fun syncStatesDark() = captureChatList(Theme.DARK)
 
-    /** Chat list glyphs are legible on pure black. */
+    /** The quiet list row is legible on pure black. */
     @Test
     fun syncStatesAmoled() = captureChatList(Theme.AMOLED)
 
-    /** The glyphs share the existing title line at 200% RTL text. */
+    /** The quiet list row wraps cleanly at 200% RTL text. */
     @Test
     @Config(qualifiers = "en-w600dp-h1600dp-mdpi")
     fun syncStatesLargeRtl() = captureChatList(Theme.LARGE_RTL)
 
-    /** The delayed row and the conversation header identify the same chat. */
+    /** A delay remains visible inside the affected chat. */
     @Test
     fun delayedConversation() =
         captureConversation(
             Theme.DARK,
             DELAYED_CHAT,
-            ConversationSyncNotice(GroupSyncIndicator.Delayed.message, GroupSyncIndicator.Delayed),
+            ConversationSyncNotice(R.string.group_sync_delayed, GroupSyncIndicator.Delayed),
             "src/test/snapshots/group_sync_conversation_delayed.png",
         )
 
@@ -95,43 +83,6 @@ class GroupSyncStatusScreenshotTest {
             PARKED,
             "src/test/snapshots/group_sync_conversation_recovery_large_rtl.png",
         )
-
-    /** An affected row keeps its height, exposes its status and opens the chat when the glyph is tapped. */
-    @Test
-    fun syncGlyphsStayOnTheTitleLineAndOpenTheChat() {
-        var openedChat: String? = null
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Column { ROWS.forEach { row -> SyncRow(row) { openedChat = row.title } } }
-            }
-        }
-        composeRule.mainClock.advanceTimeByFrame()
-
-        val healthyBounds = composeRule.onNode(hasText(HEALTHY_CHAT) and hasClickAction()).getUnclippedBoundsInRoot()
-        val rowHeight = healthyBounds.bottom - healthyBounds.top
-        ROWS.forEach { row ->
-            val chat = hasText(row.title) and hasText(row.preview) and hasClickAction()
-            val label = row.labelRes?.let(::text)
-            val rowNode = composeRule.onNode(if (label == null) chat else chat and hasContentDescription(label))
-            val rowBounds = rowNode.assertIsDisplayed().getUnclippedBoundsInRoot()
-            assertEquals(rowHeight, rowBounds.bottom - rowBounds.top)
-            if (label != null) {
-                val glyph = composeRule.onNodeWithContentDescription(label, useUnmergedTree = true)
-                val glyphBounds = glyph.assertIsDisplayed().getUnclippedBoundsInRoot()
-                val titleBounds =
-                    composeRule.onNodeWithText(row.title, useUnmergedTree = true).getUnclippedBoundsInRoot()
-                assertTrue(glyphBounds.top < titleBounds.bottom && glyphBounds.bottom > titleBounds.top)
-                composeRule.onAllNodesWithText(label, useUnmergedTree = true).assertCountEquals(0)
-            }
-        }
-
-        composeRule
-            .onNodeWithContentDescription(text(R.string.chat_row_sync_delayed), useUnmergedTree = true)
-            .performTouchInput { click() }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.runOnIdle { assertEquals(DELAYED_CHAT, openedChat) }
-    }
 
     /** Details opens the recovery card. */
     @Test
@@ -152,7 +103,7 @@ class GroupSyncStatusScreenshotTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ConversationSyncStrip(
-                    ConversationSyncNotice(GroupSyncIndicator.Delayed.message, GroupSyncIndicator.Delayed),
+                    ConversationSyncNotice(R.string.group_sync_delayed, GroupSyncIndicator.Delayed),
                     onDetails = {},
                 )
             }
@@ -162,8 +113,19 @@ class GroupSyncStatusScreenshotTest {
         composeRule.onAllNodesWithTag("conversation.sync.details").assertCountEquals(0)
     }
 
+    /** Records the real row for a chat that MDK marked as stalled. */
     private fun captureChatList(theme: Theme) {
-        val app = topBarTestAppState(context, ACCOUNT_REF, ACCOUNT_ID)
+        val app = ChatRowPortFixtures.state(context)
+        val row = ChatRowPortFixtures.item()
+        app.runtimeMirrors.groupSync.onRuntimeEvent(
+            MarmotEventFfi.EpochStallEscalated(
+                ChatRowPortFixtures.ACCOUNT_HEX,
+                ChatRowPortFixtures.ACCOUNT_REF,
+                row.group.groupIdHex,
+                7uL,
+                3u,
+            ),
+        )
         capture(theme, "src/test/snapshots/group_sync_status_${theme.slug}.png") {
             ChatListTopBar(
                 appState = app,
@@ -177,8 +139,10 @@ class GroupSyncStatusScreenshotTest {
                 onOpenSettings = {},
                 onSwitchAccount = {},
             )
-            ROWS.forEach { SyncRow(it) }
+            ChatRow(row, app, onClick = {}, onOpenProfile = {})
         }
+        composeRule.onNodeWithText(ChatRowPortFixtures.TITLE).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Can’t catch up", useUnmergedTree = true).assertDoesNotExist()
     }
 
     private fun captureConversation(
@@ -204,7 +168,6 @@ class GroupSyncStatusScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         val largeRtl = theme == Theme.LARGE_RTL
-        // The ring is indeterminate; a fixed point in its cycle keeps the frame stable and the arc visible.
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WhiteNoiseTheme(
@@ -221,7 +184,7 @@ class GroupSyncStatusScreenshotTest {
                 }
             }
         }
-        composeRule.mainClock.advanceTimeBy(RING_FRAME_MS)
+        composeRule.mainClock.advanceTimeBy(CAPTURE_FRAME_MS)
         composeRule.onNodeWithTag(TAG).captureRoboImage(imagePath)
     }
 
@@ -240,74 +203,16 @@ class GroupSyncStatusScreenshotTest {
 
     private companion object {
         const val TAG = "group-sync-status"
-        const val RING_FRAME_MS = 400L
+        const val CAPTURE_FRAME_MS = 400L
         const val ACCOUNT_REF = "alice"
         val ACCOUNT_ID = "01".repeat(32)
         const val DELAYED_CHAT = "Neighbourhood watch"
         const val PARKED_CHAT = "Book club"
-        const val HEALTHY_CHAT = "Family"
         val PARKED =
             ConversationSyncNotice(
                 R.string.group_convergence_parked,
                 GroupSyncIndicator.MayBeMissing,
                 details = true,
             )
-        val ROWS =
-            listOf(
-                SyncRowExample(
-                    "Weekend hike",
-                    "Meet at the trailhead at 9",
-                    GroupSyncIndicator.CatchingUp,
-                    R.string.chat_row_sync_catching_up,
-                ),
-                SyncRowExample(
-                    DELAYED_CHAT,
-                    "The gate is fixed",
-                    GroupSyncIndicator.Delayed,
-                    R.string.chat_row_sync_delayed,
-                ),
-                SyncRowExample(
-                    "Conference 2026",
-                    "I booked the room",
-                    GroupSyncIndicator.Stalled,
-                    R.string.chat_row_sync_stalled,
-                ),
-                SyncRowExample(
-                    PARKED_CHAT,
-                    "Shall we read chapter four?",
-                    GroupSyncIndicator.MayBeMissing,
-                    R.string.chat_row_sync_may_be_missing,
-                ),
-                SyncRowExample(HEALTHY_CHAT, "See you on Sunday", null, null),
-            )
     }
-}
-
-private data class SyncRowExample(
-    val title: String,
-    val preview: String,
-    val indicator: GroupSyncIndicator?,
-    val labelRes: Int?,
-)
-
-@Suppress("FunctionNaming")
-@Composable
-private fun SyncRow(
-    row: SyncRowExample,
-    onClick: () -> Unit = {},
-) {
-    val timestampAt = remember { (System.currentTimeMillis() / 1_000L).toULong() }
-    ChatRowLayout(
-        title = row.title,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        timestampAt = timestampAt,
-        rowHasUnread = false,
-        selectionMode = false,
-        selected = false,
-        leadingContent = { Avatar(title = row.title, seed = row.title, size = 44.dp) },
-        supportingContent = { Text(row.preview, maxLines = 1) },
-        supportingMetadata = null,
-        titleMetadata = { ChatRowSyncStatus(row.indicator) },
-        onClick = onClick,
-    )
 }

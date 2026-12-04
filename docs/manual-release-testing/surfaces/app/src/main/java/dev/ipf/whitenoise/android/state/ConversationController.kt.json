@@ -89,9 +89,9 @@
         ]
       },
       {
-        "surface": "Reaction mutation rejected",
+        "surface": "Conversation reaction entry point",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_reaction_failed",
+        "anchor": "suspend fun toggleReaction(",
         "test_ids": [
           "MSG-005"
         ]

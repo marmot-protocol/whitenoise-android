@@ -15,8 +15,9 @@ import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
-import dev.ipf.whitenoise.android.state.ttsStartFailureMessage
+import dev.ipf.whitenoise.android.state.ttsStartFailureText
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.markdownHasLinkAnnotationAt
 
@@ -123,7 +124,7 @@ internal class MessageBubbleReadAloud(
                             locale = locale,
                         )
                     }
-                if (!appState.confirmTtsPlaybackTrust(canCommit)) return@launchMutation
+                if (!appState.confirmTtsPlaybackTrust(locale, canCommit)) return@launchMutation
                 val started =
                     appState.speakAloudAutoRead(
                         controller.group.groupIdHex,
@@ -137,7 +138,7 @@ internal class MessageBubbleReadAloud(
                         backgroundPreparation = true,
                         canCommit = canCommit,
                     )
-                if (!started && canCommit()) appState.present(appState.ttsStartFailureMessage())
+                if (!started && canCommit()) appState.presentText(appState.ttsStartFailureText())
             }
         }
     }

@@ -30,6 +30,7 @@ internal class TextAttachmentNativeActions(
     val canShare: Boolean get() = shareSource != null
     val canSave: Boolean get() = saveSource != null
 
+    @Volatile
     private var attached = true
     private var saving = false
 

@@ -13,13 +13,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Someone else's reaction reaches an open conversation as a window replacement whose rows are unchanged:
@@ -68,21 +68,38 @@ class ConversationLiveReactionReferenceTest {
     fun siblingRemovalReplacesAcknowledgedOptimisticAdd() =
         runBlocking {
             val handle = InstalledWindowHandle(page, frame(sequence = 1uL, reactions = thumbsUp()))
-            val controller = controller(handle)
+            val nativeAdds = AtomicInteger()
+            val native =
+                ConversationActionFixtures.native { name, args ->
+                    when (name) {
+                        "reactToMessage" -> {
+                            val account = ConversationTimelineTestIds.ACCOUNT_REF
+                            val group = ConversationTimelineTestIds.GROUP_ID
+                            assertEquals(listOf(account, group, messageId, "👍"), args.take(4))
+                            nativeAdds.incrementAndGet()
+                            ConversationActionFixtures.summary()
+                        }
+                        else -> error("Unexpected native call: $name")
+                    }
+                }
+            val controller = controller(handle, marmotRuntime = AppMarmotRuntime("reaction-settlement", native))
             try {
                 awaitConversationCondition { controller.reactions[messageId] != null }
-                controller.optimisticReactionChanges["add"] = OptimisticReactionChange(messageId, "👍", add = true)
-                controller.unprojectedOwnReactions.add(messageId to "👍")
+                controller.toggleReaction("👍", controller.timeline.single().record)
+                assertEquals(1, nativeAdds.get())
+                assertEquals(listOf(ReactionTally("👍", 2, mine = true)), controller.reactions[messageId])
                 val both = thumbsUp().items.single().copy(count = 2uL, viewerReacted = true)
                 val two = thumbsUp().copy(totalCount = 2uL, items = listOf(both))
                 handle.replace(frame(sequence = 2uL, reactions = two))
-                awaitLiveWindowApplied(handle, calls = 2) { controller.optimisticReactionChanges.isEmpty() }
-                assertTrue(controller.unprojectedOwnReactions.isEmpty())
+                awaitLiveWindowApplied(handle, calls = 2) { !controller.reactionState.hasOptimisticChanges }
 
                 handle.replace(frame(sequence = 3uL, reactions = thumbsUp()))
                 awaitLiveWindowApplied(handle, calls = 3) {
                     controller.reactions[messageId] == listOf(ReactionTally("👍", 1, mine = false))
                 }
+                controller.toggleReaction("👍", controller.timeline.single().record)
+                assertEquals(2, nativeAdds.get())
+                assertEquals(listOf(ReactionTally("👍", 2, mine = true)), controller.reactions[messageId])
             } finally {
                 controller.onCleared()
                 awaitConversationCondition { handle.closed }
@@ -186,6 +203,7 @@ class ConversationLiveReactionReferenceTest {
         handle: ConversationTimelineSubscriptionHandle,
         preview: ChatListMessagePreviewFfi? = null,
         startImmediately: Boolean = true,
+        marmotRuntime: AppMarmotRuntime? = null,
     ): ConversationController {
         val group = conversationTimelineTestGroup()
         val subscriptions =
@@ -194,7 +212,7 @@ class ConversationLiveReactionReferenceTest {
                 openGroupState = { _, _ -> ScriptedConversationGroupStateSubscription(group) },
             )
         return ConversationController(
-            appState = conversationTimelineTestAppState(subscriptions),
+            appState = conversationTimelineTestAppState(subscriptions, marmotRuntime = marmotRuntime),
             initialGroup = conversationTimelineTestGroup(),
             initialMemberSnapshot = conversationTimelineMemberSnapshot(),
             groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },

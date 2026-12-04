@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.localNotificationPresenterSource
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,7 +87,7 @@ class ConversationShortcutLifecycleCoverageTest {
     fun accountCleanupDeletesOwnedProfileAndConversationNotificationChannels() {
         val appStateCleanup = appStateSource().readText().functionBody("clearRevokedConversationShortcutsForAccount")
         val presenterCleanup =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationPresenter.kt")
+            localNotificationPresenterSource()
                 .functionBody("clearRevokedConversationShortcutsForAccount")
         val shortcutsHelper =
             appModuleSource(
@@ -226,7 +227,7 @@ class ConversationShortcutLifecycleCoverageTest {
     @Test
     fun postShortcutPublicationHonoursTheCleanupEpoch() {
         val show =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationPresenter.kt")
+            localNotificationPresenterSource()
                 .functionBody("show")
         val publish = show.substringAfter("publishShortcutBeforePost(").substringBefore("} ?:")
         assertTrue("the message shortcut must use the channel write check", "channelWriteAllowed()" in publish)

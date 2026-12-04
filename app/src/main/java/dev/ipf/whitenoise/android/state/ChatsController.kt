@@ -14,16 +14,13 @@ import dev.ipf.marmotkit.ChatListRowActionsFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
 import dev.ipf.marmotkit.ChatListViewFfi
-import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.core.MediaPreviewFallback
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
@@ -44,27 +41,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
-
-/**
- * Message id of a row whose chat-list preview body is blank and must be
- * resolved from the local timeline before a typed media label can render.
- */
-internal fun chatRowNeedsMediaKindResolve(row: ChatListRowFfi): String? {
-    val preview = row.lastMessage ?: return null
-    if (preview.deleted) return null
-    if (preview.kind != 9uL) return null
-    if (preview.plaintext.isNotBlank()) return null
-    // The engine's typed attachment projection already labels this preview —
-    // no local timeline read needed.
-    if (preview.attachmentKind != null) return null
-    return preview.messageIdHex.takeIf { it.isNotBlank() }
-}
 
 /**
  * Build a conversation-open [ChatListItem] from a targeted authoritative
@@ -233,9 +214,6 @@ internal const val INITIAL_MEMBER_FALLBACK_FANOUT = 8
 internal const val INITIAL_MEMBER_FALLBACK_CUTOFF_MS = 500L
 
 private const val NANOS_PER_MILLISECOND = 1_000_000L
-
-private const val PREVIEW_PARSE_FANOUT = 4
-private const val MEDIA_KIND_RESOLVE_FANOUT = 4
 
 /** Retry cadence while MarmotKit reports a documented not-ready state; well under the connectivity backoff. */
 internal const val NOT_READY_RETRY_DELAY_MS = 2_000L
@@ -538,28 +516,6 @@ class ChatsController private constructor(
     // post-removal roster as real removal (a fetch-failure empty roster, which
     // never adds an id here, stays non-removed). Cleared on every bind.
     internal var removedGroupIds: Set<String> = emptySet()
-
-    // Parsed markdown for each row's last-message preview, keyed by the exact
-    // plaintext (tokens must always describe the text beside them — keying by
-    // group or message id would go stale on edits). This is derived UI state
-    // over the live rows, not a second store of protocol data: it's pruned to
-    // the texts the current rows actually show (in
-    // [schedulePendingPreviewParses]) and cleared on bind. A parse failure
-    // caches the empty document, which renders as plaintext and stops the
-    // row from re-parsing on every recompute.
-    internal var previewTokensByText = mapOf<String, MarkdownDocumentFfi>()
-
-    // Resolved media fallbacks for blank chat-list preview rows, keyed by the
-    // last message id. Derived UI state over the live rows (pruned to ids still
-    // on screen), not a protocol cache — same lifecycle as [previewTokensByText].
-    internal var mediaPreviewFallbackByMessageId = mapOf<String, MediaPreviewFallback>()
-
-    // Same single-state invariant as [ChatListMemberFetches] in-flight reads, keyed by
-    // preview plaintext: pending → in flight (here) → cached.
-    internal val inFlightPreviewParses = mutableSetOf<String>()
-    internal val inFlightMediaKindResolves = mutableSetOf<String>()
-    internal val previewParseGate = Semaphore(PREVIEW_PARSE_FANOUT)
-    internal val mediaKindResolveGate = Semaphore(MEDIA_KIND_RESOLVE_FANOUT)
 
     // Monotonically increments on every `bind()`. Captured by each
     // [ChatListMemberFetches.schedulePendingMemberFetches] job; once a later bind has happened
@@ -1106,7 +1062,7 @@ class ChatsController private constructor(
      * Chats the active account can forward a message into, recent first.
      *
      * A forward fans a fresh send into each selected group (encrypted under
-     * that group's own state — see [WhiteNoiseAppState.forwardText]), so the
+     * that group's own state), so the
      * targets are the same confirmed conversations the chat list shows: an
      * invite (`pendingConfirmation`) is not yet a joined group the account can
      * send into, so it is excluded. Archived chats are included by default so a
@@ -1177,19 +1133,6 @@ class ChatsController private constructor(
         }
         val merged = mergeMarkReadChatListRow(current, row) ?: return
         foldChatRow(merged)
-    }
-
-    private fun restoreRemovedChatRow(snapshot: RemovedChatRowSnapshot) {
-        val rowKey = chatRowKey(snapshot.row.groupIdHex)
-        if (chatRowsByGroup.containsKey(rowKey)) return
-        chatRowsByGroup[rowKey] = snapshot.row
-        activitySequenceByGroup[rowKey] = snapshot.activitySequence
-        snapshot.optimisticState?.let { state ->
-            optimisticChatListPreviewByGroup[rowKey] = state
-            materializeOptimisticChatListPreview(rowKey, state)
-        }
-        noteMaterializedGroupMembershipChanged(removal = MembershipRemoval.None)
-        scheduleRecompute()
     }
 
     /**
@@ -1296,60 +1239,12 @@ class ChatsController private constructor(
         intent: OptimisticArchiveIntent,
     ) = archiveActions.finish(groupIdHex, intent)
 
-    /**
-     * Leave `groupIdHex` from the chat-list long-press menu. Mirrors the
-     * conversation-screen guard: a sole admin in a multi-member group is
-     * blocked (the group would lose its only admin); a sole admin in a
-     * single-member group resets local protocol state without publishing a
-     * leave that has no remaining participant. Both paths share `GroupProjector`'s
-     * pure predicates so the safety levels stay aligned — see
-     * [ConversationController.leaveGroup] for the canonical reference.
-     *
-     * Re-read the native durable row and full authoritative group details at the
-     * commit boundary. A failed or inconsistent roster preserves local history.
-     * Last-member removal uses native forget and the existing Android cleanup journal.
-     */
+    /** Leave with the current binding and the authoritative native roster. */
     suspend fun leaveGroup(
         groupIdHex: String,
         deleteAfterLeave: Boolean = false,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean {
-        val account = accountRef ?: return false
-        val epoch = bindEpoch
-        val runtime = appState.runtimeGeneration
-        val attempt =
-            ChatListDepartureAttempt(
-                account,
-                groupIdHex,
-                boundAccountIdHex(),
-                { chatListDepartureIsCurrent(account, epoch, runtime) },
-                onStage,
-            )
-        if (!attempt.isCurrent()) return false
-        onStage(ChatDepartureStage.CHECKING)
-        return runCatchingCancellable {
-            val departed = departCapturedChat(attempt, deleteAfterLeave)
-            if (!departed || !attempt.isCurrent()) return@runCatchingCancellable false
-            attempt.soleMemberResult?.let { return@runCatchingCancellable it }
-            if (attempt.cleanupOnly && deleteAfterLeave) {
-                completeDepartedChatCleanup(groupIdHex, onStage)
-            } else {
-                finishChatListDeparture(attempt, deleteAfterLeave)
-            }
-        }.onFailure {
-            if (attempt.isCurrent()) {
-                appState.presentFailure(
-                    if (attempt.demoted) {
-                        R.string.toast_demoted_but_couldnt_leave
-                    } else {
-                        R.string.toast_couldnt_leave_chat
-                    },
-                    if (attempt.demoted) "CHAT_LEAVE_AFTER_DEMOTE" else "CHAT_LEAVE",
-                    it,
-                )
-            }
-        }.getOrDefault(false)
-    }
+    ): Boolean = runChatListDeparture(groupIdHex, deleteAfterLeave, onStage)
 
     /** Explicit single-chat departure; unconfirmed leave never admits local deletion. */
     suspend fun leaveAndDeleteFromChatList(
@@ -1362,11 +1257,7 @@ class ChatsController private constructor(
             onStage = onStage,
         )
 
-    /**
-     * Local-only chat-list wipe: hide the row optimistically, run client cleanup
-     * + [deleteGroupLocal], and never touch MLS membership. Used by bulk Delete
-     * local (#1169) so still-member groups stay joined.
-     */
+    /** Delete local history and retain native membership unless the caller explicitly requests a forget. */
     internal suspend fun deleteGroupLocalFromChatList(
         groupIdHex: String,
         notify: Boolean = true,
@@ -1375,302 +1266,45 @@ class ChatsController private constructor(
         forgetProtocol: Boolean = false,
         requireNativeEligibility: Boolean = false,
     ): Boolean =
-        accountRef?.let { account ->
-            val epoch = bindEpoch
-            val runtime = appState.runtimeGeneration
-            val isCurrent = {
-                chatListDepartureIsCurrent(account, epoch, runtime) && appState.retainedAccountReactivationRef == null
-            }
-            if (!isCurrent()) return@let false
-            var removedSnapshot: RemovedChatRowSnapshot? = null
-            var nativeCommitted = false
-            val wipe =
-                runCatching {
-                    requireLocalDeleteEligibility(account, groupIdHex, requireNativeEligibility, isCurrent)
-                    appState.deleteChatGroupLocalWithRecovery(
-                        LocalGroupRemovalRequest(account, groupIdHex, forgetProtocol),
-                        isCurrent,
-                        observer.readinessBudget,
-                        onAdmitted = { removedSnapshot = removeChatRowOptimistically(groupIdHex) },
-                    ) {
-                        nativeCommitted = true
-                        if (isCurrent()) observer.onNativeCommitted()
-                    }
-                }
-            val failure = wipe.exceptionOrNull()
-            if (failure != null) {
-                appState.schedulePendingLocalGroupDeleteCleanup(retryTransport = true)
-                if (isCurrent()) {
-                    if (nativeCommitted) {
-                        removeChatRow(groupIdHex, removal = MembershipRemoval.LocalDeletion)
-                        finishRemovedChatRowClientState(groupIdHex)
-                    } else {
-                        removedSnapshot?.let(::restoreRemovedChatRow)
-                    }
-                }
-                if (failure is CancellationException) throw failure
-                if (isCurrent() && observer.presentsFailure) {
-                    // The retry keeps this removal's wording, so a retried abandonment never reads as a delete.
-                    appState.presentLocalDeleteFailure(
-                        wording.failureTitle,
-                        failure,
-                        detail = AppText.Resource(wording.failureDetail),
-                        notice =
-                            appState.localDeleteRetryNotice(account, groupIdHex, isCurrent) {
-                                deleteGroupLocalFromChatList(
-                                    groupIdHex,
-                                    wording = wording,
-                                    forgetProtocol = forgetProtocol,
-                                    requireNativeEligibility = requireNativeEligibility,
-                                )
-                            },
-                    )
-                }
-                if (isCurrent()) observer.onFailure(failure)
-                false
-            } else if (isCurrent()) {
-                val success = wording.success.takeIf { notify }
-                completeChatLocalRemoval(account, groupIdHex, wipe.getOrDefault(false), success, observer)
-                true
-            } else {
-                false
-            }
-        } ?: false
+        runLocalChatListRemoval(
+            groupIdHex,
+            notify,
+            wording,
+            observer,
+            forgetProtocol,
+            requireNativeEligibility,
+        )
 
-    /** A failed or inconsistent authoritative read is an error, never an inferred normal-member path. */
-    internal suspend fun prepareChatListDeparture(groupIdHex: String): List<AppGroupMemberRecordFfi> {
-        val account = accountRef ?: throw CancellationException("Account no longer active")
-        val epoch = bindEpoch
-        val runtime = appState.runtimeGeneration
-        val activeId = boundAccountIdHex()
-        val row = appState.marmotIo { chatListRow(account, groupIdHex) }
-        requireChatListDepartureCurrent(account, epoch, runtime)
-        check(row?.leaveRequestPending != true) { "Departure is awaiting native confirmation" }
-        if (row?.selfMembership?.isNonMember() == true) return emptyList()
-        val details = chatDepartureGroupDetails(account, groupIdHex)
-        requireChatListDepartureCurrent(account, epoch, runtime)
-        return if (details == null) {
-            check(row == null) { "Native group changed during departure preparation" }
-            emptyList()
-        } else {
-            val resolution = resolveAuthoritativeGroupRoster(details, activeId)
-            check(details.group.groupIdHex.equals(groupIdHex, ignoreCase = true) && resolution.invariant == null) {
-                "Authoritative group roster unavailable"
-            }
-            val applied = resolution.applied
-            val handoverRequired =
-                !GroupProjector.shouldDissolveAsSoleMember(applied.members, activeId) &&
-                    GroupProjector.isSoleAdminWithOtherMembers(applied.group, activeId, resolution.uniqueMemberCount)
-            if (handoverRequired) {
-                applied.members
-                    .filter { GroupProjector.canTransferAdminTo(applied.group, it, activeId) }
-                    .also { check(it.isNotEmpty()) { "No eligible administrator successor" } }
-            } else {
-                emptyList()
-            }
-        }
-    }
-
-    /** Grant only after revalidation; the ordinary departure path then reconciles roles, Leave and cleanup. */
+    /** Revalidate a handover, grant the role if needed, then leave and clean up. */
     suspend fun transferAdminThenDeleteFromChatList(
         groupIdHex: String,
         newAdmin: AppGroupMemberRecordFfi,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean {
-        val account = accountRef ?: return false
-        val epoch = bindEpoch
-        val runtime = appState.runtimeGeneration
-        val isCurrent = { chatListDepartureIsCurrent(account, epoch, runtime) }
-        val grant =
-            runCatchingCancellable {
-                appState.withGroupCommitLock(account, groupIdHex) {
-                    if (!isCurrent()) return@withGroupCommitLock false
-                    val candidates = prepareChatListDeparture(groupIdHex)
-                    if (!isCurrent()) return@withGroupCommitLock false
-                    // A remote handover may already have removed the need to grant; never replay it blindly.
-                    if (candidates.isNotEmpty()) {
-                        check(candidates.any { it.memberIdHex.equals(newAdmin.memberIdHex, ignoreCase = true) }) {
-                            "Administrator successor changed"
-                        }
-                        val promoted =
-                            appState.runGroupChange(
-                                account,
-                                groupIdHex,
-                                actionLabel = R.string.group_action_transfer_and_leave,
-                                affectedMemberIds = listOf(newAdmin.memberIdHex),
-                            ) {
-                                appState.marmotIo(MarmotTraceSection.PROMOTE_ADMIN) {
-                                    promoteAdminDetailed(account, groupIdHex, newAdmin.memberIdHex)
-                                }
-                            }
-                        if (isCurrent()) {
-                            onStage(ChatDepartureStage.ADMIN_GRANTED)
-                            appState.applyLocalGroupUpdate(promoted.details.group)
-                        }
-                    }
-                    true
-                }
-            }.onFailure {
-                if (isCurrent()) {
-                    appState.presentFailure(R.string.toast_couldnt_update_admin, "CHAT_DELETE_ADMIN_TRANSFER", it)
-                }
-            }.getOrDefault(false)
-        return grant &&
-            isCurrent() &&
-            leaveAndDeleteFromChatList(groupIdHex) { stage ->
-                if (stage != ChatDepartureStage.CHECKING) onStage(stage)
-            }
-    }
+    ): Boolean = runChatListAdminHandover(groupIdHex, newAdmin, onStage)
 
-    internal var chatListBatchInProgress by mutableStateOf(false)
-        private set
+    private val batchActions = ChatListBatchActions(this)
 
-    /**
-     * The immutable captured ids survive filter removal; no source projection is cached here.
-     * Admission/finally own one batch; both pre-read and post-read owner fences must stop the loop.
-     */
-    @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount", "LoopWithTooManyJumpStatements")
+    internal val chatListBatchInProgress: Boolean get() = batchActions.inProgress
+
     internal suspend fun runChatListBatch(
         ids: Collection<String>,
         command: ChatListBatchCommand,
         owner: ChatListActionOwner,
         folderId: String? = null,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
-    ): ChatListBatchResult? {
-        if (chatListBatchInProgress || !chatListActionIsCurrent(owner)) return null
-        chatListBatchInProgress = true
-        val targets = ids.map { it.lowercase(java.util.Locale.ROOT) }.distinct()
-        val outcomes = targets.associateWith { ChatListBatchOutcome.NOT_STARTED }.toMutableMap()
-        val attemptedIds = mutableSetOf<String>()
-        try {
-            if (command == ChatListBatchCommand.ARCHIVE || command == ChatListBatchCommand.RESTORE) {
-                return runChatListArchiveBatch(targets, command, owner, onProgress)
-            }
-            for ((index, id) in targets.withIndex()) {
-                if (!chatListActionIsCurrent(owner)) break
-                onProgress(index, targets.size)
-                val result =
-                    runCatchingCancellable {
-                        kotlinx.coroutines.withTimeoutOrNull(CHAT_LIST_BATCH_STEP_TIMEOUT_MS) {
-                            val row = liveSubscriptions.presentedRowByGroup?.invoke(owner.accountRef, id)
-                            if (!chatListActionIsCurrent(owner)) return@withTimeoutOrNull null
-                            if (row == null) return@withTimeoutOrNull ChatListBatchOutcome.SKIPPED
-                            check(row.row.groupIdHex.equals(id, ignoreCase = true))
-                            if (command == ChatListBatchCommand.EXCLUDE_FOLDER) {
-                                return@withTimeoutOrNull excludeChatListBatchTarget(id, folderId, owner)
-                            }
-                            chatListBatchDisposition(row, command) ?: run {
-                                val item = projectPresentedRow(row, appState.activeAccount?.accountIdHex)
-                                attemptedIds += id
-                                outcomes[id] = ChatListBatchOutcome.UNCONFIRMED
-                                val applied = applyChatListBatchCommand(item, command, owner)
-                                if (!chatListActionIsCurrent(owner)) return@withTimeoutOrNull null
-                                val pinCommand =
-                                    command == ChatListBatchCommand.PIN || command == ChatListBatchCommand.UNPIN
-                                if (!applied && pinCommand && !reconcileNativePinState(owner)) {
-                                    return@withTimeoutOrNull ChatListBatchOutcome.UNCONFIRMED
-                                }
-                                val committed = liveSubscriptions.presentedRowByGroup?.invoke(owner.accountRef, id)
-                                if (committed == null) {
-                                    ChatListBatchOutcome.UNCONFIRMED
-                                } else {
-                                    check(committed.row.groupIdHex.equals(id, ignoreCase = true))
-                                    val disposition = chatListBatchDisposition(committed, command)
-                                    if (disposition == ChatListBatchOutcome.SATISFIED) {
-                                        if (chatListActionIsCurrent(owner)) applyChatListActionRow(committed.row)
-                                        ChatListBatchOutcome.CHANGED
-                                    } else {
-                                        ChatListBatchOutcome.FAILED
-                                    }
-                                }
-                            }
-                        } ?: outcomes.getValue(id).takeIf { it == ChatListBatchOutcome.UNCONFIRMED }
-                            ?: ChatListBatchOutcome.FAILED
-                    }.getOrElse {
-                        outcomes.getValue(id).takeIf { it == ChatListBatchOutcome.UNCONFIRMED }
-                            ?: ChatListBatchOutcome.FAILED
-                    }
-                if (!chatListActionIsCurrent(owner)) break
-                outcomes[id] = result
-                onProgress(index + 1, targets.size)
-            }
-            return ChatListBatchResult(outcomes.toMap(), attemptedIds.toSet())
-        } finally {
-            chatListBatchInProgress = false
-        }
-    }
+    ): ChatListBatchResult? = batchActions.runChatListBatch(ids, command, owner, folderId, onProgress)
 
-    /** Read-only recovery never replays an operation whose completion is unknown. */
     internal suspend fun reconcileChatListBatch(
         previous: ChatListBatchResult,
         command: ChatListBatchCommand,
         owner: ChatListActionOwner,
-    ): ChatListBatchResult? {
-        if (chatListBatchInProgress || !chatListActionIsCurrent(owner)) return null
-        chatListBatchInProgress = true
-        val targets = previous.outcomes.filterValues { it == ChatListBatchOutcome.UNCONFIRMED }.keys
-        val outcomes = targets.associateWith { ChatListBatchOutcome.UNCONFIRMED }.toMutableMap()
-        try {
-            for (id in targets) {
-                if (!chatListActionIsCurrent(owner)) break
-                val confirmed = reconcileChatListBatchTarget(id, command, owner)
-                outcomes[id] =
-                    if (confirmed == ChatListBatchOutcome.SATISFIED && id in previous.attemptedIds) {
-                        ChatListBatchOutcome.CHANGED
-                    } else {
-                        confirmed
-                    }
-            }
-            return ChatListBatchResult(outcomes.toMap(), previous.attemptedIds.intersect(targets))
-        } finally {
-            chatListBatchInProgress = false
-        }
-    }
+    ): ChatListBatchResult? = batchActions.reconcileChatListBatch(previous, command, owner)
 
-    /** Reads MDK's complete pin universe, not the retained list window, and submits one exact permutation. */
-    @Suppress("ReturnCount") // Reject stale native permutations before any write.
     internal suspend fun movePinnedSelection(
         ids: Set<String>,
         delta: Int,
         owner: ChatListActionOwner,
-    ): ChatListPinMoveResult {
-        if (chatListBatchInProgress || !chatListActionIsCurrent(owner)) return ChatListPinMoveResult.UNAVAILABLE
-        chatListBatchInProgress = true
-        try {
-            val order = authoritativePinOrder(owner) ?: return ChatListPinMoveResult.UNAVAILABLE
-            val keys = order.map { it.lowercase(java.util.Locale.ROOT) }.toSet()
-            if (!ids.all { it.lowercase(java.util.Locale.ROOT) in keys }) return ChatListPinMoveResult.UNAVAILABLE
-            val next = moveSelectedPinnedChats(order, ids, delta)
-            if (next == order) return ChatListPinMoveResult.UNCHANGED
-            var dispatched = false
-            val state =
-                runCatchingCancellable {
-                    appState.marmotIo {
-                        if (chatListActionIsCurrent(owner)) {
-                            dispatched = true
-                            setPinnedChatOrder(owner.accountRef, next)
-                        } else {
-                            null
-                        }
-                    }
-                }.getOrNull()
-            if (!dispatched) return ChatListPinMoveResult.UNAVAILABLE
-            if (!chatListActionIsCurrent(owner)) return ChatListPinMoveResult.UNCONFIRMED
-            val confirmed =
-                state?.orderedGroupIds ?: runCatchingCancellable { authoritativePinOrder(owner) }.getOrNull()
-            if (confirmed == null || !chatListActionIsCurrent(owner)) return ChatListPinMoveResult.UNCONFIRMED
-            applyPinState(ChatPinStateFfi(confirmed))
-            val confirmedKeys = confirmed.map { it.lowercase(java.util.Locale.ROOT) }
-            val requestedKeys = next.map { it.lowercase(java.util.Locale.ROOT) }
-            return if (confirmedKeys == requestedKeys) {
-                ChatListPinMoveResult.MOVED
-            } else {
-                ChatListPinMoveResult.UNAVAILABLE
-            }
-        } finally {
-            chatListBatchInProgress = false
-        }
-    }
+    ): ChatListPinMoveResult = batchActions.movePinnedSelection(ids, delta, owner)
 
     /** Pins the controller binding, active account and runtime together with the caller's view lifetime. */
     internal fun captureChatListActionOwner(presentationIsCurrent: () -> Boolean = { true }): ChatListActionOwner? =
@@ -1873,6 +1507,15 @@ class ChatsController private constructor(
 
     internal val recomputeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    internal val previewEnrichment =
+        ChatListPreviewEnrichment(
+            scope = recomputeScope,
+            isActiveBindEpoch = ::isActiveBindEpoch,
+            scheduleRecompute = ::scheduleRecompute,
+            parseMarkdown = appState::parseMarkdownOrEmpty,
+            loadLatestMessagePage = appState::loadChatListPreviewMessagePage,
+        )
+
     internal val memberFetches: ChatListMemberFetches =
         ChatListMemberFetches(
             host =
@@ -2013,10 +1656,7 @@ class ChatsController private constructor(
         memberSnapshotsRevision += 1L
         removedGroupIds = emptySet()
         memberFetches.clear()
-        previewTokensByText = emptyMap()
-        inFlightPreviewParses.clear()
-        mediaPreviewFallbackByMessageId = emptyMap()
-        inFlightMediaKindResolves.clear()
+        previewEnrichment.clear()
     }
 
     /** Checks that suspended work still belongs to the live account binding. */
@@ -2091,16 +1731,9 @@ class ChatsController private constructor(
             avatarWarmTargets.forEach(::preWarmNotificationAvatars)
         }
         chatsDebug { "recompute visible=${items.size} archived=${archivedItems.size} total=${all.size}" }
-        // For any group we don't yet have members cached for, fan out a
-        // one-shot members fetch so unnamed titles and the profile sheet's
-        // shared-groups list can resolve from local snapshots.
-        if (scheduleBackgroundEnrichment) memberFetches.schedulePendingMemberFetches()
-        // Likewise, fan out off-main markdown parses for any preview text we
-        // haven't tokenized yet; each completion folds back via
-        // scheduleRecompute() so a burst coalesces into one rebuild.
         if (scheduleBackgroundEnrichment) {
-            schedulePendingPreviewParses()
-            schedulePendingMediaKindResolves()
+            memberFetches.schedulePendingMemberFetches()
+            previewEnrichment.schedule(chatRows, accountRef, bindEpoch)
         }
     }
 

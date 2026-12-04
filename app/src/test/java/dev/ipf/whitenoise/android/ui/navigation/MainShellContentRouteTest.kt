@@ -123,15 +123,6 @@ class MainShellContentRouteTest {
     }
 
     @Test
-    fun pendingConversationOpenBelongsOnlyToItsOriginatingAccount() {
-        assertTrue(pendingConversationOpenBelongsToAccount("personal", "personal"))
-        assertFalse(pendingConversationOpenBelongsToAccount("personal", "work"))
-        assertFalse(pendingConversationOpenBelongsToAccount("personal", null))
-        assertFalse(pendingConversationOpenBelongsToAccount(null, "personal"))
-        assertFalse(pendingConversationOpenBelongsToAccount(null, null))
-    }
-
-    @Test
     fun mainShellConversationContentRequiresStableAccountOwnership() {
         assertTrue(mainShellAccountContentOwned("personal", "personal"))
         assertFalse(mainShellAccountContentOwned("personal", "work"))
@@ -144,7 +135,6 @@ class MainShellContentRouteTest {
             "target",
             conversationControllerAccountRef(
                 selectedPinnedAccountRef = null,
-                pendingAccountRef = null,
                 exitingAccountRef = "target",
                 activeAccountRef = "source",
             ),
@@ -178,7 +168,6 @@ class MainShellContentRouteTest {
         assertNull(
             conversationControllerAccountRef(
                 selectedPinnedAccountRef = null,
-                pendingAccountRef = null,
                 exitingAccountRef = null,
                 activeAccountRef = null,
             ),
@@ -191,7 +180,6 @@ class MainShellContentRouteTest {
             "account-b",
             conversationControllerAccountRef(
                 selectedPinnedAccountRef = "account-b",
-                pendingAccountRef = null,
                 exitingAccountRef = null,
                 activeAccountRef = "account-a",
             ),
@@ -204,7 +192,6 @@ class MainShellContentRouteTest {
             "account-a",
             conversationControllerAccountRef(
                 selectedPinnedAccountRef = null,
-                pendingAccountRef = null,
                 exitingAccountRef = null,
                 activeAccountRef = "account-a",
             ),

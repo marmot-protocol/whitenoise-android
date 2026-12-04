@@ -68,6 +68,49 @@ class MediaAvNativeCorpusDeviceTest {
         }
     }
 
+    /** A single native video session survives an in-band change in dimensions and pixel format. */
+    @Test
+    @MediaAvTraceCase
+    fun resolutionAndPixelFormatChangeKeepsPlaybackAndRetiresCleanly() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        withFixture("switch-resolution-and-pixel-format.mp4") { source ->
+            repeat(2) {
+                val stream =
+                    IsolatedAvStream.openUri(
+                        context,
+                        android.net.Uri.fromFile(source),
+                        wantAudio = false,
+                        edge = 64,
+                    )
+                stream.use {
+                    repeat(5) { assertScratchPlaybackFrame(stream, 64, 48, red = true) }
+                    repeat(5) { assertScratchPlaybackFrame(stream, 32, 48, red = false) }
+                    assertEquals(AvStreamFrame.VideoEnd, stream.read(AvStreamProtocol.VIDEO_TRACK))
+                }
+                assertTrue("Exact isolated stream retired after closing", stream.awaitRetired())
+            }
+        }
+    }
+
+    /** Verify the frame's new geometry and pixels rather than only the initial stream metadata. */
+    private fun assertScratchPlaybackFrame(
+        stream: IsolatedAvStream,
+        width: Int,
+        height: Int,
+        red: Boolean,
+    ) {
+        val frame = stream.read(AvStreamProtocol.VIDEO_TRACK) as AvStreamFrame.Video
+        val bitmap = frame.bitmap
+        try {
+            assertEquals(width, bitmap.width)
+            assertEquals(height, bitmap.height)
+            val pixel = bitmap.getPixel(width / 2, height / 2)
+            assertTrue(if (red) Color.red(pixel) > 200 else Color.blue(pixel) > 200)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     /** Preferred video reads tolerate interleaved AAC while an unsupported default audio track is skipped. */
     @Test
     fun sparseVideoStartsAndPlaysItsSupportedAlternativeAudioTrack() {

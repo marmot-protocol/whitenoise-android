@@ -66,7 +66,7 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("surfaceState ?: rememberConversationSurfaceState("))
         assertTrue(source.contains("controllerIdentity = controller"))
         assertTrue(mainShell.contains("rememberConversationSurfaceState("))
-        assertTrue(mainShell.contains("controllerIdentity = selectedOrPendingConversationController"))
+        assertTrue(mainShell.contains("controllerIdentity = selectedConversationController"))
         assertTrue(mainShell.contains("chatId = controllerChatId"))
         assertTrue(mainShell.contains("accountRef = conversationAccountRef"))
         assertTrue(mainShell.contains("chatId = openChat.id"))

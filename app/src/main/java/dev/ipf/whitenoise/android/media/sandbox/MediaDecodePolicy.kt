@@ -9,6 +9,12 @@ internal object MediaDecodePolicy {
     const val MAX_SOURCE_PIXELS = 200_000_000L
     const val DEADLINE_MS = 8000L
     const val WATCHDOG_MS = 6000L
+
+    /** What a retry keeps of its budget while it waits for the worker ahead: a worker's start, one decode, its exit. */
+    const val RETRY_RESERVE_MS = 2000L
+
+    /** What a paired exchange keeps back from waiting on its second reply, so retirement can still be confirmed. */
+    const val PAIR_RETIREMENT_RESERVE_MS = 1000L
     const val VERSION = 3
     const val PDF_INSPECT = 17
     const val PDF_RENDER_PAGE = 18

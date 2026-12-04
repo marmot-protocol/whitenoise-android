@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureTtsAccountOwner
 import dev.ipf.whitenoise.android.state.captureTtsAutoReadPolicy
+import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
@@ -176,15 +177,7 @@ internal fun ConversationTtsAutoReadEffects(
         val canCommit = captureAutoReadOwner()
         if (!canCommit()) return@LaunchedEffect
         val entries = autoReadBacklogEntries()
-        if (entries.isNotEmpty() && appState.confirmTtsPlaybackTrust(canCommit)) {
-            appState.speakAloudAutoRead(
-                controller.group.groupIdHex,
-                entries,
-                Locale.getDefault(),
-                backgroundPreparation = true,
-                canCommit = canCommit,
-            )
-        }
+        if (entries.isNotEmpty()) appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit)
     }
 
     // The process-owned continuation consumes complete native batches, including
@@ -251,15 +244,22 @@ internal fun ConversationTtsAutoReadEffects(
         ) {
             return@LaunchedEffect
         }
-        if (!appState.confirmTtsPlaybackTrust(canCommit)) return@LaunchedEffect
-        appState.speakAloudAutoRead(
-            controller.group.groupIdHex,
-            entries,
-            Locale.getDefault(),
-            backgroundPreparation = true,
-            canCommit = canCommit,
-        )
+        appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit)
     }
+}
+
+/**
+ * Asks consent for the device language, then starts auto-read of [entries] in that same language, so the consent
+ * gate and the start judge one language. A refused or discarded answer starts nothing.
+ */
+private suspend fun WhiteNoiseAppState.startAutoReadAfterConsent(
+    groupIdHex: String,
+    entries: List<TtsSpeakableEntry>,
+    canCommit: () -> Boolean,
+) {
+    val locale = Locale.getDefault()
+    if (!confirmTtsPlaybackTrust(locale, canCommit)) return
+    speakAloudAutoRead(groupIdHex, entries, locale, backgroundPreparation = true, canCommit = canCommit)
 }
 
 /**

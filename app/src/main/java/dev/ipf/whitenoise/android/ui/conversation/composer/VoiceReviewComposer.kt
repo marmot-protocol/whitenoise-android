@@ -54,7 +54,9 @@ internal fun VoiceReviewComposer(
     recorder: VoiceRecordingController?,
 ) {
     val playback by VoicePlaybackController.state.collectAsState()
-    val waveform by produceState<FloatArray?>(null, clip.key) { value = AudioWaveformExtractor.decode(clip.file) }
+    val waveform by produceState<FloatArray?>(null, clip.key) {
+        value = AudioWaveformExtractor.decode(clip.file, review.waveformDomain)
+    }
     val ownsPlayback = playback.key == clip.key
     var confirmDiscard by remember(clip.key) { mutableStateOf(false) }
     VoiceReviewComposerContent(

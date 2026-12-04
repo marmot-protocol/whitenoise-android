@@ -7,10 +7,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.ipf.marmotkit.ConversationMessageReferencesFfi
+import dev.ipf.marmotkit.ConversationReactionFfi
+import dev.ipf.marmotkit.ConversationReactionsFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.ui.EmojiArt
@@ -109,7 +111,23 @@ class CompleteReactionDetailsCoverageTest : GroupSystemReactionTestFixtures() {
         val reactors = reactions(messageId, "03").take(3).map { it.copy(emoji = ":party:") }
         val representative = reactors[1].reactionMessageIdHex
         reactionDetailsResponder = { reactors }
-        pollController.reactionsState[messageId] = listOf(ReactionTally(":party:", 3, false, representative))
+        val reaction = ConversationReactionFfi(":party:", 3uL, reactors.map { it.sender }, false, representative)
+        val references =
+            ConversationMessageReferencesFfi(
+                messageIdHex = messageId,
+                sender = null,
+                replyAuthor = null,
+                mentions = emptyList(),
+                mentionsTruncated = false,
+                replyMentions = emptyList(),
+                replyMentionsTruncated = false,
+                system = null,
+                reactions = ConversationReactionsFfi(3uL, 1uL, listOf(reaction), 0uL),
+            )
+        pollController.window.install(
+            MarmotWindowTestFakes.conversationFrame("group").copy(references = mapOf(messageId to references)),
+        )
+        pollController.reactionState.recomputeReactions(setOf(messageId))
         val requested = ConcurrentLinkedQueue<String>()
         val source =
             object : ReactionArtworkSource {

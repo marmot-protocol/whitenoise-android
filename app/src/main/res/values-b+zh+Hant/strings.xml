@@ -513,9 +513,6 @@
         <item quantity="one">轉發至 %1$d 個聊天</item>
         <item quantity="other">轉發至 %1$d 個聊天</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">已轉發至 %1$s 個聊天</string>
-    <string name="toast_forwarded_partial">已轉發至 %1$s 個聊天；部分失敗</string>
-    <string name="toast_forward_failed">無法轉發訊息</string>
     <string name="share_to">分享到</string>
     <string name="share_sending_as">傳送身分</string>
     <string name="share_sending_as_value">傳送身分：%1$s</string>
@@ -1051,8 +1048,6 @@
     <string name="batch_delete_failures_local">本機移除失敗：%1$d</string>
     <string name="batch_delete_failures_everyone">為所有人刪除失敗：%1$d</string>
     <string name="batch_delete_failures_mixed">本機移除失敗：%1$d · 為所有人刪除失敗：%2$d</string>
-    <string name="toast_forwarded_batch_partial">已轉寄部分所選訊息；另一些轉寄失敗</string>
-    <string name="toast_forward_batch_failed">無法轉寄所選訊息</string>
     <plurals name="unread_messages_count">
         <item quantity="other">%1$d 則未讀訊息</item>
     </plurals>
@@ -1070,6 +1065,8 @@
     <string name="group_disband_confirm">解散</string>
     <string name="group_disband_pending">正在解散群組…</string>
     <string name="group_disband_failed">解散失敗</string>
+    <string name="group_disband_own_blocker">你的帳號阻止了群組解散。請檢查你的裝置上是否有應用程式更新。</string>
+    <string name="group_disband_member_blockers">正在等待 %1$s 使用支援解散群組的應用程式。</string>
     <string name="toast_couldnt_disband">無法解散群組</string>
     <string name="toast_couldnt_enable_disbanding">無法啟用解散</string>
     <string name="conversation_disbanding_notice">此群組正在解散</string>
@@ -1795,6 +1792,7 @@
     <string name="tts_settings_rate_system">系統（跟隨裝置設定）</string>
     <string name="speech_discovering">正在檢查語音引擎…</string>
     <string name="speech_no_engine">沒有可用的語音引擎。</string>
+    <string name="speech_engine_no_voice_for_language">此引擎沒有%1$s語音</string>
     <string name="speech_android_settings">開啟 Android 設定</string>
     <string name="android_settings_open_failed">無法開啟 Android 設定。</string>
     <string name="tts_bar_rate_control">語速，目前為 %1$s</string>
@@ -2161,14 +2159,9 @@
     <string name="group_recovery_review_invitation_from">檢視 %1$s 的邀請 · 時期 %2$s</string>
     <string name="group_recovery_check_failed">無法檢查群組復原狀態，請再試一次。</string>
     <string name="group_convergence_parked">此聊天已停止同步。你傳送的訊息會等到它跟上進度後再送出。</string>
-    <string name="group_sync_catching_up">正在同步訊息…</string>
     <string name="group_sync_delayed">此聊天進度落後。新訊息可能會延遲。</string>
     <string name="group_sync_stalled">此聊天暫時無法跟上進度。訊息可能會延遲或遺失。</string>
     <string name="group_sync_may_be_missing">此聊天中的部分訊息可能遺失。</string>
-    <string name="chat_row_sync_catching_up">正在追趕訊息</string>
-    <string name="chat_row_sync_delayed">訊息延遲</string>
-    <string name="chat_row_sync_stalled">無法追趕訊息</string>
-    <string name="chat_row_sync_may_be_missing">可能缺少部分訊息</string>
     <string name="group_convergence_retrying">正在重試…</string>
     <string name="group_convergence_retry_still_parked">此聊天仍未同步，請稍後再試。</string>
     <string name="group_convergence_retry_failed">無法重新同步此聊天，請稍後再試。</string>

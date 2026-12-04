@@ -637,9 +637,6 @@
         <item quantity="one">Välitä %1$d keskusteluun</item>
         <item quantity="other">Välitä %1$d keskusteluun</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Välitetty %1$s keskusteluun</string>
-    <string name="toast_forwarded_partial">Välitetty %1$s keskusteluun, osa epäonnistui</string>
-    <string name="toast_forward_failed">Viestiä ei voitu välittää</string>
     <string name="share_to">Jaa keskusteluun</string>
     <string name="share_sending_as">Lähettäjä</string>
     <string name="share_sending_as_value">Lähettäjä: %1$s</string>
@@ -1230,14 +1227,9 @@
     <string name="group_recovery_review_invitation_from">Tarkista kutsu käyttäjältä %1$s · epoch %2$s</string>
     <string name="group_recovery_check_failed">Ryhmän palautusta ei voitu tarkistaa. Yritä uudelleen.</string>
     <string name="group_convergence_parked">Tämän keskustelun synkronointi pysähtyi. Lähettämäsi viestit odottavat, kunnes se on ajan tasalla.</string>
-    <string name="group_sync_catching_up">Haetaan viestejä…</string>
     <string name="group_sync_delayed">Tämä keskustelu on jäljessä. Uudet viestit voivat viivästyä.</string>
     <string name="group_sync_stalled">Tämä keskustelu ei pääse nyt ajan tasalle. Viestit voivat viivästyä tai puuttua.</string>
     <string name="group_sync_may_be_missing">Tästä keskustelusta voi puuttua viestejä.</string>
-    <string name="chat_row_sync_catching_up">Viestejä päivitetään</string>
-    <string name="chat_row_sync_delayed">Viestit viivästyvät</string>
-    <string name="chat_row_sync_stalled">Viestejä ei saada ajan tasalle</string>
-    <string name="chat_row_sync_may_be_missing">Viestejä saattaa puuttua</string>
     <string name="group_convergence_retrying">Yritetään uudelleen…</string>
     <string name="group_convergence_retry_still_parked">Tämä keskustelu ei vieläkään synkronoidu. Yritä myöhemmin uudelleen.</string>
     <string name="group_convergence_retry_failed">Keskustelun synkronointia ei voitu yrittää uudelleen. Yritä myöhemmin uudelleen.</string>
@@ -1388,8 +1380,6 @@
     <string name="batch_delete_failures_local">Paikalliset poistot epäonnistuivat: %1$d</string>
     <string name="batch_delete_failures_everyone">Poistot kaikilta epäonnistuivat: %1$d</string>
     <string name="batch_delete_failures_mixed">Paikalliset poistot epäonnistuivat: %1$d · Poistot kaikilta epäonnistuivat: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Osa valituista viesteistä välitettiin, osa epäonnistui</string>
-    <string name="toast_forward_batch_failed">Valittuja viestejä ei voitu välittää</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d lukematon viesti</item>
         <item quantity="other">%1$d lukematonta viestiä</item>
@@ -1408,6 +1398,8 @@
     <string name="group_disband_confirm">Lakkauta</string>
     <string name="group_disband_pending">Ryhmää lakkautetaan…</string>
     <string name="group_disband_failed">Lakkauttaminen epäonnistui</string>
+    <string name="group_disband_own_blocker">Tilisi estää ryhmän lakkauttamisen. Tarkista sovelluspäivitykset laitteillasi.</string>
+    <string name="group_disband_member_blockers">Ryhmän lakkauttaminen odottaa yhteensopivaa sovellusta jäseniltä %1$s.</string>
     <string name="toast_couldnt_disband">Ryhmää ei voitu lakkauttaa</string>
     <string name="toast_couldnt_enable_disbanding">Lakkauttamista ei voitu sallia</string>
     <string name="conversation_disbanding_notice">Tätä ryhmää lakkautetaan</string>
@@ -2034,6 +2026,7 @@
     <string name="tts_settings_rate_system">Järjestelmä (laitteen asetuksen mukaan)</string>
     <string name="speech_discovering">Tarkistetaan puhemoottoreita…</string>
     <string name="speech_no_engine">Käyttökelpoista puhemoottoria ei ole saatavilla.</string>
+    <string name="speech_engine_no_voice_for_language">Tällä moottorilla ei ole ääntä kielelle %1$s</string>
     <string name="speech_android_settings">Avaa Androidin asetukset</string>
     <string name="android_settings_open_failed">Androidin asetuksia ei voitu avata.</string>
     <string name="tts_bar_rate_control">Puhenopeus, nykyinen %1$s</string>

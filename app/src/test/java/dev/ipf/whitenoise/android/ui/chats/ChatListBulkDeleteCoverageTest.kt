@@ -70,7 +70,22 @@ class ChatListBulkDeleteCoverageTest {
 
     @Test
     fun deleteGroupLocalFromChatList_neverLeavesGroup() {
-        val body = controllersSource().readText().kotlinFunctionBody("deleteGroupLocalFromChatList")
+        val controller = controllersSource()
+        val entry =
+            controller.readText().requiredSection(
+                "internal suspend fun deleteGroupLocalFromChatList(",
+                "suspend fun transferAdminThenDeleteFromChatList(",
+            )
+        val departure = File(controller.parentFile, "ChatsControllerDeparture.kt").readText()
+        val removal =
+            departure.requiredSection(
+                "internal suspend fun ChatsController.runLocalChatListRemoval(",
+                "internal suspend fun ChatsController.prepareChatListDeparture(",
+            )
+        val body = removal.kotlinFunctionBody("runLocalChatListRemoval")
+        val binding = departure.kotlinFunctionBody("captureDepartureBinding")
+        val session = departure.kotlinFunctionBody("departureSessionAvailable")
+        assertTrue("the local wipe entry must delegate to the departure owner", "runLocalChatListRemoval(" in entry)
 
         assertTrue(
             "local chat-list wipe must use the bounded, reconciled local cleanup",
@@ -85,12 +100,23 @@ class ChatListBulkDeleteCoverageTest {
             "removeChatRow" in body && "restoreRemovedChatRow" in body,
         )
         assertTrue(
-            "local wipe must fence account, bind, runtime, sign-out and wipe changes",
-            "chatListDepartureIsCurrent(account, epoch, runtime)" in body,
+            "local wipe must use its captured binding and reject retained-account reactivation",
+            "captureDepartureBinding()?.let" in removal &&
+                "binding.isCurrent() && appState.retainedAccountReactivationRef == null" in body,
+        )
+        assertTrue(
+            "the captured binding must fence the controller account and bind epoch",
+            "accountRef == account && isActiveBindEpoch(epoch)" in binding &&
+                "departureSessionAvailable(account, runtime)" in binding,
+        )
+        assertTrue(
+            "the captured session must fence account, runtime, sign-out and wipe changes",
+            "appState.activeAccountRef == account && appState.runtimeGeneration == runtime" in session &&
+                "!appState.signOutInProgress && !appState.wipeInProgress" in session,
         )
         assertTrue(
             "local wipe must report only a current terminal failure",
-            "if (isCurrent()) {" in body && "appState.presentLocalDeleteFailure(" in body,
+            "if (isCurrent() && observer.presentsFailure)" in body && "appState.presentLocalDeleteFailure(" in body,
         )
     }
 

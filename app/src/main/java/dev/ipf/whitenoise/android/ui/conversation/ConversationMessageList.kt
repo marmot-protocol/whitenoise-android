@@ -56,7 +56,6 @@ internal fun ConversationMessageList(
     val scope = transcript.scope
     val navigationState = transcript.search.navigationState
     val loadFailurePlacement = transcript.search.loadFailurePlacement
-    val transcriptPresentationNeedsRetry = transcript.search.transcriptPresentationNeedsRetry
     val timelineViewport = transcript.chrome.timelineViewport
     val routeTransitionInProgress = transcript.routeTransitionInProgress
     val list = transcript.list
@@ -141,6 +140,7 @@ internal fun ConversationMessageList(
                     .drawWithContent {
                         if (transcriptRevealReady()) {
                             drawContent()
+                            if (renderedTimeline.isNotEmpty()) navigationState.markTranscriptPresented()
                             ConversationTranscriptDrawProbe.drawn(
                                 controller,
                                 composedTranscriptRows,
@@ -272,10 +272,7 @@ internal fun ConversationMessageList(
             item(key = "top-spacer", contentType = TimelineContentType.TopSpacer) { Spacer(Modifier.height(4.dp)) }
         }
         ConversationInitialLoadingOverlay(
-            visible =
-                !transcriptReadyToReveal &&
-                    !transcriptPresentationNeedsRetry &&
-                    !seededTailAlignmentRecoveryVisible,
+            visible = transcript.showsAnchoredLoadingOverlay(),
             graceMillis = CONVERSATION_ANCHORED_LOADING_GRACE_MILLIS,
             routeTransitionInProgress = routeTransitionInProgress,
         )

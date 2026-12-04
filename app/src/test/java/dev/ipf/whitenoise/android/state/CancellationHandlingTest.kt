@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.conversationControllerSource
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -47,16 +46,6 @@ class CancellationHandlingTest {
     fun issue1457FallbackSitesUseCancellationSafeWrappers() {
         val appState = appStateSource().readText()
         val profilePresentations = sourceFile("AppProfilePresentations.kt").readText()
-        val forwardText = sourceFile("AppStateForwarding.kt").readText().functionBody("forwardText")
-        val wrapperStart = forwardText.indexOf("runCatchingCancellable {")
-        assertTrue("forwardText must use cancellation-safe result handling", wrapperStart >= 0)
-        val wrapperBrace = forwardText.indexOf('{', wrapperStart)
-        val wrappedBlock = forwardText.kotlinBlockFrom(wrapperBrace, "forwardText cancellation-safe wrapper")
-        val failureHandler = forwardText.indexOf(".onFailure", wrapperBrace + wrappedBlock.length)
-
-        assertTrue("forwardText send must stay inside the cancellation-safe wrapper", "sendText(" in wrappedBlock)
-        assertTrue("forwardText failure handler must follow the wrapped send", failureHandler >= 0)
-        assertFalse("forwardText must not use plain runCatching around sendText", Regex("""runCatching\s*\{[^}]*sendText""").containsMatchIn(forwardText))
 
         val compactAppState =
             (appState + sourceFile("AppStateRelayLists.kt").readText() + profilePresentations)

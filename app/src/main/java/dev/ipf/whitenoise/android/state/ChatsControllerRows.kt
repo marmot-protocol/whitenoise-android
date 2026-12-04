@@ -257,7 +257,7 @@ internal fun ChatsController.replaceChatRows(
     }
 }
 
-internal fun ChatsController.snapshotChatRowForRemoval(groupIdHex: String): RemovedChatRowSnapshot? {
+private fun ChatsController.snapshotChatRowForRemoval(groupIdHex: String): RemovedChatRowSnapshot? {
     val rowKey = chatRowKey(groupIdHex)
     val optimisticState = optimisticChatListPreviewByGroup[rowKey]
     val row = optimisticState?.baselineRow ?: chatRowsByGroup[rowKey] ?: return null
@@ -273,6 +273,19 @@ internal fun ChatsController.removeChatRowOptimistically(groupIdHex: String): Re
     val snapshot = snapshotChatRowForRemoval(groupIdHex)
     removeChatRow(groupIdHex, optimistic = true, removal = MembershipRemoval.LocalDeletion)
     return snapshot
+}
+
+internal fun ChatsController.restoreRemovedChatRow(snapshot: RemovedChatRowSnapshot) {
+    val rowKey = chatRowKey(snapshot.row.groupIdHex)
+    if (chatRowsByGroup.containsKey(rowKey)) return
+    chatRowsByGroup[rowKey] = snapshot.row
+    activitySequenceByGroup[rowKey] = snapshot.activitySequence
+    snapshot.optimisticState?.let { state ->
+        optimisticChatListPreviewByGroup[rowKey] = state
+        materializeOptimisticChatListPreview(rowKey, state)
+    }
+    noteMaterializedGroupMembershipChanged(removal = MembershipRemoval.None)
+    scheduleRecompute()
 }
 
 /**

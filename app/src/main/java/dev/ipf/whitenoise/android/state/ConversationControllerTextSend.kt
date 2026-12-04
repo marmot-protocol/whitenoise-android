@@ -95,11 +95,12 @@ internal fun ConversationController.insertOptimisticTextSend(
     durableAcceptanceCallbacks[optimisticKey] = onDurablyAccepted
     messageById[tempId] = optimistic
     val chatListPreviewReserved =
-        appState.reserveOptimisticSentPreview(
-            conversationAccountRef,
-            group.groupIdHex,
-            tempId,
-        )
+        appState
+            .boundChats(conversationAccountRef)
+            ?.reserveOptimisticSentPreview(
+                group.groupIdHex,
+                tempId,
+            ) == true
     publishTimelineFromIndexes()
     return OptimisticTextSendRow(optimisticKey, tempId, optimistic, optimisticOrder, chatListPreviewReserved)
 }
@@ -155,11 +156,12 @@ internal fun ConversationController.applyOptimisticSendPreview(
     requireOptimisticSendNotCancelled(row.key)
     val previewApplied =
         row.chatListPreviewReserved &&
-            appState.applyReservedOptimisticSentPreview(
-                conversationAccountRef,
-                group.groupIdHex,
-                sentPreview(row.tempId, row.record.plaintext, presented.contentTokens, row.record.recordedAt),
-            )
+            appState
+                .boundChats(conversationAccountRef)
+                ?.applyReservedOptimisticSentPreview(
+                    group.groupIdHex,
+                    sentPreview(row.tempId, row.record.plaintext, presented.contentTokens, row.record.recordedAt),
+                ) == true
     if (!previewApplied) {
         // No bound row to bump (pre-first-frame open, brand-new group,
         // account-pinned window) — the engine echo will still update the

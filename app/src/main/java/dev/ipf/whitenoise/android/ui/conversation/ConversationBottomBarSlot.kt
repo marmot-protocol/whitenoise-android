@@ -213,7 +213,7 @@ internal fun ConversationBottomBarSlot(
                                     onPreview = { if (!attachments.sendClaim.isHeld) attachments.previewIndex = it },
                                     onRemoveMedia = { slot ->
                                         if (!attachments.sendClaim.isHeld) {
-                                            attachments.draftState.releasePreparedPhoto(slot.id)
+                                            attachments.draftState.releasePreparedPhoto(slot)
                                             attachments.mediaSlots =
                                                 attachments.mediaSlots.filterNot { it.id == slot.id }
                                         }

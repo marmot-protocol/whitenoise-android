@@ -178,6 +178,8 @@ internal class NotificationBootstrapTestFixture(
     private val timelinePage: TimelinePageFfi? = null,
     // Per-call timeline and read-state hooks for deletion and read-gate scenarios (#3323, #2065).
     private val onTimelineMessages: ((accountRef: String, groupIdHex: String) -> TimelinePageFfi?)? = null,
+    // The whole query, for scenarios whose answer depends on the requested window, such as its limit.
+    private val onTimelineQuery: ((accountRef: String, query: TimelineMessageQueryFfi) -> TimelinePageFfi?)? = null,
     private val onChatListRow: ((accountRef: String, groupIdHex: String) -> ChatListRowFfi?)? = null,
     private val onGroupDetails: ((accountRef: String, groupIdHex: String) -> GroupDetailsFfi?)? = null,
     private val messageRecords: List<AppMessageRecordFfi> = emptyList(),
@@ -600,7 +602,8 @@ internal class NotificationBootstrapTestFixture(
                 "timelineMessages" -> {
                     notificationTimelineCalls.incrementAndGet()
                     val query = arguments?.get(1) as TimelineMessageQueryFfi
-                    onTimelineMessages?.invoke(arguments[0] as String, query.groupIdHex.orEmpty())
+                    onTimelineQuery?.invoke(arguments[0] as String, query)
+                        ?: onTimelineMessages?.invoke(arguments[0] as String, query.groupIdHex.orEmpty())
                         ?: timelinePage
                         // An exhausted, empty page: recovery probes conclude
                         // NotCommitted deterministically instead of erroring.

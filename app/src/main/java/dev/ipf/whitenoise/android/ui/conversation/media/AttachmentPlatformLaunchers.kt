@@ -24,9 +24,9 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Saves through a chosen destination; [beforeCopy] rechecks the save's owner once the picker returns. */
+/** Saves through a chosen destination, checking ownership before and after the write. */
 internal typealias DocumentSaveFallback =
-    suspend (source: File, fileName: String, mediaType: String, beforeCopy: () -> Unit) -> Unit
+    suspend (source: File, fileName: String, mediaType: String, beforePublish: () -> Unit) -> Unit
 private typealias ExternalAttachmentOpen = suspend (File, String, String) -> OpenAttachmentResult
 internal typealias AttachmentOpener =
     suspend (File, String, String, InstallerPermissionPersistence?, AttachmentDispatchGuard?) -> OpenAttachmentResult
@@ -189,7 +189,8 @@ internal fun androidPackageInstallPermissionIntent(context: Context): Intent =
 
 /**
  * Saves [source] to Downloads, or through [fallback]'s chosen destination when Downloads fails. [beforePublish]
- * throws once the save has lost its owner; it runs before Downloads publishes, before the picker and after it.
+ * throws once the save has lost its owner. It runs before Downloads publishes, before opening the picker, and
+ * before and after writing a picked destination.
  */
 internal suspend fun saveDocumentWithFallback(
     context: Context,

@@ -202,7 +202,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             val state = appState()
             val controller = ChatsController(state, accountRef) { _, _ -> emptyList() }
             try {
-                state.chatsController = controller
+                state.attachChatsController(controller)
                 controller.setChatListVisible(false)
                 controller.applyChatListRow(chatRow(mountedGroup))
                 controller.setChatListVisible(true)

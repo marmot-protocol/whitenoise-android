@@ -26,14 +26,6 @@
         "test_ids": [
           "ACC-014"
         ]
-      },
-      {
-        "surface": "Read-aloud external engine consent and dismissal",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "internal suspend fun confirmTtsPlaybackTrust(",
-        "test_ids": [
-          "TTS-003"
-        ]
       }
     ],
     "notification_content_contracts": [
@@ -271,6 +263,14 @@
         "anchor": "fun mentionDisplayName(",
         "test_ids": [
           "CON-011"
+        ]
+      },
+      {
+        "surface": "Bootstrap runtime constructed and configured in one IO hop",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+        "anchor": "private suspend fun openBootstrapRuntimeLocked(): AppMarmotRuntime =",
+        "test_ids": [
+          "INT-003"
         ]
       }
     ]

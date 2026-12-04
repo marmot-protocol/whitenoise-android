@@ -32,6 +32,8 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatListWindowHandle
@@ -49,11 +51,11 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.emptyGroupRecord
 import dev.ipf.whitenoise.android.state.emptyTimelinePage
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_ROW_PLACEMENT_MILLIS
 import dev.ipf.whitenoise.android.ui.chats.performUnreadFilterAction
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import org.junit.Assert.assertEquals
@@ -343,8 +345,6 @@ internal class ReturnFixture(
     additionalAccounts: List<AccountSummaryFfi> = emptyList(),
     rowCount: Int = 6,
     customizeRow: (Int, ChatListRowFfi) -> ChatListRowFfi = { _, row -> row },
-    /** When given, opening any chat other than [target] waits for this signal before its timeline opens. */
-    otherChatTimelineGate: CompletableDeferred<Unit>? = null,
     /** One script per conversation open, in open order; the default opens a single ready conversation. */
     timelineScripts: List<ScriptedConversationTimelineSubscription> =
         listOf(ScriptedConversationTimelineSubscription(emptyTimelinePage())),
@@ -356,6 +356,7 @@ internal class ReturnFixture(
     private val beforeChatListRow: (groupIdHex: String) -> Unit = {},
     /** Whether an account holds a chat; by default every account holds every row's chat. */
     private val holdsChat: (accountRef: String, groupIdHex: String) -> Boolean = { _, _ -> true },
+    private val searchableMessages: List<TimelineMessageRecordFfi> = emptyList(),
 ) {
     val unreadSnapshotReads = AtomicInteger()
     val avatarReads = AtomicInteger()
@@ -386,9 +387,8 @@ internal class ReturnFixture(
     private val liveSubscriptions =
         if (distinctGroupsPerRow) {
             ConversationLiveSubscriptions(
-                openTimeline = { _, groupIdHex, _ ->
+                openTimeline = { _, _, _ ->
                     val index = timelineOpens.getAndIncrement()
-                    holdOtherChat(otherChatTimelineGate, groupIdHex)
                     beforeTimelineOpen(index)
                     timelineScripts[index]
                 },
@@ -404,9 +404,8 @@ internal class ReturnFixture(
                 ScriptedConversationLiveSubscriptions(timelineScripts, conversationTimelineTestGroup()).subscriptions
             ConversationLiveSubscriptions(
                 // The nth open gets script n even when the hook holds an earlier open past a later one.
-                openTimeline = { _, groupIdHex, _ ->
+                openTimeline = { _, _, _ ->
                     val index = timelineOpens.getAndIncrement()
-                    holdOtherChat(otherChatTimelineGate, groupIdHex)
                     beforeTimelineOpen(index)
                     timelineScripts[index]
                 },
@@ -462,6 +461,7 @@ internal class ReturnFixture(
                         ),
                     )
                 "groupDetails" -> groupDetails(args?.getOrNull(1) as? String)
+                "timelineMessages" -> searchMessages((args!![1] as TimelineMessageQueryFfi).search)
                 "chatListRow" -> {
                     val groupIdHex = args?.getOrNull(1) as String
                     beforeChatListRow(groupIdHex)
@@ -476,10 +476,21 @@ internal class ReturnFixture(
                     operation.startCoroutine(args.last() as Continuation<List<AvatarBytesFfi>>)
                     COROUTINE_SUSPENDED
                 }
-                "requestAvatarAssets" -> avatarRequests.incrementAndGet().let { emptyList<AvatarAssetFfi>() }
+                "requestAvatarAssets" -> {
+                    avatarRequests.incrementAndGet()
+                    emptyList<AvatarAssetFfi>()
+                }
                 else -> objectMethod(proxy, method.name, args)
             }
         } as MarmotInterface
+
+    private fun searchMessages(search: String?) =
+        if (search == null) {
+            emptyTimelinePage()
+        } else {
+            val matches = searchableMessages.filter { it.plaintext.contains(search, ignoreCase = true) }
+            timelinePage(*matches.toTypedArray())
+        }
 
     /** Implements object identity without disguising unexpected native enrichment calls. */
     private fun objectMethod(
@@ -620,12 +631,4 @@ private class ReturnGroups(
 
     /** Receives are owned and cancelled by the production controller. */
     override fun close() = Unit
-}
-
-/** Holds a non-target chat's timeline open on [gate], after its open index is taken, so scripts keep their order. */
-private suspend fun holdOtherChat(
-    gate: CompletableDeferred<Unit>?,
-    groupIdHex: String,
-) {
-    if (gate != null && !groupIdHex.equals(ConversationTimelineTestIds.GROUP_ID, ignoreCase = true)) gate.await()
 }
