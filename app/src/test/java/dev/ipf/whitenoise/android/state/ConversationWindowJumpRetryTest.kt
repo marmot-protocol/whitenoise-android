@@ -37,6 +37,30 @@ class ConversationWindowJumpRetryTest {
             assertEquals(1, jumps)
         }
 
+    /** A reply tap or a drag during the wait prevents another search jump from moving the window. */
+    @Test
+    fun supersededNavigationDoesNotJumpAgain() =
+        runBlocking {
+            var ownsNavigation = true
+            var jumps = 0
+
+            val result =
+                retryConversationWindowJump(
+                    subscription = ScriptedConversationTimelineSubscription(snapshotPage = targetPage()),
+                    messageIdHex = TARGET_ID,
+                    targetLoaded = { false },
+                    jumpIfActive = { _, _ ->
+                        jumps++
+                        ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(targetPage()))
+                    },
+                    installPage = { launch { ownsNavigation = false } },
+                    isCurrent = { ownsNavigation },
+                )
+
+            assertEquals(ConversationWindowJumpResult.RETRYABLE, result)
+            assertEquals(1, jumps)
+        }
+
     /** The final jump still waits for an overtaking apply before offering Retry. */
     @Test
     fun overtakenFinalJumpStillWaitsForTheTarget() =

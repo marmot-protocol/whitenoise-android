@@ -248,7 +248,7 @@ internal class ConversationMessageNavigator(
                             ownsNavigation = ::ownsScrollIntent,
                             interruptible = { it == MessageAvailability.RETRYABLE },
                             superseded = MessageAvailability.RETRYABLE,
-                        ) { controller.loadMessageAvailability(target) }
+                        ) { controller.loadMessageAvailability(target, isCurrent = ::ownsScrollIntent) }
                     },
                     loadedRecord = { controller.timeline.firstOrNull { it.record.messageIdHex == target }?.projected },
                     center = { isUnavailable ->

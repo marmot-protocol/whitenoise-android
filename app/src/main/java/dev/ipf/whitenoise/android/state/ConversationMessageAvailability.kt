@@ -31,8 +31,9 @@ internal enum class ConversationWindowJumpResult {
 internal suspend fun ConversationController.loadMessageAvailability(
     messageIdHex: String,
     maxOlderPages: Int = ReplyNavigation.MaxOlderPages,
+    isCurrent: () -> Boolean = { true },
 ): MessageAvailability =
-    materializeMessage(messageIdHex, maxOlderPages).also { availability ->
+    materializeMessage(messageIdHex, maxOlderPages, isCurrent).also { availability ->
         if (availability == MessageAvailability.AVAILABLE) awaitEventCardHoldReleased()
     }
 
@@ -41,11 +42,12 @@ internal suspend fun ConversationController.loadMessageAvailability(
 private suspend fun ConversationController.materializeMessage(
     messageIdHex: String,
     maxOlderPages: Int,
+    isCurrent: () -> Boolean,
 ): MessageAvailability {
     if (timelineRecords.containsKey(messageIdHex)) {
         return if (isMessagePublished(messageIdHex)) MessageAvailability.AVAILABLE else MessageAvailability.RETRYABLE
     }
-    when (jumpWindowToMessage(messageIdHex)) {
+    when (jumpWindowToMessage(messageIdHex, isCurrent)) {
         ConversationWindowJumpResult.AVAILABLE -> return MessageAvailability.AVAILABLE
         ConversationWindowJumpResult.MISSING -> return MessageAvailability.MISSING
         ConversationWindowJumpResult.RETRYABLE -> return MessageAvailability.RETRYABLE
@@ -60,7 +62,7 @@ private suspend fun ConversationController.materializeMessage(
             maxOlderPages = maxOlderPages,
         )
     ) {
-        if (loadOlderPageInternal() != ConversationPageLoad.ADVANCED) break
+        if (!isCurrent() || loadOlderPageInternal() != ConversationPageLoad.ADVANCED) break
         loadedPageCount += 1
     }
     return currentMessageAvailability(messageIdHex)
@@ -83,12 +85,16 @@ suspend fun ConversationController.loadUntilMessageAvailable(
 ): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages) == MessageAvailability.AVAILABLE
 
 /** Recenters the active window while preserving retryable, missing and unsupported outcomes. */
-private suspend fun ConversationController.jumpWindowToMessage(messageIdHex: String): ConversationWindowJumpResult =
+private suspend fun ConversationController.jumpWindowToMessage(
+    messageIdHex: String,
+    isCurrent: () -> Boolean,
+): ConversationWindowJumpResult =
     retryConversationWindowJump(
         subscription = timelineSubscription,
         messageIdHex = messageIdHex,
         targetLoaded = { isMessagePublished(messageIdHex) },
-        jumpIfActive = ::jumpIfSubscriptionActive,
+        isCurrent = isCurrent,
+        jumpIfActive = { subscription, id -> jumpIfSubscriptionActive(subscription, id, isCurrent) },
         installPage = { page ->
             // The jumped-to window shows once its cards are read, so the landing never composes a card Loading.
             val warmed = warmLaterPageEventCards(page, anchorMessageId = messageIdHex)
@@ -112,13 +118,14 @@ private suspend fun ConversationController.jumpWindowToMessage(messageIdHex: Str
 private suspend fun ConversationController.jumpIfSubscriptionActive(
     subscription: ConversationTimelineSubscriptionHandle,
     messageIdHex: String,
+    isCurrent: () -> Boolean,
 ): ConversationJumpOutcome? =
     timelineSubscriptionActiveCallMutex.withLock {
         val stillActive =
             synchronized(liveSubscriptionLock) {
                 !accountTeardownRequested && timelineSubscription === subscription
             }
-        if (!stillActive) return@withLock null
+        if (!stillActive || !isCurrent()) return@withLock null
         runCatchingCancellable {
             tracedPagingSection(ConversationPagingTraceSection.WINDOW) {
                 withContext(Dispatchers.IO) { subscription.jumpToMessage(messageIdHex) }

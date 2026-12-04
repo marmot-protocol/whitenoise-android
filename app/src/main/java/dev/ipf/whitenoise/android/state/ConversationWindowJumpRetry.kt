@@ -6,6 +6,8 @@ import kotlinx.coroutines.delay
 /**
  * Retries revision races and window preparation without collapsing them into a missing-target result.
  * An advanced replacement counts as available only after its exact target is installed.
+ * Superseded navigation issues no further jumps. A jump already installed by the subscription still
+ * needs to publish its page, since the subscription deduplicates the stream echo.
  */
 @Suppress("ReturnCount")
 internal suspend fun retryConversationWindowJump(
@@ -14,9 +16,11 @@ internal suspend fun retryConversationWindowJump(
     targetLoaded: () -> Boolean,
     jumpIfActive: suspend (ConversationTimelineSubscriptionHandle, String) -> ConversationJumpOutcome?,
     installPage: suspend (TimelinePageFfi) -> Unit,
+    isCurrent: () -> Boolean = { true },
 ): ConversationWindowJumpResult {
     if (subscription == null) return ConversationWindowJumpResult.RETRYABLE
     repeat(CONVERSATION_JUMP_RETRY_ATTEMPTS) { attempt ->
+        if (!isCurrent()) return ConversationWindowJumpResult.RETRYABLE
         val lastAttempt = attempt == CONVERSATION_JUMP_RETRY_ATTEMPTS - 1
         val result =
             when (val jump = jumpIfActive(subscription, messageIdHex)) {
