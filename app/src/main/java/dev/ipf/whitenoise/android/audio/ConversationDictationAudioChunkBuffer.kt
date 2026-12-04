@@ -119,7 +119,9 @@ internal class ConversationDictationAudioChunkBuffer(
     fun poll(followingBytes: Int = 0): ConversationDictationAudioChunk? {
         val boundaryHeld = !finished && queued.size == 1 && currentSize < minimumTailBytes
         val contextHeld =
-            !finished && followingBytes > 0 && queued.isNotEmpty() &&
+            !finished &&
+                followingBytes > 0 &&
+                queued.isNotEmpty() &&
                 currentSize + queued.sumOf { it.pcm.size } - queued.first.pcm.size < followingBytes
         return if (inFlight.isNotEmpty() || boundaryHeld || contextHeld) {
             null

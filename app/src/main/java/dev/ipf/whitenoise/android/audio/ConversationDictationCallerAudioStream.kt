@@ -126,13 +126,14 @@ internal class ConversationDictationCallerAudioStream(
     /** Requeues the rejected new input with its immediately preceding recognized PCM. */
     fun retryWithContext(): Boolean {
         val owned = request.get()
+        val requireContiguous = contextEdges != null
         return if (owned == null ||
-            !buffer.requests.canRetryWithContext(owned) ||
+            !buffer.requests.canRetryWithContext(owned, requireContiguous) ||
             !settled.compareAndSet(false, true)
         ) {
             false
         } else {
-            val requeued = buffer.requests.retryWithContext(owned)
+            val requeued = buffer.requests.retryWithContext(owned, requireContiguous)
             request.set(null)
             chunk.set(null)
             capture.streamSettled(this)

@@ -130,7 +130,8 @@ class ConversationDictationContextEdgesTest {
         assertTrue(buffer.acknowledge(next.chunk.chunkId))
         buffer.finish()
         val last = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
-        assertFalse(buffer.requests.canRetryWithContext(last))
+        assertFalse(buffer.requests.canRetryWithContext(last, requireContiguous = true))
+        assertTrue(buffer.requests.canRetryWithContext(last))
         assertArrayEquals(ByteArray(96_000), checkNotNull(buffer.requests.edgeContext(last, edges)).leading)
     }
 
@@ -190,6 +191,29 @@ class ConversationDictationContextEdgesTest {
         val replay = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
         assertEquals(listOf(plain.chunk), replay.replayParts)
         assertArrayEquals(ByteArray(96_000), checkNotNull(buffer.requests.edgeContext(replay, edges)).leading)
+        buffer.discard()
+    }
+
+    @Test
+    fun aFramedAttemptDropsGapReplayScheduledByAnUnframedProvider() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)
+        repeat(3) { index ->
+            val part = ByteArray(320_000) { (index + 1).toByte() }
+            assertTrue(buffer.append(part, part.size, hasSpeech = true))
+            assertTrue(buffer.sealCurrentIfAtLeast(part.size))
+        }
+        buffer.finish()
+        val opening = checkNotNull(buffer.requests.pollRequest())
+        assertNotNull(buffer.requests.acknowledge(opening, "opening words"))
+        val skipped = checkNotNull(buffer.requests.pollRequest())
+        assertTrue(buffer.acknowledge(skipped.chunk.chunkId))
+        val next = checkNotNull(buffer.requests.pollRequest())
+        assertTrue(buffer.requests.retryWithContext(next))
+
+        val framed = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertTrue(framed.replayParts.isEmpty())
+        assertArrayEquals(ByteArray(96_000), checkNotNull(buffer.requests.edgeContext(framed, edges)).leading)
+        assertNotNull(buffer.requests.acknowledge(framed, "final words"))
         buffer.discard()
     }
 

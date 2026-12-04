@@ -88,9 +88,7 @@ internal fun conversationDictationContextEdges(
     }
 
 /** Reads the capability from the service's meta-data, and only for the offline service. */
-internal fun PackageManager.conversationDictationContextEdges(
-    component: ComponentName,
-): ConversationDictationContextEdges? =
+internal fun PackageManager.conversationDictationContextEdges(component: ComponentName): ConversationDictationContextEdges? =
     conversationDictationContextEdges(component) {
         runCatching {
             getServiceInfo(component, PackageManager.GET_META_DATA)

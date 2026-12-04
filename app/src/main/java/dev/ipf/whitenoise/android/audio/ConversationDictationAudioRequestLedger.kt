@@ -21,6 +21,11 @@ internal class ConversationDictationAudioRequestLedger(
         val leading: ByteArray? = null,
     ) {
         val bytes: Int get() = parts.sumOf { it.pcm.size }
+
+        val contiguous: Boolean =
+            parts.zipWithNext().all { (left, right) -> left.lastSampleExclusive == right.firstSample }
+
+        fun continuesWith(chunk: ConversationDictationAudioChunk): Boolean = parts.last().lastSampleExclusive == chunk.firstSample && contiguous
     }
 
     private var anchor: Anchor? = null
@@ -32,7 +37,11 @@ internal class ConversationDictationAudioRequestLedger(
     fun pollRequest(followingBytes: Int = 0): ConversationDictationAudioRequest? =
         synchronized(buffer) {
             val chunk = buffer.poll(followingBytes) ?: return@synchronized null
-            val previous = anchor?.takeIf { contextChunkId == chunk.chunkId }
+            val previous =
+                anchor?.takeIf {
+                    contextChunkId == chunk.chunkId && (followingBytes == 0 || it.continuesWith(chunk))
+                }
+            if (previous == null) contextChunkId = null
             ConversationDictationAudioRequest(chunk, previous?.parts.orEmpty(), previous?.spanId).also {
                 activeRequest = it
             }
@@ -57,9 +66,15 @@ internal class ConversationDictationAudioRequestLedger(
                 val replayed = previous?.leading?.takeIf { previous.parts == request.replayParts }
                 replayed?.let { copyRightAligned(listOf(it), leading) }
             } else {
-                val continues = previous?.parts?.lastOrNull()?.lastSampleExclusive == request.chunk.firstSample
-                if (previous != null && continues) {
-                    copyRightAligned(listOfNotNull(previous.leading) + previous.parts.map { it.pcm }, leading)
+                val last = previous?.parts?.last()
+                if (previous != null && last?.lastSampleExclusive == request.chunk.firstSample) {
+                    val sources =
+                        if (previous.contiguous) {
+                            listOfNotNull(previous.leading) + previous.parts.map { it.pcm }
+                        } else {
+                            listOf(last.pcm)
+                        }
+                    copyRightAligned(sources, leading)
                 }
             }
             pendingLeading?.fill(0)
@@ -68,21 +83,27 @@ internal class ConversationDictationAudioRequestLedger(
         }
 
     /** Read-only admission lets the feeder retire its lease before requeueing. */
-    fun canRetryWithContext(request: ConversationDictationAudioRequest): Boolean =
+    fun canRetryWithContext(
+        request: ConversationDictationAudioRequest,
+        requireContiguous: Boolean = false,
+    ): Boolean =
         synchronized(buffer) {
             val previous = anchor
             val fits =
                 previous != null &&
                     request.replacedSpanId == null &&
-                    previous.parts.lastOrNull()?.lastSampleExclusive == request.chunk.firstSample &&
+                    (!requireContiguous || previous.continuesWith(request.chunk)) &&
                     previous.bytes + request.chunk.pcm.size <= buffer.requestBytes
             fits && request === activeRequest
         }
 
     /** Only a whole recognized span can be replayed inside the provider request ceiling. */
-    fun retryWithContext(request: ConversationDictationAudioRequest): Boolean =
+    fun retryWithContext(
+        request: ConversationDictationAudioRequest,
+        requireContiguous: Boolean = false,
+    ): Boolean =
         synchronized(buffer) {
-            if (!canRetryWithContext(request)) return@synchronized false
+            if (!canRetryWithContext(request, requireContiguous)) return@synchronized false
             contextChunkId = request.chunk.chunkId
             buffer.retry(request.chunk.chunkId)
         }
@@ -129,15 +150,14 @@ internal class ConversationDictationAudioRequestLedger(
     fun cancelContext(
         chunkId: Long,
         preserveReplay: Boolean = false,
-    ) =
-        synchronized(buffer) {
-            if (!preserveReplay && contextChunkId == chunkId) contextChunkId = null
-            if (activeRequest?.chunk?.chunkId == chunkId) {
-                pendingLeading?.fill(0)
-                pendingLeading = null
-                activeRequest = null
-            }
+    ) = synchronized(buffer) {
+        if (!preserveReplay && contextChunkId == chunkId) contextChunkId = null
+        if (activeRequest?.chunk?.chunkId == chunkId) {
+            pendingLeading?.fill(0)
+            pendingLeading = null
+            activeRequest = null
         }
+    }
 
     /** Volatile recognized context is wiped with the capture it belongs to. */
     fun discard() =
