@@ -15,12 +15,39 @@ internal class ConversationDictationAudioRequestLedger(
     private var anchor: Anchor? = null
     private var contextChunkId: Long? = null
 
-    /** Claims one new chunk with its exact optional replay span. */
-    fun pollRequest(): ConversationDictationAudioRequest? =
+    /** Claims one new chunk with its exact optional replay span once [followingBytes] of successor audio exist. */
+    fun pollRequest(followingBytes: Int = 0): ConversationDictationAudioRequest? =
         synchronized(buffer) {
-            val chunk = buffer.poll() ?: return@synchronized null
+            val chunk = buffer.poll(followingBytes) ?: return@synchronized null
             val previous = anchor?.takeIf { contextChunkId == chunk.chunkId }
             ConversationDictationAudioRequest(chunk, previous?.parts.orEmpty(), previous?.spanId)
+        }
+
+    /**
+     * Copies the audio on both sides of a claimed request for a provider that settles its edges.
+     *
+     * Leading context is the end of the recognized span this request continues, so it exists only
+     * when that span ends exactly where the request starts. A replay already begins with that span,
+     * and a request after a gap has nothing before it; both get silence.
+     */
+    fun edgeContext(
+        request: ConversationDictationAudioRequest,
+        edges: ConversationDictationContextEdges,
+    ): ConversationDictationEdgeContext =
+        synchronized(buffer) {
+            val leading = ByteArray(edges.leadingBytes)
+            val previous = anchor?.parts
+            val continues = previous?.lastOrNull()?.lastSampleExclusive == request.chunk.firstSample
+            if (request.replayParts.isEmpty() && previous != null && continues) {
+                var end = leading.size
+                for (part in previous.asReversed()) {
+                    if (end == 0) break
+                    val take = minOf(end, part.pcm.size)
+                    part.pcm.copyInto(leading, destinationOffset = end - take, startIndex = part.pcm.size - take)
+                    end -= take
+                }
+            }
+            ConversationDictationEdgeContext(leading, buffer.copyFollowing(request.chunk, edges.trailingBytes))
         }
 
     /** Read-only admission lets the feeder retire its lease before requeueing. */

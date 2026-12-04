@@ -23,6 +23,8 @@ internal class ConversationDictationCallerAudioStream(
     private val buffer: ConversationDictationAudioChunkBuffer,
     private val pipeWriter: ConversationDictationAudioPipeWriter,
     private val onFailure: (ConversationDictationCallerAudioFailure) -> Unit,
+    /** Context lengths declared to the provider; null sends the request audio alone. */
+    val contextEdges: ConversationDictationContextEdges? = null,
 ) {
     private val feeding = AtomicBoolean(false)
     private val settled = AtomicBoolean(false)
@@ -161,7 +163,7 @@ internal class ConversationDictationCallerAudioStream(
         try {
             var owned: ConversationDictationAudioRequest? = null
             while (feedOpen() && owned == null) {
-                owned = buffer.requests.pollRequest()
+                owned = buffer.requests.pollRequest(contextEdges?.trailingBytes ?: 0)
                 if (owned == null) Thread.sleep(PIPE_RETRY_MILLIS)
             }
             if (owned == null) {
@@ -206,15 +208,29 @@ internal class ConversationDictationCallerAudioStream(
 
     /** Feeds an owned chunk until completion, cancellation, or a bounded nonblocking-write stall. */
     private fun writeChunk(owned: ConversationDictationAudioRequest) {
+        val context = contextEdges?.let { buffer.requests.edgeContext(owned, it) }
+        try {
+            writeParts(owned, context)
+        } finally {
+            context?.wipe()
+        }
+    }
+
+    /** Writes declared leading context, the request audio, then declared trailing context. */
+    private fun writeParts(
+        owned: ConversationDictationAudioRequest,
+        context: ConversationDictationEdgeContext?,
+    ) {
         val sink = writeEnd.fileDescriptor
         var totalWritten = 0
         var stalledAt: Long? = null
-        for (part in owned.pcmParts) {
+        val parts = listOfNotNull(context?.leading) + owned.pcmParts.map { it.pcm } + listOfNotNull(context?.trailing)
+        for (pcm in parts) {
             var offset = 0
-            while (feedOpen() && offset < part.pcm.size) {
+            while (feedOpen() && offset < pcm.size) {
                 val written =
                     try {
-                        pipeWriter.write(sink, part.pcm, offset, part.pcm.size - offset)
+                        pipeWriter.write(sink, pcm, offset, pcm.size - offset)
                     } catch (failure: ErrnoException) {
                         if (failure.errno != OsConstants.EAGAIN) throw failure
                         0
@@ -241,18 +257,20 @@ internal class ConversationDictationCallerAudioStream(
             "event=caller_audio_chunk_fed chunk=${owned.chunk.chunkId} first_sample=${owned.chunk.firstSample} " +
                 "last_sample=${owned.chunk.lastSampleExclusive} replay_parts=${owned.replayParts.size} " +
                 "replay_bytes=${owned.replayParts.sumOf { it.pcm.size }} " +
-                "new_bytes=${owned.chunk.pcm.size} bytes=$totalWritten",
+                "new_bytes=${owned.chunk.pcm.size} leading_context_bytes=${context?.leading?.size ?: 0} " +
+                "trailing_context_bytes=${context?.trailing?.size ?: 0} bytes=$totalWritten",
         )
-        finishChunkFeed(owned, totalWritten)
+        finishChunkFeed(owned, totalWritten, parts.sumOf { it.size })
     }
 
     /** Marks a complete write fed, or requeues a claim that a provider terminal cut short. */
     private fun finishChunkFeed(
         owned: ConversationDictationAudioRequest,
         totalWritten: Int,
+        expectedBytes: Int,
     ) {
         // A terminal that lands during the final write still wins: its result cannot cover this feed.
-        if (totalWritten == owned.pcmParts.sumOf { it.pcm.size } && feedOpen()) {
+        if (totalWritten == expectedBytes && feedOpen()) {
             fullyFed.set(true)
         } else if (providerEnded.get() && !cancelled.get()) {
             conversationDictationDiagnostic(

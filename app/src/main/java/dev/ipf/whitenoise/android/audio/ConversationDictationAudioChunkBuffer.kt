@@ -111,16 +111,47 @@ internal class ConversationDictationAudioChunkBuffer(
         return true
     }
 
-    /** Holds the newest boundary until a useful successor exists or capture finishes. */
+    /**
+     * Holds the newest boundary until a useful successor exists or capture finishes. A caller that
+     * declares trailing context also waits until that much following audio exists.
+     */
     @Synchronized
-    fun poll(): ConversationDictationAudioChunk? {
+    fun poll(followingBytes: Int = 0): ConversationDictationAudioChunk? {
         val boundaryHeld = !finished && queued.size == 1 && currentSize < minimumTailBytes
-        return if (inFlight.isNotEmpty() || boundaryHeld) {
+        val contextHeld = !finished && queued.isNotEmpty() && bytesAfterFirstQueued() < followingBytes
+        return if (inFlight.isNotEmpty() || boundaryHeld || contextHeld) {
             null
         } else {
             queued.pollFirst()?.also { chunk -> inFlight[chunk.chunkId] = chunk }
         }
     }
+
+    /**
+     * Copies up to [length] bytes captured contiguously after [chunk], zero-filled at the end. Read
+     * only: the copied audio stays queued as the next request's own input.
+     */
+    @Synchronized
+    fun copyFollowing(
+        chunk: ConversationDictationAudioChunk,
+        length: Int,
+    ): ByteArray {
+        val copy = ByteArray(length)
+        var copied = 0
+        var expected = chunk.lastSampleExclusive
+        for (next in queued) {
+            if (copied == length || next.firstSample != expected) return copy
+            val take = minOf(length - copied, next.pcm.size)
+            next.pcm.copyInto(copy, destinationOffset = copied, endIndex = take)
+            copied += take
+            expected = next.lastSampleExclusive
+        }
+        if (copied < length && nextSample == expected) {
+            current.copyInto(copy, destinationOffset = copied, endIndex = minOf(length - copied, currentSize))
+        }
+        return copy
+    }
+
+    private fun bytesAfterFirstQueued(): Int = queued.drop(1).sumOf { it.pcm.size } + currentSize
 
     /** A final chunk is proven only after capture seals and no later PCM can extend its input. */
     @Synchronized

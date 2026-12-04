@@ -179,12 +179,20 @@ internal class ConversationDictationCallerAudio internal constructor(
     }
 
     /** Opens the only serial provider stream. The recorder itself is not restarted. */
+    @Suppress("MaxLineLength")
+    fun openProviderStream(onFailure: (ConversationDictationCallerAudioFailure) -> Unit = {}): ConversationDictationCallerAudioStream? =
+        openProviderStream(onFailure, contextEdges = null)
+
+    /** Opens the serial provider stream, framing each request with [contextEdges] when declared. */
     @Synchronized
     @Suppress("MaxLineLength", "ReturnCount")
-    fun openProviderStream(onFailure: (ConversationDictationCallerAudioFailure) -> Unit = {}): ConversationDictationCallerAudioStream? {
+    fun openProviderStream(
+        onFailure: (ConversationDictationCallerAudioFailure) -> Unit,
+        contextEdges: ConversationDictationContextEdges?,
+    ): ConversationDictationCallerAudioStream? {
         if (discarded.get()) return null
         val pipe = openPipe() ?: return null
-        val stream = ConversationDictationCallerAudioStream(this, pipe[1], pipe[0], buffer, pipeWriter, onFailure)
+        val stream = ConversationDictationCallerAudioStream(this, pipe[1], pipe[0], buffer, pipeWriter, onFailure, contextEdges)
         return if (activeStream.compareAndSet(null, stream)) {
             pendingFailure?.let { failure ->
                 stream.reportFailure(failure)
