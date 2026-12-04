@@ -3,8 +3,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.ttsStartFailureMessage
+import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
+import dev.ipf.whitenoise.android.state.ttsStartFailureText
 import dev.ipf.whitenoise.android.ui.conversation.messages.RenderedTextHit
 import dev.ipf.whitenoise.android.ui.conversation.messages.preparedHitFromRenderedHit
 import kotlinx.coroutines.Dispatchers
@@ -34,18 +36,19 @@ internal suspend fun WhiteNoiseAppState.speakTextAttachment(
         }
     val preparedHit = hit?.let { preparedHitFromRenderedHit(entry, it) }
     if (!actions.isCurrent() || (hit != null && preparedHit == null)) return
-    if (entry.text.isNotBlank() && !confirmTtsPlaybackTrust(actions::isCurrent)) return
+    val locale = Locale.getDefault()
+    if (entry.text.isNotBlank() && !confirmTtsPlaybackTrust(locale, actions::isCurrent)) return
     val started =
         entry.text.isNotBlank() &&
             speakAloudPrepared(
                 listOf(entry),
-                Locale.getDefault(),
+                locale,
                 startRenderedHit = preparedHit,
                 isCurrent = actions::isCurrent,
             )
     if (!started) {
         if (actions.isCurrent()) {
-            present(if (entry.text.isBlank()) R.string.tts_bar_error else ttsStartFailureMessage())
+            presentText(if (entry.text.isBlank()) AppText.Resource(R.string.tts_bar_error) else ttsStartFailureText())
         }
         // The prepared-start owner already cleans up its own session; never stop a replacement queue here.
     } else {

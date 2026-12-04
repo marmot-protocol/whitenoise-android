@@ -1838,6 +1838,7 @@
     <string name="tts_settings_rate_system">Système (suivre le réglage de l\'appareil)</string>
     <string name="speech_discovering">Vérification des moteurs vocaux…</string>
     <string name="speech_no_engine">Aucun moteur vocal utilisable n’est disponible.</string>
+    <string name="speech_engine_no_voice_for_language">Ce moteur n’a aucune voix en %1$s</string>
     <string name="speech_android_settings">Ouvrir les paramètres Android</string>
     <string name="android_settings_open_failed">Impossible d’ouvrir les paramètres Android.</string>
     <string name="tts_bar_rate_control">Vitesse de lecture, actuellement %1$s</string>

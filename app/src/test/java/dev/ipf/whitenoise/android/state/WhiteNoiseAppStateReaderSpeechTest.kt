@@ -418,7 +418,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
             }
 
             suspend fun startSpeech(): Boolean {
-                if (!appState.confirmTtsPlaybackTrust { true }) return false
+                if (!appState.confirmTtsPlaybackTrust(Locale.US) { true }) return false
                 return appState.speakAloud(entries, Locale.US)
             }
 
@@ -437,7 +437,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 originalRequest.respond(true)
                 assertTrue(accepted.await())
                 awaitUtterance(original)
-                assertTrue(appState.confirmTtsPlaybackTrust { true })
+                assertTrue(appState.confirmTtsPlaybackTrust(Locale.US) { true })
                 assertNull(appState.ttsPlaybackTrust.pending)
 
                 val previousStops = original.stops
@@ -458,9 +458,9 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 assertEquals(0, replacement.utterances)
 
                 attach(replacement, verified = true)
-                assertTrue(appState.confirmTtsPlaybackTrust { true })
+                assertTrue(appState.confirmTtsPlaybackTrust(Locale.US) { true })
                 attach(replacement, trust = EngineTrust.Local, enginePackage = "test.local.reader")
-                assertTrue(appState.confirmTtsPlaybackTrust { true })
+                assertTrue(appState.confirmTtsPlaybackTrust(Locale.US) { true })
             } finally {
                 appState.publishTtsResolution(null)
                 original.shutdown()
