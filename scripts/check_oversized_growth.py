@@ -13,6 +13,11 @@ parameter types and then the same file (or its renamed version) over a function 
 left another changed file, so moves and members moved to extensions on the same type
 are still checked. Among several candidates, such as overloads, the largest is used.
 A renamed function counts as new.
+
+With --develop, a change that brings develop commits the base does not have (a release
+PR into master) is compared with its merge-base with develop instead, so only code that
+is new relative to develop counts; develop PRs already enforce the rest. A change
+branched from the base itself, such as a master hotfix, keeps the given base.
 """
 import argparse
 from dataclasses import dataclass
@@ -397,11 +402,24 @@ def _git(*args: str) -> str:
     return subprocess.run(['git', *args], check=True, capture_output=True, text=True).stdout
 
 
+def comparison_base(base: str, develop: str | None) -> str:
+    """The develop merge-base when HEAD carries develop commits that `base` lacks, else `base`."""
+    if not develop:
+        return base
+    develop_base = _git('merge-base', 'HEAD', develop).strip()
+    ancestor = subprocess.run(['git', 'merge-base', '--is-ancestor', develop_base, base], capture_output=True)
+    if ancestor.returncode not in (0, 1):
+        raise subprocess.CalledProcessError(ancestor.returncode, ancestor.args, ancestor.stdout, ancestor.stderr)
+    return base if ancestor.returncode == 0 else develop_base
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base', required=True, help='git revision to compare the working tree with')
+    parser.add_argument('--develop', help='develop revision; set for changes into master (see above)')
     args = parser.parse_args(argv)
     _git('rev-parse', '--verify', '--quiet', f'{args.base}^{{commit}}')
+    args.base = comparison_base(args.base, args.develop)
     status = _git('diff', '--name-status', '-z', '-M', args.base, '--', SOURCE_ROOT).split('\0')
     files = []
     k = 0
