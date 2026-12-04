@@ -16,11 +16,16 @@ import java.math.RoundingMode
  */
 class TtsRatePreferences(
     private val context: Context,
-    private val preferences: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+    providedPreferences: SharedPreferences? = null,
 ) {
-    private val _rateOverride = MutableStateFlow(readStoredOverride())
-    val rateOverride: StateFlow<Float?> = _rateOverride.asStateFlow()
+    // Opened on first use as well: opening a file starts its load, and app state is built before the first frame.
+    private val preferences by lazy {
+        providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
+
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
+    private val _rateOverride by lazy { MutableStateFlow(readStoredOverride()) }
+    val rateOverride: StateFlow<Float?> by lazy { _rateOverride.asStateFlow() }
 
     fun setRateOverride(rate: Float?) {
         val normalized =

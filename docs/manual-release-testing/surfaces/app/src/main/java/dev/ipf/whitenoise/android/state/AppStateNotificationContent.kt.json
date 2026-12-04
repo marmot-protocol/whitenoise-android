@@ -30,15 +30,6 @@
         ]
       },
       {
-        "surface": "Read message delayed notification gate",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
-        "anchor": "fun WhiteNoiseAppState.notificationCandidateGate(",
-        "test_ids": [
-          "NTF-044",
-          "NTF-008"
-        ]
-      },
-      {
         "surface": "Read-state change notification reconciliation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
         "anchor": "fun WhiteNoiseAppState.reconcileConversationNotificationCards(",

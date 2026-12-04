@@ -7,22 +7,39 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import dev.ipf.whitenoise.android.PushWakeRecoveryStart
 import java.io.FileNotFoundException
 
-/** Public, bundled audio only; no files, account data, grants or caller-controlled paths. */
+/**
+ * Public, bundled audio only; no files, account data, grants or caller-controlled paths.
+ *
+ * Any app can ask this provider, and a request may be all that started the process, so every operation implemented
+ * here reports itself to [PushWakeRecoveryStart] before it answers or refuses.
+ */
 class NotificationToneProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
-    override fun canonicalize(uri: Uri): Uri? = tone(uri)?.let { uri }
+    /** Keeps a URI that names a bundled tone, and drops any other. */
+    override fun canonicalize(uri: Uri): Uri? {
+        PushWakeRecoveryStart.providerAsked()
+        return tone(uri)?.let { uri }
+    }
 
+    /** A canonical tone URI is already the one this provider serves. */
     override fun uncanonicalize(uri: Uri): Uri? = canonicalize(uri)
 
-    override fun getType(uri: Uri): String? = tone(uri)?.let { NotificationTone.mimeType }
+    /** Reports the audio type of a bundled tone, and nothing for any other URI. */
+    override fun getType(uri: Uri): String? {
+        PushWakeRecoveryStart.providerAsked()
+        return tone(uri)?.let { NotificationTone.mimeType }
+    }
 
+    /** Opens a bundled tone for reading; any other URI or mode is refused. */
     override fun openAssetFile(
         uri: Uri,
         mode: String,
     ): AssetFileDescriptor {
+        PushWakeRecoveryStart.providerAsked()
         val tone =
             (if (mode == "r") tone(uri) else null)
                 ?: throw FileNotFoundException(
@@ -32,6 +49,7 @@ class NotificationToneProvider : ContentProvider() {
             ?: throw FileNotFoundException("Unavailable notification tone")
     }
 
+    /** Describes a bundled tone by name, title and size, and answers nothing for any other URI. */
     override fun query(
         uri: Uri,
         projection: Array<out String>?,
@@ -39,6 +57,7 @@ class NotificationToneProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
+        PushWakeRecoveryStart.providerAsked()
         val tone = tone(uri) ?: return null
         val columns = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
         val size = openAssetFile(uri, "r").use { it.length }
@@ -58,21 +77,30 @@ class NotificationToneProvider : ContentProvider() {
 
     private fun tone(uri: Uri): NotificationTone? = NotificationTone.resolve(requireNotNull(context), uri)
 
+    /** Refused: the tones are read only. */
     override fun insert(
         uri: Uri,
         values: ContentValues?,
-    ): Uri? = throw UnsupportedOperationException("Read only")
+    ): Uri? = refuseWrite()
 
+    /** Refused: the tones are read only. */
     override fun update(
         uri: Uri,
         values: ContentValues?,
         selection: String?,
         selectionArgs: Array<out String>?,
-    ): Int = throw UnsupportedOperationException("Read only")
+    ): Int = refuseWrite()
 
+    /** Refused: the tones are read only. */
     override fun delete(
         uri: Uri,
         selection: String?,
         selectionArgs: Array<out String>?,
-    ): Int = throw UnsupportedOperationException("Read only")
+    ): Int = refuseWrite()
+
+    /** A refused write is still a request that may have started the process, so it reports before it throws. */
+    private fun refuseWrite(): Nothing {
+        PushWakeRecoveryStart.providerAsked()
+        throw UnsupportedOperationException("Read only")
+    }
 }

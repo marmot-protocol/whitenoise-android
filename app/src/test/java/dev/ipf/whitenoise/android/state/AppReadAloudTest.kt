@@ -178,6 +178,34 @@ class AppReadAloudTest {
             }
         }
 
+    /** Refresh adopts a same-package candidate whose voice report differs, so no connection takes another's report. */
+    @Test
+    fun refreshAdoptsACandidateWithADifferentVoiceReport() =
+        runBlocking {
+            val device = Locale.getDefault()
+            val withVoice = CountingVoiceTextToSpeech(Voice("Device", device, 300, 100, false, emptySet()))
+            val withoutVoice = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
+            val withVoiceAgain = CountingVoiceTextToSpeech(Voice("Device", device, 300, 100, false, emptySet()))
+            readAloud =
+                AppReadAloud(context, host, ttsEngineResolver = speechResolver(withVoice, withoutVoice, withVoiceAgain))
+            host.readAloud = readAloud
+            try {
+                readAloud.refreshTtsAvailability()
+                assertFalse(readAloud.ttsLacksVoiceFor(device))
+
+                readAloud.refreshTtsAvailability()
+                assertSame(withoutVoice, readAloud.attachedTtsHandle?.textToSpeech)
+                assertTrue(readAloud.ttsLacksVoiceFor(device))
+
+                readAloud.refreshTtsAvailability()
+                assertSame(withVoiceAgain, readAloud.attachedTtsHandle?.textToSpeech)
+                assertFalse(readAloud.ttsLacksVoiceFor(device))
+            } finally {
+                readAloud.ttsController.detachEngine()
+                readAloud.attachedTtsHandle?.release()
+            }
+        }
+
     /** Supplies real resolver handoffs with controlled Android connections to one package. */
     private fun speechResolver(vararg connections: TextToSpeech): TtsEngineResolver {
         val next = ArrayDeque(connections.toList())

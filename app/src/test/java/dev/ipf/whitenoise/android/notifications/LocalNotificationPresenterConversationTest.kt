@@ -507,8 +507,8 @@ class LocalNotificationPresenterConversationTest {
     }
 
     /**
-     * Carries the cached group image in the first payload, with its identity shortcut already published, in one
-     * alerting post and no hidden second write (#2531, #3311).
+     * Publishes the cached group image in the identity shortcut before the first payload, which carries no second
+     * copy of it (#4719), in one alerting post and no hidden second write (#2531, #3311).
      */
     @Test
     fun cachedAvatarsKeepTheAlertToOnePost() {
@@ -524,7 +524,7 @@ class LocalNotificationPresenterConversationTest {
                     publications++
                 },
                 notificationPoster = { notificationManager, tag, id, notification ->
-                    assertNotNull("First group card must already carry its image", notification.getLargeIcon())
+                    assertNull("The group card leaves its image to the shortcut", notification.getLargeIcon())
                     assertEquals(
                         "The identity shortcut must exist before the first post",
                         IconCompat.TYPE_BITMAP,
@@ -1479,7 +1479,7 @@ class LocalNotificationPresenterConversationTest {
         assertGenericConversation(manager.activeNotifications.single().notification, body, expectsShortcut = false)
     }
 
-    /** Keeps same-message text correction on the original alert channel and grouping. */
+    /** Keeps same-message text correction on the original alert channel, grouping and card generation. */
     @Test
     fun silentEnrichmentReplacesCurrentMessageWithoutDuplicatingHistory() {
         presenter.ensureChannels()
@@ -1515,6 +1515,10 @@ class LocalNotificationPresenterConversationTest {
         assertEquals(initial.groupAlertBehavior, notification.groupAlertBehavior)
         assertEquals(initial.sortKey, notification.sortKey)
         assertEquals(initial.channelId, notification.channelId)
+        assertEquals(
+            initial.extras.getString(UserEventNotificationGroup.EXTRA_GENERATION),
+            notification.extras.getString(UserEventNotificationGroup.EXTRA_GENERATION),
+        )
         assertTrue(presenter.isNotificationUpdateCurrentForEnrichment(incoming))
     }
 

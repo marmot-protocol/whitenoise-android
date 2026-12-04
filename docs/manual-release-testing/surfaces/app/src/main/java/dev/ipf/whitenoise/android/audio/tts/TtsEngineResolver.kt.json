@@ -10,6 +10,14 @@
         "test_ids": [
           "TTS-002"
         ]
+      },
+      {
+        "surface": "Discovery records the device language an engine has no voice for",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsEngineResolver.kt",
+        "anchor": "languageWithoutVoice = locale.takeIf { voiceResolution.options.isEmpty() }",
+        "test_ids": [
+          "TTS-003"
+        ]
       }
     ]
   },

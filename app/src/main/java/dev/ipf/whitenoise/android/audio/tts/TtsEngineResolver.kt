@@ -120,9 +120,21 @@ data class TtsResolutionResult(
     val engines: List<TtsEngineInfo>,
     val defaultEnginePackage: String?,
     val handle: TtsEngineHandle?,
+    /**
+     * The device language for which [handle]'s voice catalogue, read as it connected, lists no voice at all, or null.
+     * Android's language change looks its default voice up in that catalogue, so it would refuse that language and the
+     * start would retire the connection; read-aloud refuses it up front instead. Only the device language is checked,
+     * so other languages keep the ordinary start.
+     */
+    val languageWithoutVoice: Locale? = null,
+    /** The device language [handle]'s voice catalogue was checked for, or null when no engine was checked. */
+    val checkedLanguage: Locale? = null,
 ) {
     val hasUsableEngine: Boolean
         get() = status == TextToSpeech.SUCCESS && engines.isNotEmpty()
+
+    /** True when [handle] is attached and its engine has no voice for [locale]'s language. */
+    fun lacksVoiceFor(locale: Locale): Boolean = handle != null && languageWithoutVoice?.matchesLanguage(locale) == true
 
     /** Projects the resolved catalog into the settings screen's engine choice. */
     fun engineChoice(): TtsEngineChoice =
@@ -308,17 +320,13 @@ class TtsEngineResolver(
         val engines = rawEngines.toTtsEngineInfos()
         val verifiedPackage = engineCatalog.connectedEnginePackage(tts, requestedEnginePackage)
         val activePackage = verifiedPackage ?: requestedEnginePackage ?: defaultEnginePackage
-        if (engines.isEmpty() || activePackage == null || engines.none { it.packageName == activePackage }) {
-            tts.shutdown()
-            return TtsResolutionResult(
-                status = status,
-                engines = engines,
-                defaultEnginePackage = defaultEnginePackage,
-                handle = null,
-            )
-        }
-        val voiceResolution = configureResolvedEngine(tts, activePackage, selectedVoice(activePackage))
-        if (voiceResolution == null) {
+        // Every read-aloud start reads in this language, so discovery checks the one a start will set.
+        val locale = Locale.getDefault()
+        val voiceResolution =
+            activePackage
+                ?.takeIf { active -> engines.any { it.packageName == active } }
+                ?.let { active -> configureResolvedEngine(tts, locale, active, selectedVoice(active)) }
+        if (activePackage == null || voiceResolution == null) {
             tts.shutdown()
             return TtsResolutionResult(
                 status = status,
@@ -342,6 +350,9 @@ class TtsEngineResolver(
             status = status,
             engines = engines,
             defaultEnginePackage = defaultEnginePackage,
+            // Read from a catalogue Android returned, not from a failure value that a silent rebind can also produce.
+            languageWithoutVoice = locale.takeIf { voiceResolution.options.isEmpty() },
+            checkedLanguage = locale,
             handle =
                 TtsEngineHandle(
                     textToSpeech = tts,
@@ -366,15 +377,14 @@ class TtsEngineResolver(
         )
     }
 
-    /** Applies a valid saved voice or the deterministic installed offline fallback. */
+    /** Applies a valid saved voice or the deterministic installed offline fallback for [locale]. */
     private fun configureResolvedEngine(
         tts: TextToSpeech,
+        locale: Locale,
         enginePackage: String,
         requestedVoice: TtsVoiceKey?,
     ): TtsVoiceResolution? {
         if (tts.setAudioAttributes(speechAudioAttributes) != TextToSpeech.SUCCESS) return null
-        val configuredLocales = appContext.resources.configuration.locales
-        val locale = if (configuredLocales.isEmpty) Locale.getDefault() else configuredLocales[0]
         return tts.voices?.let { voices ->
             applyResolvedVoice(enginePackage, locale, voices, requestedVoice, tts::setVoice) { tts.voice }
         }
@@ -496,20 +506,6 @@ class TtsEngineResolver(
         /** Enforces language, installation, and network invariants together. */
         private fun Voice.isOfflineFor(target: Locale): Boolean = locale.matchesLanguage(target) && isInstalledOffline()
 
-        /** Matches equivalent ISO-639-1 and ISO-639-2 language codes without trusting malformed locale data. */
-        private fun Locale.matchesLanguage(other: Locale): Boolean =
-            when {
-                language.isBlank() || other.language.isBlank() -> false
-                language.equals(other.language, ignoreCase = true) -> true
-                else -> {
-                    val iso3Language = runCatching { getISO3Language() }.getOrNull()
-                    val otherIso3Language = runCatching { other.getISO3Language() }.getOrNull()
-                    !iso3Language.isNullOrBlank() &&
-                        !otherIso3Language.isNullOrBlank() &&
-                        iso3Language.equals(otherIso3Language, ignoreCase = true)
-                }
-            }
-
         const val TTS_INIT_TIMEOUT_MS = 30_000L
     }
 }
@@ -519,3 +515,17 @@ internal fun Voice.isInstalledOffline(): Boolean =
     name.isNotBlank() &&
         !isNetworkConnectionRequired &&
         !features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+
+/** Matches equivalent ISO-639-1 and ISO-639-2 language codes without trusting malformed locale data. */
+private fun Locale.matchesLanguage(other: Locale): Boolean =
+    when {
+        language.isBlank() || other.language.isBlank() -> false
+        language.equals(other.language, ignoreCase = true) -> true
+        else -> {
+            val iso3Language = runCatching { getISO3Language() }.getOrNull()
+            val otherIso3Language = runCatching { other.getISO3Language() }.getOrNull()
+            !iso3Language.isNullOrBlank() &&
+                !otherIso3Language.isNullOrBlank() &&
+                iso3Language.equals(otherIso3Language, ignoreCase = true)
+        }
+    }

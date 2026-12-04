@@ -526,9 +526,6 @@
         <item quantity="one">An %1$d Chat weiterleiten</item>
         <item quantity="other">An %1$d Chats weiterleiten</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">An %1$s Chats weitergeleitet</string>
-    <string name="toast_forwarded_partial">An %1$s Chats weitergeleitet; einige fehlgeschlagen</string>
-    <string name="toast_forward_failed">Nachricht konnte nicht weitergeleitet werden</string>
     <string name="share_to">Teilen in</string>
     <string name="share_sending_as">Senden als</string>
     <string name="share_sending_as_value">Senden als: %1$s</string>
@@ -1068,8 +1065,6 @@
     <string name="batch_delete_failures_local">Lokales Entfernen fehlgeschlagen: %1$d</string>
     <string name="batch_delete_failures_everyone">Löschen für alle fehlgeschlagen: %1$d</string>
     <string name="batch_delete_failures_mixed">Lokales Entfernen fehlgeschlagen: %1$d · Löschen für alle fehlgeschlagen: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Einige ausgewählte Nachrichten wurden weitergeleitet; einige sind fehlgeschlagen</string>
-    <string name="toast_forward_batch_failed">Ausgewählte Nachrichten konnten nicht weitergeleitet werden</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d ungelesene Nachricht</item>
         <item quantity="other">%1$d ungelesene Nachrichten</item>
@@ -1088,6 +1083,8 @@
     <string name="group_disband_confirm">Auflösen</string>
     <string name="group_disband_pending">Gruppe wird aufgelöst …</string>
     <string name="group_disband_failed">Auflösung fehlgeschlagen</string>
+    <string name="group_disband_own_blocker">Dein Konto blockiert die Auflösung. Suche auf deinen Geräten nach App-Updates.</string>
+    <string name="group_disband_member_blockers">Zum Auflösen der Gruppe wird bei %1$s eine kompatible App benötigt.</string>
     <string name="toast_couldnt_disband">Gruppe konnte nicht aufgelöst werden</string>
     <string name="toast_couldnt_enable_disbanding">Auflösung konnte nicht aktiviert werden</string>
     <string name="conversation_disbanding_notice">Diese Gruppe wird aufgelöst</string>
@@ -1834,6 +1831,7 @@
     <string name="tts_settings_rate_system">System (Geräteeinstellung folgen)</string>
     <string name="speech_discovering">Sprachausgaben werden geprüft…</string>
     <string name="speech_no_engine">Keine nutzbare Sprachausgabe verfügbar.</string>
+    <string name="speech_engine_no_voice_for_language">Diese Sprachausgabe hat keine Stimme für %1$s</string>
     <string name="speech_android_settings">Android-Einstellungen öffnen</string>
     <string name="android_settings_open_failed">Android-Einstellungen konnten nicht geöffnet werden.</string>
     <string name="tts_bar_rate_control">Sprechgeschwindigkeit, aktuell %1$s</string>
@@ -2218,14 +2216,9 @@
     <string name="group_recovery_review_invitation_from">Einladung von %1$s prüfen · Epoche %2$s</string>
     <string name="group_recovery_check_failed">Die Gruppenwiederherstellung konnte nicht geprüft werden. Versuche es erneut.</string>
     <string name="group_convergence_parked">Dieser Chat wird nicht mehr synchronisiert. Nachrichten, die du sendest, warten, bis er aufgeholt hat.</string>
-    <string name="group_sync_catching_up">Nachrichten werden nachgeladen…</string>
     <string name="group_sync_delayed">Dieser Chat hängt hinterher. Neue Nachrichten kommen möglicherweise verzögert an.</string>
     <string name="group_sync_stalled">Dieser Chat kann gerade nicht aufholen. Nachrichten können verzögert sein oder fehlen.</string>
     <string name="group_sync_may_be_missing">In diesem Chat fehlen möglicherweise einige Nachrichten.</string>
-    <string name="chat_row_sync_catching_up">Nachrichten werden nachgeladen</string>
-    <string name="chat_row_sync_delayed">Nachrichten verzögert</string>
-    <string name="chat_row_sync_stalled">Aufholen nicht möglich</string>
-    <string name="chat_row_sync_may_be_missing">Nachrichten fehlen möglicherweise</string>
     <string name="group_convergence_retrying">Wird erneut versucht…</string>
     <string name="group_convergence_retry_still_parked">Dieser Chat wird immer noch nicht synchronisiert. Versuche es später erneut.</string>
     <string name="group_convergence_retry_failed">Die Synchronisierung dieses Chats konnte nicht erneut versucht werden. Versuche es später erneut.</string>

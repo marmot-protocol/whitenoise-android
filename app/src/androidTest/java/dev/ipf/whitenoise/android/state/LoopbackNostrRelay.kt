@@ -59,6 +59,9 @@ internal class LoopbackNostrRelay(
     /** Pauses a specific recipient's real package reads until the device test changes account ownership. */
     @Volatile var packageReadHold: PackageReadHold? = null
 
+    /** Leaves queries for one kind unanswered until the hold is closed, as a relay that answers history late. */
+    @Volatile var historyHold: HistoryHold? = null
+
     /** Clamps every filter's result count, as deployed strfry silently clamps REQ limits to 500. */
     @Volatile var requestLimitClamp: Int? = null
 
@@ -137,6 +140,54 @@ internal class LoopbackNostrRelay(
         /** Allows held relay responses to complete after the ownership boundary has changed. */
         override fun close() {
             released.countDown()
+        }
+    }
+
+    /**
+     * Parks the answers to queries that ask for [kind]. A parked query gets neither stored events nor live ones,
+     * the way a slow relay leaves a request open. Closing the hold answers every query its client still has open,
+     * in arrival order, from what the relay stores by then.
+     */
+    class HistoryHold(
+        val kind: Int,
+    ) : Closeable {
+        private val parked = LinkedHashMap<String, () -> Unit>()
+        private var released = false
+        private var parkedCount = 0
+        private var abandonedCount = 0
+
+        /** How many queries were parked, whether or not their client kept them open. */
+        val parkedQueries: Int get() = synchronized(this) { parkedCount }
+
+        /** How many parked queries their client closed before the answer came. */
+        val abandonedQueries: Int get() = synchronized(this) { abandonedCount }
+
+        /** Parks [answer] under [key]. Returns false once released, when the caller answers at once. */
+        internal fun park(
+            key: String,
+            answer: () -> Unit,
+        ): Boolean =
+            synchronized(this) {
+                if (!released) {
+                    parked[key] = answer
+                    parkedCount += 1
+                }
+                !released
+            }
+
+        /** Forgets a parked query whose client closed it. */
+        internal fun abandon(key: String) {
+            synchronized(this) { if (parked.remove(key) != null) abandonedCount += 1 }
+        }
+
+        /** Answers every query still parked and stops parking. */
+        override fun close() {
+            val answers =
+                synchronized(this) {
+                    released = true
+                    parked.values.toList().also { parked.clear() }
+                }
+            answers.forEach { answer -> runCatching(answer) }
         }
     }
 
@@ -284,9 +335,18 @@ internal class LoopbackNostrRelay(
                 "EVENT" -> handleEvent(message)
                 "REQ" -> handleRequest(message)
                 "NEG-OPEN" -> handleComparison(message)
-                "CLOSE" -> subscriptions.remove(message.getString(1))
+                "CLOSE" -> handleClose(message.getString(1))
             }
         }
+
+        /** Ends a subscription, including one whose answer is still parked. */
+        private fun handleClose(id: String) {
+            subscriptions.remove(id)
+            historyHold?.abandon(holdKey(id))
+        }
+
+        /** Names one of this connection's queries to a [HistoryHold]. */
+        private fun holdKey(id: String): String = "${System.identityHashCode(this)}:$id"
 
         /** Refuses a NIP-77 comparison with NEG-ERR, or ignores it as a relay without NIP-77 does. */
         private fun handleComparison(message: JSONArray) {
@@ -325,12 +385,29 @@ internal class LoopbackNostrRelay(
             )
         }
 
-        /** Answers a query from stored events, including controlled authentication-required failures. */
+        /** Records a query, then answers it now or parks the answer behind a [HistoryHold]. */
         private fun handleRequest(message: JSONArray) {
             val id = message.getString(1)
             val filters = (2 until message.length()).map(message::getJSONObject)
             synchronized(lock) { requests += filters.map { JSONObject(it.toString()) } }
             holdPackageRead(filters)
+            val hold = historyHold
+            val held = hold != null && filters.any { it.asksForKind(hold.kind) }
+            if (held && checkNotNull(hold).park(holdKey(id)) { answer(id, filters) }) return
+            answer(id, filters)
+        }
+
+        /** Whether this filter names [kind]. */
+        private fun JSONObject.asksForKind(kind: Int): Boolean {
+            val kinds = optJSONArray("kinds") ?: return false
+            return (0 until kinds.length()).any { kinds.getInt(it) == kind }
+        }
+
+        /** Sends a query's stored events and EOSE, then keeps it open for live ones. */
+        private fun answer(
+            id: String,
+            filters: List<JSONObject>,
+        ) {
             if (filters.any { filter ->
                     val kinds = filter.optJSONArray("kinds")
                     kinds != null && (0 until kinds.length()).any { kinds.getInt(it) in authRequiredKinds }

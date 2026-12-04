@@ -68,7 +68,7 @@ internal fun ForwardOperationStatusHost(
     appState: WhiteNoiseAppState,
     modifier: Modifier = Modifier,
 ) {
-    val snapshot by appState.activeForwardOperation.collectAsState()
+    val snapshot by appState.forwarding.state.collectAsState()
     val current = snapshot ?: return
     val titleCopy = rememberGroupTitleCopy()
     val targetIds = current.targets.map(ForwardTargetProgress::groupIdHex)
@@ -76,7 +76,7 @@ internal fun ForwardOperationStatusHost(
     // Titles captured at acceptance stay authoritative: a cross-account
     // destination's chats are not in the active account's forward-target list,
     // and the strip must never resolve them through another account's caches.
-    val recordedTitles = appState.activeForwardTargetTitles
+    val recordedTitles = appState.forwarding.targetTitles
     val titles =
         remember(
             targetIds,
@@ -99,7 +99,7 @@ internal fun ForwardOperationStatusHost(
             }
         }
     val destinationAccountName =
-        appState.activeForwardDestinationAccountRef
+        appState.forwarding.destinationAccountRef
             ?.takeIf { it != appState.activeAccountRef }
             ?.let { accountRef -> appState.accounts.firstOrNull { it.label == accountRef } }
             ?.let { account -> appState.networkDisplayName(account.accountIdHex) }
@@ -107,9 +107,9 @@ internal fun ForwardOperationStatusHost(
         snapshot = current,
         targetTitles = titles,
         destinationAccountName = destinationAccountName,
-        onCancel = { appState.cancelActiveForwardOperation() },
-        onRetry = { appState.retryActiveForwardOperation() },
-        onDismiss = { appState.dismissActiveForwardOperation() },
+        onCancel = { appState.forwarding.cancel() },
+        onRetry = { appState.forwarding.retry() },
+        onDismiss = { appState.forwarding.dismiss() },
         modifier = modifier,
     )
 }

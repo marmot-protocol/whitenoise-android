@@ -15,7 +15,9 @@ import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ChatListMessageSearch
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -296,4 +298,79 @@ internal fun globalSearchKeyChanges(update: TimelineProjectionUpdateFfi): Global
         removed = removedByKey.filterValues { it }.keys,
         restored = removedByKey.filterValues { !it }.keys,
     )
+}
+
+/** Triggers that never change whether a loaded row is listed or what its snippet says. */
+private val GLOBAL_SEARCH_INERT_TRIGGERS =
+    setOf(
+        TimelineUpdateTriggerFfi.REACTION_ADDED,
+        TimelineUpdateTriggerFfi.REACTION_REMOVED,
+        TimelineUpdateTriggerFfi.RECEIPT_CHANGED,
+        TimelineUpdateTriggerFfi.REPLY_PREVIEW_CHANGED,
+        TimelineUpdateTriggerFfi.AGENT_ITEM,
+    )
+
+/** Triggers through which a message not yet listed can become a match. */
+private val GLOBAL_SEARCH_MATCHING_TRIGGERS =
+    setOf(
+        TimelineUpdateTriggerFfi.NEW_MESSAGE,
+        TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED,
+        TimelineUpdateTriggerFfi.SNAPSHOT_REFRESH,
+    )
+
+/**
+ * Triggers that rewrite or remove a row that already existed, which a read in flight may be holding. MDK also
+ * reprojects existing rows as a snapshot refresh, for a moderator deletion or a history import.
+ */
+private val GLOBAL_SEARCH_EXISTING_ROW_TRIGGERS =
+    setOf(
+        TimelineUpdateTriggerFfi.MESSAGE_DELETED,
+        TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED,
+        TimelineUpdateTriggerFfi.SNAPSHOT_REFRESH,
+    )
+
+/**
+ * Whether a timeline projection update can change what this session lists: an edit, send-state or snapshot change
+ * of a loaded row, or a new or edited message the query would now admit. Reactions, receipts and activity elsewhere
+ * never cause a reread, so a busy account does not keep rereading. A removed or deleted message never counts: its
+ * key is withdrawn directly, loaded or held by a read, so it needs no reread. While a page or refresh is in flight
+ * it may hold rows that are not listed yet, so an edit, snapshot reprojection or invalidation of an in-scope row of
+ * a searchable kind also counts then. Other kinds (poll responses, reports) never sit in a held read, and a new
+ * message counts only when the query admits it, so a refresh never queues another one for unrelated traffic.
+ */
+internal fun GlobalSearchResultsController.isTouchedBy(update: TimelineProjectionUpdateFfi): Boolean {
+    val current = query ?: return false
+    val loaded = state.seenKeys
+    val heldByRead = state.inFlight != null && current.coversGroup(update.groupIdHex)
+    return update.changes.any { change ->
+        when (change) {
+            is TimelineMessageChangeFfi.Remove -> false
+            is TimelineMessageChangeFfi.Upsert ->
+                when {
+                    change.message.deleted -> false
+                    globalSearchKey(update.groupIdHex, change.message.messageIdHex) in loaded ->
+                        change.trigger !in GLOBAL_SEARCH_INERT_TRIGGERS
+                    heldByRead && change.rewritesExistingRow() -> true
+                    else ->
+                        change.trigger in GLOBAL_SEARCH_MATCHING_TRIGGERS &&
+                            current.admit(
+                                change.message,
+                                environment.hiddenMessageIds,
+                                environment.nowMillis(),
+                                needleMatchedByMdk = false,
+                            ) != null
+                }
+        }
+    }
+}
+
+/**
+ * A deletion, edit or snapshot reprojection of an existing row of a searchable kind or a thread message, or a
+ * send-state change that invalidated one — the only rows a read in flight can be holding.
+ */
+private fun TimelineMessageChangeFfi.Upsert.rewritesExistingRow(): Boolean {
+    val invalidated =
+        trigger == TimelineUpdateTriggerFfi.DELIVERY_OR_SEND_STATE_CHANGED && message.invalidationStatus != null
+    val rewrite = trigger in GLOBAL_SEARCH_EXISTING_ROW_TRIGGERS || invalidated
+    return rewrite && ChatListMessageSearch.isSearchableKind(message.kind, inThread = message.thread != null)
 }

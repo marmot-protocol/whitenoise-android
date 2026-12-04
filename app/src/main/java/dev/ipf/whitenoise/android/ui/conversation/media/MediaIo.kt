@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.sweepOrphanedTranscriptSaves
 import dev.ipf.whitenoise.android.share.ForeignContentSource
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isCollectionDraftSource
@@ -177,6 +178,7 @@ internal fun sweepStaleSharedMedia(
     runCatching { sweepOrphanedUploadSources(context.cacheDir) }
     runCatching { sweepOrphanedDocumentReaderFiles(context.cacheDir) }
     runCatching { sweepOrphanedNostrVideoFiles(context.cacheDir) }
+    runCatching { sweepOrphanedTranscriptSaves(context.cacheDir) }
 }
 
 /** Files in `shared_media` older than this are considered safe to delete —

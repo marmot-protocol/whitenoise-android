@@ -560,9 +560,6 @@
         <item quantity="many">Переслать в %1$d чатов</item>
         <item quantity="other">Переслать в %1$d чатов</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Переслано в %1$s чатов</string>
-    <string name="toast_forwarded_partial">Переслано в %1$s чатов; некоторые не удалось</string>
-    <string name="toast_forward_failed">Не удалось переслать сообщение</string>
     <string name="share_to">Поделиться в</string>
     <string name="share_sending_as">Отправить как</string>
     <string name="share_sending_as_value">Отправить как: %1$s</string>
@@ -1112,8 +1109,6 @@
     <string name="batch_delete_failures_local">Ошибки локального удаления: %1$d</string>
     <string name="batch_delete_failures_everyone">Ошибки удаления для всех: %1$d</string>
     <string name="batch_delete_failures_mixed">Ошибки локального удаления: %1$d · Ошибки удаления для всех: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Некоторые выбранные сообщения пересланы, другие отправить не удалось</string>
-    <string name="toast_forward_batch_failed">Не удалось переслать выбранные сообщения</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d непрочитанное сообщение</item>
         <item quantity="few">%1$d непрочитанных сообщения</item>
@@ -1134,6 +1129,8 @@
     <string name="group_disband_confirm">Распустить</string>
     <string name="group_disband_pending">Группа распускается…</string>
     <string name="group_disband_failed">Не удалось распустить</string>
+    <string name="group_disband_own_blocker">Ваш аккаунт мешает распустить группу. Проверьте обновления приложения на своих устройствах.</string>
+    <string name="group_disband_member_blockers">Кому нужно приложение с поддержкой роспуска группы: %1$s.</string>
     <string name="toast_couldnt_disband">Не удалось распустить группу</string>
     <string name="toast_couldnt_enable_disbanding">Не удалось разрешить роспуск</string>
     <string name="conversation_disbanding_notice">Эта группа распускается</string>
@@ -1922,6 +1919,7 @@
     <string name="tts_settings_rate_system">Системная (по настройке устройства)</string>
     <string name="speech_discovering">Проверка речевых двигателей…</string>
     <string name="speech_no_engine">Никакой пригодный для использования речевой движок недоступен.</string>
+    <string name="speech_engine_no_voice_for_language">У этого движка нет голоса для языка: %1$s</string>
     <string name="speech_android_settings">Откройте настройки Android.</string>
     <string name="android_settings_open_failed">Не удалось открыть настройки Android.</string>
     <string name="tts_bar_rate_control">Скорость речи, текущая %1$s</string>
@@ -2287,14 +2285,9 @@
     <string name="group_recovery_review_invitation_from">Проверить приглашение от %1$s · эпоха %2$s</string>
     <string name="group_recovery_check_failed">Не удалось проверить восстановление группы. Повторите попытку.</string>
     <string name="group_convergence_parked">Этот чат перестал синхронизироваться. Отправленные вами сообщения будут ждать, пока он не обновится.</string>
-    <string name="group_sync_catching_up">Загрузка пропущенных сообщений…</string>
     <string name="group_sync_delayed">Этот чат отстаёт. Новые сообщения могут приходить с задержкой.</string>
     <string name="group_sync_stalled">Этот чат сейчас не может обновиться. Сообщения могут задерживаться или отсутствовать.</string>
     <string name="group_sync_may_be_missing">В этом чате могут отсутствовать некоторые сообщения.</string>
-    <string name="chat_row_sync_catching_up">Загрузка пропущенных сообщений</string>
-    <string name="chat_row_sync_delayed">Сообщения задерживаются</string>
-    <string name="chat_row_sync_stalled">Не удаётся наверстать отставание</string>
-    <string name="chat_row_sync_may_be_missing">Некоторые сообщения могут отсутствовать</string>
     <string name="group_convergence_retrying">Повторная попытка…</string>
     <string name="group_convergence_retry_still_parked">Этот чат всё ещё не синхронизируется. Повторите попытку позже.</string>
     <string name="group_convergence_retry_failed">Не удалось повторить синхронизацию этого чата. Повторите попытку позже.</string>

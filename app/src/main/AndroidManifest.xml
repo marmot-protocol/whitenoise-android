@@ -73,9 +73,13 @@
         </intent>
     </queries>
 
+    <!-- The component factory reports each service and receiver Android creates, which is how a process start with
+         no screen is told apart from a launch. It replaces the AndroidX default, and components are created exactly
+         as before. The name stays fully qualified, as zygotePreloadName does. -->
     <application
         android:name=".WhiteNoiseApplication"
         android:allowBackup="false"
+        android:appComponentFactory="dev.ipf.whitenoise.android.WhiteNoiseComponentFactory"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="${appIcon}"
@@ -85,7 +89,8 @@
         android:roundIcon="${appRoundIcon}"
         android:supportsRtl="true"
         android:theme="@style/Theme.WhiteNoise"
-        android:zygotePreloadName="dev.ipf.whitenoise.android.media.sandbox.MediaZygotePreload">
+        android:zygotePreloadName="dev.ipf.whitenoise.android.media.sandbox.MediaZygotePreload"
+        tools:replace="android:appComponentFactory">
         <!-- Firebase Messaging must not request an FCM token at process start. The delivery
              controller turns auto-init on only while an account uses native push (#4081). -->
         <meta-data
@@ -290,8 +295,10 @@
             android:name=".notifications.NotificationActionReceiver"
             android:exported="false" />
 
+        <!-- The AndroidX file provider, unchanged in what it serves. The subclass reports each read, because a
+             URI grant lets another app start this process with one. -->
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".WhiteNoiseFileProvider"
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">

@@ -126,10 +126,21 @@ class GroupAbandonmentCoverageTest {
         val chatList = source("state/ChatListAbandonment.kt").extensionBody("abandonChatFromList")
         assertTrue("chat-list abandonment reuses the local-removal path", "deleteGroupLocalFromChatList" in chatList)
         assertTrue("chat-list abandonment must forget, not delete", "forgetProtocol = true" in chatList)
-        val localRemoval = source("state/ChatsController.kt").functionBody("deleteGroupLocalFromChatList")
+        val entry =
+            source("state/ChatsController.kt")
+                .substringAfter("internal suspend fun deleteGroupLocalFromChatList(", missingDelimiterValue = "")
+                .substringBefore("suspend fun transferAdminThenDeleteFromChatList(", missingDelimiterValue = "")
+                .substringAfter("runLocalChatListRemoval(", missingDelimiterValue = "")
+        assertTrue("local removal forwards the requested mode", "forgetProtocol," in entry)
+        val localRemoval = source("state/ChatsControllerDeparture.kt").extensionBody("runLocalChatListRemoval")
+        assertTrue(
+            "the journaled removal receives the requested mode",
+            "LocalGroupRemovalRequest(account, groupIdHex, forgetProtocol)" in localRemoval,
+        )
         assertTrue(
             "a failed abandonment's retry notice must keep forgetting instead of deleting",
-            "forgetProtocol = forgetProtocol" in localRemoval.substringAfter("localDeleteRetryNotice("),
+            "forgetProtocol = forgetProtocol" in
+                localRemoval.substringAfter("localDeleteRetryNotice(", missingDelimiterValue = ""),
         )
         val boundary = source("state/GroupLocalRemoval.kt").extensionBody("forgetGroupLocalWithClientCleanup")
         assertTrue("the boundary must stage the durable journal", "deleteChatGroupLocalWithRecovery" in boundary)

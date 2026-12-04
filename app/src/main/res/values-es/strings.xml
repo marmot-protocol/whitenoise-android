@@ -528,9 +528,6 @@
         <item quantity="one">Reenviar a %1$d chat</item>
         <item quantity="other">Reenviar a %1$d chats</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Reenviado a %1$s chats</string>
-    <string name="toast_forwarded_partial">Reenviado a %1$s chats; algunos fallaron</string>
-    <string name="toast_forward_failed">No se pudo reenviar el mensaje</string>
     <string name="share_to">Compartir en</string>
     <string name="share_sending_as">Enviar como</string>
     <string name="share_sending_as_value">Enviar como: %1$s</string>
@@ -1070,8 +1067,6 @@
     <string name="batch_delete_failures_local">Fallos al quitar localmente: %1$d</string>
     <string name="batch_delete_failures_everyone">Fallos al eliminar para todos: %1$d</string>
     <string name="batch_delete_failures_mixed">Fallos al quitar localmente: %1$d · Fallos al eliminar para todos: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Se reenviaron algunos mensajes seleccionados; otros fallaron</string>
-    <string name="toast_forward_batch_failed">No se pudieron reenviar los mensajes seleccionados</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d mensaje sin leer</item>
         <item quantity="other">%1$d mensajes sin leer</item>
@@ -1090,6 +1085,8 @@
     <string name="group_disband_confirm">Disolver</string>
     <string name="group_disband_pending">Disolviendo el grupo…</string>
     <string name="group_disband_failed">No se pudo disolver</string>
+    <string name="group_disband_own_blocker">Tu cuenta impide disolver el grupo. Busca actualizaciones de la aplicación en tus dispositivos.</string>
+    <string name="group_disband_member_blockers">Para disolver el grupo, falta una aplicación compatible para %1$s.</string>
     <string name="toast_couldnt_disband">No se pudo disolver el grupo</string>
     <string name="toast_couldnt_enable_disbanding">No se pudo permitir la disolución</string>
     <string name="conversation_disbanding_notice">Este grupo se está disolviendo</string>
@@ -1830,6 +1827,7 @@
     <string name="tts_settings_rate_system">Sistema (seguir el ajuste del dispositivo)</string>
     <string name="speech_discovering">Comprobando motores de voz…</string>
     <string name="speech_no_engine">No hay ningún motor de voz utilizable.</string>
+    <string name="speech_engine_no_voice_for_language">Este motor no tiene voz en %1$s</string>
     <string name="speech_android_settings">Abrir los ajustes de Android</string>
     <string name="android_settings_open_failed">No se pudieron abrir los ajustes de Android.</string>
     <string name="tts_bar_rate_control">Velocidad de voz, actual %1$s</string>
@@ -2206,14 +2204,9 @@
     <string name="group_recovery_review_invitation_from">Revisar invitación de %1$s · época %2$s</string>
     <string name="group_recovery_check_failed">No se pudo comprobar la recuperación del grupo. Inténtalo de nuevo.</string>
     <string name="group_convergence_parked">Este chat dejó de sincronizarse. Los mensajes que envíes esperarán hasta que se ponga al día.</string>
-    <string name="group_sync_catching_up">Poniéndose al día con los mensajes…</string>
     <string name="group_sync_delayed">Este chat va con retraso. Los mensajes nuevos pueden tardar en llegar.</string>
     <string name="group_sync_stalled">Este chat no puede ponerse al día ahora. Puede que falten mensajes o lleguen con retraso.</string>
     <string name="group_sync_may_be_missing">Puede que falten algunos mensajes en este chat.</string>
-    <string name="chat_row_sync_catching_up">Poniendo mensajes al día</string>
-    <string name="chat_row_sync_delayed">Mensajes con retraso</string>
-    <string name="chat_row_sync_stalled">No se puede poner al día</string>
-    <string name="chat_row_sync_may_be_missing">Puede que falten mensajes</string>
     <string name="group_convergence_retrying">Reintentando…</string>
     <string name="group_convergence_retry_still_parked">Este chat todavía no se sincroniza. Inténtalo de nuevo más tarde.</string>
     <string name="group_convergence_retry_failed">No se pudo reintentar la sincronización de este chat. Inténtalo de nuevo más tarde.</string>

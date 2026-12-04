@@ -74,7 +74,7 @@ internal fun ConversationController.applyLocalGroupProfile(
             name = updatedName ?: group.name,
             description = updatedDescription ?: group.description,
         )
-    appState.applyLocalGroupUpdate(group, account, clearedName = clearedName)
+    appState.attachedChatList.applyLocalGroupUpdate(group, account, clearedName = clearedName)
 }
 
 /**

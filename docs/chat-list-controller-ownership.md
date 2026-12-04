@@ -10,11 +10,14 @@ device qualification from source inspection.
 | --- | --- | --- |
 | Account binding, recovery and paging orchestration | `ChatsController` and `ChatListLiveSubscriptions` | Existing injected native adapters, bind fences and retained-row failure behavior remain unchanged. MDK owns query and recovery policy. |
 | Paired subscription resources | `ChatListSubscriptionOwner` | Each captured attempt closes once; teardown and bind-finally share that identity. |
-| Authoritative rows, existing enrichment inputs and published lists | `ChatsController` | One backing state owner; no additional row/profile store or cache. |
+| Authoritative rows and published lists | `ChatsController` | Owns the retained chat-list window and publishes its projection. |
 | Retained and off-window row presentation | `ChatListRowProjector` | A synchronous view over existing controller inputs calls the established pure projection. Off-window rows use their own MDK selection and never enter the bounded window. |
+| Markdown and media preview fallbacks | `ChatListPreviewEnrichment` | Owns both caches and their bounded in-flight work. Rebinding clears the caches and rejects completions from the old binding. |
 | Visible publication scheduling | `ChatListPresentationLifetime` | Owns navigation visibility, whether any shell Activity is started (`ChatListHostStarts`, fed by `MainActivity` through `MainShellProcessState`), pending publication and one debounce job. Rebind cancels its old queued work; clear cannot reactivate it. The controller retains its shared enrichment/watchdog scope. |
 | Unread aggregation, sorting, avatar warmup and enrichment | `ChatsController.recompute` | Unread and on-demand backing reads remain live while hidden. Visible publication and its enrichment wait until return; return flushes synchronously. |
 | Pending archive/restore intent and batch settlement | `ChatListArchiveActions` | Exact overlay identity and captured binding guard admission and completion. The controller retains the native commit adapter and group lock. |
+| Selected chat commands, result checks and pin reordering | `ChatListBatchActions` | One admission flag covers all three operations. Native results remain authoritative and archive batches use the existing optimistic overlay owner. |
+| Leave, administrator handover and device-only removal | `ChatsControllerDeparture.kt` | The controller rechecks the captured account, bind and runtime before choosing how to leave and after a handover grant. The group commit lock guards native departure and role changes. Confirmed departure admits history cleanup; device-only removal keeps its existing rollback and cleanup journal. |
 | Selection and action eligibility | Existing chat-list UI, selection helpers and `ChatListActionOwner` | Selection remains transient UI state. The existing view scope retires on controller/account/runtime/folder/archive/search/query/unread-view changes. Session checks separately permit already-admitted native completion. |
 
 Projection keeps native-selected presentation, avatar, preview and actions paired

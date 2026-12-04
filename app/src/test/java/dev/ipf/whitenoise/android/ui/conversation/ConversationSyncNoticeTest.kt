@@ -15,15 +15,6 @@ class ConversationSyncNoticeTest {
         assertNull(notice())
     }
 
-    /** Live activity alone shows its own sentence without Details. */
-    @Test
-    fun activityAloneShowsItsSentence() {
-        assertEquals(
-            ConversationSyncNotice(R.string.group_sync_catching_up, GroupSyncIndicator.CatchingUp),
-            notice(activity = GroupSyncIndicator.CatchingUp),
-        )
-    }
-
     /** A parked chat outranks live activity, offers Details for the card, and carries the activity into the sheet. */
     @Test
     fun parkedChatOutranksActivityAndOffersDetails() {

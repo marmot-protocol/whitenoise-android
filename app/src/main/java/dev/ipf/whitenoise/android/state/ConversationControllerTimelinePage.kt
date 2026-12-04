@@ -51,11 +51,25 @@ internal suspend fun ConversationController.loadNewerPage(origin: PagingOrigin =
     return load == ConversationPageLoad.ADVANCED
 }
 
-/** Replaces the timeline only when no newer page or live update superseded the read. */
+/**
+ * Replaces the timeline only when no newer page or live update superseded the read.
+ *
+ * With a conversation window installed, that window is the page [ConversationController.applyTimelinePage]
+ * commits, so it is re-applied at once. Reading a separate native page first would make a replacement that is
+ * still being prepared stale for as long as the read takes, and for good when the read fails: the inviter's first
+ * message then stayed hidden after Join until another message brought a new window (#4718).
+ */
 internal suspend fun ConversationController.refreshCurrentTimeline(
     account: String,
     pageLoader: (suspend () -> TimelinePageFfi)? = null,
 ) {
+    val installedPage = if (pageLoader == null) timelineSubscription?.latestInstalledWindow()?.page else null
+    if (installedPage != null) {
+        hasLoadedOlderPages = false
+        protectedTimelineMessageIds.clear()
+        applyTimelinePage(warmLaterPageEventCards(installedPage), replaceWindow = true, updatePagination = true)
+        return
+    }
     val refreshGeneration = timelineWindowGeneration.advance()
     val page =
         pageLoader?.invoke()
@@ -244,8 +258,8 @@ internal fun ConversationController.applyTimelineChanges(changes: List<TimelineM
         }
     }
     pruneConfirmedOptimisticMessages()
-    pruneConfirmedOptimisticReactions()
-    recomputeReactions(reactionTargets)
+    reactionState.pruneConfirmedOptimisticReactions()
+    reactionState.recomputeReactions(reactionTargets)
     // The engine streams Upserts for new messages but never Removes ones that
     // scroll out, so the live indexes grow without bound for a conversation
     // kept open while messages arrive. Cap live rows to the newest entries;
