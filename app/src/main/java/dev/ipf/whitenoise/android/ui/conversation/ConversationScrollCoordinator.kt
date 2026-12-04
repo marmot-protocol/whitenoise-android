@@ -59,6 +59,10 @@ internal class ConversationScrollCoordinator(
     var foregroundRestoreInProgress by mutableStateOf(false)
         private set
 
+    /** Changes at capture and survives the corresponding restore's completion. */
+    var foregroundCaptureRevision: Long = 0L
+        private set
+
     val isFollowingTail: Boolean
         get() = settledMode is ConversationScrollMode.FollowingTail
 
@@ -98,9 +102,10 @@ internal class ConversationScrollCoordinator(
 
     /** Opens a latest-wins foreground correction transaction for [snapshot]. */
     fun beginForegroundRestore(snapshot: ConversationForegroundSnapshot): ConversationForegroundRestoreToken {
+        val restoreRevision = foregroundRestoreLifetime.advance()
+        foregroundCaptureRevision = restoreRevision
         invalidateActiveCommand()
         mode = settledMode
-        val restoreRevision = foregroundRestoreLifetime.advance()
         foregroundSnapshot = snapshot
         foregroundRestoreInProgress = true
         return ConversationForegroundRestoreToken(
@@ -723,15 +728,3 @@ private fun ConversationScrollMode.requireSettled(): ConversationScrollMode {
     }
     return this
 }
-
-private val ConversationScrollReason.defersDuringForegroundRestore: Boolean
-    get() =
-        when (this) {
-            ConversationScrollReason.ImeTransition,
-            ConversationScrollReason.ViewportChange,
-            ConversationScrollReason.NewMessage,
-            ConversationScrollReason.ReactionLayout,
-            ConversationScrollReason.BottomInput,
-            -> true
-            else -> false
-        }

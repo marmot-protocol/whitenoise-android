@@ -335,6 +335,66 @@ class ConversationScrollCoordinatorTest {
         }
 
     @Test
+    fun searchRetriesWhenForegroundRestoreFinishesBeforeTheCancelledCommandReturns() =
+        assertSearchAfterFastForegroundRestore(userTookOver = false)
+
+    @Test
+    fun searchYieldsToReadingIntentWhenForegroundRestoreFinishesFirst() =
+        assertSearchAfterFastForegroundRestore(userTookOver = true)
+
+    private fun assertSearchAfterFastForegroundRestore(userTookOver: Boolean) =
+        runTest {
+            val writer = RecordingScrollWriter()
+            val coordinator = ConversationScrollCoordinator(writer)
+            val before = anchor(messageId = "paused", listIndex = 18)
+            val geometry = ConversationForegroundGeometry(720, 0, 96)
+            val originalIntent = coordinator.intentToken.revision
+            var attempts = 0
+
+            fun ownsSearch() = coordinator.intentToken.revision == originalIntent
+
+            val search =
+                async {
+                    coordinator.placeSearchResultAcrossForegroundRestore(::ownsSearch) {
+                        val completed =
+                            coordinator.programmaticJump("hit", ConversationScrollReason.FocusMessage) {
+                                if (++attempts == 1) CompletableDeferred<Unit>().await()
+                                scrollToItem(30, 0)
+                            }
+                        if (completed) SearchResultPlacementOutcome.PLACED else SearchResultPlacementOutcome.SUPERSEDED
+                    }
+                }
+            runCurrent()
+            assertEquals(1, attempts)
+
+            val token =
+                coordinator.beginForegroundRestore(
+                    ConversationForegroundSnapshot(coordinator.bookmark(before), geometry),
+                )
+            assertTrue(
+                coordinator.completeForegroundRestore(
+                    token = token,
+                    resumedGeometry = geometry,
+                    resolveAnchorIndex = { 18 },
+                    resolveTailIndex = { 0 },
+                ),
+            )
+            assertFalse(coordinator.foregroundRestorePending)
+            assertFalse(search.isCompleted)
+            if (userTookOver) coordinator.onUserGestureStarted(before)
+
+            if (userTookOver) {
+                assertEquals(SearchResultPlacementOutcome.SUPERSEDED, search.await())
+                assertEquals(1, attempts)
+                assertTrue(writer.writes.isEmpty())
+            } else {
+                assertEquals(SearchResultPlacementOutcome.PLACED, search.await())
+                assertEquals(2, attempts)
+                assertEquals(listOf(ScrollWrite.Snap(30, 0)), writer.writes)
+            }
+        }
+
+    @Test
     fun userGestureDiscardsAReleasedDeferredCorrection() =
         runTest {
             val writer = RecordingScrollWriter()

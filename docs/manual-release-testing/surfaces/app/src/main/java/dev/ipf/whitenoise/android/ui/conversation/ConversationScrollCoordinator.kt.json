@@ -43,6 +43,14 @@
         "test_ids": [
           "CON-033"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScrollCoordinator.kt",
+        "surface": "A canceled search placement can detect the pause even after foreground restoration finishes",
+        "anchor": "var foregroundCaptureRevision: Long",
+        "test_ids": [
+          "FIND-019"
+        ]
       }
     ]
   },

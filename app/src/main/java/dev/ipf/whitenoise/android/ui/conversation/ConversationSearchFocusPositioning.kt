@@ -11,6 +11,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SEARCH_FOCUS_LAYOUT_TIMEOUT_MILLIS = 1_500L
 
+internal suspend fun ConversationScrollCoordinator.placeSearchResultAcrossForegroundRestore(
+    ownsNavigation: () -> Boolean,
+    place: suspend () -> SearchResultPlacementOutcome,
+): SearchResultPlacementOutcome {
+    while (ownsNavigation()) {
+        if (foregroundRestoreInProgress) {
+            snapshotFlow { foregroundRestoreInProgress }.first { !it }
+        }
+        if (!ownsNavigation()) break
+        val captureBeforePlacement = foregroundCaptureRevision
+        val outcome = place()
+        if (outcome != SearchResultPlacementOutcome.SUPERSEDED || foregroundCaptureRevision == captureBeforePlacement) {
+            return outcome
+        }
+    }
+    return SearchResultPlacementOutcome.SUPERSEDED
+}
+
 /** Positions a global-search hit against the list's measured publication and clear reading viewport. */
 internal class ConversationSearchFocusPositioning(
     private val controller: ConversationController,
@@ -25,19 +43,10 @@ internal class ConversationSearchFocusPositioning(
         needsReplacementWindow: Boolean,
         ownsNavigation: () -> Boolean,
         isUnavailable: () -> Boolean,
-    ): SearchResultPlacementOutcome {
-        while (ownsNavigation()) {
-            if (scrollCoordinator.foregroundRestoreInProgress) {
-                snapshotFlow { scrollCoordinator.foregroundRestoreInProgress }.first { !it }
-            }
-            if (!ownsNavigation()) break
-            val outcome = placeInViewport(target, needsReplacementWindow, ownsNavigation, isUnavailable)
-            if (outcome != SearchResultPlacementOutcome.SUPERSEDED || !scrollCoordinator.foregroundRestorePending) {
-                return outcome
-            }
+    ): SearchResultPlacementOutcome =
+        scrollCoordinator.placeSearchResultAcrossForegroundRestore(ownsNavigation) {
+            placeInViewport(target, needsReplacementWindow, ownsNavigation, isUnavailable)
         }
-        return SearchResultPlacementOutcome.SUPERSEDED
-    }
 
     /** Keeps one scroll command in charge until the exact search row is laid out in the settled viewport. */
     private suspend fun placeInViewport(
