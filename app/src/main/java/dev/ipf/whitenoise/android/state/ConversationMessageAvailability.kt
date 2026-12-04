@@ -1,11 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.core.ReplyNavigation
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -127,69 +125,6 @@ private suspend fun ConversationController.jumpIfSubscriptionActive(
             }
         }.getOrNull()
     }
-
-/**
- * Retries revision races and window preparation without collapsing them into a missing-target result.
- * An advanced replacement counts as available only after its exact target is installed.
- */
-@Suppress("ReturnCount")
-internal suspend fun retryConversationWindowJump(
-    subscription: ConversationTimelineSubscriptionHandle?,
-    messageIdHex: String,
-    targetLoaded: () -> Boolean,
-    jumpIfActive: suspend (ConversationTimelineSubscriptionHandle, String) -> ConversationJumpOutcome?,
-    installPage: suspend (TimelinePageFfi) -> Unit,
-): ConversationWindowJumpResult {
-    if (subscription == null) return ConversationWindowJumpResult.RETRYABLE
-    repeat(CONVERSATION_JUMP_RETRY_ATTEMPTS) { attempt ->
-        val jump = jumpIfActive(subscription, messageIdHex)
-        dev.ipf.whitenoise.android.ui.conversation.pr4735Log(
-            "jump attempt=$attempt result=${(jump as? ConversationJumpOutcome.Window)?.outcome?.let { o ->
-                if (o is TimelinePageOutcome.Unchanged) "unchanged ${o.reason}" else "advanced"
-            } ?: jump} loaded=${targetLoaded()}",
-        )
-        when (jump) {
-            null -> return ConversationWindowJumpResult.RETRYABLE
-            ConversationJumpOutcome.Missing -> return ConversationWindowJumpResult.MISSING
-            ConversationJumpOutcome.Unsupported -> return ConversationWindowJumpResult.UNSUPPORTED
-            is ConversationJumpOutcome.Window ->
-                when (val outcome = jump.outcome) {
-                    is TimelinePageOutcome.Advanced -> {
-                        installPage(outcome.page)
-                        if (targetLoaded()) return ConversationWindowJumpResult.AVAILABLE
-                        // A newer apply of the same window, such as its stream echo, can overtake this commit
-                        // and publish the target a moment later. A page without the target stays retryable.
-                        val overtaken = outcome.page.messages.any { it.messageIdHex == messageIdHex }
-                        dev.ipf.whitenoise.android.ui.conversation.pr4735Log(
-                            "jump install missed target overtaken=$overtaken attempt=$attempt",
-                        )
-                        if (!overtaken || attempt == CONVERSATION_JUMP_RETRY_ATTEMPTS - 1) {
-                            return ConversationWindowJumpResult.RETRYABLE
-                        }
-                        delay(CONVERSATION_WINDOW_SUPERSEDED_RETRY_MS)
-                        if (targetLoaded()) return ConversationWindowJumpResult.AVAILABLE
-                    }
-                    is TimelinePageOutcome.Unchanged -> {
-                        if (targetLoaded()) return ConversationWindowJumpResult.AVAILABLE
-                        val retry =
-                            outcome.reason == ConversationWindowUnchangedReason.NOT_READY ||
-                                outcome.reason == ConversationWindowUnchangedReason.SUPERSEDED
-                        if (!retry || attempt == CONVERSATION_JUMP_RETRY_ATTEMPTS - 1) {
-                            return ConversationWindowJumpResult.RETRYABLE
-                        }
-                        delay(
-                            if (outcome.reason == ConversationWindowUnchangedReason.NOT_READY) {
-                                CONVERSATION_WINDOW_NOT_READY_RETRY_MS
-                            } else {
-                                CONVERSATION_WINDOW_SUPERSEDED_RETRY_MS
-                            },
-                        )
-                    }
-                }
-        }
-    }
-    return ConversationWindowJumpResult.RETRYABLE
-}
 
 /**
  * Move the subscription-owned bounded window toward [match] until that

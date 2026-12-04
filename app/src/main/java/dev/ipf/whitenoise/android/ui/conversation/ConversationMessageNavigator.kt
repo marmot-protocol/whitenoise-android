@@ -226,17 +226,15 @@ internal class ConversationMessageNavigator(
         val firstReveal = navigationState.initialSearchReveal
         val landingContext = currentCoroutineContext()
         try {
-            pr4735Log("landing waits for anchor")
             snapshotFlow { initialTimelineAnchored.value }.first { it }
             if (!request.isCurrent()) return
             val revision = scrollCoordinator.intentToken.revision
             val before = scrollCoordinator.bookmark(currentScrollAnchor())
             val needsReplacementWindow = currentTimelineListIndex(target) == null
-            pr4735Log("landing anchored needsReplacement=$needsReplacementWindow intent=$revision")
 
             fun ownsScrollIntent() = request.isCurrent() && scrollCoordinator.intentToken.revision == revision
 
-            val pr4735Landing = landSearchResult(
+            landSearchResult(
                 SearchResultLandingSteps(
                     isCurrent = ::ownsScrollIntent,
                     ownsNavigation = request::isCurrent,
@@ -270,7 +268,6 @@ internal class ConversationMessageNavigator(
                     },
                 ),
             )
-            pr4735Log("landing result $pr4735Landing intentNow=${scrollCoordinator.intentToken.revision} current=${request.isCurrent()}")
         } finally {
             // A replacement route cancels this effect and keeps ownership of the first reveal.
             if (landingContext.isActive) firstReveal?.settled = true

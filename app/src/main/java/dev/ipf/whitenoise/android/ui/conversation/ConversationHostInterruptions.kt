@@ -23,18 +23,15 @@ internal class ConversationHostInterruptions {
         private set
 
     fun interrupt() {
-        pr4735Log("host interrupt rev=$revision")
         revision++
     }
 
     fun pause() {
-        pr4735Log("host pause rev=$revision")
         revision++
         paused = true
     }
 
     fun resume() {
-        pr4735Log("host resume rev=$revision")
         paused = false
     }
 }
