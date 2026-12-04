@@ -221,7 +221,7 @@ suspend fun ConversationController.leaveGroup(displayName: String? = null): Bool
             // drive the row's left state) are only updated by its own
             // leaveGroup, not this Details path — so without this the row
             // stays active until the next bind (issue #767).
-            appState.markGroupLeftOnChatList(account, group.groupIdHex)
+            appState.attachedChatList.markGroupLeftOnChatList(account, group.groupIdHex)
             val name = displayName?.takeIf { it.isNotBlank() }
             if (name != null) {
                 presentConversationTransient(AppText.Resource(R.string.toast_left_named, listOf(name)))
@@ -260,7 +260,7 @@ suspend fun ConversationController.setArchived(archived: Boolean): Boolean =
         val account = conversationAccountRef ?: return@withMutationLockResult false
         val groupIdHex = group.groupIdHex
         val intent = mutationPresentation.beginArchive(archived)
-        val chatListIntent = appState.beginChatListArchiveIntent(account, groupIdHex, archived)
+        val chatListIntent = appState.attachedChatList.beginChatListArchiveIntent(account, groupIdHex, archived)
         val authorityEpochBefore = mutationPresentation.groupAuthorityEpoch
         try {
             runCatchingCancellable {
@@ -272,7 +272,7 @@ suspend fun ConversationController.setArchived(archived: Boolean): Boolean =
                     // own archive-change event reconverges the projection.
                     if (mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
                         if (mutationPresentation.ownsCurrentPresentation()) group = updated
-                        appState.applyLocalGroupUpdate(updated, account)
+                        appState.attachedChatList.applyLocalGroupUpdate(updated, account)
                     }
                 }
                 presentConversationTransient(
@@ -287,7 +287,7 @@ suspend fun ConversationController.setArchived(archived: Boolean): Boolean =
             // by an older completion, and account/group switches (which
             // rebind the chat list) cannot receive this stale settle.
             mutationPresentation.finishArchive(intent)
-            appState.finishChatListArchiveIntent(account, groupIdHex, chatListIntent)
+            appState.attachedChatList.finishChatListArchiveIntent(account, groupIdHex, chatListIntent)
         }
     }
 

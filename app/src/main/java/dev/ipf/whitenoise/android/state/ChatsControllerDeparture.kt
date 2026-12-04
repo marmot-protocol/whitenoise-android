@@ -135,7 +135,7 @@ internal suspend fun ChatsController.demoteAndLeaveChat(attempt: ChatListDepartu
             attempt.demoted = true
             if (attempt.isCurrent()) {
                 attempt.onStage(ChatDepartureStage.ADMIN_DEMOTED)
-                appState.applyLocalGroupUpdate(demotion.details.group)
+                appState.attachedChatList.applyLocalGroupUpdate(demotion.details.group)
             }
             appState.marmotIo { leaveGroup(attempt.account, attempt.groupId) }
         }

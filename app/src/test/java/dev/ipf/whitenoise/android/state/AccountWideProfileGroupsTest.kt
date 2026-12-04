@@ -350,7 +350,7 @@ class AccountWideProfileGroupsTest {
             assertFalse(controller.containsGroup(BEYOND))
 
             // Same publication boundary used by ConversationController.applyMutationDetails on removal success.
-            appState.applyLocalGroupDetails(ACCOUNT_REF, adminGroup(BEYOND), roster())
+            appState.attachedChatList.applyLocalGroupDetails(ACCOUNT_REF, adminGroup(BEYOND), roster())
             holder.refreshAfterMembershipChange()
 
             assertEquals(2, reads)

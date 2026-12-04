@@ -42,7 +42,7 @@ private suspend fun ConversationController.resolveInviteAttempt(attempt: InviteA
                 inviteConfirmationAuthority.finish()
                 group = group.copy(pendingConfirmation = false)
                 inviteAcceptanceAwaitingAuthority = attempt.generation
-                appState.applyLocalGroupUpdate(group, attempt.account)
+                appState.attachedChatList.applyLocalGroupUpdate(group, attempt.account)
                 refreshMembers()
             }
             return@getOrElse null
@@ -59,7 +59,9 @@ private fun ConversationController.rollbackInviteAttempt(attempt: InviteAcceptan
     val currentGroup = group
     group = inviteConfirmationAuthority.rollback(currentGroup)
     val ownsPresentation = ownsInviteAcceptanceResult
-    if (ownsPresentation && group != currentGroup) appState.applyLocalGroupUpdate(group, attempt.account)
+    if (ownsPresentation && group != currentGroup) {
+        appState.attachedChatList.applyLocalGroupUpdate(group, attempt.account)
+    }
     return ownsPresentation
 }
 
@@ -104,7 +106,7 @@ suspend fun ConversationController.acceptInvite(
         inviteConfirmationAuthority.begin(previousGroup)
         val optimisticGroup = optimisticAcceptedInvite(previousGroup)
         group = optimisticGroup
-        appState.applyLocalGroupUpdate(optimisticGroup, account)
+        appState.attachedChatList.applyLocalGroupUpdate(optimisticGroup, account)
         val attempt =
             InviteAcceptanceAttempt(account, generation, inviteConfirmationAuthority.revision)
         val acceptedGroup = resolveInviteAttempt(attempt)
@@ -123,7 +125,7 @@ suspend fun ConversationController.acceptInvite(
         }
         acceptedInvitePeerAccount = invitePeerAccount
         applyAcceptedInviteGroup(acceptedGroup, authorityEpochBefore)
-        appState.applyLocalGroupUpdate(group, account)
+        appState.attachedChatList.applyLocalGroupUpdate(group, account)
         appState.dismissConversationNotifications(account, generation.groupIdHex)
         // Accepting an invite (re-)joins the group, so clear any stale
         // local self-left latch before refreshMembers() so roster application
