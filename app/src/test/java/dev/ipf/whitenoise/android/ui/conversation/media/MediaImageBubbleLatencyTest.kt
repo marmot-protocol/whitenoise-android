@@ -200,9 +200,8 @@ class MediaImageBubbleLatencyTest {
             worker.isCompleted
         }
         assertTrue(runBlocking { worker.await() })
-        assertEquals(1, fixture.calls.size)
-        // The bubble can open its own lease or use the original the durable worker has already resolved.
-        assertTrue("the visible image was read from the original", fixture.nativeAssetReads.get() in 1..2)
+        // The durable worker's lease, then the bubble's own read of the original, since no derivative backs it.
+        assertEquals(2, fixture.nativeAssetReads.get())
     }
 
     /** A visible L1 thumbnail settles an already-retained original's intent using metadata alone. */

@@ -18,9 +18,11 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Opt-in phase timing for the automatic A/V lane: twenty posters and twenty waveforms, each batch requested
- * together the way a chat that has just opened asks for them. Pass `-e automatic_av_domain none` to give every
- * file its own worker, or leave the default `shared` for files of one conversation and sender. Results go to
- * logcat under `AutomaticAvTiming` and to the instrumentation status stream. No account or network is involved.
+ * together. A chat that has just opened asks for its posters that way. Voice review asks for one waveform at a
+ * time, so the waveform batch shows what the lane can do, not a queue the app builds today. Pass
+ * `-e automatic_av_domain none` to give every file its own worker, or leave the default `shared` for files of
+ * one conversation and sender. Results go to logcat under `AutomaticAvTiming` and to the instrumentation status
+ * stream. No account or network is involved.
  */
 @RunWith(AndroidJUnit4::class)
 @ManualDeviceFixture

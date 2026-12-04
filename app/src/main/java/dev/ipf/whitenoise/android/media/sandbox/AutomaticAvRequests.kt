@@ -125,7 +125,8 @@ internal class AutomaticAvRequests(
 
     /**
      * Uses a paired exchange only with explicit provenance and an equal captured session and domain. A follower
-     * whose reply never arrived retries once on its own, after the shared worker's confirmed retirement.
+     * whose reply never arrived retries once on its own, after the shared worker's confirmed retirement. So does
+     * a leader whose reply had arrived but could not be used, because that retirement outlasted the pair's budget.
      */
     fun trustedFile(
         file: File,
@@ -139,24 +140,29 @@ internal class AutomaticAvRequests(
         val deadline = if (waveform) MediaDecodePolicy.WAVEFORM_DEADLINE_MS else MediaDecodePolicy.DEADLINE_MS
         return files.await(call) {
             val result = transport.serialized(session, deadline, request = call) { ticket -> queuedInput(ticket, call) }
-            result ?: files.awaitOutcome(call, deadline)?.let { outcome ->
-                if (outcome.retry) {
-                    transport.serialized(session, deadline, afterRetirement = true) { ticket ->
-                        withFileOutput(ticket, call) { selected ->
-                            val reply = transport.exchange(ticket, selected)?.single()
-                            ticket.workerRefused = reply?.refused == true
-                            reply?.bundle?.let { readOutput(ticket, selected, it) }
-                        }
-                    }
-                } else if (transport.activeSession() === session) {
-                    outcome.output
-                } else {
-                    outcome.output?.discard()
-                    null
-                }
+            val outcome = if (result == null && !call.stranded) files.awaitOutcome(call, deadline) else null
+            when {
+                result != null -> result
+                call.stranded || outcome?.retry == true -> retryAlone(session, deadline, call)
+                transport.activeSession() === session -> outcome?.output
+                else -> null.also { outcome?.output?.discard() }
             }
         }
     }
+
+    /** One attempt on a worker of its own, admitted only once the shared worker's retirement is confirmed. */
+    private fun retryAlone(
+        session: IsolatedAutomaticAvTransport.Session,
+        deadline: Long,
+        call: AutomaticAvFileQueue.Call,
+    ): AutomaticAvFileOutput? =
+        transport.serialized(session, deadline, afterRetirement = true) { ticket ->
+            withFileOutput(ticket, call) { selected ->
+                val reply = transport.exchange(ticket, selected)?.single()
+                ticket.workerRefused = reply?.refused == true
+                reply?.bundle?.let { readOutput(ticket, selected, it) }
+            }
+        }
 
     /** Prepare the caller's resources before claiming a second request that could need this lane. */
     private fun queuedInput(
@@ -172,6 +178,8 @@ internal class AutomaticAvRequests(
                     decodePair(ticket, first, second)
                 }
             ticket.workerRefused = result?.refused == true
+            // Only a paired exchange records a first reply, and only one that ended unconfirmed returns nothing.
+            call.stranded = result == null && ticket.firstReplied
             result?.bundle?.let { readOutput(ticket, first, it) }
         }
 

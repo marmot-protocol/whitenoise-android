@@ -784,11 +784,12 @@ class AutomaticMediaBindingRecoveryTest {
     }
 
     /**
-     * A follower whose reply never came retries behind the worker it shared, and that worker's cleanup can
-     * outlast the exchange. The retry waits for the confirmed retirement instead of being refused by it.
+     * The first file of a pair is answered, the second never is, and the shared worker's cleanup outlasts the
+     * exchange. Neither result can be used, so each file retries alone, and both retries wait for the confirmed
+     * retirement instead of being refused by the worker still on its way out.
      */
     @Test
-    fun followerRetryWaitsForTheSharedWorkersDelayedRetirement() {
+    fun aPairCutShortByDelayedRetirementRetriesBothFiles() {
         val context = BindingFixture(ApplicationProvider.getApplicationContext(), reply = false)
         val transport =
             IsolatedAutomaticAvTransport(context, "automatic_av", processWitnessFactory = context::processWitness)
@@ -806,8 +807,8 @@ class AutomaticMediaBindingRecoveryTest {
             files.forEachIndexed { index, file -> file.writeBytes(ByteArray(index + 1) { 1 }) }
             val blocker = request(0, shared = false)
             val occupied = context.next()
-            val leader = request(0, shared = true).also { awaitInLine(it) }
-            val follower = request(1, shared = true).also { awaitInLine(it) }
+            val leader = request(0, shared = true).also { awaitTimedWait(it.thread) }
+            val follower = request(1, shared = true).also { awaitTimedWait(it.thread) }
             deliverAutomaticReply(occupied, success = true)
             blocker.join()
 
@@ -817,18 +818,23 @@ class AutomaticMediaBindingRecoveryTest {
             // while the scripted process is still alive.
             ShadowSystemClock.advanceBy(Duration.ofMillis(MediaDecodePolicy.DEADLINE_MS - PAIR_BUDGET_LEFT_MS))
             assertTrue(deliverFirstOfPair(sharedWorker))
-            leader.join()
-            assertNull("The leader's budget ended before its worker was confirmed gone", leader.result.get())
+            // The process may only die once the exchange has given up on it, or the pair would simply succeed.
+            awaitExchangeEnded(transport)
             assertNull("No worker may start while the shared one is still retiring", context.poll(HELD_RETRY_MS))
+            assertTrue("The answered leader must wait for that retirement", leader.thread.isAlive)
             assertTrue("The follower's retry must wait for that retirement", follower.thread.isAlive)
 
             sharedWorker.remote.die()
-            val retried = awaitNextBinding(context, transport)
-            deliverAutomaticReply(retried, success = true)
+            repeat(2) {
+                val retried = awaitNextBinding(context, transport)
+                deliverAutomaticReply(retried, success = true)
+                assertEquals("Each retry runs alone", 1, retried.remote.requests)
+            }
+            leader.join()
             follower.join()
+            assertTrue("The leader's answered file is decoded again", leader.result.get() is MediaProbe)
             assertTrue(follower.result.get() is MediaProbe)
-            assertEquals(1, retried.remote.requests)
-            assertEquals(3, context.bindings.size)
+            assertEquals(4, context.bindings.size)
         } finally {
             calls.forEach { it.interruptAndJoin() }
             context.dieAll()
@@ -837,11 +843,15 @@ class AutomaticMediaBindingRecoveryTest {
         }
     }
 
-    /** Return once the caller is parked in the occupied lane, so the next caller arrives behind it. */
-    private fun awaitInLine(call: AutomaticCall) {
+    /** Return once no operation owns a worker any longer, which is when the exchange that used it has ended. */
+    private fun awaitExchangeEnded(transport: IsolatedAutomaticAvTransport) {
+        val owner =
+            IsolatedAutomaticAvTransport::class.java.getDeclaredField("bindingLock").apply { isAccessible = true }
+        val active =
+            IsolatedAutomaticAvTransport::class.java.getDeclaredField("operationWorker").apply { isAccessible = true }
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-        while (call.thread.state != Thread.State.TIMED_WAITING) {
-            check(System.nanoTime() < deadline) { "The caller never reached the occupied lane" }
+        while (synchronized(owner.get(transport)) { active.get(transport) != null }) {
+            check(System.nanoTime() < deadline) { "The paired exchange never ended" }
             Thread.yield()
         }
     }

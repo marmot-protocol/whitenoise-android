@@ -24,12 +24,13 @@ internal class AutomaticAvLane {
         request: Any? = null,
     ): Turn =
         lock.withLock {
-            val waiter = Waiter(request)
+            val waiter = Waiter(request, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs))
             line.addLast(waiter)
             changed.signalAll()
             try {
-                var nanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-                while (!waiter.claimed && blocked(waiter) && nanos > 0L) nanos = changed.awaitNanos(nanos)
+                while (!waiter.claimed && blocked(waiter) && !waiter.expired()) {
+                    changed.awaitNanos(waiter.deadline - System.nanoTime())
+                }
                 when {
                     waiter.claimed -> Turn.CLAIMED
                     blocked(waiter) -> Turn.EXPIRED
@@ -56,7 +57,8 @@ internal class AutomaticAvLane {
      * Offers the holder the request that would be admitted next, waiting up to [collectMs] for one to arrive when
      * the line is empty. [claim] runs under the lane's lock and returns whether it took the request, which then
      * leaves the line. A request further back is never offered, because taking it would serve it ahead of
-     * everything that arrived before it.
+     * everything that arrived before it. Nor is a waiter whose time in line has run out, even if its thread has
+     * not yet woken to leave: it has given up, and a claim would start work nobody is waiting for.
      */
     fun claimNext(
         collectMs: Long,
@@ -65,7 +67,7 @@ internal class AutomaticAvLane {
         lock.withLock {
             var nanos = TimeUnit.MILLISECONDS.toNanos(collectMs)
             while (line.isEmpty() && nanos > 0L) nanos = changed.awaitNanos(nanos)
-            val next = line.firstOrNull()
+            val next = line.firstOrNull()?.takeUnless { it.expired() }
             val request = next?.request
             if (next == null || request == null || !claim(request)) {
                 null
@@ -82,7 +84,11 @@ internal class AutomaticAvLane {
 
     private class Waiter(
         val request: Any?,
+        val deadline: Long,
     ) {
         var claimed = false
+
+        /** Whether the wait this caller allowed itself has run out, on the monotonic clock. */
+        fun expired(): Boolean = System.nanoTime() - deadline >= 0L
     }
 }

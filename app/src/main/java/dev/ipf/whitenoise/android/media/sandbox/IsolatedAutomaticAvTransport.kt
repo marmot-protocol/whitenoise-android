@@ -97,10 +97,7 @@ internal class IsolatedAutomaticAvTransport(
         pending = null
     }
 
-    /**
-     * Register selected descriptor ownership with the automatic lane so cleanup participates in admission
-     * release.
-     */
+    /** Register selected descriptor ownership with the automatic lane so cleanup participates in admission release. */
     private fun sourceAccess(): MediaSourceAccess = MediaSourceAccess(context, parentResources)
 
     /** Snapshot the account session before entering the queue or opening a source. */
@@ -468,10 +465,11 @@ internal class IsolatedAutomaticAvTransport(
         }
     }
 
-    /** Wait inside the ticket's budget for the worker ahead to be confirmed gone, or the retry is refused by it. */
+    /** Wait for the worker ahead to be confirmed gone, but never so long that the retry could not decode after it. */
     private fun awaitRetirement(ticket: Operation): Boolean {
         val retiring = synchronized(bindingLock) { worker } ?: return true
-        return await(retiring.released, ticket)
+        val wait = minOf(remaining(ticket), MediaDecodePolicy.RETIREMENT_WAIT_MS)
+        return retiring.released.await(wait, TimeUnit.MILLISECONDS)
     }
 
     /** Return the current ticket execution budget; an obsolete account cannot regain time by waiting. */
@@ -541,9 +539,9 @@ internal class IsolatedAutomaticAvTransport(
             } else if (!await(reply.ready, ticket)) {
                 return null
             }
+            ticket.firstReplied = reply.first != null
             retire(selected)
-            val lifetime = selected.safeToCopy
-            if (!await(lifetime, ticket) || !current(ticket)) return null
+            if (!await(selected.safeToCopy, ticket) || !current(ticket)) return null
             return if (reply.paired) {
                 listOf(validatedReply(reply.first), validatedReply(reply.result))
             } else {
@@ -562,7 +560,7 @@ internal class IsolatedAutomaticAvTransport(
         ticket: Operation,
     ) {
         if (!await(reply.firstReady, ticket)) return
-        val remainingWork = (remaining(ticket) - PAIR_RETIREMENT_RESERVE_MS).coerceAtLeast(0L)
+        val remainingWork = (remaining(ticket) - MediaDecodePolicy.PAIR_RETIREMENT_RESERVE_MS).coerceAtLeast(0L)
         reply.ready.await(remainingWork, TimeUnit.MILLISECONDS)
     }
 
@@ -745,7 +743,6 @@ internal class IsolatedAutomaticAvTransport(
     }
 
     companion object {
-        private const val PAIR_RETIREMENT_RESERVE_MS = 1000L
         private val bindingSequence = AtomicInteger()
     }
 
@@ -761,6 +758,7 @@ internal class IsolatedAutomaticAvTransport(
         val session: Session,
         var deadline: Long,
         var workerRefused: Boolean = false,
+        var firstReplied: Boolean = false,
     )
 
     private inner class Worker(

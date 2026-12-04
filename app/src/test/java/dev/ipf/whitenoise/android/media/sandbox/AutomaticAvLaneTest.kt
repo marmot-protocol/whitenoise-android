@@ -92,6 +92,44 @@ class AutomaticAvLaneTest {
         assertEquals(Turn.CLAIMED, match.await())
     }
 
+    /**
+     * A waiter whose time ran out while the lane's lock was busy is still in line, yet is no longer offered. The
+     * outer claim holds the lock past that waiter's deadline, and the claim made inside it sees the same line.
+     */
+    @Test
+    fun aWaiterPastItsDeadlineIsNotClaimedBeforeItLeaves() {
+        assertEquals(Turn.GRANTED, lane.enter(0))
+        val late = queue("late", timeoutMs = SHORT_WAIT_MS, awaitInLine = true)
+        val offeredLate = mutableListOf<Any>()
+
+        lane.claimNext(0) {
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2 * SHORT_WAIT_MS)
+            while (System.nanoTime() < deadline) Thread.yield()
+            assertNull(lane.claimNext(0) { offeredLate.add(it) })
+            false
+        }
+
+        assertTrue("A waiter out of time must not be offered", offeredLate.isEmpty())
+        assertEquals(Turn.EXPIRED, late.await())
+    }
+
+    /** An interrupted waiter leaves the line, so the request behind it becomes the one admitted next. */
+    @Test
+    fun anInterruptedWaiterLeavesTheLine() {
+        assertEquals(Turn.GRANTED, lane.enter(0))
+        val interrupted = queue("interrupted")
+        val match = queue("match")
+        val offered = mutableListOf<Any>()
+
+        threads[0].interrupt()
+        threads[0].join(JOIN_MS)
+        lane.claimNext(0) { offered.add(it) }
+
+        assertTrue("The interrupted wait ends by throwing", interrupted.isDone)
+        assertEquals(listOf<Any>("match"), offered)
+        assertEquals(Turn.CLAIMED, match.await())
+    }
+
     /** With nobody in line the holder waits for the collection window, and takes a match that arrives within it. */
     @Test
     fun anArrivalWithinTheCollectionWindowIsOffered() {
@@ -100,7 +138,7 @@ class AutomaticAvLaneTest {
         val claim = FutureTask { lane.claimNext(WAIT_MS) { it == "match" } }
         val holder = Thread(claim).also(threads::add)
         holder.start()
-        awaitWaiting(holder)
+        awaitTimedWait(holder)
 
         val match = queue("match")
 
@@ -112,21 +150,13 @@ class AutomaticAvLaneTest {
     private fun queue(
         request: Any?,
         timeoutMs: Long = WAIT_MS,
+        awaitInLine: Boolean = timeoutMs == WAIT_MS,
     ): FutureTask<Turn> {
         val task = FutureTask { lane.enter(timeoutMs, request) }
         val thread = Thread(task).also(threads::add)
         thread.start()
-        if (timeoutMs == WAIT_MS) awaitWaiting(thread)
+        if (awaitInLine) awaitTimedWait(thread)
         return task
-    }
-
-    /** Waits until the thread is parked in a timed wait, which in these tests only the lane causes. */
-    private fun awaitWaiting(thread: Thread) {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS)
-        while (thread.state != Thread.State.TIMED_WAITING) {
-            check(System.nanoTime() < deadline) { "The caller never reached the lane" }
-            Thread.yield()
-        }
     }
 
     /** Returns how the caller's wait ended, failing if it is still in line. */
@@ -134,6 +164,7 @@ class AutomaticAvLaneTest {
 
     private companion object {
         const val WAIT_MS = 10_000L
+        const val SHORT_WAIT_MS = 200L
         const val JOIN_MS = 2_000L
     }
 }
