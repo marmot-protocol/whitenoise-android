@@ -56,6 +56,9 @@ import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationLayout
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -87,28 +90,130 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     private var capsuleTaps = 0
 
     @Test
-    fun newestRowClearsTheCapsuleWhileTheListAndComposerKeepTheirBounds() {
+    fun capsuleFloatsOverTheTranscriptWithoutMovingIt() {
         mount()
         val rest = bounds(NEWEST)
         val paint = bounds(LIST)
         val composer = bounds(COMPOSER)
 
         capsuleHeight.intValue = 48
-        assertNewestClearsCapsule()
+        assertEquals(rest, bounds(NEWEST))
+        assertTrue("The capsule floats over the newest row", bounds(NEWEST).bottom > bounds(CAPSULE).top)
+        capsuleHeight.intValue = 112
+        assertEquals(rest, bounds(NEWEST))
+        assertEquals(112f, bounds(CAPSULE).height)
         assertEquals(paint, bounds(LIST))
         assertEquals(composer, bounds(COMPOSER))
 
-        panelHeight.intValue = 250
-        assertNewestClearsCapsule()
-        capsuleHeight.intValue = 112
-        assertNewestClearsCapsule()
-        assertEquals(112f, bounds(CAPSULE).height)
-
         inlineControl.value = true
-        assertEquals(bounds(COMPOSER).top - 8f, bounds(NEWEST).bottom, 0.5f)
         capsuleHeight.intValue = 0
-        panelHeight.intValue = 0
         assertEquals(rest, bounds(NEWEST))
+        composeRule.runOnIdle { assertFalse(list.canScrollBackward) }
+    }
+
+    @Test
+    fun pullingUpAtTheNewestEdgeLiftsTheNewestRowAboveTheCapsule() {
+        capsuleHeight.intValue = 48
+        panelHeight.intValue = 220
+        mount()
+        val paint = bounds(LIST)
+        assertAtNewestEdge()
+
+        drag(-200f)
+        assertLiftedAboveCapsule()
+        assertEquals(paint, bounds(LIST))
+
+        // Holding the lift does not fight a later idle frame.
+        composeRule.mainClock.advanceTimeBy(1_000)
+        assertLiftedAboveCapsule()
+    }
+
+    @Test
+    fun pullingDownLowersTheLiftBeforeHistoryScrolls() {
+        capsuleHeight.intValue = 48
+        mount()
+        drag(-200f)
+        val lifted = bounds(NEWEST)
+
+        drag(30f, release = false)
+        val lowering = bounds(NEWEST)
+        assertTrue("The lift lowers first: $lowering", lowering.bottom > lifted.bottom)
+        assertTrue("A partial lowering stays above rest: $lowering", lowering.bottom < bounds(COMPOSER).top - 8f)
+        composeRule.runOnIdle {
+            assertEquals(0, list.firstVisibleItemIndex)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+        }
+        release()
+        assertLiftedAboveCapsule()
+
+        drag(200f)
+        composeRule.runOnIdle { assertTrue(list.canScrollBackward) }
+        drag(-400f)
+        drag(-1f, release = true)
+        assertLiftedAboveCapsule()
+    }
+
+    @Test
+    fun aShortPullSettlesBackToRest() {
+        capsuleHeight.intValue = 48
+        mount()
+        drag(-24f)
+        assertAtNewestEdge()
+    }
+
+    @Test
+    fun aFlingThatReachesTheNewestEdgeDoesNotLift() {
+        capsuleHeight.intValue = 48
+        mount()
+        drag(120f)
+        composeRule.runOnIdle { assertTrue(list.canScrollBackward) }
+
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInWindow
+        val start = bounds(LIST).center - Offset(root.left, root.top)
+        composeRule.onRoot().performTouchInput { swipe(start, start - Offset(0f, 60f), durationMillis = 40) }
+        composeRule.waitForIdle()
+        assertAtNewestEdge()
+    }
+
+    @Test
+    fun aShrinkingCapsuleRetargetsASettleInProgress() {
+        capsuleHeight.intValue = 48
+        mount()
+        drag(-48f, release = false)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onRoot().performTouchInput {
+            advanceEventTime(200)
+            up()
+        }
+        composeRule.runOnIdle { capsuleHeight.intValue = 40 }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertLiftedAboveCapsule()
+    }
+
+    @Test
+    fun navigatingToAnEarlierMessageLowersTheLift() {
+        capsuleHeight.intValue = 48
+        mount()
+        drag(-200f)
+        assertLiftedAboveCapsule()
+
+        CoroutineScope(Dispatchers.Main).launch {
+            scrollCoordinator.programmaticJump("3", ConversationScrollReason.Reply) { scrollToItem(3) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(bounds(COMPOSER).top - 8f, bounds("row-3").bottom, 0.5f)
+    }
+
+    @Test
+    fun capsuleLeavingLowersTheLift() {
+        capsuleHeight.intValue = 48
+        mount()
+        drag(-200f)
+        assertLiftedAboveCapsule()
+
+        capsuleHeight.intValue = 0
+        assertAtNewestEdge()
     }
 
     @Test
@@ -116,7 +221,6 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         capsuleHeight.intValue = 48
         panelHeight.intValue = 220
         mount()
-        assertNewestClearsCapsule()
         composeRule.onNodeWithTag(CAPSULE).performTouchInput { click() }
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInWindow
         val capsule = bounds(CAPSULE)
@@ -130,82 +234,87 @@ class ConversationDictationTranscriptClearanceCoverageTest {
 
     @Test
     @Config(qualifiers = "en-w360dp-h360dp-mdpi")
-    fun tallCapsuleDoesNotConsumeTheWholeShortViewport() {
+    fun tallCapsuleLiftKeepsHistoryVisibleInAShortViewport() {
         capsuleHeight.intValue = 240
         panelHeight.intValue = 100
         mount()
-        val visibleHeight =
-            composeRule.runOnIdle {
-                val info = list.layoutInfo
-                info.viewportSize.height - info.beforeContentPadding
-            }
-        assertEquals(48, visibleHeight)
-        assertTrue(bounds(NEWEST).height >= 48f)
+        drag(-400f)
+        assertEquals(bounds(LIST).top + 48f, bounds(NEWEST).bottom, 0.5f)
     }
 
     @Test
-    fun outgoingRouteKeepsItsTailPositionUntilItIsCurrentAgain() {
+    fun outgoingRouteKeepsItsLiftUntilItIsCurrentAgain() {
         capsuleHeight.intValue = 48
         mount()
-        assertNewestClearsCapsule()
-        val floating = bounds(NEWEST)
+        drag(-200f)
+        val lifted = bounds(NEWEST)
 
         currentRoute.value = false
         capsuleHeight.intValue = 0
-        assertEquals(floating, bounds(NEWEST))
+        assertEquals(lifted, bounds(NEWEST))
 
         currentRoute.value = true
-        assertEquals(bounds(COMPOSER).top - 8f, bounds(NEWEST).bottom, 0.5f)
+        assertAtNewestEdge()
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h780dp-450dpi")
-    fun floatingPaddingPreservesTheSendProjectionAtFractionalDensity() {
-        capsuleHeight.intValue = 51
+    fun capsuleLeavesTheSendProjectionUnchangedAtFractionalDensity() {
         viewport.enabled = true
         mount()
+        val before =
+            composeRule.runOnIdle {
+                list.layoutInfo.beforeContentPadding to viewport.composerSendProjection(emptyList(), null)
+            }
+        capsuleHeight.intValue = 51
         composeRule.runOnIdle {
-            assertEquals(392, list.layoutInfo.beforeContentPadding)
-            val projection = checkNotNull(viewport.composerSendProjection(emptyList(), null))
-            assertEquals(203f, projection.consumedHeight, 0f)
+            assertEquals(before.first, list.layoutInfo.beforeContentPadding)
+            assertEquals(before.second, viewport.composerSendProjection(emptyList(), null))
         }
     }
 
     @Test
-    fun reopeningTheDictationChatKeepsClearanceUntilTheControlIsInline() {
+    fun reopeningTheDictationChatKeepsTheLiftUntilTheControlIsInline() {
         val handoff = MeasuredControlHandoff(ConversationDictationControlOwner.Persistent, morphSurface = true)
         capsuleHeight.intValue = 48
         mount(handoff = handoff)
-        assertNewestClearsCapsule()
+        drag(-200f)
+        val lifted = bounds(NEWEST)
 
         composeRule.runOnIdle {
             handoff.prepare(ConversationDictationControlOwner.Composer, allowed = true)
             inlineControl.value = true
             assertTrue(handoff.active)
         }
-        assertNewestClearsCapsule()
+        assertEquals(lifted, bounds(NEWEST))
 
         composeRule.runOnIdle { handoff.finish() }
-        assertEquals(bounds(COMPOSER).top - 8f, bounds(NEWEST).bottom, 0.5f)
+        assertAtNewestEdge()
     }
 
     @Test
-    fun acceptedDictationClearsTheCapsuleOnItsFirstMeasure() {
+    fun acceptedDictationLandsAtTheNewestEdgeUnderTheCapsule() {
         capsuleHeight.intValue = 48
         panelHeight.intValue = 220
         mount()
-        assertNewestClearsCapsule()
 
         publishAcceptedSend()
-        assertNewestClearsCapsule()
-        composeRule.runOnIdle {
-            val newest =
-                list.layoutInfo.visibleItemsInfo
-                    .first { it.index == 0 }
-                    .key
-            assertEquals("-1", newest)
-            assertEquals(0, list.firstVisibleItemScrollOffset)
-        }
+        assertFirstMeasureShowsTheSend()
+        composeRule.mainClock.autoAdvance = true
+        assertAtNewestEdge()
+    }
+
+    @Test
+    fun acceptedDictationKeepsTheReaderLift() {
+        capsuleHeight.intValue = 48
+        panelHeight.intValue = 220
+        mount()
+        drag(-200f)
+
+        publishAcceptedSend()
+        assertFirstMeasureShowsTheSend()
+        composeRule.mainClock.autoAdvance = true
+        assertLiftedAboveCapsule()
     }
 
     @Test
@@ -215,12 +324,13 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         mount()
         landOnUnreadRow(0)
         publishAcceptedSend()
-        assertNewestClearsCapsule()
         composeRule.runOnIdle {
             assertTrue(scrollCoordinator.isFollowingTail)
             assertFalse(viewportRestorationOwner.canReplacePlacedReadingStart("0", atPreviousNewestEdge = true))
             assertEquals(0, list.firstVisibleItemScrollOffset)
         }
+        composeRule.mainClock.autoAdvance = true
+        assertAtNewestEdge()
     }
 
     @Test
@@ -234,7 +344,8 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         }
 
         publishAcceptedSend()
-        assertNewestClearsCapsule()
+        composeRule.mainClock.autoAdvance = true
+        assertAtNewestEdge()
         composeRule.runOnIdle { assertTrue(scrollCoordinator.isFollowingTail) }
     }
 
@@ -253,9 +364,9 @@ class ConversationDictationTranscriptClearanceCoverageTest {
             assertEquals(1, list.firstVisibleItemIndex)
             capsuleHeight.intValue = 48
         }
-        // Let the shell measure the new capsule and compose its clearance into the list.
+        // Let the shell measure the new capsule before the held append lands.
         composeRule.mainClock.autoAdvance = true
-        assertNewestClearsCapsule()
+        assertAtNewestEdge()
         composeRule.runOnIdle {
             val first =
                 list.layoutInfo.visibleItemsInfo
@@ -320,6 +431,18 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         composeRule.mainClock.advanceTimeByFrame()
     }
 
+    private fun assertFirstMeasureShowsTheSend() {
+        composeRule.runOnIdle {
+            val newest =
+                list.layoutInfo.visibleItemsInfo
+                    .first { it.index == 0 }
+                    .key
+            assertEquals("-1", newest)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+        }
+    }
+
+    /** The light baseline shows the capsule over the resting transcript; the other shows a full pull. */
     private fun captureTail(
         variant: String,
         largeRtl: Boolean = false,
@@ -327,16 +450,52 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         capsuleHeight.intValue = if (largeRtl) 88 else 48
         panelHeight.intValue = if (largeRtl) 220 else 0
         mount(largeRtl)
-        assertNewestClearsCapsule()
+        if (largeRtl) {
+            drag(-300f)
+            assertLiftedAboveCapsule()
+        } else {
+            assertAtNewestEdge()
+        }
         val filename = "conversation_dictation_transcript_clearance_$variant.png"
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$filename")
     }
 
-    private fun assertNewestClearsCapsule() {
+    /** Drags from the middle of the list, then holds still so the release carries no velocity. */
+    private fun drag(
+        dy: Float,
+        release: Boolean = true,
+    ) {
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInWindow
+        val start = bounds(LIST).center - Offset(root.left, root.top)
+        composeRule.onRoot().performTouchInput {
+            down(start)
+            repeat(DRAG_STEPS) { moveBy(Offset(0f, dy / DRAG_STEPS)) }
+        }
+        if (release) release()
+    }
+
+    private fun release() {
+        composeRule.onRoot().performTouchInput {
+            advanceEventTime(200)
+            up()
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun assertAtNewestEdge() {
+        assertEquals(bounds(COMPOSER).top - 8f, bounds(NEWEST).bottom, 0.5f)
+        composeRule.runOnIdle { assertFalse(list.canScrollBackward) }
+    }
+
+    private fun assertLiftedAboveCapsule() {
         val newest = bounds(NEWEST)
         val capsule = bounds(CAPSULE)
         assertTrue("The newest row $newest must clear the capsule $capsule", newest.bottom <= capsule.top)
-        composeRule.runOnIdle { assertFalse(list.canScrollBackward) }
+        assertEquals(bounds(COMPOSER).top - 8f - (capsule.height + 8f), newest.bottom, 0.5f)
+        composeRule.runOnIdle {
+            assertEquals(0, list.firstVisibleItemIndex)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+        }
     }
 
     private fun bounds(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
@@ -434,7 +593,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     private fun TestTranscriptList(overlap: Dp) {
         val revision = sendRevision.intValue
         val latest = -revision
-        val tailPadding = rememberConversationFloatingTailPadding()
+        val capsuleReveal = rememberConversationFloatingCapsuleReveal(list)
         val entrance =
             rememberConversationTailEntrance(
                 latestItemId = latest.toString(),
@@ -476,13 +635,11 @@ class ConversationDictationTranscriptClearanceCoverageTest {
                         CONVERSATION_TIMELINE_TAIL_GAP,
                         overlap,
                         timelinePublication = emptyList(),
-                        floatingTailPadding = tailPadding,
-                    ).onGloballyPositioned(viewport::onPaintViewportMeasured),
+                    ).onGloballyPositioned(viewport::onPaintViewportMeasured)
+                    .floatingCapsuleReveal(capsuleReveal, overlap),
             reverseLayout = true,
             contentPadding =
-                remember(overlap, tailPadding) {
-                    conversationTimelineContentPadding(overlap, tailPadding)
-                },
+                remember(overlap) { conversationTimelineContentPadding(overlap) },
         ) {
             items((latest..19).toList(), key = { it.toString() }) { index ->
                 TranscriptRow(index, latest, entrance)
@@ -525,5 +682,6 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         const val LIST = "timeline"
         const val CAPSULE = "capsule"
         const val COMPOSER = "composer"
+        const val DRAG_STEPS = 10
     }
 }

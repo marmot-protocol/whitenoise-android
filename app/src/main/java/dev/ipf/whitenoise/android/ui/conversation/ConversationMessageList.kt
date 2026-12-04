@@ -49,7 +49,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineContentTyp
 internal fun ConversationMessageList(
     transcript: ConversationTranscriptInputs,
     overlayPaddingState: State<Dp>,
-    floatingTailPadding: ConversationFloatingTailPadding?,
+    capsuleReveal: ConversationFloatingCapsuleReveal,
 ) {
     val appState = transcript.appState
     val controller = transcript.controller
@@ -127,7 +127,6 @@ internal fun ConversationMessageList(
                         CONVERSATION_TIMELINE_TAIL_GAP,
                         overlayPadding,
                         timelinePublication,
-                        floatingTailPadding,
                     ).trackWhiteNoiseHeader(listState)
                     .padding(horizontal = 12.dp)
                     // Paint reads the reveal gate after this frame's measure, so
@@ -162,7 +161,7 @@ internal fun ConversationMessageList(
                         listState = listState,
                         composerOverlap = overlayPadding,
                         geometry = timelineViewport.edgeFade,
-                    ),
+                    ).floatingCapsuleReveal(capsuleReveal, overlayPadding),
             // Bottom-anchored like every established chat
             // client: the viewport shrinking under the keyboard
             // moves rows up as a layout consequence, so the
@@ -175,9 +174,7 @@ internal fun ConversationMessageList(
             // Keeping spacing out of a lazy sentinel leaves the real last
             // row as the stable tail anchor.
             contentPadding =
-                remember(overlayPadding, floatingTailPadding) {
-                    conversationTimelineContentPadding(overlayPadding, floatingTailPadding)
-                },
+                remember(overlayPadding) { conversationTimelineContentPadding(overlayPadding) },
         ) {
             // The list is reversed, so the first item emitted
             // is laid out against the composer. Emit the newest
