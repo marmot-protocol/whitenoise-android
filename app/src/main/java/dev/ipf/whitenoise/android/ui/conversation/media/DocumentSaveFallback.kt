@@ -20,17 +20,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.state.KeyedMutexPool
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+/** An attachment save owns its destination through both the copy and any rollback. */
+private val pickedDocumentWrites = KeyedMutexPool()
 
 /**
  * Last-resort destination picker for general documents when MediaStore cannot
@@ -110,37 +115,51 @@ internal fun rememberDocumentSaveFallback(
             }
         }
     }
-    return { source, fileName, mediaType, beforeCopy ->
-        saveDocumentToChosenDestination(context, source, beforeCopy) { requestDestination(fileName, mediaType) }
+    return { source, fileName, mediaType, beforePublish ->
+        saveDocumentToChosenDestination(context, source, beforePublish) { requestDestination(fileName, mediaType) }
     }
 }
 
 /**
- * Copies [source] to the destination the user chooses, keeping it protected from cache cleanup until the copy finishes.
- * When [beforeCopy] rejects the save after the picker returns, the unused empty destination is removed and nothing is
- * written.
+ * Holds [source] until the chosen CREATE_DOCUMENT destination is settled.
+ * [beforePublish] checks ownership at the provider boundaries and after closing the output.
  */
-@Suppress("TooGenericExceptionCaught")
-private suspend fun saveDocumentToChosenDestination(
+internal suspend fun saveDocumentToChosenDestination(
     context: Context,
     source: File,
-    beforeCopy: () -> Unit,
+    beforePublish: () -> Unit,
     selectDestination: suspend () -> Uri,
 ) {
     AttachmentPlaintextCache.protectPublicationFile(source)
     try {
         val destination = selectDestination()
-        try {
-            beforeCopy()
-        } catch (rejected: Throwable) {
-            discardInterruptedCreatedDocument(context, destination)
-            throw rejected
+        pickedDocumentWrites.withLock(destination.normalizeScheme().toString()) {
+            withContext(Dispatchers.IO) {
+                copyDocumentToDestination(
+                    context = context,
+                    source = source,
+                    destination = destination,
+                    checkCancellation = { ensureActive() },
+                    requireOwner = beforePublish,
+                )
+            }
         }
-        withContext(Dispatchers.IO) { copyDocumentToDestination(context, source, destination) }
     } finally {
         AttachmentPlaintextCache.unprotectPublicationFile(source)
     }
 }
+
+/** Only an explicitly reported zero qualifies as empty. */
+internal fun documentReportsEmpty(
+    context: Context,
+    destination: Uri,
+): Boolean =
+    runCatching {
+        context.contentResolver.query(destination, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+            cursor.moveToFirst() && column >= 0 && !cursor.isNull(column) && cursor.getLong(column) == 0L
+        } == true
+    }.getOrDefault(false)
 
 /** Best-effort cleanup only when the provider proves this unused CREATE_DOCUMENT output is empty. */
 internal fun discardEmptyCreatedDocument(
@@ -148,12 +167,9 @@ internal fun discardEmptyCreatedDocument(
     destination: Uri,
 ) {
     runCatching {
-        val empty =
-            context.contentResolver.query(destination, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                val column = cursor.getColumnIndex(OpenableColumns.SIZE)
-                cursor.moveToFirst() && column >= 0 && !cursor.isNull(column) && cursor.getLong(column) == 0L
-            } == true
-        if (empty) DocumentsContract.deleteDocument(context.contentResolver, destination)
+        if (documentReportsEmpty(context, destination)) {
+            DocumentsContract.deleteDocument(context.contentResolver, destination)
+        }
     }
 }
 

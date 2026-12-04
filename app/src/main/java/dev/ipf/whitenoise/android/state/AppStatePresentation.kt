@@ -263,12 +263,6 @@ internal data class ProfileMaterializationReservation(
     val ownsRead: Boolean,
 )
 
-internal data class InviteNotificationIdentityRefreshResult(
-    val posted: Boolean,
-    val displayedName: String?,
-    val contentRedacted: Boolean,
-)
-
 /** Minimal data needed to re-render one active invite after profile resolution. */
 internal data class GroupInviteNotificationIdentity(
     val notificationKey: String,
