@@ -60,10 +60,6 @@ class ConversationVisualDraftRemovalDeviceTest {
             DraftRestoreRemovalGateway(MessageDraftFfi(group.groupIdHex, CAPTION, null, listOf(attachment), 1L, 1L))
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
-        gateway.beforeSave = {
-            entered.countDown()
-            check(release.await(15, TimeUnit.SECONDS)) { "fixture draft write was never released" }
-        }
         val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings))
         val app = rule.runOnUiThread { createDraftRestoreTestApp(rule.activity, repository, accountRef) }
         val controller = ConversationController(app, initialGroup = group, startOnConstruction = false)
@@ -71,6 +67,12 @@ class ConversationVisualDraftRemovalDeviceTest {
             renderShelf(app, controller)
             rule.waitUntil(WAIT_MS) { restored.get()?.first == 0 }
             rule.onNodeWithTag(ATTACHMENT_TAG).assertIsDisplayed()
+            rule.runOnIdle {
+                gateway.beforeSave = {
+                    entered.countDown()
+                    check(release.await(15, TimeUnit.SECONDS)) { "fixture draft write was never released" }
+                }
+            }
             rule.onNodeWithTag("conversation.composer.remove.target", useUnmergedTree = true).performClick()
             assertTrue("draft write did not start", entered.await(WAIT_MS, TimeUnit.MILLISECONDS))
 

@@ -544,6 +544,7 @@ class ConversationDraftRestoreRemovalTest {
                 assertEquals(listOf(slot, otherSlot), owner.restorePersistedAttachments()?.mediaSlots)
                 owner.updateInputs(listOf(otherSlot), emptyList(), "account")
             }
+            assertEquals(attachment.takeIf { prepared }, owner.preparedPhotos[slot.id]?.attachment)
             val newerPick = slot.copy(id = "new-occurrence")
             replacement.updateInputs(listOf(slot, newerPick, otherSlot), emptyList(), "account")
             gateway.writeFailure = writeFailure
@@ -561,7 +562,10 @@ class ConversationDraftRestoreRemovalTest {
                 assertTrue("native read did not start", readStarted.await(5, TimeUnit.SECONDS))
             }
             owner.releasePreparedPhoto(slot)
-            assertTrue(nativeId in app.draftAttachmentRemovalTombstones.attachmentIds("account", groupId))
+            assertEquals(
+                visualDraftAttachmentIds("account", groupId, slot),
+                app.draftAttachmentRemovalTombstones.attachmentIds("account", groupId),
+            )
             assertTrue(app.draftAttachmentRemovalTombstones.attachmentIds("other-account", groupId).isEmpty())
             assertTrue(app.draftAttachmentRemovalTombstones.attachmentIds("account", "other-group").isEmpty())
             finishRead.countDown()

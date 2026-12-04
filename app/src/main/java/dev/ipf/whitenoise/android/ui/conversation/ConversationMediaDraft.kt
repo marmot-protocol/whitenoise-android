@@ -609,7 +609,7 @@ internal class ConversationMediaDraftState(
         when (result) {
             is PhotoDraftStageResult.Success -> handleStagedPhoto(slot, accountRef, result.photo)
             is PhotoDraftStageResult.NotEditable -> {
-                if (ownsSlot(slot.id, accountRef)) {
+                if (ownsSlot(slot.id, accountRef) && !visualRemovals.isRemoving(accountRef, slot)) {
                     markNotEditable(slot.id, result)
                     stageVisualAttachment(slot, accountRef)
                 }
@@ -645,14 +645,15 @@ internal class ConversationMediaDraftState(
         sourceUnavailable: Boolean = false,
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
-        if (visualRemovals.acceptPrepared(accountRef, slot.id, prepared.attachment.id)) return
+        val accepted = visualRemovals.acceptPrepared(accountRef, slot.id, prepared.attachment.id)
+        if (accepted || visualRemovals.isRemoving(accountRef, slot)) return
         if (ownsSlot(slot.id, accountRef)) {
             preparedPhotos += slot.id to prepared
             if (sourceUnavailable) {
                 nonEditableDescriptions += slot.id to messages.sourceUnavailable
                 showUnavailableIfRequested(slot.id)
             }
-        } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
+        } else if (!prepared.restoredFromNative && !keepsNativeDraft(accountRef, prepared.attachment.id)) {
             stager.removeAttachment(accountRef, groupIdHex, prepared.attachment.id, prepared.attachmentDigest)
         }
     }
@@ -670,12 +671,8 @@ internal class ConversationMediaDraftState(
         preparingSlotIds += attachmentId
         try {
             val pending = attachmentReader.readDocumentDraft(uri, toFile = true) ?: return
-            val prepared =
-                stageGenericAttachment(
-                    appState.messageDraftRepository,
-                    DraftAttachmentTarget(accountRef, controller.group.groupIdHex, attachmentId),
-                    pending,
-                ) ?: return
+            val target = DraftAttachmentTarget(accountRef, groupIdHex, attachmentId)
+            val prepared = stageGenericAttachment(appState.messageDraftRepository, target, pending) ?: return
             val currentUris = currentDocumentUris.map(Uri::toString)
             val stillSelected = documentAttachmentId(accountRef, uri) == attachmentId
             if (stillSelected && canPublishDocument(uri.toString(), currentUris, owner, removalFence)) {
@@ -707,8 +704,9 @@ internal class ConversationMediaDraftState(
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
         val accepted = visualRemovals.acceptPrepared(accountRef, slot.id, photo.attachment.id, photo.sourceLeaseId)
-        if (accepted || !ownsSlot(slot.id, accountRef)) {
-            if (!accepted && !keepsNativeDraft(accountRef, photo.attachment.id)) {
+        val removing = accepted || visualRemovals.isRemoving(accountRef, slot)
+        if (removing || !ownsSlot(slot.id, accountRef)) {
+            if (!removing && !photo.restoredFromNative && !keepsNativeDraft(accountRef, photo.attachment.id)) {
                 stager.remove(accountRef, controller.group.groupIdHex, photo)
             }
             clearRequestedEditor(slot.id)

@@ -43,7 +43,8 @@ internal class ConversationVisualDraftRemovals(
         val attachmentId = backed?.attachment?.id ?: prepared?.attachment?.id
         val removal = Removal(attachmentId, backed?.sourceLeaseId)
         pending[key] = removal
-        val candidates = attachmentId?.let(::setOf) ?: visualDraftAttachmentIds(accountRef, groupIdHex, slot)
+        // A legacy picker occurrence can resolve to a native ID outside its own stable identities.
+        val candidates = visualDraftAttachmentIds(accountRef, groupIdHex, slot) + setOfNotNull(attachmentId)
         candidates.forEach { fence(accountRef, removal, it) }
         refresh(accountRef)
         val runtime = appState.runtimeGeneration
