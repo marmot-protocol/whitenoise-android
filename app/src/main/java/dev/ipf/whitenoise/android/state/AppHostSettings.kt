@@ -373,7 +373,7 @@ internal class AppHostSettings(
         // Per-account matrix prefs (issue #407), keyed by accountIdHex (or a
         // "default" bucket when no account is bound). Distinct from the legacy
         // 3-state key, which this migrates from on first per-account load.
-        private const val MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX = "media_auto_download_matrix:"
+        const val MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX = "media_auto_download_matrix:"
         private const val MEDIA_QUALITY_KEY = "media_quality"
         private const val ENTER_KEY_BEHAVIOR_KEY = "enter_key_behavior"
     }

@@ -29,9 +29,22 @@ suspend fun WhiteNoiseAppState.sweepExpiredDisappearingMessages() {
     val signedInAccounts = accounts.filter { it.isSignedInSigningAccount() && accountSetup.eligible(it) }
     for (account in signedInAccounts) {
         currentCoroutineContext().ensureActive()
-        runRetentionSweep(account.label, System.currentTimeMillis())
+        runAdmittedRetentionSweep(account.label, System.currentTimeMillis())
     }
     scheduleDisplayThumbnailReconciliation().join()
+}
+
+/**
+ * One account's background sweep, run to completion once it is admitted. MDK reports a committed prune only once, so
+ * a cancellation between that commit and its report (a schedule cancelled by an unlink, say) would discard the only
+ * list of what to evict and leave the pruned messages' decrypted copies on disk. The caller still checks for
+ * cancellation between accounts.
+ */
+internal suspend fun WhiteNoiseAppState.runAdmittedRetentionSweep(
+    accountRef: String,
+    nowMillis: Long,
+) {
+    withContext(NonCancellable) { runRetentionSweep(accountRef, nowMillis) }
 }
 
 /**

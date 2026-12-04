@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.share
 
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
@@ -15,8 +14,8 @@ import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.contactPicturePng
+import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
-import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardTargetRow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -109,7 +108,7 @@ class PrivateContactDestinationAvatarTest {
     @After
     fun clearPixels() = AvatarImageLoader.clear()
 
-    /** Builds the actual forward/share row composables with the same peer and a different selected owner. */
+    /** Builds the shared Forward/Share destination row with a peer and a different selected owner. */
     private fun assertPickerOwners(
         hasA: Boolean,
         hasB: Boolean,
@@ -132,13 +131,8 @@ class PrivateContactDestinationAvatarTest {
         val item = ChatListItem(group("group"), null, contact, 2, null)
         rule.setContent {
             WhiteNoiseTheme {
-                Column {
-                    Box(Modifier.testTag("forward-owner")) {
-                        ForwardTargetRow(appState, item, "Contact", "b", "self-b", false, {})
-                    }
-                    Box(Modifier.testTag("share-owner")) {
-                        ShareTargetRow(0, 1, item, "Contact", false, "self-b", "b", appState, {})
-                    }
+                Box(Modifier.testTag("destination-owner")) {
+                    ChatPickerRow(appState, item, false, {}, "Contact", "b", "self-b")
                 }
             }
         }
@@ -148,7 +142,7 @@ class PrivateContactDestinationAvatarTest {
         }
         rule.waitForIdle()
         assertEquals("Choosing destination B must not activate it", "a", appState.activeAccountRef)
-        listOf("forward-owner", "share-owner").forEach { tag ->
+        listOf("destination-owner").forEach { tag ->
             assertEquals("$tag must not borrow A's cached image", 0, colorPixels(tag, Color.RED))
             if (hasB) assertTrue("$tag should render B's private picture", colorPixels(tag, Color.BLUE) > 300)
         }

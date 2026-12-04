@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.forgetGroupLocal
+import dev.ipf.whitenoise.android.state.leaveGroup
 import dev.ipf.whitenoise.android.state.removeMember
 import dev.ipf.whitenoise.android.state.stepDownAsAdmin
 import dev.ipf.whitenoise.android.state.transferAdmin

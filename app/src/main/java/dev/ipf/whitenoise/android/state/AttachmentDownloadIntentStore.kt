@@ -45,15 +45,9 @@ internal class AttachmentDownloadIntentStore(
     fun setInteractive(
         request: AttachmentTransferRequest,
         interactive: Boolean,
-    ) = updateSet(INTERACTIVE_IDENTITIES) { identities ->
-        val token = requestToken(request)
-        if (interactive) identities + token else identities - token
-    }
+    ) = updateOwned(INTERACTIVE_IDENTITIES, request, interactive)
 
-    fun isInteractive(request: AttachmentTransferRequest): Boolean {
-        val interactiveIdentities = readSet(INTERACTIVE_IDENTITIES)
-        return requestToken(request) in interactiveIdentities
-    }
+    fun isInteractive(request: AttachmentTransferRequest) = requestToken(request) in readSet(INTERACTIVE_IDENTITIES)
 
     fun containsInteractiveTag(tags: Set<String>): Boolean = tags.any(readSet(INTERACTIVE_IDENTITIES)::contains)
 
@@ -64,16 +58,10 @@ internal class AttachmentDownloadIntentStore(
      * composable, and a fresh cold cache probe resolves to a plain remote
      * attachment that the auto-download policy immediately re-enqueues.
      */
-    fun suppressAutomatic(request: AttachmentTransferRequest) =
-        updateCancelled { cancelled, owners ->
-            (cancelled + requestToken(request)) to (owners + cancelledOwnerToken(request))
-        }
+    fun suppressAutomatic(request: AttachmentTransferRequest) = updateOwned(CANCELLED, request, true)
 
     /** Explicit user intent outranks an earlier cancel and reopens the automatic path. */
-    fun restoreAutomatic(request: AttachmentTransferRequest) =
-        updateCancelled { cancelled, owners ->
-            (cancelled - requestToken(request)) to (owners - cancelledOwnerToken(request))
-        }
+    fun restoreAutomatic(request: AttachmentTransferRequest) = updateOwned(CANCELLED, request, false)
 
     fun isAutomaticSuppressed(request: AttachmentTransferRequest): Boolean = requestToken(request) in readSet(CANCELLED)
 
@@ -88,16 +76,10 @@ internal class AttachmentDownloadIntentStore(
     }
 
     /** Records that the transient-failure follow-up was granted. */
-    fun spendTransientRetry(request: AttachmentTransferRequest) {
-        val token = requestToken(request)
-        updateSet(TRANSIENT_RETRY_SPENT) { it + token }
-    }
+    fun spendTransientRetry(request: AttachmentTransferRequest) = updateOwned(TRANSIENT_RETRY_SPENT, request, true)
 
     /** Restores the follow-up once the transfer reaches a terminal result or is cancelled. */
-    fun resetTransientRetry(request: AttachmentTransferRequest) {
-        val token = requestToken(request)
-        updateSet(TRANSIENT_RETRY_SPENT) { it - token }
-    }
+    fun resetTransientRetry(request: AttachmentTransferRequest) = updateOwned(TRANSIENT_RETRY_SPENT, request, false)
 
     /**
      * Restarting one account's automatic backlog resumes only that account's cancels. Another account's cancels,
@@ -105,10 +87,29 @@ internal class AttachmentDownloadIntentStore(
      */
     fun clearSuppressedAutomatic(accountRef: String) {
         val ownerPrefix = accountToken(accountRef) + OPEN_TOKEN_SEPARATOR
-        updateCancelled { cancelled, owners ->
+        updateIndexed(CANCELLED) { cancelled, owners ->
             val resumed = owners.filter { it.startsWith(ownerPrefix) }.toSet()
             (cancelled - resumed.map { it.removePrefix(ownerPrefix) }.toSet()) to (owners - resumed)
         }
+    }
+
+    /**
+     * Drops the pauses, and the owned cancel, interactive and spent-retry marks, of each account token [departed]
+     * accepts, and every mark of [identityTags].
+     */
+    fun forgetAccounts(
+        identityTags: Set<String>,
+        departed: (accountToken: String) -> Boolean,
+    ) = synchronized(LOCK) {
+        val editor = preferences.edit()
+        val drop = { key: String, gone: Collection<String> -> editor.putStringSet(key, readSet(key) - gone.toSet()) }
+        drop(PAUSED_ACCOUNTS, readSet(PAUSED_ACCOUNTS).filter(departed))
+        OWNER_INDEXES.forEach { (marks, index) ->
+            val owners = readSet(index).filter { departed(it.substringBefore(OPEN_TOKEN_SEPARATOR)) }
+            drop(index, owners)
+            drop(marks, owners.mapTo(identityTags.toMutableSet()) { it.substringAfter(OPEN_TOKEN_SEPARATOR) })
+        }
+        check(editor.commit()) { "attachment intent cleanup not saved" }
     }
 
     /**
@@ -512,14 +513,29 @@ internal class AttachmentDownloadIntentStore(
         }
     }
 
-    /** Updates the cancel set and its account ownership index in one preferences commit. */
-    private fun updateCancelled(transform: (Set<String>, Set<String>) -> Pair<Set<String>, Set<String>>) {
+    /** Adds or drops [request] in the [marks] set and in its account ownership index. */
+    private fun updateOwned(
+        marks: String,
+        request: AttachmentTransferRequest,
+        add: Boolean,
+    ) = updateIndexed(marks) { tokens, owners ->
+        val token = requestToken(request)
+        val owner = accountToken(request.accountRef) + OPEN_TOKEN_SEPARATOR + token
+        if (add) (tokens + token) to (owners + owner) else (tokens - token) to (owners - owner)
+    }
+
+    /** Updates the [marks] set and its account ownership index in one preferences commit. */
+    private fun updateIndexed(
+        marks: String,
+        transform: (Set<String>, Set<String>) -> Pair<Set<String>, Set<String>>,
+    ) {
         synchronized(LOCK) {
-            val (cancelled, owners) = transform(readSet(CANCELLED), readSet(CANCELLED_OWNERS))
+            val index = OWNER_INDEXES.getValue(marks)
+            val (tokens, owners) = transform(readSet(marks), readSet(index))
             preferences
                 .edit()
-                .putStringSet(CANCELLED, cancelled)
-                .putStringSet(CANCELLED_OWNERS, owners)
+                .putStringSet(marks, tokens)
+                .putStringSet(index, owners)
                 .apply()
         }
     }
@@ -531,9 +547,15 @@ internal class AttachmentDownloadIntentStore(
         const val INTERACTIVE_IDENTITIES = "attachment_download_interactive_identities"
         const val CANCELLED = "attachment_download_cancelled_identities"
 
-        /** `accountToken:requestToken` entries; request tokens are digests and cannot be filtered by account. */
-        const val CANCELLED_OWNERS = "attachment_download_cancelled_owners"
         const val TRANSIENT_RETRY_SPENT = "attachment_download_transient_retry_spent_identities"
+
+        /** Each mark set -> its `accountToken:requestToken` index; request tokens are digests that hide the account. */
+        val OWNER_INDEXES =
+            mapOf(
+                CANCELLED to "attachment_download_cancelled_owners",
+                INTERACTIVE_IDENTITIES to "attachment_download_interactive_owners",
+                TRANSIENT_RETRY_SPENT to "attachment_download_transient_retry_owners",
+            )
         const val OPEN_IDENTITIES = "attachment_download_open_identities"
         const val DOWNLOAD_IDENTITIES = "attachment_download_in_place_identities"
         const val INSTALL_PERMISSION_IDENTITIES = "attachment_install_permission_identities"
@@ -555,12 +577,6 @@ private fun PersistedInstallerHandoff.toPersistedValues(): Map<String, String> =
 
 /** Hides a raw account reference before it enters ordinary preferences. */
 private fun accountToken(accountRef: String): String = attachmentIdentityDigest(accountRef)
-
-/** Binds one cancel record to its account without storing either raw reference. */
-private fun cancelledOwnerToken(request: AttachmentTransferRequest): String {
-    val account = accountToken(request.accountRef)
-    return account + OPEN_TOKEN_SEPARATOR + requestToken(request)
-}
 
 /** Produces the opaque token shared by transfer-intent sets. */
 private fun requestToken(request: AttachmentTransferRequest): String = attachmentIdentityTag(request)

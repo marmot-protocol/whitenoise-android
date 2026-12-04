@@ -14,59 +14,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import java.util.Locale
 
-/**
- * Chat-picker sheet for forwarding a message into one or more other chats
- * (issue #390). Multi-select, searchable, recent-first. Confirming fans the
- * message out to every selected chat as an independent fresh send (see
- * [WhiteNoiseAppState.startForwardMessages]) — each target is re-encrypted under its own
- * group state, with no source-group key reuse and no original-sender / source
- * attribution carried across the boundary.
- *
- * The picker deliberately omits the chat the message came from
- * ([originGroupIdHex]): forwarding a message back into its own conversation is
- * never the intent and would just duplicate it.
- */
-private const val FORWARD_MEMBER_PREVIEW_LIMIT = 6
-
-internal fun forwardTargetAvatarAccount(item: ChatListItem): String? = item.avatarAccount
-
-internal fun forwardTargetMembersPreview(
-    item: ChatListItem,
-    activeAccountIdHex: String?,
-    memberTitle: (String) -> String,
-): String? {
-    if (forwardTargetAvatarAccount(item) != null) return null
-    return item.memberSnapshot
-        ?.members
-        ?.filterNot { it.memberIdHex.equals(activeAccountIdHex, ignoreCase = true) }
-        ?.map { memberTitle(it.memberIdHex) }
-        ?.filter { it.isNotBlank() }
-        ?.take(FORWARD_MEMBER_PREVIEW_LIMIT)
-        ?.joinToString(", ")
-        ?.takeIf { it.isNotBlank() }
-}
-
-/** Where one destination row sits in its connected run: its [index] within a run of [count] rows. */
-internal data class ForwardTargetSegment(
-    val index: Int,
-    val count: Int,
-)
-
-/**
- * Places the row at [position] of [size] destinations in its connected run. A [pinnedBoundary] (the first unpinned
- * row, drawn after a divider) splits the list into the pinned run and the rest, so neither run joins across it.
- */
-internal fun forwardTargetSegment(
-    position: Int,
-    size: Int,
-    pinnedBoundary: Int?,
-): ForwardTargetSegment =
-    when {
-        pinnedBoundary == null -> ForwardTargetSegment(position, size)
-        position < pinnedBoundary -> ForwardTargetSegment(position, pinnedBoundary)
-        else -> ForwardTargetSegment(position - pinnedBoundary, size - pinnedBoundary)
-    }
-
 /** Resolves all saved folders against the same bounded, eligible account-owned destinations. */
 internal fun destinationFolderMembershipRows(
     appState: WhiteNoiseAppState,

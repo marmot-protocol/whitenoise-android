@@ -21,6 +21,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -326,6 +327,28 @@ class ConversationTranscriptExportTest {
             assertTrue(file.name.endsWith(".json"))
             assertEquals("{\"private\":true}\n", file.readText())
             assertFalse(file.canExecute())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun writeTemporaryFileLeavesRetiredStagingAbsent() {
+        val root =
+            kotlin.io.path
+                .createTempDirectory("wn-transcript-test-")
+                .toFile()
+        val staging = File(root, "retired-staging")
+        try {
+            assertThrows(IllegalStateException::class.java) {
+                ConversationTranscriptExport.writeTemporaryFile(
+                    cacheDir = staging,
+                    prefixes = alicePrefixes,
+                    data = byteArrayOf(1, 2, 3),
+                    groupIdHex = "ab".repeat(32),
+                )
+            }
+            assertFalse(staging.exists())
         } finally {
             root.deleteRecursively()
         }

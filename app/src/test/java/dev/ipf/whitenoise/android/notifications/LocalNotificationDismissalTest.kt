@@ -348,7 +348,6 @@ class LocalNotificationDismissalTest {
         val visibleAccount =
             conversationControllerAccountRef(
                 selectedPinnedAccountRef = targetAccount,
-                pendingAccountRef = null,
                 exitingAccountRef = null,
                 activeAccountRef = sourceAccount,
             )

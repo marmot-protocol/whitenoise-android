@@ -36,7 +36,7 @@ internal fun sharedPlaintextPrefix(
     return formatSharePrefix(mac.doFinal(accountRef.encodeToByteArray()))
 }
 
-/** Identifies staged names from the earlier wipe build for cleanup only. */
+/** Identifies older staged names for cleanup and new transcript staging outside the FileProvider roots. */
 internal fun legacySharedPlaintextPrefix(accountRef: String): String =
     formatSharePrefix(MessageDigest.getInstance("SHA-256").digest(accountRef.encodeToByteArray()))
 

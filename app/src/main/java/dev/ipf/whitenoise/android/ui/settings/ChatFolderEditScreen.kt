@@ -41,6 +41,7 @@ import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.chatFolderSource
+import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
 import dev.ipf.whitenoise.android.ui.chats.newchat.deriveRecipientCandidates
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -343,13 +344,7 @@ private fun ChatFolderEditSession(
         }
     val chatRows =
         remember(pickerSource, profileRevision, groupTitleCopy) {
-            pickerSource.map { item ->
-                WhiteNoisePickerItem(
-                    id = item.id.lowercase(Locale.ROOT),
-                    title = chatListItemDisplayTitle(item, appState, groupTitleCopy),
-                    avatarSeed = item.id,
-                )
-            }
+            pickerSource.map { chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy)) }
         }
     val memberRows =
         remember(appState.chatListItems, activeHex, profileRevision) {
@@ -380,13 +375,7 @@ private fun ChatFolderEditSession(
                     sort,
                     activeHex,
                 ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
-                .map { item ->
-                    WhiteNoisePickerItem(
-                        id = item.id.lowercase(Locale.ROOT),
-                        title = chatListItemDisplayTitle(item, appState, groupTitleCopy),
-                        avatarSeed = item.id,
-                    )
-                }
+                .map { chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy)) }
         }
 
     ChatFolderEditContent(
@@ -545,6 +534,7 @@ private fun ChatFolderEditSession(
             onDone = { picker = null },
             searchTag = "folder.pickerSearch",
             rowTagPrefix = "folder.choice",
+            appState = appState,
         )
     }
 }

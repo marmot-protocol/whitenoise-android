@@ -82,6 +82,17 @@ class TtsAutoReadPreferences(
         }
     }
 
+    /** Drops the overrides of every trimmed account label [removeAccount] accepts, publishing only once saved. */
+    internal fun removeAccounts(removeAccount: (String) -> Boolean) {
+        synchronized(mutationLock) {
+            val current = _state.value
+            val overrides = current.overrides.filterKeys { key -> !removeAccount(key.substringBeforeLast('|')) }
+            if (overrides.size == current.overrides.size) return
+            persistOverridesLocked(overrides, durable = true)
+            publishLocked(current.copy(overrides = overrides))
+        }
+    }
+
     internal fun preferencesForTest(): SharedPreferences = preferences
 
     private fun loadStateLocked(): TtsAutoReadPreferenceState {
@@ -141,14 +152,18 @@ class TtsAutoReadPreferences(
         _state.value = state
     }
 
-    private fun persistOverridesLocked(overrides: Map<String, TtsAutoReadOverride>) {
+    private fun persistOverridesLocked(
+        overrides: Map<String, TtsAutoReadOverride>,
+        durable: Boolean = false,
+    ) {
         val onKeys = overrides.filterValues { it == TtsAutoReadOverride.ON }.keys
         val offKeys = overrides.filterValues { it == TtsAutoReadOverride.OFF }.keys
-        preferences
-            .edit()
-            .putStringSet(KEY_OVERRIDE_ON, onKeys)
-            .putStringSet(KEY_OVERRIDE_OFF, offKeys)
-            .apply()
+        val editor =
+            preferences
+                .edit()
+                .putStringSet(KEY_OVERRIDE_ON, onKeys)
+                .putStringSet(KEY_OVERRIDE_OFF, offKeys)
+        if (durable) check(editor.commit()) { "auto-read cleanup not saved" } else editor.apply()
     }
 
     private fun normalizeStoredKeyOrNull(encoded: String): String? {

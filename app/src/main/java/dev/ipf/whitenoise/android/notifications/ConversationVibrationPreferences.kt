@@ -84,6 +84,20 @@ class ConversationVibrationPreferences(
             }.toSet()
     }
 
+    /** Drops the selections of every trimmed account label [removeAccount] accepts, publishing only once saved. */
+    fun removeAccounts(removeAccount: (String) -> Boolean) {
+        synchronized(mutationLock) {
+            val current = readSelections(preferences)
+            val updated = current.filterKeys { key -> !removeAccount(key.substringBeforeLast('|')) }
+            if (updated.size != current.size) {
+                val encoded = updated.map(::encodeSelection).toSet()
+                val saved = preferences.edit().putStringSet(KEY_SELECTIONS, encoded).commit()
+                check(saved) { "vibration cleanup not saved" }
+            }
+            _state.value = updated
+        }
+    }
+
     internal companion object {
         private const val PREFERENCES_NAME = "whitenoise.conversation_vibration"
         private const val KEY_SELECTIONS = "selections"

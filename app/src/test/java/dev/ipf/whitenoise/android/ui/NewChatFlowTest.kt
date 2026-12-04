@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.ui.chats.chatListItemAvatarAccount
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientPreviewState
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatAttemptResult
 import dev.ipf.whitenoise.android.ui.chats.newchat.attemptStartProfileChat
@@ -25,8 +26,6 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.recipientNip05Verified
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientPreviewAllowsSubmit
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientPreviewState
 import dev.ipf.whitenoise.android.ui.chats.newchat.resolvedRecipientRefs
-import dev.ipf.whitenoise.android.ui.conversation.messages.forwardTargetAvatarAccount
-import dev.ipf.whitenoise.android.ui.conversation.messages.forwardTargetMembersPreview
 import dev.ipf.whitenoise.android.ui.conversation.shouldShowConversationMembersSubtitle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -404,8 +403,9 @@ class NewChatFlowTest {
         )
     }
 
+    /** A direct chat whose name is only default-ignorable characters still gets the direct-chat avatar. */
     @Test
-    fun forwardTargetPresentationTreatsDefaultIgnorableNameAsDirectChat() {
+    fun chatPickerAvatarTreatsDefaultIgnorableNameAsDirectChat() {
         val item =
             chatListItem(
                 group = group(name = "\u200B\u200E\uFEFF"),
@@ -413,11 +413,7 @@ class NewChatFlowTest {
                 members = listOf(member("alice"), member("bob")),
             )
 
-        assertEquals("bob", forwardTargetAvatarAccount(item))
-        assertEquals(
-            null,
-            forwardTargetMembersPreview(item, activeAccountIdHex = "alice") { id -> titleFor(id) },
-        )
+        assertEquals("bob", chatListItemAvatarAccount(item))
     }
 
     @Test
@@ -648,6 +644,4 @@ class NewChatFlowTest {
             account = id,
             local = id == "alice",
         )
-
-    private fun titleFor(id: String): String = id.replaceFirstChar { it.titlecase() }
 }

@@ -51,8 +51,8 @@ class AppStateSizeRatchetTest {
     }
 
     private companion object {
-        const val MAX_LINES = 7_908
-        const val CHATS_CONTROLLER_MAX_LINES = 2_152
+        const val MAX_LINES = 5_425
+        const val CHATS_CONTROLLER_MAX_LINES = 2_137
         const val DICTATION_CONTROLLER_MAX_LINES = 1_453
     }
 }

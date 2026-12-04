@@ -12,9 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -114,6 +116,22 @@ class NotificationDelayedRosterOwnershipTest : NotificationDelayedRosterFixture(
     fun withheldRosterGatesAutomaticSpeechUntilTheTranscriptReveals() {
         verifyWithheldTranscriptAutoRead()
     }
+}
+
+/** Proves a withheld transcript exposes neither its reveal tag nor its composed message to accessibility. */
+private fun SemanticsNodeInteractionsProvider.assertTranscriptWithheldFromAccessibility() {
+    assertTrue(onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).fetchSemanticsNodes().isEmpty())
+    // The row is composed behind the closed draw gate. Only the unmerged tree keeps cleared semantics, so
+    // finding the message there proves there was a row to hide.
+    assertTrue(
+        "The withheld message was never composed, so nothing here proves it is hidden",
+        onAllNodesWithText(NOTIFIED_BODY, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    // The merged tree is the one a screen reader walks.
+    assertTrue(
+        "A withheld message is exposed to accessibility before its transcript is revealed",
+        onAllNodesWithText(NOTIFIED_BODY).fetchSemanticsNodes().isEmpty(),
+    )
 }
 
 /** Keeps UI and each speech session on independent scripted native subscription handles. */
@@ -387,14 +405,14 @@ abstract class NotificationDelayedRosterFixture {
         }
         awaitCondition { fixture.handled.get() }
         awaitCondition {
-            fixture.appState.attachedConversationControllersForTest().singleOrNull()?.let { controller ->
+            fixture.appState.attachedConversationControllers().singleOrNull()?.let { controller ->
                 controller.hasPublishedAuthoritativeTimeline && timelineMessageIds(controller) == listOf(MESSAGE_ID)
             } == true
         }
         awaitCondition(failureMessage = { "target roster read did not start" }) {
             fixture.gate.targetRosterStarted.count == 0L
         }
-        return fixture.appState.attachedConversationControllersForTest().single()
+        return fixture.appState.attachedConversationControllers().single()
     }
 
     /** Proves a withheld transcript owns neither notification suppression nor attachment routing. */
@@ -425,12 +443,7 @@ abstract class NotificationDelayedRosterFixture {
         assertNull(fixture.appState.cachedGroupMemberSnapshot(TARGET_ACCOUNT, SHARED_GROUP))
         assertEquals(0, fixture.gate.rosterReadCount.get())
         assertEquals(1, fixture.gate.targetRosterReadCount.get())
-        assertTrue(
-            composeRule
-                .onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
-                .fetchSemanticsNodes()
-                .isEmpty(),
-        )
+        composeRule.assertTranscriptWithheldFromAccessibility()
     }
 
     /** Proves roster reveal transfers card and attachment ownership only to the target account. */
@@ -438,7 +451,7 @@ abstract class NotificationDelayedRosterFixture {
         fixture: DelayedRosterFixture,
         controller: ConversationController,
     ) {
-        assertSame(controller, fixture.appState.attachedConversationControllersForTest().single())
+        assertSame(controller, fixture.appState.attachedConversationControllers().single())
         assertEquals(2, controller.memberCount)
         assertFalse(controller.isDm)
         composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertIsDisplayed()
@@ -463,12 +476,12 @@ abstract class NotificationDelayedRosterFixture {
         try {
             try {
                 composeRule.runOnIdle {
-                    fixture.appState.attachedConversationControllersForTest().forEach(fixtureControllers::addByIdentity)
+                    fixture.appState.attachedConversationControllers().forEach(fixtureControllers::addByIdentity)
                     fixture.shellMounted.value = false
                 }
                 composeRule.waitForIdle()
             } finally {
-                fixture.appState.attachedConversationControllersForTest().forEach(fixtureControllers::addByIdentity)
+                fixture.appState.attachedConversationControllers().forEach(fixtureControllers::addByIdentity)
                 fixtureControllers.forEach { controller ->
                     fixture.appState.detachConversationController(controller)
                     controller.onCleared()
@@ -837,23 +850,6 @@ private object NoopDraftPersistence : DraftPersistence {
 /** Clears only this subsystem's test preferences so speech policy cannot leak between cases. */
 private fun Context.clearDelayedRosterAutoReadPreferences() {
     getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-}
-
-/** Reads attached route controllers under the same lock used by production state. */
-@Suppress("UNCHECKED_CAST")
-private fun WhiteNoiseAppState.attachedConversationControllersForTest(): List<ConversationController> {
-    val lock =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("conversationControllerLock")
-            .apply { isAccessible = true }
-            .get(this)
-            .let(::requireNotNull)
-    val controllers =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("conversationControllers")
-            .apply { isAccessible = true }
-            .get(this) as Set<ConversationController>
-    return synchronized(lock) { controllers.toList() }
 }
 
 /** Retains each fixture controller once using lifecycle identity rather than value equality. */

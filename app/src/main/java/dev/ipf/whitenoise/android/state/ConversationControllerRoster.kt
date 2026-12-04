@@ -119,7 +119,9 @@ private suspend fun ConversationController.readAndApplyMembers(
         if (ownsCurrentMemberRead(generation, runtimeGeneration)) {
             if (authorityEpoch != mutationPresentation.groupAuthorityEpoch) throw SupersededGroupRosterRead()
             val applied = applyGroupRoster(account, roster)
-            if (applied != null) appState.applyLocalGroupDetails(account, applied.group, applied.members)
+            if (applied != null) {
+                appState.attachedChatList.applyLocalGroupDetails(account, applied.group, applied.members)
+            }
         }
     }
 }
@@ -419,6 +421,6 @@ internal fun ConversationController.applyMutationDetails(
 ): Boolean {
     memberRosterRefreshGeneration.advance()
     val applied = applyGroupDetails(account, details, freshLeaveReadback) ?: return false
-    appState.applyLocalGroupDetails(account, applied.group, applied.members)
+    appState.attachedChatList.applyLocalGroupDetails(account, applied.group, applied.members)
     return true
 }

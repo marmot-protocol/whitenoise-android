@@ -175,7 +175,7 @@ class CrossAccountForwardOwnershipTest {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
-            val snapshot = appState.activeForwardOperation.value
+            val snapshot = appState.forwarding.state.value
             if (snapshot != null && !snapshot.isActive) return snapshot
             Thread.sleep(5)
         }
@@ -206,7 +206,7 @@ class CrossAccountForwardOwnershipTest {
             )
 
         val started =
-            appState.startForwardMessages(
+            appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE, TARGET_TWO),
                 messages = listOf(textPayload(), textPayload("second body")),
                 sourceAccountRef = ACCOUNT_A,
@@ -217,7 +217,7 @@ class CrossAccountForwardOwnershipTest {
         val terminal = awaitTerminal(appState)
         assertEquals(ForwardOperationPhase.Completed, terminal.phase)
         assertEquals(2, terminal.completedTargets)
-        assertEquals(ACCOUNT_B, appState.activeForwardDestinationAccountRef)
+        assertEquals(ACCOUNT_B, appState.forwarding.destinationAccountRef)
         val accountsUsed = calls.map(RecordedCall::accountRef).toSet()
         assertEquals(setOf(ACCOUNT_B), accountsUsed)
         assertEquals(4, calls.count { it.method == "sendTextWithClientToken" })
@@ -233,7 +233,7 @@ class CrossAccountForwardOwnershipTest {
             )
 
         assertFalse(
-            appState.startForwardMessages(
+            appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
                 messages = listOf(textPayload()),
                 sourceAccountRef = ACCOUNT_A,
@@ -241,7 +241,7 @@ class CrossAccountForwardOwnershipTest {
             ),
         )
         assertFalse(
-            appState.startForwardMessages(
+            appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
                 messages = listOf(textPayload()),
                 sourceAccountRef = ACCOUNT_B,
@@ -264,7 +264,7 @@ class CrossAccountForwardOwnershipTest {
         onStatusEntered = { setAccounts(appState, listOf(account(ACCOUNT_A, "aa"))) }
 
         val started =
-            appState.startForwardMessages(
+            appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
                 messages = listOf(textPayload()),
                 sourceAccountRef = ACCOUNT_A,
@@ -315,7 +315,7 @@ class CrossAccountForwardOwnershipTest {
             )
 
         val started =
-            appState.startForwardMessages(
+            appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
                 messages = listOf(mediaPayload()),
                 sourceAccountRef = ACCOUNT_A,
@@ -353,7 +353,7 @@ class CrossAccountForwardOwnershipTest {
         onDownloadEntered = { cancelSharedDownloads(appState) }
 
         val started =
-            appState.startForwardMessages(
+            appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
                 messages = listOf(mediaPayload()),
                 sourceAccountRef = ACCOUNT_A,
@@ -393,7 +393,7 @@ class CrossAccountForwardOwnershipTest {
         onUploadEntered = { setAccounts(appState, listOf(account(ACCOUNT_A, "aa"))) }
 
         val started =
-            appState.startForwardMessages(
+            appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_ONE),
                 messages = listOf(mediaPayload()),
                 sourceAccountRef = ACCOUNT_A,
@@ -408,18 +408,17 @@ class CrossAccountForwardOwnershipTest {
         assertTrue(calls.none { it.method == "sendPreparedMediaWithClientToken" })
     }
 
-    /** Replaces the live account list through the snapshot-state delegate. */
-    @Suppress("UNCHECKED_CAST")
+    /** Replaces the live account list through the inventory that owns it. */
     private fun setAccounts(
         appState: WhiteNoiseAppState,
         accounts: List<AccountSummaryFfi>,
     ) {
-        val delegate =
+        val inventory =
             WhiteNoiseAppState::class.java
-                .getDeclaredField("accounts\u0024delegate")
+                .getDeclaredField("accountInventory")
                 .apply { isAccessible = true }
-                .get(appState) as androidx.compose.runtime.MutableState<List<AccountSummaryFfi>>
-        delegate.value = accounts
+                .get(appState) as AccountInventory
+        inventory.accounts = accounts
     }
 
     private companion object {

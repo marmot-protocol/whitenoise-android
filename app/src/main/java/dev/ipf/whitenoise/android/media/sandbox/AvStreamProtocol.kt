@@ -24,6 +24,12 @@ internal object AvStreamProtocol {
     const val VIDEO_TRACK = 1
     const val AUDIO_TRACK = 2
     const val AUDIO_RESERVE_TRACK = 3
+    const val OUTPUT_END = 0
+    const val OUTPUT_VIDEO = 1
+    const val OUTPUT_AUDIO = 2
+    const val OUTPUT_VIDEO_END = 3
+    const val OUTPUT_AUDIO_END = 4
+    const val OUTPUT_AUDIO_DEFERRED = 5
     const val MAX_REPLY_BYTES = 512
     const val MAX_EDGE = 4096
     const val MAX_PIXEL_BYTES = 64 * 1024 * 1024
@@ -57,10 +63,11 @@ internal object AvStreamProtocol {
     ) {
         require(
             when (track) {
-                ANY_TRACK -> kind in 0..2
-                VIDEO_TRACK -> kind == 1 || kind == 3
-                AUDIO_TRACK -> kind == 2 || kind == 4
-                AUDIO_RESERVE_TRACK -> kind == 2 || kind == 4 || kind == 5
+                ANY_TRACK -> kind == OUTPUT_END || kind == OUTPUT_VIDEO || kind == OUTPUT_AUDIO
+                VIDEO_TRACK -> kind == OUTPUT_VIDEO || kind == OUTPUT_VIDEO_END
+                AUDIO_TRACK -> kind == OUTPUT_AUDIO || kind == OUTPUT_AUDIO_END
+                AUDIO_RESERVE_TRACK ->
+                    kind == OUTPUT_AUDIO || kind == OUTPUT_AUDIO_END || kind == OUTPUT_AUDIO_DEFERRED
                 else -> false
             },
         )
@@ -142,23 +149,30 @@ internal data class AvStreamOutput(
         ): AvStreamOutput {
             require(values.size == 7)
             AvStreamProtocol.pixelCapacity(edge)
-            require(values[0] in 0L..5L && values[5] in -10_000_000L..AvStreamProtocol.MAX_DURATION_US)
-            when (values[0].toInt()) {
-                0 -> require(values.all { it == 0L })
-                3, 4, 5 -> {
-                    require(if (values[0] == 3L) video else audio)
-                    if (values[0] == 5L) require(video)
+            require(
+                values[0] in AvStreamProtocol.OUTPUT_END.toLong()..AvStreamProtocol.OUTPUT_AUDIO_DEFERRED.toLong() &&
+                    values[5] in -10_000_000L..AvStreamProtocol.MAX_DURATION_US,
+            )
+            val kind = values[0].toInt()
+            when (kind) {
+                AvStreamProtocol.OUTPUT_END -> require(values.all { it == 0L })
+                AvStreamProtocol.OUTPUT_VIDEO_END,
+                AvStreamProtocol.OUTPUT_AUDIO_END,
+                AvStreamProtocol.OUTPUT_AUDIO_DEFERRED,
+                -> {
+                    require(if (kind == AvStreamProtocol.OUTPUT_VIDEO_END) video else audio)
+                    if (kind == AvStreamProtocol.OUTPUT_AUDIO_DEFERRED) require(video)
                     require(values.drop(1).all { it == 0L })
                 }
-                1 -> validateVideoFrame(values, edge, video)
-                2 -> {
+                AvStreamProtocol.OUTPUT_VIDEO -> validateVideoFrame(values, edge, video)
+                AvStreamProtocol.OUTPUT_AUDIO -> {
                     require(audio && values[1] == 0L && values[2] == 0L)
                     require(values[3] in 8000L..96000L && values[4] in 1L..2L)
                     require(values[6] in 1..AvStreamProtocol.PCM_BYTES.toLong() && values[6] % (values[4] * 2) == 0L)
                 }
             }
             return AvStreamOutput(
-                values[0].toInt(),
+                kind,
                 values[1].toInt(),
                 values[2].toInt(),
                 values[3].toInt(),

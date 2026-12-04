@@ -1,0 +1,86 @@
+package dev.ipf.whitenoise.android.state
+
+import androidx.work.WorkManager
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
+import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Plain sign-out: stops the account's queued notification actions and retires session media. */
+internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String) {
+    cancelNotificationActionsFor(accountRef)
+    wipeSignedOutMedia(accountRef)
+}
+
+/**
+ * Sign Out & Wipe: after the account's notification channels are deleted, drops its per-chat choices, notification
+ * routing, queued attachment transfers and notification actions, and staged diagnostic exports, then prunes finished
+ * work so no cancelled row keeps the account's identifiers. One failing store never stops the others.
+ */
+internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
+    wipedRef: String,
+    wipedShareAccount: String?,
+    knownGroupIds: Set<String>,
+) {
+    purgeWipedAccountSources(wipedRef, wipedShareAccount)
+    withContext(NonCancellable + Dispatchers.IO) {
+        attemptResidueCleanup("notification routing") {
+            val groupIds = knownGroupIds + conversationVibrationPreferences.groupIdsForAccount(wipedRef)
+            conversationNotificationRouting.forgetShortcuts(groupChannelShortcutIds(wipedRef, groupIds))
+        }
+        attemptResidueCleanup("attachment work") { cancelAccountAttachmentWork(appContext, wipedRef) }
+        attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, wipedRef) }
+        val departing = AccountResidueMatch.departing(wipedRef, wipedShareAccount)
+        accountResidueStores().forEach { store ->
+            attemptResidueCleanup("account choice") { store.removeAccounts(departing) }
+        }
+        attemptResidueCleanup("diagnostic export") { clearPreparedAuditLogShares(appContext.cacheDir) }
+        // Nothing reads a finished row back, and cancelled rows hold the account label and chat ids in plaintext.
+        attemptResidueCleanup("finished work") {
+            WorkManager
+                .getInstance(appContext)
+                .pruneWork()
+                .result
+                .get()
+        }
+    }
+}
+
+/** Replays per-account cleanup for a successful, still-current native inventory, keeping signed-out accounts. */
+internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
+    accounts: List<AccountSummaryFfi>,
+    accountListToken: Long,
+) {
+    scheduleDisplayAvatarAccountReconciliation(accounts, accountListToken)
+    val absent = AccountResidueMatch.absentFrom(accounts)
+    mutationsScope.launch(Dispatchers.IO) {
+        accountResidueStores().forEach { store ->
+            attemptResidueCleanup("account choice retention") {
+                accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
+            }
+        }
+        // Routing keys are one-way digests of account and chat, so only an empty device can clear them wholesale.
+        if (accounts.isEmpty()) {
+            attemptResidueCleanup("notification routing retention") {
+                accountListLifetime.runIfCurrent(accountListToken) { conversationNotificationRouting.forgetAll() }
+            }
+        }
+    }
+}
+
+private suspend fun WhiteNoiseAppState.cancelNotificationActionsFor(accountRef: String) {
+    withContext(NonCancellable + Dispatchers.IO) {
+        attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, accountRef) }
+    }
+}
+
+/** Failures stay identifier-free and never interrupt sign-out; account retention retries on the next list. */
+internal inline fun attemptResidueCleanup(
+    area: String,
+    cleanup: () -> Unit,
+) {
+    runCatching(cleanup).onFailure { appStateDebug { "$area cleanup failed: ${it.javaClass.simpleName}" } }
+}

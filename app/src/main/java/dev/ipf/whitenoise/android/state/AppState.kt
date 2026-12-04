@@ -19,10 +19,8 @@ import androidx.work.NetworkType
 import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AuditLogSettingsFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
@@ -58,14 +56,10 @@ import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.DateFormatPreference
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
-import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
-import dev.ipf.whitenoise.android.core.MessageProjector
-import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
@@ -163,10 +157,6 @@ internal data class HostPerformanceRuntimeOwner(
 )
 
 private fun openMarmotRuntime(context: Context) = MarmotClient(context).let { AppMarmotRuntime(it.rootPath, it.marmot) }
-
-private const val FORWARD_BACKGROUND_RETRY_ATTEMPTS = 3
-private const val FORWARD_BACKGROUND_RETRY_DELAY_MS = 1_000L
-private const val FORWARD_TERMINAL_STATUS_DURATION_MS = 2_000L
 
 // NotificationManager cancellation must not run on main or wait behind the
 // long-lived listener and other blocking work on Dispatchers.IO. One ordered,
@@ -412,26 +402,13 @@ class WhiteNoiseAppState private constructor(
                     override fun newestMatchingController(
                         accountRef: String,
                         groupIdHex: String,
-                    ): ConversationController? =
-                        synchronized(conversationControllerLock) {
-                            newestMatchingController(conversationControllers) {
-                                it.matchesConversation(accountRef, groupIdHex)
-                            }
-                        }
+                    ): ConversationController? = conversationControllers.newestMatching(accountRef, groupIdHex)
 
                     override fun replyTargetResolution(
                         accountRef: String,
                         groupIdHex: String,
                         replyToMessageIdHex: String?,
-                    ): ConversationDictationReplyTargetResolution =
-                        synchronized(conversationControllerLock) {
-                            resolveConversationDictationReplyTarget(
-                                conversationControllers,
-                                accountRef,
-                                groupIdHex,
-                                replyToMessageIdHex,
-                            )
-                        }
+                    ): ConversationDictationReplyTargetResolution = conversationControllers.dictationReplyTarget(accountRef, groupIdHex, replyToMessageIdHex)
 
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
@@ -1073,10 +1050,7 @@ class WhiteNoiseAppState private constructor(
         accountRef: String?,
         groupIdHex: String,
     ): TtsHistoryPager? {
-        val controller =
-            synchronized(conversationControllerLock) {
-                newestMatchingController(conversationControllers) { it.matchesConversation(accountRef, groupIdHex) }
-            } ?: return null
+        val controller = conversationControllers.newestMatching(accountRef, groupIdHex) ?: return null
         return object : TtsHistoryPager {
             override val hasMoreBefore: Boolean get() = controller.hasMoreBefore
             override val hasMoreAfter: Boolean get() = controller.hasMoreAfterTimeline
@@ -1152,16 +1126,16 @@ class WhiteNoiseAppState private constructor(
     var retainedAccountReactivationRef by mutableStateOf<String?>(null)
         private set
 
-    var accounts by mutableStateOf(initialAccounts)
+    private val accountInventory = AccountInventory(initialAccounts)
+
+    /** The last authoritative account list, published for observers that run with no Compose runtime. */
+    internal val authoritativeAccounts = accountInventory.authoritativeAccounts
+
+    var accounts by accountInventory::accounts
         private set
 
-    /**
-     * Whether the current [accounts] came from a successful account read (or the process's initial accounts), so a
-     * missing account can tell "removed" from "not read". Automatic work for an account an authoritative list lacks
-     * ends; any other waits (#3308). A failed read clears it, since the list it leaves behind says nothing about
-     * which accounts survive, so a surviving account's work is never ended by a refresh that did not complete.
-     */
-    internal var accountListLoaded by mutableStateOf(initialAccounts.isNotEmpty())
+    /** Whether [accounts] came from a successful read. See [AccountInventory.loaded]. */
+    internal var accountListLoaded by accountInventory::loaded
 
     internal val accountUnreadStore = AccountUnreadStore()
     internal val runtimeMirrors = RuntimeMirrors()
@@ -1303,8 +1277,6 @@ class WhiteNoiseAppState private constructor(
     internal val profilePresentations: ScopedCache<String, ProfilePresentation> get() = profiles.profilePresentations
     internal val notificationDisplayNameHints: ScopedCache<String, String> get() = profiles.notificationDisplayNameHints
 
-    private val groupMemberSnapshotLock = Any()
-
     internal val globalBubbleColors =
         ScopedCache<AccountBubbleColorSlot, MutableState<Long?>>(
             registry = accountScopedCaches,
@@ -1356,27 +1328,14 @@ class WhiteNoiseAppState private constructor(
 
     internal fun currentPartialNotice(): TransientNotice? = transientNotices.partial()
 
-    /** Launch geometry belongs to this one profile presentation, never the next request. */
-    internal var pendingProfileContour: dev.ipf.whitenoise.android.ui.settings.SettingsContour? = null
-        private set
-    internal var pendingProfileOrigin by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-        private set
-    internal var pendingProfilePresentationId by mutableLongStateOf(0L)
-        private set
-    var pendingProfileNpub by mutableStateOf<String?>(null)
-        private set
-
-    /** Ephemeral metadata carried by a live user-directory result. */
-    var pendingProfileMetadata by mutableStateOf<UserProfileMetadataFfi?>(null)
-        private set
-
-    /**
-     * Whether the presented profile was opened from user search. Tracked
-     * separately from [pendingProfileMetadata], which is also the fallback for
-     * profile data generally and so cannot identify the entry point.
-     */
-    var pendingProfileFromDiscovery by mutableStateOf(false)
-        private set
+    private val pendingProfileSheet = PendingProfileSheet()
+    internal val pendingProfileContour get() = pendingProfileSheet.pendingProfileContour
+    internal val pendingProfileOrigin get() = pendingProfileSheet.pendingProfileOrigin
+    internal val pendingProfilePresentationId get() = pendingProfileSheet.pendingProfilePresentationId
+    internal val pendingProfileGroupsInCommon get() = pendingProfileSheet.pendingProfileGroupsInCommon
+    val pendingProfileNpub get() = pendingProfileSheet.pendingProfileNpub
+    val pendingProfileMetadata get() = pendingProfileSheet.pendingProfileMetadata
+    val pendingProfileFromDiscovery get() = pendingProfileSheet.pendingProfileFromDiscovery
 
     // staleness-exempt: observable relationship version consumed as a Compose key.
     var relationshipRevision by mutableLongStateOf(0L)
@@ -1524,13 +1483,7 @@ class WhiteNoiseAppState private constructor(
     internal val profileRevisionForCompose: ProfilePresentationRevision
         get() = ProfilePresentationRevision(profileRevision, contactDetails.contactNicknameRevision)
 
-    private val groupMemberSnapshots =
-        ScopedCache<String, GroupMemberSnapshot>(
-            registry = accountScopedCaches,
-            name = "group-member-snapshots",
-            maxEntries = MAX_GROUP_MEMBER_SNAPSHOT_CACHE_ENTRIES,
-            lock = groupMemberSnapshotLock,
-        )
+    private val groupMemberSnapshots = GroupMemberSnapshotCache(accountScopedCaches)
     internal val longMessageCollapseState =
         LongMessageCollapseState(
             registry = accountScopedCaches,
@@ -1737,35 +1690,12 @@ class WhiteNoiseAppState private constructor(
             enqueue = ::enqueueAttachmentDownload,
             foregroundEligible = { appInForeground && !appLock.screenVisible },
         )
-    private val forwardTerminalDismiss =
-        ForwardTerminalDismissPolicy(
+    internal val forwarding =
+        AppForwarding(
             scope = mutationsScope,
-            displayDurationMillis = FORWARD_TERMINAL_STATUS_DURATION_MS,
-            currentSnapshot = { activeForwardOperation.value },
-            dismiss = { dismissActiveForwardOperation() },
+            isOwnerSignedIn = { isForwardOwnerSignedIn(it) },
+            buildTransport = { source, destination, diagnostics -> forwardTransport(source, destination, diagnostics) },
         )
-    private val forwardOperationOwner =
-        ForwardOperationOwner(
-            scope = mutationsScope,
-            automaticRetryAttempts = FORWARD_BACKGROUND_RETRY_ATTEMPTS,
-            retryDelayMillis = { attempt -> FORWARD_BACKGROUND_RETRY_DELAY_MS shl attempt },
-            onTerminal = { snapshot ->
-                activeForwardDiagnostics?.terminal(snapshot)
-                forwardTerminalDismiss.onTerminal(snapshot)
-            },
-        )
-    internal val activeForwardOperation: StateFlow<ForwardOperationSnapshot?> = forwardOperationOwner.state
-
-    /** Phase timings of the visible forward operation, present only while local diagnostics are active. */
-    private var activeForwardDiagnostics: ForwardDiagnostics? = null
-
-    /** Destination owner of the visible forward operation, for account-scoped progress UI. */
-    internal var activeForwardDestinationAccountRef by mutableStateOf<String?>(null)
-        private set
-
-    /** Destination chat titles captured at forward acceptance, keyed by lowercase group id. */
-    internal var activeForwardTargetTitles by mutableStateOf<Map<String, String>>(emptyMap())
-        private set
     private val draftWriter =
         CoalescingMessageDraftWriter(
             scope = mutationsScope,
@@ -2116,9 +2046,9 @@ class WhiteNoiseAppState private constructor(
             groupIdHex = groupIdHex,
         )
 
-    internal var chatsController: ChatsController? = null
-    private val conversationControllerLock = Any()
-    private val conversationControllers = linkedSetOf<ConversationController>()
+    internal val attachedChatList = AttachedChatList(draftStore)
+    internal val chatsController: ChatsController? get() = attachedChatList.controller
+    private val conversationControllers = MountedConversationControllers()
 
     val activeAccount: AccountSummaryFfi?
         get() = activeAccountRef?.let { ref -> accounts.firstOrNull { it.label == ref } }
@@ -2540,37 +2470,21 @@ class WhiteNoiseAppState private constructor(
     /** The bound chat list's native folder memberships, or null before a chat list exists. */
     internal val chatFolderMembership: ChatFolderMembership? get() = chatsController?.folderMembership
 
-    /** Attaches or permanently detaches the chat-list projection without transferring private row state. */
-    fun attachChatsController(controller: ChatsController?) {
-        chatsController = controller
-        bindDraftSortOrderCallback()
-    }
+    fun attachChatsController(controller: ChatsController?) = attachedChatList.attach(controller)
 
-    /** Atomically transfers in-flight previews only for a live shell replacement. */
     internal fun replaceChatsController(
         outgoing: ChatsController,
         replacement: ChatsController,
-    ) {
-        val handoff = outgoing.takeIf { chatsController === it }?.captureOptimisticPreviewHandoff()
-        chatsController = replacement
-        handoff?.let { replacement.restoreOptimisticPreviewHandoff(it, activeAccountRef) }
-        bindDraftSortOrderCallback()
-    }
+    ) = attachedChatList.replace(outgoing, replacement, activeAccountRef)
 
-    /** Routes future draft-order invalidations to the controller that is attached at callback time. */
-    private fun bindDraftSortOrderCallback() {
-        // Route draft start/clear and coalesced authoritative-time re-sorts to
-        // whichever controller is attached; resolve the field at call time so
-        // a later re-attach still receives the callback.
-        draftStore.onDraftSortOrderChanged = { chatsController?.onDraftSortOrderChanged() }
-    }
+    internal fun boundChats(owner: String?): ChatsController? = attachedChatList.forAccount(owner)
 
     fun attachConversationController(controller: ConversationController) {
-        synchronized(conversationControllerLock) { conversationControllers.add(controller) }
+        conversationControllers.attach(controller)
     }
 
     fun detachConversationController(controller: ConversationController) {
-        synchronized(conversationControllerLock) { conversationControllers.remove(controller) }
+        conversationControllers.detach(controller)
     }
 
     /**
@@ -2582,7 +2496,7 @@ class WhiteNoiseAppState private constructor(
         accountRef: String?,
         row: ChatListRowFfi,
     ) {
-        val controllers = synchronized(conversationControllerLock) { conversationControllers.toList() }
+        val controllers = conversationControllers.snapshot()
         receivedVoiceTranscripts.updateGroupMembership(accountRef, row)
         controllers.forEach { controller -> controller.applyAuthoritativeChatListRow(accountRef, row) }
     }
@@ -2595,17 +2509,9 @@ class WhiteNoiseAppState private constructor(
         confirmedId: String,
         deferredProjection: TimelineMessageRecordFfi?,
     ): Boolean {
-        val controller =
-            synchronized(conversationControllerLock) {
-                newestMatchingController(conversationControllers) {
-                    it.matchesConversation(accountRef, groupIdHex)
-                }
-            } ?: return false
+        val controller = conversationControllers.newestMatching(accountRef, groupIdHex) ?: return false
         return controller.acceptConfirmedMediaHandoff(confirmedId, deferredProjection)
     }
-
-    private fun conversationControllersForAccountTeardown(): List<ConversationController> =
-        synchronized(conversationControllerLock) { conversationControllers.toList() }
 
     private fun destructiveWipeRuntimeState(): DestructiveAccountWipeRuntimeState =
         DestructiveAccountWipeRuntimeState(
@@ -2644,7 +2550,7 @@ class WhiteNoiseAppState private constructor(
                     notificationNetworkRecovery.isActive() ||
                     pushWakeRecovery.isDrainActive()
             val oldChats = chatsController
-            val oldConversations = conversationControllersForAccountTeardown()
+            val oldConversations = conversationControllers.snapshot()
             AccountSessionTeardown(
                 restartNotifications = restartNotifications,
                 invalidateActiveSession = {
@@ -2681,178 +2587,10 @@ class WhiteNoiseAppState private constructor(
         accountSession.stopListenersForAccountTeardown()
     }
 
-    /** Bridges native projection gaps for matching accounts; null retains active-controller routing. */
-    fun applyLocalGroupUpdate(
-        record: AppGroupRecordFfi,
-        accountRef: String? = null,
-        clearedName: String? = null,
-    ) {
-        chatsController.applyLocalGroupUpdateForAccount(record, accountRef, clearedName)
-    }
-
-    // Same temporary projection backchannel as [applyLocalGroupUpdate], but for
-    // authoritative group-details reads/mutations that also carry the live MLS
-    // roster. Keeping the chat-list member snapshot current prevents Start-DM
-    // from reusing an abandoned unnamed DM after a member removal (#825).
-    fun applyLocalGroupDetails(
-        accountRef: String,
-        record: AppGroupRecordFfi,
-        members: List<AppGroupMemberRecordFfi>,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.applyLocalGroupDetails(record, members)
-    }
-
-    /**
-     * Publishes a materialized optimistic preview only into the sending account's controller.
-     * The row key is a bare group id, so an account-pinned conversation must never write
-     * into a different account's row for that group.
-     */
-    internal fun applyOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        preview: ChatListMessagePreviewFfi,
-    ): Boolean =
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.applyOptimisticSentPreview(groupIdHex, preview) == true
-
-    /** Reserves acceptance-time chat-list order without exposing unparsed Markdown. */
-    internal fun reserveOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        optimisticMessageIdHex: String,
-    ): Boolean =
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.reserveOptimisticSentPreview(groupIdHex, optimisticMessageIdHex) == true
-
-    /** Publishes a parsed preview only when its account-scoped reservation still exists. */
-    internal fun applyReservedOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        preview: ChatListMessagePreviewFfi,
-    ): Boolean =
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.applyReservedOptimisticSentPreview(groupIdHex, preview) == true
-
-    /** Reconciles an optimistic preview to its confirmed id within the sending account. */
-    internal fun commitOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        optimisticMessageIdHex: String,
-        confirmedMessageIdHex: String,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.commitOptimisticSentPreview(groupIdHex, optimisticMessageIdHex, confirmedMessageIdHex)
-    }
-
-    internal fun failOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        optimisticMessageIdHex: String,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.failOptimisticSentPreview(groupIdHex, optimisticMessageIdHex)
-    }
-
-    /**
-     * Begin a presentation-only chat-list archive intent for a
-     * conversation-surface archive/restore, scoped to the bound
-     * [ChatsController] account like the other chat-list bridges so an intent
-     * from one account cannot land on another controller after a switch.
-     */
-    internal fun beginChatListArchiveIntent(
-        accountRef: String?,
-        groupIdHex: String,
-        archived: Boolean,
-    ): OptimisticArchiveIntent? =
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.beginConversationArchiveIntent(groupIdHex, archived)
-
-    /** Retire [intent] once its engine commit settled; a rebound controller ignores it. */
-    internal fun finishChatListArchiveIntent(
-        accountRef: String?,
-        groupIdHex: String,
-        intent: OptimisticArchiveIntent?,
-    ) {
-        intent ?: return
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.finishConversationArchiveIntent(groupIdHex, intent)
-    }
-
-    /**
-     * Apply the authoritative chat-list row returned by [markTimelineMessageRead].
-     * Scoped to the bound [ChatsController] account so a mark-read on one
-     * account cannot fold onto another after a switch. Returns whether the row
-     * reached that bound controller — when it did, the fold's recompute also
-     * reconciles the acting account's per-account unread aggregate.
-     */
-    fun applyChatListRowFromMarkRead(
-        accountRef: String,
-        row: ChatListRowFfi?,
-    ): Boolean {
-        val projected = row ?: return false
-        val boundController = chatsController?.takeIf { it.boundAccountRef == accountRef }
-        boundController?.applyChatListRow(projected)
-        return boundController != null
-    }
-
-    /** Returns only the mounted list bound to this account. */
-    internal fun boundChats(owner: String): ChatsController? = chatsController?.takeIf { it.boundAccountRef == owner }
-
-    internal fun rollbackOptimisticSentPreview(
-        accountRef: String?,
-        groupIdHex: String,
-        optimisticMessageIdHex: String,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.rollbackOptimisticSentPreview(groupIdHex, optimisticMessageIdHex)
-    }
-
-    // A self-leave stops that group's subscription, so the engine pushes no
-    // chat-list update to flip the row to its left state. The chat-list
-    // leaveGroup updates its own row state inline, but a leave from the
-    // conversation Details screen runs on a different controller; forward the
-    // removal here so the active ChatsController flips the row immediately
-    // regardless of which surface initiated the leave (issue #767). Scoped to
-    // the leaving account so a switch mid-leave can't flip the row on a
-    // controller that has since rebound to a different account.
-    fun markGroupLeftOnChatList(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        chatsController
-            ?.takeIf { it.boundAccountRef == accountRef }
-            ?.markGroupLeft(groupIdHex)
-    }
-
     /** Encrypted no-backup persistence for the single unresolved forward request. */
     internal val forwardRequestPersistence =
         ForwardRequestPersistence(mutationsScope) {
             EncryptedPendingForwardRequestStore.forContext(appContext)
-        }
-
-    /** Cancels the visible forward operation while it is still cancellable. */
-    internal fun cancelActiveForwardOperation(): Boolean = forwardOperationOwner.cancel()
-
-    /** Retries the visible forward operation's incomplete destinations. */
-    internal fun retryActiveForwardOperation(): Boolean = forwardOperationOwner.retry()
-
-    /** Dismisses the terminal forward operation and clears its presentation state. */
-    internal fun dismissActiveForwardOperation(): Boolean =
-        forwardOperationOwner.dismiss().also { dismissed ->
-            if (dismissed) {
-                activeForwardDestinationAccountRef = null
-                activeForwardTargetTitles = emptyMap()
-            }
         }
 
     /** Publishes Direct Share, then refreshes pinned labels, replacing any earlier publication still in flight. */
@@ -2870,69 +2608,6 @@ class WhiteNoiseAppState private constructor(
     /** Re-reads one approved pin's native row and refreshes its launcher label and picture. */
     @Suppress("MaxLineLength")
     internal suspend fun refreshApprovedPinnedShortcut(capability: PinnedConversationCapability) = shortcuts.refreshApprovedPinnedShortcut(capability)
-
-    /**
-     * Start one ordered text/media forward operation with explicit account
-     * ownership. Source attachments are materialized through their original
-     * group only under [sourceAccountRef]; destination upload, commit
-     * locking, publish, convergence recovery, and retries run only under
-     * [destinationAccountRef]. Switching the globally active account cannot
-     * redirect either side: neither boundary ever re-reads the live active
-     * account. Each boundary instead revalidates that its own bound account
-     * is still a signed-in signing account, so removal or sign-out of either
-     * owner stops the operation without falling back to another account.
-     */
-    @Suppress("CyclomaticComplexMethod", "LongMethod")
-    internal fun startForwardMessages(
-        targetGroupIds: List<String>,
-        messages: List<ForwardMessagePayload>,
-        sourceAccountRef: String? = activeAccountRef,
-        destinationAccountRef: String? = sourceAccountRef,
-        targetTitles: Map<String, String> = emptyMap(),
-    ): Boolean {
-        val sourceGroupIds =
-            messages
-                .map(ForwardMessagePayload::sourceGroupIdHex)
-                .filter(String::isNotBlank)
-        val targets =
-            MessageProjector
-                .normalizeForwardTargets(targetGroupIds)
-                .filterNot { target -> sourceGroupIds.any { it.equals(target, ignoreCase = true) } }
-        val sourceAccount = sourceAccountRef?.takeIf(String::isNotBlank)?.takeIf { isForwardOwnerSignedIn(it) }
-        val account = destinationAccountRef?.takeIf(String::isNotBlank)?.takeIf { isForwardOwnerSignedIn(it) }
-        val startable =
-            sourceAccount != null && account != null && messages.isNotEmpty() && targets.isNotEmpty()
-        if (!startable || sourceAccount == null || account == null) return false
-        val diagnostics = ForwardDiagnostics.begin()
-        val transport = forwardTransport(sourceAccount, account, diagnostics)
-        val session =
-            ForwardSession(
-                scope = mutationsScope,
-                messages = messages,
-                targetGroupIds = targets,
-                transport = transport,
-                onFailure = { _, stage, throwable ->
-                    if (BuildConfig.DEBUG) Log.w("DMMessageForward", "forward failed stage=$stage", throwable)
-                },
-            )
-        // The app-scoped owner mirrors live per-target state into the global
-        // non-modal activity strip and retains terminal failures for explicit
-        // retry/dismiss. Its bounded retries preserve the same safe recovery
-        // boundary as the session: uncertain publishes converge, never resend.
-        // Main.immediate may deliver terminal completion inside start, so install its trace first.
-        // A rejected start still belongs to the previous operation and must retain that trace.
-        val previousDiagnostics = activeForwardDiagnostics
-        activeForwardDiagnostics = diagnostics
-        val started = forwardOperationOwner.start(session)
-        if (!started) {
-            activeForwardDiagnostics = previousDiagnostics
-            session.release()
-        } else {
-            activeForwardDestinationAccountRef = account
-            activeForwardTargetTitles = targetTitles
-        }
-        return started
-    }
 
     /**
      * Compose-tracked snapshot of the active account's projected chat list.
@@ -3677,7 +3352,7 @@ class WhiteNoiseAppState private constructor(
                 reconcilePendingForwardOwners(refreshedAccounts, requestToken)
                 launchMutation { refreshSignInReviewAfterAccountLoad() }
                 retainProfileAlertsForAccounts(refreshedAccounts) { accountListLifetime.isCurrent(requestToken) }
-                scheduleDisplayAvatarAccountReconciliation(refreshedAccounts, requestToken)
+                scheduleAccountResidueReconciliation(refreshedAccounts, requestToken)
             }
             if (accountListLifetime.isCurrent(requestToken)) publishedAccounts else accounts
         }
@@ -4399,7 +4074,7 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
         settings.reloadMediaAutoDownloadMatrix()
         phase = AppPhase.Onboarding
-        wipeSignedOutMedia(account)
+        clearSignedOutAccountResidue(account)
         notificationDelivery.settleFcmAfterSignOut(next, refreshed)
         notificationDelivery.localNotificationSettings = null
         if (!draftsSaved) present(R.string.toast_draft_save_failed)
@@ -4555,7 +4230,7 @@ class WhiteNoiseAppState private constructor(
             if (!clearHiddenMessagesForAccount(wipedRef)) {
                 appStateDebug { "hidden-message cleanup failed after wipe account=${wipedRef.take(8)}" }
             }
-            purgeWipedAccountSources(wipedRef, wipedShareAccount)
+            clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)
             val refreshedAccountsResult =
                 runCatchingCancellable {
                     marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccounts() }
@@ -5355,25 +5030,13 @@ class WhiteNoiseAppState private constructor(
     fun cachedGroupMemberSnapshot(
         accountRef: String?,
         groupIdHex: String,
-    ): GroupMemberSnapshot? {
-        val key = groupMemberSnapshotKey(accountRef, groupIdHex) ?: return null
-        return synchronized(groupMemberSnapshotLock) {
-            groupMemberSnapshots[key]
-        }
-    }
+    ): GroupMemberSnapshot? = groupMemberSnapshots.read(accountRef, groupIdHex)
 
     fun cacheGroupMemberSnapshot(
         accountRef: String?,
         groupIdHex: String,
         members: List<AppGroupMemberRecordFfi>,
-    ): GroupMemberSnapshot {
-        val snapshot = GroupMemberSnapshot(members)
-        val key = groupMemberSnapshotKey(accountRef, groupIdHex) ?: return snapshot
-        synchronized(groupMemberSnapshotLock) {
-            groupMemberSnapshots.put(key, snapshot)
-        }
-        return snapshot
-    }
+    ): GroupMemberSnapshot = groupMemberSnapshots.store(accountRef, groupIdHex, members)
 
     /**
      * Synchronously drop the active account from the cached member snapshot for
@@ -5389,16 +5052,7 @@ class WhiteNoiseAppState private constructor(
     ) {
         if (accountRef != null) releaseCaptureTarget(accountRef, groupIdHex)
         val key = groupMemberSnapshotKey(accountRef, groupIdHex) ?: return
-        val activeAccountIdHex = activeAccount?.accountIdHex
-        synchronized(groupMemberSnapshotLock) {
-            val current = groupMemberSnapshots[key] ?: return
-            groupMemberSnapshots.put(
-                key,
-                GroupMemberSnapshot(
-                    GroupProjector.membersWithoutActiveAccount(current.members, activeAccountIdHex),
-                ),
-            )
-        }
+        groupMemberSnapshots.removeActiveMember(key, activeAccount?.accountIdHex)
     }
 
     /**
@@ -5414,20 +5068,7 @@ class WhiteNoiseAppState private constructor(
             }
         }.getOrNull()
 
-    fun presentProfilePayload(raw: String): Boolean {
-        val link = ProfileLink.parse(raw) ?: return false
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = null
-        pendingProfileGroupsInCommon = false
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-        pendingProfileNpub = link.npub
-        return true
-    }
-
-    internal var pendingProfileGroupsInCommon by mutableStateOf(false)
-        private set
+    fun presentProfilePayload(raw: String): Boolean = pendingProfileSheet.presentProfilePayload(raw)
 
     /** Requests a profile with its initial groups-in-common view, clearing discovery-only metadata. */
     fun presentProfile(
@@ -5441,29 +5082,13 @@ class WhiteNoiseAppState private constructor(
         groupsInCommon: Boolean = false,
         origin: androidx.compose.ui.geometry.Rect? = null,
         contour: dev.ipf.whitenoise.android.ui.settings.SettingsContour? = null,
-    ) {
-        pendingProfilePresentationId++
-        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
-        pendingProfileContour = contour
-        pendingProfileGroupsInCommon = groupsInCommon
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-        pendingProfileNpub = npub
-    }
+    ) = pendingProfileSheet.presentProfileWithContour(npub, groupsInCommon, origin, contour)
 
     fun presentDiscoveredProfile(
         npub: String,
         profile: UserProfileMetadataFfi?,
         origin: androidx.compose.ui.geometry.Rect? = null,
-    ) {
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
-        pendingProfileGroupsInCommon = false
-        pendingProfileMetadata = profile
-        pendingProfileFromDiscovery = true
-        pendingProfileNpub = npub
-    }
+    ) = pendingProfileSheet.presentDiscoveredProfile(npub, profile, origin)
 
     // Null means the relationship is unreadable, not "not following" — the write
     // side throws without an active account, so a false here would enable a
@@ -5494,15 +5119,7 @@ class WhiteNoiseAppState private constructor(
         presentProfile(npub(accountIdHex))
     }
 
-    fun clearPresentedProfile() {
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = null
-        pendingProfileGroupsInCommon = false
-        pendingProfileNpub = null
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-    }
+    fun clearPresentedProfile() = pendingProfileSheet.clearPresentedProfile()
 
     private val chatCreateOpenTiming = ChatCreateOpenTimingTracker()
 
@@ -5790,7 +5407,6 @@ class WhiteNoiseAppState private constructor(
         internal const val PROFILE_PRESENTATION_WARM_FANOUT = 6
         private const val NOTIFICATION_ENRICHMENT_FANOUT = 4
 
-        private const val MAX_GROUP_MEMBER_SNAPSHOT_CACHE_ENTRIES = 1024
         private const val MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES = 4096
         private const val NOTIFICATION_CONTENT_INVALIDATION_CAPACITY = 512
 

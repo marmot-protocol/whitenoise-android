@@ -8,6 +8,7 @@ import androidx.work.Operation
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -15,6 +16,14 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
@@ -114,22 +123,39 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
         private const val SWEEP_INTERVAL_HOURS = 1L
 
         /**
-         * Enqueue the periodic sweep, keeping any already-scheduled instance so
-         * app restarts don't reset its cadence. WorkManager persists the schedule
-         * across process death and reboot. Initialization and enqueue failures
-         * propagate to the application-level gate so a later handoff can retry.
+         * Keeps persisted work in sync with the account list its owner publishes, even before any Activity opens.
+         * A null list is an unknown inventory and leaves the current schedule alone.
          */
-        fun schedule(context: Context): Operation {
+        internal suspend fun observeAccountInventory(
+            context: Context,
+            authoritativeAccounts: Flow<List<AccountSummaryFfi>?>,
+        ) {
+            authoritativeAccounts
+                .map { accounts -> accounts?.let(::hasSignedInAccount) }
+                .filterNotNull()
+                .distinctUntilChanged()
+                .onEach { eligible -> reconcileSchedule(context, eligible).await() }
+                .retryWhen { error, _ ->
+                    if (error !is Exception) return@retryWhen false
+                    Log.w(TAG, "retention sweep scheduling will retry")
+                    delay(TimeUnit.MINUTES.toMillis(1))
+                    true
+                }.collect()
+        }
+
+        /** Reconciles a definitive signing-account snapshot without resetting an active job's cadence. */
+        internal fun reconcileSchedule(
+            context: Context,
+            hasEligibleAccount: Boolean,
+        ): Operation {
+            val manager = WorkManager.getInstance(context.applicationContext)
+            if (!hasEligibleAccount) return manager.cancelUniqueWork(UNIQUE_WORK_NAME)
             val request =
                 PeriodicWorkRequestBuilder<DisappearingMessageSweepWorker>(
                     SWEEP_INTERVAL_HOURS,
                     TimeUnit.HOURS,
                 ).build()
-            return WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-                UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request,
-            )
+            return manager.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
         }
     }
 }

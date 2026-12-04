@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.state.AccountResidueMatch
+import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -260,6 +262,29 @@ class NotificationReplyCompletionStoreTest {
         return NotificationReplyRecoveryBoundary(timelineAt, hex.repeat(8))
     }
 
+    @Test
+    fun removeAccountsDropsOwnedRecordsAndOnWipeOnlyStaleOwnerlessFinishedOnes() {
+        val prefs = FakeSharedPreferences()
+        var now = 1_000L
+        val leaving = NotificationReplyCompletionStore(prefs, attachmentIdentityDigest(LEAVING), nowMillis = { now })
+        val staying = NotificationReplyCompletionStore(prefs, attachmentIdentityDigest(STAYING), nowMillis = { now })
+        val legacy = NotificationReplyCompletionStore(prefs, nowMillis = { now })
+        leaving.markCompleted("leaving")
+        legacy.markCompleted("legacy-stale")
+        prefs.edit().putLong(NotificationReplyCompletionStore.startedStorageKey("legacy-started"), now).commit()
+        now += NotificationActionRetryStore.STALE_ENTRY_MAX_AGE_MILLIS + 1
+        staying.markCompleted("staying")
+        legacy.markCompleted("legacy-fresh")
+
+        legacy.removeAccounts(AccountResidueMatch.departing(LEAVING, accountId = null))
+
+        assertFalse(legacy.isCompleted("leaving"))
+        assertFalse(legacy.isCompleted("legacy-stale"))
+        assertTrue(legacy.isCompleted("staying"))
+        assertTrue(legacy.isCompleted("legacy-fresh"))
+        assertTrue(legacy.hasStarted("legacy-started"))
+    }
+
     private class FakeSharedPreferences : SharedPreferences {
         private val values = linkedMapOf<String, Any?>()
 
@@ -371,5 +396,10 @@ class NotificationReplyCompletionStoreTest {
                 value: Boolean,
             ): SharedPreferences.Editor = this
         }
+    }
+
+    private companion object {
+        const val LEAVING = "account-a"
+        const val STAYING = "account-a2"
     }
 }

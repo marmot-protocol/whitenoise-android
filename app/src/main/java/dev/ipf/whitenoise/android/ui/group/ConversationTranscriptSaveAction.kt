@@ -87,12 +87,11 @@ internal fun rememberConversationTranscriptSave(
         }
     LaunchedEffect(resultReady, appState.appLock.screenVisible, origin) {
         if (!resultReady || appState.appLock.screenVisible) return@LaunchedEffect
-        val requestedOrigin = pendingOrigin
         val requestedAccount = pendingAccount
         val uri = acceptedDestination?.let(Uri::parse)
         val currentOrigin = "${appState.runtimeGeneration}:${appState.activeAccountRef}:$groupId"
-        val request = requests.claimResult(accepted = uri != null && requestedOrigin == currentOrigin)
-        if (request == null || uri == null) {
+        val request = requests.claimResult(uri != null && requestedAccount != null && pendingOrigin == currentOrigin)
+        if (request == null || uri == null || requestedAccount == null) {
             pendingOrigin = null
             pendingAccount = null
             acceptedDestination = null
@@ -106,6 +105,7 @@ internal fun rememberConversationTranscriptSave(
         try {
             saveConversationTranscript(
                 cacheDir = context.cacheDir,
+                accountRef = requestedAccount,
                 owner = request.owner,
                 openOutput = { context.contentResolver.openOutputStream(uri, "wt") },
                 discardOutput = { discardTranscriptDocument(context.contentResolver, uri) },

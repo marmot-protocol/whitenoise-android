@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,15 +66,16 @@ import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.requestForwardTargetMembers
 import dev.ipf.whitenoise.android.ui.chats.ChatListPinnedBoundary
+import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.pinnedBoundaryIndex
 import dev.ipf.whitenoise.android.ui.common.Avatar
-import dev.ipf.whitenoise.android.ui.common.BottomPanelSurface
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoffHost
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
+import dev.ipf.whitenoise.android.ui.common.StickyFormActionBar
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
@@ -96,7 +95,6 @@ import dev.ipf.whitenoise.android.ui.share.DestinationFilterIncomplete
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilterState
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilters
 import dev.ipf.whitenoise.android.ui.share.ShareChatPickerAccountSheet
-import dev.ipf.whitenoise.android.ui.share.ShareTargetRow
 import dev.ipf.whitenoise.android.ui.share.destinationFolderInputsComplete
 import dev.ipf.whitenoise.android.ui.share.rememberDestinationFolderRows
 import dev.ipf.whitenoise.android.ui.share.rememberShareChatPickerDataSource
@@ -477,38 +475,36 @@ internal fun ForwardMessagePickerContent(
             }
         },
         bottomBar = {
-            BottomPanelSurface(Modifier.navigationBarsPadding().imePadding()) {
-                Box(Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceMd)) {
-                    Button(
-                        onClick = {
-                            val destinationAccountRef =
-                                destination.selectedAccountRef?.takeIf { appState.isForwardOwnerSignedIn(it) }
-                            val recipients = forwardRecipientGroupIds(selected, originGroupIdHex)
-                            startFailed =
-                                destinationAccountRef == null ||
-                                !confirmForwardTargets(
-                                    targets = recipients,
-                                    start = { targetIds -> onForward(destinationAccountRef, targetIds) },
-                                    dismiss = onDismiss,
-                                )
+            StickyFormActionBar {
+                Button(
+                    onClick = {
+                        val destinationAccountRef =
+                            destination.selectedAccountRef?.takeIf { appState.isForwardOwnerSignedIn(it) }
+                        val recipients = forwardRecipientGroupIds(selected, originGroupIdHex)
+                        startFailed =
+                            destinationAccountRef == null ||
+                            !confirmForwardTargets(
+                                targets = recipients,
+                                start = { targetIds -> onForward(destinationAccountRef, targetIds) },
+                                dismiss = onDismiss,
+                            )
+                    },
+                    enabled = selected.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().testTag("forward.confirm"),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_forward),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (selected.isEmpty()) {
+                            stringResource(R.string.forward)
+                        } else {
+                            pluralStringResource(R.plurals.forward_to_chats_count, selected.size, selected.size)
                         },
-                        enabled = selected.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().testTag("forward.confirm"),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_forward),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (selected.isEmpty()) {
-                                stringResource(R.string.forward)
-                            } else {
-                                pluralStringResource(R.plurals.forward_to_chats_count, selected.size, selected.size)
-                            },
-                        )
-                    }
+                    )
                 }
             }
         },
@@ -689,8 +685,7 @@ private fun ForwardTargetList(
                 itemsIndexed(filteredTargets, key = { _, (item, _) -> item.group.groupIdHex }) { position, target ->
                     val (item, title) = target
                     if (pinnedBoundary == position) ChatListPinnedBoundary()
-                    val segment = forwardTargetSegment(position, filteredTargets.size, pinnedBoundary)
-                    ForwardTargetRow(
+                    ChatPickerRow(
                         appState = appState,
                         item = item,
                         title = title,
@@ -700,8 +695,6 @@ private fun ForwardTargetList(
                         onToggle = { groupId ->
                             onSelectionChange(toggleForwardTargetSelection(selected, groupId))
                         },
-                        index = segment.index,
-                        count = segment.count,
                     )
                 }
             }
@@ -727,37 +720,6 @@ private fun ForwardEmptyTargets(
             detail = stringResource(R.string.forward_no_matches),
         )
     }
-}
-
-/**
- * One selectable destination chat resolved through the owning account. It is the share picker's [ShareTargetRow], so
- * Forward and Share draw the same person row, avatar and members line (#4055). [index] and [count] place the row in
- * its connected run: the pinned chats and the rest are separate runs either side of the pinned boundary.
- */
-@Composable
-@Suppress("LongParameterList")
-internal fun ForwardTargetRow(
-    appState: WhiteNoiseAppState,
-    item: ChatListItem,
-    title: String,
-    ownerAccountRef: String?,
-    ownerAccountIdHex: String?,
-    selected: Boolean,
-    onToggle: (String) -> Unit,
-    index: Int = 0,
-    count: Int = 1,
-) {
-    ShareTargetRow(
-        index = index,
-        count = count,
-        item = item,
-        title = title,
-        selected = selected,
-        selectedAccountIdHex = ownerAccountIdHex,
-        ownerAccountRef = ownerAccountRef,
-        appState = appState,
-        onToggle = onToggle,
-    )
 }
 
 /** A loading/error projection cannot prove that the selected folder is empty. */

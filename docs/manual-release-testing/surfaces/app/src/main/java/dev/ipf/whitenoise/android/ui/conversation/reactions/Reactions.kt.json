@@ -32,7 +32,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
         "anchor": "fun ReactionFilterChips(",
         "test_ids": [
-          "MSG-005"
+          "MSG-005",
+          "MSG-035"
         ]
       },
       {
@@ -40,7 +41,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
         "anchor": "fun ReactionParticipantRow(",
         "test_ids": [
-          "MSG-005"
+          "MSG-005",
+          "MSG-035"
         ]
       },
       {
