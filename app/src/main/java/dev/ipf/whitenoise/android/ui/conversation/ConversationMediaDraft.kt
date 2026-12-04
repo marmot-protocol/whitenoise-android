@@ -248,22 +248,16 @@ internal class ConversationMediaDraftState(
                         DraftPhotoEdit(photo.recipe, quality),
                         controller.outgoingMediaTrustDomain(slot.id),
                     )
+                if (!ownsSlot(slot.id, accountRef)) return@launchMutation
                 if (result is PhotoEditorCommitResult.Success) {
-                    val updated =
+                    backedPhotos +=
+                        slot.id to
                         photo.copy(
                             attachment = result.attachment,
                             attachmentDigest = result.attachment.editorDigest(),
                             quality = quality,
                         )
-                    if (ownsSlot(slot.id, accountRef)) {
-                        backedPhotos += slot.id to updated
-                    } else if (
-                        !visualRemovals.isRemoving(accountRef, slot) &&
-                        !keepsNativeDraft(accountRef, updated.attachment.id)
-                    ) {
-                        stager.remove(accountRef, controller.group.groupIdHex, updated)
-                    }
-                } else if (ownsSlot(slot.id, accountRef)) {
+                } else {
                     appState.presentText(AppText.Plain(messages.saveFailed), copyable = true)
                 }
             } finally {
@@ -572,34 +566,30 @@ internal class ConversationMediaDraftState(
         if (slotId in preparingSlotIds || slotId in nonEditableDescriptions) return
         if (preparedPhotos[slotId]?.attachment?.hasInlineBody() == false) return clearRequestedEditor(slotId)
         val accountRef = currentAccountRef ?: return
-        if (visualRemovals.isRemoving(accountRef, slot)) return
+        if (!canPreparePhoto(slot, accountRef)) return
         val occurrence = legacyOccurrenceIndex(currentSlots, slot)
         preparingSlotIds += slotId
         try {
             val existing = backedPhotos[slotId]
-            if (existing == null) {
-                val mime = withContext(Dispatchers.IO) { safeGetType(context.contentResolver, slot.uri) }
-                if (mime.startsWith("video/", ignoreCase = true)) {
-                    stageVisualAttachment(slot, accountRef)
-                    clearRequestedEditor(slotId)
-                    return
-                }
+            if (existing != null) return openPhotoEditor(slot, accountRef, existing)
+            val mime = withContext(Dispatchers.IO) { safeGetType(context.contentResolver, slot.uri) }
+            if (!canPreparePhoto(slot, accountRef)) return
+            if (mime.startsWith("video/", ignoreCase = true)) {
+                stageVisualAttachment(slot, accountRef)
+                clearRequestedEditor(slotId)
+                return
             }
-            val staged =
-                existing?.let { PhotoDraftStageResult.Success(it) }
-                    ?: stager.stage(
-                        uri = slot.uri,
-                        attachmentSlotId = slotId,
-                        accountRef = accountRef,
-                        groupIdHex = controller.group.groupIdHex,
-                        quality = appState.mediaQuality,
-                        legacyOccurrenceIndex = occurrence,
-                    )
+            val staged = stager.stage(slot.uri, slotId, accountRef, groupIdHex, appState.mediaQuality, occurrence)
             handleStageResult(slot, accountRef, staged)
         } finally {
             preparingSlotIds -= slotId
         }
     }
+
+    private fun canPreparePhoto(
+        slot: PendingMediaSlot,
+        accountRef: String,
+    ): Boolean = ownsSlot(slot.id, accountRef) && !visualRemovals.isRemoving(accountRef, slot)
 
     private suspend fun handleStageResult(
         slot: PendingMediaSlot,
@@ -609,7 +599,7 @@ internal class ConversationMediaDraftState(
         when (result) {
             is PhotoDraftStageResult.Success -> handleStagedPhoto(slot, accountRef, result.photo)
             is PhotoDraftStageResult.NotEditable -> {
-                if (ownsSlot(slot.id, accountRef) && !visualRemovals.isRemoving(accountRef, slot)) {
+                if (canPreparePhoto(slot, accountRef)) {
                     markNotEditable(slot.id, result)
                     stageVisualAttachment(slot, accountRef)
                 }
@@ -633,7 +623,7 @@ internal class ConversationMediaDraftState(
     ) {
         val prepared =
             attachmentReader.stageVisualDraft(appState.messageDraftRepository, groupIdHex, accountRef, slot) {
-                ownsSlot(slot.id, accountRef) && !visualRemovals.isRemoving(accountRef, slot)
+                canPreparePhoto(slot, accountRef)
             } ?: return
         publishPreparedVisual(slot, accountRef, prepared)
     }
@@ -645,7 +635,7 @@ internal class ConversationMediaDraftState(
         sourceUnavailable: Boolean = false,
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
-        val accepted = visualRemovals.acceptPrepared(accountRef, slot.id, prepared.attachment.id)
+        val accepted = visualRemovals.acceptPrepared(accountRef, slot.id, prepared.attachment.id, prepared.restoredFromNative)
         if (accepted || visualRemovals.isRemoving(accountRef, slot)) return
         if (ownsSlot(slot.id, accountRef)) {
             preparedPhotos += slot.id to prepared
@@ -696,18 +686,19 @@ internal class ConversationMediaDraftState(
             removalFence === documentRemovalFence &&
             removalFence.canPublish(uri, currentUris)
 
-    /** Adds generic video/document bytes idempotently and recovers the authoritative duplicate. */
+    /** Publishes a staging result while the slot still owns it or hands cleanup to explicit removal. */
     private suspend fun handleStagedPhoto(
         slot: PendingMediaSlot,
         accountRef: String,
         photo: DraftBackedPhoto,
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
-        val accepted = visualRemovals.acceptPrepared(accountRef, slot.id, photo.attachment.id, photo.sourceLeaseId)
+        val accepted =
+            visualRemovals.acceptPrepared(accountRef, slot.id, photo.attachment.id, photo.restoredFromNative, photo.sourceLeaseId)
         val removing = accepted || visualRemovals.isRemoving(accountRef, slot)
         if (removing || !ownsSlot(slot.id, accountRef)) {
             if (!removing && !photo.restoredFromNative && !keepsNativeDraft(accountRef, photo.attachment.id)) {
-                stager.remove(accountRef, controller.group.groupIdHex, photo)
+                stager.remove(accountRef, groupIdHex, photo)
             }
             clearRequestedEditor(slot.id)
             return
@@ -715,6 +706,14 @@ internal class ConversationMediaDraftState(
         preparedPhotos -= slot.id
         nonEditableDescriptions -= slot.id
         backedPhotos += slot.id to photo
+        openPhotoEditor(slot, accountRef, photo)
+    }
+
+    private suspend fun openPhotoEditor(
+        slot: PendingMediaSlot,
+        accountRef: String,
+        photo: DraftBackedPhoto,
+    ) {
         val request = requestedEditor?.takeIf { it.slotId == slot.id } ?: return
         val sourceBytes = withContext(Dispatchers.IO) { appState.editorSourceStore.bytes(photo.sourceLeaseId) }
         val preview = sourceBytes?.let { renderer.decodePreview(it, controller.outgoingMediaTrustDomain(slot.id)) }

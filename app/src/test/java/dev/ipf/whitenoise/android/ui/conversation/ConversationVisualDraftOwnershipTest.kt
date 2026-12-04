@@ -4,12 +4,15 @@ import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.PhotoDraftStager
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorRenderer
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -67,6 +70,36 @@ class ConversationVisualDraftOwnershipTest {
     }
 
     @Test
+    fun removingAnUnresolvedLegacySlotKeepsStoredPhotosAndReportsFailureInItsChat() {
+        val group = conversationTimelineTestGroup()
+        val legacySlot = PendingMediaSlot("legacy-media-slot:fixture", Uri.parse("content://picker/missing"))
+        val legacy = nativeAttachment("legacy-native-id", "legacy.jpg", "image/jpeg")
+        val sibling = nativeAttachment("sibling-native-id", "sibling.jpg", "image/jpeg")
+        val groupId = group.groupIdHex
+        val draft = MessageDraftFfi(groupId, "caption", null, listOf(legacy, sibling), 1L, 1L)
+
+        withDraftApp(draft) { context, gateway, app ->
+            val controller = ConversationController(app, initialGroup = group, startOnConstruction = false)
+            val messages = PhotoEditorMessages("", "", "", "")
+            val owner = ConversationMediaDraftState(app, controller, context, backgroundScope, messages)
+            val siblingSlot = savedNativeSlots(listOf(sibling)).single()
+            owner.updateInputs(listOf(legacySlot, siblingSlot), emptyList(), "account")
+            var writes = 0
+            gateway.beforeSave = { writes += 1 }
+
+            owner.releasePreparedPhoto(legacySlot)
+            advanceUntilIdle()
+
+            assertEquals(0, writes)
+            assertEquals(draft, gateway.current)
+            assertTrue(app.draftAttachmentRemovalTombstones.attachmentIds("account", groupId).isEmpty())
+            assertEquals(0L, app.nativeComposerCleanupRevision("other-account", groupId))
+            assertEquals(AppText.Resource(R.string.toast_draft_save_failed), app.transientNotice?.title)
+            assertEquals(ConversationNoticeDestination("account", groupId), app.transientNotice?.conversation)
+        }
+    }
+
+    @Test
     fun removalReceivesALateLegacyAttachmentIdBeforeTheStagingLockReleases() {
         val slot = PendingMediaSlot("legacy-media-slot:fixture", Uri.parse("content://picker/legacy"))
         val older = nativeAttachment("legacy-native-id", "old.jpg", "image/jpeg")
@@ -90,8 +123,10 @@ class ConversationVisualDraftOwnershipTest {
                 removals.remove("account", slot, null, null)
                 advanceUntilIdle()
                 assertEquals(slotIds, tombstones.attachmentIds("account", "group"))
+                assertTrue(removals.acceptPrepared("account", slot.id, unrelated.id, restoredFromNative = true))
+                assertEquals(slotIds, tombstones.attachmentIds("account", "group"))
                 gateway.current = draft.copy(mediaAttachments = listOf(older, unrelated))
-                assertTrue(removals.acceptPrepared("account", slot.id, older.id))
+                assertTrue(removals.acceptPrepared("account", slot.id, older.id, restoredFromNative = false))
                 assertEquals(slotIds + older.id, tombstones.attachmentIds("account", "group"))
             }
             advanceUntilIdle()

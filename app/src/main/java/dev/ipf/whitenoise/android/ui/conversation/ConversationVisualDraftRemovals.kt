@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.state.DraftAttachmentRemovalKey
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import dev.ipf.whitenoise.android.ui.conversation.media.isLegacyRestore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -50,7 +51,7 @@ internal class ConversationVisualDraftRemovals(
         val runtime = appState.runtimeGeneration
         appState.launchMutation {
             try {
-                val result = preparationMutex.withLock { delete(accountRef, removal) }
+                val result = preparationMutex.withLock { delete(accountRef, slot, removal) }
                 val failed =
                     result !is MessageDraftMutationResult.Success &&
                         result != MessageDraftMutationResult.MissingAttachment
@@ -70,14 +71,17 @@ internal class ConversationVisualDraftRemovals(
         }
     }
 
-    /** Transfers the actual native ID to the pending removal before preparation releases its lock. */
+    /** Consumes the preparation result and transfers a proven native ID to its pending removal. */
     fun acceptPrepared(
         accountRef: String,
         slotId: String,
         attachmentId: String,
+        restoredFromNative: Boolean,
         leaseId: String? = null,
     ): Boolean {
         val removal = pending[accountRef to slotId] ?: return false
+        // A legacy stager can infer ownership from deduplicated content. Its inferred ID is insufficient to delete.
+        if (restoredFromNative && attachmentId !in removal.tickets) return true
         removal.attachmentId = attachmentId
         removal.leaseId = leaseId
         if (fence(accountRef, removal, attachmentId)) refresh(accountRef)
@@ -96,22 +100,32 @@ internal class ConversationVisualDraftRemovals(
 
     private suspend fun delete(
         accountRef: String,
+        slot: PendingMediaSlot,
         removal: Removal,
     ): MessageDraftMutationResult {
-        val id =
-            removal.attachmentId ?: appState.messageDraftRepository
+        removal.attachmentId?.let { return deleteById(accountRef, it, removal) }
+        val attachments =
+            appState.messageDraftRepository
                 .draft(accountRef, groupIdHex)
                 .getOrElse { return MessageDraftMutationResult.Failure(it) }
                 ?.mediaAttachments
-                ?.firstOrNull { it.id in removal.tickets }
-                ?.id
-        // The occurrence owns this ID even if an accepted editor write updated its bytes before removal.
-        return if (id == null) {
-            MessageDraftMutationResult.MissingAttachment
-        } else {
-            stager.removeAttachment(accountRef, groupIdHex, id, fallbackLeaseId = removal.leaseId)
+                .orEmpty()
+        val attachment = attachments.firstOrNull { it.id in removal.tickets }
+        return when {
+            attachment != null -> deleteById(accountRef, attachment.id, removal)
+            slot.isLegacyRestore() && attachments.any { it.isComposerVisual() && !it.isComposerDocument() } ->
+                MessageDraftMutationResult.Failure(IllegalStateException("Legacy visual draft attachment ID is unavailable"))
+            else -> MessageDraftMutationResult.MissingAttachment
         }
     }
+
+    private suspend fun deleteById(
+        accountRef: String,
+        id: String,
+        removal: Removal,
+    ): MessageDraftMutationResult =
+        // The occurrence owns this ID even if an accepted editor write updated its bytes before removal.
+        stager.removeAttachment(accountRef, groupIdHex, id, fallbackLeaseId = removal.leaseId)
 
     private fun refresh(accountRef: String) {
         appState.retainedConversationStates.recordNativeComposerCleanup(accountRef, groupIdHex)
