@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.notifications.InFlightConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.PinnedConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
 import dev.ipf.whitenoise.android.share.chat
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.Collections
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -99,12 +101,14 @@ class AppLauncherShortcutsTest {
         runTest {
             host.mutationsScope = this
             shortcuts.publishShareShortcuts(listOf(chat(OLDER_GROUP, pending = false)))
+            val older = checkNotNull(shortcuts.shareShortcutPublishJob)
             shortcuts.publishShareShortcuts(listOf(chat(GROUP, pending = false)))
+            older.join()
             shortcuts.shareShortcutPublishJob?.join()
 
             assertFalse(OLDER_GROUP in host.pictureRequests)
             assertTrue(GROUP in host.pictureRequests)
-            assertEquals(1, dynamicShortcutIds().size)
+            assertEquals(listOf(conversationShortcutId(ACCOUNT, GROUP)), dynamicShortcutIds())
         }
 
     /** A pinned-label refresh queued for one account leaves its pins alone after the user switches away. */
@@ -125,6 +129,35 @@ class AppLauncherShortcutsTest {
             assertEquals(listOf("New title"), pinnedLabels())
         }
 
+    /** A pinned-label refresh queued before the native runtime was replaced leaves its pins alone. */
+    @Test
+    fun pinnedRefreshQueuedBeforeARuntimeReplacementLeavesTheLabel() =
+        runTest {
+            host.mutationsScope = this
+            pin("Old title")
+
+            shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "Stale title")))
+            host.runtimeGeneration++
+            shortcuts.pinnedShortcutRefreshJob?.join()
+            assertEquals(listOf("Old title"), pinnedLabels())
+        }
+
+    /**
+     * A pinned-label refresh queued before another conversation's removal is dropped with its stale snapshot, while
+     * the surviving pin's own credential stays valid.
+     */
+    @Test
+    fun pinnedRefreshQueuedBeforeARemovalLeavesTheLabel() =
+        runTest {
+            host.mutationsScope = this
+            pin("Old title")
+
+            shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "Stale title")))
+            PinnedConversationTokens.create(context).revokeGroup(ACCOUNT, OLDER_GROUP)
+            shortcuts.pinnedShortcutRefreshJob?.join()
+            assertEquals(listOf("Old title"), pinnedLabels())
+        }
+
     /** A newer pinned refresh replaces a queued older one, so the older titles are never prepared or written. */
     @Test
     fun newerPinnedRefreshReplacesAQueuedOlderOne() =
@@ -133,7 +166,9 @@ class AppLauncherShortcutsTest {
             pin("Old title")
 
             shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "First")))
+            val older = checkNotNull(shortcuts.pinnedShortcutRefreshJob)
             shortcuts.refreshPinnedShortcuts(listOf(chat(GROUP, pending = false, name = "Second")))
+            older.join()
             shortcuts.pinnedShortcutRefreshJob?.join()
 
             assertFalse("First" in host.titleRequests)
@@ -169,8 +204,8 @@ class AppLauncherShortcutsTest {
         override val accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_ID, true, false, false, true, false))
         override val appLockScreenVisible = false
         override val appLockEvaluationPending = false
-        val pictureRequests = mutableListOf<String>()
-        val titleRequests = mutableListOf<String>()
+        val pictureRequests: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val titleRequests: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
         /** No account is mid-clear in these cases. */
         override fun isContactRefBeingCleared(accountRef: String) = false
