@@ -528,9 +528,6 @@
         <item quantity="one">Transferer vers %1$d discussion</item>
         <item quantity="other">Transferer vers %1$d discussions</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Transfere vers %1$s discussions</string>
-    <string name="toast_forwarded_partial">Transfere vers %1$s discussions ; certaines ont echoue</string>
-    <string name="toast_forward_failed">Impossible de transferer le message</string>
     <string name="share_to">Partager vers</string>
     <string name="share_sending_as">Envoyer en tant que</string>
     <string name="share_sending_as_value">Envoyer en tant que : %1$s</string>
@@ -1070,8 +1067,6 @@
     <string name="batch_delete_failures_local">Échecs du retrait local : %1$d</string>
     <string name="batch_delete_failures_everyone">Échecs de la suppression pour tous : %1$d</string>
     <string name="batch_delete_failures_mixed">Échecs du retrait local : %1$d · Échecs de la suppression pour tous : %2$d</string>
-    <string name="toast_forwarded_batch_partial">Certains messages sélectionnés ont été transférés ; d’autres ont échoué</string>
-    <string name="toast_forward_batch_failed">Impossible de transférer les messages sélectionnés</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d message non lu</item>
         <item quantity="other">%1$d messages non lus</item>

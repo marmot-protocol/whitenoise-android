@@ -526,9 +526,6 @@
         <item quantity="one">An %1$d Chat weiterleiten</item>
         <item quantity="other">An %1$d Chats weiterleiten</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">An %1$s Chats weitergeleitet</string>
-    <string name="toast_forwarded_partial">An %1$s Chats weitergeleitet; einige fehlgeschlagen</string>
-    <string name="toast_forward_failed">Nachricht konnte nicht weitergeleitet werden</string>
     <string name="share_to">Teilen in</string>
     <string name="share_sending_as">Senden als</string>
     <string name="share_sending_as_value">Senden als: %1$s</string>
@@ -1068,8 +1065,6 @@
     <string name="batch_delete_failures_local">Lokales Entfernen fehlgeschlagen: %1$d</string>
     <string name="batch_delete_failures_everyone">Löschen für alle fehlgeschlagen: %1$d</string>
     <string name="batch_delete_failures_mixed">Lokales Entfernen fehlgeschlagen: %1$d · Löschen für alle fehlgeschlagen: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Einige ausgewählte Nachrichten wurden weitergeleitet; einige sind fehlgeschlagen</string>
-    <string name="toast_forward_batch_failed">Ausgewählte Nachrichten konnten nicht weitergeleitet werden</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d ungelesene Nachricht</item>
         <item quantity="other">%1$d ungelesene Nachrichten</item>

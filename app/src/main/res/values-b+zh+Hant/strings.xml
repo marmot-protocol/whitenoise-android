@@ -513,9 +513,6 @@
         <item quantity="one">轉發至 %1$d 個聊天</item>
         <item quantity="other">轉發至 %1$d 個聊天</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">已轉發至 %1$s 個聊天</string>
-    <string name="toast_forwarded_partial">已轉發至 %1$s 個聊天；部分失敗</string>
-    <string name="toast_forward_failed">無法轉發訊息</string>
     <string name="share_to">分享到</string>
     <string name="share_sending_as">傳送身分</string>
     <string name="share_sending_as_value">傳送身分：%1$s</string>
@@ -1051,8 +1048,6 @@
     <string name="batch_delete_failures_local">本機移除失敗：%1$d</string>
     <string name="batch_delete_failures_everyone">為所有人刪除失敗：%1$d</string>
     <string name="batch_delete_failures_mixed">本機移除失敗：%1$d · 為所有人刪除失敗：%2$d</string>
-    <string name="toast_forwarded_batch_partial">已轉寄部分所選訊息；另一些轉寄失敗</string>
-    <string name="toast_forward_batch_failed">無法轉寄所選訊息</string>
     <plurals name="unread_messages_count">
         <item quantity="other">%1$d 則未讀訊息</item>
     </plurals>

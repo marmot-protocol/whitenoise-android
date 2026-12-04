@@ -528,9 +528,6 @@
         <item quantity="one">Reenviar a %1$d chat</item>
         <item quantity="other">Reenviar a %1$d chats</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Reenviado a %1$s chats</string>
-    <string name="toast_forwarded_partial">Reenviado a %1$s chats; algunos fallaron</string>
-    <string name="toast_forward_failed">No se pudo reenviar el mensaje</string>
     <string name="share_to">Compartir en</string>
     <string name="share_sending_as">Enviar como</string>
     <string name="share_sending_as_value">Enviar como: %1$s</string>
@@ -1070,8 +1067,6 @@
     <string name="batch_delete_failures_local">Fallos al quitar localmente: %1$d</string>
     <string name="batch_delete_failures_everyone">Fallos al eliminar para todos: %1$d</string>
     <string name="batch_delete_failures_mixed">Fallos al quitar localmente: %1$d · Fallos al eliminar para todos: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Se reenviaron algunos mensajes seleccionados; otros fallaron</string>
-    <string name="toast_forward_batch_failed">No se pudieron reenviar los mensajes seleccionados</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d mensaje sin leer</item>
         <item quantity="other">%1$d mensajes sin leer</item>

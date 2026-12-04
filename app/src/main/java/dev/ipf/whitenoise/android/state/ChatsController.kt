@@ -1106,7 +1106,7 @@ class ChatsController private constructor(
      * Chats the active account can forward a message into, recent first.
      *
      * A forward fans a fresh send into each selected group (encrypted under
-     * that group's own state — see [WhiteNoiseAppState.forwardText]), so the
+     * that group's own state), so the
      * targets are the same confirmed conversations the chat list shows: an
      * invite (`pendingConfirmation`) is not yet a joined group the account can
      * send into, so it is excluded. Archived chats are included by default so a

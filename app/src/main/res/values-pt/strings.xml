@@ -528,9 +528,6 @@
         <item quantity="one">Encaminhar para %1$d conversa</item>
         <item quantity="other">Encaminhar para %1$d conversas</item>
     </plurals>
-    <string name="toast_forwarded_to_chats">Encaminhado para %1$s conversas</string>
-    <string name="toast_forwarded_partial">Encaminhado para %1$s conversas; algumas falharam</string>
-    <string name="toast_forward_failed">Nao foi possivel encaminhar a mensagem</string>
     <string name="share_to">Compartilhar em</string>
     <string name="share_sending_as">Enviar como</string>
     <string name="share_sending_as_value">Enviar como: %1$s</string>
@@ -1070,8 +1067,6 @@
     <string name="batch_delete_failures_local">Remoções locais com falha: %1$d</string>
     <string name="batch_delete_failures_everyone">Exclusões para todos com falha: %1$d</string>
     <string name="batch_delete_failures_mixed">Remoções locais com falha: %1$d · Exclusões para todos com falha: %2$d</string>
-    <string name="toast_forwarded_batch_partial">Algumas mensagens selecionadas foram encaminhadas; outras falharam</string>
-    <string name="toast_forward_batch_failed">Não foi possível encaminhar as mensagens selecionadas</string>
     <plurals name="unread_messages_count">
         <item quantity="one">%1$d mensagem não lida</item>
         <item quantity="other">%1$d mensagens não lidas</item>
