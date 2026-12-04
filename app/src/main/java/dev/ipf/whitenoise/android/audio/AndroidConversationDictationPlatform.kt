@@ -277,10 +277,7 @@ internal class AndroidConversationDictationPlatform(
                 allowCreate = conversationDictationUsesCallerAudio(providerRecords, supported, requirement),
             )
         val source =
-            capture?.openProviderStream(
-                mainThreadDictationCallerAudioFailure(listener, capture::acknowledgeFailure),
-                conversationDictationContextEdges(provider),
-            )
+            capture?.openProviderStream(context.packageManager, component, listener)
         conversationDictationDiagnostic(
             "event=caller_audio_mode enabled=${source != null} context_edges=${source?.contextEdges != null} " +
                 "system_selected=$systemSelected provider_records=$providerRecords supported=$supported requirement=${requirement.name}",
@@ -540,9 +537,7 @@ private class AndroidConversationDictationRecognitionSession(
     private fun startIntent(capturing: Boolean): Intent {
         val source = callerAudio
         if (capturing && source != null) {
-            return recognitionIntent
-                .withConversationDictationAudioSource(source.providerEnd)
-                .withConversationDictationContextEdges(source.contextEdges)
+            return source.withCallerAudio(recognitionIntent)
         }
         if (source != null) {
             conversationDictationDiagnostic("event=caller_audio_unavailable fallback=provider_microphone")

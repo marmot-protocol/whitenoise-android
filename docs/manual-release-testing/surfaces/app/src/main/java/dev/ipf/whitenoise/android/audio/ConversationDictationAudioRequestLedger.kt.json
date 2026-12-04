@@ -6,7 +6,7 @@
       {
         "surface": "Bounded recognized PCM context stays accounted and claims exact replay parts",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationAudioRequestLedger.kt",
-        "anchor": "fun pollRequest(): ConversationDictationAudioRequest?",
+        "anchor": "fun pollRequest(followingBytes: Int = 0): ConversationDictationAudioRequest?",
         "test_ids": [
           "DIC-002",
           "DIC-009"

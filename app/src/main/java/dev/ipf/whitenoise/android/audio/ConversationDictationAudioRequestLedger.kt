@@ -1,5 +1,14 @@
 package dev.ipf.whitenoise.android.audio
 
+/** Releases an acknowledged chunk without retaining a recognized span. */
+internal fun ConversationDictationAudioChunkBuffer.acknowledge(chunkId: Long): Boolean =
+    synchronized(this) {
+        val chunk = inFlight.remove(chunkId) ?: return@synchronized false
+        requests.cancelContext(chunkId)
+        bufferedBytes -= chunk.pcm.size
+        true
+    }
+
 /** Recognized PCM context and exact provider-request settlement over one synchronized capture buffer. */
 internal class ConversationDictationAudioRequestLedger(
     private val buffer: ConversationDictationAudioChunkBuffer,
@@ -8,12 +17,20 @@ internal class ConversationDictationAudioRequestLedger(
         val spanId: Long,
         val transcript: String,
         val parts: List<ConversationDictationAudioChunk>,
+        /** Context sent before the span's first sample, so a replay of the span starts the same way. */
+        val leading: ByteArray? = null,
     ) {
         val bytes: Int get() = parts.sumOf { it.pcm.size }
     }
 
+    private class PendingLeading(
+        val chunkId: Long,
+        val pcm: ByteArray,
+    )
+
     private var anchor: Anchor? = null
     private var contextChunkId: Long? = null
+    private var pendingLeading: PendingLeading? = null
 
     /** Claims one new chunk with its exact optional replay span once [followingBytes] of successor audio exist. */
     fun pollRequest(followingBytes: Int = 0): ConversationDictationAudioRequest? =
@@ -27,8 +44,8 @@ internal class ConversationDictationAudioRequestLedger(
      * Copies the audio on both sides of a claimed request for a provider that settles its edges.
      *
      * Leading context is the end of the recognized span this request continues, so it exists only
-     * when that span ends exactly where the request starts. A replay already begins with that span,
-     * and a request after a gap has nothing before it; both get silence.
+     * when that span ends exactly where the request starts; a request after a gap gets silence. A
+     * replay starts where its span started and gets the context that span was recognized with.
      */
     fun edgeContext(
         request: ConversationDictationAudioRequest,
@@ -36,16 +53,15 @@ internal class ConversationDictationAudioRequestLedger(
     ): ConversationDictationEdgeContext =
         synchronized(buffer) {
             val leading = ByteArray(edges.leadingBytes)
-            val previous = anchor?.parts
-            val continues = previous?.lastOrNull()?.lastSampleExclusive == request.chunk.firstSample
-            if (request.replayParts.isEmpty() && previous != null && continues) {
-                var end = leading.size
-                for (part in previous.asReversed()) {
-                    if (end == 0) break
-                    val take = minOf(end, part.pcm.size)
-                    part.pcm.copyInto(leading, destinationOffset = end - take, startIndex = part.pcm.size - take)
-                    end -= take
-                }
+            val previous = anchor
+            if (request.replayParts.isNotEmpty()) {
+                val replayed = previous?.leading?.takeIf { previous.parts == request.replayParts }
+                replayed?.let { copyRightAligned(listOf(it), leading) }
+            } else {
+                val continues = previous?.parts?.lastOrNull()?.lastSampleExclusive == request.chunk.firstSample
+                if (previous != null && continues) copyRightAligned(previous.parts.map { it.pcm }, leading)
+                pendingLeading?.pcm?.fill(0)
+                pendingLeading = PendingLeading(request.chunk.chunkId, leading.copyOf())
             }
             ConversationDictationEdgeContext(leading, buffer.copyFollowing(request.chunk, edges.trailingBytes))
         }
@@ -87,9 +103,12 @@ internal class ConversationDictationAudioRequestLedger(
                 if (unchanged) {
                     requireNotNull(previous)
                 } else {
-                    Anchor(chunk.chunkId, normalized, request.pcmParts)
+                    Anchor(chunk.chunkId, normalized, request.pcmParts, leadingFor(request, previous))
                 }
             releaseCoveredPcm(previous, latest, chunk, unchanged)
+            if (previous?.leading != null && previous.leading !== latest.leading) previous.leading.fill(0)
+            pendingLeading?.takeIf { it.pcm !== latest.leading }?.pcm?.fill(0)
+            pendingLeading = null
             anchor = latest
             contextChunkId = null
             buffer.bufferedBytes -=
@@ -107,12 +126,19 @@ internal class ConversationDictationAudioRequestLedger(
     fun cancelContext(chunkId: Long? = null) =
         synchronized(buffer) {
             if (chunkId == null || contextChunkId == chunkId) contextChunkId = null
+            if (chunkId == null || pendingLeading?.chunkId == chunkId) {
+                pendingLeading?.pcm?.fill(0)
+                pendingLeading = null
+            }
         }
 
     /** Volatile recognized context is wiped with the capture it belongs to. */
     fun discard() =
         synchronized(buffer) {
             anchor?.parts?.forEach { it.pcm.fill(0) }
+            anchor?.leading?.fill(0)
+            pendingLeading?.pcm?.fill(0)
+            pendingLeading = null
             anchor = null
             contextChunkId = null
         }
@@ -123,6 +149,30 @@ internal class ConversationDictationAudioRequestLedger(
         val previous = anchor
         val matchingAnchor = previous != null && previous.spanId == replacement && previous.parts == request.replayParts
         return matchingAnchor && contextChunkId == request.chunk.chunkId
+    }
+
+    /** A replacement keeps its span's start; new coverage keeps the context sent with it. */
+    private fun leadingFor(
+        request: ConversationDictationAudioRequest,
+        previous: Anchor?,
+    ): ByteArray? =
+        if (request.replacedSpanId != null) {
+            previous?.leading
+        } else {
+            pendingLeading?.takeIf { it.chunkId == request.chunk.chunkId }?.pcm
+        }
+
+    private fun copyRightAligned(
+        sources: List<ByteArray>,
+        target: ByteArray,
+    ) {
+        var end = target.size
+        for (source in sources.asReversed()) {
+            if (end == 0) break
+            val take = minOf(end, source.size)
+            source.copyInto(target, destinationOffset = end - take, startIndex = source.size - take)
+            end -= take
+        }
     }
 
     private fun releaseCoveredPcm(

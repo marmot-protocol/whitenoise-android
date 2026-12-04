@@ -118,7 +118,9 @@ internal class ConversationDictationAudioChunkBuffer(
     @Synchronized
     fun poll(followingBytes: Int = 0): ConversationDictationAudioChunk? {
         val boundaryHeld = !finished && queued.size == 1 && currentSize < minimumTailBytes
-        val contextHeld = !finished && queued.isNotEmpty() && bytesAfterFirstQueued() < followingBytes
+        val contextHeld =
+            !finished && followingBytes > 0 && queued.isNotEmpty() &&
+                currentSize + queued.sumOf { it.pcm.size } - queued.first.pcm.size < followingBytes
         return if (inFlight.isNotEmpty() || boundaryHeld || contextHeld) {
             null
         } else {
@@ -151,8 +153,6 @@ internal class ConversationDictationAudioChunkBuffer(
         return copy
     }
 
-    private fun bytesAfterFirstQueued(): Int = queued.drop(1).sumOf { it.pcm.size } + currentSize
-
     /** A final chunk is proven only after capture seals and no later PCM can extend its input. */
     @Synchronized
     fun isFinalChunk(chunkId: Long): Boolean =
@@ -160,15 +160,6 @@ internal class ConversationDictationAudioChunkBuffer(
             !finished || currentSize != 0 || queued.isNotEmpty() -> false
             else -> inFlight.size == 1 && inFlight.containsKey(chunkId)
         }
-
-    /** Releases one successfully transcribed chunk exactly once. */
-    @Synchronized
-    fun acknowledge(chunkId: Long): Boolean {
-        val chunk = inFlight.remove(chunkId) ?: return false
-        requests.cancelContext(chunkId)
-        bufferedBytes -= chunk.pcm.size
-        return true
-    }
 
     /** Returns a failed in-flight chunk to the front without changing byte accounting or identity. */
     @Synchronized

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 
 /**
  * Extras the integrated offline service reads to tell request audio from neighbouring context.
@@ -18,8 +19,9 @@ internal const val OFFLINE_SPEECH_TO_TEXT_EXTRA_TRAILING_CONTEXT_MS =
 private val OFFLINE_SPEECH_TO_TEXT_SERVICE =
     ComponentName(OFFLINE_SPEECH_TO_TEXT_PACKAGE, "dev.notune.transcribe.VoiceRecognitionService")
 
-/** The first offline service build that strips declared context from the request audio. */
-private const val CONTEXT_EDGES_MIN_VERSION_CODE = 71L
+/** Service meta-data a build declares when it strips declared context from the request audio. */
+internal const val OFFLINE_SPEECH_TO_TEXT_CAPABILITY_CONTEXT_EDGES =
+    "app.offlinespeechtotext.capability.CALLER_AUDIO_CONTEXT_EDGES"
 
 /** Recognized audio before a request: a few words of the sentence it may continue. */
 private const val LEADING_CONTEXT_MILLIS = 3_000
@@ -54,17 +56,47 @@ internal class ConversationDictationEdgeContext(
     }
 }
 
+/** Opens the serial provider stream without framing audio for context-aware providers. */
+internal fun ConversationDictationCallerAudio.openProviderStream(
+    onFailure: (ConversationDictationCallerAudioFailure) -> Unit = {},
+): ConversationDictationCallerAudioStream? = openProviderStream(onFailure, contextEdges = null)
+
+internal fun ConversationDictationCallerAudio.openProviderStream(
+    packageManager: PackageManager,
+    component: ComponentName,
+    listener: ConversationDictationRecognitionListener,
+): ConversationDictationCallerAudioStream? =
+    openProviderStream(
+        mainThreadDictationCallerAudioFailure(listener, ::acknowledgeFailure),
+        packageManager.conversationDictationContextEdges(component),
+    )
+
+internal fun ConversationDictationCallerAudioStream.withCallerAudio(intent: Intent): Intent =
+    intent.withConversationDictationAudioSource(providerEnd).withConversationDictationContextEdges(contextEdges)
+
 /**
- * Only the integrated offline service build that understands the extras gets context. Any other
- * provider, or an older build of this one, would transcribe the context as speech and repeat words.
+ * Only an integrated offline service build that declares the capability gets context. Any other
+ * provider, or a build without the declaration, would transcribe the context as speech and repeat
+ * words. [declaredCapability] reads the service's meta-data value, 0 when absent.
  */
 internal fun conversationDictationContextEdges(
-    provider: ConversationDictationCallerAudioProvider?,
+    component: ComponentName?,
+    declaredCapability: () -> Int,
 ): ConversationDictationContextEdges? =
     ConversationDictationContextEdges().takeIf {
-        provider != null &&
-            provider.component == OFFLINE_SPEECH_TO_TEXT_SERVICE &&
-            provider.versionCode >= CONTEXT_EDGES_MIN_VERSION_CODE
+        component == OFFLINE_SPEECH_TO_TEXT_SERVICE && declaredCapability() >= 1
+    }
+
+/** Reads the capability from the service's meta-data, and only for the offline service. */
+internal fun PackageManager.conversationDictationContextEdges(
+    component: ComponentName,
+): ConversationDictationContextEdges? =
+    conversationDictationContextEdges(component) {
+        runCatching {
+            getServiceInfo(component, PackageManager.GET_META_DATA)
+                .metaData
+                ?.getInt(OFFLINE_SPEECH_TO_TEXT_CAPABILITY_CONTEXT_EDGES, 0)
+        }.getOrNull() ?: 0
     }
 
 /** Declares the context lengths the feeder will write around the request audio. */

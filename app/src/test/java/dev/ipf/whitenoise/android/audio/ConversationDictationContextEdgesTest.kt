@@ -22,20 +22,20 @@ class ConversationDictationContextEdgesTest {
     private val offlineService =
         ComponentName(OFFLINE_SPEECH_TO_TEXT_PACKAGE, "dev.notune.transcribe.VoiceRecognitionService")
 
-    /** Older builds would transcribe the context as speech, so only the build that strips it gets any. */
+    /** A build without the capability would transcribe the context as speech, so only a declaring one gets any. */
     @Test
-    fun onlyTheOfflineServiceBuildThatStripsContextReceivesIt() {
-        assertNull(conversationDictationContextEdges(null))
-        assertNull(conversationDictationContextEdges(ConversationDictationCallerAudioProvider(offlineService, 70L)))
+    fun onlyTheOfflineServiceThatDeclaresTheCapabilityReceivesContext() {
+        assertNull(conversationDictationContextEdges(null) { 1 })
+        assertNull(conversationDictationContextEdges(offlineService) { 0 })
+        var asked = false
         assertNull(
-            conversationDictationContextEdges(
-                ConversationDictationCallerAudioProvider(ComponentName("other.recognizer", "Service"), 99L),
-            ),
+            conversationDictationContextEdges(ComponentName("other.recognizer", "Service")) {
+                asked = true
+                1
+            },
         )
-        assertEquals(
-            ConversationDictationContextEdges(),
-            conversationDictationContextEdges(ConversationDictationCallerAudioProvider(offlineService, 71L)),
-        )
+        assertFalse("another provider's meta-data is never read", asked)
+        assertEquals(ConversationDictationContextEdges(), conversationDictationContextEdges(offlineService) { 1 })
         assertEquals(96_000, ConversationDictationContextEdges().leadingBytes)
         assertEquals(64_000, ConversationDictationContextEdges().trailingBytes)
     }
@@ -108,6 +108,38 @@ class ConversationDictationContextEdgesTest {
         buffer.finish()
         val last = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
         assertArrayEquals(ByteArray(96_000), buffer.requests.edgeContext(last, edges).leading)
+    }
+
+    /** A replay starts where its span started, so it gets the leading context that span was recognized with. */
+    @Test
+    fun contextReplayKeepsTheLeadingContextOfTheReplayedSpan() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 2L)
+        val first = ByteArray(320_000) { (it / 1_000).toByte() }
+        val second = ByteArray(320_000) { 7 }
+        val third = ByteArray(80_000) { 9 }
+        for (part in listOf(first, second)) {
+            assertTrue(buffer.append(part, part.size, hasSpeech = true))
+            assertTrue(buffer.sealCurrentIfAtLeast(320_000))
+        }
+        assertTrue(buffer.append(third, third.size, hasSpeech = true))
+        buffer.finish()
+
+        val opening = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        buffer.requests.edgeContext(opening, edges)
+        assertNotNull(buffer.requests.acknowledge(opening, "We decided to take the"))
+        val middle = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        val sentWithMiddle = buffer.requests.edgeContext(middle, edges).leading
+        assertArrayEquals(first.copyOfRange(first.size - 96_000, first.size), sentWithMiddle)
+        assertNotNull(buffer.requests.acknowledge(middle, "final checklist"))
+
+        val closing = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        buffer.requests.edgeContext(closing, edges)
+        assertTrue(buffer.requests.retryWithContext(closing))
+        val replay = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertEquals(listOf(middle.chunk), replay.replayParts)
+        assertArrayEquals(sentWithMiddle, buffer.requests.edgeContext(replay, edges).leading)
+        assertNotNull(buffer.requests.acknowledge(replay, "final checklist today."))
+        buffer.discard()
     }
 
     /** The feeder frames the request exactly as declared, and full feed counts the context bytes. */
