@@ -39,6 +39,14 @@
           "SCR-003",
           "SCR-004"
         ]
+      },
+      {
+        "surface": "Reading order: image search privacy notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt",
+        "anchor": "R.string.group_image_search_privacy",
+        "test_ids": [
+          "GRP-001"
+        ]
       }
     ],
     "settings_controls": [
