@@ -11,7 +11,6 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.chats.ChatListReturnHead
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
@@ -25,6 +24,8 @@ internal data class ConversationOpenContext(
     val focusMessageRequestId: Long = 0L,
     val ttsFocusSessionId: Long? = null,
     val notificationOpenRequestId: Long = 0L,
+    // A chat-list or search-result tap. Its transcript stays blank until anchored, with no loading screen (#4688).
+    val chatListOpen: Boolean = false,
     val notificationRouteTraceRequestId: Long? = null,
     // Message notification taps advance this cursor only after the destination
     // freezes its pre-read unread projection. Back commits it immediately when
@@ -46,28 +47,10 @@ internal data class ConversationOpenContext(
 internal fun WhiteNoiseAppState.canShareFromChats(
     sectionName: String,
     selectedChat: ChatListItem?,
-    pendingOpen: PendingConversationOpen?,
 ): Boolean =
     sectionName == MainSection.Chats.name &&
         selectedChat == null &&
-        pendingOpen == null &&
         pendingProfileNpub == null
-
-/** A conversation open waiting for its prepared route, with the list head captured for the return snap. */
-internal data class PendingConversationOpen(
-    val requestId: Long,
-    val accountRef: String?,
-    val item: ChatListItem,
-    val focusMessageId: String?,
-    val justCreated: Boolean,
-    val visibleActiveListHead: ChatListReturnHead?,
-    val activationBounds: androidx.compose.ui.geometry.Rect? = null,
-)
-
-internal fun pendingConversationOpenBelongsToAccount(
-    requestAccountRef: String?,
-    activeAccountRef: String?,
-): Boolean = requestAccountRef != null && requestAccountRef == activeAccountRef
 
 internal fun mainShellAccountContentOwned(
     previousAccountRef: String?,
@@ -86,10 +69,9 @@ internal data class ConversationTransitionContent(
 
 internal fun conversationControllerAccountRef(
     selectedPinnedAccountRef: String?,
-    pendingAccountRef: String?,
     exitingAccountRef: String?,
     activeAccountRef: String?,
-): String? = selectedPinnedAccountRef ?: pendingAccountRef ?: exitingAccountRef ?: activeAccountRef
+): String? = selectedPinnedAccountRef ?: exitingAccountRef ?: activeAccountRef
 
 internal fun retainedConversationContentBelongsToRoute(
     contentAccountRef: String,

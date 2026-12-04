@@ -150,7 +150,6 @@ import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -209,6 +208,7 @@ internal fun ConversationScreen(
     // Route-owned presentation changes stay frozen through the first settled
     // frame so late top/bottom chrome hydration cannot retarget the slide.
     routeTransitionInProgress: Boolean = false,
+    chatListOpen: Boolean = false,
     // Scroll position captured when the user last left this chat while reading
     // history (issue #1107). Null when none was saved or they left near-bottom.
     restoredScrollSnapshot: ConversationScrollSnapshot? = null,
@@ -478,6 +478,10 @@ internal fun ConversationScreen(
             initialFollowedLatestId = firstFrameSeed.latestTimelineId,
             initialSeedTailAwaitingAuthoritative = firstFrameSeed.awaitingAuthoritativeTimeline,
             surfaceState = presentationState,
+            initialSearchTarget =
+                focusMessageId
+                    ?.takeIf { chatListOpen && landsAsSearchResult(it, focusFromSearch, ttsFocusSessionId) }
+                    ?.let { it to focusMessageRequestId },
         )
     // Reveal from the first frame only when the authoritative page is already
     // loaded (the preloaded chat-list-tap path anchors at the tail immediately).
@@ -508,8 +512,7 @@ internal fun ConversationScreen(
                 )
             }
         }
-    val acceptedSendRevealedTranscriptState =
-        remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
+    val acceptedSendRevealedTranscriptState = remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
     var acceptedSendRevealedTranscript by acceptedSendRevealedTranscriptState
     // A completed empty page has no row to anchor. Commit that presentation
     // directly, but keep every loading, error, ownership, and roster gate.
@@ -535,13 +538,16 @@ internal fun ConversationScreen(
                 transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
             notificationOpenRequestId = notificationOpenRequestId,
             transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
+            initialSearchRevealPending = navigationState.initialSearchRevealPending,
         )
     }
     val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
+    val emptyPresented = transcriptReadyToReveal && authoritativeEmptyPresentationReady && !transcriptRoutedAway
     SideEffect {
         if (!transcriptReadyToReveal) ConversationTranscriptDrawProbe.retire(controller)
+        if (emptyPresented) navigationState.markTranscriptPresented()
     }
 
     /**
@@ -1430,6 +1436,7 @@ internal fun ConversationScreen(
             currentTimelineListIndex = ::currentTimelineListIndex,
             currentScrollAnchor = ::currentScrollAnchor,
             resolveScrollAnchorIndex = ::resolveScrollAnchorIndex,
+            freezeRoutePresentation = freezeRoutePresentation,
         )
 
     /** Persists the chosen quick-reaction emojis. */
@@ -2072,13 +2079,14 @@ internal fun ConversationScreen(
 
         // Lands a global-search result (#290, #1945), or a speech, playback or attachment destination. It
         // waits for the first-open anchor to settle, loads the bounded window around the exact message and
-        // centers it with a brief highlight, the same affordance the reply-jump uses. Fires once per (chat.id,
-        // focusMessageId). A search target that is missing, deleted or hidden reports that it is unavailable
+        // centers it with a brief highlight, the same affordance the reply-jump uses. Each focus request runs
+        // again even when it targets the same message. A missing, deleted or hidden search target is unavailable
         // and leaves the reader where they were, and a window that could not load offers Retry; other
         // destinations keep their own path and wording. Local-only: no relay fetch.
         LaunchedEffect(
             controller,
             focusMessageId,
+            focusFromSearch,
             focusMessageRequestId,
             ttsFocusSessionId,
             navigationState.focusTargetRetry.generation,
@@ -2097,17 +2105,16 @@ internal fun ConversationScreen(
             }
 
             var focus = latestFocusMessageId() ?: return@LaunchedEffect
-            navigationState.focusTargetRetry.clear()
             val navigationRequest = navigationState.targetNavigation.begin()
-            // Let the initial unread/newest anchor run first so our scroll isn't
-            // immediately overwritten by it.
-            snapshotFlow { initialTimelineAnchored }.filter { it }.first()
-            if (!navigationRequest.isCurrent()) return@LaunchedEffect
-            val scrollIntent = scrollCoordinator.intentToken
-            if (landsAsSearchResult(focus, focusFromSearch, ttsFocusSessionId)) {
-                landSearchResult(messageNavigator.searchResultLandingSteps(focus, navigationRequest, scrollIntent))
+            if (landsAsSearchResult(focusMessageId, focusFromSearch, ttsFocusSessionId)) {
+                messageNavigator.landSearchFocus(focus, navigationRequest, seededTailState.initialTimelineAnchored)
                 return@LaunchedEffect
             }
+            // Let the initial unread/newest anchor run first so our scroll isn't
+            // immediately overwritten by it.
+            snapshotFlow { initialTimelineAnchored }.first { it }
+            if (!navigationRequest.isCurrent()) return@LaunchedEffect
+            val scrollIntent = scrollCoordinator.intentToken
             var target = controller.loadScrollNavigationTarget(focus)
             if (!navigationRequest.isCurrent() || scrollCoordinator.intentToken.revision != scrollIntent.revision) {
                 return@LaunchedEffect
@@ -2122,16 +2129,8 @@ internal fun ConversationScreen(
                 return@LaunchedEffect
             }
             if (ttsFocusSessionId != null && latestFocusMessageId() != focus) return@LaunchedEffect
-            if (target == null) {
-                if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)
-                appState.present(R.string.toast_original_message_unavailable)
-                return@LaunchedEffect
-            }
-            val timelineIndex =
-                controller.timeline
-                    .filter(::conversationTimelineRowVisible)
-                    .indexOfFirst { it.record.messageIdHex == target }
-            if (timelineIndex < 0) {
+            val timelineIndex = target?.let(::currentTimelineListIndex)
+            if (target == null || timelineIndex == null) {
                 if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)
                 appState.present(R.string.toast_original_message_unavailable)
                 return@LaunchedEffect
@@ -2140,7 +2139,7 @@ internal fun ConversationScreen(
             val centered =
                 messageNavigator.centerTimelineItemAt(
                     target,
-                    requireNotNull(currentTimelineListIndex(target)),
+                    timelineIndex,
                     ConversationScrollReason.FocusMessage,
                 )
             if (!centered || !navigationRequest.isCurrent()) return@LaunchedEffect
@@ -2645,6 +2644,7 @@ internal fun ConversationScreen(
             accountRef = conversationAccountRef,
             scope = scope,
             notificationOpenRequestId = notificationOpenRequestId,
+            chatListOpen = chatListOpen,
             routeTransitionInProgress = routeTransitionInProgress,
             openAddMemberOnDetailsState = openAddMemberOnDetailsState,
             showDetailsState = presentationState.showDetails,

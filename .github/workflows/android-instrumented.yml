@@ -234,6 +234,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/WarmResumeFirstUsefulFrameTest.kt'
       # Retained content and banner assertions inspect actual Android draws at foreground handoff.
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationRetainedTranscriptFirstFrameAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchFirstFrameAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationDragSelectionPopupAndroidTest.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnchoredDragSelection.kt'
       - 'config/range-selection-required-cases.txt'

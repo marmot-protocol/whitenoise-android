@@ -60,7 +60,6 @@ import dev.ipf.whitenoise.android.core.DateFormatPreference
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
-import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
@@ -411,26 +410,13 @@ class WhiteNoiseAppState private constructor(
                     override fun newestMatchingController(
                         accountRef: String,
                         groupIdHex: String,
-                    ): ConversationController? =
-                        synchronized(conversationControllerLock) {
-                            newestMatchingController(conversationControllers) {
-                                it.matchesConversation(accountRef, groupIdHex)
-                            }
-                        }
+                    ): ConversationController? = conversationControllers.newestMatching(accountRef, groupIdHex)
 
                     override fun replyTargetResolution(
                         accountRef: String,
                         groupIdHex: String,
                         replyToMessageIdHex: String?,
-                    ): ConversationDictationReplyTargetResolution =
-                        synchronized(conversationControllerLock) {
-                            resolveConversationDictationReplyTarget(
-                                conversationControllers,
-                                accountRef,
-                                groupIdHex,
-                                replyToMessageIdHex,
-                            )
-                        }
+                    ): ConversationDictationReplyTargetResolution = conversationControllers.dictationReplyTarget(accountRef, groupIdHex, replyToMessageIdHex)
 
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
@@ -1072,10 +1058,7 @@ class WhiteNoiseAppState private constructor(
         accountRef: String?,
         groupIdHex: String,
     ): TtsHistoryPager? {
-        val controller =
-            synchronized(conversationControllerLock) {
-                newestMatchingController(conversationControllers) { it.matchesConversation(accountRef, groupIdHex) }
-            } ?: return null
+        val controller = conversationControllers.newestMatching(accountRef, groupIdHex) ?: return null
         return object : TtsHistoryPager {
             override val hasMoreBefore: Boolean get() = controller.hasMoreBefore
             override val hasMoreAfter: Boolean get() = controller.hasMoreAfterTimeline
@@ -1302,8 +1285,6 @@ class WhiteNoiseAppState private constructor(
     internal val profilePresentations: ScopedCache<String, ProfilePresentation> get() = profiles.profilePresentations
     internal val notificationDisplayNameHints: ScopedCache<String, String> get() = profiles.notificationDisplayNameHints
 
-    private val groupMemberSnapshotLock = Any()
-
     internal val globalBubbleColors =
         ScopedCache<AccountBubbleColorSlot, MutableState<Long?>>(
             registry = accountScopedCaches,
@@ -1510,13 +1491,7 @@ class WhiteNoiseAppState private constructor(
     internal val profileRevisionForCompose: ProfilePresentationRevision
         get() = ProfilePresentationRevision(profileRevision, contactDetails.contactNicknameRevision)
 
-    private val groupMemberSnapshots =
-        ScopedCache<String, GroupMemberSnapshot>(
-            registry = accountScopedCaches,
-            name = "group-member-snapshots",
-            maxEntries = MAX_GROUP_MEMBER_SNAPSHOT_CACHE_ENTRIES,
-            lock = groupMemberSnapshotLock,
-        )
+    private val groupMemberSnapshots = GroupMemberSnapshotCache(accountScopedCaches)
     internal val longMessageCollapseState =
         LongMessageCollapseState(
             registry = accountScopedCaches,
@@ -2103,8 +2078,7 @@ class WhiteNoiseAppState private constructor(
         )
 
     internal var chatsController: ChatsController? = null
-    private val conversationControllerLock = Any()
-    private val conversationControllers = linkedSetOf<ConversationController>()
+    private val conversationControllers = MountedConversationControllers()
 
     val activeAccount: AccountSummaryFfi?
         get() = activeAccountRef?.let { ref -> accounts.firstOrNull { it.label == ref } }
@@ -2552,11 +2526,11 @@ class WhiteNoiseAppState private constructor(
     }
 
     fun attachConversationController(controller: ConversationController) {
-        synchronized(conversationControllerLock) { conversationControllers.add(controller) }
+        conversationControllers.attach(controller)
     }
 
     fun detachConversationController(controller: ConversationController) {
-        synchronized(conversationControllerLock) { conversationControllers.remove(controller) }
+        conversationControllers.detach(controller)
     }
 
     /**
@@ -2568,7 +2542,7 @@ class WhiteNoiseAppState private constructor(
         accountRef: String?,
         row: ChatListRowFfi,
     ) {
-        val controllers = synchronized(conversationControllerLock) { conversationControllers.toList() }
+        val controllers = conversationControllers.snapshot()
         receivedVoiceTranscripts.updateGroupMembership(accountRef, row)
         controllers.forEach { controller -> controller.applyAuthoritativeChatListRow(accountRef, row) }
     }
@@ -2581,17 +2555,9 @@ class WhiteNoiseAppState private constructor(
         confirmedId: String,
         deferredProjection: TimelineMessageRecordFfi?,
     ): Boolean {
-        val controller =
-            synchronized(conversationControllerLock) {
-                newestMatchingController(conversationControllers) {
-                    it.matchesConversation(accountRef, groupIdHex)
-                }
-            } ?: return false
+        val controller = conversationControllers.newestMatching(accountRef, groupIdHex) ?: return false
         return controller.acceptConfirmedMediaHandoff(confirmedId, deferredProjection)
     }
-
-    private fun conversationControllersForAccountTeardown(): List<ConversationController> =
-        synchronized(conversationControllerLock) { conversationControllers.toList() }
 
     private fun destructiveWipeRuntimeState(): DestructiveAccountWipeRuntimeState =
         DestructiveAccountWipeRuntimeState(
@@ -2630,7 +2596,7 @@ class WhiteNoiseAppState private constructor(
                     notificationNetworkRecovery.isActive() ||
                     pushWakeRecovery.isDrainActive()
             val oldChats = chatsController
-            val oldConversations = conversationControllersForAccountTeardown()
+            val oldConversations = conversationControllers.snapshot()
             AccountSessionTeardown(
                 restartNotifications = restartNotifications,
                 invalidateActiveSession = {
@@ -5341,25 +5307,13 @@ class WhiteNoiseAppState private constructor(
     fun cachedGroupMemberSnapshot(
         accountRef: String?,
         groupIdHex: String,
-    ): GroupMemberSnapshot? {
-        val key = groupMemberSnapshotKey(accountRef, groupIdHex) ?: return null
-        return synchronized(groupMemberSnapshotLock) {
-            groupMemberSnapshots[key]
-        }
-    }
+    ): GroupMemberSnapshot? = groupMemberSnapshots.read(accountRef, groupIdHex)
 
     fun cacheGroupMemberSnapshot(
         accountRef: String?,
         groupIdHex: String,
         members: List<AppGroupMemberRecordFfi>,
-    ): GroupMemberSnapshot {
-        val snapshot = GroupMemberSnapshot(members)
-        val key = groupMemberSnapshotKey(accountRef, groupIdHex) ?: return snapshot
-        synchronized(groupMemberSnapshotLock) {
-            groupMemberSnapshots.put(key, snapshot)
-        }
-        return snapshot
-    }
+    ): GroupMemberSnapshot = groupMemberSnapshots.store(accountRef, groupIdHex, members)
 
     /**
      * Synchronously drop the active account from the cached member snapshot for
@@ -5375,16 +5329,7 @@ class WhiteNoiseAppState private constructor(
     ) {
         if (accountRef != null) releaseCaptureTarget(accountRef, groupIdHex)
         val key = groupMemberSnapshotKey(accountRef, groupIdHex) ?: return
-        val activeAccountIdHex = activeAccount?.accountIdHex
-        synchronized(groupMemberSnapshotLock) {
-            val current = groupMemberSnapshots[key] ?: return
-            groupMemberSnapshots.put(
-                key,
-                GroupMemberSnapshot(
-                    GroupProjector.membersWithoutActiveAccount(current.members, activeAccountIdHex),
-                ),
-            )
-        }
+        groupMemberSnapshots.removeActiveMember(key, activeAccount?.accountIdHex)
     }
 
     /**
@@ -5739,7 +5684,6 @@ class WhiteNoiseAppState private constructor(
         internal const val PROFILE_PRESENTATION_WARM_FANOUT = 6
         private const val NOTIFICATION_ENRICHMENT_FANOUT = 4
 
-        private const val MAX_GROUP_MEMBER_SNAPSHOT_CACHE_ENTRIES = 1024
         private const val MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES = 4096
         private const val NOTIFICATION_CONTENT_INVALIDATION_CAPACITY = 512
 
