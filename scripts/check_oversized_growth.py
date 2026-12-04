@@ -406,11 +406,15 @@ def comparison_base(base: str, develop: str | None) -> str:
     """The develop merge-base when HEAD carries develop commits that `base` lacks, else `base`."""
     if not develop:
         return base
-    develop_base = _git('merge-base', 'HEAD', develop).strip()
-    ancestor = subprocess.run(['git', 'merge-base', '--is-ancestor', develop_base, base], capture_output=True)
-    if ancestor.returncode not in (0, 1):
-        raise subprocess.CalledProcessError(ancestor.returncode, ancestor.args, ancestor.stdout, ancestor.stderr)
-    return base if ancestor.returncode == 0 else develop_base
+    # After a master back-merge into develop, HEAD and develop can share several best
+    # merge bases; any one that base lacks marks a release.
+    for develop_base in _git('merge-base', '--all', 'HEAD', develop).split():
+        ancestor = subprocess.run(['git', 'merge-base', '--is-ancestor', develop_base, base], capture_output=True)
+        if ancestor.returncode not in (0, 1):
+            raise subprocess.CalledProcessError(ancestor.returncode, ancestor.args, ancestor.stdout, ancestor.stderr)
+        if ancestor.returncode == 1:
+            return develop_base
+    return base
 
 
 def main(argv: list[str]) -> int:
