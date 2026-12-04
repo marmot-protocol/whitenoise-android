@@ -173,9 +173,13 @@ class StalenessGuardCoverageTest {
                 "NativePushFallbackRuntime.kt:disableNativePushAfterFallbackReady" to
                     listOf("recordPendingRegistrationClear", "ensureActive", "ownerIsCurrent", "fallbackIsReady"),
                 "ChatsController.kt:bind" to listOf("bindLifetime.advance", "bindEpoch"),
-                // The captured attempt fences account, bind epoch and runtime before applying native roles.
                 "ChatsController.kt:departJoinedChat" to
-                    listOf("attempt.isCurrent()", "resolveAuthoritativeGroupRoster"),
+                    listOf("if (!attempt.isCurrent()) return false", "requireDepartureRoster"),
+                "ChatsControllerDeparture.kt:requireDepartureRoster" to
+                    listOf(
+                        "resolveAuthoritativeGroupRoster(details, activeAccountId)",
+                        "details.group.groupIdHex.equals(groupIdHex, ignoreCase = true) && resolution.invariant == null",
+                    ),
                 // The captured account/bind/runtime/view owner fences both native ordering and complete UI settlement.
                 "ChatListBatchActions.kt:movePinnedSelection" to
                     listOf(
@@ -266,6 +270,12 @@ class StalenessGuardCoverageTest {
                 assertTrue("$path must retain $marker", marker in body)
             }
         }
+
+        val departure = productionSource("ChatsControllerDeparture.kt").functionSection("departJoinedChat")
+        val read = departure.indexOf("marmotIo { groupDetails(")
+        val fence = departure.indexOf("if (!attempt.isCurrent()) return false")
+        val resolve = departure.indexOf("requireDepartureRoster(")
+        assertTrue("departure must recheck the captured owner after reading roles", read >= 0 && read < fence && fence < resolve)
 
         assertTrue(
             "pin movement needs its owner fence after settlement read and before projection",

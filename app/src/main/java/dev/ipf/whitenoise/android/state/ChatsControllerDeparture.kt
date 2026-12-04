@@ -64,9 +64,8 @@ internal suspend fun ChatsController.runChatListDeparture(
 }
 
 /**
- * Local-only chat-list wipe: hide the row optimistically, run client cleanup
- * + [deleteGroupLocal], and never touch MLS membership. Used by bulk Delete
- * local (#1169) so still-member groups stay joined.
+ * Hide the row optimistically and journal device cleanup. The default deletes local history while retaining
+ * native membership. An explicit [forgetProtocol] also retires the device's local protocol state.
  */
 internal suspend fun ChatsController.runLocalChatListRemoval(
     groupIdHex: String,
@@ -217,19 +216,6 @@ internal suspend fun ChatsController.runChatListAdminHandover(
         leaveAndDeleteFromChatList(groupIdHex) { stage ->
             if (stage != ChatDepartureStage.CHECKING) onStage(stage)
         }
-}
-
-private fun ChatsController.restoreRemovedChatRow(snapshot: RemovedChatRowSnapshot) {
-    val rowKey = chatRowKey(snapshot.row.groupIdHex)
-    if (chatRowsByGroup.containsKey(rowKey)) return
-    chatRowsByGroup[rowKey] = snapshot.row
-    activitySequenceByGroup[rowKey] = snapshot.activitySequence
-    snapshot.optimisticState?.let { state ->
-        optimisticChatListPreviewByGroup[rowKey] = state
-        materializeOptimisticChatListPreview(rowKey, state)
-    }
-    noteMaterializedGroupMembershipChanged(removal = MembershipRemoval.None)
-    scheduleRecompute()
 }
 
 /** Resolve membership under the native commit lock before selecting a departure branch. */
