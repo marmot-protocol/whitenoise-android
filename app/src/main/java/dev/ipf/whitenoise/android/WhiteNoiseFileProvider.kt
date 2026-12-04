@@ -13,6 +13,7 @@ import androidx.core.content.FileProvider
  */
 class WhiteNoiseFileProvider : FileProvider() {
     /** Reports the request, then answers as the library provider does. */
+    @Suppress("MissingUseCall") // The caller owns the cursor, as with the library provider's own answer.
     override fun query(
         uri: Uri,
         projection: Array<String>?,
@@ -37,6 +38,7 @@ class WhiteNoiseFileProvider : FileProvider() {
     }
 
     /** Reports the request, then opens the file as the library provider does. */
+    @Suppress("MissingUseCall") // The caller owns the descriptor, as with the library provider's own answer.
     override fun openFile(
         uri: Uri,
         mode: String,

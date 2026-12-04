@@ -505,8 +505,8 @@ class AccountResidueCoverageTest {
         /** A file that receives a SharedPreferences from its owner instead of opening one. */
         val INJECTED = Regex("""\bSharedPreferences\b""")
 
-        /** A file that takes a SharedPreferences parameter, whatever else it opens. */
-        val PARAMETER = Regex("""\b\w+\s*:\s*SharedPreferences\s*[,)=]""")
+        /** A file that takes a SharedPreferences parameter, nullable or not, whatever else it opens. */
+        val PARAMETER = Regex("""\b\w+\s*:\s*SharedPreferences\??\s*[,)=]""")
 
         /** A key prefix: no spaces, ending with a separator, so an account or other value follows it. */
         val KEY_PREFIX = Regex("""[A-Za-z0-9_.:|-]*[A-Za-z0-9][A-Za-z0-9_.:|-]*[:._|-]""")
