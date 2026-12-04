@@ -1806,7 +1806,7 @@ class WhiteNoiseAppState private constructor(
         get() = notificationDelivery.notificationDeliveryModeBusy
     internal val notificationBatteryPolicy: NotificationBatteryPolicy
         get() = notificationDelivery.notificationBatteryPolicy
-    internal val notificationCandidateReads = NotificationCandidateReadCoordinator(notificationScope, Dispatchers.IO)
+    internal val notificationCandidateGate = newNotificationCandidateGate()
     internal val notificationFirstPostContentCoordinator =
         NotificationFirstPostContentCoordinator(notificationScope, notificationDispatcher, SystemClock::elapsedRealtime)
     internal val notificationContentResolution by lazy {
