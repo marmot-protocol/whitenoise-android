@@ -336,7 +336,7 @@ class StalenessGuardCoverageTest {
                 // Search returns a value to its caller and does not publish shared controller state.
                 "ChatsController.kt:searchOneChat" to "pure returned search result",
                 // Both leave entry points serialize the engine mutation through the group commit lock.
-                "ChatsController.kt:leaveGroup" to "serialized authoritative group mutation",
+                "ChatsController.kt:runChatListDeparture" to "serialized authoritative group mutation",
                 "ConversationController.kt:leaveGroup" to "serialized authoritative group mutation",
                 // One subscription attempt owns its handles and consults account teardown under a monitor.
                 "ConversationController.kt:runConversationSubscriptionIteration" to

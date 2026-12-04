@@ -62,26 +62,6 @@
         ]
       },
       {
-        "surface": "R.string.toast_couldnt_leave_chat",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt",
-        "anchor": "R.string.toast_couldnt_leave_chat",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.toast_couldnt_update_admin",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt",
-        "anchor": "R.string.toast_couldnt_update_admin",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
         "surface": "R.string.toast_couldnt_update_chat",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt",
         "anchor": "R.string.toast_couldnt_update_chat",
@@ -89,24 +69,6 @@
           "CHL-026",
           "CHL-027",
           "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.toast_demoted_but_couldnt_leave",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt",
-        "anchor": "R.string.toast_demoted_but_couldnt_leave",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt",
-        "surface": "Chat-list successor retry names the combined transfer and departure",
-        "anchor": "R.string.group_action_transfer_and_leave",
-        "test_ids": [
-          "GRP-034"
         ]
       }
     ],

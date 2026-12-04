@@ -17,6 +17,7 @@ device qualification from source inspection.
 | Unread aggregation, sorting, avatar warmup and enrichment | `ChatsController.recompute` | Unread and on-demand backing reads remain live while hidden. Visible publication and its enrichment wait until return; return flushes synchronously. |
 | Pending archive/restore intent and batch settlement | `ChatListArchiveActions` | Exact overlay identity and captured binding guard admission and completion. The controller retains the native commit adapter and group lock. |
 | Selected chat commands, result checks and pin reordering | `ChatListBatchActions` | One admission flag covers all three operations. Native results remain authoritative and archive batches use the existing optimistic overlay owner. |
+| Leave, administrator handover and device-only removal | `ChatsControllerDeparture.kt` | Each entry point captures the account, bind and runtime it must still own after suspending. The group commit lock still guards native departure and role changes. Confirmed departure admits history cleanup; device-only removal keeps its existing rollback and cleanup journal. |
 | Selection and action eligibility | Existing chat-list UI, selection helpers and `ChatListActionOwner` | Selection remains transient UI state. The existing view scope retires on controller/account/runtime/folder/archive/search/query/unread-view changes. Session checks separately permit already-admitted native completion. |
 
 Projection keeps native-selected presentation, avatar, preview and actions paired
