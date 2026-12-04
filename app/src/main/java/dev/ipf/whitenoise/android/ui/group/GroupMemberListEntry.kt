@@ -78,4 +78,7 @@ private fun plainLine(value: String): String =
     }.replace(whitespaceRun, " ").trim()
 
 private fun Char.isBidiFormatting(): Boolean =
-    this == '\u061C' || this in '\u200E'..'\u200F' || this in '\u202A'..'\u202E' || this in '\u2066'..'\u2069'
+    this == '\u061C' ||
+        this in '\u200E'..'\u200F' ||
+        this in '\u202A'..'\u202E' ||
+        this in '\u2066'..'\u2069'

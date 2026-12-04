@@ -74,11 +74,18 @@ class GroupMemberListClipboardTest {
             result.complete("First chat\n\nAlice\nnpub1alice\n")
         }
         copy.assertIsEnabled()
-        assertEquals("Keep this", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        val copiedText =
+            clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.text
+                ?.toString()
+        assertEquals("Keep this", copiedText)
     }
 
     private fun openChat(id: String) =
-        ShellNavEvent.OpenConversation(ShellRoute.Conversation("account", id, ConversationOpenContext()))
+        ShellNavEvent.OpenConversation(
+            ShellRoute.Conversation("account", id, ConversationOpenContext()),
+        )
 
     private fun appState(context: Context) =
         WhiteNoiseAppState(
