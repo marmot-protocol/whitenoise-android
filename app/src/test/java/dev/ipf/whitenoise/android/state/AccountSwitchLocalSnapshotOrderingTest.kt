@@ -504,6 +504,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
         )
     }
 
+    /** The first-local-frame trace is scoped to its target account, timed monotonically and logs no account id. */
     @Test
     fun firstLocalFrameTimingTraceIsTargetScopedAndPrivacySafe() {
         val traceSource = performanceTraceSource().readText()
@@ -514,15 +515,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
             "trace must reject a stale controller from another account",
             "trace.accountRef != accountRef" in recorder,
         )
-        assertTrue(
-            "trace must reject a controller that is no longer active",
-            "activeAccountRef != accountRef" in recorder,
-        )
-        assertTrue(
-            "a stale controller must be rejected before publishing startup readiness",
-            recorder.indexOf("activeAccountRef != accountRef") <
-                recorder.indexOf("recordStartupLocalSnapshotRendered()"),
-        )
+        // AppPerformanceTraceTest owns the stale-controller rejection by behavior.
         assertTrue(
             "trace must use a monotonic elapsed clock",
             "SystemClock.elapsedRealtime() - trace.startedAtMs" in recorder,
