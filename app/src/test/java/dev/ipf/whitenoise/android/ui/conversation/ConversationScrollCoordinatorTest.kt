@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.state.MessageAvailability
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -431,6 +432,63 @@ class ConversationScrollCoordinatorTest {
             Snapshot.sendApplyNotifications()
             assertEquals(SearchResultPlacementOutcome.PLACED, search.await())
             assertEquals(2, attempts)
+        }
+
+    @Test
+    fun searchLoadsTheWindowAgainWhenAPauseLeftItNotReady() =
+        runTest {
+            val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
+            val jumpGaveUp = CompletableDeferred<Unit>()
+            var loads = 0
+
+            val load =
+                async {
+                    coordinator.retryAcrossHostInterruptions(
+                        ownsNavigation = { true },
+                        interruptible = { it == MessageAvailability.RETRYABLE },
+                        superseded = MessageAvailability.RETRYABLE,
+                    ) {
+                        if (++loads == 1) {
+                            jumpGaveUp.await()
+                            MessageAvailability.RETRYABLE
+                        } else {
+                            MessageAvailability.AVAILABLE
+                        }
+                    }
+                }
+            runCurrent()
+
+            // The window jump runs out of ready attempts while the app is in the background.
+            coordinator.hostInterruptions.pause()
+            jumpGaveUp.complete(Unit)
+            runCurrent()
+            assertEquals(1, loads)
+            assertFalse(load.isCompleted)
+
+            coordinator.hostInterruptions.resume()
+            Snapshot.sendApplyNotifications()
+            assertEquals(MessageAvailability.AVAILABLE, load.await())
+            assertEquals(2, loads)
+        }
+
+    @Test
+    fun searchReportsAWindowThatFailsWithoutAPause() =
+        runTest {
+            val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
+            var loads = 0
+
+            val availability =
+                coordinator.retryAcrossHostInterruptions(
+                    ownsNavigation = { true },
+                    interruptible = { it == MessageAvailability.RETRYABLE },
+                    superseded = MessageAvailability.RETRYABLE,
+                ) {
+                    loads++
+                    MessageAvailability.RETRYABLE
+                }
+
+            assertEquals(MessageAvailability.RETRYABLE, availability)
+            assertEquals(1, loads)
         }
 
     @Test

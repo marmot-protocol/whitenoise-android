@@ -148,6 +148,7 @@ internal fun ConversationForegroundRestoreEffects(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val rootView = LocalView.current
+    ConversationHostPauseEffect(lifecycleOwner, scrollCoordinator.hostInterruptions)
     ConversationForegroundTimelineMeasureEffect(
         timelineViewport,
         controller.timeline,
@@ -172,8 +173,7 @@ internal fun ConversationForegroundRestoreEffects(
                 )
             },
         )
-    val currentTimelineStructureProvider by
-        rememberUpdatedState(newValue = { controller.conversationTimelineStructure() })
+    val currentTimelineStructureProvider by rememberUpdatedState { controller.conversationTimelineStructure() }
     val currentForegroundSettleStateProvider by
         rememberUpdatedState(
             newValue = {
@@ -327,7 +327,6 @@ internal fun ConversationForegroundRestoreEffects(
         hasActiveEditOrReplySession = hasActiveEditOrReplySession,
         suppressFocusRestore = suppressComposerFocusRestore,
         onPause = {
-            scrollCoordinator.hostInterruptions.pause()
             foregroundFocusIntent.pause()
             resumeScrollRestoreCoordinator.cancel()
             foregroundRestore?.cancel()
@@ -347,7 +346,6 @@ internal fun ConversationForegroundRestoreEffects(
                 }
         },
         onResume = { restoreFocus, clearFocus ->
-            scrollCoordinator.hostInterruptions.resume()
             foregroundFocusIntent.resume(restoreFocus, clearFocus)
             scope.launch { controller.retryInviteAcceptanceAuthority() }
             resumeRestoration(restoreFocus) {
@@ -361,7 +359,6 @@ internal fun ConversationForegroundRestoreEffects(
             }
         },
         onObserverDisposed = {
-            scrollCoordinator.hostInterruptions.resume()
             resumeScrollRestoreCoordinator.cancel()
             foregroundRestore?.cancel()
             foregroundRestore = null

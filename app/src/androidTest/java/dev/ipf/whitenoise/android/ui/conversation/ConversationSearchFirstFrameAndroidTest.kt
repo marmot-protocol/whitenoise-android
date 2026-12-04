@@ -56,14 +56,7 @@ class ConversationSearchFirstFrameAndroidTest {
     @Test
     fun olderSearchHitSurvivesPauseDuringFirstPlacement() = assertFirstDrawAtHit(pauseDuringPlacement = true)
 
-    @Test
-    fun olderSearchHitSurvivesStopLongerThanPlacementTimeout() =
-        assertFirstDrawAtHit(pauseDuringPlacement = false, stopDuringPlacement = true)
-
-    private fun assertFirstDrawAtHit(
-        pauseDuringPlacement: Boolean,
-        stopDuringPlacement: Boolean = false,
-    ) {
+    private fun assertFirstDrawAtHit(pauseDuringPlacement: Boolean) {
         val activity = composeRule.activity
         val fixture = composeRule.runOnUiThread { OlderSearchHitFixture() }
         val mounted = mutableStateOf(true)
@@ -96,13 +89,6 @@ class ConversationSearchFirstFrameAndroidTest {
                 composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
                 composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.placementActive.get() }
                 assertTrue("the transcript stays hidden during restoration", fixture.firstDraw.get() == null)
-            }
-            if (stopDuringPlacement) {
-                // Home stops frames; stay away longer than the placement's settle timeout.
-                composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.placementActive.get() }
-                composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-                Thread.sleep(STOPPED_LONGER_THAN_PLACEMENT_TIMEOUT_MS)
-                composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
             }
 
             // Let the measured viewport grow after the older page arrives, as when the search keyboard closes.
@@ -142,7 +128,6 @@ class ConversationSearchFirstFrameAndroidTest {
 }
 
 private const val DRAW_TIMEOUT_MS = 10_000L
-private const val STOPPED_LONGER_THAN_PLACEMENT_TIMEOUT_MS = 2_500L
 
 /** The recent page excludes the hit and the exact jump returns enough newer rows to require scrolling. */
 private class OlderSearchHitFixture : ConversationScrollEvidenceSink {

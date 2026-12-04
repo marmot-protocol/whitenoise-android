@@ -243,7 +243,13 @@ internal class ConversationMessageNavigator(
                             .hiddenMessageIdsInGroup(conversationAccountRef, controller.group.groupIdHex)
                             .any { canonicalMessageId(it) == target }
                     },
-                    loadWindow = { controller.loadMessageAvailability(target) },
+                    loadWindow = {
+                        scrollCoordinator.retryAcrossHostInterruptions(
+                            ownsNavigation = ::ownsScrollIntent,
+                            interruptible = { it == MessageAvailability.RETRYABLE },
+                            superseded = MessageAvailability.RETRYABLE,
+                        ) { controller.loadMessageAvailability(target) }
+                    },
                     loadedRecord = { controller.timeline.firstOrNull { it.record.messageIdHex == target }?.projected },
                     center = { isUnavailable ->
                         searchFocusPositioning.center(target, needsReplacementWindow, ::ownsScrollIntent, isUnavailable)
