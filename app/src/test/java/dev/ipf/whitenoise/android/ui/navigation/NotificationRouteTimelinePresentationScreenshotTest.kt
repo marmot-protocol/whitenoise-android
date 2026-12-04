@@ -339,7 +339,7 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
                 composeRule.onNodeWithText(NOTIFIED_BODY).assertIsDisplayed()
             }
             composeRule.onNodeWithText(SENDER_NAME, useUnmergedTree = true).assertDoesNotExist()
-            assertSame(mountedController, appState.attachedConversationControllersForTest().single())
+            assertSame(mountedController, appState.attachedConversationControllers().single())
         } finally {
             routeGate.releasePreload.countDown()
             routeGate.releaseBroadBind.countDown()
@@ -591,14 +591,14 @@ abstract class NotificationRouteTimelinePresentationFixture {
         mountedController?.let(fixtureControllers::add)
         try {
             composeRule.runOnIdle {
-                appState.attachedConversationControllersForTest().forEach { controller ->
+                appState.attachedConversationControllers().forEach { controller ->
                     fixtureControllers.addIfAbsentByIdentity(controller)
                 }
                 shellMounted.value = false
             }
             composeRule.waitForIdle()
         } finally {
-            appState.attachedConversationControllersForTest().forEach { controller ->
+            appState.attachedConversationControllers().forEach { controller ->
                 fixtureControllers.addIfAbsentByIdentity(controller)
             }
             fixtureControllers.forEach { controller ->
@@ -659,7 +659,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
         }
         awaitCondition(
             failureMessage = {
-                val observedController = appState.attachedConversationControllersForTest().singleOrNull()
+                val observedController = appState.attachedConversationControllers().singleOrNull()
                 "authoritative routed timeline did not mount: " +
                     "${routeState(appState, mountedController = observedController, handled = handled)} " +
                     "authoritative=${observedController?.hasPublishedAuthoritativeTimeline} " +
@@ -667,11 +667,11 @@ abstract class NotificationRouteTimelinePresentationFixture {
                     "expectedMessageCount=${expectedMessageIds.size}"
             },
         ) {
-            appState.attachedConversationControllersForTest().singleOrNull()?.let { controller ->
+            appState.attachedConversationControllers().singleOrNull()?.let { controller ->
                 controller.hasPublishedAuthoritativeTimeline && timelineMessageIds(controller) == expectedMessageIds
             } == true
         }
-        return appState.attachedConversationControllersForTest().single()
+        return appState.attachedConversationControllers().single()
     }
 
     /** Forces the mounted notification conversation through a background reconnect. */
@@ -730,7 +730,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
                     "${routeState(appState, mountedController)} requestAdvanced=${inboundRequestId.value > 0L}"
             },
         ) {
-            appState.attachedConversationControllersForTest().singleOrNull() === mountedController &&
+            appState.attachedConversationControllers().singleOrNull() === mountedController &&
                 ConversationTimelineTestIds.MESSAGE_B in timelineMessageIds(mountedController)
         }
     }
@@ -742,7 +742,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
         scriptedSubscriptions: ScriptedConversationLiveSubscriptions,
         replacementSubscription: ScriptedConversationTimelineSubscription,
     ) {
-        val attachedControllers = appState.attachedConversationControllersForTest()
+        val attachedControllers = appState.attachedConversationControllers()
         assertEquals(1, attachedControllers.size)
         assertSame(mountedController, attachedControllers.single())
         assertEquals(2, scriptedSubscriptions.timelineSubscriptionOpenCount)
@@ -1049,7 +1049,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
         mountedController: ConversationController? = null,
         handled: AtomicBoolean? = null,
     ): String {
-        val attachedControllers = appState.attachedConversationControllersForTest()
+        val attachedControllers = appState.attachedConversationControllers()
         val mountedMessageIds = mountedController?.let(::timelineMessageIds).orEmpty()
         return "targetAccountActive=${appState.activeAccountRef == TARGET_ACCOUNT} " +
             "runtimeGeneration=${appState.runtimeGeneration} " +
@@ -1059,23 +1059,6 @@ abstract class NotificationRouteTimelinePresentationFixture {
             "mountedMessageCount=${mountedMessageIds.size} " +
             "mountedHasInitial=${ConversationTimelineTestIds.MESSAGE_A in mountedMessageIds} " +
             "mountedHasRecovered=${ConversationTimelineTestIds.MESSAGE_B in mountedMessageIds}"
-    }
-
-    /** Reads the test-only controller registry while holding its production synchronization lock. */
-    @Suppress("UNCHECKED_CAST")
-    protected fun WhiteNoiseAppState.attachedConversationControllersForTest(): List<ConversationController> {
-        val lock =
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("conversationControllerLock")
-                .apply { isAccessible = true }
-                .get(this)
-                .let(::requireNotNull)
-        val controllers =
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("conversationControllers")
-                .apply { isAccessible = true }
-                .get(this) as Set<ConversationController>
-        return synchronized(lock) { controllers.toList() }
     }
 
     /** Evaluates a fresh target message against the AppState policy owned by the mounted route. */
