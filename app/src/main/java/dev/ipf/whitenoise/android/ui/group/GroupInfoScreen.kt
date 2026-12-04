@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.CopyableValueRow
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -40,6 +41,7 @@ internal const val GROUP_INFO_COPY_MEMBER_LIST_TAG = "group_info.copy_member_lis
 @Composable
 internal fun GroupDetailsSheetInputs.GroupInfoRoute() {
     BackHandler { subScreens.close() }
+    val titleCopy = rememberGroupTitleCopy()
     detailsRoute {
         GroupInfoScreen(
             groupIdHex = controller.group.groupIdHex,
@@ -47,13 +49,19 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute() {
             memberCount = controller.presentedMemberCount,
             buildMemberList = {
                 groupMemberListText(
-                    groupTitle = conversationTitle,
+                    groupTitle = controller.title(titleCopy, includePrivateNicknames = false),
                     members = controller.presentedMembers,
                     loadProfile = appState::loadUserProfile,
                     npubOf = appState::npubForDisplay,
                 )
             },
             onBack = subScreens::close,
+            canCopyMemberList = {
+                subScreens.isActive(ChatDetailsDestination.GroupInfo) &&
+                    controller.isCurrentGroupMutationOwner(appState, review.runtime) &&
+                    !appState.appLock.screenVisible &&
+                    !appState.appLock.evaluationPending
+            },
         )
     }
 }
@@ -70,6 +78,7 @@ internal fun GroupInfoScreen(
     memberCount: Int,
     buildMemberList: suspend () -> String,
     onBack: () -> Unit,
+    canCopyMemberList: () -> Boolean = { true },
 ) {
     val clipboard = rememberClipboardCopier()
     SettingsScaffold(title = stringResource(R.string.developer_tools), onBack = onBack) {
@@ -81,7 +90,7 @@ internal fun GroupInfoScreen(
                     .padding(bottom = WhiteNoiseSpacing.Section),
         ) {
             GroupIdentifierGroup(groupIdHex, nostrGroupIdHex, clipboard)
-            GroupMemberListGroup(memberCount, buildMemberList, clipboard)
+            GroupMemberListGroup(memberCount, buildMemberList, canCopyMemberList, clipboard)
         }
     }
 }
@@ -91,6 +100,7 @@ internal fun GroupInfoScreen(
 private fun GroupMemberListGroup(
     memberCount: Int,
     buildMemberList: suspend () -> String,
+    canCopyMemberList: () -> Boolean,
     clipboard: ClipboardCopier,
 ) {
     val scope = rememberCoroutineScope()
@@ -103,11 +113,12 @@ private fun GroupMemberListGroup(
                 title = stringResource(R.string.copy_member_list),
                 subtitle = pluralStringResource(R.plurals.copy_member_list_detail, memberCount, memberCount),
                 onClick = {
-                    if (!copying) {
+                    if (!copying && canCopyMemberList()) {
                         copying = true
                         scope.launch {
                             try {
-                                clipboard.copy(buildMemberList(), label = "Member list")
+                                val text = buildMemberList()
+                                if (canCopyMemberList()) clipboard.copy(text, label = "Member list")
                             } finally {
                                 copying = false
                             }
