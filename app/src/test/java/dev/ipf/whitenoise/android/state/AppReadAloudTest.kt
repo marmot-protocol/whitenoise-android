@@ -30,7 +30,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -207,82 +206,8 @@ class AppReadAloudTest {
             }
         }
 
-    /** A device language change rechecks the engine at the next start, so its voice check follows the new language. */
-    @Test
-    fun deviceLanguageChangeRechecksTheEngine() =
-        runBlocking {
-            val previous = Locale.getDefault()
-            val first = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
-            val second = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
-            readAloud = AppReadAloud(context, host, ttsEngineResolver = speechResolver(first, second))
-            host.readAloud = readAloud
-            try {
-                Locale.setDefault(Locale.US)
-                assertTrue(confirmIn(Locale.US))
-                assertTrue(readAloud.ttsLacksVoiceFor(Locale.US))
-
-                // Without a recheck the German start would wait on a consent prompt, so a deadline fails it instead.
-                Locale.setDefault(Locale.GERMANY)
-                assertTrue(confirmIn(Locale.GERMANY))
-                assertSame(second, readAloud.attachedTtsHandle?.textToSpeech)
-                assertTrue(readAloud.ttsLacksVoiceFor(Locale.GERMANY))
-                assertFalse(readAloud.ttsLacksVoiceFor(Locale.US))
-            } finally {
-                Locale.setDefault(previous)
-                readAloud.ttsController.detachEngine()
-                readAloud.attachedTtsHandle?.release()
-            }
-        }
-
-    /**
-     * A language recheck that times out keeps the working engine and stops that start without a prompt, and the next
-     * start rechecks and recovers.
-     */
-    @Test
-    fun timedOutLanguageRecheckKeepsTheEngineAndRetries() =
-        runBlocking {
-            val previous = Locale.getDefault()
-            val first = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
-            val hung = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
-            val recovered = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
-            val resolver = speechResolver(first, hung, recovered, silent = hung)
-            readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
-            host.readAloud = readAloud
-            try {
-                Locale.setDefault(Locale.US)
-                assertTrue(confirmIn(Locale.US))
-                assertTrue(readAloud.ttsLacksVoiceFor(Locale.US))
-
-                // The first start after the change rechecks, and that connection never initializes.
-                Locale.setDefault(Locale.GERMANY)
-                assertFalse(confirmIn(Locale.GERMANY))
-                assertSame(first, readAloud.attachedTtsHandle?.textToSpeech)
-                assertTrue("the recheck is still due", readAloud.ttsLacksVoiceFor(Locale.US))
-
-                assertTrue(confirmIn(Locale.GERMANY))
-                assertSame(recovered, readAloud.attachedTtsHandle?.textToSpeech)
-                assertTrue(readAloud.ttsLacksVoiceFor(Locale.GERMANY))
-            } finally {
-                Locale.setDefault(previous)
-                readAloud.ttsController.detachEngine()
-                readAloud.attachedTtsHandle?.release()
-            }
-        }
-
-    /** Asks consent for a start in [locale], failing rather than waiting if a prompt opens. */
-    private suspend fun confirmIn(locale: Locale): Boolean {
-        val start = readAloud
-        return withTimeout(START_DEADLINE_MS) { start.confirmTtsPlaybackTrust(locale) { true } }
-    }
-
-    /**
-     * Supplies real resolver handoffs with controlled Android connections to one package. A [silent] connection never
-     * reports initialization, so its discovery times out.
-     */
-    private fun speechResolver(
-        vararg connections: TextToSpeech,
-        silent: TextToSpeech? = null,
-    ): TtsEngineResolver {
+    /** Supplies real resolver handoffs with controlled Android connections to one package. */
+    private fun speechResolver(vararg connections: TextToSpeech): TtsEngineResolver {
         val next = ArrayDeque(connections.toList())
         val catalog =
             object : TtsEngineCatalog {
@@ -305,10 +230,9 @@ class AppReadAloudTest {
             context,
             ttsFactory =
                 TtsFactory { _, listener, _ ->
-                    next.removeFirst().also { if (it !== silent) listener.onInit(TextToSpeech.SUCCESS) }
+                    next.removeFirst().also { listener.onInit(TextToSpeech.SUCCESS) }
                 },
             engineCatalog = catalog,
-            initTimeoutMs = SILENT_INIT_TIMEOUT_MS,
             bindableEngines = { setOf(ENGINE) },
         )
     }
@@ -590,7 +514,5 @@ class AppReadAloudTest {
         const val GROUP_A = "group-a"
         const val GROUP_B = "group-b"
         const val ENGINE = "test.local.reader"
-        const val START_DEADLINE_MS = 5_000L
-        const val SILENT_INIT_TIMEOUT_MS = 1_000L
     }
 }

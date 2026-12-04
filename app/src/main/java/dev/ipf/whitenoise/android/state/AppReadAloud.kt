@@ -85,12 +85,6 @@ internal class AppReadAloud(
         return !ttsVoiceCheckIsStale() && (ttsLacksVoiceFor(locale) || ttsPlaybackTrust.confirm(current))
     }
 
-    /** True when the attached engine's voices were checked for a language other than the device's current one. */
-    private fun ttsVoiceCheckIsStale(): Boolean {
-        val checked = ttsResolution?.takeIf { it.handle != null }?.checkedLanguage
-        return checked != null && checked.language != Locale.getDefault().language
-    }
-
     /** The language of the latest start refused because the engine has no voice for it, or null. */
     internal var ttsRefusedLanguageWithoutVoice: Locale? = null
         private set
@@ -562,8 +556,8 @@ internal class AppReadAloud(
                         }
                     }
 
-                // A failed language recheck keeps the working engine and publishes nothing, so the next start retries.
-                if (replacement.handle == null && ttsVoiceCheckIsStale()) return@withLock
+                val choiceRequired = preferredPackage == null && bootstrap.hasUsableEngine
+                if (languageRecheckFailed(replacement, choiceRequired)) return@withLock
                 val published =
                     if (keepsPreviousHandle(previousHandle, replacement)) {
                         replacement.copy(handle = previousHandle)
