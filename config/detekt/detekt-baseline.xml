@@ -614,7 +614,6 @@
     <ID>MaxLineLength:ConversationControllerExpirySweep.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerInvite.kt:private</ID>
     <ID>MaxLineLength:ConversationControllerOptimisticSend.kt:internal</ID>
-    <ID>MaxLineLength:ConversationControllerReactions.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerSubscriptions.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerSubscriptions.kt:private suspend</ID>
     <ID>MaxLineLength:ConversationControllerTimelinePage.kt:private suspend</ID>
@@ -921,7 +920,6 @@
     <ID>ReturnCount:ContactShare.kt:internal fun parseSharedContactFromText: SharedContact?</ID>
     <ID>ReturnCount:ConversationController.kt:ConversationController$fun replyPreview: TimelineReplyDisplay?</ID>
     <ID>ReturnCount:ConversationController.kt:ConversationController$suspend fun send</ID>
-    <ID>ReturnCount:ConversationController.kt:ConversationController$suspend fun toggleReaction</ID>
     <ID>ReturnCount:ConversationControllerMedia.kt:internal suspend fun ConversationController.performMediaUpload</ID>
     <ID>ReturnCount:ConversationControllerPendingEdit.kt:suspend fun ConversationController.editMessage</ID>
     <ID>ReturnCount:ConversationControllerProjection.kt:internal fun ConversationController.upsertProjectedRecord: AppMessageRecordFfi</ID>

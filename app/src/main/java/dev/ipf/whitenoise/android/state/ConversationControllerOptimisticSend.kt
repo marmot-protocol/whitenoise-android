@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
@@ -10,7 +9,6 @@ import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
-import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
@@ -308,14 +306,6 @@ internal fun ConversationController.trimCancelledSendTombstones() {
     cancelledKeys
         .take((cancelledKeys.size - MAX_CANCELLED_SEND_TOMBSTONES).coerceAtLeast(0))
         .forEach(optimisticSendPhases::remove)
-}
-
-/** Advances the read marker after any accepted add without coupling it to reaction rollback. */
-internal suspend fun ConversationController.markReactionTargetRead(target: String) {
-    runCatchingCancellable { markReadUpTo(target) }
-        .onFailure {
-            if (BuildConfig.DEBUG) Log.w("DMConversation", "mark-read after reaction failed", it)
-        }
 }
 
 /**

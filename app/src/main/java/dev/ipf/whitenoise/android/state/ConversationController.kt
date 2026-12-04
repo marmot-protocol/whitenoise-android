@@ -537,10 +537,8 @@ class ConversationController(
     internal val selfMembership =
         ConversationSelfLeftState(seededMembershipKnown, seededSelfMember, membershipSeed.accountStaysOnRoster)
 
-    // A snapshot map (not mutableStateOf<Map>) so a bubble reading one key isn't
-    // recomposed when a different message's reactions change.
-    internal val reactionsState = mutableStateMapOf<String, List<ReactionTally>>()
-    val reactions: Map<String, List<ReactionTally>> get() = reactionsState
+    internal val reactionState = ConversationControllerReactions(this)
+    val reactions: Map<String, List<ReactionTally>> get() = reactionState.tallies
     var deletedMessageIds by mutableStateOf<Set<String>>(emptySet())
         internal set
 
@@ -875,10 +873,6 @@ class ConversationController(
     // to (or vice-versa).
     internal val pendingProjectionsAwaitingBridge =
         appState.pendingProjectionsAwaitingBridge(conversationAccountRef, initialGroup.groupIdHex)
-    internal val optimisticReactionChanges = linkedMapOf<String, OptimisticReactionChange>()
-    internal val unprojectedOwnReactions = mutableSetOf<Pair<String, String>>()
-    internal val reactionIntentConflator = ReactionIntentConflator()
-    internal val reactionTapAdmissions = KeyedMutexPool()
     internal val groupCommitRefusal = GroupCommitRefusalState()
     internal val window = ConversationWindowState()
     internal val timelineSession =
@@ -1844,40 +1838,7 @@ class ConversationController(
         message: AppMessageRecordFfi,
         onLocalIntent: (Boolean) -> Unit = {},
         stillAvailable: () -> Boolean = { true },
-    ) {
-        val account = reactionAccountIfAccepted() ?: return
-        val target =
-            message.messageIdHex.takeIf { it.isNotBlank() }
-                ?: run {
-                    appState.present(R.string.toast_reaction_failed)
-                    return
-                }
-        val key = target.lowercase() to emoji
-        val owner = ReactionMutationTarget(account, target, stillAvailable)
-        val initialMine = admitReactionTap(owner, emoji, onLocalIntent) ?: return
-        val optimisticId = reactionIntentOverlayId(target, emoji)
-
-        val outcome =
-            try {
-                convergeReactionIntent(owner, emoji, key, initialMine)
-            } catch (cancel: CancellationException) {
-                recomputeReactions(optimisticReactionChanges.clearReactionIntent(optimisticId, target))
-                throw cancel
-            }
-
-        when (outcome) {
-            is ReactionIntentDrainOutcome.Failed -> {
-                recomputeReactions(optimisticReactionChanges.clearReactionIntent(optimisticId, target))
-                appState.presentReactionMutationFailure(outcome.throwable)
-            }
-            is ReactionIntentDrainOutcome.Settled -> {
-                if (!outcome.mutated) {
-                    recomputeReactions(optimisticReactionChanges.clearReactionIntent(optimisticId, target))
-                }
-                if (outcome.addedReaction) markReactionTargetRead(target)
-            }
-        }
-    }
+    ) = reactionState.toggleReaction(emoji, message, onLocalIntent, stillAvailable)
 
     suspend fun deleteMessage(
         message: AppMessageRecordFfi,
@@ -2852,12 +2813,12 @@ class ConversationController(
         pruneMessageOverlaysToWindow()
         pruneRetainedTimelineRows(prepared)
         val reactionReferenceChanges = installWindowFrame(installed?.frame)
-        pruneConfirmedOptimisticReactions()
+        reactionState.pruneConfirmedOptimisticReactions()
         // A replacement invalidates every tally. An extension updates changed rows and reaction references (#2990).
         if (prepared.mode == WindowApplyMode.REPLACE) {
-            recomputeReactions()
+            reactionState.recomputeReactions()
         } else {
-            recomputeReactions(commitPlan.touchedIds + reactionReferenceChanges)
+            reactionState.recomputeReactions(commitPlan.touchedIds + reactionReferenceChanges)
         }
         // A non-replaceWindow page (older-history load once hasLoadedOlderPages
         // is set) skips the replaceWindow trim above, so prune messageById to the
@@ -2973,8 +2934,7 @@ class ConversationController(
         retentionAtSendByMessageId.remove(messageIdHex)
         readAnchoredAtSeconds.remove(messageIdHex)
         deletedMessageIds = deletedMessageIds - messageIdHex
-        optimisticReactionChanges.entries.removeAll { (_, change) -> change.targetMessageId == messageIdHex }
-        reactionsState.remove(messageIdHex)
+        reactionState.removeProjectedRecord(messageIdHex)
         timelineItemsById.remove(itemId)
         timelineOrder.remove(itemId)
     }
@@ -2994,23 +2954,12 @@ class ConversationController(
     // #1578 detector de-dup: adjacent inversion pairs already logged this session.
     internal var loggedTimelineOrderingInversionPairs = emptySet<Pair<String, String>>()
 
-    /** Reads and maps a complete canonical reaction snapshot off the UI thread for this conversation. */
-    internal suspend fun loadReactionParticipants(targetMessageId: String): List<ReactionParticipant> =
-        readReactionRecords(targetMessageId) { rows ->
-            rows.map { ReactionParticipant(it.sender, it.emoji, it.reactedAt, it.reactionMessageIdHex) }
-        }
+    internal suspend fun loadReactionParticipants(targetMessageId: String) = reactionState.participants(targetMessageId)
 
-    /** Overlays pending own mutations onto a complete snapshot; never expands the chip preview. */
     internal fun reactionParticipantsFor(
         targetMessageId: String,
         confirmed: List<ReactionParticipant>,
-    ): List<ReactionParticipant> =
-        reactionDetailsParticipants(
-            confirmed = confirmed,
-            mine = conversationAccountIdHex,
-            changes = optimisticReactionChanges.values.filter { it.targetMessageId == targetMessageId },
-            now = nowSeconds(),
-        )
+    ): List<ReactionParticipant> = reactionState.reactionParticipantsFor(targetMessageId, confirmed)
 
     /** Re-reads authoritative membership without replaying a pending group mutation. */
     suspend fun retryMembers() = refreshMembers()
