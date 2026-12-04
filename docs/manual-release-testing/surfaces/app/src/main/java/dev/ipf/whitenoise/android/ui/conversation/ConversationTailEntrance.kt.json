@@ -32,14 +32,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "Floating dictation stops tail entrance from translating rows into reserved space",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTailEntrance.kt",
-        "anchor": "val canTranslateRows = motionEnabled && LocalFloatingDictationClearance.current == 0.dp",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "Claim retirement settles neighbouring paint without overlap",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTailEntrance.kt",
         "anchor": "val retiredClaim =",

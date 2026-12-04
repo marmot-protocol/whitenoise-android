@@ -26,6 +26,47 @@ Debug instrumentation may pass the exact path of an existing synthetic `media-co
 - Automatic A/V: one retained process owner, with 8-second probe and 40-second waveform host deadlines. An independent worker watchdog kills probe work at 6 seconds and waveform work at 30 seconds. Each native call also has an interrupt deadline. Account reset revokes publication and retains the exact worker until calibrated kernel PID disappearance and parent-resource cleanup are confirmed. Binder death, elapsed time and unbind alone leave admission held. Confirmed source refusals have bounded revision-specific cooldowns. The software decoder limits a decoded surface to 16 million pixels. A 64 MiB per-allocation ceiling applies to FFmpeg's allocation API; it is not a process-wide or aggregate native-memory limit. Dav1d internal allocations and runtime overhead are separate. Playback and transcription use separate isolated stream lanes; their current-source runtime qualification remains pending.
 - Failed source revisions have bounded in-memory quarantine. Account teardown retires the image worker, media delivery and pending reply capabilities; host cache-generation checks remain authoritative for UI publication.
 
+Automatic A/V retirement checks process absence at 10 ms intervals for its first
+four scheduled observations and keeps the regular 100 ms check on schedule.
+The exact PID witness and cleanup acknowledgments still govern result publication
+and admission.
+
+Adjacent file probes of the same operation may share one worker for up to two
+inputs. The host requires the same account session and conversation, and the
+same signed sender for received videos. The sender already has both of their
+own inputs even if conversation membership differs between messages. Voice
+review uses the conversation's locally owned recordings. Picked files without
+an owner, external providers and other unclassified inputs use a fresh worker.
+The host stages one reply per input and does not copy either poster or publish
+either result until the shared process has exited and unbound. The worker arms
+a fresh watchdog for each source. The host's one execution budget still covers
+both sources, and the host retires the worker when that budget ends.
+
+Every automatic request, paired or not, waits in one line and is admitted in
+arrival order. A file is only ever paired with the request that line would
+admit next. An unclassified probe that arrived between two matching files is
+therefore served between them, and never waits for a pair that formed around it.
+A request whose own wait in line has run out is not paired either, even if it
+has not yet left the line.
+
+A second request whose reply never arrived can retry once on its own. So can a
+first request whose reply did arrive but could not be used, because the shared
+worker's retirement was not confirmed inside the pair's budget. That cleanup
+can outlast the exchange that used the worker, so a retry holds its turn until
+the retirement is confirmed: a request admitted while that worker is still
+retiring would be refused at once, and so would everything behind it. The wait
+stops while the retry still has two seconds of its budget left, enough to start
+a worker and decode. A retry whose account session has been replaced does not
+wait at all. The retry then meets the same session and admission checks as any
+other request. A caller that had to wait in line gets no turn once its own wait
+has run out, even if the lane is freed before its thread wakes. `AutomaticAvLaneTimingDeviceTest` is an opt-in
+`ManualDeviceFixture` that times twenty posters and twenty waveforms per phase,
+with one worker per file or with files of one conversation and sender. Voice
+review asks for one waveform at a time, so the waveform batch measures what the
+lane can do, not a queue the app builds today.
+The focused AV trace builds use a distinct install ID per run and attempt for
+physical-device qualification alongside existing app installs.
+
 If an automatic A/V worker disconnects before the parent establishes its kernel
 process identity, that lane remains held in the app process. No selected input
 was sent, but that does not prove the worker exited. Binder death, successful

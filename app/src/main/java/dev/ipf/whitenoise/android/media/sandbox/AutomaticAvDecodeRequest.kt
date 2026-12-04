@@ -7,6 +7,23 @@ import android.os.SharedMemory
 import dev.ipf.whitenoise.android.BuildConfig
 import java.io.File
 
+/** One request and its exclusive input/output capabilities. */
+internal data class AutomaticAvInput(
+    val input: ParcelFileDescriptor,
+    val output: SharedMemory,
+    val request: MediaDecodeRequest,
+) {
+    /** Marshal this operation only after the worker's input-free identity was accepted. */
+    fun bundle(context: Context): Bundle = automaticAvDecodeRequest(context, input, output, request)
+}
+
+/** One validated reply and whether its absence is attributable to a source refusal. */
+internal data class AutomaticAvResult(
+    val bundle: Bundle?,
+    val refused: Boolean,
+    val responded: Boolean,
+)
+
 /** Constructs the bounded operation fields and selected descriptor capabilities for automatic decoding. */
 internal fun automaticAvDecodeRequest(
     context: Context,

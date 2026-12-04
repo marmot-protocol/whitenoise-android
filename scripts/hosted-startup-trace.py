@@ -92,6 +92,9 @@ AV_ANNOTATION = 'dev.ipf.whitenoise.android.media.sandbox.MediaAvTraceCase'
 AV_CASE = 'dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measureProductionCostsOnUnchangedCorpus'
 AV_SURFACE_CASE = 'dev.ipf.whitenoise.android.media.sandbox.IsolatedAttachmentPlayerDeviceTest#pausedSeekingSpeedPauseAndRepeatUseRealRawPlayback'
 AV_PLAYBACK_CASE = 'dev.ipf.whitenoise.android.media.sandbox.MediaAvPlaybackPerformanceDeviceTest#characterizePacedProductionPlaybackOnUnchangedCorpus'
+AV_PAIRED_CASE = 'dev.ipf.whitenoise.android.media.sandbox.AutomaticAvPairDeviceTest#sameDomainPostersAndWaveformsUseFewerFullyRetiredWorkers'
+AV_SEPARATE_CASE = 'dev.ipf.whitenoise.android.media.sandbox.AutomaticAvPairDeviceTest#unrelatedFilesNeverShareAnAutomaticWorker'
+AV_FORMAT_CHANGE_CASE = 'dev.ipf.whitenoise.android.media.sandbox.MediaAvNativeCorpusDeviceTest#resolutionAndPixelFormatChangeKeepsPlaybackAndRetiresCleanly'
 LEGACY_CASE = 'dev.ipf.whitenoise.android.media.sandbox.MediaWorkerHealthyBaselineDeviceTest#characterizeHealthyDirectStillTransportWithFixedSyntheticCorpus'
 
 
@@ -200,7 +203,8 @@ def run(mode='healthy', api='30'):
                  job_key=os.environ.get('GITHUB_JOB'), source=os.environ.get('GITHUB_SHA'),
                  effect='hosted-only raw diagnostic capture; no qualification',
                  trace_mode=mode, android_api=api, required_case=required_case,
-                 additional_required_cases=[AV_PLAYBACK_CASE, AV_SURFACE_CASE] if mode == 'av' else [],
+                 additional_required_cases=[AV_PLAYBACK_CASE, AV_SURFACE_CASE, AV_PAIRED_CASE,
+                                            AV_SEPARATE_CASE, AV_FORMAT_CHANGE_CASE] if mode == 'av' else [],
                  memory_scope='caller and worker sampled RSS only; authenticated lifetime join required; no PSS or exact peak' if mode == 'av' else 'legacy trace')
     save(STATE, state)
     test_code = None

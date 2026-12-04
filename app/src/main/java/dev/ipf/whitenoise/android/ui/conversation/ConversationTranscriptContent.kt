@@ -107,7 +107,7 @@ internal fun ConversationTranscriptContent(
                 derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }
             }
         val overlayPadding by overlayPaddingState
-        val floatingTailPadding = rememberConversationFloatingTailPadding()
+        val capsuleReveal = rememberConversationFloatingCapsuleReveal(transcript.list.listState)
         ConversationTransientNoticeLayout(
             notice = appState.transientNotice,
             accountRef = conversationAccountRef,
@@ -126,7 +126,7 @@ internal fun ConversationTranscriptContent(
                     .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             persistentNotice = { ChatTopNotices(controller, appState, navigationState, renderedTimeline) },
         ) {
-            ConversationTranscriptBody(transcript, overlayPaddingState, floatingTailPadding)
+            ConversationTranscriptBody(transcript, overlayPaddingState, capsuleReveal)
             conversationAccountRef?.let { keptAccountRef ->
                 ConversationKeptMessagesOverlay(
                     keptMessagesController = keptMessagesController,
@@ -170,7 +170,7 @@ internal fun ConversationTranscriptContent(
 private fun ConversationTranscriptBody(
     transcript: ConversationTranscriptInputs,
     overlayPaddingState: State<Dp>,
-    floatingTailPadding: ConversationFloatingTailPadding?,
+    capsuleReveal: ConversationFloatingCapsuleReveal,
 ) {
     val appState = transcript.appState
     val controller = transcript.controller
@@ -268,6 +268,6 @@ private fun ConversationTranscriptBody(
                 )
             }
         }
-        else -> ConversationMessageList(transcript, overlayPaddingState, floatingTailPadding)
+        else -> ConversationMessageList(transcript, overlayPaddingState, capsuleReveal)
     }
 }

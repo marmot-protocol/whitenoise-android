@@ -435,8 +435,10 @@ class HostedStartupTraceTests(unittest.TestCase):
         producer = ast.parse((ROOT/'scripts/hosted-startup-trace.py').read_text())
         constants = {node.targets[0].id: ast.literal_eval(node.value) for node in producer.body
                      if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
-                     and node.targets[0].id in ('AV_CASE', 'AV_PLAYBACK_CASE', 'AV_SURFACE_CASE', 'AV_ANNOTATION')}
-        required = [constants[key] for key in ('AV_CASE', 'AV_PLAYBACK_CASE', 'AV_SURFACE_CASE')]
+                     and node.targets[0].id in ('AV_CASE', 'AV_PLAYBACK_CASE', 'AV_SURFACE_CASE', 'AV_ANNOTATION',
+                                                'AV_PAIRED_CASE', 'AV_SEPARATE_CASE', 'AV_FORMAT_CHANGE_CASE')}
+        required = [constants[key] for key in ('AV_CASE', 'AV_PLAYBACK_CASE', 'AV_SURFACE_CASE',
+                                                'AV_PAIRED_CASE', 'AV_SEPARATE_CASE', 'AV_FORMAT_CHANGE_CASE')]
         self.assertCountEqual(discovered, required)
         marker = (directory/'MediaAvTraceCase.kt').read_text()
         self.assertIn('@Target(AnnotationTarget.FUNCTION)', marker)
@@ -529,10 +531,17 @@ ET.ElementTree(suite).write(out/'results.xml')
                               'dev.ipf.whitenoise.android.media.sandbox.MediaAvTraceCase', args)
                 self.assertFalse(any(arg.startswith('-Pandroid.testInstrumentationRunnerArguments.class=') for arg in args))
                 self.assertEqual(receipt['required_case'],case)
-                self.assertEqual(receipt['additional_required_cases'],[paced,surface])
+                expected_extra = [
+                    paced,
+                    surface,
+                    'dev.ipf.whitenoise.android.media.sandbox.AutomaticAvPairDeviceTest#sameDomainPostersAndWaveformsUseFewerFullyRetiredWorkers',
+                    'dev.ipf.whitenoise.android.media.sandbox.AutomaticAvPairDeviceTest#unrelatedFilesNeverShareAnAutomaticWorker',
+                    'dev.ipf.whitenoise.android.media.sandbox.MediaAvNativeCorpusDeviceTest#resolutionAndPixelFormatChangeKeepsPlaybackAndRetiresCleanly',
+                ]
+                self.assertEqual(receipt['additional_required_cases'], expected_extra)
                 self.assertIn('paced_report_sha256',receipt)
                 self.assertTrue((report/'paced-report-validation.json').exists())
-                self.assertEqual((report/'required-cases.txt').read_text(),case+'\n'+paced+'\n'+surface+'\n')
+                self.assertEqual((report/'required-cases.txt').read_text(),'\n'.join([case, *expected_extra])+'\n')
                 config=(root/'config-stdin.bin').read_text()
                 self.assertEqual(config,(report/'config.pbtxt').read_text())
                 self.assertIn('duration_ms: 600000',config)

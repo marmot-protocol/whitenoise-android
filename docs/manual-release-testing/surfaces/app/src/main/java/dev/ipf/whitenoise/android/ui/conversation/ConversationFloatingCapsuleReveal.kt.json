@@ -1,0 +1,67 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
+        "surface": "Pulling up at the newest edge lifts the transcript above the floating dictation capsule",
+        "anchor": "override fun onPostScroll(",
+        "test_ids": [
+          "DIC-002",
+          "DIC-011"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
+        "surface": "Pulling down lowers a lifted transcript before history scrolls",
+        "anchor": "override fun onPreScroll(",
+        "test_ids": [
+          "DIC-002"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
+        "surface": "A partial release settles toward the nearest end with a spring",
+        "anchor": "override suspend fun onPreFling(",
+        "test_ids": [
+          "DIC-002"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
+        "surface": "The lift glides away when the capsule leaves or a short window lowers its limit",
+        "anchor": "fun updateLimit(limit: Float)",
+        "test_ids": [
+          "DIC-002",
+          "DIC-011"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
+        "surface": "Navigation to an earlier message lowers a lifted transcript",
+        "anchor": "fun onNewestEdgeLeft()",
+        "test_ids": [
+          "DIC-002"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
+        "surface": "An outgoing route keeps the capsule clearance of its last current composition",
+        "anchor": "SideEffect { if (current) reveal.requestedClearance = clearance }",
+        "test_ids": [
+          "DIC-011"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationFloatingCapsuleReveal.kt",
+        "surface": "A short window keeps some history visible above a lifted transcript",
+        "anchor": "internal fun Modifier.floatingCapsuleReveal(",
+        "test_ids": [
+          "DIC-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

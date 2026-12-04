@@ -517,7 +517,6 @@ internal fun MediaVisualGridBubble(
             ),
         )
     }
-
     val tileAt: @Composable (Int, Modifier) -> Unit = { tileIndex, tileModifier ->
         val entry = visible[tileIndex]
         val showOverflow = tileIndex == visible.lastIndex && attachments.size > visible.size
@@ -529,6 +528,7 @@ internal fun MediaVisualGridBubble(
                 controller = controller,
                 appState = appState,
                 mine = mine,
+                sender = record.sender,
                 onTap = { dispatchViewerOpen(entry.index) },
                 overflowCount = if (showOverflow) attachments.size - visible.size else 0,
                 modifier = tileModifier,

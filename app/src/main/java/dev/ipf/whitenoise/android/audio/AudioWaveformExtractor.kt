@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.util.Log
 import android.util.LruCache
+import dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -52,7 +53,11 @@ object AudioWaveformExtractor {
 
     private val cache = LruCache<String, FloatArray>(CACHE_MAX_ENTRIES)
 
-    suspend fun decode(file: File): FloatArray? {
+    /** Decode a local recording, with optional provenance supplied by its owning draft. */
+    internal suspend fun decode(
+        file: File,
+        domain: AutomaticAvDomain? = null,
+    ): FloatArray? {
         val result =
             withContext(Dispatchers.IO) {
                 val cacheKey = waveformCacheKey(file)
@@ -61,7 +66,7 @@ object AudioWaveformExtractor {
                     decodeGate
                         .withPermit {
                             dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-                                .waveform(file)
+                                .waveform(file, domain)
                         }.also { waveform -> waveform?.let { cache.put(cacheKey, it) } }
                 } catch (throwable: Throwable) {
                     if (throwable is CancellationException) throw throwable
