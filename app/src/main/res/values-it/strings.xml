@@ -1085,6 +1085,8 @@
     <string name="group_disband_confirm">Sciogli</string>
     <string name="group_disband_pending">Scioglimento del gruppo…</string>
     <string name="group_disband_failed">Scioglimento non riuscito</string>
+    <string name="group_disband_own_blocker">Il tuo account impedisce lo scioglimento del gruppo. Verifica la disponibilità di aggiornamenti dell’app sui tuoi dispositivi.</string>
+    <string name="group_disband_member_blockers">Per sciogliere il gruppo, serve un’app compatibile per %1$s.</string>
     <string name="toast_couldnt_disband">Impossibile sciogliere il gruppo</string>
     <string name="toast_couldnt_enable_disbanding">Impossibile abilitare lo scioglimento</string>
     <string name="conversation_disbanding_notice">Questo gruppo è in fase di scioglimento</string>

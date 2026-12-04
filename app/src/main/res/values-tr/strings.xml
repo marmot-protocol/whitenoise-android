@@ -1083,6 +1083,8 @@
     <string name="group_disband_confirm">Dağıt</string>
     <string name="group_disband_pending">Grup dağıtılıyor…</string>
     <string name="group_disband_failed">Dağıtma başarısız</string>
+    <string name="group_disband_own_blocker">Hesabınız grubun dağıtılmasını engelliyor. Cihazlarınızda uygulama güncellemelerini denetleyin.</string>
+    <string name="group_disband_member_blockers">Grubun dağıtılması için %1$s grubun dağıtılmasını destekleyen bir uygulama kullanmalı.</string>
     <string name="toast_couldnt_disband">Grup dağıtılamadı</string>
     <string name="toast_couldnt_enable_disbanding">Dağıtma etkinleştirilemedi</string>
     <string name="conversation_disbanding_notice">Bu grup dağıtılıyor</string>

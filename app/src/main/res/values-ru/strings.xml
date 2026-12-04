@@ -1129,6 +1129,8 @@
     <string name="group_disband_confirm">Распустить</string>
     <string name="group_disband_pending">Группа распускается…</string>
     <string name="group_disband_failed">Не удалось распустить</string>
+    <string name="group_disband_own_blocker">Ваш аккаунт мешает распустить группу. Проверьте обновления приложения на своих устройствах.</string>
+    <string name="group_disband_member_blockers">Кому нужно приложение с поддержкой роспуска группы: %1$s.</string>
     <string name="toast_couldnt_disband">Не удалось распустить группу</string>
     <string name="toast_couldnt_enable_disbanding">Не удалось разрешить роспуск</string>
     <string name="conversation_disbanding_notice">Эта группа распускается</string>

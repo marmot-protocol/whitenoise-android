@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ChatFolder
-import dev.ipf.whitenoise.android.state.acknowledgeDisbandFailure
 import dev.ipf.whitenoise.android.state.deleteGroupLocal
 import dev.ipf.whitenoise.android.state.disbandGroup
 import dev.ipf.whitenoise.android.state.enableAccountDevices
@@ -348,15 +347,7 @@ internal fun GroupDetailsOverviewLifecycle(
             )
         }
         if (!isDm && controller.isSelfMember) {
-            GroupDisbandStatus(
-                management = controller.managementState,
-                onAcknowledgeFailure = {
-                    actions.runMutation(
-                        action = GroupMutationAction.Disband,
-                        mutation = { controller.acknowledgeDisbandFailure() },
-                    )
-                },
-            )
+            GroupDisbandOverviewStatus(controller, appState, actions)
         }
         if (accountDevicesConfirmOpen) {
             GroupAccountDevicesConfirmDialog(

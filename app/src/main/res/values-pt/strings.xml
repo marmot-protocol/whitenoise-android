@@ -1085,6 +1085,8 @@
     <string name="group_disband_confirm">Dissolver</string>
     <string name="group_disband_pending">A dissolver o grupo…</string>
     <string name="group_disband_failed">Falha ao dissolver</string>
+    <string name="group_disband_own_blocker">A tua conta impede a dissolução do grupo. Verifica se há atualizações da aplicação nos teus dispositivos.</string>
+    <string name="group_disband_member_blockers">Para dissolver o grupo, falta uma aplicação compatível para %1$s.</string>
     <string name="toast_couldnt_disband">Não foi possível dissolver o grupo</string>
     <string name="toast_couldnt_enable_disbanding">Não foi possível ativar a dissolução</string>
     <string name="conversation_disbanding_notice">Este grupo está a ser dissolvido</string>

@@ -1065,6 +1065,8 @@
     <string name="group_disband_confirm">解散</string>
     <string name="group_disband_pending">正在解散群组…</string>
     <string name="group_disband_failed">解散失败</string>
+    <string name="group_disband_own_blocker">你的账号阻止了群组解散。请检查你的设备上是否有应用更新。</string>
+    <string name="group_disband_member_blockers">正在等待 %1$s 使用支持解散群组的应用。</string>
     <string name="toast_couldnt_disband">无法解散群组</string>
     <string name="toast_couldnt_enable_disbanding">无法启用解散</string>
     <string name="conversation_disbanding_notice">此群组正在解散</string>

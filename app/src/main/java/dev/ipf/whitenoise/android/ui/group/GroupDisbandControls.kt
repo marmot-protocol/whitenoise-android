@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.group
 
+import android.icu.text.ListFormatter
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -10,13 +11,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.DisbandFailureReasonFfi
 import dev.ipf.marmotkit.DisbandRequestFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.acknowledgeDisbandFailure
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
@@ -66,10 +72,36 @@ internal fun SettingsGroupScope.groupDisbandRows(
     }
 }
 
+/** Connects the status to the current role and the viewing account's cached names. */
+@Composable
+internal fun GroupDisbandOverviewStatus(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    actions: GroupDetailsActions,
+) {
+    GroupDisbandStatus(
+        management = controller.managementState,
+        isCurrentAdmin = controller.isSelfAdmin,
+        displayName = { accountId ->
+            appState.contactNicknameFor(controller.boundAccountRef, accountId)
+                ?: appState.accountDisplayNameCached(accountId)
+        },
+        requestProfiles = appState::requestProfiles,
+    ) {
+        actions.runMutation(
+            action = GroupMutationAction.Disband,
+            mutation = { controller.acknowledgeDisbandFailure() },
+        )
+    }
+}
+
 /** Convergence progress, a failed request with its dismiss, and the engine's blockers under the rows. */
 @Composable
 internal fun GroupDisbandStatus(
     management: GroupManagementStateFfi?,
+    isCurrentAdmin: Boolean,
+    displayName: (String) -> String,
+    requestProfiles: (Iterable<String>) -> Unit,
     onAcknowledgeFailure: () -> Unit,
 ) {
     management ?: return
@@ -81,10 +113,32 @@ internal fun GroupDisbandStatus(
         is DisbandRequestFfi.Failed -> DisbandFailureRows(reason = request.reason, onDismiss = onAcknowledgeFailure)
         else -> Unit
     }
-    // Blockers are admin-actionable diagnostics (raw engine identifiers); a non-admin has no disband
-    // affordance to explain them against.
-    if (management.isSelfAdmin && management.disbandingBlockers.isNotEmpty()) {
-        DisbandCaptionText(management.disbandingBlockers.joinToString(separator = "\n"))
+    GroupDisbandBlockerCaptions(management, isCurrentAdmin, displayName, requestProfiles)
+}
+
+/** Explains the viewer's own blocker and resolves other accounts only for admins. */
+@Composable
+private fun GroupDisbandBlockerCaptions(
+    management: GroupManagementStateFfi,
+    isCurrentAdmin: Boolean,
+    displayName: (String) -> String,
+    requestProfiles: (Iterable<String>) -> Unit,
+) {
+    if (management.ownAccountBlocksDisbanding) {
+        DisbandCaptionText(stringResource(R.string.group_disband_own_blocker))
+    }
+    if (!isCurrentAdmin || !management.isSelfAdmin) return
+    val otherBlockers =
+        management.disbandingBlockers.filterNot { blocker ->
+            blocker.equals(management.myAccountIdHex, ignoreCase = true)
+        }
+    if (otherBlockers.isNotEmpty()) {
+        LaunchedEffect(management.myAccountIdHex, otherBlockers) {
+            requestProfiles(otherBlockers)
+        }
+        val locale = LocalConfiguration.current.locales[0]
+        val names = ListFormatter.getInstance(locale).format(otherBlockers.map(displayName))
+        DisbandCaptionText(stringResource(R.string.group_disband_member_blockers, names))
     }
 }
 
