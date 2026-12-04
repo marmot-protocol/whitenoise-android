@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.core.ReplyNavigation
@@ -11,20 +14,48 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SEARCH_FOCUS_LAYOUT_TIMEOUT_MILLIS = 1_500L
 
+/**
+ * Counts host pauses and foreground snapshot captures. A pause stops frames, so a search placement running
+ * meanwhile can time out in the background; the count lets it tell that apart from a real failure.
+ */
+internal class ConversationHostInterruptions {
+    /** Advances at every pause or capture and survives the corresponding restore's completion. */
+    var revision: Long = 0L
+        private set
+
+    /** True from a host pause until its resume, including before the transcript first anchors. */
+    var paused by mutableStateOf(false)
+        private set
+
+    fun interrupt() {
+        revision++
+    }
+
+    fun pause() {
+        revision++
+        paused = true
+    }
+
+    fun resume() {
+        paused = false
+    }
+}
+
 internal suspend fun ConversationScrollCoordinator.placeSearchResultAcrossForegroundRestore(
     ownsNavigation: () -> Boolean,
     place: suspend () -> SearchResultPlacementOutcome,
 ): SearchResultPlacementOutcome {
     while (ownsNavigation()) {
-        if (foregroundRestoreInProgress) {
-            snapshotFlow { foregroundRestoreInProgress }.first { !it }
+        if (hostInterruptions.paused || foregroundRestoreInProgress) {
+            snapshotFlow { hostInterruptions.paused || foregroundRestoreInProgress }.first { !it }
         }
         if (!ownsNavigation()) break
-        val captureBeforePlacement = foregroundCaptureRevision
+        val interruptionsBeforePlacement = hostInterruptions.revision
         val outcome = place()
-        if (outcome != SearchResultPlacementOutcome.SUPERSEDED || foregroundCaptureRevision == captureBeforePlacement) {
-            return outcome
-        }
+        // A pause stops frames, so the settle timeout can expire in the background and report RETRY.
+        val interruptible =
+            outcome == SearchResultPlacementOutcome.SUPERSEDED || outcome == SearchResultPlacementOutcome.RETRY
+        if (!interruptible || hostInterruptions.revision == interruptionsBeforePlacement) return outcome
     }
     return SearchResultPlacementOutcome.SUPERSEDED
 }

@@ -327,6 +327,7 @@ internal fun ConversationForegroundRestoreEffects(
         hasActiveEditOrReplySession = hasActiveEditOrReplySession,
         suppressFocusRestore = suppressComposerFocusRestore,
         onPause = {
+            scrollCoordinator.hostInterruptions.pause()
             foregroundFocusIntent.pause()
             resumeScrollRestoreCoordinator.cancel()
             foregroundRestore?.cancel()
@@ -346,6 +347,7 @@ internal fun ConversationForegroundRestoreEffects(
                 }
         },
         onResume = { restoreFocus, clearFocus ->
+            scrollCoordinator.hostInterruptions.resume()
             foregroundFocusIntent.resume(restoreFocus, clearFocus)
             scope.launch { controller.retryInviteAcceptanceAuthority() }
             resumeRestoration(restoreFocus) {
@@ -359,6 +361,7 @@ internal fun ConversationForegroundRestoreEffects(
             }
         },
         onObserverDisposed = {
+            scrollCoordinator.hostInterruptions.resume()
             resumeScrollRestoreCoordinator.cancel()
             foregroundRestore?.cancel()
             foregroundRestore = null

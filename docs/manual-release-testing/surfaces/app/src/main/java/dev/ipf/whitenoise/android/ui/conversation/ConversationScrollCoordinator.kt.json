@@ -46,8 +46,8 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScrollCoordinator.kt",
-        "surface": "A canceled search placement can detect the pause even after foreground restoration finishes",
-        "anchor": "var foregroundCaptureRevision: Long",
+        "surface": "A search placement interrupted by a pause retries after resume, even when restoration finishes first or no snapshot was captured",
+        "anchor": "val hostInterruptions = ConversationHostInterruptions()",
         "test_ids": [
           "FIND-019"
         ]

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import kotlinx.coroutines.CompletableDeferred
@@ -394,6 +395,58 @@ class ConversationScrollCoordinatorTest {
                 assertEquals(2, attempts)
                 assertEquals(listOf(ScrollWrite.Snap(30, 0)), writer.writes)
             }
+        }
+
+    @Test
+    fun searchWaitsForResumeWhenAPauseWithoutSnapshotTimesOutPlacement() =
+        runTest {
+            val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
+            val originalIntent = coordinator.intentToken.revision
+            val settleTimedOut = CompletableDeferred<Unit>()
+            var attempts = 0
+
+            fun ownsSearch() = coordinator.intentToken.revision == originalIntent
+
+            val search =
+                async {
+                    coordinator.placeSearchResultAcrossForegroundRestore(::ownsSearch) {
+                        if (++attempts == 1) {
+                            settleTimedOut.await()
+                            SearchResultPlacementOutcome.RETRY
+                        } else {
+                            SearchResultPlacementOutcome.PLACED
+                        }
+                    }
+                }
+            runCurrent()
+
+            // Before the first anchor a pause captures no snapshot, and the settle timeout runs out without frames.
+            coordinator.hostInterruptions.pause()
+            settleTimedOut.complete(Unit)
+            runCurrent()
+            assertEquals(1, attempts)
+            assertFalse(search.isCompleted)
+
+            coordinator.hostInterruptions.resume()
+            Snapshot.sendApplyNotifications()
+            assertEquals(SearchResultPlacementOutcome.PLACED, search.await())
+            assertEquals(2, attempts)
+        }
+
+    @Test
+    fun searchReportsRetryWhenPlacementFailsWithoutAPause() =
+        runTest {
+            val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
+            var attempts = 0
+
+            val outcome =
+                coordinator.placeSearchResultAcrossForegroundRestore({ true }) {
+                    attempts++
+                    SearchResultPlacementOutcome.RETRY
+                }
+
+            assertEquals(SearchResultPlacementOutcome.RETRY, outcome)
+            assertEquals(1, attempts)
         }
 
     @Test
