@@ -378,6 +378,38 @@ class ComposerExpansionDestructiveLifecycleTest {
         }
 
     @Test
+    fun replacementWithoutTheCapturedReplyRejectsDispatchWhileTheOldComposerIsStillMounted() =
+        runBlocking {
+            val fixture = fixture()
+            val replacement = ConversationController(appState = fixture.appState, initialGroup = group())
+            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            fixture.conversationController.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
+            var dispatchClaims = 0
+            var preTransportRejections = 0
+            val request =
+                dictationRequest(fixture.appState, "typed").copy(
+                    replyToMessageIdHex = REPLY_MESSAGE_ID,
+                    beginDispatch = {
+                        dispatchClaims += 1
+                        fixture.appState.attachConversationController(replacement)
+                        true
+                    },
+                    onDispatchRejectedBeforeTransport = { preTransportRejections += 1 },
+                )
+            try {
+                assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+                assertEquals(1, dispatchClaims)
+                assertEquals(1, preTransportRejections)
+                assertEquals(0, fixture.calls.send.get())
+                assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            } finally {
+                fixture.appState.detachConversationController(replacement)
+                replacement.onCleared()
+            }
+        }
+
+    @Test
     fun replyComposerMountedAfterDispatchClaimRejectsTheNonReplySend() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
