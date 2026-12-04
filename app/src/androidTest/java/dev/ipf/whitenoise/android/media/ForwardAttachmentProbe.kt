@@ -92,7 +92,7 @@ private class ForwardMatrixContext(
 
 /**
  * Forwards one generated 1 KiB `text/plain` attachment from a source chat into a destination chat through the
- * shipping `startForwardMessages` path, five times each with the source never opened, opened once (native retention
+ * shipping `AppForwarding.start` path, five times each with the source never opened, opened once (native retention
  * only) and genuinely host-cached (the forwarder's own send), beside five direct sends of the same bytes. Every
  * forward records the local phase timings the app itself emits, the destination's genuine receipt, and a ledger
  * marker so the host can attribute each request to one sample. Nothing here names a file, id, URL or key.
@@ -428,7 +428,7 @@ internal object ForwardAttachmentProbe {
             val started = SystemClock.elapsedRealtimeNanos()
             val accepted =
                 withContext(Dispatchers.Main.immediate) {
-                    state.startForwardMessages(
+                    state.forwarding.start(
                         targetGroupIds = listOf(peers.destination),
                         messages = listOf(payload),
                         sourceAccountRef = peers.forwarder.label,
@@ -450,7 +450,7 @@ internal object ForwardAttachmentProbe {
             assertTrue("destination copy differs from the source bytes", deliveredExact)
         }
         val phases = ForwardPhases(awaitForwardLines())
-        withContext(Dispatchers.Main.immediate) { state.dismissActiveForwardOperation() }
+        withContext(Dispatchers.Main.immediate) { state.forwarding.dismiss() }
         val snapshot = requireNotNull(terminal)
         val target = snapshot.targets.single()
         ControlledAttachmentProbe.report(
@@ -482,10 +482,10 @@ internal object ForwardAttachmentProbe {
     /** Waits for the visible operation to leave its active phases. */
     private suspend fun awaitTerminal(state: WhiteNoiseAppState): ForwardOperationSnapshot =
         withTimeout(FORWARD_TIMEOUT_MILLIS) {
-            var snapshot = state.activeForwardOperation.value
+            var snapshot = state.forwarding.state.value
             while (snapshot == null || snapshot.isActive) {
                 delay(POLL_MILLIS)
-                snapshot = state.activeForwardOperation.value
+                snapshot = state.forwarding.state.value
             }
             snapshot
         }

@@ -56,12 +56,10 @@ import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.DateFormatPreference
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
@@ -159,10 +157,6 @@ internal data class HostPerformanceRuntimeOwner(
 )
 
 private fun openMarmotRuntime(context: Context) = MarmotClient(context).let { AppMarmotRuntime(it.rootPath, it.marmot) }
-
-private const val FORWARD_BACKGROUND_RETRY_ATTEMPTS = 3
-private const val FORWARD_BACKGROUND_RETRY_DELAY_MS = 1_000L
-private const val FORWARD_TERMINAL_STATUS_DURATION_MS = 2_000L
 
 // NotificationManager cancellation must not run on main or wait behind the
 // long-lived listener and other blocking work on Dispatchers.IO. One ordered,
@@ -1696,35 +1690,12 @@ class WhiteNoiseAppState private constructor(
             enqueue = ::enqueueAttachmentDownload,
             foregroundEligible = { appInForeground && !appLock.screenVisible },
         )
-    private val forwardTerminalDismiss =
-        ForwardTerminalDismissPolicy(
+    internal val forwarding =
+        AppForwarding(
             scope = mutationsScope,
-            displayDurationMillis = FORWARD_TERMINAL_STATUS_DURATION_MS,
-            currentSnapshot = { activeForwardOperation.value },
-            dismiss = { dismissActiveForwardOperation() },
+            isOwnerSignedIn = { isForwardOwnerSignedIn(it) },
+            buildTransport = { source, destination, diagnostics -> forwardTransport(source, destination, diagnostics) },
         )
-    private val forwardOperationOwner =
-        ForwardOperationOwner(
-            scope = mutationsScope,
-            automaticRetryAttempts = FORWARD_BACKGROUND_RETRY_ATTEMPTS,
-            retryDelayMillis = { attempt -> FORWARD_BACKGROUND_RETRY_DELAY_MS shl attempt },
-            onTerminal = { snapshot ->
-                activeForwardDiagnostics?.terminal(snapshot)
-                forwardTerminalDismiss.onTerminal(snapshot)
-            },
-        )
-    internal val activeForwardOperation: StateFlow<ForwardOperationSnapshot?> = forwardOperationOwner.state
-
-    /** Phase timings of the visible forward operation, present only while local diagnostics are active. */
-    private var activeForwardDiagnostics: ForwardDiagnostics? = null
-
-    /** Destination owner of the visible forward operation, for account-scoped progress UI. */
-    internal var activeForwardDestinationAccountRef by mutableStateOf<String?>(null)
-        private set
-
-    /** Destination chat titles captured at forward acceptance, keyed by lowercase group id. */
-    internal var activeForwardTargetTitles by mutableStateOf<Map<String, String>>(emptyMap())
-        private set
     private val draftWriter =
         CoalescingMessageDraftWriter(
             scope = mutationsScope,
@@ -2622,21 +2593,6 @@ class WhiteNoiseAppState private constructor(
             EncryptedPendingForwardRequestStore.forContext(appContext)
         }
 
-    /** Cancels the visible forward operation while it is still cancellable. */
-    internal fun cancelActiveForwardOperation(): Boolean = forwardOperationOwner.cancel()
-
-    /** Retries the visible forward operation's incomplete destinations. */
-    internal fun retryActiveForwardOperation(): Boolean = forwardOperationOwner.retry()
-
-    /** Dismisses the terminal forward operation and clears its presentation state. */
-    internal fun dismissActiveForwardOperation(): Boolean =
-        forwardOperationOwner.dismiss().also { dismissed ->
-            if (dismissed) {
-                activeForwardDestinationAccountRef = null
-                activeForwardTargetTitles = emptyMap()
-            }
-        }
-
     /** Publishes Direct Share, then refreshes pinned labels, replacing any earlier publication still in flight. */
     fun publishShareShortcuts(chats: List<ChatListItem>) = shortcuts.publishShareShortcuts(chats)
 
@@ -2652,69 +2608,6 @@ class WhiteNoiseAppState private constructor(
     /** Re-reads one approved pin's native row and refreshes its launcher label and picture. */
     @Suppress("MaxLineLength")
     internal suspend fun refreshApprovedPinnedShortcut(capability: PinnedConversationCapability) = shortcuts.refreshApprovedPinnedShortcut(capability)
-
-    /**
-     * Start one ordered text/media forward operation with explicit account
-     * ownership. Source attachments are materialized through their original
-     * group only under [sourceAccountRef]; destination upload, commit
-     * locking, publish, convergence recovery, and retries run only under
-     * [destinationAccountRef]. Switching the globally active account cannot
-     * redirect either side: neither boundary ever re-reads the live active
-     * account. Each boundary instead revalidates that its own bound account
-     * is still a signed-in signing account, so removal or sign-out of either
-     * owner stops the operation without falling back to another account.
-     */
-    @Suppress("CyclomaticComplexMethod", "LongMethod")
-    internal fun startForwardMessages(
-        targetGroupIds: List<String>,
-        messages: List<ForwardMessagePayload>,
-        sourceAccountRef: String? = activeAccountRef,
-        destinationAccountRef: String? = sourceAccountRef,
-        targetTitles: Map<String, String> = emptyMap(),
-    ): Boolean {
-        val sourceGroupIds =
-            messages
-                .map(ForwardMessagePayload::sourceGroupIdHex)
-                .filter(String::isNotBlank)
-        val targets =
-            MessageProjector
-                .normalizeForwardTargets(targetGroupIds)
-                .filterNot { target -> sourceGroupIds.any { it.equals(target, ignoreCase = true) } }
-        val sourceAccount = sourceAccountRef?.takeIf(String::isNotBlank)?.takeIf { isForwardOwnerSignedIn(it) }
-        val account = destinationAccountRef?.takeIf(String::isNotBlank)?.takeIf { isForwardOwnerSignedIn(it) }
-        val startable =
-            sourceAccount != null && account != null && messages.isNotEmpty() && targets.isNotEmpty()
-        if (!startable || sourceAccount == null || account == null) return false
-        val diagnostics = ForwardDiagnostics.begin()
-        val transport = forwardTransport(sourceAccount, account, diagnostics)
-        val session =
-            ForwardSession(
-                scope = mutationsScope,
-                messages = messages,
-                targetGroupIds = targets,
-                transport = transport,
-                onFailure = { _, stage, throwable ->
-                    if (BuildConfig.DEBUG) Log.w("DMMessageForward", "forward failed stage=$stage", throwable)
-                },
-            )
-        // The app-scoped owner mirrors live per-target state into the global
-        // non-modal activity strip and retains terminal failures for explicit
-        // retry/dismiss. Its bounded retries preserve the same safe recovery
-        // boundary as the session: uncertain publishes converge, never resend.
-        // Main.immediate may deliver terminal completion inside start, so install its trace first.
-        // A rejected start still belongs to the previous operation and must retain that trace.
-        val previousDiagnostics = activeForwardDiagnostics
-        activeForwardDiagnostics = diagnostics
-        val started = forwardOperationOwner.start(session)
-        if (!started) {
-            activeForwardDiagnostics = previousDiagnostics
-            session.release()
-        } else {
-            activeForwardDestinationAccountRef = account
-            activeForwardTargetTitles = targetTitles
-        }
-        return started
-    }
 
     /**
      * Compose-tracked snapshot of the active account's projected chat list.

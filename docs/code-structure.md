@@ -25,7 +25,7 @@ A topic file holds one concern of a larger owner, in the owner's package. The
 owner keeps its state and lifecycle; topic files add behaviour as extension
 functions, so call sites do not change.
 
-- `state/AppStateForwarding.kt` adds `fun WhiteNoiseAppState.forwardText(...)`.
+- `state/AppStateForwardTargets.kt` adds `fun WhiteNoiseAppState.forwardTargets()`.
   More than 30 `state/AppState<Topic>.kt` files extend `WhiteNoiseAppState` this way.
 - `state/ChatsControllerRows.kt` holds chat-list row folding and replacement as
   `internal fun ChatsController.foldChatRow(...)` and its neighbours. The

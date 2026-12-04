@@ -143,7 +143,7 @@ class ForwardDiagnosticsProductionPathTest {
         val appState = appState()
 
         val started =
-            appState.startForwardMessages(
+            appState.forwarding.start(
                 targetGroupIds = listOf(TARGET_GROUP),
                 messages = listOf(mediaPayload()),
                 sourceAccountRef = ACCOUNT,
@@ -187,14 +187,18 @@ class ForwardDiagnosticsProductionPathTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val state = appState(Dispatchers.Main.immediate)
             assertTrue(
-                state.startForwardMessages(
+                state.forwarding.start(
                     targetGroupIds = listOf(TARGET_GROUP),
                     messages = listOf(ForwardMessagePayload.Text(SOURCE_GROUP, SOURCE_MESSAGE, "PRIVATE")),
                     sourceAccountRef = ACCOUNT,
                     destinationAccountRef = ACCOUNT,
                 ),
             )
-            assertEquals(ForwardOperationPhase.Completed, state.activeForwardOperation.value?.phase)
+            assertEquals(
+                ForwardOperationPhase.Completed,
+                state.forwarding.state.value
+                    ?.phase,
+            )
             val terminal =
                 PerformanceDiagnostics.exportLines().filter {
                     " op=message_forward " in it && " phase=forward_complete " in it
@@ -242,7 +246,7 @@ class ForwardDiagnosticsProductionPathTest {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
-            val snapshot = appState.activeForwardOperation.value
+            val snapshot = appState.forwarding.state.value
             val diagnosticComplete =
                 PerformanceDiagnostics.exportLines().any {
                     " op=message_forward " in it && " phase=forward_complete " in it
@@ -250,7 +254,7 @@ class ForwardDiagnosticsProductionPathTest {
             if (snapshot != null && !snapshot.isActive && diagnosticComplete) return snapshot
             Thread.sleep(5)
         }
-        val snapshot = appState.activeForwardOperation.value
+        val snapshot = appState.forwarding.state.value
         val phases =
             PerformanceDiagnostics
                 .exportLines()
