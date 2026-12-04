@@ -280,7 +280,7 @@ internal class ConversationMediaDraftState(
         currentSlots = currentSlots.filterNot { it.id == slotId }
         if (currentSlots.none { it.uri == slot.uri }) pendingCameraFiles?.discard(slot.uri)
         val accountRef = currentAccountRef ?: return
-        visualRemovals.remove(accountRef, slot, photo, prepared)
+        visualRemovals.remove(accountRef, slot, photo, prepared, slotId in preparingSlotIds)
     }
 
     fun dismissEditor() {

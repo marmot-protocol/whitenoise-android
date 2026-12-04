@@ -38,6 +38,7 @@ internal class ConversationVisualDraftRemovals(
         slot: PendingMediaSlot,
         backed: DraftBackedPhoto?,
         prepared: DraftPreparedPhoto?,
+        isPreparing: Boolean,
     ) {
         val key = accountRef to slot.id
         if (key in pending) return
@@ -51,7 +52,13 @@ internal class ConversationVisualDraftRemovals(
         val runtime = appState.runtimeGeneration
         appState.launchMutation {
             try {
-                val result = preparationMutex.withLock { delete(accountRef, slot, removal) }
+                // Only an unresolved ID or an in-flight write for this slot needs the preparation handoff.
+                val result =
+                    if (attachmentId != null && !isPreparing) {
+                        deleteById(accountRef, attachmentId, removal)
+                    } else {
+                        preparationMutex.withLock { delete(accountRef, slot, removal) }
+                    }
                 val failed =
                     result !is MessageDraftMutationResult.Success &&
                         result != MessageDraftMutationResult.MissingAttachment

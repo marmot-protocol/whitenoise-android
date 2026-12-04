@@ -5,10 +5,12 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.PhotoDraftStager
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorRenderer
+import dev.ipf.whitenoise.android.media.editor.editorDigest
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -100,6 +102,28 @@ class ConversationVisualDraftOwnershipTest {
     }
 
     @Test
+    fun storedPhotoRemovalCompletesWhileAnotherPickIsPreparing() {
+        val photo = nativeAttachment("remove-native-id", "stored.jpg", "image/jpeg")
+        val sibling = nativeAttachment("keep-native-id", "sibling.jpg", "image/jpeg")
+        val slot = savedNativeSlots(listOf(photo)).single()
+        val draft = MessageDraftFfi("group", "caption", null, listOf(photo, sibling), 1L, 1L)
+
+        withDraftApp(draft) { context, gateway, app ->
+            val mutex = Mutex()
+            val removals = createRemovals(context, app, mutex)
+            val prepared = DraftPreparedPhoto(photo, photo.editorDigest(), restoredFromNative = true)
+            mutex.withLock {
+                removals.remove("account", slot, null, prepared, isPreparing = false)
+                advanceUntilIdle()
+
+                assertEquals(listOf(sibling), gateway.current?.mediaAttachments)
+                assertEquals("caption", gateway.current?.content)
+                assertTrue(app.draftAttachmentRemovalTombstones.attachmentIds("account", "group").isEmpty())
+            }
+        }
+    }
+
+    @Test
     fun removalReceivesALateLegacyAttachmentIdBeforeTheStagingLockReleases() {
         val slot = PendingMediaSlot("legacy-media-slot:fixture", Uri.parse("content://picker/legacy"))
         val older = nativeAttachment("legacy-native-id", "old.jpg", "image/jpeg")
@@ -107,20 +131,12 @@ class ConversationVisualDraftOwnershipTest {
         val draft = MessageDraftFfi("group", "caption", null, listOf(unrelated), 1L, 1L)
 
         withDraftApp(draft) { context, gateway, app ->
-            val stager =
-                PhotoDraftStager(
-                    context.contentResolver,
-                    app.editorSourceStore,
-                    app.editorSessionStore,
-                    PhotoEditorRenderer(),
-                    app.messageDraftRepository,
-                )
             val mutex = Mutex()
-            val removals = ConversationVisualDraftRemovals(app, "group", stager, mutex)
+            val removals = createRemovals(context, app, mutex)
             val tombstones = app.draftAttachmentRemovalTombstones
             val slotIds = visualDraftAttachmentIds("account", "group", slot)
             mutex.withLock {
-                removals.remove("account", slot, null, null)
+                removals.remove("account", slot, null, null, isPreparing = true)
                 advanceUntilIdle()
                 assertEquals(slotIds, tombstones.attachmentIds("account", "group"))
                 assertTrue(removals.acceptPrepared("account", slot.id, unrelated.id, restoredFromNative = true))
@@ -134,6 +150,22 @@ class ConversationVisualDraftOwnershipTest {
             assertEquals(listOf(unrelated), gateway.current?.mediaAttachments)
             assertTrue(tombstones.attachmentIds("account", "group").isEmpty())
         }
+    }
+
+    private fun createRemovals(
+        context: Context,
+        app: WhiteNoiseAppState,
+        mutex: Mutex,
+    ): ConversationVisualDraftRemovals {
+        val stager =
+            PhotoDraftStager(
+                context.contentResolver,
+                app.editorSourceStore,
+                app.editorSessionStore,
+                PhotoEditorRenderer(),
+                app.messageDraftRepository,
+            )
+        return ConversationVisualDraftRemovals(app, "group", stager, mutex)
     }
 
     /** Shares one scheduler with the composer and fake native gateway. */
