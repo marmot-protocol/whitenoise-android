@@ -1479,7 +1479,7 @@ class LocalNotificationPresenterConversationTest {
         assertGenericConversation(manager.activeNotifications.single().notification, body, expectsShortcut = false)
     }
 
-    /** Keeps same-message text correction on the original alert channel and grouping. */
+    /** Keeps same-message text correction on the original alert channel, grouping and card generation. */
     @Test
     fun silentEnrichmentReplacesCurrentMessageWithoutDuplicatingHistory() {
         presenter.ensureChannels()
@@ -1515,6 +1515,10 @@ class LocalNotificationPresenterConversationTest {
         assertEquals(initial.groupAlertBehavior, notification.groupAlertBehavior)
         assertEquals(initial.sortKey, notification.sortKey)
         assertEquals(initial.channelId, notification.channelId)
+        assertEquals(
+            initial.extras.getString(UserEventNotificationGroup.EXTRA_GENERATION),
+            notification.extras.getString(UserEventNotificationGroup.EXTRA_GENERATION),
+        )
         assertTrue(presenter.isNotificationUpdateCurrentForEnrichment(incoming))
     }
 

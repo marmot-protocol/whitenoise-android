@@ -16,7 +16,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -62,20 +61,6 @@ class LiveCardRewriteTargetTest {
             assertFalse(show(message("msg-a", "Late rewrite"), silentUpdate = true, replaceCurrentMessage = true))
 
             assertEquals("Second", lastLine())
-        }
-
-    /** A silent rewrite of the message the card shows keeps the card's generation and replaces its text. */
-    @Test
-    fun sameMessageRewriteKeepsTheCardsGeneration() =
-        runBlocking {
-            assertTrue(show(message("msg-a", "First")))
-            val generation = card().extras.getString(EXTRA_GENERATION)
-            assertNotNull(generation)
-
-            assertTrue(show(message("msg-a", "Enriched"), silentUpdate = true, replaceCurrentMessage = true))
-
-            assertEquals(generation, card().extras.getString(EXTRA_GENERATION))
-            assertEquals("Enriched", lastLine())
         }
 
     /** A silent rewrite of the message the card shows stays on the channel that card already uses. */
@@ -147,6 +132,17 @@ class LiveCardRewriteTargetTest {
         )
         val enrichment = liveCardRewriteTarget(message("msg-a", "First"), card, replaceCurrentMessage = false)
         assertFalse(enrichment.replacementHasChanged)
+    }
+
+    /** A card stamped with a blank message id does not show an invite that carries none. */
+    @Test
+    fun blankStampedMessageIdIsNotAMissingOne() {
+        val card = liveCard(messageIdHex = "", generation = "gen-1", inviteGroupIdHex = "group-a")
+
+        val target = liveCardRewriteTarget(invite(), card, replaceCurrentMessage = true)
+
+        assertEquals(null, target.generation)
+        assertTrue(target.replacementHasChanged)
     }
 
     /** An invite keeps the channel only of a live invite card for the same account and group. */
