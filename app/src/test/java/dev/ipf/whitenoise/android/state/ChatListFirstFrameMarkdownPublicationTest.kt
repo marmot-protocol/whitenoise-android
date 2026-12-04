@@ -109,7 +109,9 @@ class ChatListFirstFrameMarkdownPublicationTest {
                     scope = backgroundScope,
                     isActiveBindEpoch = { it == epoch },
                     scheduleRecompute = { publications++ },
-                    parseMarkdown = { CompletableDeferred<MarkdownDocumentFfi>().also { parseRequests.add(it) }.await() },
+                    parseMarkdown = {
+                        CompletableDeferred<MarkdownDocumentFfi>().also { parseRequests.add(it) }.await()
+                    },
                     loadLatestMessagePage = { _, _ ->
                         CompletableDeferred<TimelinePageFfi>().also { mediaRequests.add(it) }.await()
                     },
@@ -148,7 +150,8 @@ class ChatListFirstFrameMarkdownPublicationTest {
             mediaRequests.last().complete(currentPage)
             runCurrent()
             assertSame(current, enrichment.previewTokensByText.values.single())
-            assertEquals("current.pdf", enrichment.mediaPreviewFallbackByMessageId.getValue(mediaPreview.messageIdHex).filename)
+            val mediaFallback = enrichment.mediaPreviewFallbackByMessageId.getValue(mediaPreview.messageIdHex)
+            assertEquals("current.pdf", mediaFallback.filename)
             assertEquals(2, publications)
         }
 
