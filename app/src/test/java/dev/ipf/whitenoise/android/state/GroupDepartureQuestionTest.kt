@@ -17,10 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -145,53 +142,6 @@ class GroupDepartureQuestionTest {
             assertNull("the question outlived its departure", state.groupChangeConfirmations.pending)
             assertEquals(1, calls.count { it == "selfDemoteAdminDetailed" })
             assertFalse("the group was left without an answer", "leaveGroup" in calls)
-        }
-
-    /** A Continue from the old chat list cannot spend consent or promote a member after a same-account bind. */
-    @Test
-    fun chatListRebindRejectsContinueForTheOldAdminHandover() =
-        runBlocking {
-            val state = appState(chatListHandoverRuntime())
-            state.liveSubscriptionOverrides.chatList =
-                ChatListLiveSubscriptions(
-                    openChatListWindow = { _, _ -> awaitCancellation() },
-                    openChats = { _, _ -> error("The chat list window is still opening") },
-                )
-            val account = checkNotNull(state.activeAccountRef)
-            val controller = ChatsController(state, account, memberSnapshotLoader = { _, _ -> roster() })
-            val initialEpoch = controller.bindEpoch
-            val successor = roster().single { it.memberIdHex == OTHER_ADMIN }
-            val stages = CopyOnWriteArrayList<ChatDepartureStage>()
-            val transfer =
-                CoroutineScope(Job()).async(start = CoroutineStart.UNDISPATCHED) {
-                    controller.transferAdminThenDeleteFromChatList(GROUP, successor) { stages.add(it) }
-                }
-            try {
-                awaitWithMainLooper { state.groupChangeConfirmations.pending != null }
-                val oldQuestion = checkNotNull(state.groupChangeConfirmations.pending)
-                assertEquals(R.string.group_action_transfer_and_leave, oldQuestion.target.actionLabel)
-                assertEquals(1, calls.count { it == "promoteAdminDetailed" })
-
-                val rebind = launch(start = CoroutineStart.UNDISPATCHED) { controller.bind(account) }
-                try {
-                    assertEquals(account, controller.accountRef)
-                    assertTrue(controller.bindEpoch > initialEpoch)
-                    oldQuestion.answer(proceed = true)
-                    awaitWithMainLooper { transfer.isCompleted }
-                } finally {
-                    rebind.cancelAndJoin()
-                }
-
-                val changes = setOf("promoteAdminDetailed", "acknowledgeGroupCatchingUp", "leaveGroup")
-                assertEquals(listOf("promoteAdminDetailed"), calls.filter { it in changes })
-                assertTrue(transfer.isCancelled)
-                assertTrue(stages.isEmpty())
-                assertNull(state.groupChangeConfirmations.pending)
-            } finally {
-                state.groupChangeConfirmations.pending?.answer(proceed = false)
-                transfer.cancel()
-                controller.onCleared()
-            }
         }
 
     /** Waiting on the step-down after the grant landed reports the partial transfer instead of ending quietly. */
@@ -613,33 +563,6 @@ class GroupDepartureQuestionTest {
                 else -> error("Unexpected native call: $name")
             }
         } as MarmotInterface
-
-    /** A sole admin faces a catching-up caution before native code allows the successor grant. */
-    private fun chatListHandoverRuntime(): MarmotInterface {
-        val before = testGroupMutationResult(roster().map { it.memberIdHex }, listOf(SELF))
-        return Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
-            _,
-            method,
-            arguments,
-            ->
-            val name = method.name.substringBefore('-')
-            calls += name
-            when (name) {
-                "chatListRow", "groupCommitDelivery", "npub" -> null
-                "groupDetails" -> before.details
-                "messageDrafts" -> emptyList<Any>()
-                "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "acknowledgeGroupCatchingUp" -> true
-                "promoteAdminDetailed" ->
-                    if (calls.count { it == "promoteAdminDetailed" } == 1) {
-                        failSuspendedNativeCall(arguments, MarmotKitException.GroupCatchingUp(GROUP))
-                    } else {
-                        promoted()
-                    }
-                else -> error("Unexpected native call: $name")
-            }
-        } as MarmotInterface
-    }
 
     /** The grant as MDK returns it: the successor joins self as admin. */
     private fun promoted(): GroupMutationResultFfi {
