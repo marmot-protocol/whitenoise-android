@@ -82,9 +82,10 @@ class GroupSyncStatusTest {
     @Test
     fun routineCatchUpOnlyRefreshesNotices() =
         runTest {
+            val sync = GroupSyncStatus(clock = { testScheduler.currentTime })
             var reads = 0
             backgroundScope.launch {
-                status.runReads(ALICE) {
+                sync.runReads(ALICE) {
                     reads++
                     val notices = if (reads == 1) emptyList() else listOf(notice(GROUP))
                     recovery(catchingUp = listOf(GROUP), notices = notices)
@@ -92,13 +93,13 @@ class GroupSyncStatusTest {
             }
             runCurrent()
             assertEquals(1, reads)
-            assertNull(activity())
-            assertFalse(status.factsFor(ALICE).hasNotice(GROUP))
+            assertNull(sync.factsFor(ALICE).activity(GROUP, testScheduler.currentTime))
+            assertFalse(sync.factsFor(ALICE).hasNotice(GROUP))
 
             advanceTimeBy(GROUP_SYNC_REREAD_MS + 1)
             assertEquals(2, reads)
-            assertNull(activity())
-            assertTrue(status.factsFor(ALICE).hasNotice(GROUP))
+            assertNull(sync.factsFor(ALICE).activity(GROUP, testScheduler.currentTime))
+            assertTrue(sync.factsFor(ALICE).hasNotice(GROUP))
         }
 
     /** A failed recovery read keeps the last history notice. */
