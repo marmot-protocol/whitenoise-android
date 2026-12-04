@@ -208,7 +208,7 @@ internal class ConversationDictationCallerAudioStream(
 
     /** Feeds an owned chunk until completion, cancellation, or a bounded nonblocking-write stall. */
     private fun writeChunk(owned: ConversationDictationAudioRequest) {
-        val context = contextEdges?.let { buffer.requests.edgeContext(owned, it) }
+        val context = contextEdges?.let { buffer.requests.edgeContext(owned, it) ?: return }
         try {
             writeParts(owned, context)
         } finally {

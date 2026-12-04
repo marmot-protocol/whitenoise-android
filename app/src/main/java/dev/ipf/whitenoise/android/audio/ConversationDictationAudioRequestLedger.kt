@@ -23,21 +23,19 @@ internal class ConversationDictationAudioRequestLedger(
         val bytes: Int get() = parts.sumOf { it.pcm.size }
     }
 
-    private class PendingLeading(
-        val chunkId: Long,
-        val pcm: ByteArray,
-    )
-
     private var anchor: Anchor? = null
     private var contextChunkId: Long? = null
-    private var pendingLeading: PendingLeading? = null
+    private var activeRequest: ConversationDictationAudioRequest? = null
+    private var pendingLeading: ByteArray? = null
 
     /** Claims one new chunk with its exact optional replay span once [followingBytes] of successor audio exist. */
     fun pollRequest(followingBytes: Int = 0): ConversationDictationAudioRequest? =
         synchronized(buffer) {
             val chunk = buffer.poll(followingBytes) ?: return@synchronized null
             val previous = anchor?.takeIf { contextChunkId == chunk.chunkId }
-            ConversationDictationAudioRequest(chunk, previous?.parts.orEmpty(), previous?.spanId)
+            ConversationDictationAudioRequest(chunk, previous?.parts.orEmpty(), previous?.spanId).also {
+                activeRequest = it
+            }
         }
 
     /**
@@ -50,8 +48,9 @@ internal class ConversationDictationAudioRequestLedger(
     fun edgeContext(
         request: ConversationDictationAudioRequest,
         edges: ConversationDictationContextEdges,
-    ): ConversationDictationEdgeContext =
+    ): ConversationDictationEdgeContext? =
         synchronized(buffer) {
+            if (request !== activeRequest) return@synchronized null
             val leading = ByteArray(edges.leadingBytes)
             val previous = anchor
             if (request.replayParts.isNotEmpty()) {
@@ -62,9 +61,9 @@ internal class ConversationDictationAudioRequestLedger(
                 if (previous != null && continues) {
                     copyRightAligned(listOfNotNull(previous.leading) + previous.parts.map { it.pcm }, leading)
                 }
-                pendingLeading?.pcm?.fill(0)
-                pendingLeading = PendingLeading(request.chunk.chunkId, leading.copyOf())
             }
+            pendingLeading?.fill(0)
+            pendingLeading = leading.copyOf()
             ConversationDictationEdgeContext(leading, buffer.copyFollowing(request.chunk, edges.trailingBytes))
         }
 
@@ -75,8 +74,9 @@ internal class ConversationDictationAudioRequestLedger(
             val fits =
                 previous != null &&
                     request.replacedSpanId == null &&
+                    previous.parts.lastOrNull()?.lastSampleExclusive == request.chunk.firstSample &&
                     previous.bytes + request.chunk.pcm.size <= buffer.requestBytes
-            fits && buffer.inFlight[request.chunk.chunkId] === request.chunk
+            fits && request === activeRequest
         }
 
     /** Only a whole recognized span can be replayed inside the provider request ceiling. */
@@ -94,7 +94,7 @@ internal class ConversationDictationAudioRequestLedger(
     ): ConversationDictationAudioSettlement? =
         synchronized(buffer) {
             val chunk = buffer.inFlight[request.chunk.chunkId] ?: return@synchronized null
-            if (chunk !== request.chunk || transcript.isBlank() || !matchesReplay(request)) {
+            if (request !== activeRequest || transcript.isBlank() || !matchesReplay(request)) {
                 return@synchronized null
             }
             buffer.inFlight.remove(chunk.chunkId)
@@ -105,12 +105,13 @@ internal class ConversationDictationAudioRequestLedger(
                 if (unchanged) {
                     requireNotNull(previous)
                 } else {
-                    Anchor(chunk.chunkId, normalized, request.pcmParts, leadingFor(request, previous))
+                    Anchor(chunk.chunkId, normalized, request.pcmParts, pendingLeading)
                 }
             releaseCoveredPcm(previous, latest, chunk, unchanged)
             if (previous?.leading != null && previous.leading !== latest.leading) previous.leading.fill(0)
-            pendingLeading?.takeIf { it.pcm !== latest.leading }?.pcm?.fill(0)
+            pendingLeading?.takeIf { it !== latest.leading }?.fill(0)
             pendingLeading = null
+            activeRequest = null
             anchor = latest
             contextChunkId = null
             buffer.bufferedBytes -=
@@ -131,9 +132,10 @@ internal class ConversationDictationAudioRequestLedger(
     ) =
         synchronized(buffer) {
             if (!preserveReplay && contextChunkId == chunkId) contextChunkId = null
-            if (pendingLeading?.chunkId == chunkId) {
-                pendingLeading?.pcm?.fill(0)
+            if (activeRequest?.chunk?.chunkId == chunkId) {
+                pendingLeading?.fill(0)
                 pendingLeading = null
+                activeRequest = null
             }
         }
 
@@ -142,8 +144,9 @@ internal class ConversationDictationAudioRequestLedger(
         synchronized(buffer) {
             anchor?.parts?.forEach { it.pcm.fill(0) }
             anchor?.leading?.fill(0)
-            pendingLeading?.pcm?.fill(0)
+            pendingLeading?.fill(0)
             pendingLeading = null
+            activeRequest = null
             anchor = null
             contextChunkId = null
         }
@@ -155,17 +158,6 @@ internal class ConversationDictationAudioRequestLedger(
         val matchingAnchor = previous != null && previous.spanId == replacement && previous.parts == request.replayParts
         return matchingAnchor && contextChunkId == request.chunk.chunkId
     }
-
-    /** A replacement keeps its span's start; new coverage keeps the context sent with it. */
-    private fun leadingFor(
-        request: ConversationDictationAudioRequest,
-        previous: Anchor?,
-    ): ByteArray? =
-        if (request.replacedSpanId != null) {
-            previous?.leading
-        } else {
-            pendingLeading?.takeIf { it.chunkId == request.chunk.chunkId }?.pcm
-        }
 
     private fun copyRightAligned(
         sources: List<ByteArray>,

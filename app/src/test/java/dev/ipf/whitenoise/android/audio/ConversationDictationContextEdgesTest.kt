@@ -85,7 +85,7 @@ class ConversationDictationContextEdgesTest {
         assertTrue(buffer.append(ByteArray(24_000) { 3 }, 24_000, hasSpeech = true))
         val request = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
 
-        val context = buffer.requests.edgeContext(request, edges)
+        val context = checkNotNull(buffer.requests.edgeContext(request, edges))
         assertArrayEquals(ByteArray(96_000), context.leading)
         assertArrayEquals(ByteArray(40_000) { 2 } + ByteArray(24_000) { 3 }, context.trailing)
     }
@@ -98,7 +98,7 @@ class ConversationDictationContextEdgesTest {
         assertNull(buffer.requests.pollRequest(edges.trailingBytes))
         buffer.finish()
         val request = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
-        assertArrayEquals(ByteArray(64_000), buffer.requests.edgeContext(request, edges).trailing)
+        assertArrayEquals(ByteArray(64_000), checkNotNull(buffer.requests.edgeContext(request, edges)).trailing)
     }
 
     /** Leading context is the end of the recognized span the request continues, never the request itself. */
@@ -115,13 +115,13 @@ class ConversationDictationContextEdgesTest {
         assertTrue(buffer.append(third, third.size, hasSpeech = true))
 
         val opening = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
-        val openingContext = buffer.requests.edgeContext(opening, edges)
+        val openingContext = checkNotNull(buffer.requests.edgeContext(opening, edges))
         assertArrayEquals(ByteArray(96_000), openingContext.leading)
         assertArrayEquals(second.copyOf(64_000), openingContext.trailing)
         assertNotNull(buffer.requests.acknowledge(opening, "We decided to take the."))
 
         val next = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
-        val nextContext = buffer.requests.edgeContext(next, edges)
+        val nextContext = checkNotNull(buffer.requests.edgeContext(next, edges))
         assertArrayEquals(first.copyOfRange(first.size - 96_000, first.size), nextContext.leading)
         assertArrayEquals(third.copyOf(64_000), nextContext.trailing)
         assertArrayEquals("context is a copy; the queued audio stays intact", second, next.chunk.pcm)
@@ -130,7 +130,8 @@ class ConversationDictationContextEdgesTest {
         assertTrue(buffer.acknowledge(next.chunk.chunkId))
         buffer.finish()
         val last = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
-        assertArrayEquals(ByteArray(96_000), buffer.requests.edgeContext(last, edges).leading)
+        assertFalse(buffer.requests.canRetryWithContext(last))
+        assertArrayEquals(ByteArray(96_000), checkNotNull(buffer.requests.edgeContext(last, edges)).leading)
     }
 
     /** A replay starts where its span started, so it gets the leading context that span was recognized with. */
@@ -151,7 +152,7 @@ class ConversationDictationContextEdgesTest {
         buffer.requests.edgeContext(opening, edges)
         assertNotNull(buffer.requests.acknowledge(opening, "We decided to take the"))
         val middle = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
-        val sentWithMiddle = buffer.requests.edgeContext(middle, edges).leading
+        val sentWithMiddle = checkNotNull(buffer.requests.edgeContext(middle, edges)).leading
         assertArrayEquals(first.copyOfRange(first.size - 96_000, first.size), sentWithMiddle)
         assertNotNull(buffer.requests.acknowledge(middle, "final checklist"))
 
@@ -160,7 +161,7 @@ class ConversationDictationContextEdgesTest {
         assertTrue(buffer.requests.retryWithContext(closing))
         val replay = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
         assertEquals(listOf(middle.chunk), replay.replayParts)
-        assertArrayEquals(sentWithMiddle, buffer.requests.edgeContext(replay, edges).leading)
+        assertArrayEquals(sentWithMiddle, checkNotNull(buffer.requests.edgeContext(replay, edges)).leading)
         assertNotNull(buffer.requests.acknowledge(replay, "final checklist today."))
         buffer.discard()
     }
@@ -179,7 +180,7 @@ class ConversationDictationContextEdgesTest {
         assertNotNull(buffer.requests.acknowledge(opening, "opening words"))
 
         val framed = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
-        assertArrayEquals(ByteArray(96_000) { 1 }, buffer.requests.edgeContext(framed, edges).leading)
+        assertArrayEquals(ByteArray(96_000) { 1 }, checkNotNull(buffer.requests.edgeContext(framed, edges)).leading)
         assertTrue(buffer.retry(framed.chunk.chunkId))
         val plain = checkNotNull(buffer.requests.pollRequest())
         assertNotNull(buffer.requests.acknowledge(plain, "middle words"))
@@ -188,7 +189,63 @@ class ConversationDictationContextEdgesTest {
         assertTrue(buffer.requests.retryWithContext(following))
         val replay = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
         assertEquals(listOf(plain.chunk), replay.replayParts)
-        assertArrayEquals(ByteArray(96_000), buffer.requests.edgeContext(replay, edges).leading)
+        assertArrayEquals(ByteArray(96_000), checkNotNull(buffer.requests.edgeContext(replay, edges)).leading)
+        buffer.discard()
+    }
+
+    @Test
+    fun aRetiredFeederCannotWriteContextForTheSameRequeuedChunk() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)
+        repeat(3) { index ->
+            val part = ByteArray(320_000) { (index + 1).toByte() }
+            assertTrue(buffer.append(part, part.size, hasSpeech = true))
+            assertTrue(buffer.sealCurrentIfAtLeast(part.size))
+        }
+        buffer.finish()
+        val opening = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertNotNull(buffer.requests.acknowledge(opening, "opening words"))
+        val retired = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertTrue(buffer.retry(retired.chunk.chunkId))
+        val current = checkNotNull(buffer.requests.pollRequest())
+        assertTrue(retired.chunk === current.chunk)
+        assertNull(buffer.requests.edgeContext(retired, edges))
+        assertNotNull(buffer.requests.acknowledge(current, "middle words"))
+
+        val closing = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertTrue(buffer.requests.retryWithContext(closing))
+        val replay = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertArrayEquals(ByteArray(96_000), checkNotNull(buffer.requests.edgeContext(replay, edges)).leading)
+        buffer.discard()
+    }
+
+    @Test
+    fun anUnframedReplayDoesNotKeepTheOldSpansLeadingAudio() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)
+        repeat(4) { index ->
+            val part = ByteArray(320_000) { (index + 1).toByte() }
+            assertTrue(buffer.append(part, part.size, hasSpeech = true))
+            assertTrue(buffer.sealCurrentIfAtLeast(part.size))
+        }
+        buffer.finish()
+        val opening = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        buffer.requests.edgeContext(opening, edges)
+        assertNotNull(buffer.requests.acknowledge(opening, "opening words"))
+        val middle = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertArrayEquals(ByteArray(96_000) { 1 }, checkNotNull(buffer.requests.edgeContext(middle, edges)).leading)
+        assertNotNull(buffer.requests.acknowledge(middle, "middle words"))
+
+        val next = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertTrue(buffer.requests.retryWithContext(next))
+        val framed = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertArrayEquals(ByteArray(96_000) { 1 }, checkNotNull(buffer.requests.edgeContext(framed, edges)).leading)
+        assertTrue(buffer.retry(framed.chunk.chunkId))
+        val plain = checkNotNull(buffer.requests.pollRequest())
+        assertNotNull(buffer.requests.acknowledge(plain, "middle and next words"))
+
+        val following = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertTrue(buffer.requests.retryWithContext(following))
+        val replay = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertArrayEquals(ByteArray(96_000), checkNotNull(buffer.requests.edgeContext(replay, edges)).leading)
         buffer.discard()
     }
 
@@ -203,10 +260,11 @@ class ConversationDictationContextEdgesTest {
         val opening = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
         buffer.requests.edgeContext(opening, edges)
         assertNotNull(buffer.requests.acknowledge(opening, "opening words"))
-        assertTrue(buffer.append(ByteArray(192_000) { 3 }, 192_000, hasSpeech = true))
+        val followingPcm = ByteArray(160_000) { 3 } + ByteArray(32_000) { 4 }
+        assertTrue(buffer.append(followingPcm, followingPcm.size, hasSpeech = true))
         val rejected = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
         assertTrue(buffer.retryWithFollowingAudio(rejected.chunk.chunkId))
-        assertTrue(buffer.append(ByteArray(320_000) { 4 }, 320_000, hasSpeech = true))
+        assertTrue(buffer.append(ByteArray(320_000) { 5 }, 320_000, hasSpeech = true))
         buffer.finish()
 
         val coalesced = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
@@ -214,10 +272,13 @@ class ConversationDictationContextEdgesTest {
         assertNotNull(buffer.requests.acknowledge(coalesced, "coalesced words"))
         val remainder = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
         assertEquals(32_000, remainder.chunk.pcm.size)
-        assertArrayEquals(ByteArray(96_000) { 3 }, buffer.requests.edgeContext(remainder, edges).leading)
+        assertArrayEquals(ByteArray(96_000) { 3 }, checkNotNull(buffer.requests.edgeContext(remainder, edges)).leading)
         assertNotNull(buffer.requests.acknowledge(remainder, "short remainder"))
         val following = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
-        assertArrayEquals(ByteArray(96_000) { 3 }, buffer.requests.edgeContext(following, edges).leading)
+        assertArrayEquals(
+            ByteArray(64_000) { 3 } + ByteArray(32_000) { 4 },
+            checkNotNull(buffer.requests.edgeContext(following, edges)).leading,
+        )
         buffer.discard()
     }
 
