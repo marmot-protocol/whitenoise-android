@@ -39,8 +39,20 @@ review uses the conversation's locally owned recordings. Picked files without
 an owner, external providers and other unclassified inputs use a fresh worker.
 The host stages one reply per input and does not copy either poster or publish
 either result until the shared process has exited and unbound. The worker arms
-a watchdog per source within the original host execution budget. An unfinished
-second request can retry once on its own after the shared worker retires.
+a watchdog per source within the original host execution budget.
+
+Every automatic request, paired or not, waits in one line and is admitted in
+arrival order. A file is only ever paired with the request that line would
+admit next. An unclassified probe that arrived between two matching files is
+therefore served between them, and never waits for a pair that formed around it.
+
+A second request whose reply never arrived can retry once on its own. The
+shared worker's cleanup can outlast the exchange that used it, so the retry
+holds its turn, inside its own execution budget, until that worker's
+retirement is confirmed. It then meets the same session and admission checks
+as any other request. `AutomaticAvLaneTimingDeviceTest` is an opt-in
+`ManualDeviceFixture` that times twenty posters and twenty waveforms per phase,
+with one worker per file or with files of one conversation and sender.
 The focused AV trace builds use a distinct install ID per run and attempt for
 physical-device qualification alongside existing app installs.
 

@@ -6,52 +6,45 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/** Coalesces adjacent files only while their caller and trusted account/session domain still match. */
-internal class AutomaticAvFileQueue {
+/** Pairs a file with the request admitted right behind it while their caller and trusted domain still match. */
+internal class AutomaticAvFileQueue(
+    private val lane: AutomaticAvLane,
+) {
     private val lock = ReentrantLock()
-    private val enqueued = lock.newCondition()
-    private val waiting = ArrayDeque<Call>()
 
     /**
-     * Register before waiting for the existing lane. If the wait expires or is interrupted, closing the
-     * registration detaches its receiver and discards any late result.
+     * Owns the caller's registration while it waits in the lane or for its partner. When the wait expires or is
+     * interrupted, closing the registration detaches its receiver and discards any late result.
      */
     fun <T> await(
         call: Call,
         block: () -> T?,
-    ): T? {
-        lock.withLock {
-            waiting.addLast(call)
-            enqueued.signal()
-        }
+    ): T? =
         try {
-            return block()
+            block()
         } finally {
             lock.withLock {
-                waiting.remove(call)
                 call.awaiting = false
                 call.outcome?.output?.discard()
                 call.outcome = null
             }
         }
-    }
 
-    /** Claims at most the next request, without skipping an unrelated domain or operation. */
+    /**
+     * Claims the request the lane would admit next, and only when it is a file of the same session, domain and
+     * operation. Anything else at the head of the line, an unclassified probe included, ends the search: a
+     * matching file behind it keeps its place.
+     */
     fun claimNext(call: Call): Call? =
-        lock.withLock {
-            waiting.remove(call)
-            if (waiting.isEmpty()) enqueued.awaitNanos(TimeUnit.MILLISECONDS.toNanos(COLLECT_MS))
-            val next =
-                waiting.firstOrNull()?.takeIf {
-                    val sameOperation = it.request.operation == call.request.operation
-                    it.session === call.session && it.domain == call.domain && sameOperation
-                }
-            if (next != null) {
-                waiting.removeFirst()
-                next.paired = true
+        lane.claimNext(COLLECT_MS) { next ->
+            val follower = next as? Call
+            if (follower == null || !call.mayShareWith(follower)) {
+                false
+            } else {
+                follower.paired = true
+                true
             }
-            next
-        }
+        } as? Call
 
     /** Deliver only to a caller that still owns its registration. */
     fun finish(
@@ -62,17 +55,12 @@ internal class AutomaticAvFileQueue {
         call.done.countDown()
     }
 
-    /** A claimed follower may finish after its original wait to acquire the lane has expired. */
+    /** A claimed follower never takes a turn of its own, so its partner's exchange is its only result. */
     fun awaitOutcome(
         call: Call,
         deadline: Long,
     ): Outcome? {
-        val claimed =
-            lock.withLock {
-                if (!call.paired) waiting.remove(call)
-                call.paired
-            }
-        if (!claimed || !call.done.await(deadline, TimeUnit.MILLISECONDS)) return null
+        if (!call.paired || !call.done.await(deadline, TimeUnit.MILLISECONDS)) return null
         return lock.withLock {
             call.outcome.also { call.outcome = null }
         }
@@ -87,10 +75,16 @@ internal class AutomaticAvFileQueue {
     ) {
         var awaiting = true
 
-        // Both reads and writes occur while the caller holds the transport's lane.
-        var paired = false
+        // Set by the lane's holder under the lane's lock, before this caller's wait in line returns.
+        @Volatile var paired = false
         val done = CountDownLatch(1)
         var outcome: Outcome? = null
+
+        /** One worker may see both files only when the same principal already holds both. */
+        fun mayShareWith(other: Call): Boolean {
+            val sameOwner = other.session === session && other.domain == domain
+            return sameOwner && other.request.operation == request.operation
+        }
     }
 
     /** A peer that never replied may get one independent attempt after exact retirement. */

@@ -14,8 +14,9 @@ import java.util.concurrent.TimeUnit
 internal class AutomaticAvRequests(
     private val transport: IsolatedAutomaticAvTransport,
     private val parentResources: MediaParentResources,
+    lane: AutomaticAvLane,
 ) {
-    private val files = AutomaticAvFileQueue()
+    private val files = AutomaticAvFileQueue(lane)
 
     /** Probe one selected local file for bounded automatic metadata and an optional poster. */
     fun probe(
@@ -122,7 +123,10 @@ internal class AutomaticAvRequests(
                 it.all { value -> value.isFinite() && value in 0f..1f }
         }
 
-    /** Uses a paired exchange only with explicit provenance and an equal captured session and domain. */
+    /**
+     * Uses a paired exchange only with explicit provenance and an equal captured session and domain. A follower
+     * whose reply never arrived retries once on its own, after the shared worker's confirmed retirement.
+     */
     fun trustedFile(
         file: File,
         domain: AutomaticAvDomain,
@@ -134,13 +138,10 @@ internal class AutomaticAvRequests(
         val call = AutomaticAvFileQueue.Call(session, domain, file, request, key)
         val deadline = if (waveform) MediaDecodePolicy.WAVEFORM_DEADLINE_MS else MediaDecodePolicy.DEADLINE_MS
         return files.await(call) {
-            val result =
-                transport.serialized(session, deadline) { ticket ->
-                    if (call.paired) null else queuedInput(ticket, call)
-                }
+            val result = transport.serialized(session, deadline, request = call) { ticket -> queuedInput(ticket, call) }
             result ?: files.awaitOutcome(call, deadline)?.let { outcome ->
                 if (outcome.retry) {
-                    transport.serialized(session, deadline) { ticket ->
+                    transport.serialized(session, deadline, afterRetirement = true) { ticket ->
                         withFileOutput(ticket, call) { selected ->
                             val reply = transport.exchange(ticket, selected)?.single()
                             ticket.workerRefused = reply?.refused == true

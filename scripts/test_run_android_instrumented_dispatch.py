@@ -129,7 +129,8 @@ class InstrumentedDispatchTest(unittest.TestCase):
                 "silentAudioReturnsNoWaveformFromFreshRestrictedWorker"),
             "AutomaticAvPairDeviceTest": (
                 "sameDomainPostersAndWaveformsUseFewerFullyRetiredWorkers",
-                "unrelatedFilesNeverShareAnAutomaticWorker"),
+                "unrelatedFilesNeverShareAnAutomaticWorker",
+                "anOrdinaryProbeBetweenTwoMatchingFilesIsServedInItsTurn"),
         }
         focused = self.run_dispatch("workflow_dispatch", "false", "false", "false", "true")
         for name, names in methods.items():

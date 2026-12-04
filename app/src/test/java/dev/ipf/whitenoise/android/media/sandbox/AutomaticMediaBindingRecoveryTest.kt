@@ -20,6 +20,7 @@ import android.os.Message
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,6 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
@@ -781,6 +783,116 @@ class AutomaticMediaBindingRecoveryTest {
         }
     }
 
+    /**
+     * A follower whose reply never came retries behind the worker it shared, and that worker's cleanup can
+     * outlast the exchange. The retry waits for the confirmed retirement instead of being refused by it.
+     */
+    @Test
+    fun followerRetryWaitsForTheSharedWorkersDelayedRetirement() {
+        val context = BindingFixture(ApplicationProvider.getApplicationContext(), reply = false)
+        val transport =
+            IsolatedAutomaticAvTransport(context, "automatic_av", processWitnessFactory = context::processWitness)
+        val scope = MediaTrustDomain.Conversation("pair-account", "pair-chat")
+        val domain = checkNotNull(AutomaticAvDomain.received(scope, "a".repeat(64)))
+        val files = listOf(1, 2).map { java.io.File.createTempFile("av-pair-$it-", ".bin") }
+        val calls = mutableListOf<AutomaticCall>()
+
+        /** Start one probe of the numbered file, with or without the shared domain, and keep it for cleanup. */
+        fun request(
+            file: Int,
+            shared: Boolean,
+        ) = startAutomatic { transport.probe(files[file], 1, false, domain.takeIf { shared }) }.also { calls += it }
+        try {
+            files.forEachIndexed { index, file -> file.writeBytes(ByteArray(index + 1) { 1 }) }
+            val blocker = request(0, shared = false)
+            val occupied = context.next()
+            val leader = request(0, shared = true).also { awaitInLine(it) }
+            val follower = request(1, shared = true).also { awaitInLine(it) }
+            deliverAutomaticReply(occupied, success = true)
+            blocker.join()
+
+            val sharedWorker = context.next()
+            assertTrue(sharedWorker.remote.decoded.await(2, TimeUnit.SECONDS))
+            // Leave the pair less than its retirement reserve, so the missing second reply ends the exchange
+            // while the scripted process is still alive.
+            ShadowSystemClock.advanceBy(Duration.ofMillis(MediaDecodePolicy.DEADLINE_MS - PAIR_BUDGET_LEFT_MS))
+            assertTrue(deliverFirstOfPair(sharedWorker))
+            leader.join()
+            assertNull("The leader's budget ended before its worker was confirmed gone", leader.result.get())
+            assertNull("No worker may start while the shared one is still retiring", context.poll(HELD_RETRY_MS))
+            assertTrue("The follower's retry must wait for that retirement", follower.thread.isAlive)
+
+            sharedWorker.remote.die()
+            val retried = awaitNextBinding(context, transport)
+            deliverAutomaticReply(retried, success = true)
+            follower.join()
+            assertTrue(follower.result.get() is MediaProbe)
+            assertEquals(1, retried.remote.requests)
+            assertEquals(3, context.bindings.size)
+        } finally {
+            calls.forEach { it.interruptAndJoin() }
+            context.dieAll()
+            transport.close()
+            files.forEach { it.delete() }
+        }
+    }
+
+    /** Return once the caller is parked in the occupied lane, so the next caller arrives behind it. */
+    private fun awaitInLine(call: AutomaticCall) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (call.thread.state != Thread.State.TIMED_WAITING) {
+            check(System.nanoTime() < deadline) { "The caller never reached the occupied lane" }
+            Thread.yield()
+        }
+    }
+
+    /** Deliver only the first result of a paired request, as the exact scripted worker, and report acceptance. */
+    private fun deliverFirstOfPair(worker: Bound): Boolean {
+        val identity =
+            org.robolectric.shadows.ShadowBinder.CallingIdentity
+                .newBuilder()
+                .setUid(worker.remote.identityUid)
+                .setPid(worker.remote.identityPid)
+                .setUserHandle(android.os.Process.myUserHandle())
+                .build()
+        val previous =
+            org.robolectric.shadows.ShadowBinder
+                .setCallingIdentityForCurrentThread(identity)
+        return try {
+            worker.remote.deliverHeldReply(
+                Bundle().apply {
+                    putBoolean("isolated", true)
+                    putBoolean("success", true)
+                    putLong("duration", 1000L)
+                },
+                synchronous = true,
+                transaction = AutomaticAvPairProtocol.FIRST_RESULT,
+            )
+        } finally {
+            org.robolectric.shadows.ShadowBinder
+                .setCallingIdentityForCurrentThread(previous)
+        }
+    }
+
+    /** Run the owner's scheduled process observations until the next worker is bound. */
+    private fun awaitNextBinding(
+        context: BindingFixture,
+        transport: IsolatedAutomaticAvTransport,
+    ): Bound {
+        val field =
+            IsolatedAutomaticAvTransport::class.java.getDeclaredField("callbackThread").apply {
+                isAccessible = true
+            }
+
+        @Suppress("UNCHECKED_CAST")
+        val observer = field.get(transport) as Lazy<HandlerThread>
+        repeat(OBSERVATION_ROUNDS) {
+            context.poll(OBSERVATION_WAIT_MS)?.let { return it }
+            shadowOf(observer.value.looper).idleFor(Duration.ofMillis(AutomaticAvIdentity.POLL_MS))
+        }
+        return context.next()
+    }
+
     /** Wait within the fixture deadline for the exact owner to satisfy all admission-release predicates. */
     private fun awaitAutomaticRelease(transport: IsolatedAutomaticAvTransport): Boolean {
         val owner =
@@ -1017,6 +1129,13 @@ class AutomaticMediaBindingRecoveryTest {
         val remote: ReplyingBinder,
     )
 
+    private companion object {
+        const val PAIR_BUDGET_LEFT_MS = 300L
+        const val HELD_RETRY_MS = 200L
+        const val OBSERVATION_ROUNDS = 20
+        const val OBSERVATION_WAIT_MS = 50L
+    }
+
     private class BindingFixture(
         base: Context,
         private val connect: Boolean = true,
@@ -1181,6 +1300,7 @@ class AutomaticMediaBindingRecoveryTest {
         fun deliverHeldReply(
             result: Bundle = Bundle(),
             synchronous: Boolean = false,
+            transaction: Int = IBinder.FIRST_CALL_TRANSACTION,
         ): Boolean {
             val (callback, id) = checkNotNull(heldReply)
             var accepted: Boolean? = null
@@ -1197,7 +1317,7 @@ class AutomaticMediaBindingRecoveryTest {
                         flags: Int,
                     ): Boolean = callback.transact(code, data, reply, flags).also { accepted = it }
                 }
-            sendMediaDecodeReply(recording, id, result, synchronous = synchronous)
+            sendMediaDecodeReply(recording, id, result, synchronous = synchronous, transaction = transaction)
             return checkNotNull(accepted)
         }
 
