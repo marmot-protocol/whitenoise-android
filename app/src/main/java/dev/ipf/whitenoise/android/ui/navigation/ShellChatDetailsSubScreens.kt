@@ -32,6 +32,8 @@ internal class ShellChatDetailsSubScreens(
             return top?.destination.also { lastShown = it }
         }
 
+    override fun isActive(destination: ChatDetailsDestination): Boolean = ownsRoot && current == destination
+
     /** Puts [destination] on the stack above this conversation. */
     override fun open(destination: ChatDetailsDestination) {
         if (ownsRoot) holder.dispatchShellNav(ShellNavEvent.OpenChatDetailsScreen(destination))

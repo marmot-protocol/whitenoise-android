@@ -18,6 +18,23 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "GroupMemberListGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "fun GroupMemberListGroup(",
+        "test_ids": [
+          "GRP-053"
+        ]
+      },
+      {
+        "surface": "GroupDetailsSheetInputs.GroupInfoRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "fun GroupDetailsSheetInputs.GroupInfoRoute(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-053"
+        ]
       }
     ],
     "settings_controls": [
@@ -51,6 +68,22 @@
         "anchor": "R.string.nostr_group_id",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:copy_member_list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.copy_member_list",
+        "test_ids": [
+          "GRP-053"
+        ]
+      },
+      {
+        "surface": "string:members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.members",
+        "test_ids": [
+          "GRP-053"
         ]
       }
     ],

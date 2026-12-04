@@ -286,12 +286,20 @@ class StalenessGuardCoverageTest {
             productionSource("ChatListBatchActions.kt").hasPinMoveSettlementFence(),
         )
 
+        val permissions = productionSource("AppAttachmentPermissionRefresh.kt")
+        val apply = permissions.functionSection("applyNativeAttachmentPermissions")
+        val update = apply.indexOf("permissions.update(")
+        val current = apply.indexOf("if (!permissions.isCurrent(revision, runtime)) return")
+        val publish = apply.indexOf("onApplied()")
+        assertTrue(
+            "native approval needs a current revision after updating and before publication",
+            update >= 0 && update < current && current < publish,
+        )
+
         val exemptions =
             mapOf(
                 // NotificationJobSlot coalesces every canceller behind one monitor-owned completion.
                 "AppState.kt:cancelAndJoin" to "monitor-owned single cancellation completion",
-                // Each permission revision publishes only while NativeAttachmentPermissions.isCurrent still holds it.
-                "AppState.kt:applyNativeAttachmentPermissions" to "revision-checked permission generation",
                 // BootstrapAttemptCoordinator admits only one process-owned attempt.
                 "AppState.kt:bootstrap" to "single-flight bootstrap coordinator",
                 // Explicit retry only changes presentation, then delegates to the same single-flight coordinator.

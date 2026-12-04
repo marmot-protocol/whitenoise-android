@@ -10,8 +10,12 @@ name: inbound-share-document-stage
     timeout: 15000
 - tapOn:
     id: conversation.composer.attachment.0
+- assertVisible: View full file name
 - assertVisible:
-    id: text-attachment-reader
+    text: ^text/markdown$
+- assertVisible:
+    text: ^maestro-document[.]md$
+- assertVisible: This file doesn’t appear to contain safe text. Open it in another app.
 - assertNotVisible: Share
 - assertNotVisible: Read aloud
 - back
