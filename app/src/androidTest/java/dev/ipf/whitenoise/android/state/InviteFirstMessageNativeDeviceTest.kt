@@ -29,7 +29,8 @@ import java.util.UUID
 /**
  * Real MLS, relay and native storage behind the Android conversation controller across Join (#4718). The inviter
  * sends one message around the invitation and then nothing else. The invitee keeps the invitation open, joins, and
- * must see that message once, in order, without a second incoming message to bring it in.
+ * must see that message once, in order, without a second incoming message to bring it in. Two cases keep the
+ * relay's history answer back until seconds after Join, one of them across a return to the foreground.
  *
  * Each case records where the message got to, so a failure names the boundary that lost it: the relay, the native
  * store, or the controller's transcript.
@@ -92,10 +93,23 @@ class InviteFirstMessageNativeDeviceTest {
         firstMessageIsShown(SendTiming.WHILE_OFFLINE, reply = false)
     }
 
+    /** A message whose history answer the relay sends seconds after Join is shown with no further message. */
+    @Test(timeout = CASE_TIMEOUT_MILLIS)
+    fun messageBehindALateHistoryAnswerIsShownWithoutAnotherMessage() {
+        firstMessageIsShown(SendTiming.WHILE_OFFLINE, reply = false, catchUp = CatchUp.LATE)
+    }
+
+    /** A return to the foreground while that answer is still outstanding does not lose the message. */
+    @Test(timeout = CASE_TIMEOUT_MILLIS)
+    fun messageBehindALateHistoryAnswerIsShownAcrossAForegroundReturn() {
+        firstMessageIsShown(SendTiming.WHILE_OFFLINE, reply = false, catchUp = CatchUp.LATE_ACROSS_FOREGROUND_RETURN)
+    }
+
     /** Runs one invite, one inviter message and Join, then checks the store and the open transcript. */
     private fun firstMessageIsShown(
         timing: SendTiming,
         reply: Boolean,
+        catchUp: CatchUp = CatchUp.PROMPT,
     ) = runBlocking {
         MarmotAndroid.initialize(context)
         check(root.mkdirs()) { "the fixture root must be created: $root" }
@@ -106,6 +120,9 @@ class InviteFirstMessageNativeDeviceTest {
             val members = listOf(invitee.account.accountIdHex)
             val group = inviter.native.createGroup(inviter.account.label, "", members, null).requireCreatedGroupId()
             if (timing != SendTiming.AFTER_JOIN) inviter.native.sendText(inviter.account.label, group, FIRST)
+            // Armed only once the inviter is done, so the answers kept back are the invitee's.
+            val hold = if (catchUp == CatchUp.PROMPT) null else LoopbackNostrRelay.HistoryHold(GROUP_KIND)
+            relay.historyHold = hold
             if (timing == SendTiming.WHILE_OFFLINE) invitee = invitee.copy(native = open(invitee.root, relay))
             awaitPendingInvite(invitee, group)
 
@@ -117,18 +134,59 @@ class InviteFirstMessageNativeDeviceTest {
             if (reply) invitee.native.sendText(invitee.account.label, group, REPLY)
 
             val expected = if (reply) setOf(FIRST, REPLY) else setOf(FIRST)
+            if (hold != null) answerLate(hold, catchUp, controller, invitee, group)
             val stored = awaitStored(invitee, group, expected)
             val shown = awaitShown(controller, expected)
             val evidence =
-                "timing=$timing reply=$reply relay_group_events=${relay.recordedEvents(GROUP_KIND).size} " +
+                "timing=$timing reply=$reply catch_up=$catchUp parked_queries=${hold?.parkedQueries} " +
+                    "abandoned_queries=${hold?.abandonedQueries} " +
+                    "relay_group_events=${relay.recordedEvents(GROUP_KIND).size} " +
                     "stored=$stored shown=$shown window=${controller.timelineSubscription?.javaClass?.simpleName}"
             Log.i(TAG, evidence)
-            assertEquals("the native store must hold the fixture messages: $evidence", expected, stored.toSet())
-            assertEquals("the native store must hold each message once: $evidence", expected.size, stored.size)
-            assertEquals("the open transcript must show what the store holds: $evidence", stored, shown)
+            assertDelivered(expected, stored, shown, evidence)
             if (reply && timing != SendTiming.AFTER_JOIN) {
                 assertEquals("the earlier message stays first: $evidence", listOf(FIRST, REPLY), shown)
             }
+        }
+    }
+
+    /** The store holds each expected message once and the open transcript shows exactly what the store holds. */
+    private fun assertDelivered(
+        expected: Set<String>,
+        stored: List<String>,
+        shown: List<String>,
+        evidence: String,
+    ) {
+        assertEquals("the native store must hold the fixture messages: $evidence", expected, stored.toSet())
+        assertEquals("the native store must hold each message once: $evidence", expected.size, stored.size)
+        assertEquals("the open transcript must show what the store holds: $evidence", stored, shown)
+    }
+
+    /**
+     * Keeps the relay's history answer back until well after Join, optionally across a return to the foreground,
+     * and then lets it through. The message must still be out of reach when the answer is released, or the case
+     * would not be testing a late answer.
+     */
+    private suspend fun answerLate(
+        hold: LoopbackNostrRelay.HistoryHold,
+        catchUp: CatchUp,
+        controller: ConversationController,
+        invitee: Participant,
+        group: String,
+    ) {
+        withTimeout(INVITE_TIMEOUT_MILLIS) { while (hold.parkedQueries == 0) delay(POLL_MILLIS) }
+        delay(LATE_ANSWER_MILLIS)
+        val early = storedTexts(invitee, group, setOf(FIRST))
+        check(early.isEmpty()) { "the fixture must keep the message behind the late answer, the store held $early" }
+        if (catchUp == CatchUp.LATE_ACROSS_FOREGROUND_RETURN) returnToForeground(controller)
+        hold.close()
+    }
+
+    /** Runs what the conversation screen asks of its controller on each return to the foreground. */
+    private suspend fun returnToForeground(controller: ConversationController) {
+        withContext(Dispatchers.Main.immediate) {
+            controller.retryInviteAcceptanceAuthority()
+            controller.refreshGroupConvergenceOnStart()
         }
     }
 
@@ -264,6 +322,9 @@ class InviteFirstMessageNativeDeviceTest {
     /** When the inviter sends its only message, relative to the invitee's Join. */
     private enum class SendTiming { BEFORE_JOIN, AFTER_JOIN, WHILE_OFFLINE }
 
+    /** How the relay answers the invitee's history query for the group. */
+    private enum class CatchUp { PROMPT, LATE, LATE_ACROSS_FOREGROUND_RETURN }
+
     /** One generated account with its own native store. */
     private data class Participant(
         val root: File,
@@ -281,6 +342,7 @@ class InviteFirstMessageNativeDeviceTest {
         const val DELETE_ATTEMPTS = 50
         const val INVITE_TIMEOUT_MILLIS = 40_000L
         const val DELIVERY_TIMEOUT_MILLIS = 30_000L
+        const val LATE_ANSWER_MILLIS = 3_000L
         const val CASE_TIMEOUT_MILLIS = 115_000L
 
         // Stored history is only replayed from a relay whose query cap MDK knows, as deployed relays advertise.
