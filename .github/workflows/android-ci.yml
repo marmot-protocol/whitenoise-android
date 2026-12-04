@@ -245,10 +245,16 @@ jobs:
       - name: Check oversized files and functions do not grow
         env:
           BASE_SHA: ${{ needs.changes.outputs.pr_base || github.event.merge_group.base_sha }}
+          TARGET_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
         run: |
           python3 -m unittest scripts/test_check_oversized_growth.py
           if [[ -n "$BASE_SHA" ]]; then
-            python3 scripts/check_oversized_growth.py --base "$BASE_SHA"
+            # A release into master is judged against develop, which already enforced this check.
+            develop=()
+            if [[ "${TARGET_REF#refs/heads/}" == master ]]; then
+              develop=(--develop origin/develop)
+            fi
+            python3 scripts/check_oversized_growth.py --base "$BASE_SHA" "${develop[@]}"
           fi
 
       - name: Assemble the source-bound manual testing guide

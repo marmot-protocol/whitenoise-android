@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from scripts.check_oversized_growth import FILE_BUDGET, FUNCTION_BUDGET, change_growth, functions, growth, main
+from scripts.check_oversized_growth import FILE_BUDGET, FUNCTION_BUDGET, change_growth, comparison_base, functions, growth, main
 
 
 def long_function(name: str, statements: int, indent: str = '') -> str:
@@ -246,6 +246,48 @@ class MainTest(unittest.TestCase):
                     self.assertEqual(main(['--base', 'HEAD']), 1)
                     Path(repo, 'app/src/main/java/B.kt').write_text(long_function('big', FUNCTION_BUDGET + 4))
                     self.assertEqual(main(['--base', 'HEAD']), 0)
+            finally:
+                os.chdir(cwd)
+
+
+    def test_a_release_into_master_is_compared_with_develop_but_a_hotfix_with_master(self):
+        """Growth that landed on develop before the release is not the release's growth."""
+        with tempfile.TemporaryDirectory() as repo:
+            def git(*args):
+                return subprocess.run(['git', '-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t',
+                                       '-c', 'commit.gpgsign=false', *args],
+                                      check=True, capture_output=True, text=True).stdout.strip()
+
+            def write(name, size):
+                path = Path(repo, 'app/src/main/java', name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(long_function(name[:-3].lower(), size))
+
+            write('Big.kt', FUNCTION_BUDGET + 5)
+            git('init', '-q', '-b', 'master')
+            git('add', '.')
+            git('commit', '-qm', 'shared')
+            git('switch', '-qc', 'develop')
+            write('Big.kt', FUNCTION_BUDGET + 9)  # grew on develop before the gate
+            git('commit', '-qam', 'develop growth')
+            git('switch', '-q', 'master')
+            Path(repo, 'notes.txt').write_text('release prep')
+            git('add', '.')
+            git('commit', '-qm', 'previous release')
+            master = git('rev-parse', 'HEAD')
+            git('switch', '-qc', 'release', 'develop')
+            git('merge', '-q', '--no-edit', 'master')
+            cwd = os.getcwd()
+            os.chdir(repo)
+            try:
+                with mock.patch('sys.stdout'):
+                    self.assertEqual(main(['--base', master]), 1)
+                    self.assertEqual(main(['--base', master, '--develop', 'develop']), 0)
+                    write('Big.kt', FUNCTION_BUDGET + 10)  # growth new in the release still fails
+                    self.assertEqual(main(['--base', master, '--develop', 'develop']), 1)
+                    git('checkout', '-q', '--', '.')
+                    git('switch', '-qc', 'hotfix', master)
+                    self.assertEqual(comparison_base(master, 'develop'), master)
             finally:
                 os.chdir(cwd)
 
