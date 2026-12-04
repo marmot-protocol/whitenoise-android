@@ -20,7 +20,6 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
-import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.dismissalTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +29,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.cancellation.CancellationException
 
 private const val CONVERSATION_DISMISSAL_RETRY_DELAY_MS = 25L
 
@@ -130,6 +128,15 @@ class LocalNotificationPresenter(
         )
     private val reconciler = ConversationNotificationContentReconciler(context, publisher, retirement)
     private val replyCompletion = NotificationReplyCompletion(context, publisher)
+    private val senderNameRefresh =
+        NotificationSenderNameRefresh(
+            context,
+            publisher,
+            cardContent,
+            { profileNotificationOverrides },
+            { profileNotificationChannels },
+            activeNotificationsProvider,
+        )
 
     fun ensureChannels() {
         NotificationChannels.ensureChannels(context)
@@ -174,63 +181,7 @@ class LocalNotificationPresenter(
         senderAccountIdHex: String,
         senderName: String,
         isRefreshCurrent: () -> Boolean = { true },
-    ): Int =
-        withContext(Dispatchers.Default) {
-            if (accountRef.isBlank() || senderAccountIdHex.isBlank() || senderName.isBlank()) return@withContext 0
-            if (profileNotificationOverrides.hasChoice(accountRef, senderAccountIdHex)) {
-                profileNotificationChannels.refreshExisting(
-                    accountRef,
-                    senderAccountIdHex,
-                    senderName,
-                    isRefreshCurrent,
-                )
-            }
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return@withContext 0
-            val active =
-                try {
-                    activeNotificationsProvider(manager)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Throwable) {
-                    return@withContext 0
-                }
-            var refreshed = 0
-            active
-                .filter { LocalNotificationFormatter.deterministicTagBelongsToAccount(it.tag, accountRef) }
-                .forEach { snapshot ->
-                    ConversationCardPostSynchronizer.withLock(
-                        snapshot.tag.orEmpty(),
-                        snapshot.id,
-                        ConversationCardOp.REFRESH_CONTACT_NAME,
-                    ) {
-                        if (!isRefreshCurrent()) return@withLock
-                        val live = publisher.activeNotification(manager, snapshot.tag, snapshot.id) ?: return@withLock
-                        val renamed =
-                            cardContent.renamedSenderNotification(
-                                live.notification,
-                                senderAccountIdHex,
-                                senderName,
-                            ) ?: return@withLock
-                        if (
-                            publisher.postNotificationSafely(
-                                NotificationManagerCompat.from(context),
-                                live.tag.orEmpty(),
-                                live.id,
-                                NotificationCompat
-                                    .Builder(context, renamed)
-                                    .addExtras(
-                                        contactPictureAccountExtras(accountRef),
-                                    ).build(),
-                                recordedAtMs = dismissalTime(live),
-                                mustBeLive = true,
-                            ) == NotificationCardWriteResult.WRITTEN
-                        ) {
-                            refreshed += 1
-                        }
-                    }
-                }
-            refreshed
-        }
+    ): Int = senderNameRefresh.refresh(accountRef, senderAccountIdHex, senderName, isRefreshCurrent)
 
     /** Invalidates in-flight cards and captures the exact opening-time cleanup boundary. */
     internal fun captureConversationDismissal(
