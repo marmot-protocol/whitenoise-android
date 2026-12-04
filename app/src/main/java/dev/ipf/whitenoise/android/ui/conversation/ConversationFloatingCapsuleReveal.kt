@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -17,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -156,9 +156,7 @@ internal class ConversationFloatingCapsuleReveal(
 
 /** A retained outgoing route keeps the clearance of its last current composition. */
 @Composable
-internal fun rememberConversationFloatingCapsuleReveal(
-    listState: LazyListState,
-): ConversationFloatingCapsuleReveal {
+internal fun rememberConversationFloatingCapsuleReveal(listState: LazyListState): ConversationFloatingCapsuleReveal {
     val scope = rememberCoroutineScope()
     val reveal = remember(scope) { ConversationFloatingCapsuleReveal(scope) }
     val current = LocalControlHandoffEndpointCurrent.current
