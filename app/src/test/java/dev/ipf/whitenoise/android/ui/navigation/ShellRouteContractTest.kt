@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.MountedConversationControllers
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
@@ -366,19 +367,12 @@ private fun WhiteNoiseAppState.replaceActiveAccount(accountRef: String?) {
         .invoke(this, accountRef)
 }
 
-/** Reads attached route controllers under the same lock used by production state. */
-@Suppress("UNCHECKED_CAST")
+/** Reads the ordered route-controller snapshot using the production registry lock. */
 internal fun WhiteNoiseAppState.attachedConversationControllers(): List<ConversationController> {
-    val lock =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("conversationControllerLock")
-            .apply { isAccessible = true }
-            .get(this)
-            .let(::requireNotNull)
-    val controllers =
+    val registry =
         WhiteNoiseAppState::class.java
             .getDeclaredField("conversationControllers")
             .apply { isAccessible = true }
-            .get(this) as Set<ConversationController>
-    return synchronized(lock) { controllers.toList() }
+            .get(this) as MountedConversationControllers
+    return registry.snapshot()
 }
