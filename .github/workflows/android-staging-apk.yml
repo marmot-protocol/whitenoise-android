@@ -70,6 +70,14 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      # Expression equality ignores case, so `refs/heads/Develop` passes the
+      # job condition. Stop before any step that reads the signer.
+      - name: Require the exact develop ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/develop ]]
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

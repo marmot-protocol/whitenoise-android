@@ -1274,6 +1274,27 @@ class WorkflowBoundaryTests(unittest.TestCase):
             if name != 'build':
                 self.assertNotIn('android-staging-signing', body, name)
 
+    def test_staging_signer_runs_nightly_and_only_for_the_exact_develop_ref(self):
+        """The nightly stays scheduled, and a case variant of develop stops before the signer."""
+        workflow = (ROOT / '.github/workflows/android-staging-apk.yml').read_text()
+        triggers = workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
+        self.assertRegex(triggers, r"^  schedule:\n(?:    #.*\n)*    - cron: '[^']+'\n")
+        self.assertIn('\n  workflow_dispatch:\n', triggers)
+        build = workflow.split('\n  build:\n', 1)[1]
+        steps = build.split('\n    steps:\n', 1)[1]
+        first = steps.split('\n      - name: ', 2)
+        self.assertTrue(first[0].strip().startswith('#') or first[0] == '', first[0])
+        guard = first[1]
+        self.assertTrue(guard.startswith('Require the exact develop ref\n'), guard[:80])
+        self.assertNotIn('secrets.', guard)
+        script = '\n'.join(line[10:] for line in guard.split('        run: |\n', 1)[1].splitlines())
+        for ref, allowed in (('refs/heads/develop', True), ('refs/heads/Develop', False),
+                             ('refs/heads/DEVELOP', False), ('refs/tags/develop', False),
+                             ('refs/heads/develop-next', False)):
+            result = subprocess.run(['bash', '-c', script], env={'GITHUB_REF': ref, 'PATH': os.environ['PATH']},
+                                    capture_output=True, check=False)
+            self.assertEqual(allowed, result.returncode == 0, ref)
+
 
 class ScreenshotTests(unittest.TestCase):
     @staticmethod
