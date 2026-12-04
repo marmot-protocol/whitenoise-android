@@ -58,7 +58,7 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute() {
             onBack = subScreens::close,
             canCopyMemberList = {
                 subScreens.isActive(ChatDetailsDestination.GroupInfo) &&
-                    controller.isCurrentGroupMutationOwner(appState, review.runtime) &&
+                    controller.isCurrentGroupMutationOwner(appState, review.reviewRuntime) &&
                     !appState.appLock.screenVisible &&
                     !appState.appLock.evaluationPending
             },

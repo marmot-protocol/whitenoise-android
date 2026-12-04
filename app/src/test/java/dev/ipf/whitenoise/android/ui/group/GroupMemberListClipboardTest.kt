@@ -77,7 +77,8 @@ class GroupMemberListClipboardTest {
         assertEquals("Keep this", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
     }
 
-    private fun openChat(id: String) = ShellNavEvent.OpenConversation(ShellRoute.Conversation("account", id, ConversationOpenContext()))
+    private fun openChat(id: String) =
+        ShellNavEvent.OpenConversation(ShellRoute.Conversation("account", id, ConversationOpenContext()))
 
     private fun appState(context: Context) =
         WhiteNoiseAppState(
