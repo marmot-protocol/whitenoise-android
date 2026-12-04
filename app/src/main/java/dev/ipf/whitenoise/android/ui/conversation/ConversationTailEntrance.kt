@@ -24,8 +24,6 @@ import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -170,8 +168,6 @@ internal fun rememberConversationTailEntrance(
     val entrance = remember(scope, ownerKey) { ConversationTailEntrance(scope, rowSpacingPx) }
     entrance.tailReached = tailReached
     DisposableEffect(entrance) { onDispose { entrance.motionEnabled = false } }
-    // The usual downward shift passes through the space reserved for the floating capsule.
-    val canTranslateRows = motionEnabled && LocalFloatingDictationClearance.current == 0.dp
     val candidate =
         latestItemId.takeIf {
             conversationTailEntranceArms(
@@ -184,11 +180,6 @@ internal fun rememberConversationTailEntrance(
         }
     val hold = remember(ownerKey) { TailEntranceHold() }
     SideEffect {
-        if (!canTranslateRows) {
-            hold.release?.cancel()
-            hold.itemId = null
-            return@SideEffect
-        }
         if (candidate == null || hold.itemId == candidate) return@SideEffect
         hold.itemId = candidate
         hold.release?.cancel()
@@ -204,8 +195,8 @@ internal fun rememberConversationTailEntrance(
                 entrance.release(candidate)
             }
     }
-    entrance.motionEnabled = canTranslateRows
-    entrance.enteringItemId = (candidate ?: hold.itemId).takeIf { canTranslateRows }
+    entrance.motionEnabled = motionEnabled
+    entrance.enteringItemId = (candidate ?: hold.itemId).takeIf { motionEnabled }
     return entrance
 }
 
