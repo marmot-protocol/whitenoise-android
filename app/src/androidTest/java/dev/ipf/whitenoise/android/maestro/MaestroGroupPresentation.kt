@@ -28,6 +28,8 @@ internal fun MaestroGroupPresentation(fixture: MaestroPresentationFixture) {
             GroupInfoScreen(
                 groupIdHex = "11".repeat(32),
                 nostrGroupIdHex = "22".repeat(32),
+                memberCount = 0,
+                buildMemberList = { error("The fixture has no members to copy") },
                 onBack = { fixture.finish("dismiss") },
             )
         fixture.scenario.startsWith("group-ui-relays-") ->

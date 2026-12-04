@@ -41,6 +41,7 @@ import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.LeaveAction
 import dev.ipf.whitenoise.android.core.MessageAttachments
@@ -1030,12 +1031,11 @@ class ConversationController(
     val title: String
         get() = title()
 
-    /**
-     * The conversation's display title from its group, roster and engine conversation kind, with [copy] supplying
-     * the generated wording. Reads the derived kind, so its readers recompose on a chat-list row update only when
-     * that update changes the kind.
-     */
-    fun title(copy: dev.ipf.whitenoise.android.core.GroupTitleCopy = dev.ipf.whitenoise.android.core.GroupTitleCopy.Default): String {
+    /** Resolves the title from the group, roster and derived conversation kind. Export omits private nicknames. */
+    fun title(
+        copy: GroupTitleCopy = GroupTitleCopy.Default,
+        includePrivateNicknames: Boolean = true,
+    ): String {
         val identity =
             conversationIdentityProjection(
                 members = members,
@@ -1046,7 +1046,7 @@ class ConversationController(
             group = group,
             otherMemberAccount = identity.otherMemberAccount,
             memberCount = identity.memberCount,
-            memberTitle = { appState.chatMemberTitle(it) },
+            memberTitle = if (includePrivateNicknames) appState::chatMemberTitle else appState::chatMemberTitleCached,
             copy = copy,
             conversationKind = latestConversationKind,
             soleSelfMember = GroupProjector.isSelfSoleMember(members, conversationAccountIdHex),
