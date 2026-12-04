@@ -5,10 +5,11 @@ name: Android Staging APK
 # while a nightly schedule on develop (and manual dispatch) produces a
 # downloadable staging artifact.
 #
-# Staging bookmark tags follow the iOS and Mac staging nightlies: every
-# successful develop build is tagged staging/YYYY.MM.DD (UTC), or
-# staging/YYYY.MM.DD-<run_number> when that day's tag already exists, and a
-# scheduled run skips the build when develop HEAD already has a staging/* tag.
+# Staging bookmark tags follow the iOS and Mac staging nightlies: a successful
+# develop build is tagged staging/YYYY.MM.DD (UTC), or
+# staging/YYYY.MM.DD-<run_number> when that day's tag already exists. A commit
+# that already has a staging/* tag is not tagged again. Unlike TestFlight, the
+# APK artifact expires, so the nightly still builds an already tagged commit.
 
 on:
   schedule:
@@ -52,37 +53,10 @@ permissions:
   pull-requests: read
 
 jobs:
-  staging-check:
+  build:
     if: >-
       (github.event_name == 'schedule' && github.repository == 'marmot-protocol/whitenoise-android' && github.ref == 'refs/heads/develop') ||
       (github.event_name == 'workflow_dispatch' && !inputs.background_fixture && inputs.responsiveness_before_sha == '')
-    name: Check if staging build is needed
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      should_build: ${{ steps.check.outputs.should_build }}
-    steps:
-      # Lists both lightweight tags and the peeled commits of annotated tags, like
-      # `git tag --points-at HEAD 'staging/*'` in the iOS and Mac nightlies.
-      - name: Skip scheduled builds of an already tagged develop commit
-        id: check
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$EVENT_NAME" == schedule ]] &&
-            git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" 'refs/tags/staging/*' \
-              | awk -v sha="$GITHUB_SHA" '$1 == sha { found = 1 } END { exit !found }'; then
-            echo "HEAD already has a staging/* tag; skipping scheduled nightly build."
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  build:
-    needs: staging-check
-    if: needs.staging-check.outputs.should_build == 'true'
     name: Build signed staging APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -344,14 +318,22 @@ jobs:
     permissions:
       contents: write
     steps:
+      # ls-remote lists lightweight tags and the peeled commits of annotated tags. One
+      # listing answers both "is this commit tagged?" (which also makes reruns no-ops)
+      # and "does today's exact tag exist?"; a failed lookup fails the job.
       - name: Create staging bookmark tag
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          tags=$(git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/tags/staging/*')
+          if awk -v sha="$GITHUB_SHA" '$1 == sha { found = 1 } END { exit !found }' <<< "$tags"; then
+            echo "${GITHUB_SHA} already has a staging/* tag; not tagging again."
+            exit 0
+          fi
           BASE_TAG="staging/$(date -u +%Y.%m.%d)"
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${BASE_TAG}" >/dev/null 2>&1; then
+          if awk -v ref="refs/tags/${BASE_TAG}" '$2 == ref { found = 1 } END { exit !found }' <<< "$tags"; then
             TAG="${BASE_TAG}-${GITHUB_RUN_NUMBER}"
           else
             TAG="${BASE_TAG}"

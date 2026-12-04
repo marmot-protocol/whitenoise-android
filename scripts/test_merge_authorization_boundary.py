@@ -1,5 +1,8 @@
 from pathlib import Path
 import json
+import os
+import subprocess
+import tempfile
 import unittest
 import yaml
 from scripts.check_merge_authorization_boundary import validate
@@ -107,7 +110,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         trigger = {'schedule': [{'cron': '7 3 * * *'}], 'workflow_dispatch': {}}
         validate(name, {'on': trigger, 'permissions': {'contents': 'read'}, 'jobs': {
             'tag-staging': {'permissions': {'contents': 'write'}}}})
-        for job in ('build', 'staging-check', 'background-fixture'):
+        for job in ('build', 'background-fixture'):
             with self.subTest(job=job), self.assertRaisesRegex(ValueError, 'unreviewed write permission: contents'):
                 validate(name, {'on': trigger, 'permissions': {'contents': 'read'}, 'jobs': {
                     job: {'permissions': {'contents': 'write'}}}})
@@ -123,6 +126,48 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         writers = {job_id for job_id, job in live['jobs'].items()
                    if 'write' in (job.get('permissions') or {}).values()}
         self.assertEqual(writers, {'tag-staging'})
+
+    def test_staging_tag_job_tags_each_commit_once_and_never_on_lookup_failure(self):
+        """Run the live tag script with stub git/gh/date: one bookmark per commit, exact-name collisions only."""
+        staging_path = Path(__file__).resolve().parents[1] / '.github/workflows/android-staging-apk.yml'
+        script = yaml.safe_load(staging_path.read_text())['jobs']['tag-staging']['steps'][0]['run']
+        sha = 'a' * 40
+        cases = {
+            # An annotated tag lists its tag object, then the peeled commit with ^{}.
+            'already tagged': (0, f'{"b" * 40}\trefs/tags/staging/2026.11.30-2001\n'
+                                  f'{sha}\trefs/tags/staging/2026.11.30-2001^{{}}\n', 0, None),
+            'lookup failure': (2, '', 'nonzero', None),
+            'exact day tag exists': (0, f'{"c" * 40}\trefs/tags/staging/2026.12.04\n', 0,
+                                     'ref=refs/tags/staging/2026.12.04-77'),
+            'only a longer same-day name': (0, f'{"c" * 40}\trefs/tags/staging/2026.12.04-c00a640\n', 0,
+                                            'ref=refs/tags/staging/2026.12.04'),
+        }
+        for case, (git_exit, listing, expected_exit, expected_ref) in cases.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                bin_dir = Path(tmp)
+                (bin_dir / 'listing').write_text(listing)
+                stubs = {
+                    'git': f'cat {bin_dir}/listing; exit {git_exit}',
+                    'gh': f'printf "%s\\n" "$@" >> {bin_dir}/gh.log',
+                    'date': 'echo 2026.12.04',
+                }
+                for name, body in stubs.items():
+                    (bin_dir / name).write_text(f'#!/bin/sh\n{body}\n')
+                    (bin_dir / name).chmod(0o755)
+                env = {**os.environ, 'PATH': f'{bin_dir}:{os.environ["PATH"]}', 'GITHUB_SHA': sha,
+                       'GITHUB_REPOSITORY': 'example/repo', 'GITHUB_RUN_NUMBER': '77',
+                       'GITHUB_STEP_SUMMARY': str(bin_dir / 'summary')}
+                result = subprocess.run(['bash', '-c', script], env=env, capture_output=True, text=True)
+                if expected_exit == 0:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                calls = (bin_dir / 'gh.log').read_text() if (bin_dir / 'gh.log').exists() else ''
+                if expected_ref is None:
+                    self.assertEqual(calls, '')
+                else:
+                    self.assertIn(expected_ref + '\n', calls)
+                    self.assertIn(f'sha={sha}\n', calls)
 
     def test_candidate_jobs_cannot_escape_through_reusable_jobs_or_environments(self):
         for job in [{'uses':'organization/repo/.github/workflows/build.yml@main'},
