@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.content.ComponentName
+import android.content.pm.ServiceInfo
+import android.os.Bundle
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +12,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -38,6 +42,25 @@ class ConversationDictationContextEdgesTest {
         assertEquals(ConversationDictationContextEdges(), conversationDictationContextEdges(offlineService) { 1 })
         assertEquals(96_000, ConversationDictationContextEdges().leadingBytes)
         assertEquals(64_000, ConversationDictationContextEdges().trailingBytes)
+    }
+
+    @Test
+    fun packageManagerReadsTheDeclaredIntegerCapability() {
+        val packages = RuntimeEnvironment.getApplication().packageManager
+        val service =
+            ServiceInfo().apply {
+                packageName = offlineService.packageName
+                name = offlineService.className
+            }
+        assertNull(packages.conversationDictationContextEdges(offlineService))
+        shadowOf(packages).addOrUpdateService(service)
+        assertNull(packages.conversationDictationContextEdges(offlineService))
+        service.metaData = Bundle().apply { putBoolean(OFFLINE_SPEECH_TO_TEXT_CAPABILITY_CONTEXT_EDGES, true) }
+        shadowOf(packages).addOrUpdateService(service)
+        assertNull(packages.conversationDictationContextEdges(offlineService))
+        service.metaData = Bundle().apply { putInt(OFFLINE_SPEECH_TO_TEXT_CAPABILITY_CONTEXT_EDGES, 1) }
+        shadowOf(packages).addOrUpdateService(service)
+        assertEquals(ConversationDictationContextEdges(), packages.conversationDictationContextEdges(offlineService))
     }
 
     @Test
@@ -139,6 +162,62 @@ class ConversationDictationContextEdgesTest {
         assertEquals(listOf(middle.chunk), replay.replayParts)
         assertArrayEquals(sentWithMiddle, buffer.requests.edgeContext(replay, edges).leading)
         assertNotNull(buffer.requests.acknowledge(replay, "final checklist today."))
+        buffer.discard()
+    }
+
+    @Test
+    fun anUnframedRetryCannotKeepLeadingAudioFromTheAbandonedAttempt() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)
+        repeat(3) { index ->
+            val part = ByteArray(320_000) { (index + 1).toByte() }
+            assertTrue(buffer.append(part, part.size, hasSpeech = true))
+            assertTrue(buffer.sealCurrentIfAtLeast(part.size))
+        }
+        buffer.finish()
+        val opening = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        buffer.requests.edgeContext(opening, edges)
+        assertNotNull(buffer.requests.acknowledge(opening, "opening words"))
+
+        val framed = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertArrayEquals(ByteArray(96_000) { 1 }, buffer.requests.edgeContext(framed, edges).leading)
+        assertTrue(buffer.retry(framed.chunk.chunkId))
+        val plain = checkNotNull(buffer.requests.pollRequest())
+        assertNotNull(buffer.requests.acknowledge(plain, "middle words"))
+
+        val following = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertTrue(buffer.requests.retryWithContext(following))
+        val replay = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertEquals(listOf(plain.chunk), replay.replayParts)
+        assertArrayEquals(ByteArray(96_000), buffer.requests.edgeContext(replay, edges).leading)
+        buffer.discard()
+    }
+
+    @Test
+    fun aShortCoalescingRemainderKeepsTheFullContiguousLeadingAudio() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)
+        for (value in listOf<Byte>(1, 2)) {
+            val part = ByteArray(320_000) { value }
+            assertTrue(buffer.append(part, part.size, hasSpeech = true))
+            assertTrue(buffer.sealCurrentIfAtLeast(part.size))
+        }
+        val opening = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        buffer.requests.edgeContext(opening, edges)
+        assertNotNull(buffer.requests.acknowledge(opening, "opening words"))
+        assertTrue(buffer.append(ByteArray(192_000) { 3 }, 192_000, hasSpeech = true))
+        val rejected = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertTrue(buffer.retryWithFollowingAudio(rejected.chunk.chunkId))
+        assertTrue(buffer.append(ByteArray(320_000) { 4 }, 320_000, hasSpeech = true))
+        buffer.finish()
+
+        val coalesced = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        buffer.requests.edgeContext(coalesced, edges)
+        assertNotNull(buffer.requests.acknowledge(coalesced, "coalesced words"))
+        val remainder = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertEquals(32_000, remainder.chunk.pcm.size)
+        assertArrayEquals(ByteArray(96_000) { 3 }, buffer.requests.edgeContext(remainder, edges).leading)
+        assertNotNull(buffer.requests.acknowledge(remainder, "short remainder"))
+        val following = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertArrayEquals(ByteArray(96_000) { 3 }, buffer.requests.edgeContext(following, edges).leading)
         buffer.discard()
     }
 

@@ -165,6 +165,7 @@ internal class ConversationDictationAudioChunkBuffer(
     @Synchronized
     fun retry(chunkId: Long): Boolean {
         val chunk = inFlight.remove(chunkId) ?: return false
+        requests.cancelContext(chunkId, preserveReplay = true)
         queued.addFirst(chunk)
         return true
     }
@@ -179,7 +180,7 @@ internal class ConversationDictationAudioChunkBuffer(
     @Synchronized
     fun retryWithFollowingAudio(chunkId: Long): Boolean {
         val original = inFlight.remove(chunkId) ?: return false
-        requests.cancelContext()
+        requests.cancelContext(chunkId)
         if (currentSize > 0 && !finished) sealCurrent()
         var merged = original
         while (merged.pcm.size < chunkBytes && queued.isNotEmpty()) {

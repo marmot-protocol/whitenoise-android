@@ -59,7 +59,9 @@ internal class ConversationDictationAudioRequestLedger(
                 replayed?.let { copyRightAligned(listOf(it), leading) }
             } else {
                 val continues = previous?.parts?.lastOrNull()?.lastSampleExclusive == request.chunk.firstSample
-                if (previous != null && continues) copyRightAligned(previous.parts.map { it.pcm }, leading)
+                if (previous != null && continues) {
+                    copyRightAligned(listOfNotNull(previous.leading) + previous.parts.map { it.pcm }, leading)
+                }
                 pendingLeading?.pcm?.fill(0)
                 pendingLeading = PendingLeading(request.chunk.chunkId, leading.copyOf())
             }
@@ -122,11 +124,14 @@ internal class ConversationDictationAudioRequestLedger(
             ConversationDictationAudioSettlement(latest.spanId, request.replacedSpanId, normalized)
         }
 
-    /** Ordinary acknowledgment or forward coalescing cannot keep a rejected context claim. */
-    fun cancelContext(chunkId: Long? = null) =
+    /** A retired attempt drops its leading audio. An exact retry can keep its replay claim. */
+    fun cancelContext(
+        chunkId: Long,
+        preserveReplay: Boolean = false,
+    ) =
         synchronized(buffer) {
-            if (chunkId == null || contextChunkId == chunkId) contextChunkId = null
-            if (chunkId == null || pendingLeading?.chunkId == chunkId) {
+            if (!preserveReplay && contextChunkId == chunkId) contextChunkId = null
+            if (pendingLeading?.chunkId == chunkId) {
                 pendingLeading?.pcm?.fill(0)
                 pendingLeading = null
             }
