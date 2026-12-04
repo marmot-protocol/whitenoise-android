@@ -576,8 +576,7 @@ internal class ConversationMediaDraftState(
             if (!canPreparePhoto(slot, accountRef)) return
             if (mime.startsWith("video/", ignoreCase = true)) {
                 stageVisualAttachment(slot, accountRef)
-                clearRequestedEditor(slotId)
-                return
+                return clearRequestedEditor(slotId)
             }
             val staged = stager.stage(slot.uri, slotId, accountRef, groupIdHex, appState.mediaQuality, occurrence)
             handleStageResult(slot, accountRef, staged)
@@ -635,7 +634,8 @@ internal class ConversationMediaDraftState(
         sourceUnavailable: Boolean = false,
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
-        val accepted = visualRemovals.acceptPrepared(accountRef, slot.id, prepared.attachment.id, prepared.restoredFromNative)
+        val restored = prepared.restoredFromNative
+        val accepted = visualRemovals.acceptPrepared(accountRef, slot.id, prepared.attachment.id, restored)
         if (accepted || visualRemovals.isRemoving(accountRef, slot)) return
         if (ownsSlot(slot.id, accountRef)) {
             preparedPhotos += slot.id to prepared
@@ -643,7 +643,7 @@ internal class ConversationMediaDraftState(
                 nonEditableDescriptions += slot.id to messages.sourceUnavailable
                 showUnavailableIfRequested(slot.id)
             }
-        } else if (!prepared.restoredFromNative && !keepsNativeDraft(accountRef, prepared.attachment.id)) {
+        } else if (!restored && !keepsNativeDraft(accountRef, prepared.attachment.id)) {
             stager.removeAttachment(accountRef, groupIdHex, prepared.attachment.id, prepared.attachmentDigest)
         }
     }
@@ -693,11 +693,12 @@ internal class ConversationMediaDraftState(
         photo: DraftBackedPhoto,
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
-        val accepted =
-            visualRemovals.acceptPrepared(accountRef, slot.id, photo.attachment.id, photo.restoredFromNative, photo.sourceLeaseId)
+        val attachmentId = photo.attachment.id
+        val restored = photo.restoredFromNative
+        val accepted = visualRemovals.acceptPrepared(accountRef, slot.id, attachmentId, restored, photo.sourceLeaseId)
         val removing = accepted || visualRemovals.isRemoving(accountRef, slot)
         if (removing || !ownsSlot(slot.id, accountRef)) {
-            if (!removing && !photo.restoredFromNative && !keepsNativeDraft(accountRef, photo.attachment.id)) {
+            if (!removing && !restored && !keepsNativeDraft(accountRef, attachmentId)) {
                 stager.remove(accountRef, groupIdHex, photo)
             }
             clearRequestedEditor(slot.id)

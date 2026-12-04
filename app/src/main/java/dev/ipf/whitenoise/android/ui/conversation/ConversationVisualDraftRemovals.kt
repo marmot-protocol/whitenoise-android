@@ -81,10 +81,11 @@ internal class ConversationVisualDraftRemovals(
     ): Boolean {
         val removal = pending[accountRef to slotId] ?: return false
         // A legacy stager can infer ownership from deduplicated content. Its inferred ID is insufficient to delete.
-        if (restoredFromNative && attachmentId !in removal.tickets) return true
-        removal.attachmentId = attachmentId
-        removal.leaseId = leaseId
-        if (fence(accountRef, removal, attachmentId)) refresh(accountRef)
+        if (!restoredFromNative || attachmentId in removal.tickets) {
+            removal.attachmentId = attachmentId
+            removal.leaseId = leaseId
+            if (fence(accountRef, removal, attachmentId)) refresh(accountRef)
+        }
         return true
     }
 
@@ -102,8 +103,15 @@ internal class ConversationVisualDraftRemovals(
         accountRef: String,
         slot: PendingMediaSlot,
         removal: Removal,
+    ): MessageDraftMutationResult =
+        removal.attachmentId?.let { deleteById(accountRef, it, removal) }
+            ?: deleteUnprepared(accountRef, slot, removal)
+
+    private suspend fun deleteUnprepared(
+        accountRef: String,
+        slot: PendingMediaSlot,
+        removal: Removal,
     ): MessageDraftMutationResult {
-        removal.attachmentId?.let { return deleteById(accountRef, it, removal) }
         val attachments =
             appState.messageDraftRepository
                 .draft(accountRef, groupIdHex)
@@ -111,9 +119,11 @@ internal class ConversationVisualDraftRemovals(
                 ?.mediaAttachments
                 .orEmpty()
         val attachment = attachments.firstOrNull { it.id in removal.tickets }
+        val unresolvedLegacy =
+            slot.isLegacyRestore() && attachments.any { it.isComposerVisual() && !it.isComposerDocument() }
         return when {
             attachment != null -> deleteById(accountRef, attachment.id, removal)
-            slot.isLegacyRestore() && attachments.any { it.isComposerVisual() && !it.isComposerDocument() } ->
+            unresolvedLegacy ->
                 MessageDraftMutationResult.Failure(IllegalStateException("Legacy visual draft attachment ID is unavailable"))
             else -> MessageDraftMutationResult.MissingAttachment
         }
