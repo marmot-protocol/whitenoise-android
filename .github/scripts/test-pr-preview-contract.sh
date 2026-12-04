@@ -68,7 +68,11 @@ grep -Fq "printf '::%s title=%s::%s\\n' notice pr-preview-request \"\$record\"" 
 grep -Fq '    needs: request' "$build"
 reject '::notice title=pr-preview-request' "$build"
 python3 .github/scripts/test-verify-pr-preview-request.py
-grep -Fq -- '--name pr-preview-isolated' "$workflow"
+# The verifier finds each candidate by its build job's matrix name and upload name.
+grep -Fq '    name: Build untrusted preview candidates' "$build"
+grep -Fq '          name: pr-preview-${{ matrix.channel }}' "$build"
+grep -Fq 'BUILD_JOB = "Build untrusted preview candidates ({})"' .github/scripts/verify-pr-preview-request.py
+grep -Fq 'ARTIFACT = "pr-preview-{}"' .github/scripts/verify-pr-preview-request.py
 reject 'branches: [master]' "$build"
 grep -Fq 'Update PR description with preview links' "$workflow"
 grep -Fq '.github/scripts/update-pr-preview-links.js' "$workflow"
@@ -125,14 +129,24 @@ grep -Fq '.github/scripts/pr-preview-release-assets.sh prune' "$cleanup"
 grep -Fq '.github/scripts/pr-preview-release-assets.sh check-capacity "${channels[@]}"' "$workflow"
 bash .github/scripts/test-pr-preview-release-assets.sh
 
-# Both the pre-checkout prepare job and the post-checkout publish job must bind
-# artifact downloads explicitly to this repository. Without --repo, gh fails
-# before checkout with "not a git repository" and no preview links are posted.
-candidate_downloads=$(grep -Fc 'gh run download "$BUILD_RUN_ID"' "$workflow")
-scoped_candidate_downloads=$(grep -Fc 'gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY"' "$workflow")
-[[ "$candidate_downloads" -eq 4 ]]
-[[ "$scoped_candidate_downloads" -eq "$candidate_downloads" ]]
-[[ $(grep -Fc 'gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-stable' "$workflow") -eq 2 ]]
+# Candidates are downloaded by the immutable artifact IDs that prepare selected
+# for the triggering attempt, never by name: a rerun can leave several
+# same-named artifacts in one run.
+reject 'gh run download' "$workflow"
+grep -Fq 'python3 -I "$verifier" select-artifacts "$RUNNER_TEMP/builder-jobs.jsonl"' "$workflow"
+grep -Fq '"$RUNNER_TEMP/builder-artifacts.jsonl" "$BUILD_RUN_ID" "$BUILD_RUN_ATTEMPT"' "$workflow"
+grep -Fq 'trusted/.github/scripts/download-pr-preview-candidates.sh "$artifacts" candidates' "$workflow"
+grep -Fq 'run: .github/scripts/download-pr-preview-candidates.sh "$ARTIFACTS" candidates' "$workflow"
+grep -Fq 'ARTIFACTS: ${{ needs.prepare.outputs.artifacts }}' "$workflow"
+grep -Fq 'actions/artifacts/${artifact%%:*}/zip' .github/scripts/download-pr-preview-candidates.sh
+grep -Fq 'python3 -I "$verifier" extract' .github/scripts/download-pr-preview-candidates.sh
+for selection in '' 'isolated=1:sha256:'"$(printf '0%.0s' {1..64})" 'stable=1:sha256:abc' \
+  'stable=1:sha256:'"$(printf '0%.0s' {1..64})"',debug=2:sha256:'"$(printf '0%.0s' {1..64})"; do
+  if GITHUB_REPOSITORY=example/example .github/scripts/download-pr-preview-candidates.sh "$selection" "$(mktemp -d)/c" 2>/dev/null; then
+    printf 'Candidate download accepted a malformed selection: %s\n' "$selection" >&2
+    exit 1
+  fi
+done
 # Stable remains the default; an explicitly requested isolated candidate is also signed and published.
 grep -Fq 'channel: ${{ fromJSON(needs.request.outputs.channels) }}' "$build"
 grep -Fq "INCLUDE_ISOLATED: \${{ inputs.include_isolated && 'true' || 'false' }}" "$build"

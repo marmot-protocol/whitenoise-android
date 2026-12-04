@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
+import hashlib
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("verify-pr-preview-request.py")
@@ -52,6 +54,30 @@ def annotation(message, title="pr-preview-request", level="notice"):
     if not isinstance(message, str):
         message = json.dumps(message, separators=(",", ":"))
     return {"title": title, "annotation_level": level, "message": message, "path": ".github"}
+
+
+STABLE_JOB = "Build untrusted preview candidates (stable)"
+ISOLATED_JOB = "Build untrusted preview candidates (isolated)"
+
+
+def upload(channel, artifact_id, created, run_id=RUN_ID, expired=False, digest=None):
+    return {
+        "id": artifact_id,
+        "name": f"pr-preview-{channel}",
+        "digest": digest or "sha256:" + f"{artifact_id:064x}",
+        "created_at": created,
+        "expired": expired,
+        "workflow_run": {"id": run_id},
+    }
+
+
+def bundle(path, entries):
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data, mode in entries:
+            info = zipfile.ZipInfo(name)
+            info.external_attr = mode << 16
+            archive.writestr(info, data)
+    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 class CandidateTree:
@@ -194,6 +220,89 @@ class CandidateBindingTests(unittest.TestCase):
             tree.add("stable").add("debug")
             with self.assertRaises(verifier.RequestError):
                 verifier.describe(tree.root, RUN_NUMBER)
+
+
+class SelectArtifactTests(unittest.TestCase):
+    # Times follow the job() helper: attempt N runs 22:2N:48Z to 22:2N:52Z.
+    def test_partial_rerun_takes_the_new_stable_and_the_reused_isolated_candidate(self):
+        # Shape observed from GitHub after rerunning only the stable build job.
+        isolated = job(ISOLATED_JOB, attempt=1)
+        jobs = [
+            job(attempt=1), job(STABLE_JOB, attempt=1), isolated,
+            {**job(attempt=2), "started_at": "2026-12-04T22:21:48Z", "completed_at": "2026-12-04T22:21:52Z"},
+            job(STABLE_JOB, attempt=2),
+            {**job(ISOLATED_JOB, attempt=2), "started_at": isolated["started_at"],
+             "completed_at": isolated["completed_at"]},
+        ]
+        artifacts = [
+            upload("stable", 11, "2026-12-04T22:21:50Z"),
+            upload("isolated", 12, "2026-12-04T22:21:51Z"),
+            upload("stable", 21, "2026-12-04T22:22:50Z"),
+        ]
+        first = verifier.select_artifacts(jobs, artifacts, RUN_ID, 1)
+        self.assertEqual({"stable": 11, "isolated": 12}, {k: v[0] for k, v in first.items()})
+        second = verifier.select_artifacts(jobs, artifacts, RUN_ID, 2)
+        self.assertEqual({"stable": 21, "isolated": 12}, {k: v[0] for k, v in second.items()})
+
+    def test_earlier_attempt_ignores_a_failed_rerun_upload(self):
+        jobs = [job(attempt=1), job(STABLE_JOB, attempt=1), job(attempt=2), job(STABLE_JOB, attempt=2, conclusion="failure")]
+        artifacts = [upload("stable", 11, "2026-12-04T22:21:50Z"), upload("stable", 21, "2026-12-04T22:22:50Z")]
+        self.assertEqual({"stable": (11, "sha256:" + f"{11:064x}")}, verifier.select_artifacts(jobs, artifacts, RUN_ID, 1))
+        with self.assertRaises(verifier.RequestError):
+            verifier.select_artifacts(jobs, artifacts, RUN_ID, 2)
+
+    def test_rejects_missing_ambiguous_or_foreign_candidates(self):
+        jobs = [job(attempt=1), job(STABLE_JOB, attempt=1)]
+        inside = "2026-12-04T22:21:50Z"
+        for artifacts in (
+            [],
+            [upload("stable", 11, inside), upload("stable", 12, inside)],
+            [upload("stable", 11, "2026-12-04T22:21:53Z")],
+            [upload("stable", 11, inside, run_id=RUN_ID + 1)],
+            [upload("stable", 11, inside, expired=True)],
+            [upload("stable", 11, inside, digest="sha256:short")],
+            [{**upload("stable", 11, inside), "id": "11"}],
+            [{**upload("stable", 11, inside), "name": "pr-preview-stable-diagnostics"}],
+        ):
+            with self.subTest(artifacts=artifacts), self.assertRaises(verifier.RequestError):
+                verifier.select_artifacts(jobs, artifacts, RUN_ID, 1)
+        with self.assertRaises(verifier.RequestError):
+            verifier.select_artifacts([job(ISOLATED_JOB)], [upload("isolated", 12, inside)], RUN_ID, 1)
+
+
+class ExtractTests(unittest.TestCase):
+    def test_unpacks_a_flat_candidate_with_the_selected_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "stable.zip"
+            digest = bundle(archive, [("provenance.env", b"x", 0o100644), ("app.apk", b"apk", 0o100644)])
+            verifier.extract(archive, digest, Path(directory) / "out" / "stable")
+            self.assertEqual(b"apk", (Path(directory) / "out" / "stable" / "app.apk").read_bytes())
+
+    def test_rejects_substituted_or_unsafe_archives(self):
+        regular = 0o100644
+        cases = (
+            ("digest", [("app.apk", b"apk", regular)]),
+            ("traversal", [("../app.apk", b"apk", regular)]),
+            ("subdirectory", [("nested/app.apk", b"apk", regular)]),
+            ("symlink", [("app.apk", b"/etc/passwd", 0o120777)]),
+            ("duplicate", [("app.apk", b"a", regular), ("app.apk", b"b", regular)]),
+        )
+        for label, entries in cases:
+            with self.subTest(label), tempfile.TemporaryDirectory() as directory:
+                archive = Path(directory) / "stable.zip"
+                with __import__("warnings").catch_warnings():
+                    __import__("warnings").simplefilter("ignore")
+                    digest = bundle(archive, entries)
+                if label == "digest":
+                    digest = "sha256:" + "0" * 64
+                with self.assertRaises(verifier.RequestError):
+                    verifier.extract(archive, digest, Path(directory) / "out")
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "stable.zip"
+            digest = bundle(archive, [("app.apk", b"apk", regular)])
+            (Path(directory) / "out").mkdir()
+            with self.assertRaises(FileExistsError):
+                verifier.extract(archive, digest, Path(directory) / "out")
 
 
 class CommandTests(unittest.TestCase):

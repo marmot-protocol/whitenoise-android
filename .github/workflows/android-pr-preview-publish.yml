@@ -29,6 +29,7 @@ jobs:
       pr_number: ${{ steps.provenance.outputs.pr_number }}
       head_sha: ${{ steps.provenance.outputs.head_sha }}
       channels: ${{ steps.provenance.outputs.channels }}
+      artifacts: ${{ steps.provenance.outputs.artifacts }}
     env:
       BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
       BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
@@ -42,19 +43,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
           path: trusted
-
-      - name: Download candidate provenance from completed run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p candidates/stable
-          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-stable --dir candidates/stable
-          artifact_names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts" --paginate --jq '.artifacts[].name')
-          if grep -Fxq pr-preview-isolated <<< "$artifact_names"; then
-            gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-isolated --dir candidates/isolated
-          fi
 
       # Resolve the validated PR number before the publisher starts so job-level
       # concurrency cannot couple distinct PRs that happen to share a branch.
@@ -84,6 +72,15 @@ jobs:
             > "$RUNNER_TEMP/request-job.env"
           check_run=$(sed -n 's/^check_run=//p' "$RUNNER_TEMP/request-job.env")
           request_attempt=$(sed -n 's/^request_attempt=//p' "$RUNNER_TEMP/request-job.env")
+          # Same-named artifacts from other attempts can coexist in one run.
+          # Take only the artifacts uploaded by the build jobs this attempt
+          # used, by immutable ID and digest, and hand those IDs to publish.
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/artifacts?per_page=100" \
+            --jq '.artifacts[]' > "$RUNNER_TEMP/builder-artifacts.jsonl"
+          python3 -I "$verifier" select-artifacts "$RUNNER_TEMP/builder-jobs.jsonl" \
+            "$RUNNER_TEMP/builder-artifacts.jsonl" "$BUILD_RUN_ID" "$BUILD_RUN_ATTEMPT" > "$RUNNER_TEMP/artifacts.env"
+          artifacts=$(paste -sd, "$RUNNER_TEMP/artifacts.env")
+          trusted/.github/scripts/download-pr-preview-candidates.sh "$artifacts" candidates
           gh api --paginate "${check_run}/annotations?per_page=100" --jq '.[]' > "$RUNNER_TEMP/request-annotations.jsonl"
           python3 -I "$verifier" verify "$RUNNER_TEMP/request-annotations.jsonl" \
             "$BUILD_RUN_ID" "$request_attempt" "$BUILD_RUN_NUMBER" candidates > "$RUNNER_TEMP/request.env"
@@ -96,7 +93,8 @@ jobs:
             --jq '[.state, .head.sha, .head.repo.full_name] | @tsv')
           expected=$(printf 'open\t%s\t%s' "$stable_sha" "$GITHUB_REPOSITORY")
           [[ "$current" == "$expected" ]]
-          printf 'pr_number=%s\nhead_sha=%s\nchannels=%s\n' "$stable_pr" "$stable_sha" "$channels" >> "$GITHUB_OUTPUT"
+          printf 'pr_number=%s\nhead_sha=%s\nchannels=%s\nartifacts=%s\n' \
+            "$stable_pr" "$stable_sha" "$channels" "$artifacts" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: prepare
@@ -120,6 +118,7 @@ jobs:
       PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
       HEAD_SHA: ${{ needs.prepare.outputs.head_sha }}
       CHANNELS: ${{ needs.prepare.outputs.channels }}
+      ARTIFACTS: ${{ needs.prepare.outputs.artifacts }}
 
     steps:
       - name: Checkout trusted publisher only
@@ -138,18 +137,13 @@ jobs:
           .github/scripts/test-publish-pr-apk-to-github-release.sh
           node --test .github/scripts/update-pr-preview-links.test.js
 
-      - name: Download candidates from completed run
+      # Download the artifacts prepare verified, by ID, so a rerun of the
+      # builder cannot swap in another attempt's same-named candidate.
+      - name: Download verified candidates
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p candidates/stable
-          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-stable --dir candidates/stable
-          artifact_names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts" --paginate --jq '.artifacts[].name')
-          if grep -Fxq pr-preview-isolated <<< "$artifact_names"; then
-            gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-isolated --dir candidates/isolated
-          fi
+        run: .github/scripts/download-pr-preview-candidates.sh "$ARTIFACTS" candidates
 
       # Recheck the freshly downloaded untrusted artifacts against the values
       # that selected this PR's concurrency group before exposing any secret.
