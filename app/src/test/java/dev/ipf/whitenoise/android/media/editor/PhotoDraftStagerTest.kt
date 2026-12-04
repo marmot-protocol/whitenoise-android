@@ -194,6 +194,13 @@ class PhotoDraftStagerTest {
                 restoredPhotosMissingFrom(listOf(slot), emptyMap(), mapOf(slot.id to first.photo), emptySet())
             assertTrue(freshMissing.isEmpty())
 
+            fixture.gateway.failDelete = true
+            fixture.stager.remove(ACCOUNT, GROUP, first.photo)
+            assertEquals(listOf(first.photo.attachment), fixture.gateway.current?.mediaAttachments)
+            assertTrue(fixture.sources.bytes(first.photo.sourceLeaseId) != null)
+            assertTrue(fixture.sessions.committed(ACCOUNT, GROUP, "stable-id", first.photo.attachmentDigest) != null)
+
+            fixture.gateway.failDelete = false
             fixture.stager.remove(ACCOUNT, GROUP, first.photo)
             assertNull(fixture.gateway.current)
             assertNull(fixture.sources.bytes(first.photo.sourceLeaseId))
@@ -347,7 +354,7 @@ class PhotoDraftStagerTest {
             )
             assertEquals(0, encodes)
 
-            fixture.stager.removePrepared(ACCOUNT, GROUP, result.photo)
+            fixture.stager.removeAttachment(ACCOUNT, GROUP, result.photo.attachment.id, result.photo.attachmentDigest)
             assertNull(fixture.gateway.current)
         }
 
@@ -760,6 +767,7 @@ private class DisplayNameProvider(
 private class StagerDraftGateway : MessageDraftGateway {
     var current: MessageDraftFfi? = null
     var failSave = false
+    var failDelete = false
 
     override fun read(
         accountRef: String,
@@ -788,6 +796,7 @@ private class StagerDraftGateway : MessageDraftGateway {
         accountRef: String,
         groupIdHex: String,
     ) {
+        if (failDelete) error("delete failed")
         current = null
     }
 

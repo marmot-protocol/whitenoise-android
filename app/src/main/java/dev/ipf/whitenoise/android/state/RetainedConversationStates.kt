@@ -121,13 +121,13 @@ internal class RetainedConversationStates(
             pendingProjectionsAwaitingBridge
         }
 
-    /** Only committed cleanup of this exact owner may refresh its native-restored media shelf. */
+    /** Revision used to reconcile this exact owner's native-restored media shelf during cleanup. */
     fun nativeComposerCleanupRevision(
         accountRef: String?,
         groupIdHex: String,
     ): Long = nativeComposerCleanupRevisions[key(accountRef, groupIdHex)] ?: 0L
 
-    /** Stamps a committed native draft cleanup with a revision never used before in this process. */
+    /** Invalidates this draft's restoration snapshots with a revision never used before in this process. */
     fun recordNativeComposerCleanup(
         accountRef: String?,
         groupIdHex: String,

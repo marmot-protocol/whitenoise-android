@@ -55,6 +55,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Opening the editor for a prepared photo while a document is still preparing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
+        "anchor": "fun openEditor(",
+        "test_ids": [
+          "MED-072"
+        ]
+      },
+      {
         "surface": "Pending camera output survives empty draft cleanup across authentication",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
         "anchor": "pendingCameraFiles?.releasePersisted",
@@ -74,6 +82,14 @@
         "surface": "A pick too large for memory is kept in the draft as a stored file",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
         "anchor": "readDocumentDraft(uri, toFile = true)",
+        "test_ids": [
+          "MED-067"
+        ]
+      },
+      {
+        "surface": "Explicit visual attachment removal from the composer shelf",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
+        "anchor": "fun releasePreparedPhoto(",
         "test_ids": [
           "MED-067"
         ]
