@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.VisibleForTesting
@@ -306,50 +307,75 @@ internal fun copyDocumentToDestination(
     source: java.io.File,
     destination: Uri,
     checkCancellation: () -> Unit = {},
-    beforeComplete: () -> Unit = {},
+    requireOwner: () -> Unit = {},
 ) {
+    fun checkOwner() {
+        checkCancellation()
+        requireOwner()
+        checkCancellation()
+    }
+
+    checkOwner()
     val resolver = context.contentResolver
     val wasEmpty = documentReportsEmpty(context, destination)
-    checkCancellation()
+    checkOwner()
     val output =
         attachmentSaveStage(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN) {
             resolver.openOutputStream(destination, "w")
                 ?: throw IOException("document provider returned no output stream")
         }
+    var writeAttempted = false
+    val beforeWrite = {
+        checkCancellation()
+        if (!writeAttempted) {
+            checkOwner()
+            writeAttempted = true
+        }
+    }
     try {
         attachmentSaveStage(AttachmentSaveStage.DOCUMENT_DESTINATION_WRITE) {
             output.use { destinationStream ->
-                source.inputStream().use { input -> copyDocumentBytes(input, destinationStream, checkCancellation) }
+                checkOwner()
+                source.inputStream().use { input ->
+                    copyDocumentBytes(input, destinationStream, checkCancellation, beforeWrite)
+                }
             }
         }
-        beforeComplete()
+        checkOwner()
     } catch (failure: Throwable) {
-        if (wasEmpty) {
-            // Picker results do not distinguish new files from existing empty files. Preserve the document itself.
-            runCatching {
-                val truncated =
-                    resolver.openOutputStream(destination, "wt")
-                        ?: throw IOException("Could not clear the incomplete attachment")
-                truncated.close()
-            }.exceptionOrNull()
-                ?.takeIf { it !== failure }
-                ?.let(failure::addSuppressed)
-        }
+        // The size query is only a basis for restoring bytes. The picker may have returned an existing entry.
+        if (wasEmpty && writeAttempted) restoreEmptyDocument(resolver, destination, failure)
         throw failure
     }
+}
+
+private fun restoreEmptyDocument(
+    resolver: ContentResolver,
+    destination: Uri,
+    failure: Throwable,
+) {
+    runCatching {
+        val truncated =
+            resolver.openOutputStream(destination, "wt")
+                ?: throw IOException("Could not clear the incomplete attachment")
+        truncated.close()
+    }.exceptionOrNull()
+        ?.takeIf { it !== failure }
+        ?.let(failure::addSuppressed)
 }
 
 private fun copyDocumentBytes(
     input: InputStream,
     output: OutputStream,
     checkCancellation: () -> Unit,
+    beforeWrite: () -> Unit,
 ) {
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     while (true) {
         checkCancellation()
         val count = input.read(buffer)
         if (count < 0) break
-        checkCancellation()
+        beforeWrite()
         output.write(buffer, 0, count)
     }
 }

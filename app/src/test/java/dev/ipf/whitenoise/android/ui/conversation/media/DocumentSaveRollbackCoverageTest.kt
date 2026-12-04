@@ -4,12 +4,18 @@ import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -21,9 +27,12 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FilterOutputStream
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -64,7 +73,7 @@ class DocumentSaveRollbackCoverageTest {
     fun ownerRevokedDuringCopyTruncatesTheOutputWhenItWasEmpty() =
         runBlocking {
             val ownerRetired = CancellationException("synthetic owner retirement")
-            val failure = runCatching { save(ownerCheckAfterOpen(ownerRetired)) }.exceptionOrNull()
+            val failure = runCatching { save(ownerCheckAfterCopy(ownerRetired)) }.exceptionOrNull()
 
             assertTrue(failure is CancellationException)
             assertSame(ownerRetired, generateSequence(failure) { it.cause }.last())
@@ -80,7 +89,7 @@ class DocumentSaveRollbackCoverageTest {
             provider.truncateFailure = truncateFailure
             val ownerRetired = CancellationException("synthetic owner retirement")
 
-            val failure = runCatching { save(ownerCheckAfterOpen(ownerRetired)) }.exceptionOrNull()
+            val failure = runCatching { save(ownerCheckAfterCopy(ownerRetired)) }.exceptionOrNull()
 
             assertSame(ownerRetired, generateSequence(failure) { it.cause }.last())
             val cleanup = ownerRetired.suppressed.single()
@@ -91,6 +100,8 @@ class DocumentSaveRollbackCoverageTest {
     @Test
     fun cancellationDuringCopyRestoresTheEmptyOutput() =
         runBlocking {
+            val largePayload = ByteArray(DEFAULT_BUFFER_SIZE + 1) { 42 }
+            source.writeBytes(largePayload)
             lateinit var sizesBeforeOpen: List<Long>
             val job =
                 launch {
@@ -103,7 +114,71 @@ class DocumentSaveRollbackCoverageTest {
             assertTrue(job.isCancelled)
             assertEquals(listOf(0L, 1L), sizesBeforeOpen)
             assertArrayEquals(byteArrayOf(), document.readBytes())
-            assertArrayEquals(payload, source.readBytes())
+            assertArrayEquals(largePayload, source.readBytes())
+        }
+
+    @Test
+    fun cancellationBeforeCopyLeavesTheEmptyDestinationIntact() =
+        runBlocking {
+            var queries = 0
+            provider.beforeQueryResult = { queries++ }
+            val save =
+                launch {
+                    saveDocumentToChosenDestination(context, source, beforePublish = {}) {
+                        currentCoroutineContext().cancel()
+                        destination
+                    }
+                }
+            save.join()
+
+            assertTrue(save.isCancelled)
+            assertEquals(0, queries)
+            assertTrue(provider.openModes.isEmpty())
+            assertArrayEquals(byteArrayOf(), document.readBytes())
+        }
+
+    @Test
+    fun ownerRetiredDuringSizeQueryNeverOpensTheOutput() =
+        runBlocking {
+            var owned = true
+            provider.reportSize = false
+            provider.beforeQueryResult = { owned = false }
+            val ownerRetired = CancellationException("synthetic owner retirement")
+
+            val failure = runCatching { save { if (!owned) throw ownerRetired } }.exceptionOrNull()
+
+            assertSame(ownerRetired, generateSequence(failure) { it.cause }.last())
+            assertTrue(provider.openModes.isEmpty())
+            assertArrayEquals(byteArrayOf(), document.readBytes())
+        }
+
+    @Test
+    fun ownerRetiredDuringOpenClosesTheStreamWithoutWriting() =
+        runBlocking {
+            var owned = true
+            var opens = 0
+            var closed = false
+            val output =
+                object : ByteArrayOutputStream() {
+                    override fun close() {
+                        super.close()
+                        closed = true
+                    }
+                }
+            shadowOf(context.contentResolver).registerOutputStreamSupplier(destination) {
+                opens++
+                owned = false
+                output
+            }
+            val ownerRetired = CancellationException("synthetic owner retirement")
+
+            val failure = runCatching { save { if (!owned) throw ownerRetired } }.exceptionOrNull()
+
+            assertSame(ownerRetired, generateSequence(failure) { it.cause }.last())
+            assertTrue(closed)
+            assertEquals(1, opens)
+            assertEquals(0, output.size())
+            assertArrayEquals(byteArrayOf(), document.readBytes())
         }
 
     @Test
@@ -129,13 +204,13 @@ class DocumentSaveRollbackCoverageTest {
     @Test
     fun failureAfterOpenDoesNotClearContentsIfTheOriginalSizeWasNonzeroOrUnknown() =
         runBlocking {
-            document.writeBytes(byteArrayOf(32, 33))
             val ownerRetired = CancellationException("synthetic owner retirement")
             for (reportSize in listOf(true, false)) {
+                document.writeBytes(byteArrayOf(32, 33))
                 provider.reportSize = reportSize
                 provider.openModes.clear()
 
-                val failure = runCatching { save(ownerCheckAfterOpen(ownerRetired)) }.exceptionOrNull()
+                val failure = runCatching { save(ownerCheckAfterCopy(ownerRetired)) }.exceptionOrNull()
 
                 assertSame(ownerRetired, generateSequence(failure) { it.cause }.last())
                 // The normal write is all the provider saw. No rollback operation reopened or deleted the URI.
@@ -144,11 +219,53 @@ class DocumentSaveRollbackCoverageTest {
             }
         }
 
-    private fun ownerCheckAfterOpen(failure: CancellationException): () -> Unit =
-        { if (provider.openModes.isNotEmpty()) throw failure }
+    @Test
+    fun nextSaveToTheSameUriSettlesAfterRollback() =
+        runBlocking {
+            val rollbackStarted = CompletableDeferred<Unit>()
+            val nextQuery = CompletableDeferred<Unit>()
+            val releaseRollback = CountDownLatch(1)
+            provider.beforeQueryResult = {
+                if (rollbackStarted.isCompleted) nextQuery.complete(Unit)
+            }
+            provider.beforeTruncate = {
+                rollbackStarted.complete(Unit)
+                check(releaseRollback.await(5, TimeUnit.SECONDS))
+            }
+            val nextPayload = byteArrayOf(32, 33)
+            val nextSource = temporary.newFile("next-source.bin").apply { writeBytes(nextPayload) }
+            val ownerRetired = CancellationException("synthetic owner retirement")
+            val retiredSave = async { runCatching { save(ownerCheckAfterCopy(ownerRetired)) }.exceptionOrNull() }
+            try {
+                withTimeout(5_000) { rollbackStarted.await() }
+                val nextSave =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        saveDocumentToChosenDestination(context, nextSource, beforePublish = {}) { destination }
+                    }
+                assertNull(withTimeoutOrNull(100) { nextQuery.await() })
+                releaseRollback.countDown()
+                nextSave.await()
+
+                assertSame(ownerRetired, generateSequence(retiredSave.await()) { it.cause }.last())
+                assertEquals(listOf("w", "wt", "w"), provider.openModes)
+                assertArrayEquals(nextPayload, document.readBytes())
+            } finally {
+                releaseRollback.countDown()
+            }
+        }
+
+    private fun ownerCheckAfterCopy(failure: CancellationException): () -> Unit =
+        {
+            if (document.length() == payload.size.toLong()) throw failure
+        }
 
     private suspend fun save(beforePublish: () -> Unit = {}) =
-        saveDocumentToChosenDestination(context, source, beforePublish) { destination }
+        saveDocumentToChosenDestination(
+            context = context,
+            source = source,
+            beforePublish = beforePublish,
+            selectDestination = { destination },
+        )
 
     /** The first stream writes one byte. The reopening records the partial size before it truncates. */
     private fun recordPartialWrite(afterWrite: () -> Unit): List<Long> {

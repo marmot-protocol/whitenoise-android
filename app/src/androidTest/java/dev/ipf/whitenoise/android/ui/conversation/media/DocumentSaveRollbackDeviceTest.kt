@@ -6,7 +6,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,14 +26,13 @@ class DocumentSaveRollbackDeviceTest {
                 source.writeBytes(bytes)
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", destination)
                 val retired = IllegalStateException("Fixture owner retired")
-                var checks = 0
                 val result =
                     runCatching {
                         saveDocumentToChosenDestination(
                             context = context,
                             source = source,
                             beforePublish = {
-                                if (++checks == 2) {
+                                if (destination.length() == bytes.size.toLong()) {
                                     assertArrayEquals(bytes, destination.readBytes())
                                     throw retired
                                 }
@@ -46,7 +44,6 @@ class DocumentSaveRollbackDeviceTest {
                 // This was an empty file. Rollback must restore it through the real resolver without deleting it.
                 assertArrayEquals(byteArrayOf(), destination.readBytes())
                 assertArrayEquals(bytes, source.readBytes())
-                assertEquals(2, checks)
             } finally {
                 source.delete()
                 destination.delete()

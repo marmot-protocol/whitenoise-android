@@ -111,17 +111,18 @@ class DocumentDestinationAppLockCoverageTest {
         }
     }
 
-    /** A save whose owner is gone once the picker returns writes nothing and removes the empty document. */
+    /** A save whose owner is gone once the picker returns leaves the unused destination alone. */
     @Test
-    fun ownerRevokedWhilePickingWritesNothingAndRemovesTheEmptyDocument() {
+    fun ownerRevokedWhilePickingLeavesTheEmptyDocumentIntact() {
         mountFallback()
         var owned = true
         val save = startSave(beforeCopy = { if (!owned) throw CancellationException("owner changed") })
         createDocument(empty = true)
         owned = false
         deliverCreated()
-        awaitIo { save.isCompleted && !documentFile().exists() }
+        awaitIo { save.isCompleted }
         composeRule.runOnIdle { assertTrue("a revoked owner must not finish the save", save.isCancelled) }
+        assertArrayEquals(byteArrayOf(), documentFile().readBytes())
     }
 
     /** A destination returned while locked cancels the old caller, notices once and deletes the empty output. */
@@ -384,6 +385,8 @@ private const val FIXTURE_DOCUMENTS = "dev.ipf.whitenoise.android.test.documents
 class FixtureDocuments : ContentProvider() {
     val openModes = mutableListOf<String>()
     val sizesBeforeTruncation = mutableListOf<Long>()
+    var beforeQueryResult: () -> Unit = {}
+    var beforeTruncate: () -> Unit = {}
     var reportSize = true
     var truncateFailure: RuntimeException? = null
 
@@ -399,6 +402,7 @@ class FixtureDocuments : ContentProvider() {
         sortOrder: String?,
     ): Cursor? {
         val file = fileFor(uri).takeIf(File::isFile) ?: return null
+        beforeQueryResult()
         return MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply {
             addRow(arrayOf<Any?>(if (reportSize) file.length() else null))
         }
@@ -413,6 +417,7 @@ class FixtureDocuments : ContentProvider() {
         val file = fileFor(uri)
         if (mode == "wt") {
             sizesBeforeTruncation += file.length()
+            beforeTruncate()
             truncateFailure?.let { throw it }
         }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))

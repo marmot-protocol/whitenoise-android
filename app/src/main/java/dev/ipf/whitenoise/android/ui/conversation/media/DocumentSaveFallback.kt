@@ -20,12 +20,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.state.KeyedMutexPool
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -33,6 +33,9 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+/** An attachment save owns its destination through both the copy and any rollback. */
+private val pickedDocumentWrites = KeyedMutexPool()
 
 /**
  * Last-resort destination picker for general documents when MediaStore cannot
@@ -119,7 +122,7 @@ internal fun rememberDocumentSaveFallback(
 
 /**
  * Holds [source] until the chosen CREATE_DOCUMENT destination is settled.
- * [beforePublish] checks ownership before writing and after closing the output.
+ * [beforePublish] checks ownership at the provider boundaries and after closing the output.
  */
 internal suspend fun saveDocumentToChosenDestination(
     context: Context,
@@ -127,39 +130,22 @@ internal suspend fun saveDocumentToChosenDestination(
     beforePublish: () -> Unit,
     selectDestination: suspend () -> Uri,
 ) {
-    val caller = currentCoroutineContext()
     AttachmentPlaintextCache.protectPublicationFile(source)
     try {
         val destination = selectDestination()
-        // Once the picker has delivered a URI, caller cancellation must still settle its destination.
-        withContext(NonCancellable + Dispatchers.IO) {
-            writePickedDocument(context, source, destination, beforePublish, caller::ensureActive)
+        pickedDocumentWrites.withLock(destination.normalizeScheme().toString()) {
+            withContext(Dispatchers.IO) {
+                copyDocumentToDestination(
+                    context = context,
+                    source = source,
+                    destination = destination,
+                    checkCancellation = { ensureActive() },
+                    requireOwner = beforePublish,
+                )
+            }
         }
     } finally {
         AttachmentPlaintextCache.unprotectPublicationFile(source)
-    }
-}
-
-/** Keeps the owner checks around the write, with cleanup on the same IO dispatcher. */
-@Suppress("TooGenericExceptionCaught")
-private fun writePickedDocument(
-    context: Context,
-    source: File,
-    destination: Uri,
-    beforePublish: () -> Unit,
-    checkCancellation: () -> Unit,
-) {
-    try {
-        beforePublish()
-        checkCancellation()
-    } catch (failure: Throwable) {
-        discardEmptyCreatedDocument(context, destination)
-        throw failure
-    }
-
-    copyDocumentToDestination(context, source, destination, checkCancellation) {
-        beforePublish()
-        checkCancellation()
     }
 }
 
