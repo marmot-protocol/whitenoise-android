@@ -161,7 +161,8 @@ class AutomaticAvLaneTest {
         holder.start()
         awaitTimedWait(holder)
 
-        val match = queue("match")
+        // The waiting holder may claim the match before its thread is ever seen parked, so don't wait for that.
+        val match = queue("match", awaitInLine = false)
 
         assertEquals("match", claim.get(WAIT_MS, TimeUnit.MILLISECONDS))
         assertEquals(Turn.CLAIMED, match.await())
