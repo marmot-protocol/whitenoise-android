@@ -27,8 +27,13 @@ internal fun notificationDeliveryControllerFiles(): List<File> = splitOwnerFiles
 /** Reads the whole notification delivery controller: the class file and its topic extension files. */
 internal fun notificationDeliveryControllerSource(): String = notificationDeliveryControllerFiles().joinToString("\n") { it.readText() }
 
-/** Lists `LocalNotificationPresenter.kt` followed by its topic extension files. */
-internal fun localNotificationPresenterFiles(): List<File> = splitOwnerFiles("notifications", "LocalNotificationPresenter")
+/**
+ * Lists `LocalNotificationPresenter.kt` followed by its topic extension files and the owners that took over
+ * presenter work, so presenter source gates keep seeing every moved live-card rewrite.
+ */
+internal fun localNotificationPresenterFiles(): List<File> =
+    splitOwnerFiles("notifications", "LocalNotificationPresenter") +
+        appModuleFile("src/main/java/dev/ipf/whitenoise/android/notifications/NotificationSenderNameRefresh.kt")
 
 /** Reads the whole local notification presenter: the class file and its topic extension files. */
 internal fun localNotificationPresenterSource(): String = localNotificationPresenterFiles().joinToString("\n") { it.readText() }

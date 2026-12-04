@@ -1135,19 +1135,6 @@ class ChatsController private constructor(
         foldChatRow(merged)
     }
 
-    private fun restoreRemovedChatRow(snapshot: RemovedChatRowSnapshot) {
-        val rowKey = chatRowKey(snapshot.row.groupIdHex)
-        if (chatRowsByGroup.containsKey(rowKey)) return
-        chatRowsByGroup[rowKey] = snapshot.row
-        activitySequenceByGroup[rowKey] = snapshot.activitySequence
-        snapshot.optimisticState?.let { state ->
-            optimisticChatListPreviewByGroup[rowKey] = state
-            materializeOptimisticChatListPreview(rowKey, state)
-        }
-        noteMaterializedGroupMembershipChanged(removal = MembershipRemoval.None)
-        scheduleRecompute()
-    }
-
     /**
      * Flip the archived flag on `groupIdHex` from the chat-list surface
      * (swipe / long-press menu). Mirrors `ConversationController.setArchived`
@@ -1252,60 +1239,12 @@ class ChatsController private constructor(
         intent: OptimisticArchiveIntent,
     ) = archiveActions.finish(groupIdHex, intent)
 
-    /**
-     * Leave `groupIdHex` from the chat-list long-press menu. Mirrors the
-     * conversation-screen guard: a sole admin in a multi-member group is
-     * blocked (the group would lose its only admin); a sole admin in a
-     * single-member group resets local protocol state without publishing a
-     * leave that has no remaining participant. Both paths share `GroupProjector`'s
-     * pure predicates so the safety levels stay aligned — see
-     * [ConversationController.leaveGroup] for the canonical reference.
-     *
-     * Re-read the native durable row and full authoritative group details at the
-     * commit boundary. A failed or inconsistent roster preserves local history.
-     * Last-member removal uses native forget and the existing Android cleanup journal.
-     */
+    /** Leave with the current binding and the authoritative native roster. */
     suspend fun leaveGroup(
         groupIdHex: String,
         deleteAfterLeave: Boolean = false,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean {
-        val account = accountRef ?: return false
-        val epoch = bindEpoch
-        val runtime = appState.runtimeGeneration
-        val attempt =
-            ChatListDepartureAttempt(
-                account,
-                groupIdHex,
-                boundAccountIdHex(),
-                { chatListDepartureIsCurrent(account, epoch, runtime) },
-                onStage,
-            )
-        if (!attempt.isCurrent()) return false
-        onStage(ChatDepartureStage.CHECKING)
-        return runCatchingCancellable {
-            val departed = departCapturedChat(attempt, deleteAfterLeave)
-            if (!departed || !attempt.isCurrent()) return@runCatchingCancellable false
-            attempt.soleMemberResult?.let { return@runCatchingCancellable it }
-            if (attempt.cleanupOnly && deleteAfterLeave) {
-                completeDepartedChatCleanup(groupIdHex, onStage)
-            } else {
-                finishChatListDeparture(attempt, deleteAfterLeave)
-            }
-        }.onFailure {
-            if (attempt.isCurrent()) {
-                appState.presentFailure(
-                    if (attempt.demoted) {
-                        R.string.toast_demoted_but_couldnt_leave
-                    } else {
-                        R.string.toast_couldnt_leave_chat
-                    },
-                    if (attempt.demoted) "CHAT_LEAVE_AFTER_DEMOTE" else "CHAT_LEAVE",
-                    it,
-                )
-            }
-        }.getOrDefault(false)
-    }
+    ): Boolean = runChatListDeparture(groupIdHex, deleteAfterLeave, onStage)
 
     /** Explicit single-chat departure; unconfirmed leave never admits local deletion. */
     suspend fun leaveAndDeleteFromChatList(
@@ -1318,11 +1257,7 @@ class ChatsController private constructor(
             onStage = onStage,
         )
 
-    /**
-     * Local-only chat-list wipe: hide the row optimistically, run client cleanup
-     * + [deleteGroupLocal], and never touch MLS membership. Used by bulk Delete
-     * local (#1169) so still-member groups stay joined.
-     */
+    /** Delete local history and retain native membership unless the caller explicitly requests a forget. */
     internal suspend fun deleteGroupLocalFromChatList(
         groupIdHex: String,
         notify: Boolean = true,
@@ -1331,152 +1266,21 @@ class ChatsController private constructor(
         forgetProtocol: Boolean = false,
         requireNativeEligibility: Boolean = false,
     ): Boolean =
-        accountRef?.let { account ->
-            val epoch = bindEpoch
-            val runtime = appState.runtimeGeneration
-            val isCurrent = {
-                chatListDepartureIsCurrent(account, epoch, runtime) && appState.retainedAccountReactivationRef == null
-            }
-            if (!isCurrent()) return@let false
-            var removedSnapshot: RemovedChatRowSnapshot? = null
-            var nativeCommitted = false
-            val wipe =
-                runCatching {
-                    requireLocalDeleteEligibility(account, groupIdHex, requireNativeEligibility, isCurrent)
-                    appState.deleteChatGroupLocalWithRecovery(
-                        LocalGroupRemovalRequest(account, groupIdHex, forgetProtocol),
-                        isCurrent,
-                        observer.readinessBudget,
-                        onAdmitted = { removedSnapshot = removeChatRowOptimistically(groupIdHex) },
-                    ) {
-                        nativeCommitted = true
-                        if (isCurrent()) observer.onNativeCommitted()
-                    }
-                }
-            val failure = wipe.exceptionOrNull()
-            if (failure != null) {
-                appState.schedulePendingLocalGroupDeleteCleanup(retryTransport = true)
-                if (isCurrent()) {
-                    if (nativeCommitted) {
-                        removeChatRow(groupIdHex, removal = MembershipRemoval.LocalDeletion)
-                        finishRemovedChatRowClientState(groupIdHex)
-                    } else {
-                        removedSnapshot?.let(::restoreRemovedChatRow)
-                    }
-                }
-                if (failure is CancellationException) throw failure
-                if (isCurrent() && observer.presentsFailure) {
-                    // The retry keeps this removal's wording, so a retried abandonment never reads as a delete.
-                    appState.presentLocalDeleteFailure(
-                        wording.failureTitle,
-                        failure,
-                        detail = AppText.Resource(wording.failureDetail),
-                        notice =
-                            appState.localDeleteRetryNotice(account, groupIdHex, isCurrent) {
-                                deleteGroupLocalFromChatList(
-                                    groupIdHex,
-                                    wording = wording,
-                                    forgetProtocol = forgetProtocol,
-                                    requireNativeEligibility = requireNativeEligibility,
-                                )
-                            },
-                    )
-                }
-                if (isCurrent()) observer.onFailure(failure)
-                false
-            } else if (isCurrent()) {
-                val success = wording.success.takeIf { notify }
-                completeChatLocalRemoval(account, groupIdHex, wipe.getOrDefault(false), success, observer)
-                true
-            } else {
-                false
-            }
-        } ?: false
+        runLocalChatListRemoval(
+            groupIdHex,
+            notify,
+            wording,
+            observer,
+            forgetProtocol,
+            requireNativeEligibility,
+        )
 
-    /** A failed or inconsistent authoritative read is an error, never an inferred normal-member path. */
-    internal suspend fun prepareChatListDeparture(groupIdHex: String): List<AppGroupMemberRecordFfi> {
-        val account = accountRef ?: throw CancellationException("Account no longer active")
-        val epoch = bindEpoch
-        val runtime = appState.runtimeGeneration
-        val activeId = boundAccountIdHex()
-        val row = appState.marmotIo { chatListRow(account, groupIdHex) }
-        requireChatListDepartureCurrent(account, epoch, runtime)
-        check(row?.leaveRequestPending != true) { "Departure is awaiting native confirmation" }
-        if (row?.selfMembership?.isNonMember() == true) return emptyList()
-        val details = chatDepartureGroupDetails(account, groupIdHex)
-        requireChatListDepartureCurrent(account, epoch, runtime)
-        return if (details == null) {
-            check(row == null) { "Native group changed during departure preparation" }
-            emptyList()
-        } else {
-            val resolution = resolveAuthoritativeGroupRoster(details, activeId)
-            check(details.group.groupIdHex.equals(groupIdHex, ignoreCase = true) && resolution.invariant == null) {
-                "Authoritative group roster unavailable"
-            }
-            val applied = resolution.applied
-            val handoverRequired =
-                !GroupProjector.shouldDissolveAsSoleMember(applied.members, activeId) &&
-                    GroupProjector.isSoleAdminWithOtherMembers(applied.group, activeId, resolution.uniqueMemberCount)
-            if (handoverRequired) {
-                applied.members
-                    .filter { GroupProjector.canTransferAdminTo(applied.group, it, activeId) }
-                    .also { check(it.isNotEmpty()) { "No eligible administrator successor" } }
-            } else {
-                emptyList()
-            }
-        }
-    }
-
-    /** Grant only after revalidation; the ordinary departure path then reconciles roles, Leave and cleanup. */
+    /** Revalidate a handover, grant the role if needed, then leave and clean up. */
     suspend fun transferAdminThenDeleteFromChatList(
         groupIdHex: String,
         newAdmin: AppGroupMemberRecordFfi,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean {
-        val account = accountRef ?: return false
-        val epoch = bindEpoch
-        val runtime = appState.runtimeGeneration
-        val isCurrent = { chatListDepartureIsCurrent(account, epoch, runtime) }
-        val grant =
-            runCatchingCancellable {
-                appState.withGroupCommitLock(account, groupIdHex) {
-                    if (!isCurrent()) return@withGroupCommitLock false
-                    val candidates = prepareChatListDeparture(groupIdHex)
-                    if (!isCurrent()) return@withGroupCommitLock false
-                    // A remote handover may already have removed the need to grant; never replay it blindly.
-                    if (candidates.isNotEmpty()) {
-                        check(candidates.any { it.memberIdHex.equals(newAdmin.memberIdHex, ignoreCase = true) }) {
-                            "Administrator successor changed"
-                        }
-                        val promoted =
-                            appState.runGroupChange(
-                                account,
-                                groupIdHex,
-                                actionLabel = R.string.group_action_transfer_and_leave,
-                                affectedMemberIds = listOf(newAdmin.memberIdHex),
-                            ) {
-                                appState.marmotIo(MarmotTraceSection.PROMOTE_ADMIN) {
-                                    promoteAdminDetailed(account, groupIdHex, newAdmin.memberIdHex)
-                                }
-                            }
-                        if (isCurrent()) {
-                            onStage(ChatDepartureStage.ADMIN_GRANTED)
-                            appState.attachedChatList.applyLocalGroupUpdate(promoted.details.group)
-                        }
-                    }
-                    true
-                }
-            }.onFailure {
-                if (isCurrent()) {
-                    appState.presentFailure(R.string.toast_couldnt_update_admin, "CHAT_DELETE_ADMIN_TRANSFER", it)
-                }
-            }.getOrDefault(false)
-        return grant &&
-            isCurrent() &&
-            leaveAndDeleteFromChatList(groupIdHex) { stage ->
-                if (stage != ChatDepartureStage.CHECKING) onStage(stage)
-            }
-    }
+    ): Boolean = runChatListAdminHandover(groupIdHex, newAdmin, onStage)
 
     private val batchActions = ChatListBatchActions(this)
 

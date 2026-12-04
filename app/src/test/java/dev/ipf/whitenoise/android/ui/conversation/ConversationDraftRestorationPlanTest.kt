@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.editor.EditorPixelSize
 import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorSourceInfo
 import dev.ipf.whitenoise.android.media.editor.editorDigest
+import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import org.junit.Assert.assertEquals
@@ -56,6 +57,25 @@ class ConversationDraftRestorationPlanTest {
         assertEquals(listOf(slot(fresh.id)), projected.media)
         assertEquals(mapOf(fresh.id to inputs.backedPhotos.getValue(fresh.id)), projected.inputs.backedPhotos)
         assertTrue(projected.inputs.preparedPhotos.isEmpty())
+    }
+
+    /** A replacement composer may still have the saved picker slot for a pending native removal. */
+    @Test
+    fun pendingVisualRemovalFencesSavedSlotAndKeepsANewOccurrenceOfTheSameUri() {
+        val removed = slot("saved-picker")
+        val fresh = removed.copy(id = "fresh-picker")
+        val id = stagedPhotoAttachmentId("account", "group", removed.id)
+        val video = attachment(id, "video/mp4")
+        val inputs = emptyInputs().copy(slots = listOf(removed, fresh))
+
+        // The native copy can still be preparing or already deleted while the tombstone remains active.
+        for (attachments in listOf(listOf(video), emptyList())) {
+            val plan = planDraftRestoration(inputs, "account", "group", attachments, setOf(id))
+
+            assertEquals(listOf(fresh), plan.retainedSlots)
+            assertTrue(plan.reconciliation.unmatched.isEmpty())
+            assertTrue(plan.reconciliation.mediaBySlotId.isEmpty())
+        }
     }
 
     /** A restored document removed from the native draft leaves the shelf and its prepared bytes. */

@@ -1517,7 +1517,7 @@ class WhiteNoiseAppState private constructor(
     // staleness-exempt: observable draft version combined into the composer revision.
     private var draftHydrationRevision by mutableIntStateOf(0)
 
-    /** Only committed cleanup of this exact owner may refresh its native-restored media shelf. */
+    /** Revision used to reconcile this exact owner's native-restored media shelf during cleanup. */
     internal fun nativeComposerCleanupRevision(
         accountRef: String?,
         groupIdHex: String,
@@ -1806,7 +1806,7 @@ class WhiteNoiseAppState private constructor(
         get() = notificationDelivery.notificationDeliveryModeBusy
     internal val notificationBatteryPolicy: NotificationBatteryPolicy
         get() = notificationDelivery.notificationBatteryPolicy
-    internal val notificationCandidateReads = NotificationCandidateReadCoordinator(notificationScope, Dispatchers.IO)
+    internal val notificationCandidateGate = newNotificationCandidateGate()
     internal val notificationFirstPostContentCoordinator =
         NotificationFirstPostContentCoordinator(notificationScope, notificationDispatcher, SystemClock::elapsedRealtime)
     internal val notificationContentResolution by lazy {

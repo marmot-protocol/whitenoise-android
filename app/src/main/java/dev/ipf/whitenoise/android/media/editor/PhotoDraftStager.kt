@@ -361,36 +361,23 @@ internal class PhotoDraftStager(
         groupIdHex: String,
         photo: DraftBackedPhoto,
     ) {
-        val result =
-            drafts.removeAttachment(
-                accountRef = accountRef,
-                groupIdHex = groupIdHex,
-                attachmentId = photo.attachment.id,
-                expectedDigest = photo.attachmentDigest,
-            )
-        if (result is MessageDraftMutationResult.Success) {
-            val lease = result.previousEditorSession?.sourceLeaseId ?: photo.sourceLeaseId
-            withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(lease) } }
-        }
+        removeAttachment(accountRef, groupIdHex, photo.attachment.id, photo.attachmentDigest, photo.sourceLeaseId)
     }
 
-    suspend fun removePrepared(
+    /** Removes the exact native attachment and releases the editor lease only after the native commit. */
+    suspend fun removeAttachment(
         accountRef: String,
         groupIdHex: String,
-        photo: DraftPreparedPhoto,
-    ) {
-        val result =
-            drafts.removeAttachment(
-                accountRef = accountRef,
-                groupIdHex = groupIdHex,
-                attachmentId = photo.attachment.id,
-                expectedDigest = photo.attachmentDigest,
-            )
+        attachmentId: String,
+        expectedDigest: String? = null,
+        fallbackLeaseId: String? = null,
+    ): MessageDraftMutationResult {
+        val result = drafts.removeAttachment(accountRef, groupIdHex, attachmentId, expectedDigest)
         if (result is MessageDraftMutationResult.Success) {
-            result.previousEditorSession?.sourceLeaseId?.let { lease ->
-                withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(lease) } }
-            }
+            val lease = result.previousEditorSession?.sourceLeaseId ?: fallbackLeaseId
+            if (lease != null) withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(lease) } }
         }
+        return result
     }
 
     /** Reopens [attachment]'s committed editor session, inspecting its source in its pick's draft's [domain]. */
