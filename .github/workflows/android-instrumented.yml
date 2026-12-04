@@ -178,6 +178,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsImeTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysAccessibilityAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/ProfileKeyWipeConfirmationAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteCloseAndroidTest.kt'
       # The wipe confirmation's 200% RTL keyboard geometry depends on its own layout, its action labels and the
       # shared dialog width and renderers; Robolectric gives dialog windows the full screen, so only the emulator
       # sees the narrowed window.
@@ -232,6 +233,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/WarmResumeFirstUsefulFrameTest.kt'
       # Retained content and banner assertions inspect actual Android draws at foreground handoff.
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationRetainedTranscriptFirstFrameAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchFirstFrameAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationDragSelectionPopupAndroidTest.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnchoredDragSelection.kt'
       - 'config/range-selection-required-cases.txt'
@@ -250,6 +252,9 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationHapticVisualTimingDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationCatchUpAlertDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/LegacyNotificationActionCleanupDeviceTest.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionAccountWork.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionWorkData.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/ForwardMediaReferenceFfiIntegrationTest.kt'
       # Read-aloud highlights are geometry over real font metrics, which
       # Robolectric only simulates. Device evidence must gate changes to them.

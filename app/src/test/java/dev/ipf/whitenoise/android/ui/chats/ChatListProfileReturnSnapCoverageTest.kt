@@ -240,9 +240,10 @@ class ChatListProfileReturnSnapCoverageTest {
                 end = "onPresentProfile = {",
             )
         assertTrue(
-            "direct list opens must carry visible-head provenance into the prepared-route request",
-            "PendingConversationOpen(" in onOpenGroupBlock &&
-                "visibleActiveListHead = visibleHead" in onOpenGroupBlock,
+            "direct list opens must carry visible-head provenance to the conversation route",
+            "openChatFromList(" in onOpenGroupBlock &&
+                "visibleActiveListHead = visibleHead" in onOpenGroupBlock &&
+                "openGroupFromChatList(chatListReturnHeadSnap, visibleActiveListHead)" in mainShell,
         )
     }
 

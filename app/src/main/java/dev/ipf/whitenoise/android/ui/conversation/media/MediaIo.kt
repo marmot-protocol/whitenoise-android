@@ -59,7 +59,7 @@ private fun createCaptureFile(
     suffix: String,
 ): java.io.File? =
     try {
-        val dir = java.io.File(context.cacheDir, "camera").apply { mkdirs() }
+        val dir = java.io.File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }
         java.io.File.createTempFile("capture_", suffix, dir)
     } catch (_: Throwable) {
         null
@@ -136,7 +136,7 @@ internal fun fileProviderUri(
  * startup, and Sign Out & Wipe explicitly revokes access and deletes them.
  */
 internal fun clearMediaTempFiles(context: android.content.Context) {
-    runCatching { AttachmentPlaintextCache.clearUnheldFiles(java.io.File(context.cacheDir, "camera")) }
+    runCatching { AttachmentPlaintextCache.clearUnheldFiles(java.io.File(context.cacheDir, MediaCacheDirs.CAMERA)) }
     runCatching { java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE).deleteRecursively() }
 }
 

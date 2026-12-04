@@ -60,12 +60,10 @@ import dev.ipf.whitenoise.android.core.DateFormatPreference
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
-import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import dev.ipf.whitenoise.android.core.MessageProjector
-import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
@@ -1303,8 +1301,6 @@ class WhiteNoiseAppState private constructor(
     internal val profilePresentations: ScopedCache<String, ProfilePresentation> get() = profiles.profilePresentations
     internal val notificationDisplayNameHints: ScopedCache<String, String> get() = profiles.notificationDisplayNameHints
 
-    private val groupMemberSnapshotLock = Any()
-
     internal val globalBubbleColors =
         ScopedCache<AccountBubbleColorSlot, MutableState<Long?>>(
             registry = accountScopedCaches,
@@ -1356,27 +1352,14 @@ class WhiteNoiseAppState private constructor(
 
     internal fun currentPartialNotice(): TransientNotice? = transientNotices.partial()
 
-    /** Launch geometry belongs to this one profile presentation, never the next request. */
-    internal var pendingProfileContour: dev.ipf.whitenoise.android.ui.settings.SettingsContour? = null
-        private set
-    internal var pendingProfileOrigin by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-        private set
-    internal var pendingProfilePresentationId by mutableLongStateOf(0L)
-        private set
-    var pendingProfileNpub by mutableStateOf<String?>(null)
-        private set
-
-    /** Ephemeral metadata carried by a live user-directory result. */
-    var pendingProfileMetadata by mutableStateOf<UserProfileMetadataFfi?>(null)
-        private set
-
-    /**
-     * Whether the presented profile was opened from user search. Tracked
-     * separately from [pendingProfileMetadata], which is also the fallback for
-     * profile data generally and so cannot identify the entry point.
-     */
-    var pendingProfileFromDiscovery by mutableStateOf(false)
-        private set
+    private val pendingProfileSheet = PendingProfileSheet()
+    internal val pendingProfileContour get() = pendingProfileSheet.pendingProfileContour
+    internal val pendingProfileOrigin get() = pendingProfileSheet.pendingProfileOrigin
+    internal val pendingProfilePresentationId get() = pendingProfileSheet.pendingProfilePresentationId
+    internal val pendingProfileGroupsInCommon get() = pendingProfileSheet.pendingProfileGroupsInCommon
+    val pendingProfileNpub get() = pendingProfileSheet.pendingProfileNpub
+    val pendingProfileMetadata get() = pendingProfileSheet.pendingProfileMetadata
+    val pendingProfileFromDiscovery get() = pendingProfileSheet.pendingProfileFromDiscovery
 
     // staleness-exempt: observable relationship version consumed as a Compose key.
     var relationshipRevision by mutableLongStateOf(0L)
@@ -1524,13 +1507,7 @@ class WhiteNoiseAppState private constructor(
     internal val profileRevisionForCompose: ProfilePresentationRevision
         get() = ProfilePresentationRevision(profileRevision, contactDetails.contactNicknameRevision)
 
-    private val groupMemberSnapshots =
-        ScopedCache<String, GroupMemberSnapshot>(
-            registry = accountScopedCaches,
-            name = "group-member-snapshots",
-            maxEntries = MAX_GROUP_MEMBER_SNAPSHOT_CACHE_ENTRIES,
-            lock = groupMemberSnapshotLock,
-        )
+    private val groupMemberSnapshots = GroupMemberSnapshotCache(accountScopedCaches)
     internal val longMessageCollapseState =
         LongMessageCollapseState(
             registry = accountScopedCaches,
@@ -3674,7 +3651,7 @@ class WhiteNoiseAppState private constructor(
                 reconcilePendingForwardOwners(refreshedAccounts, requestToken)
                 launchMutation { refreshSignInReviewAfterAccountLoad() }
                 retainProfileAlertsForAccounts(refreshedAccounts) { accountListLifetime.isCurrent(requestToken) }
-                scheduleDisplayAvatarAccountReconciliation(refreshedAccounts, requestToken)
+                scheduleAccountResidueReconciliation(refreshedAccounts, requestToken)
             }
             if (accountListLifetime.isCurrent(requestToken)) publishedAccounts else accounts
         }
@@ -4396,7 +4373,7 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
         settings.reloadMediaAutoDownloadMatrix()
         phase = AppPhase.Onboarding
-        wipeSignedOutMedia(account)
+        clearSignedOutAccountResidue(account)
         notificationDelivery.settleFcmAfterSignOut(next, refreshed)
         notificationDelivery.localNotificationSettings = null
         if (!draftsSaved) present(R.string.toast_draft_save_failed)
@@ -4552,7 +4529,7 @@ class WhiteNoiseAppState private constructor(
             if (!clearHiddenMessagesForAccount(wipedRef)) {
                 appStateDebug { "hidden-message cleanup failed after wipe account=${wipedRef.take(8)}" }
             }
-            purgeWipedAccountSources(wipedRef, wipedShareAccount)
+            clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)
             val refreshedAccountsResult =
                 runCatchingCancellable {
                     marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccounts() }
@@ -5352,25 +5329,13 @@ class WhiteNoiseAppState private constructor(
     fun cachedGroupMemberSnapshot(
         accountRef: String?,
         groupIdHex: String,
-    ): GroupMemberSnapshot? {
-        val key = groupMemberSnapshotKey(accountRef, groupIdHex) ?: return null
-        return synchronized(groupMemberSnapshotLock) {
-            groupMemberSnapshots[key]
-        }
-    }
+    ): GroupMemberSnapshot? = groupMemberSnapshots.read(accountRef, groupIdHex)
 
     fun cacheGroupMemberSnapshot(
         accountRef: String?,
         groupIdHex: String,
         members: List<AppGroupMemberRecordFfi>,
-    ): GroupMemberSnapshot {
-        val snapshot = GroupMemberSnapshot(members)
-        val key = groupMemberSnapshotKey(accountRef, groupIdHex) ?: return snapshot
-        synchronized(groupMemberSnapshotLock) {
-            groupMemberSnapshots.put(key, snapshot)
-        }
-        return snapshot
-    }
+    ): GroupMemberSnapshot = groupMemberSnapshots.store(accountRef, groupIdHex, members)
 
     /**
      * Synchronously drop the active account from the cached member snapshot for
@@ -5386,16 +5351,7 @@ class WhiteNoiseAppState private constructor(
     ) {
         if (accountRef != null) releaseCaptureTarget(accountRef, groupIdHex)
         val key = groupMemberSnapshotKey(accountRef, groupIdHex) ?: return
-        val activeAccountIdHex = activeAccount?.accountIdHex
-        synchronized(groupMemberSnapshotLock) {
-            val current = groupMemberSnapshots[key] ?: return
-            groupMemberSnapshots.put(
-                key,
-                GroupMemberSnapshot(
-                    GroupProjector.membersWithoutActiveAccount(current.members, activeAccountIdHex),
-                ),
-            )
-        }
+        groupMemberSnapshots.removeActiveMember(key, activeAccount?.accountIdHex)
     }
 
     /**
@@ -5411,20 +5367,7 @@ class WhiteNoiseAppState private constructor(
             }
         }.getOrNull()
 
-    fun presentProfilePayload(raw: String): Boolean {
-        val link = ProfileLink.parse(raw) ?: return false
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = null
-        pendingProfileGroupsInCommon = false
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-        pendingProfileNpub = link.npub
-        return true
-    }
-
-    internal var pendingProfileGroupsInCommon by mutableStateOf(false)
-        private set
+    fun presentProfilePayload(raw: String): Boolean = pendingProfileSheet.presentProfilePayload(raw)
 
     /** Requests a profile with its initial groups-in-common view, clearing discovery-only metadata. */
     fun presentProfile(
@@ -5438,29 +5381,13 @@ class WhiteNoiseAppState private constructor(
         groupsInCommon: Boolean = false,
         origin: androidx.compose.ui.geometry.Rect? = null,
         contour: dev.ipf.whitenoise.android.ui.settings.SettingsContour? = null,
-    ) {
-        pendingProfilePresentationId++
-        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
-        pendingProfileContour = contour
-        pendingProfileGroupsInCommon = groupsInCommon
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-        pendingProfileNpub = npub
-    }
+    ) = pendingProfileSheet.presentProfileWithContour(npub, groupsInCommon, origin, contour)
 
     fun presentDiscoveredProfile(
         npub: String,
         profile: UserProfileMetadataFfi?,
         origin: androidx.compose.ui.geometry.Rect? = null,
-    ) {
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
-        pendingProfileGroupsInCommon = false
-        pendingProfileMetadata = profile
-        pendingProfileFromDiscovery = true
-        pendingProfileNpub = npub
-    }
+    ) = pendingProfileSheet.presentDiscoveredProfile(npub, profile, origin)
 
     // Null means the relationship is unreadable, not "not following" — the write
     // side throws without an active account, so a false here would enable a
@@ -5491,15 +5418,7 @@ class WhiteNoiseAppState private constructor(
         presentProfile(npub(accountIdHex))
     }
 
-    fun clearPresentedProfile() {
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = null
-        pendingProfileGroupsInCommon = false
-        pendingProfileNpub = null
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-    }
+    fun clearPresentedProfile() = pendingProfileSheet.clearPresentedProfile()
 
     private val chatCreateOpenTiming = ChatCreateOpenTimingTracker()
 
@@ -5787,7 +5706,6 @@ class WhiteNoiseAppState private constructor(
         internal const val PROFILE_PRESENTATION_WARM_FANOUT = 6
         private const val NOTIFICATION_ENRICHMENT_FANOUT = 4
 
-        private const val MAX_GROUP_MEMBER_SNAPSHOT_CACHE_ENTRIES = 1024
         private const val MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES = 4096
         private const val NOTIFICATION_CONTENT_INVALIDATION_CAPACITY = 512
 

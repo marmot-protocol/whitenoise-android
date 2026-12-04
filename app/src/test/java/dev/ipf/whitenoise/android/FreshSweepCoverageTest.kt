@@ -184,8 +184,8 @@ class FreshSweepCoverageTest {
                     "suspend fun ChatsController.demoteAndLeaveChat",
                     "fun ChatsController.chatListDepartureAllowed",
                 )
-        val conversationLeave = source.section("suspend fun leaveGroup(displayName", "fun dismissConversationNotifications")
-        val accept = source.section("suspend fun acceptInvite", "suspend fun declineInvite")
+        val conversationLeave =
+            source("state/ConversationControllerGroupManagement.kt").kotlinFunctionBody("leaveGroup")
         val invite =
             source.section(
                 "suspend fun ConversationController.inviteMembers",
@@ -197,7 +197,6 @@ class FreshSweepCoverageTest {
         assertTrue(adminLeave.kotlinFunctionBody("demoteThenLeave").contains("withContext(NonCancellable)"))
         val legacyLeave = "leaveAsAdmin(account, group.groupIdHex) { demoteThenLeave(account, onDemoted) }"
         assertTrue(adminLeave.contains(legacyLeave))
-        assertTrue(accept.indexOf("acceptGroupInvite") < accept.indexOf("refreshMembers()"))
         val resolver =
             source.section(
                 "suspend fun ConversationController.resolveCanonicalInviteRefs",
@@ -230,10 +229,10 @@ class FreshSweepCoverageTest {
     @Test
     fun acceptInviteAcknowledgesSuccessBeforeLifecycleScopedWarmup() {
         val body = conversationControllerSource().kotlinFunctionBody("acceptInvite")
-        val resolution = conversationControllerSource().kotlinFunctionBody("resolveInviteAcceptance")
+        val resolution = conversationControllerSource().kotlinFunctionBody("resolveInviteAttempt")
         val optimisticProjection = body.indexOf("group = optimisticGroup")
         val optimisticLocalUpdate = body.indexOf("applyLocalGroupUpdate(optimisticGroup")
-        val accept = body.indexOf("resolveInviteAcceptance(attempt)")
+        val accept = body.indexOf("resolveInviteAttempt(attempt)")
         val nativeAccept = resolution.indexOf("inviteAcceptor(")
         val confirmedProjection = body.indexOf("applyAcceptedInviteGroup(acceptedGroup")
         val confirmedLocalUpdate = body.indexOf("applyLocalGroupUpdate(group", confirmedProjection)

@@ -12,9 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -114,6 +116,22 @@ class NotificationDelayedRosterOwnershipTest : NotificationDelayedRosterFixture(
     fun withheldRosterGatesAutomaticSpeechUntilTheTranscriptReveals() {
         verifyWithheldTranscriptAutoRead()
     }
+}
+
+/** Proves a withheld transcript exposes neither its reveal tag nor its composed message to accessibility. */
+private fun SemanticsNodeInteractionsProvider.assertTranscriptWithheldFromAccessibility() {
+    assertTrue(onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).fetchSemanticsNodes().isEmpty())
+    // The row is composed behind the closed draw gate. Only the unmerged tree keeps cleared semantics, so
+    // finding the message there proves there was a row to hide.
+    assertTrue(
+        "The withheld message was never composed, so nothing here proves it is hidden",
+        onAllNodesWithText(NOTIFIED_BODY, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    // The merged tree is the one a screen reader walks.
+    assertTrue(
+        "A withheld message is exposed to accessibility before its transcript is revealed",
+        onAllNodesWithText(NOTIFIED_BODY).fetchSemanticsNodes().isEmpty(),
+    )
 }
 
 /** Keeps UI and each speech session on independent scripted native subscription handles. */
@@ -425,12 +443,7 @@ abstract class NotificationDelayedRosterFixture {
         assertNull(fixture.appState.cachedGroupMemberSnapshot(TARGET_ACCOUNT, SHARED_GROUP))
         assertEquals(0, fixture.gate.rosterReadCount.get())
         assertEquals(1, fixture.gate.targetRosterReadCount.get())
-        assertTrue(
-            composeRule
-                .onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
-                .fetchSemanticsNodes()
-                .isEmpty(),
-        )
+        composeRule.assertTranscriptWithheldFromAccessibility()
     }
 
     /** Proves roster reveal transfers card and attachment ownership only to the target account. */

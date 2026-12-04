@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation.reactions
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotSelected
@@ -22,6 +25,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.EmojiArt
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -146,6 +150,78 @@ class ReactionDetailsSheetTest {
         composeRule.onNodeWithText(context.getString(R.string.reaction_tap_to_remove)).assertHasClickAction()
         assertEquals(3, filteredReactionParticipants(participants, "👍").size)
         assertEquals(1, filteredReactionParticipants(participants, "🔥").size)
+    }
+
+    /** Peer images and missing-art fallback in the default theme. */
+    @Test
+    fun peerArtworkInLight() = capturePeerArtwork("light", dark = false)
+
+    /** Peer images and missing-art fallback in the dark theme. */
+    @Test
+    fun peerArtworkInDark() = capturePeerArtwork("dark")
+
+    /** Peer images and missing-art fallback on an AMOLED sheet. */
+    @Test
+    fun peerArtworkInAmoled() = capturePeerArtwork("amoled", amoled = true)
+
+    /** Peer images and missing-art fallback at 200% font scale in RTL. */
+    @Test
+    fun peerArtworkInLargeRtl() = capturePeerArtwork("large_rtl", largeRtl = true)
+
+    /** The filter and two rows show their respective images while a third row keeps the shortcode. */
+    private fun capturePeerArtwork(
+        variant: String,
+        dark: Boolean = true,
+        amoled: Boolean = false,
+        largeRtl: Boolean = false,
+    ) {
+        val participants =
+            listOf(
+                ReactionParticipant(ACCOUNT_ID, ":party:", 1uL, "red"),
+                ReactionParticipant(OTHER_ACCOUNT_ID, ":party:", 2uL, "blue"),
+                ReactionParticipant(THIRD_ACCOUNT_ID, ":party:", 3uL, "missing"),
+            )
+        val state = appState()
+        val source =
+            object : ReactionArtworkSource {
+                override fun allowNetwork() = false
+
+                override suspend fun load(
+                    reactionMessageIdHex: String,
+                    allowNetwork: Boolean,
+                ): EmojiArt? {
+                    val color =
+                        when (reactionMessageIdHex) {
+                            "red" -> Color.RED
+                            "blue" -> Color.BLUE
+                            else -> return null
+                        }
+                    val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(color)
+                    return EmojiArt.Decoded(bitmap.asImageBitmap())
+                }
+            }
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReactionArtworkSource provides source,
+                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                    ReactionDetailsContent(
+                        participants,
+                        state,
+                        {},
+                        readState =
+                            ReactionDetailsReadState(
+                                viewerAccountId = ACCOUNT_ID,
+                                tallyArtworkIds = mapOf(":party:" to "blue"),
+                            ),
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("${context.getString(R.string.reaction_filter_all)} · 3").assertIsSelected()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/reaction_details_peer_artwork_$variant.png")
     }
 
     /** An initial failure shows Retry without reporting the bounded preview as a full participant count. */

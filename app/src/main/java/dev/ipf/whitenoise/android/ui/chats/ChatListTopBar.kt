@@ -14,7 +14,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -59,6 +58,7 @@ import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.account.OtherAccountAvatarsRow
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.account.RetainedTopBarAccountAvatar
+import dev.ipf.whitenoise.android.ui.common.BottomPanelSurface
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoffHost
@@ -71,13 +71,12 @@ import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSearchScanStatus
 import dev.ipf.whitenoise.android.ui.conversation.allowsSearchSteps
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerViewportHorizontalPadding
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.KeyboardArrowDown
 import dev.ipf.whitenoise.android.ui.icons.filled.KeyboardArrowUp
 import dev.ipf.whitenoise.android.ui.profile.AddIdentitySheet
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
-import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
 import dev.ipf.whitenoise.android.ui.updates.AppUpdateIconButton
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 
@@ -479,8 +478,8 @@ internal fun ConversationSearchTopBar(
 /**
  * Search match navigation pinned above the keyboard while in-chat search is
  * open: a centered result count with previous/next steppers on the trailing
- * edge. Lives in the conversation `bottomBar` slot in place of the composer,
- * mirroring the composer's `navigationBarsPadding().imePadding()` so it rides
+ * edge. Lives in the conversation `bottomBar` slot in place of the composer, on
+ * the same rounded [BottomPanelSurface] as the message selection bar, and rides
  * up with the soft keyboard rather than hiding behind it. While the full-history
  * scan loads the arrows stay disabled and no partial count is shown; a failed
  * scan labels the count as loaded-only and offers a retry (#2873).
@@ -495,17 +494,15 @@ internal fun ConversationSearchNavBar(
     onRetryScan: () -> Unit,
 ) {
     val navEnabled = status.allowsSearchSteps(matchCount)
-    Surface(
-        border = amoledSurfaceBorderStroke(),
-        tonalElevation = WhiteNoiseElevation.Docked,
+    BottomPanelSurface(
+        modifier = Modifier.navigationBarsPadding().imePadding(),
+        horizontalPadding = ComposerViewportHorizontalPadding,
     ) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(start = 16.dp, end = 4.dp),
+                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

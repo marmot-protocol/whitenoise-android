@@ -123,7 +123,7 @@ internal fun conversationSettingsShortcut(
                         kind = NotificationTargetKind.MESSAGE,
                     ),
                 notificationKey = shortcutId,
-                tapToken = NotificationTapTokens.create(context).tokenFor(shortcutId),
+                tapToken = NotificationTapTokens.create(context).tokenFor(shortcutId, accountRef),
             )
         }
     return ShortcutInfoCompat

@@ -14,6 +14,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val WAVE_DISMISSAL_READ_TIMEOUT_MS = 5_000L
 
+/** Keys are `<account length>:<account>:<group>:<message>`, so a whole account can be dropped on wipe. */
+internal const val WAVE_DISMISSAL_PREFERENCES_NAME = "whitenoise.wave_dismissals"
+
 /** Only an Android action dismissal; membership and send acceptance remain native-owned. */
 internal class WaveHiDismissal(
     val dismissed: Boolean,
@@ -25,7 +28,7 @@ internal suspend fun loadWaveHiDismissal(
     key: String,
 ): WaveHiDismissal =
     withContext(Dispatchers.IO) {
-        val preferences = context.getSharedPreferences("whitenoise.wave_dismissals", Context.MODE_PRIVATE)
+        val preferences = context.getSharedPreferences(WAVE_DISMISSAL_PREFERENCES_NAME, Context.MODE_PRIVATE)
         WaveHiDismissal(preferences.getBoolean(key, false)) {
             preferences.edit().putBoolean(key, true).apply()
         }
