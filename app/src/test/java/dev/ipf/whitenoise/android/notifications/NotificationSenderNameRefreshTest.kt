@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,6 +53,11 @@ class NotificationSenderNameRefreshTest {
                 .edit()
                 .clear()
                 .commit()
+            context
+                .getSharedPreferences("whitenoise.profile_notification_overrides", Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
             assertTrue(NotificationPreviewPreferences.setEnabled(context, true, scrub = { true }))
             presenter.ensureChannels()
         }
@@ -69,11 +75,15 @@ class NotificationSenderNameRefreshTest {
             assertEquals(ORIGINAL_NAME, lastSenderName(ACCOUNT_B))
         }
 
-    /** A rewritten card keeps the opaque account scope its contact picture is resolved under. */
+    /** A rewritten card carries the account scope its contact picture resolves under, even when it lacked one. */
     @Test
-    fun renamedCardKeepsItsContactPictureScope() =
+    fun renamedCardCarriesItsContactPictureScope() =
         runBlocking {
             post(ACCOUNT_A)
+            val live = snapshot(ACCOUNT_A)
+            val unscoped = live.notification.clone().apply { extras.remove(CONTACT_PICTURE_ACCOUNT_SCOPE_EXTRA) }
+            manager.notify(live.tag, live.id, unscoped)
+            assertNull(card(ACCOUNT_A).extras.getString(CONTACT_PICTURE_ACCOUNT_SCOPE_EXTRA))
 
             assertEquals(1, presenter.refreshContactSenderName(ACCOUNT_A, SENDER, "Maya"))
 
@@ -156,12 +166,14 @@ class NotificationSenderNameRefreshTest {
         assertTrue(presenter.show(update(account), shortNpub = { it }))
     }
 
-    /** Reads [account]'s live message card. */
-    private fun card(account: String): Notification =
+    /** Reads [account]'s live message card with its platform tag and id. */
+    private fun snapshot(account: String): StatusBarNotification =
         manager.activeNotifications
             .filter { (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
-            .single { snapshot: StatusBarNotification -> snapshot.tag.orEmpty().startsWith("$account|") }
-            .notification
+            .single { it.tag.orEmpty().startsWith("$account|") }
+
+    /** Reads [account]'s live message card. */
+    private fun card(account: String): Notification = snapshot(account).notification
 
     /** Reads the sender name of [account]'s newest card line. */
     private fun lastSenderName(account: String): String? =
@@ -200,7 +212,7 @@ class NotificationSenderNameRefreshTest {
     private companion object {
         const val ACCOUNT_A = "account-a"
         const val ACCOUNT_B = "account-b"
-        const val SENDER = "sender"
+        const val SENDER = "5e1de75e1de75e1de75e1de75e1de75e1de75e1de75e1de75e1de75e1de75e1d"
         const val ORIGINAL_NAME = "Original"
     }
 }
