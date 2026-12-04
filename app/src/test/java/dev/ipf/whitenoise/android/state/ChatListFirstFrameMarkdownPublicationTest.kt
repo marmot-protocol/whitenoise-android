@@ -9,6 +9,8 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
+import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -91,10 +93,15 @@ class ChatListFirstFrameMarkdownPublicationTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun lateFallbackCannotPublishOrReleaseTheNextBindingsSameText() =
+    fun lateFallbacksCannotPublishOrReleaseTheNextBindingsReservations() =
         runTest {
-            val rows = listOf(notificationChatListRow().copy(lastMessage = notifiedMessagePreview()))
-            val requests = mutableListOf<CompletableDeferred<MarkdownDocumentFfi>>()
+            val row = notificationChatListRow()
+            val textPreview = notifiedMessagePreview()
+            val mediaPreview = textPreview.copy(messageIdHex = "e3".repeat(32), plaintext = "")
+            val mediaRow = row.copy(groupIdHex = "a3".repeat(32), lastMessage = mediaPreview)
+            val rows = listOf(row.copy(lastMessage = textPreview), mediaRow)
+            val parseRequests = mutableListOf<CompletableDeferred<MarkdownDocumentFfi>>()
+            val mediaRequests = mutableListOf<CompletableDeferred<TimelinePageFfi>>()
             var epoch = 1L
             var publications = 0
             val enrichment =
@@ -102,32 +109,47 @@ class ChatListFirstFrameMarkdownPublicationTest {
                     scope = backgroundScope,
                     isActiveBindEpoch = { it == epoch },
                     scheduleRecompute = { publications++ },
-                    parseMarkdown = { CompletableDeferred<MarkdownDocumentFfi>().also { requests.add(it) }.await() },
-                    loadLatestMessagePage = { _, _ -> error("A text row must not resolve a media fallback") },
+                    parseMarkdown = { CompletableDeferred<MarkdownDocumentFfi>().also { parseRequests.add(it) }.await() },
+                    loadLatestMessagePage = { _, _ ->
+                        CompletableDeferred<TimelinePageFfi>().also { mediaRequests.add(it) }.await()
+                    },
                 )
 
             enrichment.schedule(rows, ACCOUNT_REF, epoch)
             runCurrent()
-            assertEquals(1, requests.size)
+            assertEquals(1, parseRequests.size)
+            assertEquals(1, mediaRequests.size)
             epoch++
             enrichment.clear()
             enrichment.schedule(rows, "bob", epoch)
             runCurrent()
-            assertEquals(2, requests.size)
+            assertEquals(2, parseRequests.size)
+            assertEquals(2, mediaRequests.size)
 
-            requests.first().complete(markdown("Old"))
+            val media =
+                timelineRecord(mediaPreview.messageIdHex, mediaPreview.timelineAt, plaintext = "").copy(
+                    groupIdHex = mediaRow.groupIdHex,
+                    tags = listOf(MessageTagFfi(listOf("imeta", "filename current.pdf"))),
+                )
+            val currentPage = timelinePage(media)
+            parseRequests.first().complete(markdown("Old"))
+            mediaRequests.first().complete(currentPage)
             runCurrent()
             assertTrue(enrichment.previewTokensByText.isEmpty())
+            assertTrue(enrichment.mediaPreviewFallbackByMessageId.isEmpty())
             assertEquals(0, publications)
             enrichment.schedule(rows, "bob", epoch)
             runCurrent()
-            assertEquals(2, requests.size)
+            assertEquals(2, parseRequests.size)
+            assertEquals(2, mediaRequests.size)
 
             val current = markdown("Current")
-            requests.last().complete(current)
+            parseRequests.last().complete(current)
+            mediaRequests.last().complete(currentPage)
             runCurrent()
             assertSame(current, enrichment.previewTokensByText.values.single())
-            assertEquals(1, publications)
+            assertEquals("current.pdf", enrichment.mediaPreviewFallbackByMessageId.getValue(mediaPreview.messageIdHex).filename)
+            assertEquals(2, publications)
         }
 
     /** Creates an account-bound controller without member-fetch side effects. */
