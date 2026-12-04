@@ -4,6 +4,12 @@ name: Android Staging APK
 # stays separate from android-ci.yml: PR validation remains credential-free,
 # while a nightly schedule on develop (and manual dispatch) produces a
 # downloadable staging artifact.
+#
+# Staging bookmark tags follow the iOS and Mac staging nightlies: a successful
+# develop build is tagged staging/YYYY.MM.DD (UTC), or
+# staging/YYYY.MM.DD-<run_number> when that day's tag already exists. A commit
+# that already has a staging/* tag is not tagged again. Unlike TestFlight, the
+# APK artifact expires, so the nightly still builds an already tagged commit.
 
 on:
   schedule:
@@ -12,6 +18,11 @@ on:
     - cron: '7 3 * * *'
   workflow_dispatch:
     inputs:
+      tag_staging:
+        description: Create a lightweight staging/YYYY.MM.DD bookmark tag on this develop commit
+        type: boolean
+        required: false
+        default: true
       startup_diagnostics:
         description: Enable bounded local startup stage logging and the Retry-screen share action
         type: boolean
@@ -294,6 +305,48 @@ jobs:
           # OTLP/audit-log auth tokens, so every day it sits in Actions
           # artifacts is another day those are extractable (#224).
           retention-days: 3
+
+  # Only this secret-free job may write contents, and only to create the tag.
+  # The APK is already uploaded, so a tagging failure must not fail the run:
+  # nightly delivery only picks successful runs.
+  tag-staging:
+    needs: build
+    if: >-
+      github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'schedule' || inputs.tag_staging)
+    name: Create staging bookmark tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      # ls-remote lists lightweight tags and the peeled commits of annotated tags. One
+      # listing answers both "is this commit tagged?" (which also makes reruns no-ops)
+      # and "does today's exact tag exist?"; a failed lookup fails the job.
+      - name: Create staging bookmark tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'echo "::error title=Staging bookmark tag not created::Tagging ${GITHUB_SHA} failed; the staging APK upload is unaffected."' ERR
+          tags=$(git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/tags/staging/*')
+          if awk -v sha="$GITHUB_SHA" '$1 == sha { found = 1 } END { exit !found }' <<< "$tags"; then
+            echo "${GITHUB_SHA} already has a staging/* tag; not tagging again."
+            exit 0
+          fi
+          BASE_TAG="staging/$(date -u +%Y.%m.%d)"
+          if awk -v ref="refs/tags/${BASE_TAG}" '$2 == ref { found = 1 } END { exit !found }' <<< "$tags"; then
+            TAG="${BASE_TAG}-${GITHUB_RUN_NUMBER}"
+          else
+            TAG="${BASE_TAG}"
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/${TAG}" \
+            -f sha="${GITHUB_SHA}" >/dev/null
+          echo "Created bookmark tag: ${TAG} -> ${GITHUB_SHA}"
+          echo "Staging bookmark tag: \`${TAG}\` → \`${GITHUB_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
 
   background-fixture:
     name: Build disposable-profile background fixture
