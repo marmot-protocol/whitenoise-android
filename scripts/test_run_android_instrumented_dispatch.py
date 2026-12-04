@@ -124,8 +124,13 @@ class InstrumentedDispatchTest(unittest.TestCase):
             "MediaAvNativeCorpusDeviceTest": (
                 "commonVideoFormatsReturnRedPixelsFromFreshRestrictedWorkers",
                 "commonAudioFormatsReturnFiniteWaveformsAndDurations",
+                "resolutionAndPixelFormatChangeKeepsPlaybackAndRetiresCleanly",
                 "shortAudioReserveYieldsAndPreservesEveryVideoFrame",
                 "silentAudioReturnsNoWaveformFromFreshRestrictedWorker"),
+            "AutomaticAvPairDeviceTest": (
+                "sameDomainPostersAndWaveformsUseFewerFullyRetiredWorkers",
+                "unrelatedFilesNeverShareAnAutomaticWorker",
+                "anOrdinaryProbeBetweenTwoMatchingFilesIsServedInItsTurn"),
         }
         focused = self.run_dispatch("workflow_dispatch", "false", "false", "false", "true")
         for name, names in methods.items():
@@ -199,7 +204,7 @@ class InstrumentedDispatchTest(unittest.TestCase):
             native = [line for line in cases if any("." + name + "#" in line for name in (
                 "NativeMediaSandboxDeviceTest", "IsolatedAttachmentPlayerDeviceTest", "MediaAvNativeCorpusDeviceTest",
                 "MediaAvPerformanceDeviceTest"))]
-            self.assertEqual(12, len(native))
+            self.assertEqual(13, len(native))
             for method in ("tinyRawSonicEosProducesNonzeroPcmAndDrainsTheUnityDeviceAtQuarterSpeed",
                            "quarterSpeedRawPcmRefillsAfterAnInteriorUnderrunWithoutResettingTheMediaClock",
                            "measureProductionCostsOnUnchangedCorpus",

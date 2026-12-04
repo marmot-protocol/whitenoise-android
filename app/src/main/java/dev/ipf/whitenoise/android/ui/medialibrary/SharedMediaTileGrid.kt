@@ -104,6 +104,7 @@ internal fun BoxScope.SharedMediaGridTile(
                 controller = controller,
                 appState = appState,
                 mine = tile.mine,
+                sender = tile.sender,
                 onTap = { onTapTile(tile) },
                 overflowCount = 0,
                 modifier = Modifier.fillMaxSize(),

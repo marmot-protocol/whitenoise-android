@@ -22,3 +22,11 @@ are still available.
 `sparse-color-h264.mp4` contains 64×48 red, green and blue frames at 0, 5
 and 10 seconds, displayed for five seconds each. Paused poster probes at 7,
 10 and 12 seconds must return green, blue and blue respectively.
+
+## Additional automatic and streaming fixtures
+
+- `blue-h264.mp4` contains a 32×48 blue H.264 clip. It distinguishes the
+  second automatic poster from the existing red clip in the paired-file test.
+- `switch-resolution-and-pixel-format.mp4` contains five 64×48 red YUV420
+  frames and then five 32×48 blue YUV444 frames in one H.264 stream. The
+  second keyframe carries updated SPS/PPS in-band (`avc3`).

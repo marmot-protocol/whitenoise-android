@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -83,6 +82,7 @@ internal fun MediaVideoGridTile(
     modifier: Modifier = Modifier,
     onLongPress: () -> Unit = {},
     uploading: Boolean = false,
+    sender: String = "",
     videoFileResolver: VideoViewerFileResolver = ::resolveVideoViewerFile,
     cacheFileProbe: VideoAttachmentCacheProbe = ::cachedVideoAttachmentFile,
 ) {
@@ -317,16 +317,12 @@ internal fun MediaVideoGridTile(
         val f = localFile ?: return@LaunchedEffect
         if (posterBitmap != null && tileDurationMs > 0L) return@LaunchedEffect
         val needsPoster = posterBitmap == null
+        val domain = receivedVideoTrustDomain(controller, reference, mine, sender)
         val (frame, duration) =
             withContext(Dispatchers.IO) {
                 holdCacheFileInUse(f)
                 try {
-                    val probed =
-                        dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder.probe(
-                            f,
-                            MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-                            needsPoster,
-                        )
+                    val probed = probeVideoPoster(f, needsPoster, domain)
                     probed?.poster to (probed?.durationMs ?: 0L)
                 } finally {
                     releaseCacheFileInUse(f)
