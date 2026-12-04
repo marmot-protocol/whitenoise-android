@@ -62,6 +62,14 @@ jobs:
           master_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq .object.sha)
           builder_on_master=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BUILDER_SHA}...${master_sha}" --jq .status)
           [[ "$builder_on_master" == identical || "$builder_on_master" == ahead ]]
+          # Only the builder run's latest attempt may publish. A retried
+          # publisher for a superseded attempt must not replace a newer APK.
+          latest_attempt=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq .run_attempt)
+          [[ "$latest_attempt" == "$BUILD_RUN_ATTEMPT" ]] || {
+            printf 'Builder attempt %s was superseded by attempt %s; refusing to publish.\n' \
+              "$BUILD_RUN_ATTEMPT" "$latest_attempt" >&2
+            exit 1
+          }
           verifier=trusted/.github/scripts/verify-pr-preview-request.py
           gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/jobs?filter=all&per_page=100" \
             --jq '.jobs[]' > "$RUNNER_TEMP/builder-jobs.jsonl"
@@ -115,6 +123,7 @@ jobs:
     env:
       BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
       BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+      BUILD_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
       PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
       HEAD_SHA: ${{ needs.prepare.outputs.head_sha }}
       CHANNELS: ${{ needs.prepare.outputs.channels }}
@@ -232,6 +241,14 @@ jobs:
           expected=$(printf 'open\t%s' "$HEAD_SHA")
           [[ "$current" == "$expected" ]] || {
             printf 'PR changed before upload; refusing to publish stale APKs.\n' >&2
+            exit 1
+          }
+          # Only the builder run's latest attempt may publish. A retried
+          # publisher for a superseded attempt must not replace a newer APK.
+          latest_attempt=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq .run_attempt)
+          [[ "$latest_attempt" == "$BUILD_RUN_ATTEMPT" ]] || {
+            printf 'Builder attempt %s was superseded by attempt %s; refusing to publish.\n' \
+              "$BUILD_RUN_ATTEMPT" "$latest_attempt" >&2
             exit 1
           }
 

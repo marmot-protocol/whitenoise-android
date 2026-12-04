@@ -133,6 +133,10 @@ bash .github/scripts/test-pr-preview-release-assets.sh
 # for the triggering attempt, never by name: a rerun can leave several
 # same-named artifacts in one run.
 reject 'gh run download' "$workflow"
+# A retried publisher for a superseded builder attempt refuses in prepare and
+# again just before upload, so the newest attempt's APK stays published.
+[[ $(grep -Fc '[[ "$latest_attempt" == "$BUILD_RUN_ATTEMPT" ]] || {' "$workflow") -eq 2 ]]
+[[ $(grep -Fc 'BUILD_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}' "$workflow") -eq 2 ]]
 grep -Fq 'python3 -I "$verifier" select-artifacts "$RUNNER_TEMP/builder-jobs.jsonl"' "$workflow"
 grep -Fq '"$RUNNER_TEMP/builder-artifacts.jsonl" "$BUILD_RUN_ID" "$BUILD_RUN_ATTEMPT"' "$workflow"
 grep -Fq 'trusted/.github/scripts/download-pr-preview-candidates.sh "$artifacts" candidates' "$workflow"
