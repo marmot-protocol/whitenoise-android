@@ -934,7 +934,7 @@ class WhiteNoiseAppState private constructor(
     internal val notificationContentInvalidations =
         NotificationContentInvalidations(NOTIFICATION_CONTENT_INVALIDATION_CAPACITY)
     internal val notificationReconcileLocks = Array(64) { Mutex() }
-    internal val inviteNotificationIdentityRefreshStore = GroupInviteNotificationIdentityRefreshStore()
+    internal val inviteNameRefresh = newInviteNameRefresh()
 
     /** App update check, banner, notification and the in-app self-update flow. */
     internal val updates: AppUpdates =
@@ -3802,7 +3802,7 @@ class WhiteNoiseAppState private constructor(
             notificationScope.launch { diagnostics.activity(engine, ProductAnalyticsActivityFfi.ACCOUNT_CHANGED) }
         }
         profileCacheLifetime.advance()
-        inviteNotificationIdentityRefreshStore.clear()
+        inviteNameRefresh.clear()
         accountScopedCaches.clearAll()
         chatMuteOwner.clear()
         AvatarImageLoader.clearStoredAvatars()

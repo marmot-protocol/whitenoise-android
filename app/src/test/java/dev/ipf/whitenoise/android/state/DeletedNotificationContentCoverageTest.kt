@@ -18,10 +18,10 @@ class DeletedNotificationContentCoverageTest {
     fun everyCardWriteRechecksTheContentFence() {
         val content = source("state/AppStateNotificationContent.kt")
         val eligibility = source("state/AppStateNotificationPostEligibility.kt")
-        val source = source("state/AppState.kt") + content
+        val source = source("state/AppState.kt") + content + source("state/InviteNameRefresh.kt")
         val shows = callArguments(source, "localNotificationPresenter.show(")
         val refreshes = callArguments(source, "localNotificationPresenter.refreshLateIdentityImage(")
-        assertTrue("expected the initial, redacted and enrichment writes", shows.size >= 3)
+        assertTrue("expected the initial, redacted, enrichment and invite-name writes", shows.size >= 4)
         assertTrue("expected a late picture write", refreshes.isNotEmpty())
         val writes = shows.map { it to "isPostStillAllowed" } + refreshes.map { it to "isRefreshCurrent" }
         writes.forEach { (arguments, callback) ->

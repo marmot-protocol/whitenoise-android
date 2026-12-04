@@ -139,8 +139,14 @@ class NotificationFirstPostContentWiringTest {
     fun inviteProfileRefreshSharesThePostCorrectionPermitAndGenerationFences() {
         val source = notificationContentSource()
         val initialPost = source.functionBody("rememberPostedGroupInvite")
-        val inviteRefresh = source.functionBody("refreshInviteNotificationIdentity")
-        val invitePost = source.functionBody("postInviteNotificationIdentityCorrection")
+        val refreshSource = appModuleSource("$STATE_DIR/InviteNameRefresh.kt")
+        val inviteRefresh = refreshSource.functionBody("refresh")
+        val invitePost = refreshSource.functionBody("postCorrection")
+        val inviteWrite = refreshSource.functionBody("refreshActiveInviteNotificationIdentity")
+        val enrichmentFence =
+            refreshSource
+                .substringAfter("override fun isEnrichmentAllowed(")
+                .substringBefore("override fun isInviteCardActive(")
 
         assertTrue(
             "the invite store must retain the same correction permit and post generations",
@@ -153,7 +159,14 @@ class NotificationFirstPostContentWiringTest {
             "candidate.lateCorrectionPermit.acquire()" in inviteRefresh &&
                 "postEpoch = candidate.postEpoch" in invitePost &&
                 "accountCacheEpoch = candidate.accountCacheEpoch" in invitePost &&
-                "isNotificationEnrichmentAllowed(" in inviteRefresh,
+                "host.isEnrichmentAllowed(" in inviteRefresh,
+        )
+        assertTrue(
+            "the owner's enrichment fence and the final presenter fence must both check the captured generations",
+            "isNotificationEnrichmentAllowed(update, postEpoch, accountCacheEpoch, engineMuted)" in enrichmentFence &&
+                "isNotificationEnrichmentAllowed(" in inviteWrite &&
+                "postEpoch," in inviteWrite &&
+                "accountCacheEpoch," in inviteWrite,
         )
     }
 
