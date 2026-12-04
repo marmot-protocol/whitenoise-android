@@ -35,15 +35,17 @@ class GroupMemberListTest {
     fun namesStayOnOneLineWithoutDirectionOverrides() {
         val text =
             groupMemberListText(
-                "Team\nsecond line",
+                "Team\u2028second line",
                 listOf(
                     GroupMemberListEntry(name = null, displayName = "two\nlines\tand  tabs", npub = "npub1x"),
                     GroupMemberListEntry(name = null, displayName = "\u202Eevil\u202C name", npub = "npub1y"),
+                    GroupMemberListEntry(name = null, displayName = "\u061Cعلي\u2029حسن", npub = "npub1z"),
+                    GroupMemberListEntry(name = "\u061C", displayName = null, npub = "npub1w"),
                 ),
             )
 
         assertEquals(
-            "Team second line\n\ntwo lines and tabs\nnpub1x\n\nevil name\nnpub1y\n",
+            "Team second line\n\ntwo lines and tabs\nnpub1x\n\nevil name\nnpub1y\n\nعلي حسن\nnpub1z\n\nnpub1w\n",
             text,
         )
     }

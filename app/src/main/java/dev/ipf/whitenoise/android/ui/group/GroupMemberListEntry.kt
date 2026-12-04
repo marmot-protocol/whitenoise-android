@@ -71,11 +71,11 @@ private fun plainLine(value: String): String =
     buildString(value.length) {
         value.forEach { char ->
             when {
-                char.isISOControl() -> append(' ')
+                char.isISOControl() || char.isWhitespace() -> append(' ')
                 !char.isBidiFormatting() -> append(char)
             }
         }
     }.replace(whitespaceRun, " ").trim()
 
 private fun Char.isBidiFormatting(): Boolean =
-    this in '\u202A'..'\u202E' || this in '\u2066'..'\u2069' || this == '\u200E' || this == '\u200F'
+    this == '\u061C' || this in '\u200E'..'\u200F' || this in '\u202A'..'\u202E' || this in '\u2066'..'\u2069'
