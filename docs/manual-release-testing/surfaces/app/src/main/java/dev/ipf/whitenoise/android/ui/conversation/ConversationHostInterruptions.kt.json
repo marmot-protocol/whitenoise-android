@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHostInterruptions.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationHostPauseEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHostInterruptions.kt",
+        "anchor": "fun ConversationHostPauseEffect(",
+        "test_ids": [
+          "FIND-019"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "A search result opened just before leaving the app lands after return instead of offering Retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHostInterruptions.kt",
+        "anchor": "fun pause()",
+        "test_ids": [
+          "FIND-019"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

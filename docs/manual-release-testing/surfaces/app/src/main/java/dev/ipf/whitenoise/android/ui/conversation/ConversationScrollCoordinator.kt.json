@@ -43,6 +43,14 @@
         "test_ids": [
           "CON-033"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScrollCoordinator.kt",
+        "surface": "A search placement interrupted by a pause retries after resume, even when restoration finishes first or no snapshot was captured",
+        "anchor": "val hostInterruptions = ConversationHostInterruptions()",
+        "test_ids": [
+          "FIND-019"
+        ]
       }
     ]
   },

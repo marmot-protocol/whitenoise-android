@@ -2,12 +2,48 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.core.ReplyNavigation
 import dev.ipf.whitenoise.android.state.ConversationController
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SEARCH_FOCUS_LAYOUT_TIMEOUT_MILLIS = 1_500L
+
+internal suspend fun ConversationScrollCoordinator.placeSearchResultAcrossForegroundRestore(
+    ownsNavigation: () -> Boolean,
+    place: suspend () -> SearchResultPlacementOutcome,
+): SearchResultPlacementOutcome =
+    retryAcrossHostInterruptions(
+        ownsNavigation = ownsNavigation,
+        interruptible = { it == SearchResultPlacementOutcome.SUPERSEDED || it == SearchResultPlacementOutcome.RETRY },
+        superseded = SearchResultPlacementOutcome.SUPERSEDED,
+        attempt = place,
+    )
+
+/**
+ * Runs one search-landing step while the app is in front and its viewport is settled. A pause stops frames, so a
+ * step that spanned one can time out or find its window not ready in the background; that result is discarded and
+ * the step runs again after resume. A failure without an interruption is returned as it is.
+ */
+internal suspend fun <T> ConversationScrollCoordinator.retryAcrossHostInterruptions(
+    ownsNavigation: () -> Boolean,
+    interruptible: (T) -> Boolean,
+    superseded: T,
+    attempt: suspend () -> T,
+): T {
+    while (ownsNavigation()) {
+        if (hostInterruptions.paused || foregroundRestoreInProgress) {
+            snapshotFlow { hostInterruptions.paused || foregroundRestoreInProgress }.first { !it }
+        }
+        if (!ownsNavigation()) break
+        val interruptionsBefore = hostInterruptions.revision
+        val outcome = attempt()
+        if (!interruptible(outcome) || hostInterruptions.revision == interruptionsBefore) return outcome
+    }
+    return superseded
+}
 
 /** Positions a global-search hit against the list's measured publication and clear reading viewport. */
 internal class ConversationSearchFocusPositioning(
@@ -17,8 +53,19 @@ internal class ConversationSearchFocusPositioning(
     private val currentTimelineListIndex: (String) -> Int?,
     private val geometryReady: (needsReplacementWindow: Boolean) -> Boolean,
 ) {
-    /** Keeps one scroll command in charge until the exact search row is laid out in the settled viewport. */
+    /** Resumes a still-owned search if foreground restoration interrupted its scroll command. */
     suspend fun center(
+        target: String,
+        needsReplacementWindow: Boolean,
+        ownsNavigation: () -> Boolean,
+        isUnavailable: () -> Boolean,
+    ): SearchResultPlacementOutcome =
+        scrollCoordinator.placeSearchResultAcrossForegroundRestore(ownsNavigation) {
+            placeInViewport(target, needsReplacementWindow, ownsNavigation, isUnavailable)
+        }
+
+    /** Keeps one scroll command in charge until the exact search row is laid out in the settled viewport. */
+    private suspend fun placeInViewport(
         target: String,
         needsReplacementWindow: Boolean,
         ownsNavigation: () -> Boolean,
