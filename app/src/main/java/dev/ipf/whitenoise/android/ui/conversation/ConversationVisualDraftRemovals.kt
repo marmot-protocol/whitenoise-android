@@ -124,7 +124,7 @@ internal class ConversationVisualDraftRemovals(
         return when {
             attachment != null -> deleteById(accountRef, attachment.id, removal)
             unresolvedLegacy ->
-                MessageDraftMutationResult.Failure(IllegalStateException("Legacy visual draft attachment ID is unavailable"))
+                MessageDraftMutationResult.Failure(IllegalStateException("Legacy attachment ID unavailable"))
             else -> MessageDraftMutationResult.MissingAttachment
         }
     }
