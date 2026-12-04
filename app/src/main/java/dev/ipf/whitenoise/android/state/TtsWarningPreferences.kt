@@ -9,9 +9,13 @@ import android.content.SharedPreferences
  */
 class TtsWarningPreferences(
     context: Context,
-    private val preferences: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+    providedPreferences: SharedPreferences? = null,
 ) {
+    // Opened on first use: opening a file starts its load, and app state is built before the first frame.
+    private val preferences by lazy {
+        providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
+
     fun hasAcknowledged(enginePackage: String): Boolean {
         val pkg = enginePackage.trim()
         if (pkg.isEmpty()) return false

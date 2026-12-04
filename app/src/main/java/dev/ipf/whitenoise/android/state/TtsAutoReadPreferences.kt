@@ -13,12 +13,19 @@ import kotlinx.coroutines.flow.asStateFlow
 @Suppress("TooManyFunctions") // Cohesive preference store + migration.
 class TtsAutoReadPreferences(
     context: Context,
-    private val preferences: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+    providedPreferences: SharedPreferences? = null,
 ) {
+    // Opened on first use as well: opening a file starts its load, and app state is built before the first frame.
+    private val preferences by lazy {
+        providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
+
     private val mutationLock = Any()
-    private val _state = MutableStateFlow(loadStateLocked())
-    val state: StateFlow<TtsAutoReadPreferenceState> = _state.asStateFlow()
+
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this. The
+    // load takes the mutation lock, so it shares that lock rather than a second one a writer could invert.
+    private val _state by lazy(mutationLock) { MutableStateFlow(loadStateLocked()) }
+    val state: StateFlow<TtsAutoReadPreferenceState> by lazy { _state.asStateFlow() }
 
     fun isConversationAutoRead(
         accountRef: String,

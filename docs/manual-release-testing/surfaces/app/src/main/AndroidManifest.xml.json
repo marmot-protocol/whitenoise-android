@@ -424,6 +424,14 @@
         "test_ids": [
           "NTF-060"
         ]
+      },
+      {
+        "surface": "Component factory reporting each service and receiver start to the interrupted push-wake check",
+        "source": "app/src/main/AndroidManifest.xml",
+        "anchor": "dev.ipf.whitenoise.android.WhiteNoiseComponentFactory",
+        "test_ids": [
+          "NTF-066"
+        ]
       }
     ]
   },
