@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachedChatList.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Routes draft-order changes to the attached chat list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachedChatList.kt",
+        "anchor": "fun attach(",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "Hands pending previews to the live chat-list binding",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachedChatList.kt",
+        "anchor": "fun replace(",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "Retires a conversation archive intent on its bound chat list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachedChatList.kt",
+        "anchor": "fun finishChatListArchiveIntent(",
+        "test_ids": [
+          "CHL-007"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

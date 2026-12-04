@@ -431,16 +431,10 @@ class AppNavigationTest {
     private fun awaitAttachedChatsController(appState: WhiteNoiseAppState): ChatsController {
         var controller: ChatsController? = null
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            controller = attachedChatsController(appState)
+            controller = appState.chatsController
             controller?.boundAccountRef == ACCOUNT_REF && controller?.isLoading == false
         }
         return requireNotNull(controller)
-    }
-
-    /** Reads the shell's private chats controller reflectively; null until the shell attaches one. */
-    private fun attachedChatsController(appState: WhiteNoiseAppState): ChatsController? {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("chatsController").apply { isAccessible = true }
-        return field.get(appState) as? ChatsController
     }
 
     /**
