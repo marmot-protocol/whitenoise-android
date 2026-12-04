@@ -77,9 +77,10 @@ class SelectJobTests(unittest.TestCase):
         jobs = [job("Build untrusted preview candidates (stable)", check_run=1), job(check_run=900)]
         self.assertEqual((f"repos/{REPO}/check-runs/900", 1), verifier.select_request_job(jobs, 1))
 
-    def test_reports_a_run_without_request_job_as_pre_record_builder(self):
+    def test_refuses_a_run_without_request_job(self):
         jobs = [job("Build untrusted preview candidates (stable)")]
-        self.assertIsNone(verifier.select_request_job(jobs, 1))
+        with self.assertRaises(verifier.RequestError):
+            verifier.select_request_job(jobs, 1)
 
     def test_rerun_of_failed_jobs_keeps_the_earlier_successful_request(self):
         jobs = [job(attempt=1, check_run=900), job("Build untrusted preview candidates (stable)", attempt=2)]
@@ -215,11 +216,13 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(1, refused.returncode)
             self.assertEqual("", refused.stdout)
 
-    def test_missing_request_job_exits_distinctly(self):
+    def test_run_without_request_record_cannot_reach_signing(self):
         with tempfile.TemporaryDirectory() as directory:
             jobs = Path(directory) / "jobs.jsonl"
             jobs.write_text(json.dumps(job("Build untrusted preview candidates (stable)")) + "\n")
-            self.assertEqual(3, self.run_script("select-job", jobs, 1).returncode)
+            refused = self.run_script("select-job", jobs, 1)
+            self.assertEqual(1, refused.returncode)
+            self.assertEqual("", refused.stdout)
 
 
 if __name__ == "__main__":

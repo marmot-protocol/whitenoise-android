@@ -77,30 +77,16 @@ jobs:
           verifier=trusted/.github/scripts/verify-pr-preview-request.py
           gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/jobs?filter=all&per_page=100" \
             --jq '.jobs[]' > "$RUNNER_TEMP/builder-jobs.jsonl"
-          status=0
+          # A run without a request record is refused, including runs from a
+          # builder that predates the record. Signing never falls back to
+          # provenance written beside PR code.
           python3 -I "$verifier" select-job "$RUNNER_TEMP/builder-jobs.jsonl" "$BUILD_RUN_ATTEMPT" \
-            > "$RUNNER_TEMP/request-job.env" || status=$?
-          if [[ $status -eq 0 ]]; then
-            check_run=$(sed -n 's/^check_run=//p' "$RUNNER_TEMP/request-job.env")
-            request_attempt=$(sed -n 's/^request_attempt=//p' "$RUNNER_TEMP/request-job.env")
-            gh api --paginate "${check_run}/annotations?per_page=100" --jq '.[]' > "$RUNNER_TEMP/request-annotations.jsonl"
-            python3 -I "$verifier" verify "$RUNNER_TEMP/request-annotations.jsonl" \
-              "$BUILD_RUN_ID" "$request_attempt" "$BUILD_RUN_NUMBER" candidates > "$RUNNER_TEMP/request.env"
-          elif [[ $status -eq 3 ]]; then
-            # Transition: master's builder gains the request job only at the next
-            # release. Accept a record-less run only while master's builder still
-            # lacks that job, so the fallback closes as soon as master carries it.
-            gh api "repos/${GITHUB_REPOSITORY}/contents/.github/workflows/android-pr-apk.yml?ref=${master_sha}" \
-              --jq .content | base64 --decode > "$RUNNER_TEMP/master-builder.yml"
-            if grep -Fq 'name: Resolve preview request' "$RUNNER_TEMP/master-builder.yml"; then
-              echo "::error::The builder run has no request record, but master's builder publishes one."
-              exit 1
-            fi
-            echo "::warning::Master's builder predates the request record; using candidate provenance."
-            python3 -I "$verifier" candidates "$BUILD_RUN_NUMBER" candidates > "$RUNNER_TEMP/request.env"
-          else
-            exit 1
-          fi
+            > "$RUNNER_TEMP/request-job.env"
+          check_run=$(sed -n 's/^check_run=//p' "$RUNNER_TEMP/request-job.env")
+          request_attempt=$(sed -n 's/^request_attempt=//p' "$RUNNER_TEMP/request-job.env")
+          gh api --paginate "${check_run}/annotations?per_page=100" --jq '.[]' > "$RUNNER_TEMP/request-annotations.jsonl"
+          python3 -I "$verifier" verify "$RUNNER_TEMP/request-annotations.jsonl" \
+            "$BUILD_RUN_ID" "$request_attempt" "$BUILD_RUN_NUMBER" candidates > "$RUNNER_TEMP/request.env"
           stable_pr=$(sed -n 's/^pr_number=//p' "$RUNNER_TEMP/request.env")
           stable_sha=$(sed -n 's/^head_sha=//p' "$RUNNER_TEMP/request.env")
           channels=$(sed -n 's/^channels=//p' "$RUNNER_TEMP/request.env")

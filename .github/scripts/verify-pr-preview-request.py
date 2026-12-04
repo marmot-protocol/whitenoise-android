@@ -8,14 +8,12 @@ from there and requires every downloaded candidate to match it.
 
 Commands (JSONL inputs hold one GitHub API object per line):
   select-job JOBS_JSONL RUN_ATTEMPT
-      Print the request job's check run path and attempt. Exit 3 when the run
-      has no request job at all, which only a pre-record builder produces.
+      Print the request job's check run path and attempt.
   verify ANNOTATIONS_JSONL RUN_ID REQUEST_ATTEMPT RUN_NUMBER CANDIDATES_DIR
       Validate the record and the candidates against it.
   candidates RUN_NUMBER CANDIDATES_DIR
       Describe the candidates from their own provenance. The publisher uses it
-      to recheck a fresh download, and as the request only while master's
-      builder predates the request record.
+      to check that a fresh download still matches the verified request.
 verify and candidates print pr_number=, head_sha= and channels= lines.
 """
 
@@ -34,7 +32,6 @@ PROVENANCE_KEYS = {"pr_number", "channel", "head_sha", "run_number"}
 CHECK_RUN_URL = re.compile(r"https://api\.github\.com/(repos/[^/]+/[^/]+/check-runs/[1-9][0-9]*)")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 NUMBER = re.compile(r"[1-9][0-9]*")
-MISSING_REQUEST_JOB = 3
 
 
 class RequestError(ValueError):
@@ -60,14 +57,12 @@ def read_jsonl(path: str) -> list[dict]:
     return rows
 
 
-def select_request_job(jobs: list[dict], run_attempt: int) -> tuple[str, int] | None:
+def select_request_job(jobs: list[dict], run_attempt: int) -> tuple[str, int]:
     """Return the check run of the newest successful request job up to this attempt."""
-    named = [job for job in jobs if job.get("name") == REQUEST_JOB]
-    if not named:
-        return None
     eligible = [
-        job for job in named
-        if job.get("conclusion") == "success"
+        job for job in jobs
+        if job.get("name") == REQUEST_JOB
+        and job.get("conclusion") == "success"
         and is_positive_int(job.get("run_attempt"))
         and job["run_attempt"] <= run_attempt
     ]
@@ -159,8 +154,6 @@ def main(argv: list[str]) -> int:
         command, *args = argv
         if command == "select-job" and len(args) == 2:
             selected = select_request_job(read_jsonl(args[0]), positive(args[1]))
-            if selected is None:
-                return MISSING_REQUEST_JOB
             print(f"check_run={selected[0]}")
             print(f"request_attempt={selected[1]}")
         elif command == "verify" and len(args) == 5:
