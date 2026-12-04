@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.audio.tts.TtsEngineChoice
 import dev.ipf.whitenoise.android.audio.tts.TtsStartFailure
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceKey
 import dev.ipf.whitenoise.android.ui.settings.needsSpeechEngineChoice
+import java.util.Locale
 
 /** Returns the resolved platform engine list and default used by the settings surface. */
 internal fun WhiteNoiseAppState.ttsEngineChoice(): TtsEngineChoice = readAloud.ttsEngineChoice()
@@ -31,6 +32,21 @@ internal fun WhiteNoiseAppState.ttsStartFailureMessage(): Int {
             needsSpeechEngineChoice(ttsEngineChoice(), resolvedTtsEnginePackage())
     return if (engineChoiceNeeded) R.string.speech_choose_engine else R.string.tts_bar_error
 }
+
+/**
+ * The notice for the latest read-aloud start refusal: the engine's missing voice when that refused the start, named in
+ * the device language, otherwise [ttsStartFailureMessage].
+ */
+internal fun WhiteNoiseAppState.ttsStartFailureText(): AppText =
+    readAloud.ttsRefusedLanguageWithoutVoice?.let { language ->
+        AppText.Resource(R.string.speech_engine_no_voice_for_language, listOf(language.displayLanguage))
+    } ?: AppText.Resource(ttsStartFailureMessage())
+
+/** Checks engine consent and the playback owner before any text can be sent in [locale]. */
+internal suspend fun WhiteNoiseAppState.confirmTtsPlaybackTrust(
+    locale: Locale,
+    current: () -> Boolean,
+): Boolean = readAloud.confirmTtsPlaybackTrust(locale, current)
 
 /** Saves a voice for the active engine and safely swaps in a newly configured handle. */
 internal fun WhiteNoiseAppState.selectTtsVoice(voice: TtsVoiceKey?) = readAloud.selectTtsVoice(voice)

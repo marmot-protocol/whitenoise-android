@@ -9,6 +9,14 @@
         "test_ids": [
           "FIND-018"
         ]
+      },
+      {
+        "surface": "Returning search results wait for verification through the previous continuation.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsController.kt",
+        "anchor": "private fun settle(",
+        "test_ids": [
+          "FIND-018"
+        ]
       }
     ]
   },

@@ -217,15 +217,19 @@ class ChatsScreenSelectionActionsCoverageTest {
     }
 
     @Test fun batchRunnerRetainsNativeAuthorityAndSingleFlightAcrossFilterRemoval() {
-        val source = File(chatsScreenSource().parentFile, "../../state/ChatsController.kt").readText()
+        val source = File(chatsScreenSource().parentFile, "../../state/ChatListBatchActions.kt").readText()
         val batch =
             source.requiredSection(
-                "internal suspend fun runChatListBatch(",
-                "internal suspend fun reconcileChatListBatch(",
+                "suspend fun runChatListBatch(",
+                "suspend fun reconcileChatListBatch(",
             )
+        val admissionStart = source.indexOf("private inline fun <T> runExclusive(")
+        require(admissionStart >= 0) { "Missing batch admission helper" }
+        val admission = source.kotlinBlockFrom(admissionStart, "runExclusive body", searchForOpening = true)
+        assertTrue("batch uses shared admission", "runExclusive(owner, null)" in batch)
         assertTrue(
-            "admission is single flight",
-            "if (chatListBatchInProgress || !chatListActionIsCurrent(owner)) return null" in batch,
+            "admission rejects concurrent work and stale owners",
+            "if (inProgress || !controller.chatListActionIsCurrent(owner)) return unavailable" in admission,
         )
         assertTrue("targets are copied before suspension", "val targets = ids.map" in batch)
         assertTrue(
@@ -233,7 +237,7 @@ class ChatsScreenSelectionActionsCoverageTest {
             "liveSubscriptions.presentedRowByGroup?.invoke(owner.accountRef, id)" in batch,
         )
         assertTrue("results retain every target", "targets.associateWith" in batch)
-        assertTrue("retired owners stop remaining targets", "if (!chatListActionIsCurrent(owner)) break" in batch)
+        assertTrue("retired owners stop the batch", "if (!controller.chatListActionIsCurrent(owner)) break" in batch)
     }
 
     /** Long press sheet reuses pin and manual order mutations. */

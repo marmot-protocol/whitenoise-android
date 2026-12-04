@@ -18,12 +18,14 @@ private const val IDENTITY_CONTACT = "contact"
  * uses the peer's picture, a group its group picture, and either falls back to the same monogram its conversation
  * shortcut draws, so short and long first messages, stacked history and later enrichment never disagree.
  * [contactKey] names the peer of a direct chat, whose account-scoped private picture wins at the final write.
+ * [groupCard] marks a card in the group template, whose picture only its conversation shortcut draws (#4719).
  */
 internal data class NotificationIdentityImage(
     val bitmap: Bitmap,
     val title: String,
     val seed: String,
     val contactKey: String?,
+    val groupCard: Boolean = false,
 )
 
 /**
@@ -47,6 +49,7 @@ internal fun LocalNotificationContent.identityImage(
         title = title,
         seed = seed,
         contactKey = contact?.takeIf(String::isNotBlank) ?: senderKey.takeIf { directChat && it.isNotBlank() },
+        groupCard = isGroupConversation,
     )
 }
 
@@ -129,12 +132,16 @@ internal fun Notification.recordedIdentityInputs(): Pair<String, String>? =
     }
 
 /**
- * Puts [image] in the card's primary picture slot and records what a final-write refresh needs to redraw it. The
- * native conversation template draws it in the conversation circle. Android owns the remaining small app
- * attribution and exact geometry; the app adds no separate trailing image view.
+ * Records what a final-write refresh needs to redraw [image], and puts its pixels on the card only where Android
+ * draws them as the conversation's one picture. A direct chat's card carries them as its large icon, which the
+ * single-peer template never draws beside the message. A group card carries none (#4719): its conversation shortcut
+ * draws the group picture in the leading circle, and a large icon adds nothing there. When Android has no shortcut
+ * for the conversation, the plain group template would draw a large icon as a trailing picture that takes width from
+ * the collapsed message, so the card stays readable without it. Clearing it also drops a large icon a rewritten card
+ * inherited. Android owns the small app attribution and the exact geometry.
  */
 internal fun Builder.setConversationIdentityImage(image: NotificationIdentityImage): Builder {
-    val builder = setLargeIcon(image.bitmap)
+    val builder = setLargeIcon(image.bitmap.takeUnless { image.groupCard })
     return builder.recordIdentityImage(image)
 }
 
@@ -154,8 +161,10 @@ private fun NotificationIdentityImage.refreshInputs(): Bundle =
  * Applies the current account-scoped contact choice to a direct chat's or a reaction's identity picture at the final
  * write, the same way the sender Person is refreshed, so a concurrent Save or Clear never posts stale private pixels.
  * A cleared choice draws the public or stored picture [contactAvatar] hands back. A choice without pixels, such as
- * the app lock, falls back to the monogram, never to captured private pixels. Groups are left unchanged. The card
- * keeps its custom views, such as a reaction's artwork, and its group alert behavior.
+ * the app lock, falls back to the monogram, never to captured private pixels. Groups are left unchanged, and so is
+ * a card in the group template that records a contact, such as one posted before its chat row was known to be
+ * direct: it carries no large icon (#4719), and its shortcut follows the contact's choice. The card keeps its custom
+ * views, such as a reaction's artwork, and its group alert behavior.
  */
 internal fun withCurrentIdentityContact(
     context: Context,
@@ -163,7 +172,8 @@ internal fun withCurrentIdentityContact(
     contactAvatar: (String) -> Pair<Boolean, Bitmap?>,
 ): Notification {
     val identity = notification.extras?.getBundle(EXTRA_IDENTITY_IMAGE)
-    val contact = identity?.getString(IDENTITY_CONTACT)
+    // Only a card that carries its picture has one to refresh here.
+    val contact = identity?.getString(IDENTITY_CONTACT).takeIf { notification.getLargeIcon() != null }
     val (chosen, pixels) = contact?.let(contactAvatar) ?: (false to null)
     return if (identity == null || contact == null || !chosen) {
         notification

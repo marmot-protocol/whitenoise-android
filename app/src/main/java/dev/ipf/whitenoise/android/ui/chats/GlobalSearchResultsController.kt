@@ -3,13 +3,8 @@ package dev.ipf.whitenoise.android.ui.chats
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
-import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
-import dev.ipf.whitenoise.android.core.ChatListMessageSearch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -72,6 +67,7 @@ internal class GlobalSearchResultsController(
      * after the return lands; the holder sets it on detach (#1945).
      */
     var stale by mutableStateOf(false)
+        private set
 
     /** The recheck of a [stale] session failed, so its unverified rows stay hidden behind a Retry. */
     var recheckFailed by mutableStateOf(false)
@@ -91,10 +87,13 @@ internal class GlobalSearchResultsController(
     // Whether the last recheck pass landed; a failed one waits for the next trigger instead of retrying at once.
     private var lastPassApplied = true
 
-    // Whether a stale session is paging on after a capped recheck to re-read the rest of its old range, and the old
-    // continuation that paging must reach, or null when the old range had reached MDK's end (#1945).
-    private var pagingToVerify = false
-    private var verifyTarget: GlobalSearchCursor? = null
+    // A capped recheck must page through the old range before its rows can be shown again (#1945).
+    private var verification: Verification? = null
+
+    // A null cursor means the old range ended, so verification must page to MDK's end again.
+    private class Verification(
+        val through: GlobalSearchCursor?,
+    )
 
     /**
      * Starts a generation for [next] unless it is already the current query. [debounceMillis] delays only the
@@ -113,8 +112,7 @@ internal class GlobalSearchResultsController(
         headOwed = false
         stale = false
         recheckFailed = false
-        pagingToVerify = false
-        verifyTarget = null
+        verification = null
         query = next
         val restarted = GlobalSearchResultsReducer.restart(state, keepRows)
         // A scope with no chats cannot match, so it ends at once instead of reading the whole account.
@@ -131,7 +129,7 @@ internal class GlobalSearchResultsController(
      */
     fun retry() {
         if (stale) recheckFailed = false
-        if (stale && !pagingToVerify) refresh() else loadMore()
+        if (stale && verification == null) refresh() else loadMore()
     }
 
     /**
@@ -191,8 +189,6 @@ internal class GlobalSearchResultsController(
         val (next, request) =
             GlobalSearchResultsReducer.beginRefresh(state, verifying = stale, continuing = continuing) ?: return
         val budget = refreshBatchBudget(state.results.size)
-        // A stale recheck must cover the whole range the reader had; a retry keeps the original target.
-        if (stale && !pagingToVerify) verifyTarget = state.nextCursor
         state = next
         launch(current, request, debounceMillis = 0L, refreshBudget = budget)
     }
@@ -293,12 +289,12 @@ internal class GlobalSearchResultsController(
         succeeded: Boolean,
     ) {
         if (request.refresh) lastPassApplied = succeeded
-        val confirming = request.verifying || pagingToVerify
+        val checking = verification ?: if (request.verifying) Verification(request.cursor) else null
         when {
-            !succeeded -> if (stale && (request.refresh || pagingToVerify)) recheckFailed = true
-            confirming -> {
-                pagingToVerify = !verificationReached(state, verifyTarget)
-                if (!pagingToVerify) stale = false
+            !succeeded -> if (stale && (request.refresh || checking != null)) recheckFailed = true
+            checking != null -> {
+                verification = checking.takeUnless { verificationReached(state, it.through) }
+                if (verification == null) stale = false
             }
             request.refresh -> stale = false
         }
@@ -311,7 +307,7 @@ internal class GlobalSearchResultsController(
      */
     private fun continueAfter() {
         if (state.inFlight != null) return
-        val verificationOwed = pagingToVerify && stale && !recheckFailed
+        val verificationOwed = verification != null && stale && !recheckFailed
         when {
             verificationOwed -> loadMore()
             refreshPending -> {
@@ -332,30 +328,6 @@ internal class GlobalSearchResultsController(
         }
     }
 }
-
-/** Reads what [request] asks for and returns the transition that applies it to the then-current state. */
-private suspend fun completeGlobalSearchRequest(
-    reader: GlobalSearchTimelineReader,
-    environment: GlobalSearchResultsEnvironment,
-    current: GlobalSearchResultsQuery,
-    request: GlobalSearchPageRequest,
-    refreshBudget: Int,
-): (GlobalSearchResultsState) -> GlobalSearchResultsState =
-    if (request.refresh) {
-        val source = batchSource(reader, environment, current)
-        val (rows, through) = rereadGlobalSearchRange(source, request.cursor, refreshBudget, from = request.from)
-        val apply: (GlobalSearchResultsState) -> GlobalSearchResultsState = {
-            GlobalSearchResultsReducer.applyRefresh(it, request, rows, through)
-        }
-        apply
-    } else {
-        val source = batchSource(reader, environment, current)
-        val batch = fillGlobalSearchBatch(request.cursor, request.seenKeys, source)
-        val apply: (GlobalSearchResultsState) -> GlobalSearchResultsState = {
-            GlobalSearchResultsReducer.applyBatch(it, request, batch)
-        }
-        apply
-    }
 
 /** A failed page waits for Retry; a failed background refresh just keeps the rows it had. */
 private fun failedTransition(
@@ -410,162 +382,6 @@ internal class GlobalSearchResultsHolder {
         scope = null
         owner = null
     }
-}
-
-/**
- * Rereads from the head, or from the rows older than [from], until the old continuation [through] (or MDK's end) is
- * reached, or [budget] batches were read. Returns the rows found and the continuation the reread stopped at.
- */
-internal suspend fun <R> rereadGlobalSearchRange(
-    source: GlobalSearchBatchSource<R>,
-    through: GlobalSearchCursor?,
-    budget: Int,
-    from: GlobalSearchCursor? = null,
-): Pair<List<GlobalSearchResult>, GlobalSearchCursor?> {
-    val rows = LinkedHashMap<String, GlobalSearchResult>()
-    var cursor: GlobalSearchCursor? = from
-    var batches = 0
-    do {
-        val batch = fillGlobalSearchBatch(cursor, rows.keys.toSet(), source)
-        batch.results.forEach { rows.putIfAbsent(it.key, it) }
-        cursor = batch.nextCursor
-        batches++
-        val reached = cursor == null || (through != null && cursor <= through)
-    } while (!reached && batches < budget)
-    return rows.values.toList() to cursor
-}
-
-/** How a batch reads MDK and post-filters with the query's Android-owned checks. */
-private fun batchSource(
-    reader: GlobalSearchTimelineReader,
-    environment: GlobalSearchResultsEnvironment,
-    current: GlobalSearchResultsQuery,
-): GlobalSearchBatchSource<TimelineMessageRecordFfi> {
-    val hidden = HashMap<String, Set<String>>()
-    val fanOut = current.fanOutGroups
-    return GlobalSearchBatchSource(
-        readPage = { cursor, limit ->
-            if (fanOut != null) {
-                readScopedPage(reader, current, fanOut, cursor, limit)
-            } else {
-                val page = reader.page(current.toFfi(cursor, limit))
-                GlobalSearchRawPage(page.messages, page.hasMoreBefore)
-            }
-        },
-        cursorOf = { it.globalSearchCursor() },
-        admit = { record ->
-            current.admit(
-                record,
-                { group -> hidden.getOrPut(group) { environment.hiddenMessageIds(group) } },
-                environment.nowMillis(),
-            )
-        },
-    )
-}
-
-/**
- * One merged page over a small chat scope: each chat is read directly with an equal share of [limit] (at least one
- * row each, so a read of n chats can exceed a [limit] below n by at most n - 1 rows), and the pages are merged into
- * account-search order. A per-chat MDK read pages by (time, message id) alone, so the frontier compares that pair:
- * only rows at or above the newest "last row" among chats that still have older rows are consumed — including its
- * same-second, same-id twins in other chats, which the next per-chat cursor would otherwise skip — and the rest
- * are read again next time. Every fetched row counts against the batch budget.
- */
-private suspend fun readScopedPage(
-    reader: GlobalSearchTimelineReader,
-    current: GlobalSearchResultsQuery,
-    groups: List<String>,
-    cursor: GlobalSearchCursor?,
-    limit: UInt,
-): GlobalSearchRawPage<TimelineMessageRecordFfi> {
-    val perChat = (limit.toInt() / groups.size).coerceAtLeast(1).toUInt()
-    val pages = groups.map { group -> reader.page(current.toFfi(cursor, perChat, groupIdHex = group)) }
-    val frontier =
-        pages
-            .filter { it.hasMoreBefore && it.messages.isNotEmpty() }
-            .maxOfOrNull { page -> page.messages.minOf { it.chatCursor() } }
-    val fetched = pages.flatMap { it.messages }
-    val consumed = if (frontier == null) fetched else fetched.filter { it.chatCursor() >= frontier }
-    return GlobalSearchRawPage(consumed, hasMoreBefore = frontier != null, rowsRead = fetched.size)
-}
-
-/** A row's position in a single-chat MDK read, which orders by time and message id without the group. */
-private fun TimelineMessageRecordFfi.chatCursor(): GlobalSearchCursor =
-    GlobalSearchCursor(timelineAt = timelineAt, messageIdHex = messageIdHex, groupIdHex = "")
-
-/** Triggers that never change whether a loaded row is listed or what its snippet says. */
-private val GLOBAL_SEARCH_INERT_TRIGGERS =
-    setOf(
-        TimelineUpdateTriggerFfi.REACTION_ADDED,
-        TimelineUpdateTriggerFfi.REACTION_REMOVED,
-        TimelineUpdateTriggerFfi.RECEIPT_CHANGED,
-        TimelineUpdateTriggerFfi.REPLY_PREVIEW_CHANGED,
-        TimelineUpdateTriggerFfi.AGENT_ITEM,
-    )
-
-/** Triggers through which a message not yet listed can become a match. */
-private val GLOBAL_SEARCH_MATCHING_TRIGGERS =
-    setOf(
-        TimelineUpdateTriggerFfi.NEW_MESSAGE,
-        TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED,
-        TimelineUpdateTriggerFfi.SNAPSHOT_REFRESH,
-    )
-
-/**
- * Triggers that rewrite or remove a row that already existed, which a read in flight may be holding. MDK also
- * reprojects existing rows as a snapshot refresh, for a moderator deletion or a history import.
- */
-private val GLOBAL_SEARCH_EXISTING_ROW_TRIGGERS =
-    setOf(
-        TimelineUpdateTriggerFfi.MESSAGE_DELETED,
-        TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED,
-        TimelineUpdateTriggerFfi.SNAPSHOT_REFRESH,
-    )
-
-/**
- * Whether a timeline projection update can change what this session lists: an edit, send-state or snapshot change
- * of a loaded row, or a new or edited message the query would now admit. Reactions, receipts and activity elsewhere
- * never cause a reread, so a busy account does not keep rereading. A removed or deleted message never counts: its
- * key is withdrawn directly, loaded or held by a read, so it needs no reread. While a page or refresh is in flight
- * it may hold rows that are not listed yet, so an edit, snapshot reprojection or invalidation of an in-scope row of
- * a searchable kind also counts then. Other kinds (poll responses, reports) never sit in a held read, and a new
- * message counts only when the query admits it, so a refresh never queues another one for unrelated traffic.
- */
-internal fun GlobalSearchResultsController.isTouchedBy(update: TimelineProjectionUpdateFfi): Boolean {
-    val current = query ?: return false
-    val loaded = state.seenKeys
-    val heldByRead = state.inFlight != null && current.coversGroup(update.groupIdHex)
-    return update.changes.any { change ->
-        when (change) {
-            is TimelineMessageChangeFfi.Remove -> false
-            is TimelineMessageChangeFfi.Upsert ->
-                when {
-                    change.message.deleted -> false
-                    globalSearchKey(update.groupIdHex, change.message.messageIdHex) in loaded ->
-                        change.trigger !in GLOBAL_SEARCH_INERT_TRIGGERS
-                    heldByRead && change.rewritesExistingRow() -> true
-                    else ->
-                        change.trigger in GLOBAL_SEARCH_MATCHING_TRIGGERS &&
-                            current.admit(
-                                change.message,
-                                environment.hiddenMessageIds,
-                                environment.nowMillis(),
-                                needleMatchedByMdk = false,
-                            ) != null
-                }
-        }
-    }
-}
-
-/**
- * A deletion, edit or snapshot reprojection of an existing row of a searchable kind or a thread message, or a
- * send-state change that invalidated one — the only rows a read in flight can be holding.
- */
-private fun TimelineMessageChangeFfi.Upsert.rewritesExistingRow(): Boolean {
-    val invalidated =
-        trigger == TimelineUpdateTriggerFfi.DELIVERY_OR_SEND_STATE_CHANGED && message.invalidationStatus != null
-    val rewrite = trigger in GLOBAL_SEARCH_EXISTING_ROW_TRIGGERS || invalidated
-    return rewrite && ChatListMessageSearch.isSearchableKind(message.kind, inThread = message.thread != null)
 }
 
 /**

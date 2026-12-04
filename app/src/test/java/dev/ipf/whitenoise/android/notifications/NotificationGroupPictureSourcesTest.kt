@@ -14,6 +14,7 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -331,7 +332,8 @@ class NotificationGroupPictureSourcesTest {
             assertTrue(refreshLateIdentity(presenter, group(), sources))
 
             assertEquals(peer, liveCard().recordedIdentityContact())
-            assertEquals(Color.RED, identityPixel(liveCard()))
+            assertNull("a card in the group template gains no picture (#4719)", liveCard().getLargeIcon())
+            assertEquals("its shortcut follows the peer", Color.RED, identityPixel(liveCard()))
             assertFalse(
                 "a card that records the peer is not rewritten again",
                 refreshLateIdentity(presenter, group(), sources),
@@ -382,7 +384,10 @@ class NotificationGroupPictureSourcesTest {
             contactAvatarOverride = contactAvatar,
         ).also { it.ensureChannels() }
 
-    /** Posts one message with the given ready pictures, cold picture URLs and chat-row peer. */
+    /**
+     * Posts one message with the given ready pictures, cold picture URLs and chat-row peer. A peer known at the post
+     * selects the single-peer template, as production does for a direct chat MDK reports as a group.
+     */
     private fun show(
         presenter: LocalNotificationPresenter,
         update: dev.ipf.marmotkit.NotificationUpdateFfi,
@@ -402,6 +407,7 @@ class NotificationGroupPictureSourcesTest {
                     senderAvatarBitmap = sender,
                     senderAvatarUrl = senderUrl,
                     identityContact = identityContact,
+                    useDirectLayout = identityContact != null,
                     shortNpub = { "npub1test" },
                 )
             },
@@ -414,11 +420,8 @@ class NotificationGroupPictureSourcesTest {
             .single { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
             .notification
 
-    /** The top-left pixel of the card's primary identity picture. */
-    private fun identityPixel(card: Notification): Int {
-        val drawable = checkNotNull(card.getLargeIcon()?.loadDrawable(context)) { "the card has no identity picture" }
-        return drawable.toBitmap().getPixel(0, 0)
-    }
+    /** The top-left pixel of the conversation picture Android draws for the card: its own, or its shortcut's. */
+    private fun identityPixel(card: Notification): Int = conversationPicturePixel(context, card)
 
     /** The newest message's sender. */
     private fun lastMessagePerson(card: Notification): Person = checkNotNull(lastMessage(card).person)

@@ -177,7 +177,7 @@ class StalenessGuardCoverageTest {
                 "ChatsController.kt:departJoinedChat" to
                     listOf("attempt.isCurrent()", "resolveAuthoritativeGroupRoster"),
                 // The captured account/bind/runtime/view owner fences both native ordering and complete UI settlement.
-                "ChatsController.kt:movePinnedSelection" to
+                "ChatListBatchActions.kt:movePinnedSelection" to
                     listOf(
                         "chatListActionIsCurrent(owner)",
                         "authoritativePinOrder(owner)",
@@ -269,7 +269,7 @@ class StalenessGuardCoverageTest {
 
         assertTrue(
             "pin movement needs its owner fence after settlement read and before projection",
-            chats.hasPinMoveSettlementFence(),
+            productionSource("ChatListBatchActions.kt").hasPinMoveSettlementFence(),
         )
 
         val exemptions =
@@ -507,8 +507,8 @@ class StalenessGuardCoverageTest {
     /** A pre-write guard or the next helper cannot justify this post-read projection. */
     @Test fun pinMoveSettlementFenceStaysBetweenItsReadAndProjection() {
         val guard =
-            "if (confirmed == null || !chatListActionIsCurrent(owner)) " +
-                "return ChatListPinMoveResult.UNCONFIRMED"
+            "if (confirmed == null || !controller.chatListActionIsCurrent(owner)) { " +
+                "return@runExclusive ChatListPinMoveResult.UNCONFIRMED }"
         val source =
             """
             internal suspend fun movePinnedSelection() {
@@ -536,8 +536,8 @@ class StalenessGuardCoverageTest {
         val guard =
             Regex(
                 "if\\s*\\(\\s*confirmed\\s*==\\s*null\\s*\\|\\|\\s*" +
-                    "!chatListActionIsCurrent\\(owner\\)\\s*\\)\\s*" +
-                    "return\\s+ChatListPinMoveResult\\.UNCONFIRMED",
+                    "!controller\\.chatListActionIsCurrent\\(owner\\)\\s*\\)\\s*\\{\\s*" +
+                    "return@runExclusive\\s+ChatListPinMoveResult\\.UNCONFIRMED",
             )
         return guard.containsMatchIn(body.substring(read, publish))
     }

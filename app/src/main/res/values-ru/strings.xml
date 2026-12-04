@@ -1129,6 +1129,8 @@
     <string name="group_disband_confirm">Распустить</string>
     <string name="group_disband_pending">Группа распускается…</string>
     <string name="group_disband_failed">Не удалось распустить</string>
+    <string name="group_disband_own_blocker">Ваш аккаунт мешает распустить группу. Проверьте обновления приложения на своих устройствах.</string>
+    <string name="group_disband_member_blockers">Кому нужно приложение с поддержкой роспуска группы: %1$s.</string>
     <string name="toast_couldnt_disband">Не удалось распустить группу</string>
     <string name="toast_couldnt_enable_disbanding">Не удалось разрешить роспуск</string>
     <string name="conversation_disbanding_notice">Эта группа распускается</string>
@@ -1917,6 +1919,7 @@
     <string name="tts_settings_rate_system">Системная (по настройке устройства)</string>
     <string name="speech_discovering">Проверка речевых двигателей…</string>
     <string name="speech_no_engine">Никакой пригодный для использования речевой движок недоступен.</string>
+    <string name="speech_engine_no_voice_for_language">У этого движка нет голоса для языка: %1$s</string>
     <string name="speech_android_settings">Откройте настройки Android.</string>
     <string name="android_settings_open_failed">Не удалось открыть настройки Android.</string>
     <string name="tts_bar_rate_control">Скорость речи, текущая %1$s</string>

@@ -733,9 +733,9 @@ class LocalNotificationPresenter(
                                         },
                                     redacted = redactContent || !previewToken.allowed,
                                 )
-                            // #3311: every rich card carries its conversation identity picture in the first
-                            // payload, for a direct chat as well as a group, so the native conversation picture
-                            // never depends on a later shortcut enrichment.
+                            // #3311: every rich card records its conversation identity in the first payload,
+                            // and a direct chat's card carries the picture too. A group card leaves its picture
+                            // to the conversation shortcut published before this post (#4719).
                             // Redacted cards get none.
                             if (!redactContent) {
                                 builder.setConversationIdentityImage(

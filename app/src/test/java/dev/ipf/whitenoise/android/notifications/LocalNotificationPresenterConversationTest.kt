@@ -507,8 +507,8 @@ class LocalNotificationPresenterConversationTest {
     }
 
     /**
-     * Carries the cached group image in the first payload, with its identity shortcut already published, in one
-     * alerting post and no hidden second write (#2531, #3311).
+     * Publishes the cached group image in the identity shortcut before the first payload, which carries no second
+     * copy of it (#4719), in one alerting post and no hidden second write (#2531, #3311).
      */
     @Test
     fun cachedAvatarsKeepTheAlertToOnePost() {
@@ -524,7 +524,7 @@ class LocalNotificationPresenterConversationTest {
                     publications++
                 },
                 notificationPoster = { notificationManager, tag, id, notification ->
-                    assertNotNull("First group card must already carry its image", notification.getLargeIcon())
+                    assertNull("The group card leaves its image to the shortcut", notification.getLargeIcon())
                     assertEquals(
                         "The identity shortcut must exist before the first post",
                         IconCompat.TYPE_BITMAP,

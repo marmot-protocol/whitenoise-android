@@ -631,19 +631,25 @@ class AppStateSendLockCoverageTest {
         val applyTimelineChanges = controllerFunctionBody("applyTimelineChanges")
         val removeProjectedRecord = controllerFunctionBody("removeProjectedRecord")
         val pruneMessageOverlaysToWindow = controllerFunctionBody("pruneMessageOverlaysToWindow")
+        val reactionRemoval = controllerFunctionBody("removeProjectedRecord", "ConversationControllerReactions.kt")
+        val reactionPruning = controllerFunctionBody("retainOptimisticTargets", "ConversationControllerReactions.kt")
 
         assertTrue("window replacement must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelinePage)
         assertTrue("live timeline updates must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelineChanges)
         assertTrue(
             "direct record removal must clear delete and reaction overlays",
             "deletedMessageIds = deletedMessageIds - messageIdHex" in removeProjectedRecord &&
-                "optimisticReactionChanges.entries.removeAll" in removeProjectedRecord &&
-                "reactionsState.remove(messageIdHex)" in removeProjectedRecord,
+                "reactionState.removeProjectedRecord(messageIdHex)" in removeProjectedRecord &&
+                "optimisticReactionChanges.entries.removeAll" in reactionRemoval &&
+                "change.targetMessageId == messageIdHex" in reactionRemoval &&
+                "reactionsState.remove(messageIdHex)" in reactionRemoval,
         )
         assertTrue(
             "window pruning must retain timeline and optimistic targets only",
             "retainedMessageOverlayTargets(" in pruneMessageOverlaysToWindow &&
-                "optimisticReactionChanges.entries.removeAll" in pruneMessageOverlaysToWindow,
+                "reactionState.retainOptimisticTargets(retained)" in pruneMessageOverlaysToWindow &&
+                "optimisticReactionChanges.entries.removeAll" in reactionPruning &&
+                "change.targetMessageId !in retained" in reactionPruning,
         )
     }
 
@@ -651,8 +657,8 @@ class AppStateSendLockCoverageTest {
     fun mediaKindResolveFanoutSwallowsUnexpectedProjectionFailures() {
         val body =
             controllerFunctionBody(
-                "ChatsController.schedulePendingMediaKindResolves",
-                "ChatsControllerRowEnrichment.kt",
+                "schedulePendingMediaKindResolves",
+                "ChatListPreviewEnrichment.kt",
             )
 
         assertTrue(

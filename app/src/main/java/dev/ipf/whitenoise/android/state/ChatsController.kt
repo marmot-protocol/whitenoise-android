@@ -14,16 +14,13 @@ import dev.ipf.marmotkit.ChatListRowActionsFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
 import dev.ipf.marmotkit.ChatListViewFfi
-import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.core.MediaPreviewFallback
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
@@ -44,27 +41,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
-
-/**
- * Message id of a row whose chat-list preview body is blank and must be
- * resolved from the local timeline before a typed media label can render.
- */
-internal fun chatRowNeedsMediaKindResolve(row: ChatListRowFfi): String? {
-    val preview = row.lastMessage ?: return null
-    if (preview.deleted) return null
-    if (preview.kind != 9uL) return null
-    if (preview.plaintext.isNotBlank()) return null
-    // The engine's typed attachment projection already labels this preview —
-    // no local timeline read needed.
-    if (preview.attachmentKind != null) return null
-    return preview.messageIdHex.takeIf { it.isNotBlank() }
-}
 
 /**
  * Build a conversation-open [ChatListItem] from a targeted authoritative
@@ -233,9 +214,6 @@ internal const val INITIAL_MEMBER_FALLBACK_FANOUT = 8
 internal const val INITIAL_MEMBER_FALLBACK_CUTOFF_MS = 500L
 
 private const val NANOS_PER_MILLISECOND = 1_000_000L
-
-private const val PREVIEW_PARSE_FANOUT = 4
-private const val MEDIA_KIND_RESOLVE_FANOUT = 4
 
 /** Retry cadence while MarmotKit reports a documented not-ready state; well under the connectivity backoff. */
 internal const val NOT_READY_RETRY_DELAY_MS = 2_000L
@@ -538,28 +516,6 @@ class ChatsController private constructor(
     // post-removal roster as real removal (a fetch-failure empty roster, which
     // never adds an id here, stays non-removed). Cleared on every bind.
     internal var removedGroupIds: Set<String> = emptySet()
-
-    // Parsed markdown for each row's last-message preview, keyed by the exact
-    // plaintext (tokens must always describe the text beside them — keying by
-    // group or message id would go stale on edits). This is derived UI state
-    // over the live rows, not a second store of protocol data: it's pruned to
-    // the texts the current rows actually show (in
-    // [schedulePendingPreviewParses]) and cleared on bind. A parse failure
-    // caches the empty document, which renders as plaintext and stops the
-    // row from re-parsing on every recompute.
-    internal var previewTokensByText = mapOf<String, MarkdownDocumentFfi>()
-
-    // Resolved media fallbacks for blank chat-list preview rows, keyed by the
-    // last message id. Derived UI state over the live rows (pruned to ids still
-    // on screen), not a protocol cache — same lifecycle as [previewTokensByText].
-    internal var mediaPreviewFallbackByMessageId = mapOf<String, MediaPreviewFallback>()
-
-    // Same single-state invariant as [ChatListMemberFetches] in-flight reads, keyed by
-    // preview plaintext: pending → in flight (here) → cached.
-    internal val inFlightPreviewParses = mutableSetOf<String>()
-    internal val inFlightMediaKindResolves = mutableSetOf<String>()
-    internal val previewParseGate = Semaphore(PREVIEW_PARSE_FANOUT)
-    internal val mediaKindResolveGate = Semaphore(MEDIA_KIND_RESOLVE_FANOUT)
 
     // Monotonically increments on every `bind()`. Captured by each
     // [ChatListMemberFetches.schedulePendingMemberFetches] job; once a later bind has happened
@@ -1522,155 +1478,29 @@ class ChatsController private constructor(
             }
     }
 
-    internal var chatListBatchInProgress by mutableStateOf(false)
-        private set
+    private val batchActions = ChatListBatchActions(this)
 
-    /**
-     * The immutable captured ids survive filter removal; no source projection is cached here.
-     * Admission/finally own one batch; both pre-read and post-read owner fences must stop the loop.
-     */
-    @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount", "LoopWithTooManyJumpStatements")
+    internal val chatListBatchInProgress: Boolean get() = batchActions.inProgress
+
     internal suspend fun runChatListBatch(
         ids: Collection<String>,
         command: ChatListBatchCommand,
         owner: ChatListActionOwner,
         folderId: String? = null,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
-    ): ChatListBatchResult? {
-        if (chatListBatchInProgress || !chatListActionIsCurrent(owner)) return null
-        chatListBatchInProgress = true
-        val targets = ids.map { it.lowercase(java.util.Locale.ROOT) }.distinct()
-        val outcomes = targets.associateWith { ChatListBatchOutcome.NOT_STARTED }.toMutableMap()
-        val attemptedIds = mutableSetOf<String>()
-        try {
-            if (command == ChatListBatchCommand.ARCHIVE || command == ChatListBatchCommand.RESTORE) {
-                return runChatListArchiveBatch(targets, command, owner, onProgress)
-            }
-            for ((index, id) in targets.withIndex()) {
-                if (!chatListActionIsCurrent(owner)) break
-                onProgress(index, targets.size)
-                val result =
-                    runCatchingCancellable {
-                        kotlinx.coroutines.withTimeoutOrNull(CHAT_LIST_BATCH_STEP_TIMEOUT_MS) {
-                            val row = liveSubscriptions.presentedRowByGroup?.invoke(owner.accountRef, id)
-                            if (!chatListActionIsCurrent(owner)) return@withTimeoutOrNull null
-                            if (row == null) return@withTimeoutOrNull ChatListBatchOutcome.SKIPPED
-                            check(row.row.groupIdHex.equals(id, ignoreCase = true))
-                            if (command == ChatListBatchCommand.EXCLUDE_FOLDER) {
-                                return@withTimeoutOrNull excludeChatListBatchTarget(id, folderId, owner)
-                            }
-                            chatListBatchDisposition(row, command) ?: run {
-                                val item = projectPresentedRow(row, appState.activeAccount?.accountIdHex)
-                                attemptedIds += id
-                                outcomes[id] = ChatListBatchOutcome.UNCONFIRMED
-                                val applied = applyChatListBatchCommand(item, command, owner)
-                                if (!chatListActionIsCurrent(owner)) return@withTimeoutOrNull null
-                                val pinCommand =
-                                    command == ChatListBatchCommand.PIN || command == ChatListBatchCommand.UNPIN
-                                if (!applied && pinCommand && !reconcileNativePinState(owner)) {
-                                    return@withTimeoutOrNull ChatListBatchOutcome.UNCONFIRMED
-                                }
-                                val committed = liveSubscriptions.presentedRowByGroup?.invoke(owner.accountRef, id)
-                                if (committed == null) {
-                                    ChatListBatchOutcome.UNCONFIRMED
-                                } else {
-                                    check(committed.row.groupIdHex.equals(id, ignoreCase = true))
-                                    val disposition = chatListBatchDisposition(committed, command)
-                                    if (disposition == ChatListBatchOutcome.SATISFIED) {
-                                        if (chatListActionIsCurrent(owner)) applyChatListActionRow(committed.row)
-                                        ChatListBatchOutcome.CHANGED
-                                    } else {
-                                        ChatListBatchOutcome.FAILED
-                                    }
-                                }
-                            }
-                        } ?: outcomes.getValue(id).takeIf { it == ChatListBatchOutcome.UNCONFIRMED }
-                            ?: ChatListBatchOutcome.FAILED
-                    }.getOrElse {
-                        outcomes.getValue(id).takeIf { it == ChatListBatchOutcome.UNCONFIRMED }
-                            ?: ChatListBatchOutcome.FAILED
-                    }
-                if (!chatListActionIsCurrent(owner)) break
-                outcomes[id] = result
-                onProgress(index + 1, targets.size)
-            }
-            return ChatListBatchResult(outcomes.toMap(), attemptedIds.toSet())
-        } finally {
-            chatListBatchInProgress = false
-        }
-    }
+    ): ChatListBatchResult? = batchActions.runChatListBatch(ids, command, owner, folderId, onProgress)
 
-    /** Read-only recovery never replays an operation whose completion is unknown. */
     internal suspend fun reconcileChatListBatch(
         previous: ChatListBatchResult,
         command: ChatListBatchCommand,
         owner: ChatListActionOwner,
-    ): ChatListBatchResult? {
-        if (chatListBatchInProgress || !chatListActionIsCurrent(owner)) return null
-        chatListBatchInProgress = true
-        val targets = previous.outcomes.filterValues { it == ChatListBatchOutcome.UNCONFIRMED }.keys
-        val outcomes = targets.associateWith { ChatListBatchOutcome.UNCONFIRMED }.toMutableMap()
-        try {
-            for (id in targets) {
-                if (!chatListActionIsCurrent(owner)) break
-                val confirmed = reconcileChatListBatchTarget(id, command, owner)
-                outcomes[id] =
-                    if (confirmed == ChatListBatchOutcome.SATISFIED && id in previous.attemptedIds) {
-                        ChatListBatchOutcome.CHANGED
-                    } else {
-                        confirmed
-                    }
-            }
-            return ChatListBatchResult(outcomes.toMap(), previous.attemptedIds.intersect(targets))
-        } finally {
-            chatListBatchInProgress = false
-        }
-    }
+    ): ChatListBatchResult? = batchActions.reconcileChatListBatch(previous, command, owner)
 
-    /** Reads MDK's complete pin universe, not the retained list window, and submits one exact permutation. */
-    @Suppress("ReturnCount") // Reject stale native permutations before any write.
     internal suspend fun movePinnedSelection(
         ids: Set<String>,
         delta: Int,
         owner: ChatListActionOwner,
-    ): ChatListPinMoveResult {
-        if (chatListBatchInProgress || !chatListActionIsCurrent(owner)) return ChatListPinMoveResult.UNAVAILABLE
-        chatListBatchInProgress = true
-        try {
-            val order = authoritativePinOrder(owner) ?: return ChatListPinMoveResult.UNAVAILABLE
-            val keys = order.map { it.lowercase(java.util.Locale.ROOT) }.toSet()
-            if (!ids.all { it.lowercase(java.util.Locale.ROOT) in keys }) return ChatListPinMoveResult.UNAVAILABLE
-            val next = moveSelectedPinnedChats(order, ids, delta)
-            if (next == order) return ChatListPinMoveResult.UNCHANGED
-            var dispatched = false
-            val state =
-                runCatchingCancellable {
-                    appState.marmotIo {
-                        if (chatListActionIsCurrent(owner)) {
-                            dispatched = true
-                            setPinnedChatOrder(owner.accountRef, next)
-                        } else {
-                            null
-                        }
-                    }
-                }.getOrNull()
-            if (!dispatched) return ChatListPinMoveResult.UNAVAILABLE
-            if (!chatListActionIsCurrent(owner)) return ChatListPinMoveResult.UNCONFIRMED
-            val confirmed =
-                state?.orderedGroupIds ?: runCatchingCancellable { authoritativePinOrder(owner) }.getOrNull()
-            if (confirmed == null || !chatListActionIsCurrent(owner)) return ChatListPinMoveResult.UNCONFIRMED
-            applyPinState(ChatPinStateFfi(confirmed))
-            val confirmedKeys = confirmed.map { it.lowercase(java.util.Locale.ROOT) }
-            val requestedKeys = next.map { it.lowercase(java.util.Locale.ROOT) }
-            return if (confirmedKeys == requestedKeys) {
-                ChatListPinMoveResult.MOVED
-            } else {
-                ChatListPinMoveResult.UNAVAILABLE
-            }
-        } finally {
-            chatListBatchInProgress = false
-        }
-    }
+    ): ChatListPinMoveResult = batchActions.movePinnedSelection(ids, delta, owner)
 
     /** Pins the controller binding, active account and runtime together with the caller's view lifetime. */
     internal fun captureChatListActionOwner(presentationIsCurrent: () -> Boolean = { true }): ChatListActionOwner? =
@@ -1873,6 +1703,15 @@ class ChatsController private constructor(
 
     internal val recomputeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    internal val previewEnrichment =
+        ChatListPreviewEnrichment(
+            scope = recomputeScope,
+            isActiveBindEpoch = ::isActiveBindEpoch,
+            scheduleRecompute = ::scheduleRecompute,
+            parseMarkdown = appState::parseMarkdownOrEmpty,
+            loadLatestMessagePage = appState::loadChatListPreviewMessagePage,
+        )
+
     internal val memberFetches: ChatListMemberFetches =
         ChatListMemberFetches(
             host =
@@ -2013,10 +1852,7 @@ class ChatsController private constructor(
         memberSnapshotsRevision += 1L
         removedGroupIds = emptySet()
         memberFetches.clear()
-        previewTokensByText = emptyMap()
-        inFlightPreviewParses.clear()
-        mediaPreviewFallbackByMessageId = emptyMap()
-        inFlightMediaKindResolves.clear()
+        previewEnrichment.clear()
     }
 
     /** Checks that suspended work still belongs to the live account binding. */
@@ -2091,16 +1927,9 @@ class ChatsController private constructor(
             avatarWarmTargets.forEach(::preWarmNotificationAvatars)
         }
         chatsDebug { "recompute visible=${items.size} archived=${archivedItems.size} total=${all.size}" }
-        // For any group we don't yet have members cached for, fan out a
-        // one-shot members fetch so unnamed titles and the profile sheet's
-        // shared-groups list can resolve from local snapshots.
-        if (scheduleBackgroundEnrichment) memberFetches.schedulePendingMemberFetches()
-        // Likewise, fan out off-main markdown parses for any preview text we
-        // haven't tokenized yet; each completion folds back via
-        // scheduleRecompute() so a burst coalesces into one rebuild.
         if (scheduleBackgroundEnrichment) {
-            schedulePendingPreviewParses()
-            schedulePendingMediaKindResolves()
+            memberFetches.schedulePendingMemberFetches()
+            previewEnrichment.schedule(chatRows, accountRef, bindEpoch)
         }
     }
 

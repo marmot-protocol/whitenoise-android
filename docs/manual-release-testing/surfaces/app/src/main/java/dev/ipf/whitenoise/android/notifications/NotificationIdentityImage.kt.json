@@ -20,6 +20,15 @@
         ]
       },
       {
+        "surface": "group card picture left to the conversation shortcut, with no large icon",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationIdentityImage.kt",
+        "anchor": "internal fun Builder.setConversationIdentityImage(",
+        "test_ids": [
+          "NTF-042",
+          "NTF-036"
+        ]
+      },
+      {
         "surface": "final-write private contact picture refresh",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationIdentityImage.kt",
         "anchor": "internal fun withCurrentIdentityContact(",

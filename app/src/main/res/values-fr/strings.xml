@@ -1085,6 +1085,8 @@
     <string name="group_disband_confirm">Dissoudre</string>
     <string name="group_disband_pending">Dissolution du groupe…</string>
     <string name="group_disband_failed">Échec de la dissolution</string>
+    <string name="group_disband_own_blocker">Votre compte bloque la dissolution du groupe. Vérifiez les mises à jour de l’application sur vos appareils.</string>
+    <string name="group_disband_member_blockers">Pour dissoudre le groupe, il faut une application compatible sur les appareils de %1$s.</string>
     <string name="toast_couldnt_disband">Impossible de dissoudre le groupe</string>
     <string name="toast_couldnt_enable_disbanding">Impossible d\'activer la dissolution</string>
     <string name="conversation_disbanding_notice">Ce groupe est en cours de dissolution</string>
@@ -1836,6 +1838,7 @@
     <string name="tts_settings_rate_system">Système (suivre le réglage de l\'appareil)</string>
     <string name="speech_discovering">Vérification des moteurs vocaux…</string>
     <string name="speech_no_engine">Aucun moteur vocal utilisable n’est disponible.</string>
+    <string name="speech_engine_no_voice_for_language">Ce moteur n’a aucune voix en %1$s</string>
     <string name="speech_android_settings">Ouvrir les paramètres Android</string>
     <string name="android_settings_open_failed">Impossible d’ouvrir les paramètres Android.</string>
     <string name="tts_bar_rate_control">Vitesse de lecture, actuellement %1$s</string>
