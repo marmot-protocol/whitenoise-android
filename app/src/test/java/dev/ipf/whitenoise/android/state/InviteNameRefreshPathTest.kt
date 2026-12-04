@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.groupInviteUpdate
 import dev.ipf.whitenoise.android.notifications.notificationUser
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -71,7 +72,7 @@ class InviteNameRefreshPathTest {
             awaitWrites(fixture, 2)
 
             resolveSender(fixture, "Alice Renamed")
-            fixture.runWithMainLooperPumping { delay(NO_EXTRA_WRITE_WINDOW_MS) }
+            awaitProfileWork(fixture)
 
             assertEquals(2, writes.get())
         }
@@ -83,7 +84,7 @@ class InviteNameRefreshPathTest {
             manager.cancel(invite.notificationKey, LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID)
 
             resolveSender(fixture, "Alice Resolved")
-            fixture.runWithMainLooperPumping { delay(NO_EXTRA_WRITE_WINDOW_MS) }
+            awaitProfileWork(fixture)
 
             assertEquals(1, writes.get())
             assertEquals(0, manager.activeNotifications.count { it.tag == invite.notificationKey })
@@ -127,6 +128,20 @@ class InviteNameRefreshPathTest {
                 avatarUrl = null,
             ),
         )
+    }
+
+    /** Pumps the main looper until the profile work a resolved name started has finished, then a short window. */
+    private suspend fun awaitProfileWork(fixture: NotificationBootstrapTestFixture) {
+        fixture.runWithMainLooperPumping {
+            withTimeout(AWAIT_TIMEOUT_MS) {
+                while (fixture.appState.profileScope.coroutineContext.job.children
+                        .any { it.isActive }
+                ) {
+                    delay(10L)
+                }
+            }
+            delay(NO_EXTRA_WRITE_WINDOW_MS)
+        }
     }
 
     /** Pumps the main looper until the invite card has been written [count] times. */

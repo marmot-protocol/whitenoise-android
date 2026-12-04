@@ -31,7 +31,7 @@ internal interface InviteNameRefreshHost {
     /** Whether the invite card for [update] is still in the tray. */
     fun isInviteCardActive(update: NotificationUpdateFfi): Boolean
 
-    /** Rewrites the active invite card with its sender's resolved name, silently, under the same fences. */
+    /** Silently rewrites the live invite card with the resolved sender name under the same fences; true if written. */
     suspend fun rewriteInviteCard(
         update: NotificationUpdateFfi,
         resolvedProfileName: String?,
@@ -39,7 +39,7 @@ internal interface InviteNameRefreshHost {
         accountCacheEpoch: Long,
         engineMuted: Boolean,
         isCandidateCurrent: () -> Boolean,
-    ): InviteNotificationIdentityRefreshResult
+    ): Boolean
 }
 
 /**
@@ -147,18 +147,17 @@ internal class InviteNameRefresh(
                 store.forget(candidate)
                 return
             }
-            val result =
-                host
-                    .rewriteInviteCard(
-                        update = update,
-                        resolvedProfileName = candidate.resolvedName,
-                        postEpoch = candidate.postEpoch,
-                        accountCacheEpoch = candidate.accountCacheEpoch,
-                        engineMuted = candidate.engineMuted,
-                        isCandidateCurrent = { store.isCurrent(candidate) },
-                    ).also { correctionPosted = it.posted }
+            correctionPosted =
+                host.rewriteInviteCard(
+                    update = update,
+                    resolvedProfileName = candidate.resolvedName,
+                    postEpoch = candidate.postEpoch,
+                    accountCacheEpoch = candidate.accountCacheEpoch,
+                    engineMuted = candidate.engineMuted,
+                    isCandidateCurrent = { store.isCurrent(candidate) },
+                )
             when {
-                result.posted -> store.forget(candidate)
+                correctionPosted -> store.forget(candidate)
                 !host.isInviteCardActive(update) -> store.forget(candidate)
                 else -> store.release(candidate)
             }
@@ -240,7 +239,7 @@ private suspend fun WhiteNoiseAppState.refreshActiveInviteNotificationIdentity(
     accountCacheEpoch: Long,
     engineMuted: Boolean,
     isCandidateCurrent: () -> Boolean,
-): InviteNotificationIdentityRefreshResult {
+): Boolean {
     val skipEnrichmentForLock = appLock.screenVisible
     val resolvedName =
         if (skipEnrichmentForLock) {
@@ -254,36 +253,30 @@ private suspend fun WhiteNoiseAppState.refreshActiveInviteNotificationIdentity(
     // enrichment so the silent update cannot reveal identity behind the lock.
     val redactContent = skipEnrichmentForLock || appLock.screenVisible
     val displayedName = resolvedName.takeUnless { redactContent }
-    val posted =
-        localNotificationPresenter.show(
-            update = update,
-            senderNameOverride = displayedName,
-            recipientAccountSubtext =
-                if (redactContent) {
-                    null
-                } else {
-                    notificationContentResolution.firstPost.recipientAccountSubtext(
-                        update,
-                        localOnly = false,
-                    )
-                },
-            redactContent = redactContent,
-            directShareEligible = !redactContent && update.accountRef == activeAccountRef,
-            silentUpdate = true,
-            shortNpub = ::shortNpub,
-            isPostStillAllowed = {
-                isCandidateCurrent() &&
-                    isNotificationEnrichmentAllowed(
-                        update,
-                        postEpoch,
-                        accountCacheEpoch,
-                        engineMuted,
-                    )
+    return localNotificationPresenter.show(
+        update = update,
+        senderNameOverride = displayedName,
+        recipientAccountSubtext =
+            if (redactContent) {
+                null
+            } else {
+                notificationContentResolution.firstPost.recipientAccountSubtext(
+                    update,
+                    localOnly = false,
+                )
             },
-        )
-    return InviteNotificationIdentityRefreshResult(
-        posted = posted,
-        displayedName = displayedName,
-        contentRedacted = redactContent,
+        redactContent = redactContent,
+        directShareEligible = !redactContent && update.accountRef == activeAccountRef,
+        silentUpdate = true,
+        shortNpub = ::shortNpub,
+        isPostStillAllowed = {
+            isCandidateCurrent() &&
+                isNotificationEnrichmentAllowed(
+                    update,
+                    postEpoch,
+                    accountCacheEpoch,
+                    engineMuted,
+                )
+        },
     )
 }

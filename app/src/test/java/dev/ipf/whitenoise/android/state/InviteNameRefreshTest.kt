@@ -157,9 +157,9 @@ class InviteNameRefreshTest {
             accountCacheEpoch: Long,
             engineMuted: Boolean,
             isCandidateCurrent: () -> Boolean,
-        ): InviteNotificationIdentityRefreshResult {
+        ): Boolean {
             rewrites += resolvedProfileName
-            return InviteNotificationIdentityRefreshResult(posts, resolvedProfileName, contentRedacted = false)
+            return posts
         }
 
         /** A refresh holding one posted invite from alice whose name was not yet known. */
