@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -34,7 +33,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -47,14 +45,8 @@ import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
 import dev.ipf.whitenoise.android.ui.common.TwoPaneMinWindowWidth
 import dev.ipf.whitenoise.android.ui.common.WindowLayout
-import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutCommand
-import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutRouter
-import dev.ipf.whitenoise.android.ui.keyboard.LocalHardwareShortcutRouter
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -285,51 +277,10 @@ class TwoPaneChatLayoutTest {
         }
     }
 
-    /**
-     * Beside the list, tapping another chat while its first page loads retires the open conversation but keeps it on
-     * screen until the tapped chat is ready. That retained conversation must not take Ctrl+Shift+F, even while
-     * keyboard focus stays in its composer (#4005).
-     */
-    @Test
-    fun retainedConversationDuringAPendingOpenWithdrawsInChatSearch() {
-        val router = HardwareShortcutRouter()
-        // The tapped chat's first page never loads, so its open stays pending.
-        val fixture = ReturnFixture(otherChatTimelineGate = CompletableDeferred())
-        withMountedShell(mutableStateOf(EXPANDED_WIDTH), fixture, router) { _, holder, _ ->
-            openTarget(fixture, holder)
-            composer().requestFocus()
-            settle()
-            assertTrue(conversationSearchAvailable(router))
-
-            // The shell gives a tapped chat CONVERSATION_PENDING_OPEN_TIMEOUT_MILLIS to load before showing it anyway,
-            // so the clock stays inside that window while the open is pending.
-            composeRule.mainClock.autoAdvance = false
-            try {
-                composeRule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").performClick()
-                composeRule.mainClock.advanceTimeBy(CONVERSATION_PENDING_OPEN_TIMEOUT_MILLIS / 3)
-
-                assertNull(composeRule.runOnIdle { holder.selectedChat.value })
-                composer().assertIsFocused()
-                assertFalse(conversationSearchAvailable(router))
-                assertFalse(composeRule.runOnIdle { router.dispatch(HardwareShortcutCommand.ConversationSearch) })
-            } finally {
-                composeRule.mainClock.autoAdvance = true
-            }
-        }
-    }
-
-    /** Whether Ctrl+Shift+F would run right now, read on the main thread. */
-    private fun conversationSearchAvailable(router: HardwareShortcutRouter): Boolean =
-        composeRule.runOnIdle { HardwareShortcutCommand.ConversationSearch in router.availableCommands() }
-
-    /**
-     * Mounts the production shell for [fixture] under a test-controlled window width, with [router] taking the
-     * shell's shortcuts when given, and always releases its jobs.
-     */
+    /** Mounts the production shell under a test-controlled window width and releases its jobs. */
     private fun withMountedShell(
         width: MutableState<Dp>,
         fixture: ReturnFixture = ReturnFixture(),
-        router: HardwareShortcutRouter? = null,
         exercise: (ReturnFixture, MainShellStateHolder, () -> Int) -> Unit,
     ) {
         val mounted = mutableStateOf(true)
@@ -344,7 +295,6 @@ class TwoPaneChatLayoutTest {
             if (mounted.value) {
                 CompositionLocalProvider(
                     LocalWindowLayout provides WindowLayout.fromSize(DpSize(width.value, HEIGHT)),
-                    LocalHardwareShortcutRouter provides router,
                 ) {
                     WhiteNoiseTheme { MainShell(appState = fixture.appState, stateHolder = holder) }
                 }

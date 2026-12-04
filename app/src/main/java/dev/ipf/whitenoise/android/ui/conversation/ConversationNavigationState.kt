@@ -2,11 +2,13 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
@@ -18,6 +20,11 @@ internal data class ConversationSearchScrollAnchor(
     val match: ConversationSearchMatch?,
 )
 
+/** One route focus owns its first reveal; a retry keeps the settled decision. */
+internal class ConversationInitialSearchReveal {
+    var settled by mutableStateOf(false)
+}
+
 /**
  * UI-only navigation state kept behind one remembered reference so the already
  * large [ConversationScreen] method does not keep every independent snapshot
@@ -27,6 +34,7 @@ internal class ConversationNavigationState(
     initialFollowedLatestId: String?,
     initialSeedTailAwaitingAuthoritative: Boolean,
     surfaceState: ConversationSurfaceState,
+    private val currentSearchReveal: State<ConversationInitialSearchReveal?>? = null,
 ) {
     /**
      * Id of the newest row the tail follow has reacted to. Plain bookkeeping on purpose: composition reads it only
@@ -40,6 +48,12 @@ internal class ConversationNavigationState(
     var initialTimelineBackfillRetryGeneration by mutableLongStateOf(0L)
     val targetHighlight = MessageTargetHighlightLifecycle()
     val focusTargetRetry = SearchTargetRetryState()
+
+    // The first row draw can precede the composition that exposes the transcript to accessibility.
+    private var transcriptPresented = false
+    val initialSearchReveal get() = currentSearchReveal?.value
+    val initialSearchRevealPending get() = !transcriptPresented && initialSearchReveal?.settled == false
+    val initialEmptyStateMayReveal get() = initialTimelineLoadStarted && !initialSearchRevealPending
 
     // Any newer navigation or a reader scroll supersedes a failed search landing, so its Retry leaves with it.
     val targetNavigation = MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)
@@ -57,6 +71,10 @@ internal class ConversationNavigationState(
     var historySearchRetryGeneration by mutableStateOf(0)
     val timelineItemHeightsPx = mutableStateMapOf<String, Int>()
     val searchFocusRequester = FocusRequester()
+
+    fun markTranscriptPresented() {
+        transcriptPresented = true
+    }
 
     /**
      * The reader moved the transcript: ends the current navigation and stops the job running it, so a window load or
@@ -93,13 +111,20 @@ internal fun rememberConversationNavigationState(
     initialFollowedLatestId: String?,
     initialSeedTailAwaitingAuthoritative: Boolean,
     surfaceState: ConversationSurfaceState,
+    initialSearchTarget: Pair<String, Long>?,
 ): ConversationNavigationState {
+    val searchReveal =
+        remember(controller, surfaceState, initialSearchTarget) {
+            initialSearchTarget?.let { ConversationInitialSearchReveal() }
+        }
+    val currentSearchReveal = rememberUpdatedState(searchReveal)
     val state =
         remember(controller, surfaceState) {
             ConversationNavigationState(
                 initialFollowedLatestId = initialFollowedLatestId,
                 initialSeedTailAwaitingAuthoritative = initialSeedTailAwaitingAuthoritative,
                 surfaceState = surfaceState,
+                currentSearchReveal = currentSearchReveal,
             )
         }
     DisposableEffect(state) {

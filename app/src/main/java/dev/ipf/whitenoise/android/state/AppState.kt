@@ -410,26 +410,13 @@ class WhiteNoiseAppState private constructor(
                     override fun newestMatchingController(
                         accountRef: String,
                         groupIdHex: String,
-                    ): ConversationController? =
-                        synchronized(conversationControllerLock) {
-                            newestMatchingController(conversationControllers) {
-                                it.matchesConversation(accountRef, groupIdHex)
-                            }
-                        }
+                    ): ConversationController? = conversationControllers.newestMatching(accountRef, groupIdHex)
 
                     override fun replyTargetResolution(
                         accountRef: String,
                         groupIdHex: String,
                         replyToMessageIdHex: String?,
-                    ): ConversationDictationReplyTargetResolution =
-                        synchronized(conversationControllerLock) {
-                            resolveConversationDictationReplyTarget(
-                                conversationControllers,
-                                accountRef,
-                                groupIdHex,
-                                replyToMessageIdHex,
-                            )
-                        }
+                    ): ConversationDictationReplyTargetResolution = conversationControllers.dictationReplyTarget(accountRef, groupIdHex, replyToMessageIdHex)
 
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
@@ -1067,10 +1054,7 @@ class WhiteNoiseAppState private constructor(
         accountRef: String?,
         groupIdHex: String,
     ): TtsHistoryPager? {
-        val controller =
-            synchronized(conversationControllerLock) {
-                newestMatchingController(conversationControllers) { it.matchesConversation(accountRef, groupIdHex) }
-            } ?: return null
+        val controller = conversationControllers.newestMatching(accountRef, groupIdHex) ?: return null
         return object : TtsHistoryPager {
             override val hasMoreBefore: Boolean get() = controller.hasMoreBefore
             override val hasMoreAfter: Boolean get() = controller.hasMoreAfterTimeline
@@ -2090,8 +2074,7 @@ class WhiteNoiseAppState private constructor(
         )
 
     internal var chatsController: ChatsController? = null
-    private val conversationControllerLock = Any()
-    private val conversationControllers = linkedSetOf<ConversationController>()
+    private val conversationControllers = MountedConversationControllers()
 
     val activeAccount: AccountSummaryFfi?
         get() = activeAccountRef?.let { ref -> accounts.firstOrNull { it.label == ref } }
@@ -2539,11 +2522,11 @@ class WhiteNoiseAppState private constructor(
     }
 
     fun attachConversationController(controller: ConversationController) {
-        synchronized(conversationControllerLock) { conversationControllers.add(controller) }
+        conversationControllers.attach(controller)
     }
 
     fun detachConversationController(controller: ConversationController) {
-        synchronized(conversationControllerLock) { conversationControllers.remove(controller) }
+        conversationControllers.detach(controller)
     }
 
     /**
@@ -2555,7 +2538,7 @@ class WhiteNoiseAppState private constructor(
         accountRef: String?,
         row: ChatListRowFfi,
     ) {
-        val controllers = synchronized(conversationControllerLock) { conversationControllers.toList() }
+        val controllers = conversationControllers.snapshot()
         receivedVoiceTranscripts.updateGroupMembership(accountRef, row)
         controllers.forEach { controller -> controller.applyAuthoritativeChatListRow(accountRef, row) }
     }
@@ -2568,17 +2551,9 @@ class WhiteNoiseAppState private constructor(
         confirmedId: String,
         deferredProjection: TimelineMessageRecordFfi?,
     ): Boolean {
-        val controller =
-            synchronized(conversationControllerLock) {
-                newestMatchingController(conversationControllers) {
-                    it.matchesConversation(accountRef, groupIdHex)
-                }
-            } ?: return false
+        val controller = conversationControllers.newestMatching(accountRef, groupIdHex) ?: return false
         return controller.acceptConfirmedMediaHandoff(confirmedId, deferredProjection)
     }
-
-    private fun conversationControllersForAccountTeardown(): List<ConversationController> =
-        synchronized(conversationControllerLock) { conversationControllers.toList() }
 
     private fun destructiveWipeRuntimeState(): DestructiveAccountWipeRuntimeState =
         DestructiveAccountWipeRuntimeState(
@@ -2617,7 +2592,7 @@ class WhiteNoiseAppState private constructor(
                     notificationNetworkRecovery.isActive() ||
                     pushWakeRecovery.isDrainActive()
             val oldChats = chatsController
-            val oldConversations = conversationControllersForAccountTeardown()
+            val oldConversations = conversationControllers.snapshot()
             AccountSessionTeardown(
                 restartNotifications = restartNotifications,
                 invalidateActiveSession = {

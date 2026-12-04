@@ -44,6 +44,8 @@ internal data class ConversationTranscriptInputs(
     val accountRef: String?,
     val scope: CoroutineScope,
     val notificationOpenRequestId: Long,
+    // A chat-list or search-result open shows its transcript area blank, never a loading screen (#4688).
+    val chatListOpen: Boolean,
     val routeTransitionInProgress: Boolean,
     val openAddMemberOnDetailsState: MutableState<Boolean>,
     val showDetailsState: MutableState<Boolean>,
