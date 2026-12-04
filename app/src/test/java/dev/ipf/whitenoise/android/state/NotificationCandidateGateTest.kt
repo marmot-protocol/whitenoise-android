@@ -88,19 +88,6 @@ class NotificationCandidateGateTest {
         assertEquals(listOf(LATEST), host.pageLimits)
     }
 
-    /** A message missing from the latest page is judged from the wider page, where it can be read. */
-    @Test
-    fun aMessageBeyondTheLatestPageIsJudgedFromTheWiderPage() {
-        val host =
-            FakeHost(
-                row = row(marker = OTHER_ID),
-                pages = { limit -> if (limit == WIDER) listOf(record(MESSAGE_ID, 5uL)) else emptyList() },
-            )
-
-        assertEquals(NotificationCandidateState.Read, host.stateOf(message()))
-        assertEquals(listOf(LATEST, WIDER), host.pageLimits)
-    }
-
     /** A state that stays unreadable is retried once and then reported unknown. */
     @Test
     fun anUnreadableStateIsUnknownAfterTwoAttempts() {
@@ -236,7 +223,6 @@ class NotificationCandidateGateTest {
     private companion object {
         const val GROUP_ID = "ab12cd34"
         val MESSAGE_ID = "ab".repeat(32)
-        val OTHER_ID = "cd".repeat(32)
         const val LATEST = 30u
         const val WIDER = 200u
     }

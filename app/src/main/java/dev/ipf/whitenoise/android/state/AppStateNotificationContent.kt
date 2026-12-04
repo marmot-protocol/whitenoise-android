@@ -223,7 +223,7 @@ internal suspend fun WhiteNoiseAppState.notificationTimelineRecord(update: Notif
     }
 
 /** The conversation's latest timeline page of at most [limit] messages. */
-private suspend fun WhiteNoiseAppState.notificationTimelinePage(
+internal suspend fun WhiteNoiseAppState.notificationTimelinePage(
     accountRef: String,
     groupIdHex: String,
     limit: UInt,
@@ -1443,40 +1443,3 @@ private fun WhiteNoiseAppState.schedulePostNotificationMaintenance(update: Notif
     unreadRefreshScheduler.schedule(update.accountRef)
     signalNotificationDrain()
 }
-
-/** The candidate gate, reading MDK through this app state with the same calls and trace sections as before. */
-internal fun WhiteNoiseAppState.newNotificationCandidateGate() =
-    NotificationCandidateGate(
-        notificationScope,
-        object : NotificationCandidateGateHost {
-            override val notificationPostEpoch get() = this@newNotificationCandidateGate.notificationPostEpoch
-            override val profileCacheLifetime get() = this@newNotificationCandidateGate.profileCacheLifetime
-
-            override fun isContentRemoved(
-                accountRef: String,
-                groupIdHex: String,
-                messageIdHex: String,
-            ) = notificationContentInvalidations.isRemoved(accountRef, groupIdHex, messageIdHex)
-
-            override fun hiddenMessageIds(
-                accountRef: String,
-                groupIdHex: String,
-            ) = hiddenMessageIdsInGroup(accountRef, groupIdHex)
-
-            override suspend fun chatListRow(
-                accountRef: String,
-                groupIdHex: String,
-            ) = marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, groupIdHex) }
-
-            override suspend fun groupPendingConfirmation(
-                accountRef: String,
-                groupIdHex: String,
-            ) = marmotIo { groupDetails(accountRef, groupIdHex) }.group.pendingConfirmation
-
-            override suspend fun timelinePage(
-                accountRef: String,
-                groupIdHex: String,
-                limit: UInt,
-            ) = notificationTimelinePage(accountRef, groupIdHex, limit)
-        },
-    )
