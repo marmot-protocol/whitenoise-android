@@ -128,8 +128,8 @@ class GroupAbandonmentCoverageTest {
         assertTrue("chat-list abandonment must forget, not delete", "forgetProtocol = true" in chatList)
         val entry =
             source("state/ChatsController.kt")
-                .substringAfter("internal suspend fun deleteGroupLocalFromChatList(")
-                .substringBefore("suspend fun transferAdminThenDeleteFromChatList(")
+                .substringAfter("internal suspend fun deleteGroupLocalFromChatList(", missingDelimiterValue = "")
+                .substringBefore("suspend fun transferAdminThenDeleteFromChatList(", missingDelimiterValue = "")
                 .substringAfter("runLocalChatListRemoval(", missingDelimiterValue = "")
         assertTrue("local removal forwards the requested mode", "forgetProtocol," in entry)
         val localRemoval = source("state/ChatsControllerDeparture.kt").extensionBody("runLocalChatListRemoval")

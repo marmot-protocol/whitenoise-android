@@ -64,8 +64,8 @@ internal suspend fun ChatsController.runChatListDeparture(
 }
 
 /**
- * Hide the row optimistically and journal device cleanup. The default deletes local history while retaining
- * native membership. An explicit [forgetProtocol] also retires the device's local protocol state.
+ * Hide the row optimistically and journal device cleanup. With [forgetProtocol] false, local history is
+ * deleted and native membership is retained. Setting it true also retires the device's local protocol state.
  */
 internal suspend fun ChatsController.runLocalChatListRemoval(
     groupIdHex: String,
