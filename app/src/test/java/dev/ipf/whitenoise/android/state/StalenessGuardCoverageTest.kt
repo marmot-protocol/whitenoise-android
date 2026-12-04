@@ -175,6 +175,8 @@ class StalenessGuardCoverageTest {
                 "ChatsController.kt:bind" to listOf("bindLifetime.advance", "bindEpoch"),
                 "ChatsController.kt:departJoinedChat" to
                     listOf("if (!attempt.isCurrent()) return false", "requireDepartureRoster"),
+                "ChatsControllerDeparture.kt:runChatListAdminHandover" to
+                    listOf("captureDepartureBinding()", "val isCurrent = binding.isCurrent", "stillWanted = isCurrent"),
                 "ChatsControllerDeparture.kt:requireDepartureRoster" to
                     listOf(
                         "resolveAuthoritativeGroupRoster(details, activeAccountId)",
