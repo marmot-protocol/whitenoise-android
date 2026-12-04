@@ -355,10 +355,9 @@ private fun restoreEmptyDocument(
     failure: Throwable,
 ) {
     runCatching {
-        val truncated =
-            resolver.openOutputStream(destination, "wt")
-                ?: throw IOException("Could not clear the incomplete attachment")
-        truncated.close()
+        resolver.openOutputStream(destination, "wt")?.use {
+            // Opening with truncation clears the bytes without replacing the document.
+        } ?: throw IOException("Could not clear the incomplete attachment")
     }.exceptionOrNull()
         ?.takeIf { it !== failure }
         ?.let(failure::addSuppressed)
