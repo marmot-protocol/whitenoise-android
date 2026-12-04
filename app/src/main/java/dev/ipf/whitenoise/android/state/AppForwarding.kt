@@ -90,9 +90,9 @@ internal class AppForwarding(
             MessageProjector
                 .normalizeForwardTargets(targetGroupIds)
                 .filterNot { target -> sourceGroupIds.any { it.equals(target, ignoreCase = true) } }
-        val sourceAccount = sourceAccountRef?.takeIf(String::isNotBlank)?.takeIf(isOwnerSignedIn) ?: return false
-        val account = destinationAccountRef?.takeIf(String::isNotBlank)?.takeIf(isOwnerSignedIn) ?: return false
-        if (messages.isEmpty() || targets.isEmpty()) return false
+        val sourceAccount = sourceAccountRef?.takeIf(String::isNotBlank)?.takeIf(isOwnerSignedIn)
+        val account = destinationAccountRef?.takeIf(String::isNotBlank)?.takeIf(isOwnerSignedIn)
+        if (sourceAccount == null || account == null || messages.isEmpty() || targets.isEmpty()) return false
         val diagnostics = ForwardDiagnostics.begin()
         val transport = buildTransport(sourceAccount, account, diagnostics)
         val session =
