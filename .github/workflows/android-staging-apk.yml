@@ -2,8 +2,8 @@ name: Android Staging APK
 
 # Builds a signed staging APK for internal installation. This intentionally
 # stays separate from android-ci.yml: PR validation remains credential-free,
-# while a nightly schedule on develop (and manual dispatch) produces a
-# downloadable staging artifact.
+# while a nightly schedule on develop (and manual dispatch on develop) produces
+# a downloadable staging artifact.
 #
 # Staging bookmark tags follow the iOS and Mac staging nightlies: a successful
 # develop build is tagged staging/YYYY.MM.DD (UTC), or
@@ -53,12 +53,20 @@ permissions:
   pull-requests: read
 
 jobs:
+  # The staging signer lives only in the android-staging-signing environment,
+  # whose deployment policy admits develop alone. The ref check below skips
+  # other refs cleanly; the environment is what enforces it, because a branch
+  # can edit this file. Branch builds use PR previews or the credential-free
+  # fixture jobs instead.
   build:
     if: >-
-      (github.event_name == 'schedule' && github.repository == 'marmot-protocol/whitenoise-android' && github.ref == 'refs/heads/develop') ||
-      (github.event_name == 'workflow_dispatch' && !inputs.background_fixture && inputs.responsiveness_before_sha == '')
+      github.repository == 'marmot-protocol/whitenoise-android' &&
+      github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && !inputs.background_fixture && inputs.responsiveness_before_sha == ''))
     name: Build signed staging APK
     runs-on: ubuntu-latest
+    environment: android-staging-signing
     timeout-minutes: 45
 
     steps:

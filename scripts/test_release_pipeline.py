@@ -1250,6 +1250,30 @@ class WorkflowBoundaryTests(unittest.TestCase):
         self.assertNotIn('push:', public)
         self.assertNotIn('workflow_run:', public)
 
+    def test_staging_signer_is_limited_to_the_develop_environment(self):
+        """Only develop jobs in the protected environment may decode the staging signer."""
+        workflow = (ROOT / '.github/workflows/android-staging-apk.yml').read_text()
+        jobs_text = workflow.split('\njobs:\n', 1)[1]
+        jobs = dict(re.findall(r'^  ([a-z][a-z0-9-]*):\n((?:(?:    .*)?\n)*)', jobs_text, re.M))
+        self.assertIn('build', jobs)
+        signer = re.compile(r'secrets\.WHITENOISE_STAGING_KEY(?:STORE)?_[A-Z_]+')
+        signing_jobs = sorted(name for name, body in jobs.items() if signer.search(body))
+        self.assertEqual(['build'], signing_jobs)
+        build = jobs['build']
+        self.assertIn('    environment: android-staging-signing\n', build)
+        condition = build.split('    if: >-\n', 1)[1].split('    name:', 1)[0]
+        self.assertEqual(
+            "github.repository == 'marmot-protocol/whitenoise-android' &&\n"
+            "github.ref == 'refs/heads/develop' &&\n"
+            "(github.event_name == 'schedule' ||\n"
+            "(github.event_name == 'workflow_dispatch' && !inputs.background_fixture"
+            " && inputs.responsiveness_before_sha == ''))",
+            '\n'.join(line.strip() for line in condition.strip().splitlines()),
+        )
+        for name, body in jobs.items():
+            if name != 'build':
+                self.assertNotIn('android-staging-signing', body, name)
+
 
 class ScreenshotTests(unittest.TestCase):
     @staticmethod
