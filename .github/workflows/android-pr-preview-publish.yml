@@ -14,6 +14,8 @@ jobs:
   prepare:
     permissions:
       actions: read
+      # Reads the builder's request record from its request job's annotations.
+      checks: read
       contents: read
       pull-requests: read
     if: >-
@@ -26,11 +28,21 @@ jobs:
     outputs:
       pr_number: ${{ steps.provenance.outputs.pr_number }}
       head_sha: ${{ steps.provenance.outputs.head_sha }}
+      channels: ${{ steps.provenance.outputs.channels }}
     env:
       BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
       BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+      BUILD_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
 
     steps:
+      - name: Checkout trusted request verifier only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+          path: trusted
+
       - name: Download candidate provenance from completed run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,7 +58,7 @@ jobs:
 
       # Resolve the validated PR number before the publisher starts so job-level
       # concurrency cannot couple distinct PRs that happen to share a branch.
-      - name: Resolve exact candidate provenance and current PR
+      - name: Bind candidates to the trusted request and current PR
         id: provenance
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,30 +74,43 @@ jobs:
           master_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq .object.sha)
           builder_on_master=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BUILDER_SHA}...${master_sha}" --jq .status)
           [[ "$builder_on_master" == identical || "$builder_on_master" == ahead ]]
-          provenance_value() {
-            local file=$1 key=$2
-            local value
-            value=$(sed -nE "s/^${key}=//p" "$file")
-            [[ $(grep -c "^${key}=" "$file") -eq 1 ]]
-            printf '%s' "$value"
-          }
-          stable=candidates/stable/provenance.env
-          stable_pr=$(provenance_value "$stable" pr_number)
-          stable_sha=$(provenance_value "$stable" head_sha)
-          stable_run=$(provenance_value "$stable" run_number)
-          if [[ -d candidates/isolated ]]; then
-            isolated=candidates/isolated/provenance.env
-            [[ $(provenance_value "$isolated" pr_number) == "$stable_pr" ]]
-            [[ $(provenance_value "$isolated" head_sha) == "$stable_sha" ]]
-            [[ $(provenance_value "$isolated" run_number) == "$stable_run" ]]
+          verifier=trusted/.github/scripts/verify-pr-preview-request.py
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/jobs?filter=all&per_page=100" \
+            --jq '.jobs[]' > "$RUNNER_TEMP/builder-jobs.jsonl"
+          status=0
+          python3 -I "$verifier" select-job "$RUNNER_TEMP/builder-jobs.jsonl" "$BUILD_RUN_ATTEMPT" \
+            > "$RUNNER_TEMP/request-job.env" || status=$?
+          if [[ $status -eq 0 ]]; then
+            check_run=$(sed -n 's/^check_run=//p' "$RUNNER_TEMP/request-job.env")
+            request_attempt=$(sed -n 's/^request_attempt=//p' "$RUNNER_TEMP/request-job.env")
+            gh api --paginate "${check_run}/annotations?per_page=100" --jq '.[]' > "$RUNNER_TEMP/request-annotations.jsonl"
+            python3 -I "$verifier" verify "$RUNNER_TEMP/request-annotations.jsonl" \
+              "$BUILD_RUN_ID" "$request_attempt" "$BUILD_RUN_NUMBER" candidates > "$RUNNER_TEMP/request.env"
+          elif [[ $status -eq 3 ]]; then
+            # Transition: master's builder gains the request job only at the next
+            # release. Accept a record-less run only while master's builder still
+            # lacks that job, so the fallback closes as soon as master carries it.
+            gh api "repos/${GITHUB_REPOSITORY}/contents/.github/workflows/android-pr-apk.yml?ref=${master_sha}" \
+              --jq .content | base64 --decode > "$RUNNER_TEMP/master-builder.yml"
+            if grep -Fq 'name: Resolve preview request' "$RUNNER_TEMP/master-builder.yml"; then
+              echo "::error::The builder run has no request record, but master's builder publishes one."
+              exit 1
+            fi
+            echo "::warning::Master's builder predates the request record; using candidate provenance."
+            python3 -I "$verifier" candidates "$BUILD_RUN_NUMBER" candidates > "$RUNNER_TEMP/request.env"
+          else
+            exit 1
           fi
-          [[ "$stable_pr" =~ ^[1-9][0-9]*$ && "$stable_sha" =~ ^[0-9a-f]{40}$ && "$stable_run" =~ ^[1-9][0-9]*$ ]]
-          [[ "$stable_run" == "$BUILD_RUN_NUMBER" ]]
+          stable_pr=$(sed -n 's/^pr_number=//p' "$RUNNER_TEMP/request.env")
+          stable_sha=$(sed -n 's/^head_sha=//p' "$RUNNER_TEMP/request.env")
+          channels=$(sed -n 's/^channels=//p' "$RUNNER_TEMP/request.env")
+          [[ "$stable_pr" =~ ^[1-9][0-9]*$ && "$stable_sha" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$channels" == stable || "$channels" == stable,isolated ]]
           current=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${stable_pr}" \
             --jq '[.state, .head.sha, .head.repo.full_name] | @tsv')
           expected=$(printf 'open\t%s\t%s' "$stable_sha" "$GITHUB_REPOSITORY")
           [[ "$current" == "$expected" ]]
-          printf 'pr_number=%s\nhead_sha=%s\n' "$stable_pr" "$stable_sha" >> "$GITHUB_OUTPUT"
+          printf 'pr_number=%s\nhead_sha=%s\nchannels=%s\n' "$stable_pr" "$stable_sha" "$channels" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: prepare
@@ -108,6 +133,7 @@ jobs:
       BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
       PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
       HEAD_SHA: ${{ needs.prepare.outputs.head_sha }}
+      CHANNELS: ${{ needs.prepare.outputs.channels }}
 
     steps:
       - name: Checkout trusted publisher only
@@ -147,30 +173,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          provenance_value() {
-            local file=$1 key=$2
-            local value
-            value=$(sed -nE "s/^${key}=//p" "$file")
-            [[ $(grep -c "^${key}=" "$file") -eq 1 ]]
-            printf '%s' "$value"
-          }
-          stable=candidates/stable/provenance.env
-          stable_pr=$(provenance_value "$stable" pr_number)
-          stable_sha=$(provenance_value "$stable" head_sha)
-          stable_run=$(provenance_value "$stable" run_number)
-          if [[ -d candidates/isolated ]]; then
-            isolated=candidates/isolated/provenance.env
-            [[ $(provenance_value "$isolated" pr_number) == "$stable_pr" ]]
-            [[ $(provenance_value "$isolated" head_sha) == "$stable_sha" ]]
-            [[ $(provenance_value "$isolated" run_number) == "$stable_run" ]]
-          fi
-          [[ "$stable_pr" =~ ^[1-9][0-9]*$ && "$stable_sha" =~ ^[0-9a-f]{40}$ && "$stable_run" =~ ^[1-9][0-9]*$ ]]
-          [[ "$stable_run" == "$BUILD_RUN_NUMBER" ]]
-          current=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${stable_pr}" \
+          python3 -I .github/scripts/verify-pr-preview-request.py candidates "$BUILD_RUN_NUMBER" candidates \
+            > "$RUNNER_TEMP/candidates.env"
+          bound=$(printf 'pr_number=%s\nhead_sha=%s\nchannels=%s' "$PR_NUMBER" "$HEAD_SHA" "$CHANNELS")
+          [[ "$(cat "$RUNNER_TEMP/candidates.env")" == "$bound" ]]
+          current=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
             --jq '[.state, .head.sha, .head.repo.full_name] | @tsv')
-          expected=$(printf 'open\t%s\t%s' "$stable_sha" "$GITHUB_REPOSITORY")
+          expected=$(printf 'open\t%s\t%s' "$HEAD_SHA" "$GITHUB_REPOSITORY")
           [[ "$current" == "$expected" ]]
-          [[ "$stable_pr" == "$PR_NUMBER" && "$stable_sha" == "$HEAD_SHA" ]]
 
       - name: Verify current PR head
         env:
