@@ -223,10 +223,13 @@ class ChatsScreenSelectionActionsCoverageTest {
                 "suspend fun runChatListBatch(",
                 "suspend fun reconcileChatListBatch(",
             )
+        val admissionStart = source.indexOf("private inline fun <T> runExclusive(")
+        require(admissionStart >= 0) { "Missing batch admission helper" }
+        val admission = source.kotlinBlockFrom(admissionStart, "runExclusive body", searchForOpening = true)
+        assertTrue("batch uses shared admission", "runExclusive(owner, null)" in batch)
         assertTrue(
-            "admission is single flight",
-            "runExclusive(owner, null)" in batch &&
-                "if (inProgress || !controller.chatListActionIsCurrent(owner)) return unavailable" in source,
+            "admission rejects concurrent work and stale owners",
+            "if (inProgress || !controller.chatListActionIsCurrent(owner)) return unavailable" in admission,
         )
         assertTrue("targets are copied before suspension", "val targets = ids.map" in batch)
         assertTrue(
