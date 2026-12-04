@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.media
 
-import dev.ipf.whitenoise.android.state.NativeAttachmentPermissions
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.Job
 
@@ -11,10 +10,5 @@ internal suspend fun awaitPlatformResumePermissionSetup(
     refresh: Job?,
 ) {
     requireNotNull(refresh).join()
-    val permissions =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("nativeAttachmentPermissions")
-            .apply { isAccessible = true }
-            .get(state) as NativeAttachmentPermissions
-    permissions.awaitApplied(account) { it.files }
+    state.attachmentPermissionRefresh.permissions.awaitApplied(account) { it.files }
 }

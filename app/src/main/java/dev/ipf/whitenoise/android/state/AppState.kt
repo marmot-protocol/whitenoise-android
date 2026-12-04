@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.os.SystemClock
-import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
@@ -16,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.work.NetworkType
-import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
@@ -119,7 +117,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -135,11 +132,7 @@ import kotlinx.coroutines.withContext
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-
-private const val NATIVE_ATTACHMENT_PERMISSION_RETRY_LIMIT = 3
-private const val NATIVE_ATTACHMENT_PERMISSION_RETRY_DELAY_MILLIS = 500L
 
 internal const val INCOMING_ATTACHMENT_TAG = "DMAttachmentReceipt"
 
@@ -650,23 +643,9 @@ class WhiteNoiseAppState private constructor(
 
     @Volatile
     private var marmotRuntime: AppMarmotRuntime? = initialMarmotRuntime
-    private val nativeAttachmentPermissions = NativeAttachmentPermissions()
 
     /** Questions about overriding MDK's advisory refusals of a group change, shown at app level (#3289). */
     internal val groupChangeConfirmations = GroupChangeConfirmations()
-
-    /** Whether a network callback asked for a permission refresh that has not started applying yet. */
-    private val networkPermissionRefreshRequested =
-        java.util.concurrent.atomic
-            .AtomicBoolean(false)
-
-    /** Whether the coalesced network refresh is running, from its start until its apply has finished. */
-    private val networkPermissionRefreshRunning =
-        java.util.concurrent.atomic
-            .AtomicBoolean(false)
-
-    /** Makes a refresh's invalidate and in-flight mark, and a settle timeout's check before it, one step. */
-    private val permissionRefreshLock = Any()
 
     /** Bounds concurrent receipt history lookups across the notification and runtime-event receipt sources. */
     internal val receiptLookupGate = Semaphore(RECEIPT_LOOKUP_CONCURRENCY)
@@ -679,52 +658,6 @@ class WhiteNoiseAppState private constructor(
 
     /** The receipt event subscription opened before the runtime started, with its runtime, until a loop takes it. */
     internal var startupReceiptSubscription: Pair<MarmotInterface, EventsSubscription>? = null
-
-    /**
-     * Refreshes runtime-scoped permissions after network, preference, or account changes. When [widenWaiting], it
-     * also widens any automatic downloads still waiting on a network narrower than the refreshed policy now allows.
-     * Network callbacks pass false: the widening target comes from the matrix and account state, which a network
-     * edge cannot change, and those callbacks arrive often.
-     */
-    internal fun refreshNativeAttachmentPermissions(widenWaiting: Boolean = true): Job? =
-        refreshNativeAttachmentPermissions(widenWaiting, networkCallback = false)
-
-    private fun refreshNativeAttachmentPermissions(
-        widenWaiting: Boolean,
-        networkCallback: Boolean,
-    ): Job? {
-        val accountRefs = accounts.filterNot { it.signedOut }.map { it.label }
-        AutomaticAttachmentNetworkWaits.policyNetworkType = ::liveAutomaticNetworkType
-        if (widenWaiting) widenWaitingAutomaticDownloads(accountRefs)
-        val runtime: AppMarmotRuntime?
-        val revision: Long
-        synchronized(permissionRefreshLock) {
-            runtime = marmotRuntime
-            revision =
-                if (networkCallback && runtime != null) {
-                    nativeAttachmentPermissions.beginNetworkRefresh(
-                        attachmentPermissionNetworkSnapshot(),
-                        accountRefs.toSet(),
-                        runtime,
-                    ) ?: return null
-                } else {
-                    nativeAttachmentPermissions.invalidate(runtime).also {
-                        if (runtime != null) nativeAttachmentPermissions.beginRefresh(it)
-                    }
-                }
-        }
-        return runtime?.let { activeRuntime ->
-            val engine = activeRuntime.marmot
-            // Marmot binding calls remain on the mutations scope's Main.immediate dispatcher.
-            mutationsScope.launch {
-                try {
-                    applyNativeAttachmentPermissions(revision, activeRuntime, engine, accountRefs, networkCallback)
-                } finally {
-                    nativeAttachmentPermissions.endRefresh(revision)
-                }
-            }
-        }
-    }
 
     /** Device-network snapshots, connectivity signals and the usable-internet recovery edge. */
     internal val network =
@@ -739,8 +672,9 @@ class WhiteNoiseAppState private constructor(
                     @Suppress("MaxLineLength")
                     override fun schedulePendingPushWakeCatchUpDrain() = pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()
 
-                    @Suppress("MaxLineLength")
-                    override fun requestNetworkPermissionRefresh() = this@WhiteNoiseAppState.requestNetworkPermissionRefresh()
+                    override fun requestNetworkPermissionRefresh() {
+                        attachmentPermissionRefresh.requestNetworkPermissionRefresh()
+                    }
 
                     override fun onUsableInternetRestoring() = pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
 
@@ -749,136 +683,13 @@ class WhiteNoiseAppState private constructor(
                 },
         )
 
-    /** Detached platform facts used for both network-only evaluation and its equivalence key. */
-    private fun attachmentPermissionNetworkSnapshot(): AttachmentPermissionNetworkSnapshot =
-        AttachmentPermissionNetworkSnapshot(
-            defaultNetworkHandle = network.activeDefaultNetwork.identitySnapshot(),
-            validatedNetworkHandles = network.validatedInternetNetworks.identitySnapshot(),
-            hasActiveNetwork = network.hasActiveNetworkSnapshot,
-            hasValidatedInternet = hasValidatedInternet(),
-            networkTypes = activeNetworkTypes().toSet(),
-        )
-
-    /**
-     * Coalesces refreshes requested by network callbacks, which can arrive in bursts. One refresh runs at a time and
-     * stays running until its apply has finished; callbacks that arrive meanwhile fold into a single follow-up that
-     * reads the network when it starts, so the latest state applies without invalidating the generation still
-     * applying. Such refreshes never widen waiting work, since a network edge cannot change its target.
-     */
-    private fun requestNetworkPermissionRefresh() {
-        networkPermissionRefreshRequested.set(true)
-        if (!networkPermissionRefreshRunning.compareAndSet(false, true)) return
-        mutationsScope.launch {
-            try {
-                while (networkPermissionRefreshRequested.getAndSet(false)) {
-                    refreshNativeAttachmentPermissions(widenWaiting = false, networkCallback = true)?.join()
-                }
-            } finally {
-                networkPermissionRefreshRunning.set(false)
-                // A callback that landed after the last check but before the flag cleared still gets its refresh.
-                if (networkPermissionRefreshRequested.get()) requestNetworkPermissionRefresh()
-            }
-        }
-    }
-
-    /**
-     * Starts a refresh for a settle timeout unless one under the latest revision is already applying. The check and
-     * the refresh's invalidate share [permissionRefreshLock], so album workers that time out together start at
-     * most one refresh instead of each superseding the generation another just began.
-     */
-    private fun refreshAfterSettleTimeout() {
-        synchronized(permissionRefreshLock) {
-            if (!nativeAttachmentPermissions.refreshInFlight(marmotRuntime)) {
-                refreshNativeAttachmentPermissions(widenWaiting = false)
-            }
-        }
-    }
-
-    /** Applies [revision]'s permissions for [accountRefs], retrying failed accounts while it stays current. */
-    private suspend fun applyNativeAttachmentPermissions(
-        revision: Long,
-        runtime: AppMarmotRuntime,
-        engine: MarmotInterface,
-        accountRefs: List<String>,
-        networkCallback: Boolean = false,
-    ) {
-        var pending = accountRefs.toSet()
-        var attempt = 0
-        while (pending.isNotEmpty() && nativeAttachmentPermissions.isCurrent(revision, runtime)) {
-            pending =
-                nativeAttachmentPermissions.update(revision, runtime, engine, pending.toList()) { account ->
-                    // The editor commits off-main. Revoke first, then wait for queued
-                    // settings saves so this generation never restores an obsolete matrix.
-                    hostPreferenceCommitMutex.withLock {
-                        val evaluatedNetwork = if (networkCallback) attachmentPermissionNetworkSnapshot() else null
-                        if (evaluatedNetwork != null) {
-                            nativeAttachmentPermissions.noteNetworkEvaluation(revision, runtime, evaluatedNetwork)
-                        }
-                        settings.loadMediaAutoDownloadMatrix(account).nativePermission(
-                            evaluatedNetwork?.networkTypes ?: activeNetworkTypes(),
-                            evaluatedNetwork?.hasValidatedInternet ?: hasValidatedInternet(),
-                            attachmentDownloadIntents.isAutomaticPaused(account),
-                        )
-                    }
-                }
-            if (!nativeAttachmentPermissions.isCurrent(revision, runtime)) return
-            if (pending.isEmpty()) {
-                attachmentDownloadPolicyRevision += 1
-                return
-            }
-            attempt += 1
-            if (attempt >= NATIVE_ATTACHMENT_PERMISSION_RETRY_LIMIT) break
-            delay(NATIVE_ATTACHMENT_PERMISSION_RETRY_DELAY_MILLIS * attempt)
-        }
-        if (pending.isNotEmpty() && nativeAttachmentPermissions.isCurrent(revision, runtime)) {
-            Log.w("AttachmentPermissions", "permission_update_failed accounts=${pending.size}")
-        }
-    }
-
-    /**
-     * The network [accountRef]'s live policy allows [type] on, for settling a receipt against the current policy.
-     * Null for an account that is not loaded and signed in, so an unknown policy never widens a waiting spec.
-     */
-    private fun liveAutomaticNetworkType(
-        accountRef: String,
-        type: MediaAutoDownloadType,
-    ): NetworkType? {
-        if (accounts.none { it.label == accountRef && !it.signedOut }) return null
-        return runCatching { automaticAttachmentPolicy(accountRef).networkType(type) }.getOrNull()
-    }
-
-    /**
-     * Widens waiting automatic downloads of the signed-in [accountRefs] to the network each one's type is allowed
-     * on now (#3308), so a policy that starts allowing a wider network, such as metered downloads turned on, reaches
-     * work queued under the old one without a new receipt or a reconnect. Only work recorded as narrowed is read;
-     * the policy is computed after queued settings saves, and the WorkManager reads run off the main thread.
-     */
-    private fun widenWaitingAutomaticDownloads(accountRefs: List<String>) {
-        if (accountRefs.isEmpty()) return
-        val waits = AutomaticAttachmentNetworkWaits.get(appContext)
-        mutationsScope.launch {
-            val policies =
-                hostPreferenceCommitMutex.withLock { accountRefs.associateWith(::automaticAttachmentPolicy) }
-            withContext(Dispatchers.IO) {
-                // One read of the sealed records serves every account of the sweep.
-                runCatching {
-                    waits.widenAll(WorkManager.getInstance(appContext)) { account, type ->
-                        policies[account]?.networkType(type)
-                    }
-                }.onSuccess { count ->
-                    if (count > 0) Log.i(INCOMING_ATTACHMENT_TAG, "attachment_network_widened count=$count")
-                }.onFailure { Log.w(INCOMING_ATTACHMENT_TAG, "attachment_network_widening_failed") }
-            }
-        }
-    }
-
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) AvatarImageLoader.clearStoredAvatars()
         marmotRuntime = runtime
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
-        nativeAttachmentPermissions.invalidate(runtime)
+        attachmentPermissionRefresh.invalidateRuntime(runtime)
         HistoryBackupConditions.attach(appContext, runtime.marmot) { historyBackupFacts() }
         mutationsScope.launch {
             if (marmotRuntime === runtime) refreshNativeAttachmentPermissions()
@@ -893,7 +704,7 @@ class WhiteNoiseAppState private constructor(
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
         marmotRuntime = null
-        nativeAttachmentPermissions.invalidate(null)
+        attachmentPermissionRefresh.invalidateRuntime(null)
     }
 
     private val bootstrapRuntime = BootstrapRuntimeCoordinator<AppMarmotRuntime>(nativeContext = Dispatchers.IO)
@@ -1623,6 +1434,13 @@ class WhiteNoiseAppState private constructor(
             },
         )
 
+    internal val attachmentPermissionRefresh =
+        AppAttachmentPermissionRefresh(this, { marmotRuntime }, hostPreferenceCommitMutex) {
+            attachmentDownloadPolicyRevision += 1
+        }
+
+    internal fun refreshNativeAttachmentPermissions(): Job? = attachmentPermissionRefresh.refresh()
+
     /** In-flight attachment download memoization, the acquisition registry and automatic admission. */
     @Suppress("MaxLineLength")
     internal val downloads =
@@ -1632,7 +1450,7 @@ class WhiteNoiseAppState private constructor(
                 object : AppAttachmentDownloadsHost {
                     override val diskMediaCache get() = this@WhiteNoiseAppState.diskMediaCache
 
-                    override val nativeAttachmentPermissions get() = this@WhiteNoiseAppState.nativeAttachmentPermissions
+                    override val nativeAttachmentPermissions get() = attachmentPermissionRefresh.permissions
 
                     override fun cachedMediaPlaintext(cacheKey: String) = this@WhiteNoiseAppState.cachedMediaPlaintext(cacheKey)
 
@@ -1645,7 +1463,7 @@ class WhiteNoiseAppState private constructor(
 
                     override fun automaticAttachmentPolicy(accountRef: String) = this@WhiteNoiseAppState.automaticAttachmentPolicy(accountRef)
 
-                    override fun refreshAfterSettleTimeout() = this@WhiteNoiseAppState.refreshAfterSettleTimeout()
+                    override fun refreshAfterSettleTimeout() = attachmentPermissionRefresh.refreshAfterSettleTimeout()
                 },
         )
 

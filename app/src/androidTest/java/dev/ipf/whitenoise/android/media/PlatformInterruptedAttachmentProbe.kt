@@ -110,12 +110,7 @@ internal object PlatformInterruptedAttachmentProbe {
 
     /** Observe existing permission ownership without refreshing permission or demand. */
     private fun permissionCounters(state: WhiteNoiseAppState): Pair<AtomicLong, AtomicLong> {
-        val permissions =
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("nativeAttachmentPermissions")
-                .apply {
-                    isAccessible = true
-                }.get(state)
+        val permissions = state.attachmentPermissionRefresh.permissions
         val permissionRevision =
             permissions.javaClass
                 .getDeclaredField("revision")
