@@ -161,7 +161,8 @@ class AutomaticAvLaneTest {
         holder.start()
         awaitTimedWait(holder)
 
-        val match = queue("match")
+        // The waiting holder can claim this request before the test observes the caller parked.
+        val match = queue("match", awaitInLine = false)
 
         assertEquals("match", claim.get(WAIT_MS, TimeUnit.MILLISECONDS))
         assertEquals(Turn.CLAIMED, match.await())
