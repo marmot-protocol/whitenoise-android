@@ -423,8 +423,8 @@ internal class IsolatedAutomaticAvTransport(
 
     /**
      * Admit one automatic operation at a time, in arrival order, with queue wait kept apart from its execution
-     * deadline. A named [request] may be claimed by the operation ahead and then never runs [block]. The retry
-     * [afterRetirement] of a shared worker holds its turn until that retirement is confirmed.
+     * deadline. A named [request] may be claimed by the operation ahead and then never runs [block]. A retry
+     * [afterRetirement] holds its turn until the shared worker is gone, since admission refuses requests until then.
      */
     internal fun <T> serialized(
         selected: Session? = session,
@@ -440,7 +440,7 @@ internal class IsolatedAutomaticAvTransport(
         } else {
             val ticket = Operation(selected, android.os.SystemClock.elapsedRealtime() + deadlineMs)
             try {
-                val retired = !afterRetirement || awaitRetirement(ticket)
+                val retired = !afterRetirement || (current(ticket) && awaitRetirement(ticket))
                 if (!retired || !current(ticket) || !parentResources.available()) {
                     null
                 } else {
@@ -465,10 +465,10 @@ internal class IsolatedAutomaticAvTransport(
         }
     }
 
-    /** Wait for the worker ahead to be confirmed gone, but never so long that the retry could not decode after it. */
+    /** Wait for the worker ahead to be confirmed gone, for as long as the retry would still have time to decode. */
     private fun awaitRetirement(ticket: Operation): Boolean {
         val retiring = synchronized(bindingLock) { worker } ?: return true
-        val wait = minOf(remaining(ticket), MediaDecodePolicy.RETIREMENT_WAIT_MS)
+        val wait = remaining(ticket) - MediaDecodePolicy.RETRY_RESERVE_MS
         return retiring.released.await(wait, TimeUnit.MILLISECONDS)
     }
 

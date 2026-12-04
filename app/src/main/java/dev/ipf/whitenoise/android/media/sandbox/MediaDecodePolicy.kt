@@ -10,8 +10,8 @@ internal object MediaDecodePolicy {
     const val DEADLINE_MS = 8000L
     const val WATCHDOG_MS = 6000L
 
-    /** The wait a retry spends on the worker ahead leaves a probe's budget room for the worker's own watchdog. */
-    const val RETIREMENT_WAIT_MS = DEADLINE_MS - WATCHDOG_MS
+    /** What a retry keeps of its budget while it waits for the worker ahead: a worker's start, one decode, its exit. */
+    const val RETRY_RESERVE_MS = 2000L
 
     /** What a paired exchange keeps back from waiting on its second reply, so retirement can still be confirmed. */
     const val PAIR_RETIREMENT_RESERVE_MS = 1000L

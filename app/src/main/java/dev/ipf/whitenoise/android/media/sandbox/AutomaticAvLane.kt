@@ -28,12 +28,15 @@ internal class AutomaticAvLane {
             line.addLast(waiter)
             changed.signalAll()
             try {
+                var waited = false
                 while (!waiter.claimed && blocked(waiter) && !waiter.expired()) {
+                    waited = true
                     changed.awaitNanos(waiter.deadline - System.nanoTime())
                 }
                 when {
                     waiter.claimed -> Turn.CLAIMED
-                    blocked(waiter) -> Turn.EXPIRED
+                    // A free lane is taken at once, but a caller that had to wait gets no turn after its deadline.
+                    blocked(waiter) || (waited && waiter.expired()) -> Turn.EXPIRED
                     else -> Turn.GRANTED.also { held = true }
                 }
             } finally {

@@ -113,6 +113,27 @@ class AutomaticAvLaneTest {
         assertEquals(Turn.EXPIRED, late.await())
     }
 
+    /**
+     * A waiter whose time ran out gets no late turn, even when the lane is freed before its thread wakes. The
+     * claim holds the lock past the waiter's deadline and ends the holder's turn before letting go of it.
+     */
+    @Test
+    fun aWaiterPastItsDeadlineIsNotGrantedALateTurn() {
+        assertEquals(Turn.GRANTED, lane.enter(0))
+        val late = queue("late", timeoutMs = SHORT_WAIT_MS, awaitInLine = true)
+        val next = queue(null)
+
+        lane.claimNext(0) {
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2 * SHORT_WAIT_MS)
+            while (System.nanoTime() < deadline) Thread.yield()
+            lane.leave()
+            false
+        }
+
+        assertEquals(Turn.EXPIRED, late.await())
+        assertEquals("The freed lane goes to the request behind", Turn.GRANTED, next.await())
+    }
+
     /** An interrupted waiter leaves the line, so the request behind it becomes the one admitted next. */
     @Test
     fun anInterruptedWaiterLeavesTheLine() {

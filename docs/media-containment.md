@@ -53,9 +53,13 @@ A second request whose reply never arrived can retry once on its own. So can a
 first request whose reply did arrive but could not be used, because the shared
 worker's retirement was not confirmed inside the pair's budget. That cleanup
 can outlast the exchange that used the worker, so a retry holds its turn until
-the retirement is confirmed. The wait is bounded at two seconds, which leaves a
-probe's budget room for the next worker's own six-second watchdog. The retry
-then meets the same session and admission checks as any other request. `AutomaticAvLaneTimingDeviceTest` is an opt-in
+the retirement is confirmed: a request admitted while that worker is still
+retiring would be refused at once, and so would everything behind it. The wait
+stops while the retry still has two seconds of its budget left, enough to start
+a worker and decode. A retry whose account session has been replaced does not
+wait at all. The retry then meets the same session and admission checks as any
+other request. A caller that had to wait in line gets no turn once its own wait
+has run out, even if the lane is freed before its thread wakes. `AutomaticAvLaneTimingDeviceTest` is an opt-in
 `ManualDeviceFixture` that times twenty posters and twenty waveforms per phase,
 with one worker per file or with files of one conversation and sender. Voice
 review asks for one waveform at a time, so the waveform batch measures what the
