@@ -258,8 +258,8 @@ internal fun ConversationController.applyTimelineChanges(changes: List<TimelineM
         }
     }
     pruneConfirmedOptimisticMessages()
-    pruneConfirmedOptimisticReactions()
-    recomputeReactions(reactionTargets)
+    reactionState.pruneConfirmedOptimisticReactions()
+    reactionState.recomputeReactions(reactionTargets)
     // The engine streams Upserts for new messages but never Removes ones that
     // scroll out, so the live indexes grow without bound for a conversation
     // kept open while messages arrive. Cap live rows to the newest entries;
