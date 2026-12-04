@@ -217,15 +217,16 @@ class ChatsScreenSelectionActionsCoverageTest {
     }
 
     @Test fun batchRunnerRetainsNativeAuthorityAndSingleFlightAcrossFilterRemoval() {
-        val source = File(chatsScreenSource().parentFile, "../../state/ChatsController.kt").readText()
+        val source = File(chatsScreenSource().parentFile, "../../state/ChatListBatchActions.kt").readText()
         val batch =
             source.requiredSection(
-                "internal suspend fun runChatListBatch(",
-                "internal suspend fun reconcileChatListBatch(",
+                "suspend fun runChatListBatch(",
+                "suspend fun reconcileChatListBatch(",
             )
         assertTrue(
             "admission is single flight",
-            "if (chatListBatchInProgress || !chatListActionIsCurrent(owner)) return null" in batch,
+            "runExclusive(owner, null)" in batch &&
+                "if (inProgress || !controller.chatListActionIsCurrent(owner)) return unavailable" in source,
         )
         assertTrue("targets are copied before suspension", "val targets = ids.map" in batch)
         assertTrue(
@@ -233,7 +234,7 @@ class ChatsScreenSelectionActionsCoverageTest {
             "liveSubscriptions.presentedRowByGroup?.invoke(owner.accountRef, id)" in batch,
         )
         assertTrue("results retain every target", "targets.associateWith" in batch)
-        assertTrue("retired owners stop remaining targets", "if (!chatListActionIsCurrent(owner)) break" in batch)
+        assertTrue("retired owners stop the batch", "if (!controller.chatListActionIsCurrent(owner)) break" in batch)
     }
 
     /** Long press sheet reuses pin and manual order mutations. */
