@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,11 +30,11 @@ class GroupSyncStatusTest {
     fun refusalShowsDelayedUntilItsWindowEnds() {
         status.onRuntimeEvent(refused(GROUP.uppercase()))
 
-        assertEquals(GroupSyncIndicator.Delayed, indicator())
+        assertEquals(GroupSyncIndicator.Delayed, activity())
         time += GROUP_SYNC_REFUSAL_TTL_MS - 1
-        assertEquals(GroupSyncIndicator.Delayed, indicator())
+        assertEquals(GroupSyncIndicator.Delayed, activity())
         time += 1
-        assertNull(indicator())
+        assertNull(activity())
     }
 
     /** A flood of refusals rewrites the group's time at most once per throttle window. */
@@ -54,11 +55,11 @@ class GroupSyncStatusTest {
     fun stallOutranksRefusalAndClearsOnEpochChange() {
         status.onRuntimeEvent(refused())
         status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, ALICE, GROUP.uppercase(), 7uL, 3u))
-        assertEquals(GroupSyncIndicator.Stalled, indicator())
+        assertEquals(GroupSyncIndicator.Stalled, activity())
 
         val epochChanged = GroupEventKindFfi.EpochChanged(7uL, 8uL)
         status.onRuntimeEvent(MarmotEventFfi.GroupEvent(ACCOUNT_ID, ALICE, GROUP, epochChanged))
-        assertNull(indicator())
+        assertNull(activity())
         assertEquals(GroupSyncFacts(), status.factsFor(ALICE))
     }
 
@@ -67,73 +68,41 @@ class GroupSyncStatusTest {
     fun stallExpiresAfterADay() {
         status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, ALICE, GROUP, 7uL, 3u))
         time += GROUP_SYNC_STALL_TTL_MS
-        assertNull(indicator())
+        assertNull(activity())
     }
 
     /** Events for one account never mark another account's group. */
     @Test
     fun eventsStayWithTheirAccount() {
         status.onRuntimeEvent(refused())
-        assertNull(status.factsFor(BOB).indicator(GROUP, unrecoverable = false, now = time))
+        assertNull(status.factsFor(BOB).activity(GROUP, time))
     }
 
-    /** Catching up shows only after the debounce, keeps its start across reads, and hides once the read is stale. */
+    /** Routine history fetches leave the chat clear. Notices can still appear on a later refresh. */
     @Test
-    fun catchingUpWaitsForDebounceAndKeepsItsStart() =
+    fun routineCatchUpOnlyRefreshesNotices() =
         runTest {
+            val sync = GroupSyncStatus(clock = { testScheduler.currentTime })
             var reads = 0
             backgroundScope.launch {
-                status.runReads(ALICE) {
+                sync.runReads(ALICE) {
                     reads++
-                    recovery(catchingUp = listOf(GROUP.uppercase()))
+                    val notices = if (reads == 1) emptyList() else listOf(notice(GROUP))
+                    recovery(catchingUp = listOf(GROUP), notices = notices)
                 }
             }
             runCurrent()
-            assertNull(indicator())
+            assertEquals(1, reads)
+            assertNull(sync.factsFor(ALICE).activity(GROUP, testScheduler.currentTime))
+            assertFalse(sync.factsFor(ALICE).hasNotice(GROUP))
 
-            time += GROUP_SYNC_CATCHING_UP_DEBOUNCE_MS
-            assertEquals(GroupSyncIndicator.CatchingUp, indicator())
-
-            time += 10_000
-            status.onRuntimeEvent(MarmotEventFfi.RecoveryStatusChanged(ACCOUNT_ID, ALICE))
-            runCurrent()
-            assertEquals(2, reads)
-            assertEquals(START, status.factsFor(ALICE)?.catchingUpSince?.get(GROUP))
-
-            time += GROUP_SYNC_READ_TRUST_MS
-            assertNull(indicator())
-        }
-
-    /** A start from a read that is no longer trusted is not reused, so a new catch-up waits for the debounce again. */
-    @Test
-    fun staleCatchingUpStartIsNotReused() =
-        runTest {
-            backgroundScope.launch { status.runReads(ALICE) { recovery(catchingUp = listOf(GROUP)) } }
-            runCurrent()
-            time += GROUP_SYNC_READ_TRUST_MS
-            status.onRuntimeEvent(MarmotEventFfi.RecoveryStatusChanged(ACCOUNT_ID, ALICE))
-            runCurrent()
-            assertEquals(time, status.factsFor(ALICE)?.catchingUpSince?.get(GROUP))
-            assertNull(indicator())
-        }
-
-    /** While a group is catching up the status is read again inside the trust window. */
-    @Test
-    fun catchingUpIsReadAgainBeforeTrustExpires() =
-        runTest {
-            var reads = 0
-            backgroundScope.launch {
-                status.runReads(ALICE) {
-                    reads++
-                    recovery(catchingUp = listOf(GROUP))
-                }
-            }
-            runCurrent()
             advanceTimeBy(GROUP_SYNC_REREAD_MS + 1)
             assertEquals(2, reads)
+            assertNull(sync.factsFor(ALICE).activity(GROUP, testScheduler.currentTime))
+            assertTrue(sync.factsFor(ALICE).hasNotice(GROUP))
         }
 
-    /** A history notice outranks live activity, and a failed read hides catching up but keeps the notice. */
+    /** A failed recovery read keeps the last history notice. */
     @Test
     fun failedReadKeepsNotices() =
         runTest {
@@ -145,15 +114,12 @@ class GroupSyncStatusTest {
                 }
             }
             runCurrent()
-            time += GROUP_SYNC_CATCHING_UP_DEBOUNCE_MS
-            assertEquals(GroupSyncIndicator.MayBeMissing, indicator())
-            assertEquals(GroupSyncIndicator.CatchingUp, status.factsFor(ALICE).activity(GROUP, time))
+            assertTrue(status.factsFor(ALICE).hasNotice(GROUP))
 
             fail = true
             status.onRuntimeEvent(MarmotEventFfi.HistoryNoticesChanged(ACCOUNT_ID, ALICE))
             runCurrent()
             assertTrue(status.factsFor(ALICE).hasNotice(GROUP))
-            assertNull(status.factsFor(ALICE).activity(GROUP, time))
         }
 
     /** A read that finishes after the account switched is dropped instead of landing on the new account. */
@@ -166,10 +132,10 @@ class GroupSyncStatusTest {
             backgroundScope.launch { status.runReads(BOB) { recovery() } }
             runCurrent()
 
-            aliceRead.complete(recovery(catchingUp = listOf(GROUP)))
+            aliceRead.complete(recovery(notices = listOf(notice(GROUP))))
             runCurrent()
             alice.cancel()
-            assertNull(status.factsFor(ALICE)?.readAt)
+            assertFalse(status.factsFor(ALICE).hasNotice(GROUP))
         }
 
     /** A change event for an account that is not being read does not trigger a read. */
@@ -196,20 +162,20 @@ class GroupSyncStatusTest {
             status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, ALICE, GROUP, 7uL, 3u))
             val first = backgroundScope.launch { status.runReads(ALICE) { recovery() } }
             runCurrent()
-            assertEquals(GroupSyncIndicator.Stalled, indicator())
+            assertEquals(GroupSyncIndicator.Stalled, activity())
 
             first.cancel()
             status.onRuntimeEvent(refused(OTHER_GROUP))
             val second = backgroundScope.launch { status.runReads(ALICE) { recovery() } }
             runCurrent()
-            assertEquals(GroupSyncIndicator.Stalled, indicator())
-            assertEquals(GroupSyncIndicator.Delayed, status.rowIndicator(ALICE, OTHER_GROUP, unrecoverable = false))
+            assertEquals(GroupSyncIndicator.Stalled, activity())
+            assertEquals(GroupSyncIndicator.Delayed, status.factsFor(ALICE).activity(OTHER_GROUP, status.now))
 
             second.cancel()
             backgroundScope.launch { status.runReads(ALICE) { recovery() } }
             runCurrent()
-            assertEquals(GroupSyncIndicator.Stalled, indicator())
-            assertEquals(GroupSyncIndicator.Delayed, status.rowIndicator(ALICE, OTHER_GROUP, unrecoverable = false))
+            assertEquals(GroupSyncIndicator.Stalled, activity())
+            assertEquals(GroupSyncIndicator.Delayed, status.factsFor(ALICE).activity(OTHER_GROUP, status.now))
         }
 
     /** Teardown fences late reads and successful removal drops only the removed account's facts. */
@@ -227,22 +193,23 @@ class GroupSyncStatusTest {
             runCurrent()
             first.cancel()
 
-            assertEquals(GroupSyncIndicator.Stalled, indicator())
-            assertNull(status.factsFor(ALICE)?.readAt)
-            assertEquals(GroupSyncIndicator.Stalled, status.rowIndicator(BOB, GROUP, unrecoverable = false))
+            assertEquals(GroupSyncIndicator.Stalled, activity())
+            assertFalse(status.factsFor(ALICE).hasNotice(GROUP))
+            assertEquals(GroupSyncIndicator.Stalled, status.factsFor(BOB).activity(GROUP, status.now))
 
             val survivingRead = CompletableDeferred<AccountRecoveryStatusFfi>()
             backgroundScope.launch { status.runReads(BOB) { survivingRead.await() } }
             runCurrent()
             status.forgetAccount(ALICE)
-            survivingRead.complete(recovery())
+            survivingRead.complete(recovery(notices = listOf(notice(GROUP))))
             runCurrent()
 
-            assertNull(indicator())
-            assertEquals(time, status.factsFor(BOB)?.readAt)
-            assertEquals(GroupSyncIndicator.Stalled, status.rowIndicator(BOB, GROUP, unrecoverable = false))
+            assertNull(activity())
+            assertTrue(status.factsFor(BOB).hasNotice(GROUP))
+            assertEquals(GroupSyncIndicator.Stalled, status.factsFor(BOB).activity(GROUP, status.now))
         }
 
+    /** Removing one account leaves sync events flowing for the other. */
     @Test
     fun survivingAccountReceivesSyncEventsThroughTeardown() =
         runTest {
@@ -264,40 +231,35 @@ class GroupSyncStatusTest {
             status.invalidateRead(ALICE)
             events.send(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 7uL, 3u))
             runCurrent()
-            assertEquals(GroupSyncIndicator.Stalled, status.rowIndicator(BOB, GROUP, unrecoverable = false))
+            assertEquals(GroupSyncIndicator.Stalled, status.factsFor(BOB).activity(GROUP, status.now))
 
             val epochChanged = GroupEventKindFfi.EpochChanged(7uL, 8uL)
             events.send(MarmotEventFfi.GroupEvent(ACCOUNT_ID, BOB, GROUP, epochChanged))
             runCurrent()
             status.forgetAccount(ALICE)
-            assertNull(status.rowIndicator(BOB, GROUP, unrecoverable = false))
+            assertNull(status.factsFor(BOB).activity(GROUP, status.now))
 
             status.events.close()
             assertTrue(destroyed)
             assertNull(status.factsFor(BOB))
         }
 
-    /** The presentation clock moves at the debounce deadline, so catching up appears without another event. */
+    /** The presentation clock clears a delay warning at its deadline without another event. */
     @Test
     fun clockAdvancesAtTheNextDeadline() =
         runTest {
             val timed = GroupSyncStatus(clock = { testScheduler.currentTime })
-            backgroundScope.launch { timed.runReads(ALICE) { recovery(catchingUp = listOf(GROUP)) } }
+            timed.onRuntimeEvent(refused())
             backgroundScope.launch { timed.runClock() }
             runCurrent()
-            assertNull(timed.rowIndicator(ALICE, GROUP, unrecoverable = false))
+            assertEquals(GroupSyncIndicator.Delayed, timed.factsFor(ALICE).activity(GROUP, timed.now))
 
-            advanceTimeBy(GROUP_SYNC_CATCHING_UP_DEBOUNCE_MS + 1)
-            assertEquals(GroupSyncIndicator.CatchingUp, timed.rowIndicator(ALICE, GROUP, unrecoverable = false))
+            advanceTimeBy(GROUP_SYNC_REFUSAL_TTL_MS + 1)
+            assertNull(timed.factsFor(ALICE).activity(GROUP, timed.now))
         }
 
-    /** An unrecoverable group reads as missing messages on its row. */
-    @Test
-    fun unrecoverableGroupShowsMayBeMissing() {
-        assertEquals(GroupSyncIndicator.MayBeMissing, status.rowIndicator(ALICE, GROUP, unrecoverable = true))
-    }
-
-    private fun indicator() = status.factsFor(ALICE).indicator(GROUP, unrecoverable = false, now = time)
+    /** The warning derived for the test's default group and account. */
+    private fun activity() = status.factsFor(ALICE).activity(GROUP, time)
 
     private fun refused(group: String = GROUP) =
         MarmotEventFfi.GroupEvent(
