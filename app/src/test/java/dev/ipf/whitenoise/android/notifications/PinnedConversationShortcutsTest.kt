@@ -534,7 +534,7 @@ class PinnedConversationShortcutsTest {
         assertEquals(1, platform.requests.size)
     }
 
-    /** A false update result is treated like a thrown one: the pin stays enabled, the call throws, the retry disables it. */
+    /** A false update result counts as a thrown one: the pin stays enabled, the call throws, the retry disables it. */
     @Test
     fun falseUpdateResultKeepsPinEnabledUntilRetryRedactsIt() {
         val platform = PinnedShortcutTestPlatform(context)
