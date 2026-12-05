@@ -1,13 +1,9 @@
 package dev.ipf.whitenoise.android.media.pdf
 
-import org.xml.sax.Attributes
-import org.xml.sax.InputSource
-import org.xml.sax.SAXException
-import org.xml.sax.helpers.DefaultHandler
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
 import java.io.IOException
-import java.io.StringReader
-import javax.xml.parsers.ParserConfigurationException
-import javax.xml.parsers.SAXParserFactory
 
 private const val PDFA_NAMESPACE = "http://www.aiim.org/pdfa/ns/id/"
 private const val RDF_NAMESPACE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
@@ -39,78 +35,84 @@ private val UTF_16_LEADS =
         0x3C00 to Charsets.UTF_16LE,
     )
 
-/** Ends the read: at the end of the first RDF graph, at a bound, or once the identification is complete. */
-private class StopReading : SAXException()
-
 /**
- * Collects the PDF/A identification of the document: properties of a top-level `rdf:Description`, as attributes or
- * as child elements, matched by namespace URI and local name, so any prefix bound to the PDF/A namespace counts and
- * a `pdfaid` prefix bound elsewhere does not. A component's profile nested deeper, such as one in an XMP pantry, is
- * ignored, and so is any RDF graph after the first. The first valid value of each property wins.
+ * Collects PDF/A identification from the first RDF graph using the namespace URI and local name. Only attributes
+ * and direct child elements of its top-level descriptions count. The first valid value of each property wins.
  */
-private class PdfaIdentificationReader : DefaultHandler() {
+private class PdfaIdentificationReader {
     val found = mutableMapOf<String, String>()
-    private var depth = 0
-    private var nodes = 0
+    private val parser = Xml.newPullParser()
     private var rdfDepth = -1
     private var descriptionDepth = -1
     private var property: String? = null
+    private var complete = false
     private val value = StringBuilder()
 
-    override fun startElement(
-        uri: String?,
-        localName: String?,
-        qName: String?,
-        attributes: Attributes,
-    ) {
-        depth++
-        nodes += 1 + attributes.length
-        if (depth > MAX_DEPTH || nodes > MAX_NODES) throw StopReading()
+    /** Reads a packet whose prolog has already been checked, keeping any identification found before a read error. */
+    fun read(text: String) {
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        parser.setInput(text.reader())
+        var nodes = 0
+        while (!complete) {
+            val event = parser.next()
+            if (event == XmlPullParser.START_TAG) nodes += 1 + parser.attributeCount
+            if (nodes > MAX_NODES || parser.depth > MAX_DEPTH || reachedEnd(event)) break
+            when (event) {
+                XmlPullParser.START_TAG -> startElement()
+                XmlPullParser.END_TAG -> endElement()
+                XmlPullParser.TEXT -> appendText()
+            }
+        }
+    }
+
+    /** Stops at the closing tag of the first RDF graph or the document root, whichever comes first. */
+    private fun reachedEnd(event: Int): Boolean =
+        when (event) {
+            XmlPullParser.END_DOCUMENT -> true
+            XmlPullParser.END_TAG -> parser.depth == rdfDepth || parser.depth == 1
+            else -> false
+        }
+
+    /** Recognizes the first graph, its descriptions, and their direct PDF/A property elements. */
+    private fun startElement() {
         property = null
+        val name = parser.name
+        val namespace = parser.namespace
+        val depth = parser.depth
         when {
-            rdfDepth < 0 && isRdf(uri, localName, "RDF") -> rdfDepth = depth
-            depth == rdfDepth + 1 && isRdf(uri, localName, "Description") -> readDescription(attributes)
-            depth == descriptionDepth + 1 && uri == PDFA_NAMESPACE && localName in PDFA_VALUES -> {
-                property = localName
+            rdfDepth < 0 && namespace == RDF_NAMESPACE && name == "RDF" -> rdfDepth = depth
+            depth == rdfDepth + 1 && namespace == RDF_NAMESPACE && name == "Description" -> readDescription()
+            depth == descriptionDepth + 1 && namespace == PDFA_NAMESPACE && name in PDFA_VALUES -> {
+                property = name
                 value.clear()
             }
         }
     }
 
-    override fun characters(
-        ch: CharArray,
-        start: Int,
-        length: Int,
-    ) {
+    /** Collects a property's text within the value limit. */
+    private fun appendText() {
         if (property == null) return
-        if (value.length + length > MAX_VALUE_CHARS) property = null else value.append(ch, start, length)
+        val text = parser.text
+        if (text.length > MAX_VALUE_CHARS - value.length) property = null else value.append(text)
     }
 
-    override fun endElement(
-        uri: String?,
-        localName: String?,
-        qName: String?,
-    ) {
+    /** Commits a complete text property and releases the description at its closing tag. */
+    private fun endElement() {
         property?.let { keep(PDFA_NAMESPACE, it, value.toString()) }
         property = null
-        if (depth == rdfDepth) throw StopReading()
-        if (depth == descriptionDepth) descriptionDepth = -1
-        depth--
+        if (parser.depth == descriptionDepth) descriptionDepth = -1
     }
 
-    // Packets with a DTD are refused before parsing; this keeps any other external reference unread.
-    override fun resolveEntity(
-        publicId: String?,
-        systemId: String?,
-    ): InputSource = throw StopReading()
-
-    private fun readDescription(attributes: Attributes) {
-        descriptionDepth = depth
-        for (index in 0 until attributes.length) {
-            keep(attributes.getURI(index), attributes.getLocalName(index), attributes.getValue(index))
+    /** Reads identification attributes from a top-level description. */
+    private fun readDescription() {
+        descriptionDepth = parser.depth
+        for (index in 0 until parser.attributeCount) {
+            keep(parser.getAttributeNamespace(index), parser.getAttributeName(index), parser.getAttributeValue(index))
+            if (complete) break
         }
     }
 
+    /** Keeps the first allowed value in the PDF/A namespace and stops once the profile is complete. */
     private fun keep(
         uri: String?,
         localName: String?,
@@ -118,29 +120,27 @@ private class PdfaIdentificationReader : DefaultHandler() {
     ) {
         if (uri != PDFA_NAMESPACE || localName == null || localName in found) return
         val candidate = raw.trim()
-        if (PDFA_VALUES[localName]?.matches(candidate) == true) found[localName] = candidate
-        // Part and conformance complete the identification, with the revision too for part 4.
+        if (PDFA_VALUES[localName]?.matches(candidate) != true) return
+        found[localName] = candidate
         val needed = if (found["part"] == "4") PDFA_VALUES.size else PDFA_VALUES.size - 1
-        if ("part" in found && "conformance" in found && found.size >= needed) throw StopReading()
+        complete = "part" in found && "conformance" in found && found.size >= needed
     }
 }
 
-private fun isRdf(
-    uri: String?,
-    localName: String?,
-    name: String,
-) = uri == RDF_NAMESPACE && localName == name
-
 /**
  * The packet as text: UTF-16 when a byte order mark or a NUL beside the first `<` says so, otherwise UTF-8, without
- * the byte order mark and leading white space. The parser reads this same text, so the prolog check below and the
- * parse cannot disagree about the encoding.
+ * the byte order mark and leading white space. Normalize literal XML line endings here because the pull parser
+ * returns raw line endings in CDATA. The prolog check and the parse read this same text.
  */
 private fun packetText(packet: ByteArray): String {
     val first = packet.getOrElse(0) { 0 }.toInt() and BYTE_MASK
     val second = packet.getOrElse(1) { 0 }.toInt() and BYTE_MASK
     val charset = UTF_16_LEADS[(first shl Byte.SIZE_BITS) or second] ?: Charsets.UTF_8
-    return String(packet, charset).removePrefix("\uFEFF").trimStart { it in LEADING_SPACE }
+    return String(packet, charset)
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .removePrefix("\uFEFF")
+        .trimStart { it in LEADING_SPACE }
 }
 
 /**
@@ -170,27 +170,19 @@ private fun pastEnd(
 ): Int = text.indexOf(close, from + open.length).let { if (it < 0) it else it + close.length }
 
 /**
- * The PDF/A identification in [packet], read in one namespace-aware pass. A packet with a DTD is refused before any
- * parser sees it, so no entity is declared, expanded or fetched. The read is bounded by the packet size its callers
- * allow, nesting depth and node count, and stops early once complete. Malformed XML keeps what was read before the
- * error.
+ * Reads PDF/A identification with Android's pull parser, which avoids the native SAX parser's JNI references.
+ * Refuses DTDs before parsing and keeps values read before a malformed token or the depth or node limit.
  */
 private fun pdfaIdentification(packet: ByteArray): Map<String, String> {
-    val reader = PdfaIdentificationReader()
     val text = packetText(packet)
-    if (!prologEndsAtElement(text)) return reader.found
+    if (!prologEndsAtElement(text)) return emptyMap()
+    val reader = PdfaIdentificationReader()
     try {
-        SAXParserFactory
-            .newInstance()
-            .apply { isNamespaceAware = true }
-            .newSAXParser()
-            .parse(InputSource(StringReader(text)), reader)
-    } catch (_: SAXException) {
-        // A stop or malformed XML: keep what was read.
+        reader.read(text)
+    } catch (_: XmlPullParserException) {
+        // Malformed XML: keep what was read.
     } catch (_: IOException) {
         // Not expected from in-memory text: keep what was read.
-    } catch (_: ParserConfigurationException) {
-        // No namespace-aware parser: nothing is read.
     }
     return reader.found
 }
