@@ -24,11 +24,11 @@ class ConversationLiveAutoReadTest {
             messagePreview = "",
         )
     private val drained = TtsState.Idle(messageCount = 1, messageProgressFraction = 1f)
-    private val stopped = TtsState.Idle()
+    private val cleared = TtsState.Idle()
 
     @Test
     fun idleVisibleChatSpeaksOnlyRowsAfterTheOpenTail() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+        val cursor = cursor()
 
         assertEquals(emptyList<String>(), cursor.ids(opened))
         assertEquals(listOf("c"), cursor.ids(arrived))
@@ -37,7 +37,7 @@ class ConversationLiveAutoReadTest {
 
     @Test
     fun otherSpeechOrAHiddenScreenHoldsArrivalsUntilTheyCanBeSpoken() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+        val cursor = cursor()
 
         assertEquals(emptyList<String>(), cursor.ids(arrived, playback = ConversationLivePlayback.Busy))
         assertEquals(emptyList<String>(), cursor.ids(arrived + message("d", 4uL), visible = false))
@@ -46,7 +46,7 @@ class ConversationLiveAutoReadTest {
 
     @Test
     fun anOwnedQueueLeavesArrivalsToTheContinuation() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+        val cursor = cursor()
 
         assertEquals(emptyList<String>(), cursor.ids(arrived, playback = ConversationLivePlayback.OwnedQueue))
         assertEquals(emptyList<String>(), cursor.ids(arrived))
@@ -54,7 +54,7 @@ class ConversationLiveAutoReadTest {
 
     @Test
     fun anOwnedQueueAdvancesEvenWhileHidden() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+        val cursor = cursor()
 
         assertEquals(
             emptyList<String>(),
@@ -65,7 +65,7 @@ class ConversationLiveAutoReadTest {
 
     @Test
     fun disabledAutoReadMovesPastArrivalsInsteadOfReplayingThemLater() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+        val cursor = cursor()
 
         assertEquals(emptyList<String>(), cursor.ids(arrived, enabled = false))
         assertEquals(emptyList<String>(), cursor.ids(arrived))
@@ -73,7 +73,7 @@ class ConversationLiveAutoReadTest {
 
     @Test
     fun aWindowDetachedFromTheLiveTailNeverSpeaksPagedRows() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+        val cursor = cursor()
         val history = listOf(message("old", 0uL), message("a", 1uL))
         val backAtTail = arrived + message("d", 4uL)
 
@@ -85,14 +85,14 @@ class ConversationLiveAutoReadTest {
 
     @Test
     fun olderHistoryLoadedAboveTheTailIsNotAnArrival() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+        val cursor = cursor()
 
         assertEquals(emptyList<String>(), cursor.ids(listOf(message("old", 0uL)) + opened))
     }
 
     @Test
     fun aWindowThatEmptiesWhileReloadingDoesNotReplayItsHistory() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+        val cursor = cursor()
 
         assertEquals(emptyList<String>(), cursor.ids(emptyList()))
         assertEquals(listOf("c"), cursor.ids(arrived))
@@ -100,57 +100,90 @@ class ConversationLiveAutoReadTest {
 
     @Test
     fun aConversationOpenedEmptySpeaksItsFirstMessage() {
-        val cursor = ConversationLiveAutoReadCursor(emptyList())
+        val cursor = cursor(emptyList())
 
         assertEquals(listOf("a"), cursor.ids(listOf(message("a", 1uL))))
     }
 
     @Test
-    fun aFinishedQueueKeepsTheLaneArmed() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+    fun aChatOpenedAwayFromTheLiveTailWaitsForAnAnchorBeforeSpeaking() {
+        val cursor = cursor(listOf(message("old", 0uL)), attached = false)
 
-        cursor.observePlayback(speaking, visible = true)
-        cursor.observePlayback(drained, visible = true)
+        assertEquals(emptyList<String>(), cursor.ids(arrived))
+        assertEquals(listOf("d"), cursor.ids(arrived + message("d", 4uL)))
+    }
+
+    @Test
+    fun aDetachedWindowThatEmptiesBeforeReturningDoesNotReplayTheTail() {
+        val cursor = cursor()
+        val backAtTail = arrived + message("d", 4uL)
+
+        assertEquals(emptyList<String>(), cursor.ids(listOf(message("old", 0uL)), attached = false))
+        assertEquals(emptyList<String>(), cursor.ids(emptyList()))
+        assertEquals(emptyList<String>(), cursor.ids(backAtTail))
+        assertEquals(listOf("e"), cursor.ids(backAtTail + message("e", 5uL)))
+    }
+
+    @Test
+    fun aStartThatCouldNotBeHeardHandsItsRowsBack() {
+        val cursor = cursor()
+
+        assertEquals(listOf("c"), cursor.ids(arrived))
+        cursor.retry()
+
+        assertEquals(emptyList<String>(), cursor.ids(arrived, visible = false))
+        assertEquals(listOf("c"), cursor.ids(arrived))
+    }
+
+    @Test
+    fun anAppMadeStopKeepsTheLaneArmed() {
+        val cursor = cursor()
+
+        cursor.observe(readerStops = 0, visible = true)
 
         assertFalse(cursor.stopped)
         assertEquals(listOf("c"), cursor.ids(arrived))
     }
 
     @Test
-    fun stoppingVisibleSpeechKeepsTheLaneQuietUntilReopened() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+    fun aReaderStopInTheVisibleChatKeepsTheLaneQuiet() {
+        val cursor = cursor()
 
-        cursor.observePlayback(speaking, visible = true)
-        cursor.observePlayback(stopped, visible = true)
+        cursor.observe(readerStops = 1, visible = true)
 
         assertTrue(cursor.stopped)
         assertEquals(emptyList<String>(), cursor.ids(arrived))
+        assertEquals(emptyList<String>(), cursor.ids(arrived + message("d", 4uL)))
     }
 
     @Test
-    fun aStopWhileHiddenOrLockedDoesNotSilenceTheLane() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+    fun aReaderStopWhileHiddenOrLockedDoesNotSilenceTheLane() {
+        val cursor = cursor()
 
-        cursor.observePlayback(speaking, visible = true)
-        cursor.observePlayback(stopped, visible = false)
+        cursor.observe(readerStops = 1, visible = false)
+        cursor.observe(readerStops = 1, visible = true)
 
         assertFalse(cursor.stopped)
         assertEquals(listOf("c"), cursor.ids(arrived))
     }
 
     @Test
-    fun anIdleStateWithoutAudibleSpeechIsNotAStop() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+    fun hidingTheChatAfterAStopArmsTheLaneAgain() {
+        val cursor = cursor()
 
-        cursor.observePlayback(TtsState.Preparing(stopped), visible = true)
-        cursor.observePlayback(stopped, visible = true)
+        cursor.observe(readerStops = 1, visible = true)
+        assertEquals(emptyList<String>(), cursor.ids(arrived))
+        cursor.observe(readerStops = 1, visible = false)
+        assertEquals(emptyList<String>(), cursor.ids(arrived + message("d", 4uL), visible = false))
+        cursor.observe(readerStops = 1, visible = true)
 
         assertFalse(cursor.stopped)
+        assertEquals(listOf("d"), cursor.ids(arrived + message("d", 4uL)))
     }
 
     @Test
     fun aRefusedStartKeepsTheLaneQuiet() {
-        val cursor = ConversationLiveAutoReadCursor(opened)
+        val cursor = cursor()
 
         cursor.stop()
 
@@ -167,9 +200,14 @@ class ConversationLiveAutoReadTest {
         assertEquals(ConversationLivePlayback.Busy, conversationLivePlayback(speaking, ownsAutoReadSession = false))
         assertEquals(
             ConversationLivePlayback.Busy,
-            conversationLivePlayback(TtsState.Preparing(stopped), ownsAutoReadSession = true),
+            conversationLivePlayback(TtsState.Preparing(cleared), ownsAutoReadSession = true),
         )
     }
+
+    private fun cursor(
+        timeline: List<TimelineMessage> = opened,
+        attached: Boolean = true,
+    ) = ConversationLiveAutoReadCursor(timeline, attachedToLiveTail = attached, readerStops = 0)
 
     private fun ConversationLiveAutoReadCursor.ids(
         timeline: List<TimelineMessage>,

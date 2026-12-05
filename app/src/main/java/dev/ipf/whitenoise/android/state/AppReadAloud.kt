@@ -366,8 +366,11 @@ internal class AppReadAloud(
         return ttsController.appendSpeech(entry, locale)
     }
 
+    internal var ttsReaderStops = 0L // Stops from the player or the playback notification, not app-made stops.
+
     /** Stops the active speech queue and immediately revokes every transient source-navigation credential. */
-    fun stopSpeaking() {
+    fun stopSpeaking(byReader: Boolean = false) {
+        if (byReader) ttsReaderStops++
         ttsPlaybackTrust.cancel()
         ttsController.stop()
         clearTtsPlaybackOwnership()

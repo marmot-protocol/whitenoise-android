@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // The auto-read and follow effects share one conversation-owned file.
+
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.annotation.SuppressLint
@@ -362,7 +364,7 @@ internal fun ConversationTtsFollowEffects(
 }
 
 /** Uses the actual loaded roster for foreground/backlog narration, with conservative unresolved fallback. */
-internal suspend fun projectConversationTtsEntry(
+private suspend fun projectConversationTtsEntry(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     record: AppMessageRecordFfi,

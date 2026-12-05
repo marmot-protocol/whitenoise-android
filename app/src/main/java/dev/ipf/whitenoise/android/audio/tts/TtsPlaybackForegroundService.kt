@@ -501,7 +501,7 @@ class TtsPlaybackForegroundService : Service() {
                     }
 
                     override fun stopSession() {
-                        appState.stopSpeaking()
+                        appState.stopSpeaking(byReader = true)
                     }
                 }
             }

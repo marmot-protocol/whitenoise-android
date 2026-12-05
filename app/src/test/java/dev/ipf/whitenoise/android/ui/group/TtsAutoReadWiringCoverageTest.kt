@@ -166,8 +166,11 @@ class TtsAutoReadWiringCoverageTest {
                 "!controller.isMessageDeleted(row.record.messageIdHex)" in live,
         )
         assertTrue(
-            "playback transitions must be observed as a flow, not only on timeline changes",
-            "combine(" in flat && "appState.ttsController.state," in flat && "lifecycle.currentStateFlow" in flat,
+            "playback transitions must wake the lane, which then reads current playback rather than a batched value",
+            "combine(" in flat &&
+                "appState.ttsController.state," in flat &&
+                "lifecycle.currentStateFlow" in flat &&
+                "val playback = appState.ttsController.state.value" in live.functionBody("onChange"),
         )
         assertTrue(
             "only idle playback may start a queue; an owned queue is left to the continuation",
@@ -176,7 +179,8 @@ class TtsAutoReadWiringCoverageTest {
         )
         assertTrue(
             "a window detached from the live tail must not treat paged rows as arrivals",
-            "!controller.hasMoreAfterTimeline" in flat && "attachedToLiveTail && attachedBefore" in flat,
+            "attachedToLiveTail = !controller.hasMoreAfterTimeline" in flat &&
+                "attachedToLiveTail && attachedBefore" in flat,
         )
         assertTrue(
             "the start must capture ownership and the playback guard before projection",
@@ -185,15 +189,22 @@ class TtsAutoReadWiringCoverageTest {
         )
         assertTrue(
             "commit must recheck ownership, visibility and every row",
-            "fun canCommit(): Boolean = ownerIsCurrent() && visible() && rowsStillSpeakable()" in start,
+            "fun canCommit(): Boolean = ownerIsCurrent() && visible() && ids.all(::stillSpeakable)" in start,
         )
-        val consent = start.indexOf("appState.confirmTtsPlaybackTrust(locale)")
+        val speak = flat.substringAfter("private suspend fun speak(").substringBefore("private fun afterFailedStart(")
+        val consent = speak.indexOf("appState.confirmTtsPlaybackTrust(locale)")
         assertTrue(
             "consent must come before auto-read speech, in the language it reads",
-            consent >= 0 && consent < start.indexOf("appState.speakAloudAutoRead(group, entries, locale,"),
+            consent >= 0 && consent < speak.indexOf("appState.speakAloudAutoRead(group, entries, locale,"),
         )
-        assertTrue("live speech must claim auto-read ownership", "canCommit = ::canCommit" in start)
+        assertTrue("live speech must claim auto-read ownership", "canCommit = canCommit" in speak)
         assertFalse("live speech must not use manual-only speech", "appState.speakAloud(" in live)
+        assertTrue(
+            "only the reader's own Stop may silence the lane, not stops the app makes itself",
+            "onStop = { appState.stopSpeaking(byReader = true) }" in ownSource("ui/conversation/TtsTransportBar.kt") &&
+                "appState.stopSpeaking(byReader = true)" in ownSource("audio/tts/TtsPlaybackForegroundService.kt") &&
+                "cursor.observe(appState.readAloud.ttsReaderStops, visible)" in flat,
+        )
         assertTrue(
             "a stale key from a finished queue must not count as an active session",
             "ownsTtsAutoReadSession(groupIdHex) && ttsController.state.value !is TtsState.Idle" in flat,

@@ -38,9 +38,6 @@ internal fun conversationLivePlayback(
         else -> ConversationLivePlayback.Busy
     }
 
-/** A natural end of the queue reports every message as complete; Stop clears the queue. */
-private fun TtsState.Idle.completedQueue(): Boolean = messageCount > 0 && messageProgressFraction >= 1f
-
 /**
  * Screen-local position of the last timeline row the live lane has handled.
  *
@@ -52,37 +49,43 @@ private fun TtsState.Idle.completedQueue(): Boolean = messageCount > 0 && messag
  */
 internal class ConversationLiveAutoReadCursor(
     timeline: List<TimelineMessage>,
+    attachedToLiveTail: Boolean,
+    private var readerStops: Long,
 ) {
     private var cursor = conversationAutoReadCursor(timeline)
-    private var attachedBefore = true
-    private var queueAudible = false
+    private var attachedBefore = attachedToLiveTail
+    private var retryFrom: ConversationAutoReadCursor? = null
 
-    /** True after the reader stopped speech in this open conversation, or refused to start it. */
+    /** True after the reader stopped speech in the visible conversation, or a start was refused. */
     var stopped: Boolean = false
         private set
 
     /**
-     * Records a playback transition. Stopping an audible queue while this conversation is
-     * visible keeps the lane quiet until the conversation is opened again. A queue that
-     * finished on its own, or a stop while the app was hidden or locked, does not.
+     * Records the reader's Stop count. A Stop pressed while this conversation is visible keeps the
+     * lane quiet; hiding the conversation (leaving, backgrounding or locking) arms it again.
+     * Stops the app makes itself, such as an edited or deleted queued message, are not counted.
      */
-    fun observePlayback(
-        state: TtsState,
+    fun observe(
+        readerStops: Long,
         visible: Boolean,
     ) {
-        when (state) {
-            is TtsState.Speaking, is TtsState.Paused -> queueAudible = true
-            is TtsState.Idle -> {
-                if (queueAudible && visible && !state.completedQueue()) stopped = true
-                queueAudible = false
-            }
-            else -> Unit
+        if (!visible) {
+            stopped = false
+        } else if (readerStops != this.readerStops) {
+            stopped = true
         }
+        this.readerStops = readerStops
     }
 
     /** Keeps the lane quiet after a refused start, so it does not ask again for every arrival. */
     fun stop() {
         stopped = true
+    }
+
+    /** Hands the rows of the last [arrivals] call back, for a start that could not be heard yet. */
+    fun retry() {
+        retryFrom?.let { cursor = it }
+        retryFrom = null
     }
 
     /** Returns rows to speak now and moves the cursor past rows that need no later handling. */
@@ -94,7 +97,6 @@ internal class ConversationLiveAutoReadCursor(
         playback: ConversationLivePlayback,
     ): List<TimelineMessage> {
         val attached = attachedToLiveTail && attachedBefore
-        attachedBefore = attachedToLiveTail
         val waiting = playback == ConversationLivePlayback.Busy || !visible
         val eligible = attached && enabled && !stopped
         if (eligible && waiting && playback != ConversationLivePlayback.OwnedQueue) return emptyList()
@@ -104,8 +106,15 @@ internal class ConversationLiveAutoReadCursor(
             } else {
                 emptyList()
             }
+        retryFrom = cursor.takeIf { rows.isNotEmpty() }
         // A window that empties while it reloads keeps its anchor, so the reload is not read as new.
-        if (timeline.isNotEmpty()) cursor = conversationAutoReadCursor(timeline)
+        // A window back at the live tail counts as attached only once it has rows to anchor on.
+        if (timeline.isNotEmpty()) {
+            cursor = conversationAutoReadCursor(timeline)
+            attachedBefore = attachedToLiveTail
+        } else if (!attachedToLiveTail) {
+            attachedBefore = false
+        }
         return rows
     }
 }
@@ -114,12 +123,6 @@ internal class ConversationLiveAutoReadCursor(
 internal fun WhiteNoiseAppState.ownsActiveTtsAutoReadSession(groupIdHex: String): Boolean =
     ownsTtsAutoReadSession(groupIdHex) && ttsController.state.value !is TtsState.Idle
 
-private data class ConversationLiveInputs(
-    val timeline: List<TimelineMessage>,
-    val attachedToLiveTail: Boolean,
-    val readVisible: Boolean,
-)
-
 /**
  * Speaks messages that arrive while a conversation with auto-read is open.
  *
@@ -127,7 +130,7 @@ private data class ConversationLiveInputs(
  * only extends a queue that already exists, so an open chat with nothing unread stayed
  * silent. This lane starts a queue only when playback is idle; once it starts, the
  * continuation appends later arrivals. Rows that arrive while the screen is hidden are
- * spoken when it is visible again. The reader's own messages are never spoken.
+ * spoken when it is visible again. The reader's own messages never start a queue.
  */
 internal class ConversationLiveAutoRead(
     private val appState: WhiteNoiseAppState,
@@ -137,7 +140,12 @@ internal class ConversationLiveAutoRead(
     private val project: suspend (AppMessageRecordFfi) -> TtsSpeakableEntry?,
 ) {
     private val group = controller.group.groupIdHex
-    private val cursor = ConversationLiveAutoReadCursor(controller.timeline)
+    private val cursor =
+        ConversationLiveAutoReadCursor(
+            controller.timeline,
+            attachedToLiveTail = !controller.hasMoreAfterTimeline,
+            readerStops = appState.readAloud.ttsReaderStops,
+        )
 
     private fun readVisible(): Boolean =
         controller.boundAccountRef?.let { account -> appState.isConversationReadVisible(account, group) } == true
@@ -157,27 +165,25 @@ internal class ConversationLiveAutoRead(
 
     /** Runs until the conversation's reveal effect is cancelled. */
     suspend fun listen() {
+        // Each change only wakes the lane, which then reads current values. A change batched while a
+        // start was pending therefore cannot replay an older timeline or an idle state that has passed.
         combine(
-            snapshotFlow {
-                ConversationLiveInputs(controller.timeline, !controller.hasMoreAfterTimeline, readVisible())
-            },
+            snapshotFlow { Triple(controller.timeline, controller.hasMoreAfterTimeline, readVisible()) },
             appState.ttsController.state,
             lifecycle.currentStateFlow,
-        ) { inputs, playback, _ -> inputs to playback }
-            .collect { (inputs, playback) -> onChange(inputs, playback) }
+        ) { _, _, _ -> }
+            .collect { onChange() }
     }
 
-    private suspend fun onChange(
-        inputs: ConversationLiveInputs,
-        playback: TtsState,
-    ) {
-        val visible = inputs.readVisible && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        cursor.observePlayback(playback, visible)
+    private suspend fun onChange() {
+        val visible = visible()
+        cursor.observe(appState.readAloud.ttsReaderStops, visible)
+        val playback = appState.ttsController.state.value
         val rows =
             cursor
                 .arrivals(
-                    timeline = inputs.timeline,
-                    attachedToLiveTail = inputs.attachedToLiveTail,
+                    timeline = controller.timeline,
+                    attachedToLiveTail = !controller.hasMoreAfterTimeline,
                     visible = visible,
                     enabled = enabled(),
                     playback = conversationLivePlayback(playback, appState.ownsTtsAutoReadSession(group)),
@@ -193,27 +199,45 @@ internal class ConversationLiveAutoRead(
         val ids = rows.map { it.record.messageIdHex }
 
         // A row deleted or invalidated during projection, consent or preparation cancels the start.
-        fun rowsStillSpeakable(): Boolean =
-            ids.all { id -> controller.timeline.firstOrNull { it.record.messageIdHex == id }?.let(::speakable) == true }
+        fun canCommit(): Boolean = ownerIsCurrent() && visible() && ids.all(::stillSpeakable)
 
-        fun canCommit(): Boolean = ownerIsCurrent() && visible() && rowsStillSpeakable()
-
-        val entries = rows.mapNotNull { row -> project(row.record) }
-        if (entries.isEmpty() || !playbackIsCurrent() || !canCommit()) return
+        val asksConsent = appState.ttsEngineNeedsAcknowledgment()
         val locale = Locale.getDefault()
-        val started =
+        val entries = rows.mapNotNull { row -> project(row.record) }
+        val started = entries.isNotEmpty() && speak(entries, locale, playbackIsCurrent, ::canCommit)
+        if (!started && ownerIsCurrent() && enabled()) afterFailedStart(asksConsent, locale)
+    }
+
+    private fun stillSpeakable(id: String): Boolean =
+        controller.timeline.firstOrNull { it.record.messageIdHex == id }?.let(::speakable) == true
+
+    private suspend fun speak(
+        entries: List<TtsSpeakableEntry>,
+        locale: Locale,
+        playbackIsCurrent: () -> Boolean,
+        canCommit: () -> Boolean,
+    ): Boolean =
+        playbackIsCurrent() &&
+            canCommit() &&
             appState.confirmTtsPlaybackTrust(locale) { playbackIsCurrent() && canCommit() } &&
-                playbackIsCurrent() &&
-                appState.speakAloudAutoRead(
-                    group,
-                    entries,
-                    locale,
-                    backgroundPreparation = true,
-                    canCommit = ::canCommit,
-                )
-        // A refused consent or language leaves playback idle in a still-eligible chat. Asking again for
-        // every arrival would repeat the refusal, so the lane stays quiet until the chat is reopened.
-        val refused = !started && appState.ttsController.state.value is TtsState.Idle
-        if (refused && canCommit() && enabled()) cursor.stop()
+            playbackIsCurrent() &&
+            appState.speakAloudAutoRead(group, entries, locale, backgroundPreparation = true, canCommit = canCommit)
+
+    /**
+     * Keeps rows that could not be heard yet, because the chat was hidden or other speech began, for
+     * later. A declined consent prompt or a language without a voice would repeat for every arrival,
+     * so the lane goes quiet instead. Other failures drop the rows rather than retry them in a loop.
+     */
+    private fun afterFailedStart(
+        askedConsent: Boolean,
+        locale: Locale,
+    ) {
+        val refused =
+            (askedConsent && appState.ttsEngineNeedsAcknowledgment()) ||
+                appState.readAloud.ttsRefusedLanguageWithoutVoice == locale
+        when {
+            !visible() || appState.ttsController.state.value !is TtsState.Idle -> cursor.retry()
+            refused -> cursor.stop()
+        }
     }
 }

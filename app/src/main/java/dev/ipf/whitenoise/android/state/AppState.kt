@@ -906,7 +906,7 @@ class WhiteNoiseAppState private constructor(
     ): Boolean = readAloud.appendSpeech(entry, locale)
 
     /** Stops the active speech queue and immediately revokes every transient source-navigation credential. */
-    fun stopSpeaking(): Unit = readAloud.stopSpeaking()
+    fun stopSpeaking(byReader: Boolean = false): Unit = readAloud.stopSpeaking(byReader)
 
     fun setTtsRateOverride(rate: Float?) = readAloud.setTtsRateOverride(rate)
 
