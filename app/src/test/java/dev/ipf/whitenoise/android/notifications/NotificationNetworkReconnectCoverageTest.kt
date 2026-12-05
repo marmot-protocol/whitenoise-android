@@ -18,43 +18,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
+/**
+ * Network-reconnect wiring in AppState that no behavior test reaches yet. The edge itself is owned by
+ * AppNetworkConnectivityTest, the coordinator by NotificationNetworkRecoveryTest, the teardown order by
+ * AppRuntimeListenerTeardownOwnerTest and the final-write fences by NotificationStartupOrderingTest.
+ */
 class NotificationNetworkReconnectCoverageTest {
-    /** Initial online discovery seeds state without manufacturing a recovery edge. */
-    @Test
-    fun initialNetworkSeedEstablishesBaselineWithoutReconnect() {
-        val listener = networkConnectivitySource().readText().functionBody("registerActiveNetworkListener")
-        val seed = listener.substringBefore("cm.registerDefaultNetworkCallback")
-
-        assertTrue(
-            "the one-shot seed must establish the current availability baseline directly",
-            "hasActiveNetworkSnapshot = activeDefaultNetwork.seed(network?.networkHandle)" in seed,
-        )
-        assertFalse(
-            "an initially online process must not be mistaken for an offline -> online transition",
-            "noteActiveNetworkSnapshot(" in seed,
-        )
-        assertTrue(
-            "an armed push catch-up must still drain when the initial snapshot is online",
-            "if (network != null) host.schedulePendingPushWakeCatchUpDrain()" in seed,
-        )
-        val drainOverride = "override fun schedulePendingPushWakeCatchUpDrain() = "
-        assertTrue(
-            "the connectivity host must route catch-up scheduling to push-wake recovery",
-            "${drainOverride}pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()" in appStateSource().readText(),
-        )
-    }
-
-    /** Availability without capabilities clears transport details until Android supplies them. */
-    @Test
-    fun networkAvailableWithoutCapabilitiesClearsStaleTransportTypes() {
-        val networkSnapshot = networkConnectivitySource().readText().functionBody("noteActiveNetworkSnapshot")
-
-        assertTrue(
-            "onAvailable must conservatively block auto-download until the new network capabilities arrive",
-            "activeNetworkTypesSnapshot = networkTypes ?: emptySet()" in networkSnapshot,
-        )
-    }
-
     /** Offline backlog reaches the active receiver without depending on a push-wake marker. */
     @Test
     fun offlineToOnlineRecoveryPostsMissedNotificationWithoutPushWakeMarker() =
@@ -109,55 +78,19 @@ class NotificationNetworkReconnectCoverageTest {
             assertFalse("catch-up must not run without a confirmed receiver", catchUpRan)
         }
 
-    /** Pins validated-edge ordering across the Android bridge and isolated coordinator. */
-    @Suppress("CyclomaticComplexMethod", "LongMethod") // One source-ordering contract is clearer together.
+    /** The restored edge reaches notification reconnect, which reuses the live receiver and skips a pending backoff. */
     @Test
-    fun offlineToOnlineTransitionReconnectsNotificationRuntimeWithoutPushWakeMarker() {
+    fun restoredEdgeReachesNotificationReconnectThroughTheLiveReceiver() {
         val appState = appStateSource().readText()
         val notificationContent = notificationContentSource().readText()
-        val networkConnectivity = networkConnectivitySource().readText()
-        val networkListener = networkConnectivity.functionBody("registerActiveNetworkListener")
-        val networkSnapshot = networkConnectivity.functionBody("noteActiveNetworkSnapshot")
-        val validatedListener = networkConnectivity.functionBody("registerValidatedInternetListener")
-        val usableRecovery = networkConnectivity.functionBody("noteUsableValidatedInternetSnapshot")
-        val restoringOverride = "override fun onUsableInternetRestoring() ="
-        val restoredOverride = "override fun onUsableInternetRestored(generation: Long) ="
-        val recovery = notificationNetworkRecoverySource().readText()
-        val noteRecovery = recovery.functionBody("noteNetworkRestored")
-        val reconnect = recovery.functionBody("schedule")
-        val resume = recovery.functionBody("resumeIfPending")
-        val runnable = recovery.functionBody("hasRunnableRequest")
-        val attempt = recovery.functionBody("runAttempt")
         val bridge = appState.propertyInitializerCall("notificationNetworkRecovery")
         val receiver = appState.functionBody("ensureNotificationReceiverForNetworkReconnect")
         val listenerLoop = notificationContent.functionBody("runNotificationListenerLoop")
+        val restoredOverride = "override fun onUsableInternetRestored(generation: Long) ="
 
-        assertTrue(
-            "connectivity callbacks must funnel through the shared snapshot helper",
-            "noteActiveNetworkSnapshot(" in networkListener,
-        )
-        assertTrue(
-            "both callback streams must feed the aggregate usable-internet edge",
-            "noteUsableValidatedInternetSnapshot()" in networkSnapshot &&
-                "noteUsableValidatedInternetSnapshot()" in validatedListener,
-        )
-        // AppNetworkConnectivityTest owns, by behavior, that only a usable-internet edge fires recovery.
         assertTrue(
             "the restored edge must schedule notification reconnect with its generation",
             "$restoredOverride notificationNetworkRecovery.noteNetworkRestored(generation)" in appState,
-        )
-        val restoredEdge =
-            listOf(
-                "host.onUsableInternetRestoring()",
-                "AvatarLoadRecovery.onNetworkRestored()",
-                "validatedConnectivityRecoveryGenerationMutable.update",
-                "host.onUsableInternetRestored(",
-            ).map(usableRecovery::indexOf)
-        assertTrue(
-            "the restored edge must resume push-wake, recover avatars, then publish the new generation",
-            restoredEdge.none { it < 0 } &&
-                restoredEdge == restoredEdge.sorted() &&
-                "$restoringOverride pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()" in appState,
         )
         assertTrue(
             "notification reconnect must reuse the current listener and await its shared receiver state",
@@ -171,54 +104,22 @@ class NotificationNetworkReconnectCoverageTest {
                 "awaitNotificationRetryWindow(notificationReceiverRetryWake, retryWakeGeneration" in listenerLoop,
         )
         assertTrue(
-            "notification reconnect must wake durable outbound work before catch-up",
-            "wakeDurableOutbound =" in attempt &&
-                "ensureNotificationReceiverActive =" in attempt &&
-                "catchUpAccounts =" in attempt &&
-                "notifyConnectivityRestored()" in bridge &&
-                "ensureNotificationReceiverForNetworkReconnect" in bridge &&
-                "catchUpAccounts = { pushWakeRecovery.catchUpAfterNetworkReconnect() }" in bridge &&
-                Regex(
-                    """catchUpAfterObservedPushWake\(\s*""" +
-                        """pendingGeneration\s*=\s*pendingGeneration,\s*""" +
-                        """trigger\s*=\s*PerformanceTrigger\.NETWORK_RECONNECT,\s*\)""",
-                ).containsMatchIn(pushWakeRecoverySource().readText().functionBody("catchUpAfterNetworkReconnect")) &&
-                "PerformancePhase.NOTIFICATION_RECEIVER_RETRY" in attempt &&
-                "PerformancePhase.ACCOUNT_CATCH_UP_RETRY" in attempt &&
-                "pushWakeCatchUpPending()" !in bridge,
+            "the reconnect wakes outbound work and catches up through push-wake recovery",
+            "notifyConnectivityRestored()" in bridge &&
+                "catchUpAccounts = { pushWakeRecovery.catchUpAfterNetworkReconnect() }" in bridge,
         )
         assertTrue(
-            "bootstrap failure must not imply a receiver is ready for reconnect catch-up",
-            "if (!bootstrapCompleted) bootstrap()" in receiver &&
+            "suppression blocks the bridge, and a failed bootstrap means no receiver for catch-up",
+            "!networkNotificationRecoverySuppressed && hasValidatedInternet()" in bridge &&
                 "if (!bootstrapCompleted || networkNotificationRecoverySuppressed) return false" in receiver,
-        )
-        assertTrue(
-            "reconnect requests must be coalesced while in flight",
-            "requestedGeneration.accumulateAndGet" in noteRecovery &&
-                "job.startIfInactive" in reconnect &&
-                "drainNotificationNetworkRecovery" in reconnect,
-        )
-        assertTrue(
-            "lifecycle resume and job completion must not reopen an exhausted recovery circuit",
-            "hasRunnableRequest()" in resume &&
-                "resumeIfPending()" in reconnect.substringAfter("invokeOnCompletion") &&
-                "requested > completedGeneration.get()" in runnable &&
-                "requested > exhaustedGeneration.get()" in runnable,
         )
     }
 
-    /** Pins the shorter reconnect wait without weakening normal startup readiness. */
+    /** The reconnect receiver wait is capped at three seconds, below the startup budget. */
     @Test
-    fun reconnectReceiverBudgetIsThreeSecondsWhileStartupRemainsFiveSeconds() {
+    fun reconnectReceiverWaitIsCappedAtThreeSeconds() {
         val appState = appStateSource().readText()
         val reconnect = appState.functionBody("ensureNotificationReceiverForNetworkReconnect")
-        val startup = appState.functionBody("completeReceiverGatedStartup")
-        val resumedStartup = appState.functionBody("resumeCompletedBootstrap")
-        // Skip the one-line PushWakeRecoveryHost forwarder and pin the class-level implementation.
-        val runtimeStart =
-            appState
-                .substring(appState.indexOf("\n    suspend fun ensureNotificationRuntimeStarted("))
-                .functionBody("ensureNotificationRuntimeStarted")
 
         assertTrue(
             "the reconnect receiver wait must be capped at three seconds",
@@ -227,60 +128,31 @@ class NotificationNetworkReconnectCoverageTest {
                 "notificationReceiverTimeoutMillis()" in reconnect &&
                 "NOTIFICATION_NETWORK_RECOVERY_RECEIVER_TIMEOUT_MILLIS" in reconnect,
         )
+    }
+
+    /** Foreground and reconnect catch-up acknowledge only the push-wake generation they observed. */
+    @Test
+    fun foregroundAndReconnectCatchUpAcknowledgeTheObservedWake() {
+        val recovery = pushWakeRecoverySource().readText()
+        listOf("catchUpAfterForegroundActivation", "catchUpAfterNetworkReconnect").forEach { name ->
+            assertTrue(
+                "$name must pass the generation it observed",
+                "pendingGeneration = pendingGeneration," in recovery.functionBody(name),
+            )
+        }
         assertTrue(
-            "ordinary startup paths must retain the injected five-second budget",
-            "NOTIFICATION_STARTUP_RECEIVER_TIMEOUT_MILLIS = 5_000L" in appState &&
-                listOf(startup, resumedStartup, runtimeStart).all { body ->
-                    "notificationReceiverTimeoutMillis()" in body &&
-                        "NOTIFICATION_NETWORK_RECOVERY_RECEIVER_TIMEOUT_MILLIS" !in body
-                },
+            "the shared path acknowledges that generation",
+            "acknowledgePendingPushWakeCatchUp" in recovery.functionBody("catchUpAfterObservedPushWake"),
         )
     }
 
-    /** Foreground catch-up must not replay the transport wake owned by network recovery. */
+    /** A wipe remembers every runtime owner for a failed-wipe restart and always clears reconnect suppression. */
     @Test
-    fun foregroundCatchUpUsesSharedCoordinatorWithoutAnotherConnectivityWake() {
-        val body = pushWakeRecoverySource().readText().functionBody("catchUpAfterForegroundActivation")
-
-        assertTrue(
-            "foreground recovery must share catch-up without sending another transport wake",
-            Regex(
-                """catchUpAfterObservedPushWake\(\s*""" +
-                    """pendingGeneration\s*=\s*pendingGeneration,\s*""" +
-                    """trigger\s*=\s*PerformanceTrigger\.FOREGROUND,\s*\)""",
-            ).containsMatchIn(body) &&
-                "notifyConnectivityRestored()" !in body,
-        )
-    }
-
-    /**
-     * Pins teardown ordering so recovery cannot reinstall work across a wipe.
-     * One source-ordering scenario is clearer as a single regression contract.
-     */
-    @Suppress("CyclomaticComplexMethod", "LongMethod")
-    @Test
-    fun accountTeardownCancelsReconnectOwnersBeforeTheListener() {
+    fun accountWipeRestartsRecoveryAndNeverLatchesSuppression() {
         val appState = appStateSource().readText()
-        val notificationContent = notificationContentSource().readText()
         val prepare = appState.functionBody("prepareForDestructiveAccountWipe")
         val restore = appState.functionBody("restoreAfterFailedDestructiveAccountWipe")
-        val teardown = appState.functionBody("stopNotificationListenerForAccountTeardown")
-        val session = File(appStateSource().parentFile, "AppAccountSessionCoordinator.kt").readText()
-        val sessionTeardown = session.substringAfter("suspend fun stopListenersForAccountTeardown()")
-        val sessionBindings =
-            appState
-                .substringAfter("internal val accountSession by lazy {")
-                .substringBefore("internal val pushWakeRecovery")
-        val teardownBindings = appState.propertyInitializerCall("runtimeListenerTeardownOwner")
-        val teardownOwner =
-            File(appStateSource().parentFile, "AppRuntimeListenerTeardownOwner.kt")
-                .readText()
-                .functionBody("stopForAccountTeardown")
         val wipe = appState.functionBody("finishRevokedAccountWipe")
-        val recovery = notificationNetworkRecoverySource().readText()
-        val reconnect = recovery.functionBody("schedule")
-        val bridge = appState.propertyInitializerCall("notificationNetworkRecovery")
-        val pendingPushDrain = pushWakeRecoverySource().readText().functionBody("schedulePendingPushWakeCatchUpDrain")
 
         assertTrue(
             "failed-wipe recovery must remember every notification runtime owner",
@@ -289,48 +161,10 @@ class NotificationNetworkReconnectCoverageTest {
                 "notificationNetworkRecovery.isActive()" in prepare &&
                 "pushWakeRecovery.isDrainActive()" in prepare,
         )
-        assertTrue(
-            "teardown must cancel producers before they can reinstall the notification listener",
-            "accountSession.stopListenersForAccountTeardown()" in teardown &&
-                "listenerTeardown().stopForAccountTeardown()" in sessionTeardown &&
-                "listenerTeardown = { runtimeListenerTeardownOwner }" in sessionBindings &&
-                "cancelNetworkRecovery = { notificationNetworkRecovery.cancelAndJoin() }" in teardownBindings &&
-                "cancelPushWakeDrain = { pushWakeRecovery.cancelDrainAndJoin() }" in teardownBindings &&
-                "cancelListener = { notificationJob.cancelAndJoin() }" in teardownBindings &&
-                teardownOwner.indexOf("cancelNetworkRecovery()") in 0 until
-                teardownOwner.indexOf("cancelPushWakeDrain()") &&
-                teardownOwner.indexOf("cancelPushWakeDrain()") <
-                teardownOwner.indexOf("cancelListener()"),
-        )
-        assertTrue(
-            "teardown must suppress connectivity callbacks before it suspends to drain controllers",
-            prepare.indexOf("networkNotificationRecoverySuppressed = true") in 0 until
-                prepare.indexOf("AccountSessionTeardown("),
-        )
         val publicWipe = appState.functionBody("signOutAndWipeActiveAccount")
         assertTrue(
             "setup cleanup may need the lifetime for its preview, so it drains before the wipe takes it",
             publicWipe.indexOf("accountSetup.close()") in 0 until publicWipe.indexOf("withAccountLifetime"),
-        )
-        assertTrue(
-            "destructive teardown must invalidate captured service retries before suppression or suspension",
-            prepare.indexOf("notificationRuntimeRecovery.advance()") in 0 until
-                prepare.indexOf("networkNotificationRecoverySuppressed = true"),
-        )
-        assertTrue(
-            "service retries must require both an unchanged wipe generation and active recovery",
-            Regex(
-                """fun\s+notificationRuntimeRecoveryAllowed\(generation:\s*Long\):\s*Boolean\s*=\s*""" +
-                    """!networkNotificationRecoverySuppressed\s*&&\s*""" +
-                    """notificationRuntimeRecovery\.isCurrent\(generation\)""",
-            ).containsMatchIn(appState),
-        )
-        assertTrue(
-            "connectivity callbacks must not reinstall notification work during account teardown",
-            "!networkNotificationRecoverySuppressed && hasValidatedInternet()" in bridge &&
-                "if (!shouldContinue()) return" in reconnect &&
-                "if (!shouldContinue()) return@launch" in reconnect &&
-                "networkNotificationRecoverySuppressed ||" in pendingPushDrain,
         )
         assertTrue(
             "failed and successful wipes must release reconnect suppression before listener restart",
@@ -345,47 +179,7 @@ class NotificationNetworkReconnectCoverageTest {
                 wipe.indexOf("prepareForDestructiveAccountWipe(wipedRef)") < wipe.lastIndexOf("} finally {") &&
                 wipe.lastIndexOf("networkNotificationRecoverySuppressed = false") > wipe.lastIndexOf("} finally {"),
         )
-        val enrichment =
-            notificationContent
-                .substringAfter("private suspend fun WhiteNoiseAppState.enrichPostedNotificationUpdate")
-                .substringBefore("private suspend fun WhiteNoiseAppState.postNotificationContentCorrection")
-        val latePost = notificationContent.functionBody("postNotificationLateCorrection")
-        val eligibility =
-            notificationContentSource().resolveSibling("AppStateNotificationPostEligibility.kt").readText()
-        val notificationGates =
-            eligibility
-                .substringAfter("internal fun WhiteNoiseAppState.isNotificationGenerationPostAllowed")
-                .substringBefore("internal fun WhiteNoiseAppState.isNotificationEnrichmentAllowed")
-        val epochEnrichmentGate =
-            eligibility
-                .substringAfter("internal fun WhiteNoiseAppState.isNotificationEnrichmentAllowed")
-                .substringBefore("/**")
-        val capturedEnrichmentGate =
-            Regex(
-                """internal fun WhiteNoiseAppState\.isNotificationEnrichmentAllowed\(""" +
-                    """\s*update: NotificationUpdateFfi,\s*""" +
-                    """firstPost: NotificationFirstPost,\s*\): Boolean =([\s\S]*?)\n\s*/\*\*""",
-            ).find(eligibility)?.groupValues?.get(1).orEmpty()
-        assertTrue(
-            "a wipe that starts during notification enrichment must block the final presenter write",
-            "isNotificationEnrichmentAllowed(candidate, firstPost)" in enrichment &&
-                "isNotificationEnrichmentAllowed(candidate, firstPost)" in latePost &&
-                "isQueuedReactionQuoteCurrent(update, firstPost)" in capturedEnrichmentGate &&
-                "isNotificationEnrichmentAllowed(" in capturedEnrichmentGate &&
-                "firstPost.epoch" in capturedEnrichmentGate &&
-                "firstPost.accountCacheEpoch" in capturedEnrichmentGate &&
-                "firstPost.engineMuted" in capturedEnrichmentGate &&
-                "isNotificationGenerationPostAllowed(" in epochEnrichmentGate &&
-                "!networkNotificationRecoverySuppressed" in notificationGates,
-        )
     }
-
-    private fun networkConnectivitySource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppNetworkConnectivity.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppNetworkConnectivity.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppNetworkConnectivity.kt source file")
 
     private fun appStateSource(): File =
         listOf(
@@ -407,14 +201,6 @@ class NotificationNetworkReconnectCoverageTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt"),
         ).firstOrNull { it.exists() }
             ?: error("Missing PushWakeRecoveryController.kt source file")
-
-    /** Locates the isolated reconnect coordinator source for structural contracts. */
-    private fun notificationNetworkRecoverySource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/NotificationNetworkRecovery.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/NotificationNetworkRecovery.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing NotificationNetworkRecovery.kt source file")
 
     /**
      * Models [subscribeNotifications] at the pinned MDK revision: passive broadcast
