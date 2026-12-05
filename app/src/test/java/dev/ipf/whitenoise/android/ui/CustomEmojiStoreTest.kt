@@ -2,10 +2,13 @@ package dev.ipf.whitenoise.android.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import androidx.exifinterface.media.ExifInterface
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.ImageAnimationStatus
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.state.assertNoPrivateMetadata
+import dev.ipf.whitenoise.android.state.carriesXmpMarker
+import dev.ipf.whitenoise.android.state.jpegWithPrivateMetadata
+import dev.ipf.whitenoise.android.state.pngWithPrivateMetadata
 import dev.ipf.whitenoise.android.state.readLocalEmojiArtwork
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -161,47 +164,37 @@ class CustomEmojiStoreTest {
             assertNull(store.emoji[":broken:"])
         }
 
-    private fun jpegWithLocation(): ByteArray {
-        val file = folder.newFile()
-        file.writeBytes(image(Bitmap.CompressFormat.JPEG))
-        ExifInterface(file.absolutePath).apply {
-            setAttribute(ExifInterface.TAG_MAKE, "Private device")
-            setAttribute(ExifInterface.TAG_MODEL, "Private model")
-            setLatLong(48.8584, 2.2945)
-            saveAttributes()
-        }
-        val bytes = file.readBytes()
-        val source = ExifInterface(bytes.inputStream())
-        assertEquals("Private device", source.getAttribute(ExifInterface.TAG_MAKE))
-        assertTrue(source.latLong != null)
-        return bytes
-    }
-
-    private fun assertNoMetadata(bytes: ByteArray) {
-        val metadata = ExifInterface(bytes.inputStream())
-        assertNull(metadata.latLong)
-        assertNull(metadata.getAttribute(ExifInterface.TAG_MAKE))
-        assertNull(metadata.getAttribute(ExifInterface.TAG_MODEL))
-        assertNull(metadata.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
-    }
-
     /** An imported photo keeps no location or device metadata in the stored file, so every upload is clean. */
     @Test
     fun importedPhotoMetadataIsNotStored() =
         runBlocking {
             val directory = folder.newFolder("emoji")
             val store = CustomEmojiStore(directory)
-            assertEquals(CustomEmojiSaveResult.Saved, store.save("photo", jpegWithLocation()))
-            assertNoMetadata(directory.resolve("photo.jpg").readBytes())
+            assertEquals(CustomEmojiSaveResult.Saved, store.save("photo", jpegWithPrivateMetadata(folder)))
+            assertNoPrivateMetadata(directory.resolve("photo.jpg").readBytes())
             assertTrue(store.emoji[":photo:"]!!.image.width > 0)
+        }
+
+    /** PNG XMP (iTXt), text and eXIf chunks are dropped on import while the image still decodes. */
+    @Test
+    fun importedPngTextAndXmpChunksAreNotStored() =
+        runBlocking {
+            val directory = folder.newFolder("emoji")
+            val store = CustomEmojiStore(directory)
+            assertEquals(CustomEmojiSaveResult.Saved, store.save("tagged", pngWithPrivateMetadata()))
+            val stored = directory.resolve("tagged.png").readBytes()
+            assertFalse(stored.carriesXmpMarker())
+            val text = String(stored, Charsets.ISO_8859_1)
+            assertFalse(text.contains("iTXt") || text.contains("tEXt") || text.contains("eXIf"))
+            assertTrue(store.emoji[":tagged:"]!!.image.width > 0)
         }
 
     /** A file stored before import was sanitized is cleaned when it is read for sending. */
     @Test
     fun previouslyStoredPhotoIsCleanedWhenRead() {
         val directory = folder.newFolder("emoji")
-        directory.resolve("old.jpg").writeBytes(jpegWithLocation())
-        assertNoMetadata(readLocalEmojiArtwork(directory, listOf(":old:")).single().bytes)
+        directory.resolve("old.jpg").writeBytes(jpegWithPrivateMetadata(folder))
+        assertNoPrivateMetadata(readLocalEmojiArtwork(directory, listOf(":old:")).single().bytes)
     }
 
     @Test
