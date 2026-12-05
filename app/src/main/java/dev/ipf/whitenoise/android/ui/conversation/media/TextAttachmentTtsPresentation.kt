@@ -135,7 +135,7 @@ internal fun rememberTextAttachmentTtsUi(
             ReaderSpeechInteractions(currentPlayback, resolver, selection, policy, links)
         }
     val actions =
-        remember(resolver, target, selection.active) {
+        remember(resolver, target != null, selection.active, interactions) {
             if (resolver == null || target == null || selection.active) {
                 null
             } else {

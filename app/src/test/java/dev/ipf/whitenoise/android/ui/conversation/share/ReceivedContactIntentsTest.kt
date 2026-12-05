@@ -104,6 +104,31 @@ class ReceivedContactIntentsTest {
         assertFalse(intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0)
     }
 
+    /** An oversized contact reaches the platform by file URI with every validated field intact. */
+    @Test fun largeContactsUseTheOriginalCardForImport() {
+        val contact = SharedContact("A".repeat(1_000_000), "+1234567", "ada@example.org")
+        val fields =
+            listOf(
+                "BEGIN:VCARD",
+                "VERSION:3.0",
+                "FN:${contact.name}",
+                "TEL:${contact.phone}",
+                "EMAIL:${contact.email}",
+                "END:VCARD",
+            )
+        val file = vcardFile(fields.joinToString("\r\n", postfix = "\r\n"))
+        val parsed = requireNotNull(validatedReceivedVCard(file))
+        assertEquals(contact, parsed)
+
+        val uri = Uri.parse("content://test.example/large-contact.vcf")
+        val intent = addReceivedContactIntent(uri, parsed)
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(VCARD_MIME_TYPE, intent.type)
+        assertEquals(uri, intent.data)
+        assertNull(intent.getStringExtra(ContactsContract.Intents.Insert.NAME))
+        assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+    }
+
     /** A missing contact handler leaves Save VCF available on the card. */
     @Test fun missingHandlerHasRecoverableResult() {
         val result = launchReceivedContactIntent(Intent(Intent.ACTION_VIEW)) { throw ActivityNotFoundException() }

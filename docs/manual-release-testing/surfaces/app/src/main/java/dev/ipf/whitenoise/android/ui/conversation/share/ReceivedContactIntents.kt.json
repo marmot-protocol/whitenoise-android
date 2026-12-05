@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ReceivedContactIntents.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Received contact import for oversized fields",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ReceivedContactIntents.kt",
+        "anchor": "fun addReceivedContactIntent(",
+        "test_ids": [
+          "MED-029"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

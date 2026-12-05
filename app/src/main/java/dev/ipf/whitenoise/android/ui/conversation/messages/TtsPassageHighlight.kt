@@ -55,11 +55,13 @@ internal class TtsHighlightProjectionResolver(
         return preparedSpeech.sentences.firstOrNull { it.sentenceId == owner }?.ordinal
     }
 
+    /** Resolves chooser entries with its own span cache, independent of the active highlight and hit testing. */
     internal fun sentenceChoices(
         leafId: String,
         original: String,
-    ): List<dev.ipf.whitenoise.android.ui.TtsSentenceChoice> =
-        preparedSpeech.sentences
+    ): List<dev.ipf.whitenoise.android.ui.TtsSentenceChoice> {
+        val choiceSpans = HashMap<Pair<String, String>, List<RenderedProjectionSpan>?>()
+        return preparedSpeech.sentences
             .asSequence()
             .mapNotNull { sentence ->
                 val ownsSource =
@@ -71,7 +73,8 @@ internal class TtsHighlightProjectionResolver(
                         }
                     }
                 if (!ownsSource) return@mapNotNull null
-                val layout = sentenceLayoutFor(sentence.ordinal, leafId, original) ?: return@mapNotNull null
+                val layout =
+                    sentenceLayoutFor(sentence.ordinal, leafId, original, choiceSpans) ?: return@mapNotNull null
                 val excerpt =
                     layout.renderedRanges
                         .joinToString(" ") { range ->
@@ -84,6 +87,7 @@ internal class TtsHighlightProjectionResolver(
                     .TtsSentenceChoice(projection.projectionId, sentence.sentenceId, sentence.ordinal, excerpt)
             }.take(TTS_SENTENCE_CHOICE_LIMIT)
             .toList()
+    }
 
     internal fun resolverFor(
         passage: TtsPassage,
@@ -102,11 +106,20 @@ internal class TtsHighlightProjectionResolver(
             )
         }
 
-    @Suppress("ReturnCount")
+    /** Maps one sentence to the current leaf, reusing spans inside the caller's presentation scope. */
     internal fun sentenceLayoutFor(
         sentenceIndex: Int,
         renderedLeafId: String,
         renderedText: String,
+    ): TtsSentenceLeafLayout? = sentenceLayoutFor(sentenceIndex, renderedLeafId, renderedText, leafSpanCache)
+
+    /** Keeps a lookup's mutable span memoization with the owner processing that lookup. */
+    @Suppress("ReturnCount")
+    private fun sentenceLayoutFor(
+        sentenceIndex: Int,
+        renderedLeafId: String,
+        renderedText: String,
+        spanCache: MutableMap<Pair<String, String>, List<RenderedProjectionSpan>?>,
     ): TtsSentenceLeafLayout? {
         if (renderedText.isEmpty()) return null
         val intervals = sentenceProjectionIntervals(sentenceIndex, sentenceChunks, projection, preparedSpeech)
@@ -116,7 +129,7 @@ internal class TtsHighlightProjectionResolver(
                 projection = projection,
                 renderedLeafId = renderedLeafId,
                 renderedText = renderedText,
-                leafSpanCache = leafSpanCache,
+                leafSpanCache = spanCache,
             ) ?: return null
         val expectedCoverage = intervals.flatMap { projection.sentenceCoverage(it) }.toSet()
         val coverage = intervals.flatMap { mappedSpans.sentenceCoverage(it) }.toSet()

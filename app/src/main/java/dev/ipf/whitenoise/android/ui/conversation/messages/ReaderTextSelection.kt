@@ -17,8 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -27,17 +29,24 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlightResolver
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
+import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.markdownLinkDestinationAt
-import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
+import dev.ipf.whitenoise.android.ui.readerTtsSentenceAccessibilityActions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private const val INLINE_READER_ANNOTATION_LIMIT = 2_048
 
 /**
  * Activates Compose's native selection only after a reader long-press. Keeping
@@ -192,12 +201,20 @@ internal fun ReaderSelectablePlainText(
     sentenceLayoutReporter: TtsSentenceLayoutReporter? = null,
     sentenceActions: TtsSentenceActions? = null,
 ) {
+    val rendered = rememberReaderAnnotation(text)
+    if (rendered == null) {
+        StateContent(
+            modifier = Modifier.fillMaxWidth(),
+            progress = true,
+            progressLabel = stringResource(R.string.text_attachment_loading),
+        )
+        return
+    }
     val key = remember(text, leafId) { leafId ?: Any() }
     var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     var coordinates by remember(text) { mutableStateOf<LayoutCoordinates?>(null) }
-    val rendered = remember(text) { EmojiShortcodes.annotate(AnnotatedString(text)) }
     val highlight = highlightResolver?.invoke(leafId.orEmpty(), rendered.text)
-    val actions = ttsSentenceAccessibilityActions(leafId.orEmpty(), rendered.text, sentenceActions)
+    val actions = readerTtsSentenceAccessibilityActions(leafId.orEmpty(), rendered.text, sentenceActions)
 
     /** Publishes only after both text layout and window coordinates are available. */
     fun reportIfReady() {
@@ -240,3 +257,16 @@ internal fun ReaderSelectablePlainText(
         },
     )
 }
+
+/** Small leaves can render immediately. A larger leaf publishes only after its annotation is ready. */
+@Composable
+private fun rememberReaderAnnotation(text: String): AnnotatedString? =
+    if (text.length <= INLINE_READER_ANNOTATION_LIMIT) {
+        remember(text) { EmojiShortcodes.annotate(AnnotatedString(text)) }
+    } else {
+        key(text) {
+            produceState<AnnotatedString?>(null) {
+                value = withContext(Dispatchers.Default) { EmojiShortcodes.annotate(AnnotatedString(text)) }
+            }.value
+        }
+    }

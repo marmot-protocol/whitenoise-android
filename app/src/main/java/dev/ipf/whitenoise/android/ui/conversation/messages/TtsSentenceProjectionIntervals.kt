@@ -4,11 +4,13 @@ import dev.ipf.whitenoise.android.audio.tts.TtsChunk
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 
+/** Half-open offsets into the projected speech text for a sentence or reused fragment. */
 internal data class SentenceSourceInterval(
     val start: Int,
     val end: Int,
 )
 
+/** Covers every chunk of a sentence when no prepared provenance exists. */
 private fun sentenceSourceInterval(
     sentenceIndex: Int,
     sentenceChunks: List<TtsChunk>,
@@ -21,6 +23,7 @@ private fun sentenceSourceInterval(
     )
 }
 
+/** Maps prepared sentence source ranges back into the projected speech coordinate space. */
 internal fun projectionSentenceChunks(
     projection: SpeakableTextProjection,
     prepared: PreparedSpeechMessage,
@@ -58,6 +61,7 @@ internal fun sentenceProjectionIntervals(
         }.orEmpty()
 }
 
+/** Preserves gaps between disjoint source leaves while including their adjacent spoken whitespace. */
 private fun preparedProjectionIntervals(
     ordinal: Int,
     chunks: List<TtsChunk>,

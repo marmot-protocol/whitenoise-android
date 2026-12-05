@@ -122,6 +122,27 @@ class MainThreadConfinementCoverageTest {
         assertTrue("thumbnail decoding must stay on Default", "withContext(Dispatchers.Default)" in decode)
     }
 
+    /** Work proportional to the full reader document must dispatch before composition consumes its result. */
+    @Test
+    fun largeReaderAnnotationAndSentenceChoicesStayOffMain() {
+        val reader = sourceFile("ReaderTextSelection.kt", "ui/conversation/messages").readText()
+        val annotation = reader.functionSection("rememberReaderAnnotation")
+        assertTrue(
+            "only bounded reader text may annotate on the caller thread",
+            "text.length <= INLINE_READER_ANNOTATION_LIMIT" in annotation,
+        )
+        assertTrue(
+            "larger reader text must annotate on Default",
+            "withContext(Dispatchers.Default) { EmojiShortcodes.annotate(" in annotation,
+        )
+
+        val actions = sourceFile("TtsSentenceAccessibility.kt", "ui").readText()
+        assertTrue(
+            "the reader must resolve its speech choices on Default",
+            "withContext(Dispatchers.Default) { owner.choices(" in actions.functionSection("readerTtsSentenceAccessibilityActions"),
+        )
+    }
+
     @Test
     fun profilePublicationAndCacheClearsAssertBeforeComposeMutation() {
         val source = appStateSource().readText() + profilePresentationsSource().readText()
@@ -230,10 +251,13 @@ class MainThreadConfinementCoverageTest {
             sourceFile("ConversationAttachmentPresentation.kt").readText(),
         ).joinToString(separator = "\n")
 
-    private fun sourceFile(name: String): File =
+    private fun sourceFile(
+        name: String,
+        packagePath: String = "state",
+    ): File =
         listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/$name"),
+            File("src/main/java/dev/ipf/whitenoise/android/$packagePath/$name"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/$packagePath/$name"),
         ).firstOrNull(File::exists)
             ?: error("Missing $name source file")
 }

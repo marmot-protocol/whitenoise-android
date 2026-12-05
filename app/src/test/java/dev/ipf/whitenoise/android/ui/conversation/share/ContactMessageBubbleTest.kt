@@ -78,4 +78,33 @@ class ContactMessageBubbleTest {
         composeRule.onNodeWithContentDescription("View contact").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Save VCF").assertIsNotEnabled()
     }
+
+    /** Large received fields never reach Compose text shaping, including at a supplementary character boundary. */
+    @Test fun oversizedFieldsUseCodePointBoundedLabels() {
+        val visibleName = "a".repeat(255) + "🦫"
+        val visiblePhone = "+" + "1".repeat(255)
+        val visibleEmail = "ada@" + "b".repeat(252)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ContactMessageBubble(
+                    contact =
+                        SharedContact(
+                            visibleName + "a".repeat(999_000),
+                            visiblePhone + "1".repeat(256),
+                            visibleEmail + "b".repeat(256),
+                        ),
+                    busy = false,
+                    error = null,
+                    onView = {},
+                    onAdd = {},
+                    onSave = {},
+                )
+            }
+        }
+        listOf(visibleName, visiblePhone, visibleEmail).forEach { label ->
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+        composeRule.onNodeWithContentDescription("Add to contacts").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Save VCF").assertIsDisplayed()
+    }
 }

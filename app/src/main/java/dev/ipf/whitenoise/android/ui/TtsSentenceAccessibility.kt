@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -22,6 +23,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal data class TtsSentenceChoice(
     val revision: String,
@@ -71,6 +74,23 @@ internal fun ttsSentenceAccessibilityActions(
     originalText: String,
     owner: TtsSentenceActions?,
 ): List<CustomAccessibilityAction> = sentenceChooserActions(rememberLeafChoices(owner, leafId, originalText), owner)
+
+/** Computes choices for the reader's entire plain-text leaf away from composition. */
+@Composable
+internal fun readerTtsSentenceAccessibilityActions(
+    leafId: String,
+    originalText: String,
+    owner: TtsSentenceActions?,
+): List<CustomAccessibilityAction> {
+    if (owner == null) return emptyList()
+    val choices by
+        key(owner, leafId, originalText) {
+            produceState(emptyList<TtsSentenceChoice>()) {
+                value = withContext(Dispatchers.Default) { owner.choices(leafId, originalText) }
+            }
+        }
+    return sentenceChooserActions(choices, owner)
+}
 
 /** A leaf's own read-aloud actions and those it forwards to a merged message row. */
 internal class TtsSentenceLeafActions(
