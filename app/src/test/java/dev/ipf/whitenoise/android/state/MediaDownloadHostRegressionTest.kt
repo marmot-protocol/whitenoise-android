@@ -365,6 +365,7 @@ class MediaDownloadHostRegressionTest {
             fixture.onNativeSnapshot = { demandsAtEachSnapshot += fixture.automaticDemands.get() }
             val fetched = async { download(0) }
             val call = fixture.entered.receive()
+            call.observed.await()
             call.succeed(bytes(call.reference.fileName))
             fetched.await()
 
@@ -380,6 +381,7 @@ class MediaDownloadHostRegressionTest {
             try {
                 val fetched = async { download(0) }
                 val call = fixture.entered.receive()
+                call.observed.await()
                 call.succeed(bytes(call.reference.fileName))
                 fetched.await()
 

@@ -44,9 +44,10 @@ class AttachmentPolicyStartupOrderingTest {
 
     /**
      * Identity creation runs inside the current account lifetime, a replaced runtime's receipt does no policy I/O,
-     * and the profile form contains the account before accepting it. The direct path's create, qualify and activate
-     * order is owned by
-     * `ExternalSignerSignOutLifecycleTest#retainedCreationReceiptCannotQualifyOrActivateAfterPublicWipe`.
+     * and the profile form contains the account before accepting it. On the direct path, qualification calling the
+     * policy owner is owned by
+     * `ExternalSignerSignOutLifecycleTest#retainedCreationReceiptCannotQualifyOrActivateAfterPublicWipe`, and the
+     * create, qualify and accept order by `IdentityCreationFlowTest#directCreationRetriesPolicyForTheSameReceipt`.
      */
     @Test
     fun createdIdentitiesAreContainedBeforeActivation() {
@@ -69,7 +70,8 @@ class AttachmentPolicyStartupOrderingTest {
     /**
      * Imported identities are contained, then refreshed, before activation, and every refresh lists accounts through
      * the policy-aware reader. The Amber path's signer registration and activation are owned by
-     * `ImportedIdentitySetupRoutingTest#amberImportKeepsPendingSetup`.
+     * `ImportedIdentitySetupRoutingTest#amberImportKeepsPendingSetup`. Their order is a data dependency: each step
+     * takes the account summary the previous one returns.
      */
     @Test
     fun importedIdentitiesAreContainedBeforeActivation() {
