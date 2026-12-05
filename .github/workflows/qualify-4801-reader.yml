@@ -1,0 +1,59 @@
+name: "#4801 plain-text reader qualification"
+
+on:
+  push:
+    branches: [codex/4801-reader-emulator-proof-3bdab22e0a]
+
+permissions:
+  contents: read
+
+jobs:
+  reader:
+    name: Open, scroll, copy and close a 512 KiB attachment
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 3bdab22e0a800d668d80f4461cc605130d5dc4ee
+          persist-credentials: false
+      - name: Record the exact app and test revision
+        run: |
+          test "$(git rev-parse HEAD)" = 3bdab22e0a800d668d80f4461cc605130d5dc4ee
+          git rev-parse HEAD > reader-source-revision.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          cache-read-only: true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: >-
+            bash -e -c 'trap "adb -s emulator-5554 logcat -d -s LargeTextReaderDevice > reader-timing.log" EXIT &&
+            ./gradlew :app:connectedDevZapstoreDebugAndroidTest
+            -Pandroid.testInstrumentationRunnerArguments.class=dev.ipf.whitenoise.android.ui.conversation.media.LargeTextAttachmentReaderDeviceTest
+            -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+            -Pkotlin.daemon.jvmargs=-Xmx5g --max-workers=2 --no-daemon --stacktrace'
+      - name: Retain instrumentation result and revision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: focused-reader-4801-zapstore
+          path: |
+            reader-source-revision.txt
+            reader-timing.log
+            app/build/outputs/androidTest-results/connected/**/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 7
