@@ -203,7 +203,8 @@ internal class AndroidConversationDictationPlatformSession(
     override fun cancel(onAudioCaptureFinished: () -> Unit) {
         conversationDictationDiagnostic("event=platform_cancel")
         captureFinished.set(onAudioCaptureFinished)
-        if (callerAudioCapturing) callerAudio?.cancel() else reportCaptureFinished()
+        callerAudio?.cancel()
+        if (!callerAudioCapturing) reportCaptureFinished()
         recognizer.cancel()
     }
 
@@ -213,7 +214,8 @@ internal class AndroidConversationDictationPlatformSession(
     /** Releases the recognizer and acknowledges closure of caller-owned capture. */
     override fun destroy(onAudioCaptureFinished: () -> Unit) {
         captureFinished.set(onAudioCaptureFinished)
-        if (callerAudioCapturing) callerAudio?.cancel() else reportCaptureFinished()
+        callerAudio?.cancel()
+        if (!callerAudioCapturing) reportCaptureFinished()
         if (destroyed) return
         destroyed = true
         conversationDictationDiagnostic("event=platform_destroy")
