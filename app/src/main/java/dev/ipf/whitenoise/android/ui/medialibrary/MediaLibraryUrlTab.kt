@@ -173,12 +173,16 @@ private fun UrlLibraryRow(
     }
 }
 
-// Host of an absolute URL for the URL-row title, in the ASCII form the open
-// confirmation shows. Links the chat refuses show their sanitized raw text.
+/** Links the chat's link check refuses have no row, so the Links tab lists only what it can open. */
+internal fun openableLibraryUrls(entries: List<MediaInventory.UrlEntry>): List<MediaInventory.UrlEntry> =
+    entries.filter { parsedOpenableMarkdownLink(it.url) != null }
+
+// Host of an accepted URL for the URL-row title, in the ASCII form the open
+// confirmation shows. The library only lists links the chat's link check accepts.
 internal fun libraryUrlTitle(url: String): String {
-    val parsed = parsedOpenableMarkdownLink(url) ?: return markdownSafeDisplayText(url)
-    return runCatching { URI(parsed.destination).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotBlank() }
-        ?: markdownSafeDisplayText(parsed.destination)
+    val destination = parsedOpenableMarkdownLink(url)?.destination ?: return ""
+    return runCatching { URI(destination).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+        ?: markdownSafeDisplayText(destination)
 }
 
 /** Registers the same measured outline for link and voice rows. */
