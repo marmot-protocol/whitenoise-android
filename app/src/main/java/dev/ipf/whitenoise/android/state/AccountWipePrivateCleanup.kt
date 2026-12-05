@@ -110,6 +110,10 @@ private val unrecordedAccountWipeRemovals = mutableSetOf<String>()
 internal fun WhiteNoiseAppState.accountWipeCleanupJournal(): AccountWipeCleanupJournal =
     AccountWipeCleanupJournal(appContext.noBackupFilesDir.resolve("account-wipe-cleanup"))
 
+/** Whether an earlier confirmed removal of [account] still owes its cleanup. Call under the cleanup lock. */
+private fun AccountWipeCleanupJournal.owesConfirmedCleanup(account: String): Boolean =
+    account in unrecordedAccountWipeRemovals || pendingFor(account)?.removed == true
+
 /** Reads the journal under the cleanup lock, because an AtomicFile read during a write discards that write. */
 internal suspend fun <T> WhiteNoiseAppState.readAccountWipeCleanup(read: AccountWipeCleanupJournal.() -> T): T =
     withContext(Dispatchers.IO) { accountWipeCleanupMutex.withLock { accountWipeCleanupJournal().read() } }
@@ -124,15 +128,19 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
     val recorded =
         withContext(NonCancellable + Dispatchers.IO) {
             accountWipeCleanupMutex.withLock {
-                unrecordedAccountWipeRemovals -= accountRef
-                accountWipeCleanupJournal().record(AccountWipeCleanup(accountRef, shareAccount))
+                val journal = accountWipeCleanupJournal()
+                // An earlier confirmed removal's cleanup stays owed through this wipe, whatever its outcome.
+                val owed = journal.owesConfirmedCleanup(accountRef)
+                journal.record(AccountWipeCleanup(accountRef, shareAccount, removed = owed)).also { recorded ->
+                    if (recorded) unrecordedAccountWipeRemovals -= accountRef
+                }
             }
         }
     if (!recorded) discardRejectedSharedPlaintextWipe(accountRef, retireSession)
     return recorded
 }
 
-/** Disarms both obligations when a definitive native outcome keeps the account. */
+/** Disarms both obligations when a definitive native outcome keeps the account, except an owed earlier cleanup. */
 internal suspend fun WhiteNoiseAppState.discardRejectedAccountWipeCleanup(
     accountRef: String,
     retireSession: Boolean,
@@ -140,7 +148,11 @@ internal suspend fun WhiteNoiseAppState.discardRejectedAccountWipeCleanup(
     discardRejectedSharedPlaintextWipe(accountRef, retireSession)
     val discarded =
         withContext(NonCancellable + Dispatchers.IO) {
-            accountWipeCleanupMutex.withLock { accountWipeCleanupJournal().finish(accountRef) }
+            accountWipeCleanupMutex.withLock {
+                val journal = accountWipeCleanupJournal()
+                // A confirmed earlier removal still owes its cleanup, so only an unconfirmed record is dropped.
+                journal.owesConfirmedCleanup(accountRef) || journal.finish(accountRef)
+            }
         }
     if (!discarded) appStateDebug { "could not disarm rejected account draft cleanup" }
 }

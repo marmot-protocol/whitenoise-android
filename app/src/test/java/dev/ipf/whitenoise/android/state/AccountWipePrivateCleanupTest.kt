@@ -305,6 +305,40 @@ class AccountWipePrivateCleanupTest {
             assertFalse(removed.exists())
         }
 
+    /** A later wipe of the same label keeps an earlier confirmed cleanup owed, whether it fails or is rejected. */
+    @Test
+    fun aLaterWipeKeepsAnEarlierConfirmedCleanupOwed() =
+        runBlocking {
+            val removed = saveVoiceDraft(WIPED)
+            val chatDirectory = checkNotNull(removed.parentFile)
+            val state = appState()
+            assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
+
+            assertTrue(chatDirectory.setWritable(false))
+            try {
+                assertTrue(journalDirectory().setWritable(false))
+                try {
+                    val confirmed = AccountWipeCleanup(WIPED, null, removed = true)
+                    assertFalse(state.finishAccountWipeCleanup(confirmed, shareFiles()))
+                    assertFalse(state.prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+                } finally {
+                    assertTrue(journalDirectory().setWritable(true))
+                }
+                assertFalse("a failed wipe keeps the session closed", state.clearWipedDrafts(WIPED))
+
+                assertTrue(state.prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+                state.discardRejectedAccountWipeCleanup(WIPED, retireSession = false)
+                assertEquals(true, state.readAccountWipeCleanup { pendingFor(WIPED) }?.removed)
+                assertFalse("a rejected wipe keeps the session closed", state.clearWipedDrafts(WIPED))
+            } finally {
+                assertTrue(chatDirectory.setWritable(true))
+            }
+            assertTrue(removed.isFile)
+
+            assertTrue(state.clearWipedDrafts(WIPED))
+            assertFalse(removed.exists())
+        }
+
     /** A confirmation from an account list that went stale while it waited for the lock deletes nothing. */
     @Test
     fun aStaleConfirmationDeletesNothing() =

@@ -366,7 +366,11 @@ class AccountResidueCoverageTest {
             "leases.releaseAccount(account)",
             "voice && shares && journal.finish(",
         ).forEach { assertTrue(it, it in drafts) }
-        assertTrue("accountWipeCleanupJournal().record(" in cleanup.functionBody("prepareAccountWipeCleanup"))
+        val prepareBody = cleanup.functionBody("prepareAccountWipeCleanup")
+        assertTrue("journal.record(AccountWipeCleanup(accountRef, shareAccount, removed = owed))" in prepareBody)
+        assertTrue("if (recorded) unrecordedAccountWipeRemovals -= accountRef" in prepareBody)
+        val discard = cleanup.functionBody("discardRejectedAccountWipeCleanup")
+        assertTrue("journal.owesConfirmedCleanup(accountRef) || journal.finish(accountRef)" in discard)
         val retention = cleaner.functionBody("scheduleAccountResidueReconciliation")
         assertTrue("retryAccountWipeCleanup(accounts, accountListToken)" in retention)
         // A label signed in again before the retry runs finishes its cleanup before any session for it opens.
