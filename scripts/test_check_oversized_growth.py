@@ -290,6 +290,7 @@ class MainTest(unittest.TestCase):
                     # merge bases, and the develop one must still be chosen.
                     git('switch', '-q', 'develop')
                     Path(repo, 'later.txt').write_text('later develop work')
+                    write('Big.kt', FUNCTION_BUDGET + 5)  # vs develop's tip the release would grow
                     git('add', '.')
                     git('commit', '-qm', 'later develop work')
                     git('merge', '-q', '--no-edit', master)

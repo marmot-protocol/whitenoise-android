@@ -118,6 +118,29 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
             self.assertEqual((tag, commit, pin["artifact-id"], needs_new),
                              ("staging/2026.11.28-1910", STAGING_SHA, "0.20.0-rc.4", False))
 
+    def test_new_staging_tag_uses_the_nightly_name_and_the_commit_only_when_the_day_is_taken(self):
+        day = f"staging/{promote.dt.datetime.now(promote.dt.timezone.utc):%Y.%m.%d}"
+        for existing, expected in (("", day), (day, f"{day}-{STAGING_SHA[:7]}")):
+            with self.subTest(existing=existing), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                staging_pin = artifact.parse_lock_text(sample_rc_lock(), root / promote.LOCK_PATH)
+
+                def fake_git(_root, *args, existing=existing):
+                    if args == ("merge-base", "HEAD", "refs/remotes/origin/develop"):
+                        return STAGING_SHA
+                    if args == ("tag", "--points-at", STAGING_SHA, "staging/*"):
+                        return ""
+                    if args == ("tag", "--list", day):
+                        return existing
+                    raise AssertionError(f"Unexpected git args: {args}")
+
+                with patch.object(promote.promotion, "git", side_effect=fake_git), \
+                     patch.object(promote, "_read_commit_rc_pin", return_value=staging_pin):
+                    tag, commit, _, needs_new = promote.resolve_staging_bookmark(
+                        root, "0.20.0-rc.4", None, create_staging_tag=True
+                    )
+                self.assertEqual((tag, commit, needs_new), (expected, STAGING_SHA, True))
+
     def test_promote_refuses_apply_on_develop_and_mismatched_rc(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

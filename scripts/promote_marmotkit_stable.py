@@ -176,7 +176,9 @@ def resolve_staging_bookmark(
         if pin["artifact-id"] == expected_rc:
             return candidate, base_commit, pin, False
 
-    suggested = f"staging/{dt.date.today().strftime('%Y.%m.%d')}-{base_commit[:7]}"
+    # The nightly's name (staging/YYYY.MM.DD, UTC); a day already tagged gets the commit as a suffix.
+    day = f"staging/{dt.datetime.now(dt.timezone.utc):%Y.%m.%d}"
+    suggested = f"{day}-{base_commit[:7]}" if promotion.git(root, "tag", "--list", day).strip() else day
     if create_staging_tag:
         # Validate the untagged develop commit's RC pin before planning any tag creation.
         pin = _read_commit_rc_pin(root, base_commit, expected_rc)
@@ -289,7 +291,7 @@ def main() -> int:
     parser.add_argument(
         "--create-staging-tag",
         action="store_true",
-        help="Create a local staging/YYYY.MM.DD-<sha> bookmark on the develop merge-base when run with --apply",
+        help="Create a local staging/YYYY.MM.DD bookmark (UTC; -<sha> if that day is tagged) on the develop merge-base with --apply",
     )
     parser.add_argument("--apply", action="store_true", help="Write MARMOT_VERSION and STABLE_PROMOTION.json")
     args = parser.parse_args()

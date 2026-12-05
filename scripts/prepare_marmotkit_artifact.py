@@ -150,7 +150,8 @@ def download_once(url: str, temporary: Path, opener) -> None:
     # Unauthenticated GitHub API calls share a 60/hour limit per address, which hosted runners exhaust.
     # The workflow token is sent to the API host only, and never follows a redirect elsewhere.
     token = os.environ.get("GITHUB_TOKEN")
-    if token and urllib.parse.urlsplit(url).hostname == "api.github.com":
+    target = urllib.parse.urlsplit(url)
+    if token and target.scheme == "https" and target.hostname == "api.github.com":
         request.add_unredirected_header("Authorization", f"Bearer {token}")
     with temporary.open("wb") as output, opener.open(request, timeout=60) as response:
         if response.status != 200:

@@ -598,6 +598,7 @@ class MarmotKitArtifactPreparationTest(unittest.TestCase):
             ("https://api.github.com/repos/o/r/commits/rc-meta", "secret", "Bearer secret"),
             ("https://raw.githubusercontent.com/o/r/c/stable/latest.json", "secret", None),
             ("https://api.github.com/repos/o/r/commits/rc-meta", None, None),
+            ("http://api.github.com/repos/o/r/commits/rc-meta", "secret", None),
         ]
         for url, token, expected in cases:
             with self.subTest(url=url, token=token):
