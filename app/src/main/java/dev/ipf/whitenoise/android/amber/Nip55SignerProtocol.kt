@@ -175,7 +175,10 @@ object Nip55 {
         }
     }
 
-    /** Clears the saved signer only while it is still [packageName], so a stale request cannot erase a newer binding. */
+    /**
+     * Clears the saved signer only while it is still [packageName], so a stale
+     * request cannot erase a newer binding.
+     */
     fun clearSignerPackage(
         context: Context,
         packageName: String,
@@ -224,10 +227,11 @@ object Nip55 {
     ): Boolean {
         if (signingIn) return true
         val installed = readSignerCertificates(context, packageName)
-        synchronized(signerBindingLock) {
-            if (savedSignerPackage(context) != packageName) return false
-            val pin = savedSignerCertificate(context) ?: return false
-            return decideSignerCertificate(pin, installed) != SignerCertificateDecision.Refuse
+        return synchronized(signerBindingLock) {
+            val pin = savedSignerCertificate(context)
+            savedSignerPackage(context) == packageName &&
+                pin != null &&
+                decideSignerCertificate(pin, installed) != SignerCertificateDecision.Refuse
         }
     }
 
