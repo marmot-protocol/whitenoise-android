@@ -516,9 +516,9 @@ class PinnedConversationShortcutsTest {
         assertEquals(requested.intent.data, refresh.intent.data)
     }
 
-    /** A failed label scrub cannot skip disabling a removed pin, including a repeated late approval. */
+    /** A failed label scrub keeps the removed pin enabled for retry, while a late approval is still disabled. */
     @Test
-    fun scrubFailureStillDisablesRemovedPinsAndLateApprovals() {
+    fun scrubFailureKeepsRemovedPinForRetryAndDisablesLateApprovals() {
         val platform = PinnedShortcutTestPlatform(context)
         val owner = PinnedConversationShortcuts(context, platform)
         val cap = capability
@@ -527,12 +527,50 @@ class PinnedConversationShortcutsTest {
         platform.failNextUpdate = true
         assertTrue(runCatching { owner.removeGroup(ACCOUNT, GROUP) }.isFailure)
         assertFalse(tokens.isValid(cap))
-        assertTrue(cap.shortcutId in platform.disabled)
-        platform.disabled.clear()
+        assertFalse(cap.shortcutId in platform.disabled)
         platform.failNextUpdate = true
         assertTrue(runCatching { owner.approved(cap) }.isFailure)
         assertTrue(cap.shortcutId in platform.disabled)
         assertEquals(1, platform.requests.size)
+    }
+
+    /** A false update result is treated like a thrown one: the pin stays enabled, the call throws, the retry disables it. */
+    @Test
+    fun falseUpdateResultKeepsPinEnabledUntilRetryRedactsIt() {
+        val platform = PinnedShortcutTestPlatform(context)
+        val owner = PinnedConversationShortcuts(context, platform)
+        val cap = capability
+        owner.request(cap, "Private group", null) { true }
+        platform.approve(platform.requests.single())
+        platform.updateResult = false
+        assertTrue(runCatching { owner.removeRevokedGroup(ACCOUNT, GROUP) }.isFailure)
+        assertFalse(cap.shortcutId in platform.disabled)
+        platform.updateResult = true
+        owner.removeRevokedGroup(ACCOUNT, GROUP)
+        assertEquals(1, platform.disabled.count { it == cap.shortcutId })
+        assertNotEquals("Private group", platform.updates.last().single().longLabel)
+    }
+
+    /** A failed update still removes non-pinned shortcuts immediately and withholds only the pinned ids. */
+    @Test
+    fun failedUpdateDisablesOnlyNonPinnedShortcuts() {
+        val platform = PinnedShortcutTestPlatform(context)
+        val owner = PinnedConversationShortcuts(context, platform)
+        val cap = capability
+        owner.request(cap, "Private group", null) { true }
+        val requested = platform.requests.single()
+        platform.approve(requested)
+        val pinned = platform.inventory.single()
+        val dynamic =
+            ShortcutInfoCompat
+                .Builder(context, conversationShortcutId(ACCOUNT, GROUP)!!)
+                .setShortLabel("Private group")
+                .setIntent(requested.intent)
+                .build()
+        platform.inventory = listOf(dynamic, pinned)
+        platform.failNextUpdate = true
+        assertTrue(runCatching { owner.removeRevokedGroup(ACCOUNT, GROUP) }.isFailure)
+        assertEquals(listOf(dynamic.id), platform.disabled)
     }
 
     /** A deferred channel cleanup relabels the group's pinned shortcut generically without disabling or revoking it. */
