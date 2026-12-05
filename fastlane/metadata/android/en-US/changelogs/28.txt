@@ -1,0 +1,1 @@
+Updates MarmotKit to 0.20.0. Adds first-run chats onboarding, linked-device sync status, poll vote withdrawal, voice search, and durable sticker queuing. Improves read-aloud recovery, relay health controls, Offline Translator support, and overall stability.
