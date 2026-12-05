@@ -1,0 +1,268 @@
+package dev.ipf.whitenoise.android.audio
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
+import java.util.concurrent.atomic.AtomicReference
+
+@Suppress("TooManyFunctions")
+internal class AndroidConversationDictationPlatformSession(
+    context: Context,
+    recognitionService: ComponentName,
+    private val callerAudio: ConversationDictationCallerAudioStream?,
+    private val listener: ConversationDictationRecognitionListener,
+    private val waitForProvider: Boolean,
+    private val providerIsCurrent: () -> Boolean,
+) : ConversationDictationRecognitionSession {
+    private val recognizer = SpeechRecognizer.createSpeechRecognizer(context, recognitionService)
+    private val recognitionIntent = conversationDictationRecognitionIntent()
+    private var started = false
+    private var destroyed = false
+    private var callerAudioCapturing = false
+    private val captureFinished = AtomicReference<(() -> Unit)?>(null)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** One exactly-once fence for this recognition generation; createSession owns the next one. */
+    private val callerAudioCompletionBarrier =
+        ConversationDictationCallerAudioCompletionBarrier(::dispatchOnMain)
+
+    init {
+        recognizer.setRecognitionListener(
+            @Suppress("TooManyFunctions")
+            object : RecognitionListener {
+                /** Reports that the platform recognizer is ready for audio. */
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (!providerIsCurrent()) {
+                        deliverAfterCallerAudioCloses {
+                            listener.onError(ConversationDictationFailure.ProviderUnavailable)
+                        }
+                    } else {
+                        callerAudio?.allowProviderAudio()
+                        listener.onReady()
+                    }
+                }
+
+                /** Reports the first detected speech frame. */
+                override fun onBeginningOfSpeech() = listener.onBeginningOfSpeech()
+
+                override fun onRmsChanged(rmsdB: Float) = Unit
+
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+                /** Reports provider end-of-speech while capture closure remains callback-owned. */
+                override fun onEndOfSpeech() {
+                    if (!callerAudioCapturing) reportCaptureFinished()
+                    listener.onEndOfSpeech()
+                }
+
+                /** Defers a terminal platform error until caller-owned audio has closed. */
+                override fun onError(error: Int) {
+                    val mapped = error.toConversationDictationFailure()
+                    deliverAfterCallerAudioCloses {
+                        conversationDictationDiagnostic("event=platform_error code=$error failure=${mapped.name}")
+                        listener.onError(mapped)
+                    }
+                }
+
+                /** Defers the final transcript until caller-owned audio has closed. */
+                override fun onResults(results: Bundle?) {
+                    deliverAfterCallerAudioCloses {
+                        listener.onResult(
+                            results
+                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull(),
+                        )
+                    }
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    conversationDictationDiagnostic(
+                        "event=platform_partial_results has_text=${partialResults.hasRecognitionText()}",
+                    )
+                }
+
+                override fun onSegmentResults(segmentResults: Bundle) {
+                    conversationDictationDiagnostic(
+                        "event=platform_segment_results has_text=${segmentResults.hasRecognitionText()}",
+                    )
+                }
+
+                override fun onEndOfSegmentedSession() {
+                    conversationDictationDiagnostic("event=platform_segmented_session_end")
+                }
+
+                override fun onLanguageDetection(results: Bundle) {
+                    conversationDictationDiagnostic("event=platform_language_detection")
+                }
+
+                override fun onEvent(
+                    eventType: Int,
+                    params: Bundle?,
+                ) {
+                    conversationDictationDiagnostic("event=platform_event type=$eventType")
+                }
+            },
+        )
+    }
+
+    /** Starts listening for one final free-form result without requesting partial hypotheses. */
+    override fun start() = start(requireCallerAudio = false)
+
+    override fun startWithCallerAudio() = start(requireCallerAudio = true)
+
+    private fun start(requireCallerAudio: Boolean) {
+        check(!started && !destroyed)
+        if (!providerIsCurrent()) throw ConversationDictationProviderUnavailableException()
+        started = true
+        val capturing = callerAudio?.start(waitForProvider = waitForProvider) == true
+        callerAudioCapturing = capturing
+        check(!requireCallerAudio || capturing) { "Caller-audio drain requires a provider audio stream" }
+        conversationDictationDiagnostic("event=platform_start_listening caller_audio=$capturing")
+        val intent = startIntent(capturing)
+        // Both descriptors stay open until capture ends. SpeechRecognizer.startListening only
+        // queues the request on the main looper, so the intent, and the descriptor inside it, is
+        // marshalled after this returns; closing here would hand the provider a dead descriptor
+        // and fail the session with ERROR_CLIENT.
+        runCatching { recognizer.startListening(intent) }
+            .onFailure {
+                deliverAfterCallerAudioCloses {
+                    listener.onError(ConversationDictationFailure.Unknown)
+                }
+            }
+    }
+
+    /**
+     * Adds White Noise's own capture to the request when capture actually started. Capture that
+     * refuses to start falls back to the provider's own microphone so a configuration that already
+     * works keeps working.
+     */
+    private fun startIntent(capturing: Boolean): Intent {
+        val source = callerAudio
+        if (capturing && source != null) {
+            return source.withCallerAudio(recognitionIntent)
+        }
+        if (source != null) {
+            conversationDictationDiagnostic("event=caller_audio_unavailable fallback=provider_microphone")
+        }
+        return recognitionIntent
+    }
+
+    /** Requests the provider to finish the current utterance and return its final result. */
+    override fun stop(onAudioCaptureFinished: () -> Unit) {
+        conversationDictationDiagnostic("event=platform_stop_listening")
+        captureFinished.set(onAudioCaptureFinished)
+        // Caller-audio requests finish on descriptor EOF; stopListening would race the final chunk.
+        if (callerAudioCapturing) {
+            callerAudioCompletionBarrier.requireCaptureClosure()
+            callerAudio?.finishCapture(::reportCaptureFinished)
+        } else {
+            recognizer.stopListening()
+        }
+    }
+
+    /** Requests a final result when no capture acknowledgement is required. */
+    override fun stop() = stop {}
+
+    /** Delivers a terminal callback after caller audio closes, queued behind any PipeFailed already posted. */
+    private fun deliverAfterCallerAudioCloses(delivery: () -> Unit) {
+        if (!callerAudioCapturing) {
+            reportCaptureFinished()
+            callerAudioCompletionBarrier.deliverImmediately(delivery)
+            return
+        }
+        // Defensive only: callerAudioCapturing can become true only when this immutable stream starts.
+        val source = callerAudio ?: return callerAudioCompletionBarrier.deliverImmediately(delivery)
+        callerAudioCompletionBarrier.deliver(
+            { continuation -> source.endFeedAfterProviderTerminal { mainHandler.post(continuation) } },
+            source::onCaptureClosed,
+            delivery,
+        )
+    }
+
+    /** Serializes terminal callback decisions with UI actions on Android's main thread. */
+    private fun dispatchOnMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post(action)
+    }
+
+    /** Delivers the retained capture acknowledgement once on the main thread. */
+    private fun reportCaptureFinished() {
+        val callback = captureFinished.getAndSet(null) ?: return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            callback()
+        } else {
+            mainHandler.post(callback)
+        }
+    }
+
+    /** Cancels provider work and acknowledges closure of caller-owned capture. */
+    override fun cancel(onAudioCaptureFinished: () -> Unit) {
+        conversationDictationDiagnostic("event=platform_cancel")
+        captureFinished.set(onAudioCaptureFinished)
+        if (callerAudioCapturing) callerAudio?.cancel() else reportCaptureFinished()
+        recognizer.cancel()
+    }
+
+    /** Cancels provider work when no capture acknowledgement is required. */
+    override fun cancel() = cancel {}
+
+    /** Releases the recognizer and acknowledges closure of caller-owned capture. */
+    override fun destroy(onAudioCaptureFinished: () -> Unit) {
+        captureFinished.set(onAudioCaptureFinished)
+        if (callerAudioCapturing) callerAudio?.cancel() else reportCaptureFinished()
+        if (destroyed) return
+        destroyed = true
+        conversationDictationDiagnostic("event=platform_destroy")
+        recognizer.destroy()
+        callerAudio?.closeProviderEnd()
+        reportCaptureFinished()
+    }
+
+    /** Acknowledges only this recognizer generation’s caller-audio chunk after its final result. */
+    override fun acknowledgeCallerAudio(): Boolean = callerAudio?.acknowledge() == true
+
+    override fun callerAudioRequest(): ConversationDictationAudioRequest? = callerAudio?.request()
+
+    override fun callerAudioRequestVersion(): String? = callerAudio?.requestVersion()
+
+    override fun acknowledgeCallerAudio(transcript: String): ConversationDictationAudioSettlement? {
+        val stream = callerAudio
+        return stream?.acknowledge(transcript)
+    }
+
+    /** Returns the stable identity of this recognizer generation's exact caller-audio chunk. */
+    override fun callerAudioChunkId(): Long? = callerAudio?.chunkId()
+
+    /** Returns capture-side speech evidence for this recognizer generation's exact chunk. */
+    override fun callerAudioContainsSpeech(): Boolean? = callerAudio?.containsSpeech()
+
+    /** Distinguishes a successful exact-chunk write from cancellation, stalls and broken pipes. */
+    override fun callerAudioFullyFed(): Boolean = callerAudio?.fullyFed() == true
+
+    /** Reports exact final-chunk ownership while the sealed PCM still belongs to this generation. */
+    override fun callerAudioIsFinalChunk(): Boolean = callerAudio?.isFinalChunk() == true
+
+    /** Returns this recognizer generation’s unacknowledged caller audio for a replacement request. */
+    override fun retryCallerAudio(): Boolean = callerAudio?.retry() == true
+
+    /** Coalesces a provider-rejected short chunk with following PCM before the next generation. */
+    override fun retryCallerAudioWithFollowingAudio(): Boolean = callerAudio?.retryWithFollowingAudio() == true
+
+    override fun retryCallerAudioWithContext(): Boolean = callerAudio?.retryWithContext() == true
+
+    /** Reports the actual capture mode after start; a failed caller-audio start falls back safely. */
+    override fun usesCallerAudioCapture(): Boolean = callerAudioCapturing
+
+    /** Releases the recognizer when no capture acknowledgement is required. */
+    override fun destroy() = destroy {}
+}
+
+/** Reports only whether a callback contained text, never the recognized content. */
+private fun Bundle?.hasRecognitionText(): Boolean =
+    this
+        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+        ?.any { it.isNotBlank() } == true

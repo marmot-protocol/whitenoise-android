@@ -64,6 +64,7 @@ internal class ConversationDictationCallerAudioStream(
 
     /** Set by a provider terminal callback; only the feeder thread acts on it, so claims cannot race it. */
     private val providerEnded = AtomicBoolean(false)
+    private val providerReady = AtomicBoolean(false)
     private val feedClosedCallbacks = ConcurrentLinkedQueue<() -> Unit>()
     private val cancelled = AtomicBoolean(false)
     private val captureFailureReported = AtomicBoolean(false)
@@ -79,10 +80,16 @@ internal class ConversationDictationCallerAudioStream(
     private val failureIdentity = AtomicReference<FailureIdentity?>(null)
 
     /** Starts the device or feeder once; a sealed capture may only drain retained PCM. */
-    fun start(): Boolean {
+    fun start(waitForProvider: Boolean = false): Boolean {
         if (!capture.start() || !feeding.compareAndSet(false, true)) return false
+        if (!waitForProvider) allowProviderAudio()
         thread(name = "dictation-caller-audio-feed", isDaemon = true, block = ::feed)
         return true
+    }
+
+    /** Releases buffered PCM after a verified offline recognizer accepts its queued request. */
+    fun allowProviderAudio() {
+        providerReady.set(true)
     }
 
     /** Seals the logical capture while this generation continues feeding its owned chunk. */
@@ -195,7 +202,7 @@ internal class ConversationDictationCallerAudioStream(
         try {
             var owned: ConversationDictationAudioRequest? = null
             while (feedOpen() && owned == null) {
-                owned = buffer.requests.pollRequest(contextEdges?.trailingBytes ?: 0)
+                if (providerReady.get()) owned = buffer.requests.pollRequest(contextEdges?.trailingBytes ?: 0)
                 if (owned == null) Thread.sleep(PIPE_RETRY_MILLIS)
             }
             if (owned == null) {

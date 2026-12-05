@@ -2712,8 +2712,8 @@ class ConversationDictationControllerTest {
     }
 
     @Test
-    fun acceptingOfflineDisclosureDoesNotApproveACloudProvider() {
-        val platform = FakePlatform(providerPackage = OFFLINE_SPEECH_TO_TEXT_PACKAGE)
+    fun acceptingOfflineDisclosureDoesNotApproveAnUnverifiedProvider() {
+        val platform = FakePlatform(providerPackage = OFFLINE_SPEECH_TO_TEXT_PACKAGE, verifiedOffline = true)
         var offlineAccepted = false
         var externalAccepted = false
         val controller =
@@ -2734,7 +2734,7 @@ class ConversationDictationControllerTest {
         assertFalse(externalAccepted)
 
         controller.cancel()
-        platform.providerPackage = "com.example.cloud"
+        platform.verifiedOffline = false
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
         assertFalse((controller.state as ConversationDictationState.DisclosureRequired).usesOfflineSpeechToText)
         controller.acceptDisclosure()
@@ -10353,6 +10353,7 @@ class ConversationDictationControllerTest {
     internal class FakePlatform(
         var nativeUnblockSupported: Boolean = false,
         var providerPackage: String? = null,
+        var verifiedOffline: Boolean = false,
         var pinnedProviderPresent: Boolean = true,
         var needsProviderChoice: Boolean = false,
         var hasPermission: Boolean = true,
@@ -10449,6 +10450,8 @@ class ConversationDictationControllerTest {
         override fun prepareProviderSelection(): Boolean = !needsProviderChoice
 
         override fun speechProviderPackage(): String? = providerPackage
+
+        override fun isVerifiedOfflineSpeechProvider(): Boolean = verifiedOffline
 
         override fun hasRecordAudioPermission(): Boolean = hasPermission
 

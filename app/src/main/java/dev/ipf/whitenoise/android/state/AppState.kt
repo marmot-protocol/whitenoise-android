@@ -914,7 +914,7 @@ class WhiteNoiseAppState private constructor(
     internal fun publishTtsResolution(resolution: TtsResolutionResult?) = readAloud.publishTtsResolution(resolution)
 
     val ttsDiscoveryComplete: Boolean get() = readAloud.ttsDiscoveryComplete
-    val ttsCanOfferPlayback: Boolean get() = !ttsDiscoveryComplete || readAloud.ttsHasUsableEngine
+    val ttsCanOfferPlayback: Boolean get() = readAloud.ttsCanOfferPlayback
 
     /** Tests inject a scripted store; production seals push state in the Keystore-backed default. */
     private val pushTokenStore = pushTokenStoreOverride ?: PushTokenStore.create(appContext)
@@ -4227,8 +4227,6 @@ class WhiteNoiseAppState private constructor(
     fun updateFontScale(scale: AppFontScale) = settings.updateFontScale(scale)
 
     fun updateAppFont(font: AppFont) = settings.updateAppFont(font)
-
-    fun acknowledgeTtsTrustWarning(enginePackage: String) = readAloud.acknowledgeTtsTrustWarning(enginePackage)
 
     fun selectTtsEngine(enginePackage: String) = readAloud.selectTtsEngine(enginePackage)
 
