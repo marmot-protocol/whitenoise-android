@@ -298,10 +298,9 @@ class ConversationAttachmentReaderFileBackedTest {
     @Test
     fun genericFilePicksDoNotBypassImageMetadataPreparation() =
         runBlocking {
-            val heic = byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
-                "mif1heic".encodeToByteArray()
-            val avif = byteArrayOf(0, 0, 0, 24) + "ftypmif1".encodeToByteArray() + ByteArray(4) +
-                "miafavif".encodeToByteArray()
+            val prefix = byteArrayOf(0, 0, 0, 24)
+            val heic = prefix + "ftypheic".encodeToByteArray() + ByteArray(4) + "mif1heic".encodeToByteArray()
+            val avif = prefix + "ftypmif1".encodeToByteArray() + ByteArray(4) + "miafavif".encodeToByteArray()
             val raw = byteArrayOf(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0)
             val notes = "Meeting notes".encodeToByteArray()
             val uris =
