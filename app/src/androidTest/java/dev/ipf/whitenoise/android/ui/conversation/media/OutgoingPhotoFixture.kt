@@ -13,7 +13,12 @@ import java.io.File
 /** Sources for the loopback send fixture, with distinct bytes so quality levels cannot share a prior upload. */
 internal object OutgoingPhotoFixture {
     /** One picked image and the format the sender must actually publish. */
-    data class Pick(val file: File, val quality: MediaQuality, val label: String, val extension: String)
+    data class Pick(
+        val file: File,
+        val quality: MediaQuality,
+        val label: String,
+        val extension: String,
+    )
 
     /** Generates all four quality inputs and a GIF that must stay a GIF on the compressed path. */
     fun picks(directory: File): List<Pick> =
@@ -25,7 +30,11 @@ internal object OutgoingPhotoFixture {
         } + gif(directory)
 
     /** Records observed recipient bytes and asserts the actual published name is neutral. */
-    fun receipt(pick: Pick, fileName: String?, bytes: Long): JSONObject {
+    fun receipt(
+        pick: Pick,
+        fileName: String?,
+        bytes: Long,
+    ): JSONObject {
         val pattern = Regex("image_[0-9a-f-]{36}\\.${pick.extension}")
         check(fileName != null && fileName.matches(pattern)) { "${pick.label} photo did not use a private name" }
         return JSONObject()
@@ -36,7 +45,10 @@ internal object OutgoingPhotoFixture {
     }
 
     /** Real HEIC from a generic Files provider must become an image or receive the image refusal. */
-    suspend fun verifyGenericHeic(sender: ConversationMediaSender, testPackage: String) {
+    suspend fun verifyGenericHeic(
+        sender: ConversationMediaSender,
+        testPackage: String,
+    ) {
         val source =
             GeneratedVideoDocuments.uri(
                 testPackage,
@@ -54,10 +66,11 @@ internal object OutgoingPhotoFixture {
                 preparedDocumentAttachments = emptyMap(),
                 allowFileBacked = true,
                 staging = FileBackedSendStaging(),
-            ).documents
-        val attachment = result.attachments.singleOrNull()
+            )
+        val documents = result.documents
+        val attachment = documents.attachments.singleOrNull()
         if (attachment == null) {
-            check(result.failures == setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE)) { "Unexpected HEIC refusal" }
+            check(documents.failures == setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE)) { "Unexpected HEIC refusal" }
         } else {
             check(MediaPipeline.sniffImageMediaType(attachment.plaintextBytes) == MediaPipeline.RECOMPRESSED_MIME)
             check(attachment.fileName.matches(Regex("image_[0-9a-f-]{36}\\.jpg")))
@@ -65,7 +78,10 @@ internal object OutgoingPhotoFixture {
     }
 
     /** Writes real PNG bytes so the emulator drives the platform codec on the normal send path. */
-    private fun writePng(file: File, index: Int) {
+    private fun writePng(
+        file: File,
+        index: Int,
+    ) {
         val image = Bitmap.createBitmap(PHOTO_EDGE, PHOTO_EDGE, Bitmap.Config.ARGB_8888)
         try {
             image.eraseColor(Color.rgb(COLOR_STEP * index, COLOR_STEP, COLOR_MID))

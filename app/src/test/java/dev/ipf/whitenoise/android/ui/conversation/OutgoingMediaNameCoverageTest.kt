@@ -28,7 +28,10 @@ class OutgoingMediaNameCoverageTest {
     }
 
     /** Each named entry point must still exist and keep the privacy boundary at attachment construction. */
-    private fun assertPrivateNaming(source: String, vararg functions: String) {
+    private fun assertPrivateNaming(
+        source: String,
+        vararg functions: String,
+    ) {
         functions.forEach { function ->
             val body = source.functionBody(function)
             assertTrue(function, body.contains("fileName = privateVisualMediaName("))

@@ -323,12 +323,11 @@ class PhotoDraftStagerTest {
 
             val result =
                 fixture.stager.stageBytes(
-                    pngBytes(),
-                    "ignored.png",
-                    "stable-id",
-                    ACCOUNT,
-                    GROUP,
-                    MediaQuality.High,
+                    sourceBytes = pngBytes(),
+                    attachmentId = "stable-id",
+                    accountRef = ACCOUNT,
+                    groupIdHex = GROUP,
+                    quality = MediaQuality.High,
                 )
 
             assertTrue(result is PhotoDraftStageResult.PreparedOnly)
