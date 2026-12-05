@@ -128,4 +128,18 @@ class SharedRelativeTimeClockTest {
             assertEquals(base.plusMillis(120_000), clock.now.value)
             clock.release()
         }
+
+    @Test
+    fun idleReadUsesTheCurrentMinuteBeforeAcquireCatchesUp() =
+        runTest {
+            val clock = clock(FakeResume())
+            advanceTimeBy(20_000)
+            assertEquals(base, clock.read())
+            advanceTimeBy(100_000)
+            assertEquals(base.plusMillis(120_000), clock.read())
+            clock.acquire()
+            assertEquals(base.plusMillis(120_000), clock.now.value)
+            assertEquals(clock.now.value, clock.read())
+            clock.release()
+        }
 }

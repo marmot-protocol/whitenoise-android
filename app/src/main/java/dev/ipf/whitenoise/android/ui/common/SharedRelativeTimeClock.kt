@@ -44,6 +44,17 @@ internal class SharedRelativeTimeClock(
 
     val now: State<Instant> get() = time
 
+    /**
+     * The time a composing row should format. An idle clock may hold a time from minutes ago, and the catch-up
+     * in [acquire] only runs after this frame, so an idle read uses the current time when the minute changed.
+     */
+    fun read(): Instant {
+        val stored = time.value
+        if (holders > 0) return stored
+        val current = nowSource()
+        return if (sameMinute(current, stored)) stored else current
+    }
+
     fun acquire() {
         if (holders++ == 0) {
             resumed = resume.isResumed
@@ -72,7 +83,7 @@ internal class SharedRelativeTimeClock(
 
     private fun refresh(force: Boolean) {
         val current = nowSource()
-        if (force || current.toEpochMilli() / MINUTE_MILLIS != time.value.toEpochMilli() / MINUTE_MILLIS) {
+        if (force || !sameMinute(current, time.value)) {
             time.value = current
         }
     }
@@ -92,6 +103,11 @@ internal class SharedRelativeTimeClock(
                 }
         }
     }
+
+    private fun sameMinute(
+        first: Instant,
+        second: Instant,
+    ): Boolean = first.toEpochMilli() / MINUTE_MILLIS == second.toEpochMilli() / MINUTE_MILLIS
 
     private companion object {
         const val MINUTE_MILLIS = 60_000L
@@ -143,5 +159,5 @@ internal fun rememberRelativeTimeNow(): Instant {
         clock.acquire()
         onDispose { clock.release() }
     }
-    return clock.now.value
+    return clock.read()
 }
