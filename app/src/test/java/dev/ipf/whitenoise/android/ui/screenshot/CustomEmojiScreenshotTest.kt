@@ -235,6 +235,9 @@ class CustomEmojiScreenshotTest {
                 }
             }
         }
+        // The plain-text reader annotates emoji on Dispatchers.Default, which compose idling does not track.
+        Thread.sleep(READER_PREPARE_WAIT_MS)
+        composeRule.waitForIdle()
         composeRule
             .onNodeWithTag("custom-emoji-inline")
             .captureRoboImage("src/test/snapshots/custom_emoji_inline_${variantName(mode)}.png")
@@ -254,3 +257,5 @@ class CustomEmojiScreenshotTest {
             .captureRoboImage("src/test/snapshots/custom_emoji_suggestions_${variantName(mode)}.png")
     }
 }
+
+private const val READER_PREPARE_WAIT_MS = 500L

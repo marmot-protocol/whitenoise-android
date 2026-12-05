@@ -154,6 +154,11 @@ class BuiltinEmojiScreenshotTest {
             } else {
                 "light"
             }
+        // The plain-text reader annotates emoji on Dispatchers.Default, which compose idling does not track.
+        Thread.sleep(READER_PREPARE_WAIT_MS)
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("builtin-emoji").captureRoboImage("src/test/snapshots/builtin_emoji_$variant.png")
     }
 }
+
+private const val READER_PREPARE_WAIT_MS = 500L

@@ -94,7 +94,7 @@ object ProfileSanitizer {
     // becomes 40 for an emoji-heavy name and can also split a surrogate pair
     // at the boundary. Truncate by code points instead so MAX_NAME_LENGTH and
     // friends mean the same number of grapheme bases regardless of plane.
-    private fun safeTake(
+    fun safeTake(
         value: String,
         maxLength: Int,
     ): String {
