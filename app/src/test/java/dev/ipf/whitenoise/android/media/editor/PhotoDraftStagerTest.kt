@@ -17,12 +17,9 @@ import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.restoredPhotosMissingFrom
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -39,10 +36,6 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
 
@@ -156,7 +149,6 @@ class PhotoDraftStagerTest {
             val first =
                 fixture.stager.stageBytes(
                     bytes,
-                    "picked.png",
                     "stable-id",
                     ACCOUNT,
                     GROUP,
@@ -179,7 +171,7 @@ class PhotoDraftStagerTest {
             assertTrue(fixture.sources.bytes(first.photo.sourceLeaseId) != null)
 
             val recovered =
-                fixture.stager.stageBytes(bytes, "ignored.png", "stable-id", ACCOUNT, GROUP, MediaQuality.High)
+                fixture.stager.stageBytes(bytes, "stable-id", ACCOUNT, GROUP, MediaQuality.High)
             assertTrue(recovered is PhotoDraftStageResult.Success)
             assertEquals(1, encodes)
             val recoveredPhoto = (recovered as PhotoDraftStageResult.Success).photo
@@ -218,7 +210,6 @@ class PhotoDraftStagerTest {
             val result =
                 fixture.stager.stageBytes(
                     bytes,
-                    "picked.png",
                     "stable-id",
                     ACCOUNT,
                     GROUP,
@@ -243,7 +234,6 @@ class PhotoDraftStagerTest {
             val initial =
                 fixture.stager.stageBytes(
                     bytes,
-                    "picked.png",
                     "stable-id",
                     ACCOUNT,
                     GROUP,
@@ -282,7 +272,6 @@ class PhotoDraftStagerTest {
             val rejected =
                 unsupported.stager.stageBytes(
                     "not an image".encodeToByteArray(),
-                    "bad.bin",
                     "bad",
                     ACCOUNT,
                     GROUP,
@@ -296,7 +285,6 @@ class PhotoDraftStagerTest {
             val result =
                 failed.stager.stageBytes(
                     pngBytes(),
-                    "picked.png",
                     "stable-id",
                     ACCOUNT,
                     GROUP,
@@ -379,7 +367,7 @@ class PhotoDraftStagerTest {
                 })
 
             val result =
-                staged.stager.stageBytes(pngBytes(), "picked.png", "stable-id", ACCOUNT, GROUP, MediaQuality.Standard)
+                staged.stager.stageBytes(pngBytes(), "stable-id", ACCOUNT, GROUP, MediaQuality.Standard)
             assertTrue(result is PhotoDraftStageResult.PreparedOnly)
             val photo = (result as PhotoDraftStageResult.PreparedOnly).photo
             assertTrue(photo.restoredFromNative)
@@ -480,92 +468,27 @@ class PhotoDraftStagerTest {
             assertNull(fixture.gateway.current)
         }
 
-    /** Issue #3716: the provider's name query never runs on the picking thread and cannot hold the pick. */
+    /** Every quality commits a different neutral name without asking for the gallery's display name. */
     @Test
-    fun stalledProviderNameFallsBackWithoutHoldingThePick() =
-        runBlocking {
-            val io = Executors.newFixedThreadPool(IO_THREADS)
-            val provider = DisplayNameProvider(name = "beach.png", gate = CountDownLatch(1))
-            try {
-                val fixture = fixture(ioDispatcher = io.asCoroutineDispatcher())
-                val uri = provider.register(app, "stalled", pngBytes())
-
-                val staged = fixture.stager.stage(uri, "slot-a", ACCOUNT, GROUP, MediaQuality.Original)
-
-                assertTrue(staged is PhotoDraftStageResult.Success)
-                assertEquals("image.png", (staged as PhotoDraftStageResult.Success).photo.attachment.fileName)
-                assertTrue(provider.entered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                assertTrue(provider.cancelled.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                assertNotEquals(Thread.currentThread(), provider.queryThread)
-            } finally {
-                provider.gate?.countDown()
-                io.shutdownNow()
-                ShadowContentResolver.reset()
-            }
-        }
-
-    /** Stalled providers occupy at most two lookups; later picks use the fallback name without querying. */
-    @Test
-    fun stalledNameLookupsAreBoundedAndLaterPicksDoNotQueue() =
-        runBlocking {
-            val io = Executors.newFixedThreadPool(IO_THREADS)
-            val provider = DisplayNameProvider(name = "beach.png", gate = CountDownLatch(1))
-            try {
-                val fixture = fixture(ioDispatcher = io.asCoroutineDispatcher())
-                val bytes = pngBytes()
-                repeat(3) { index ->
-                    val uri = provider.register(app, "stalled-$index", bytes, reset = index == 0)
-                    val staged = fixture.stager.stage(uri, "slot-$index", ACCOUNT, GROUP, MediaQuality.Standard)
-                    assertTrue(staged is PhotoDraftStageResult.Success)
-                }
-                assertEquals(2, provider.queries.get())
-            } finally {
-                provider.gate?.countDown()
-                io.shutdownNow()
-                ShadowContentResolver.reset()
-            }
-        }
-
-    @Test
-    fun answeredProviderNameNamesThePhoto() =
+    fun stagedPhotosUsePrivateNamesAtEveryQuality() =
         runTest {
             val fixture = fixture()
-            val provider = DisplayNameProvider(name = "beach.png")
+            val provider = DisplayNameProvider("PXL_20261205_143022.png")
+            val names = mutableSetOf<String>()
             try {
                 val uri = provider.register(app, "named", pngBytes())
-
-                val staged = fixture.stager.stage(uri, "slot-a", ACCOUNT, GROUP, MediaQuality.Standard)
-
-                assertTrue(staged is PhotoDraftStageResult.Success)
-                val fileName = (staged as PhotoDraftStageResult.Success).photo.attachment.fileName
-                assertTrue(fileName, fileName.startsWith("beach"))
-            } finally {
-                ShadowContentResolver.reset()
-            }
-        }
-
-    /** A provider without a name, or one whose query throws, keeps the default name and returns its lookup slot. */
-    @Test
-    fun missingOrFailingProviderNameKeepsTheDefaultName() =
-        runTest {
-            val fixture = fixture()
-            try {
-                listOf(
-                    DisplayNameProvider(name = null),
-                    DisplayNameProvider(name = "beach.png", failure = IllegalStateException("provider failed")),
-                ).forEachIndexed { round, provider ->
-                    val bytes = pngBytes()
-                    repeat(PICKS_PAST_LOOKUP_CAP) { index ->
-                        val uri = provider.register(app, "unnamed-$round-$index", bytes, reset = index == 0)
-                        val slot = "slot-$round-$index"
-                        val staged = fixture.stager.stage(uri, slot, ACCOUNT, GROUP, MediaQuality.Original)
-
-                        assertTrue(staged is PhotoDraftStageResult.Success)
-                        assertEquals("image.png", (staged as PhotoDraftStageResult.Success).photo.attachment.fileName)
-                    }
-                    // Every pick queried: no failed lookup kept its slot.
-                    assertEquals(PICKS_PAST_LOOKUP_CAP, provider.queries.get())
+                MediaQuality.entries.forEach { quality ->
+                    val staged =
+                        fixture.stager.stage(uri, "slot-${quality.preferenceValue}", ACCOUNT, GROUP, quality)
+                            as PhotoDraftStageResult.Success
+                    val attachment = staged.photo.attachment
+                    val extension = if (attachment.mediaType == "image/png") "png" else "jpg"
+                    val privateName = Regex("image_[0-9a-f-]{36}\\.$extension")
+                    assertTrue(attachment.fileName, attachment.fileName.matches(privateName))
+                    assertTrue(names.add(attachment.fileName))
+                    assertEquals(attachment.fileName, staged.photo.pendingAttachment().fileName)
                 }
+                assertEquals(0, provider.queries.get())
             } finally {
                 ShadowContentResolver.reset()
             }
@@ -575,7 +498,6 @@ class PhotoDraftStagerTest {
     private fun fixture(
         onEncode: () -> Unit = {},
         outgoingDomain: (String) -> MediaTrustDomain = { MediaTrustDomain.Unique },
-        ioDispatcher: CoroutineDispatcher? = null,
     ): Fixture {
         val payloads = StagerPayloadStore()
         val sources =
@@ -606,8 +528,7 @@ class PhotoDraftStagerTest {
                     renderer = renderer,
                     drafts = drafts,
                     outgoingDomain = outgoingDomain,
-                    ioDispatcher = ioDispatcher ?: dispatcher,
-                    nameLookupPermits = Semaphore(ProviderDisplayNames.MAX_NAME_LOOKUPS),
+                    ioDispatcher = dispatcher,
                 ),
         )
     }
@@ -675,34 +596,22 @@ class PhotoDraftStagerTest {
         private const val GROUP = "group"
         private const val PNG_IEND_CHUNK_BYTES = 12
         private const val SENSITIVE_METADATA = "private gps metadata"
-        private const val IO_THREADS = 4
-        private const val TIMEOUT_SECONDS = 5L
-        private const val PICKS_PAST_LOOKUP_CAP = ProviderDisplayNames.MAX_NAME_LOOKUPS + 1
     }
 }
 
-/** Answers display-name queries, optionally stalling each one until [gate] opens or the caller gives up. */
+/** Supplies the private provider name if picking ever starts querying it again. */
 private class DisplayNameProvider(
     private val name: String?,
-    val gate: CountDownLatch? = null,
-    private val failure: Exception? = null,
 ) : ContentProvider() {
     val queries = AtomicInteger()
-    val entered = CountDownLatch(1)
-    val cancelled = CountDownLatch(1)
-
-    @Volatile var queryThread: Thread? = null
 
     fun register(
         app: Application,
         path: String,
         bytes: ByteArray,
-        reset: Boolean = true,
     ): Uri {
-        if (reset) {
-            ShadowContentResolver.reset()
-            ShadowContentResolver.registerProviderInternal(AUTHORITY, this)
-        }
+        ShadowContentResolver.reset()
+        ShadowContentResolver.registerProviderInternal(AUTHORITY, this)
         val uri = Uri.parse("content://$AUTHORITY/$path")
         // Robolectric serves openInputStream from registered suppliers, never from a provider's openFile.
         shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
@@ -728,13 +637,6 @@ private class DisplayNameProvider(
         cancellationSignal: CancellationSignal?,
     ): Cursor? {
         queries.incrementAndGet()
-        queryThread = Thread.currentThread()
-        gate?.let { stall ->
-            cancellationSignal?.setOnCancelListener { cancelled.countDown() }
-            entered.countDown()
-            stall.await(STALL_SECONDS, TimeUnit.SECONDS)
-        }
-        failure?.let { throw it }
         return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(name)) }
     }
 
@@ -760,7 +662,6 @@ private class DisplayNameProvider(
 
     private companion object {
         const val AUTHORITY = "photo-draft-stager-test"
-        const val STALL_SECONDS = 10L
     }
 }
 

@@ -266,7 +266,7 @@ internal data class VideoExpectation(
     @param:StringRes val notice: Int? = null,
 )
 
-/** One fixture route: a closed [name] for the report, its [entry], the [fileName] it is sent under and its bytes. */
+/** One fixture route with its report [name], [entry], provider [fileName] and bytes. */
 internal data class VideoRoute(
     val name: String,
     val entry: VideoRouteEntry,
@@ -274,3 +274,15 @@ internal data class VideoRoute(
     val source: VideoSource,
     val expect: VideoExpectation,
 )
+
+/** Fresh visual and shared picks use random names, while the Files routes retain the chosen document name. */
+internal fun VideoRoute.assertPublishedName(publishedName: String) {
+    val isFreshVisual = entry == VideoRouteEntry.VISUAL || entry == VideoRouteEntry.SHARE
+    if (isFreshVisual) {
+        val extension = fileName.substringAfterLast('.')
+        val privateName = Regex("video_[a-f0-9-]{36}\\.$extension")
+        check(publishedName.matches(privateName)) { "$name did not use a private video name" }
+    } else {
+        check(publishedName == fileName) { "$name changed an existing attachment name" }
+    }
+}

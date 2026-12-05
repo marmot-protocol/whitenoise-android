@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.media.editor
 
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
-import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.privateVisualMediaName
 import dev.ipf.whitenoise.android.state.MediaQuality
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -43,8 +43,8 @@ internal class PhotoEditorCommitter(
     private val drafts: MessageDraftRepository,
     private val sourceDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    /** Commits the rendered edit under a neutral name and hands off its source lease with the draft mutation. */
     @Suppress("CyclomaticComplexMethod", "LongMethod", "ReturnCount")
-    // The commit transaction keeps cancellation checks, MDK mutation, and lease handoff together.
     suspend fun commit(
         accountRef: String,
         groupIdHex: String,
@@ -74,7 +74,7 @@ internal class PhotoEditorCommitter(
         val replacement =
             MessageDraftAttachmentFfi(
                 id = currentAttachment.id,
-                fileName = editedFileName(currentAttachment.fileName, rendered.image.fileExtension),
+                fileName = privateVisualMediaName(rendered.image.mediaType),
                 mediaType = rendered.image.mediaType,
                 plaintext = rendered.image.bytes,
                 dim = "${rendered.image.width}x${rendered.image.height}",
@@ -133,14 +133,4 @@ internal class PhotoEditorCommitter(
                 )
         }
     }
-}
-
-private fun editedFileName(
-    original: String,
-    extension: String,
-): String {
-    val safe = MediaPipeline.safeDisplayName(original)
-    val dot = safe.lastIndexOf('.')
-    val stem = (if (dot > 0) safe.substring(0, dot) else safe).take(96).ifBlank { "image" }
-    return "$stem-edited.$extension"
 }

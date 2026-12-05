@@ -187,55 +187,12 @@ object MediaPipeline {
     private val ISO_BMFF_STATIC_IMAGE_BRANDS = setOf("avif", "mif1", "heic", "heix")
     private val ISO_BMFF_IMAGE_SEQUENCE_BRANDS = setOf("avis", "msf1", "hevc", "hevx")
 
-    /** Header bytes needed to recognize JPEG/PNG/WebP/GIF signatures. */
-    private const val IMAGE_SIGNATURE_SNIFF_MAX_BYTES: Int = 12
-
     /**
      * Recognize a supported outgoing image MIME from a bounded byte prefix.
      * Reuses the same signature checks as [readOriginalImageForUpload]; returns
      * null when the prefix is not JPEG/PNG/WebP/GIF.
      */
     fun sniffImageMediaType(header: ByteArray): String? = originalImageMediaType(header)
-
-    /**
-     * Bounded header sniff for document picks whose resolver MIME is blank or
-     * `application/octet-stream` — common when SAF/cloud providers omit type.
-     */
-    fun sniffImageMediaType(
-        contentResolver: ContentResolver,
-        uri: Uri,
-    ): String? {
-        val header =
-            try {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    readPrefixBytes(stream, IMAGE_SIGNATURE_SNIFF_MAX_BYTES)
-                }
-            } catch (_: java.io.IOException) {
-                null
-            } catch (_: SecurityException) {
-                null
-            } catch (_: RuntimeException) {
-                null
-            } ?: return null
-        return sniffImageMediaType(header)
-    }
-
-    /**
-     * Replace whatever extension the source carried with `.jpg`, since the
-     * payload is always recompressed to JPEG. Without this swap, the imeta
-     * tag would advertise `m=image/png` while the bytes are actually JPEG —
-     * a stricter receiver that honors `m` (HEIC decode, save-as-png) would
-     * break. Leaves untrimmed names alone (no dot → just append).
-     */
-    fun swapExtensionToJpg(name: String): String {
-        if (name.isBlank()) return "image.jpg"
-        val dot = name.lastIndexOf('.')
-        // No dot, or leading-dot like ".env" with no name — append rather
-        // than overwrite, otherwise we'd produce ".jpg" which most pickers
-        // treat as a hidden file.
-        if (dot <= 0) return "$name.jpg"
-        return name.substring(0, dot) + ".jpg"
-    }
 
     /**
      * Reduce an attachment's `fileName` — which arrives from a **remote**
@@ -689,7 +646,8 @@ object MediaPipeline {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
-    private fun readPrefixBytes(
+    /** Reads up to [cap] bytes without consuming the rest of the stream. */
+    internal fun readPrefixBytes(
         stream: java.io.InputStream,
         cap: Int,
     ): ByteArray {
@@ -819,11 +777,7 @@ object MediaPipeline {
             } catch (_: SecurityException) {
                 return OriginalImageReadResult.Failed
             }
-        return prepareOriginalImageForUpload(
-            sourceBytes = sourceBytes,
-            sourceFileName = queryDisplayNameFromResolver(contentResolver, uri),
-            domain = domain,
-        )
+        return prepareOriginalImageForUpload(sourceBytes, domain)
     }
 
     /**
@@ -835,18 +789,15 @@ object MediaPipeline {
      */
     internal fun prepareOriginalImageForUpload(
         sourceBytes: ByteArray,
-        sourceFileName: String?,
         domain: MediaTrustDomain = MediaTrustScope.current(),
     ): OriginalImageReadResult =
         MediaTrustScope.within(domain) {
-            prepareOriginalImageInScope(sourceBytes, sourceFileName)
+            prepareOriginalImageInScope(sourceBytes)
         }
 
+    /** Preserves the supported encoding while removing private metadata and assigning a neutral name. */
     @Suppress("ReturnCount") // Each unsupported/unsafe container state must fail closed before attachment creation.
-    private fun prepareOriginalImageInScope(
-        sourceBytes: ByteArray,
-        sourceFileName: String?,
-    ): OriginalImageReadResult {
+    private fun prepareOriginalImageInScope(sourceBytes: ByteArray): OriginalImageReadResult {
         val mediaType = originalImageMediaType(sourceBytes) ?: return OriginalImageReadResult.Unsupported
         // If the camera stored a raw landscape sensor buffer plus EXIF
         // Orientation=Rotate90/270, stripping APP1 would make "Original"
@@ -871,7 +822,7 @@ object MediaPipeline {
             OriginalImage(
                 bytes = stripped,
                 mediaType = mediaType,
-                fileName = sourceFileName?.let(::safeDisplayName) ?: defaultOriginalImageFileName(mediaType),
+                fileName = privateVisualMediaName(mediaType),
                 dim = dim,
                 thumbhash = thumbhash,
             ),
@@ -1055,14 +1006,6 @@ object MediaPipeline {
             ImageContainerKind.Webp -> "image/webp"
             ImageContainerKind.Gif -> "image/gif"
             null -> null
-        }
-
-    private fun defaultOriginalImageFileName(mediaType: String): String =
-        when (mediaType) {
-            "image/png" -> "image.png"
-            "image/webp" -> "image.webp"
-            "image/gif" -> "image.gif"
-            else -> "image.jpg"
         }
 
     /** Retains the existing MediaPipeline test and animation-sniff boundary. */
@@ -1253,7 +1196,6 @@ object MediaPipeline {
         val mime =
             (resolvedMime ?: resolver.getType(uri))?.takeIf { it.startsWith("video/", ignoreCase = true) }
                 ?: return VideoReadResult.Failed
-        val displayName = queryDisplayNameFromResolver(resolver, uri) ?: "video.mp4"
 
         val perFileCap = minOf(VIDEO_MAX_BYTES, remainingBytes.coerceAtLeast(0L))
         if (perFileCap <= 0L) return VideoReadResult.TooLarge
@@ -1288,7 +1230,7 @@ object MediaPipeline {
                 VideoForUpload(
                     bytes = bytes,
                     mediaType = mime,
-                    fileName = displayName,
+                    fileName = privateVisualMediaName(mime),
                     width = metadata.width,
                     height = metadata.height,
                     thumbhash = metadata.thumbhash,
@@ -1339,18 +1281,6 @@ object MediaPipeline {
             poster.recycle()
         }
     }
-
-    private fun queryDisplayNameFromResolver(
-        resolver: ContentResolver,
-        uri: Uri,
-    ): String? =
-        runCatching {
-            resolver
-                .query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { c ->
-                    if (c.moveToFirst()) c.getString(0) else null
-                }
-        }.getOrNull()
 
     internal fun createVideoMetadataTempFile(cacheDir: java.io.File): java.io.File? =
         runCatching {

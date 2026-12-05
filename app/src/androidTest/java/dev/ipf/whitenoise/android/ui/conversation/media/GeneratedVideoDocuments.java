@@ -23,8 +23,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Tagged videos for the #3376 video-metadata fixture, served by {@link GeneratedDocumentProvider} from the test APK's
- * own process, so the instrumented app picks them through the same content resolver calls a real provider answers.
+ * Tagged videos and a HEIC still for the outgoing media fixture, served by {@link GeneratedDocumentProvider} from the
+ * test APK's own process, so the instrumented app uses the content resolver calls a real provider answers.
  * The URI names the source, the MIME type the provider reports and the display name, so one source can be offered
  * as {@code video/mp4} to the visual picker path and as {@code application/octet-stream} to the Files path.
  *
@@ -51,6 +51,9 @@ public final class GeneratedVideoDocuments {
 
     /** A bare RIFF AVI header. */
     public static final String AVI_SOURCE = "riff.avi";
+
+    /** A known HEIC fixture used to check the Files document route. */
+    public static final String HEIC_SOURCE = "aosp-heifwriter-input.heic";
 
     /** A document whose type is known but whose bytes can no longer be read. */
     public static final String ABSENT_SOURCE = "absent";
@@ -158,6 +161,7 @@ public final class GeneratedVideoDocuments {
         if (ASSET_SOURCES.contains(source)
                 || MUXED_SOURCE.equals(source)
                 || AVI_SOURCE.equals(source)
+                || HEIC_SOURCE.equals(source)
                 || ABSENT_SOURCE.equals(source)) {
             return source;
         }
@@ -207,7 +211,8 @@ public final class GeneratedVideoDocuments {
 
     /** One committed fixture, decoded from its Base64 asset. */
     private static byte[] asset(Context context, String name) throws IOException {
-        try (InputStream input = context.getAssets().open(ASSET_DIRECTORY + name + ".b64")) {
+        String directory = HEIC_SOURCE.equals(name) ? "" : ASSET_DIRECTORY;
+        try (InputStream input = context.getAssets().open(directory + name + ".b64")) {
             ByteArrayOutputStream encoded = new ByteArrayOutputStream();
             byte[] buffer = new byte[COPY_BUFFER_BYTES];
             for (int n = input.read(buffer); n >= 0; n = input.read(buffer)) {
