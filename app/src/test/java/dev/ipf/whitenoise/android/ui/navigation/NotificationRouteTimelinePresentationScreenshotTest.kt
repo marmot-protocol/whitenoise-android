@@ -934,7 +934,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
         val notificationKey = "timeline-route-card"
         NotificationNavigation.applyToIntent(intent, target, notificationKey, TAP_TOKEN)
         val parsed =
-            NotificationNavigation.parse(intent) { parsedNotificationKey, tapToken ->
+            NotificationNavigation.parse(intent) { parsedNotificationKey, tapToken, _ ->
                 parsedNotificationKey == notificationKey && tapToken == TAP_TOKEN
             }
         return routeInboundIntent(

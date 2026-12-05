@@ -298,16 +298,23 @@ class NotificationTargetTest {
 
     @Test
     fun trustedNotificationTap_requiresNonBlankKeyAndTrustedToken() {
-        assertFalse(NotificationNavigation.isTrustedNotificationTap(null, "trusted-token-123") { _, _ -> true })
-        assertFalse(NotificationNavigation.isTrustedNotificationTap(" ", "trusted-token-123") { _, _ -> true })
+        val target = NotificationTarget("acct-a", "group-1", null, NotificationTargetKind.MESSAGE)
+        assertFalse(NotificationNavigation.isTrustedNotificationTap(null, "trusted-token-123", target) { _, _, _ -> true })
+        assertFalse(NotificationNavigation.isTrustedNotificationTap(" ", "trusted-token-123", target) { _, _, _ -> true })
         assertFalse(
-            NotificationNavigation.isTrustedNotificationTap("acct-a|group-1", "trusted-token-123") { _, token ->
+            NotificationNavigation.isTrustedNotificationTap("acct-a|group-1", "trusted-token-123", target) { _, token, _ ->
                 token == "other-token"
             },
         )
         assertTrue(
-            NotificationNavigation.isTrustedNotificationTap("acct-a|group-1", "trusted-token-123") { notificationKey, token ->
-                notificationKey == "acct-a|group-1" && token == "trusted-token-123"
+            NotificationNavigation.isTrustedNotificationTap("acct-a|group-1", "trusted-token-123", target) { key, token, _ ->
+                key == "acct-a|group-1" && token == "trusted-token-123"
+            },
+        )
+        // The legacy branch receives the parsed target, so the callback can bind the token to its account.
+        assertFalse(
+            NotificationNavigation.isTrustedNotificationTap("acct-a|group-1", "trusted-token-123", target) { _, _, parsed ->
+                parsed.accountRef == "acct-b"
             },
         )
     }

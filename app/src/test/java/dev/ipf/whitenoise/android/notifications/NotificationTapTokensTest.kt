@@ -181,6 +181,31 @@ class NotificationTapTokensTest {
         assertEquals("the staying token, its time and its owner", 3, prefs.all.size)
     }
 
+    @Test
+    fun legacyValidationRequiresTheAccountTheTokenWasIssuedFor() {
+        val prefs = FakeSharedPreferences()
+        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
+        val token = tokens.tokenFor("shortcut-key", ACCOUNT)
+
+        assertTrue(tokens.isValidForTarget("shortcut-key", token, targetFor(ACCOUNT)))
+        assertFalse(tokens.isValidForTarget("shortcut-key", token, targetFor(OTHER_ACCOUNT)))
+        assertFalse(tokens.isValidForTarget("shortcut-key", "a".repeat(32), targetFor(ACCOUNT)))
+        assertFalse(tokens.isValidForTarget("unknown-key", token, targetFor(ACCOUNT)))
+    }
+
+    @Test
+    fun legacyValidationRejectsATokenWithoutARecordedOwner() {
+        val prefs = FakeSharedPreferences()
+        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
+        val token = tokens.tokenFor("issued-card", ACCOUNT)
+        prefs.edit().putString(NotificationTapTokens.storageKey("ownerless-card"), token).apply()
+
+        assertTrue(tokens.isValid("ownerless-card", token))
+        assertFalse(tokens.isValidForTarget("ownerless-card", token, targetFor(ACCOUNT)))
+    }
+
+    private fun targetFor(account: String) = NotificationTarget(account, "group-1", null, NotificationTargetKind.MESSAGE)
+
     private fun fillBytes(bytes: ByteArray) {
         bytes.indices.forEach { bytes[it] = it.toByte() }
     }
