@@ -86,6 +86,29 @@ class MainActivityRecentsSecureFlagCoverageTest {
         )
     }
 
+    /** App Lock turns the Recents snapshot off ahead of the transition; foreground screenshots hold no flag for it. */
+    @Test
+    fun appLockRecentsSnapshotPolicyIsAppliedAtEveryEntryPoint() {
+        val source = mainActivitySource().readText()
+        val call = "applyRecentsScreenshotPolicy(appState.appLock.required)"
+
+        assertTrue("onCreate must apply it before the first frame", call in source.functionBody("onCreate"))
+        assertTrue("onStart must apply it", call in source.functionBody("onStart"))
+        assertTrue("onResume must apply it", call in source.functionBody("onResume"))
+        assertTrue(
+            "composition must re-apply it when the App Lock setting changes",
+            "applyRecentsScreenshotPolicy(appLockRequired)" in source.functionBody("installComposeContent"),
+        )
+        assertTrue(
+            "the policy must not hold FLAG_SECURE",
+            "retainSecureFlag" !in
+                File(mainActivitySource().parentFile, "AppLockBackgroundSecureFlag.kt")
+                    .readText()
+                    .substringAfter("fun applyRecentsScreenshotPolicy")
+                    .substringBefore("internal fun Activity"),
+        )
+    }
+
     @Test
     fun callbackIsNotClearedFromANewerActivityInstance() {
         val onDestroy = mainActivitySource().readText().functionBody("onDestroy")
