@@ -18,6 +18,14 @@
         "test_ids": [
           "GRP-047"
         ]
+      },
+      {
+        "surface": "Expiry cleanup finishes notification dismissal and playback-copy eviction after the sweep is cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerExpirySweep.kt",
+        "anchor": "withContext(NonCancellable) {",
+        "test_ids": [
+          "GRP-017"
+        ]
       }
     ]
   },
