@@ -548,7 +548,13 @@ class PinnedConversationShortcutsTest {
         platform.updateResult = true
         owner.removeRevokedGroup(ACCOUNT, GROUP)
         assertEquals(1, platform.disabled.count { it == cap.shortcutId })
-        assertNotEquals("Private group", platform.updates.last().single().longLabel)
+        assertNotEquals(
+            "Private group",
+            platform.updates
+                .last()
+                .single()
+                .longLabel,
+        )
     }
 
     /** A failed update still removes non-pinned shortcuts immediately and withholds only the pinned ids. */
