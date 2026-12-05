@@ -108,24 +108,40 @@ internal fun chatLinkTarget(
 internal suspend fun resolveChatLinkOutcome(
     link: ChatLinkParse,
     appState: WhiteNoiseAppState,
+    confirmAccountSwitch: Boolean = false,
 ): ChatLinkOutcome? =
     when (link) {
         ChatLinkParse.NotChatLink -> null
         ChatLinkParse.Malformed -> ChatLinkOutcome.Notice(R.string.chat_link_invalid)
         is ChatLinkParse.Valid ->
-            chatLinkOutcome(link.groupIdHex, appState.accountsHoldingChat(link.groupIdHex), appState.activeAccountRef)
+            chatLinkOutcome(
+                link.groupIdHex,
+                appState.accountsHoldingChat(link.groupIdHex),
+                appState.activeAccountRef,
+                confirmAccountSwitch,
+            )
     }
 
-/** Maps the accounts holding a linked chat to what the root shows; null holders means the lookup failed. */
+/**
+ * Maps the accounts holding a linked chat to what the root shows; null holders means the lookup failed. With
+ * [confirmAccountSwitch], a chat held only by an inactive account asks before switching to it, so a link from another
+ * app cannot change the active account silently.
+ */
 internal fun chatLinkOutcome(
     groupIdHex: String,
     holders: List<String>?,
     activeAccountRef: String?,
+    confirmAccountSwitch: Boolean = false,
 ): ChatLinkOutcome {
     holders ?: return ChatLinkOutcome.Notice(R.string.error_try_again)
     return when (val destination = resolveChatLinkDestination(holders, activeAccountRef)) {
         ChatLinkDestination.NotFound -> ChatLinkOutcome.Notice(R.string.chat_link_not_found)
-        is ChatLinkDestination.Open -> ChatLinkOutcome.Open(chatLinkTarget(destination.accountRef, groupIdHex))
+        is ChatLinkDestination.Open ->
+            if (confirmAccountSwitch && destination.accountRef != activeAccountRef) {
+                ChatLinkOutcome.Choose(ChatLinkAccountChoice(groupIdHex, listOf(destination.accountRef)))
+            } else {
+                ChatLinkOutcome.Open(chatLinkTarget(destination.accountRef, groupIdHex))
+            }
         is ChatLinkDestination.Choose ->
             ChatLinkOutcome.Choose(ChatLinkAccountChoice(groupIdHex, destination.accountRefs))
     }

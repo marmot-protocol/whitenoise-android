@@ -114,6 +114,30 @@ class ChatLinkRouteTest {
     }
 
     @Test
+    fun outcome_externalLinkToAnInactiveHolderAsksBeforeSwitching() {
+        assertEquals(
+            ChatLinkOutcome.Choose(ChatLinkAccountChoice(groupId, listOf("acct-a"))),
+            chatLinkOutcome(groupId, listOf("acct-a"), "acct-b", confirmAccountSwitch = true),
+        )
+    }
+
+    @Test
+    fun outcome_externalLinkToTheActiveHolderOpensDirectly() {
+        assertEquals(
+            ChatLinkOutcome.Open(chatLinkTarget("acct-a", groupId)),
+            chatLinkOutcome(groupId, listOf("acct-a", "acct-b"), "acct-a", confirmAccountSwitch = true),
+        )
+    }
+
+    @Test
+    fun outcome_inAppLinkToAnInactiveHolderStillSwitchesWithoutAsking() {
+        assertEquals(
+            ChatLinkOutcome.Open(chatLinkTarget("acct-a", groupId)),
+            chatLinkOutcome(groupId, listOf("acct-a"), "acct-b"),
+        )
+    }
+
+    @Test
     fun chooserSaver_roundTripsThePendingChoice() {
         val choice = ChatLinkAccountChoice(groupId, listOf("acct-a", "acct-b"))
         val saved = with(ChatLinkAccountChoiceSaver) { SaverScope { true }.save(choice) }!!
