@@ -12,6 +12,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.state.ConversationController
 import kotlinx.coroutines.Job
 
@@ -74,6 +76,7 @@ internal class ConversationNavigationState(
 
     fun markTranscriptPresented() {
         transcriptPresented = true
+        InteractionPerformance.usefulFrame(PerformanceInteraction.CHAT_OPEN)
     }
 
     /**

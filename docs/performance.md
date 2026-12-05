@@ -173,7 +173,7 @@ Logcat is controlled by Android/GrapheneOS.
 the complete read-state gate, including bounded admission and awaiting its native
 read. It does not measure when an abandoned synchronous binding actually finishes.
 Only gates taking at least 100 ms emit this phase. Fast reads and fail-fast
-rejections do not consume the shared 256-event session budget, leaving room for
+rejections do not consume the shared 4096-event session budget, leaving room for
 `push_recovery` evidence during catch-up. Slow gates still share that finite cap.
 The phase contains no account, conversation, message identity or content. An absent
 phase can mean a below-threshold gate or inactive diagnostics; it does not prove
@@ -227,6 +227,49 @@ holds a chat the snapshot never presented. Paging, tail evictions and off-window
 start none. Opening the filter starts one reconciling read behind the prepared result, and while it is
 open row-level revisions start more. Reads are conflated, so repeated changes never stack. Lines carry no
 account, chat or folder identity.
+
+### Interaction latency probes
+
+`op=interaction` measures how long a user-facing interaction takes to reach the screen. Each line names
+one closed `interaction=`: `chat_open`, `back_to_list`, `text_send_bubble`, `message_menu_open`,
+`search_results`, `account_switch`, `chat_list_fling` or `conversation_fling`. Frame times come from
+Android frame metrics: a frame completes at its intended vsync plus its total duration. Every frame
+phase's `elapsed_ms` and `duration_ms` run from the input to that frame's completion.
+
+```text
+schema=2 app_rev=abc1234 mdk_rev=def5678 session=p#1 op=interaction interaction=chat_open phase=input_dispatch elapsed_ms=4 duration_ms=4 result=success layer=android count=1
+schema=2 app_rev=abc1234 mdk_rev=def5678 session=p#1 op=interaction interaction=chat_open phase=first_frame elapsed_ms=21 duration_ms=21 result=success layer=android
+schema=2 app_rev=abc1234 mdk_rev=def5678 session=p#1 op=interaction interaction=chat_open phase=useful_frame elapsed_ms=88 duration_ms=88 result=success layer=android
+schema=2 app_rev=abc1234 mdk_rev=def5678 session=p#1 op=interaction interaction=chat_open phase=blank_frames elapsed_ms=88 duration_ms=0 result=success layer=android count=3
+schema=2 app_rev=abc1234 mdk_rev=def5678 session=p#1 op=interaction interaction=chat_open phase=settled elapsed_ms=402 duration_ms=402 result=success layer=android
+schema=2 app_rev=abc1234 mdk_rev=def5678 session=p#1 op=interaction interaction=chat_open phase=jank_summary elapsed_ms=402 duration_ms=31 result=success layer=android count=2
+schema=2 app_rev=abc1234 mdk_rev=def5678 session=p#1 op=interaction interaction=chat_open phase=loading_visible elapsed_ms=240 duration_ms=240 result=success layer=android count=1 loading=conversation_initial
+```
+
+| Phase | Stage |
+| --- | --- |
+| `input_dispatch` | From the touch or key event to the handler that began the interaction. `count=1` when a recorded input started it; `count=0` and zero duration when it began at the hook, as for a long press, which starts when it fires, and for a search query typed through the keyboard. |
+| `first_frame` | The first frame that completed after the input. |
+| `useful_frame` | The first frame that showed the interaction's result: the transcript for `chat_open`, the chat list for `back_to_list`, the optimistic row for `text_send_bubble`, the lifted message for `message_menu_open`, results for the current query for `search_results`, and the existing first local frame for `account_switch`. |
+| `blank_frames` | `count=` is the frames strictly between `first_frame` and `useful_frame`. |
+| `settled` | `chat_open` and `back_to_list` settle at the first frame after the route settles, flings when scrolling stops, and the others after 100 ms without a new frame. |
+| `jank_summary` | `count=` is the frames whose total duration exceeded their deadline, from the input to `settled`. `duration_ms` is the longest frame. `result=dropped` means the interaction did not settle. |
+| `loading_visible` | `duration_ms` is how long a full-screen, startup, initial-conversation or search-results loading indicator was visible, from its first draw until it left the screen. `count=1`, and `loading=` names the indicator. It is reported under the open interaction, if any. |
+
+Flings report only `settled` and `jank_summary`, measured from the release. A release that stops within
+50 ms was a drag and reports nothing. One interaction is open at a time. A new one ends the previous one,
+and an interaction that does not settle within 2 s ends then. Either way the unfinished interaction
+reports only the phases it reached, then `jank_summary result=dropped`; nothing is estimated. Frame
+deadlines need API 31; API 30 uses the display refresh interval. The message menu draws in a popup
+window, whose frames Android does not report to the activity, so its frame ends when the popup commits
+it.
+
+The input time is the last touch or key down or up event, kept only while a session is open and only
+for one second. A system back gesture or IME text records no event, so a back gesture right after a tap
+can start at that tap. `back_to_list` ends its useful frame at the chat list's first draw, which can be
+the first exit animation frame. In a two-pane layout the list does not redraw, so the interaction drops.
+With diagnostics off, every hook is a build flag and a volatile read, and a release build carries none of
+them.
 
 ### Send and attachment diagnosis
 
@@ -796,7 +839,7 @@ restoration evidence. Its incomplete acceptance assessment must not be treated
 as tracker closure or battery savings.
 
 Keep an active, unsaturated bounded phase session for each diagnostic window.
-The local phase sink expires after 30 minutes and caps output at 256 events; a
+The local phase sink expires after 30 minutes and caps output at 4096 events; a
 missing callback phase without a verified active session is not proof that FCM
 never reached the app. Renew sessions only in unmeasured fixture setup, retaining
 the previous export and recording the setup change.

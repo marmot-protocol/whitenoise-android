@@ -8,6 +8,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.ui.common.activity
 
 /**
@@ -103,6 +105,7 @@ internal fun rememberConversationExitHandler(
 
     return remember(coordinator, focusManager) {
         {
+            InteractionPerformance.begin(PerformanceInteraction.BACK_TO_LIST)
             coordinator.requestExit(
                 imeIsOpen = currentImeIsOpen.value,
                 hideIme = { imeController.hide(WindowInsetsCompat.Type.ime()) },

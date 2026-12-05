@@ -22,6 +22,27 @@ class PerformanceLogReleaseSafetyTest {
         assertEquals(listOf("diagnostics/PerformanceDiagnostics.kt"), owners)
     }
 
+    /** Interaction probes reach WNPerf only through the typed emitter, and every hook is gated by the build flag. */
+    @Test
+    fun interactionProbesUseTheTypedEmitterBehindTheBuildFlag() {
+        val hooks = source("diagnostics/InteractionPerformance.kt")
+        val modifiers = source("ui/common/InteractionPerformanceModifiers.kt")
+        val probes =
+            listOf(
+                "InteractionPerformance.kt",
+                "InteractionSession.kt",
+                "InteractionReport.kt",
+                "InteractionFrameWindow.kt",
+            ).joinToString("\n") { source("diagnostics/$it") } + modifiers
+
+        listOf("Log.", "println", "String.format", "toString()").forEach { denied ->
+            assertFalse(denied, probes.contains(denied))
+        }
+        val gate = "BuildConfig.ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS && PerformanceDiagnostics.isSessionOpen()"
+        assertTrue(hooks.contains(gate))
+        assertEquals(3, Regex("if \\(BuildConfig.ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS\\)").findAll(modifiers).count())
+    }
+
     /** Release journey logs, including every split part of the disk cache, never carry known dynamic payloads. */
     @Test
     fun coveredJourneyLogsDoNotExposeKnownDynamicPayloadShapesInRelease() {

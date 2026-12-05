@@ -19,7 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.diagnostics.PerformancePerceivedLoading
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.ui.common.perceivedLoading
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -293,7 +295,11 @@ internal fun ConversationInitialLoadingOverlay(
     }
     if (visible && !routeTransitionInProgress && graceElapsed) {
         Box(
-            modifier = modifier.fillMaxSize().testTag(CONVERSATION_INITIAL_LOADING_TEST_TAG),
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .testTag(CONVERSATION_INITIAL_LOADING_TEST_TAG)
+                    .perceivedLoading(PerformancePerceivedLoading.CONVERSATION_INITIAL),
             contentAlignment = Alignment.Center,
         ) {
             LoadingIndicator(modifier = Modifier.size(40.dp))

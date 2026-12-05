@@ -15,6 +15,24 @@ private fun sanitizePerformanceRevision(value: String): String =
         .takeIf { it.isNotEmpty() && it.all { character -> character.isLetterOrDigit() || character in "._-" } }
         ?: PerformanceDiagnosticEmitter.UNKNOWN_REVISION
 
+/** Serializes the trace's operation labels: op, then interaction, recovery id and trigger when present. */
+private fun StringBuilder.appendPerformanceOperation(trace: PerformanceTrace) {
+    append(" op=")
+    append(trace.operation.wireName)
+    trace.interaction?.let {
+        append(" interaction=")
+        append(it.wireName)
+    }
+    if (trace.operation == PerformanceOperation.PUSH_RECOVERY) {
+        append(" recovery=r#")
+        append(trace.operationId)
+    }
+    trace.trigger?.let {
+        append(" trigger=")
+        append(it.wireName)
+    }
+}
+
 /** Operations accepted by the privacy-reviewed WNPerf schema. */
 internal enum class PerformanceOperation(
     val wireName: String,
@@ -35,6 +53,7 @@ internal enum class PerformanceOperation(
     ACCOUNT_SWITCH("account_switch"),
     UNREAD_FILTER("unread_filter"),
     UNREAD_PREPARE("unread_prepare"),
+    INTERACTION("interaction"),
 }
 
 /** Source-confirmed triggers accepted by recovery diagnostics. */
@@ -95,6 +114,7 @@ internal class PerformanceTrace internal constructor(
     internal val sessionGeneration: Long,
     internal val operationId: Long,
     internal val startedAtMs: Long,
+    val interaction: PerformanceInteraction? = null,
 )
 
 internal data class PerformanceDiagnosticStatus(
@@ -149,6 +169,7 @@ internal class PerformanceDiagnosticEmitter(
     private val appRevision = sanitizePerformanceRevision(appRevision)
     private val mdkRevision = sanitizePerformanceRevision(mdkRevision)
     internal val output = PerformanceDiagnosticOutput(sink)
+    @Volatile
     private var activeUntilMs = 0L
     private var sessionStartedAtMs = 0L
     private var emittedCount = 0
@@ -193,11 +214,16 @@ internal class PerformanceDiagnosticEmitter(
         return if (available) statusAt(now) else PerformanceDiagnosticStatus.Unavailable
     }
 
+    /** Volatile-only check for per-event input and frame hooks; [begin] still applies the deadline. */
+    val sessionOpen: Boolean
+        get() = available && activeUntilMs != 0L
+
     /** Starts an active diagnostic operation with an optional closed semantic trigger. */
     @Synchronized
     fun begin(
         operation: PerformanceOperation,
         trigger: PerformanceTrigger? = null,
+        interaction: PerformanceInteraction? = null,
     ): PerformanceTrace? {
         val now = nowMs()
         expireIfNeeded(now)
@@ -208,6 +234,7 @@ internal class PerformanceDiagnosticEmitter(
             sessionGeneration = sessionGeneration,
             operationId = operationCounter.updateAndGet(::nextCounter),
             startedAtMs = now,
+            interaction = interaction,
         )
     }
 
@@ -227,6 +254,7 @@ internal class PerformanceDiagnosticEmitter(
         sendStage: PerformanceSendStage? = null,
         connectivity: PerformanceConnectivity? = null,
         attachmentState: PerformanceAttachmentState? = null,
+        perceivedLoading: PerformancePerceivedLoading? = null,
     ) {
         val currentTrace = trace ?: return
         val now = nowMs()
@@ -259,6 +287,7 @@ internal class PerformanceDiagnosticEmitter(
                     sendStage = sendStage,
                     connectivity = connectivity,
                     attachmentState = attachmentState,
+                    perceivedLoading = perceivedLoading,
                 ),
             )
             emittedCount += 1
@@ -280,6 +309,7 @@ internal class PerformanceDiagnosticEmitter(
         sendStage: PerformanceSendStage?,
         connectivity: PerformanceConnectivity?,
         attachmentState: PerformanceAttachmentState?,
+        perceivedLoading: PerformancePerceivedLoading? = null,
     ): String =
         buildString {
             append("schema=2 app_rev=")
@@ -288,16 +318,7 @@ internal class PerformanceDiagnosticEmitter(
             append(mdkRevision)
             append(" session=p#")
             append(trace.sessionGeneration)
-            append(" op=")
-            append(trace.operation.wireName)
-            if (trace.operation == PerformanceOperation.PUSH_RECOVERY) {
-                append(" recovery=r#")
-                append(trace.operationId)
-            }
-            trace.trigger?.let {
-                append(" trigger=")
-                append(it.wireName)
-            }
+            appendPerformanceOperation(trace)
             append(" phase=")
             append(phase.wireName)
             append(" elapsed_ms=")
@@ -334,6 +355,10 @@ internal class PerformanceDiagnosticEmitter(
             }
             attachmentState?.let {
                 append(" attachment_state=")
+                append(it.wireName)
+            }
+            perceivedLoading?.let {
+                append(" loading=")
                 append(it.wireName)
             }
         }
@@ -392,7 +417,7 @@ internal class PerformanceDiagnosticEmitter(
 
     internal companion object {
         const val SESSION_DURATION_MS = 30L * 60L * 1_000L
-        const val SESSION_EVENT_LIMIT = 256
+        const val SESSION_EVENT_LIMIT = 4_096
         const val DATA_EVENT_LIMIT = SESSION_EVENT_LIMIT - 1
         const val ATTEMPT_LIMIT = 100
         const val NUMERIC_COUNT_LIMIT = 1_000_000
@@ -463,11 +488,15 @@ internal object PerformanceDiagnostics {
     /** Indicates whether a local diagnostic session currently accepts events. */
     fun isActive(): Boolean = status().active
 
+    /** Volatile-only session check for per-event input and frame hooks. */
+    fun isSessionOpen(): Boolean = emitter.sessionOpen
+
     /** Starts a trace only while the local, time-bounded diagnostics session is active. */
     fun begin(
         operation: PerformanceOperation,
         trigger: PerformanceTrigger? = null,
-    ): PerformanceTrace? = emitter.begin(operation, trigger)
+        interaction: PerformanceInteraction? = null,
+    ): PerformanceTrace? = emitter.begin(operation, trigger, interaction)
 
     /** Emits a typed, bounded phase for a trace created in the current diagnostic session. */
     fun record(
@@ -484,6 +513,7 @@ internal object PerformanceDiagnostics {
         sendStage: PerformanceSendStage? = null,
         connectivity: PerformanceConnectivity? = null,
         attachmentState: PerformanceAttachmentState? = null,
+        perceivedLoading: PerformancePerceivedLoading? = null,
     ) {
         emitter.record(
             trace,
@@ -499,6 +529,7 @@ internal object PerformanceDiagnostics {
             sendStage,
             connectivity,
             attachmentState,
+            perceivedLoading,
         )
     }
 

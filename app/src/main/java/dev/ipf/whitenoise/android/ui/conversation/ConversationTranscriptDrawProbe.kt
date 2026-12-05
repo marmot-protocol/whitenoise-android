@@ -3,12 +3,17 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.os.SystemClock
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WarmResumeConversationPhase
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
 
-/** Test-only content evidence from recorded transcript layers and actual Android root draws; never persisted. */
+/**
+ * Test-only content evidence from recorded transcript layers and actual Android root draws; never persisted.
+ * [drawn] also tells an open `text_send_bubble` interaction when its optimistic row first paints.
+ */
 internal object ConversationTranscriptDrawProbe {
     @Volatile
     var observer: ((ConversationTranscriptDraw) -> Unit)? = null
@@ -69,6 +74,11 @@ internal object ConversationTranscriptDrawProbe {
         rows: List<TimelineMessage>,
         layout: LazyListLayoutInfo,
     ) {
+        InteractionPerformance.awaitedRowKey?.let { key ->
+            if (layout.visibleItemsInfo.any { it.key == key }) {
+                InteractionPerformance.usefulFrame(PerformanceInteraction.TEXT_SEND_BUBBLE)
+            }
+        }
         if (!isObserving()) return
         val evidence =
             ConversationTranscriptDraw(

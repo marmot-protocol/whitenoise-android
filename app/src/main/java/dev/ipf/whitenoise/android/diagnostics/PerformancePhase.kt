@@ -164,4 +164,11 @@ internal enum class PerformancePhase(
     FORWARD_SOURCE_DOWNLOAD_RETURN("forward_source_download_return"),
     FORWARD_SOURCE_READY("forward_source_ready"),
     FORWARD_COMPLETE("forward_complete"),
+    INPUT_DISPATCH("input_dispatch"),
+    FIRST_FRAME("first_frame"),
+    USEFUL_FRAME("useful_frame"),
+    SETTLED("settled"),
+    BLANK_FRAMES("blank_frames"),
+    JANK_SUMMARY("jank_summary"),
+    LOADING_VISIBLE("loading_visible"),
 }
