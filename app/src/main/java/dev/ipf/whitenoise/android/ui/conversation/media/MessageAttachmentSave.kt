@@ -19,38 +19,39 @@ internal suspend fun saveMessageMediaAttachments(
     attachments: List<IndexedAttachment>,
     mine: Boolean,
     documentSaveFallback: DocumentSaveFallback? = null,
-): MessageAttachmentSaveSummary {
-    var savedCount = 0
-    var firstFailure: Throwable? = null
-    val saveContext =
-        MessageAttachmentSaveContext(
-            androidContext = context,
-            controller = controller,
-            messageIdHex = messageIdHex,
-            mine = mine,
-            documentSaveFallback = documentSaveFallback,
-            requireOwner = controller.attachmentExportOwnerCheck(),
+): MessageAttachmentSaveSummary =
+    trackAttachmentSave(controller.conversationAccountRef) {
+        var savedCount = 0
+        var firstFailure: Throwable? = null
+        val saveContext =
+            MessageAttachmentSaveContext(
+                androidContext = context,
+                controller = controller,
+                messageIdHex = messageIdHex,
+                mine = mine,
+                documentSaveFallback = documentSaveFallback,
+                requireOwner = controller.attachmentExportOwnerCheck(),
+            )
+        attachments.forEach { (attachmentIndex, reference) ->
+            val result =
+                runCatching<Boolean> {
+                    saveMessageMediaAttachment(saveContext, attachmentIndex, reference)
+                }.mapCatching { saved ->
+                    check(saved) { "MediaStore save returned false" }
+                    true
+                }.onFailure {
+                    it.rethrowParentCancellation()
+                }
+            val saved = result.getOrDefault(false)
+            if (saved) savedCount += 1
+            if (!saved && firstFailure == null) firstFailure = result.exceptionOrNull()
+        }
+        MessageAttachmentSaveSummary(
+            savedCount = savedCount,
+            totalCount = attachments.size,
+            firstFailure = firstFailure,
         )
-    attachments.forEach { (attachmentIndex, reference) ->
-        val result =
-            runCatching<Boolean> {
-                saveMessageMediaAttachment(saveContext, attachmentIndex, reference)
-            }.mapCatching { saved ->
-                check(saved) { "MediaStore save returned false" }
-                true
-            }.onFailure {
-                it.rethrowParentCancellation()
-            }
-        val saved = result.getOrDefault(false)
-        if (saved) savedCount += 1
-        if (!saved && firstFailure == null) firstFailure = result.exceptionOrNull()
     }
-    return MessageAttachmentSaveSummary(
-        savedCount = savedCount,
-        totalCount = attachments.size,
-        firstFailure = firstFailure,
-    )
-}
 
 internal fun Throwable.rethrowParentCancellation() {
     when (this) {

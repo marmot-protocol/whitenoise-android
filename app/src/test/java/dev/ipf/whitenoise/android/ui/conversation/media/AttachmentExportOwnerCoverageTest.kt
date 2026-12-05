@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.state.AttachmentSaveSettlement
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
@@ -19,6 +20,8 @@ import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -95,6 +98,7 @@ class AttachmentExportOwnerCoverageTest {
             val source = appModuleSource("$MAIN_ROOT/$path")
             assertTrue("$path must pass $ownerCheck", ownerCheck in source)
             assertTrue("$path must not pass an empty owner check", EMPTY_OWNER_CHECK !in source)
+            assertTrue("$path must let Sign Out & Wipe settle its Save", SETTLED_SAVE in source)
         }
         PROFILE_IMAGE_CALLERS.forEach { path ->
             val calls = EXPORT_CALL.findAll(appModuleSource("$MAIN_ROOT/$path"))
@@ -132,6 +136,35 @@ class AttachmentExportOwnerCoverageTest {
 
             assertTrue(failure is CancellationException)
             assertNull("the entry must never be published", provider.updatedValues)
+            assertEquals(1, provider.deleteCount)
+        }
+
+    /**
+     * Sign Out & Wipe settling the account's Saves keeps the attachment already published, cancels the one still
+     * writing and returns only once that Save has deleted its pending entry.
+     */
+    @Test
+    fun wipeSettlementCancelsTheSaveStillWritingBeforeItReturns() =
+        runBlocking {
+            val controller = controllerWithOwnImage(count = 2)
+            var settlement: Job? = null
+            var deletesWhenSettled = -1
+
+            val failure =
+                saveWhileWriting(controller, holdWhen = { provider.updatedValues != null }) {
+                    settlement =
+                        launch(Dispatchers.Default) {
+                            AttachmentSaveSettlement.settle(ACCOUNT_REF)
+                            deletesWhenSettled = provider.deleteCount
+                        }
+                    delay(SETTLE_HOLD_MS)
+                    assertTrue("settling must wait for the Save still writing", checkNotNull(settlement).isActive)
+                }
+            checkNotNull(settlement).join()
+
+            assertTrue(failure is CancellationException)
+            assertEquals(0, provider.updatedValues?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+            assertEquals("the pending entry is gone before settling returns", 1, deletesWhenSettled)
             assertEquals(1, provider.deleteCount)
         }
 
@@ -277,6 +310,8 @@ class AttachmentExportOwnerCoverageTest {
         const val LAUNCHERS = "$MAIN_ROOT/ui/conversation/media/AttachmentPlatformLaunchers.kt"
         const val EXPECTED_OWNER_CHECKED_DECLARATIONS = 7
         const val EMPTY_OWNER_CHECK = "beforePublish = {}"
+        const val SETTLED_SAVE = "trackAttachmentSave("
+        const val SETTLE_HOLD_MS = 200L
         const val MESSAGE_ID = "msg-own-image"
         const val OTHER_ACCOUNT_REF = "bob"
         val OTHER_ACCOUNT_HEX = "b0".repeat(32)

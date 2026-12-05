@@ -9,12 +9,13 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentExportOwnerCheck
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaSaveOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentWithFallback
+import dev.ipf.whitenoise.android.ui.conversation.media.trackAttachmentSave
 import java.io.File
 
 /**
  * Saves a library file to Downloads, or through [fallback] when MediaStore is unavailable, and reports the outcome.
  * The save is fenced to the conversation's account: retiring it while the file is written removes the unfinished
- * entry instead of publishing it.
+ * entry instead of publishing it, and Sign Out & Wipe waits for that before it reports.
  */
 internal suspend fun saveLibraryFile(
     context: Context,
@@ -28,14 +29,16 @@ internal suspend fun saveLibraryFile(
     val outcome =
         runCatchingCancellable {
             val saved =
-                saveDocumentWithFallback(
-                    context = context,
-                    source = fetchFile(),
-                    fileName = row.reference.fileName,
-                    mediaType = row.reference.mediaType,
-                    fallback = fallback,
-                    beforePublish = requireOwner,
-                )
+                trackAttachmentSave(controller.conversationAccountRef) {
+                    saveDocumentWithFallback(
+                        context = context,
+                        source = fetchFile(),
+                        fileName = row.reference.fileName,
+                        mediaType = row.reference.mediaType,
+                        fallback = fallback,
+                        beforePublish = requireOwner,
+                    )
+                }
             check(saved) { "MediaStore save returned false" }
         }
     appState.presentMediaSaveOutcome(

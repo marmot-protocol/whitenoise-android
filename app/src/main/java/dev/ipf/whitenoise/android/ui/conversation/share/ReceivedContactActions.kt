@@ -20,24 +20,34 @@ import dev.ipf.whitenoise.android.ui.conversation.media.fileProviderUri
 import dev.ipf.whitenoise.android.ui.conversation.media.localAttachmentBytes
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeMediaFile
 import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentToDownloads
+import dev.ipf.whitenoise.android.ui.conversation.media.trackAttachmentSave
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 private enum class ReceivedContactAction { View, Add, Save }
 
-/** Saves the card to Downloads, removing the pending entry if its conversation owner changed while writing. */
+/**
+ * Saves the card to Downloads, removing the pending entry if its conversation owner changed while writing or Sign Out
+ * & Wipe of [account] cancelled the save.
+ */
 private suspend fun saveReceivedContactToDownloads(
     context: Context,
+    account: String?,
     file: File,
     fileName: String,
     ownerCurrent: () -> Boolean,
 ): Boolean =
-    withContext(Dispatchers.IO) {
-        saveDocumentToDownloads(context, file, fileName, VCARD_MIME_TYPE) {
-            if (!ownerCurrent()) throw CancellationException("contact card owner changed")
+    trackAttachmentSave(account) {
+        withContext(Dispatchers.IO) {
+            val save = coroutineContext
+            saveDocumentToDownloads(context, file, fileName, VCARD_MIME_TYPE) {
+                save.ensureActive()
+                if (!ownerCurrent()) throw CancellationException("contact card owner changed")
+            }
         }
     }
 
@@ -125,7 +135,10 @@ internal fun ReceivedContactActions(
                     return@launch
                 }
                 if (action == ReceivedContactAction.Save) {
-                    val success = saveReceivedContactToDownloads(context, file, reference.fileName) { ownerCurrent() }
+                    val success =
+                        saveReceivedContactToDownloads(context, ownerAccount, file, reference.fileName) {
+                            ownerCurrent()
+                        }
                     if (ownerCurrent()) {
                         if (success) appState.present(saved) else error = failed
                     }

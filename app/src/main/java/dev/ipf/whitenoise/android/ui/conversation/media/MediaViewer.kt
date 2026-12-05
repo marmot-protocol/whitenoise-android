@@ -561,66 +561,68 @@ internal fun FullScreenMediaViewer(
                         val owned = selected.mine
                         val controller = pageController(selected)
                         scope.launch {
-                            val exportContext = currentCoroutineContext()
-                            val beforePublish = {
-                                exportContext.ensureActive()
-                                requireExportPageOwner(selected, controller)
-                            }
-                            val outcome =
-                                runCatchingCancellable {
-                                    beforePublish()
-                                    val saved =
-                                        if (MediaReferenceSupport.isVideoMedia(ref)) {
-                                            withMaterializedVideoFile(
-                                                context,
-                                                controller,
-                                                msgId,
-                                                attachmentIndex,
-                                                ref,
-                                                owned,
-                                            ) {
-                                                withContext(Dispatchers.IO) {
-                                                    saveVideoToGallery(
-                                                        context,
-                                                        it,
-                                                        ref.fileName,
-                                                        ref.mediaType,
-                                                        beforePublish,
-                                                    )
-                                                }
-                                            }
-                                        } else {
-                                            // Explicit Save streams the verified image into MediaStore,
-                                            // without the preview budget or a whole-image array.
-                                            attachmentSource(
-                                                controller,
-                                                msgId,
-                                                attachmentIndex,
-                                                ref,
-                                                owned,
-                                            ).use { source ->
-                                                withContext(Dispatchers.IO) {
-                                                    saveImageToGallery(
-                                                        context,
-                                                        source,
-                                                        ref.fileName,
-                                                        ref.mediaType,
-                                                        beforePublish,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    check(saved) { "MediaStore save returned false" }
+                            trackAttachmentSave(controller.conversationAccountRef) {
+                                val exportContext = currentCoroutineContext()
+                                val beforePublish = {
+                                    exportContext.ensureActive()
+                                    requireExportPageOwner(selected, controller)
                                 }
-                            snackbarHostState.showSnackbar(
-                                mediaSaveSnackbarVisuals(
-                                    context = context,
-                                    outcome = outcome,
-                                    successTitleRes = R.string.media_saved,
-                                    failureTitleRes = R.string.media_save_failed,
-                                    operationCode = "MEDIA_VIEWER_SAVE",
-                                ),
-                            )
+                                val outcome =
+                                    runCatchingCancellable {
+                                        beforePublish()
+                                        val saved =
+                                            if (MediaReferenceSupport.isVideoMedia(ref)) {
+                                                withMaterializedVideoFile(
+                                                    context,
+                                                    controller,
+                                                    msgId,
+                                                    attachmentIndex,
+                                                    ref,
+                                                    owned,
+                                                ) {
+                                                    withContext(Dispatchers.IO) {
+                                                        saveVideoToGallery(
+                                                            context,
+                                                            it,
+                                                            ref.fileName,
+                                                            ref.mediaType,
+                                                            beforePublish,
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                // Explicit Save streams the verified image into MediaStore,
+                                                // without the preview budget or a whole-image array.
+                                                attachmentSource(
+                                                    controller,
+                                                    msgId,
+                                                    attachmentIndex,
+                                                    ref,
+                                                    owned,
+                                                ).use { source ->
+                                                    withContext(Dispatchers.IO) {
+                                                        saveImageToGallery(
+                                                            context,
+                                                            source,
+                                                            ref.fileName,
+                                                            ref.mediaType,
+                                                            beforePublish,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        check(saved) { "MediaStore save returned false" }
+                                    }
+                                snackbarHostState.showSnackbar(
+                                    mediaSaveSnackbarVisuals(
+                                        context = context,
+                                        outcome = outcome,
+                                        successTitleRes = R.string.media_saved,
+                                        failureTitleRes = R.string.media_save_failed,
+                                        operationCode = "MEDIA_VIEWER_SAVE",
+                                    ),
+                                )
+                            }
                         }
                     }
                 },

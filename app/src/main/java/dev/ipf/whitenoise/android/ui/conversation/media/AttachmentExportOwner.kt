@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import dev.ipf.whitenoise.android.state.AttachmentSaveSettlement
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isAccountTeardownRequested
 import kotlinx.coroutines.CancellationException
@@ -11,7 +12,7 @@ import kotlinx.coroutines.CancellationException
  * the owner current, so a save the user started still completes across them.
  *
  * The check throws [CancellationException], which keeps a MediaStore entry pending, deletes it and skips the
- * destination picker.
+ * destination picker. Sign Out & Wipe also settles each Save run through [trackAttachmentSave] before it reports.
  */
 internal fun ConversationController.attachmentExportOwnerCheck(): () -> Unit {
     val account = conversationAccountRef
@@ -21,9 +22,16 @@ internal fun ConversationController.attachmentExportOwnerCheck(): () -> Unit {
     return {
         val current =
             account != null &&
+                !AttachmentSaveSettlement.isSettling(account) &&
                 !isAccountTeardownRequested() &&
                 appState.runtimeGeneration == runtime &&
                 (!listedAtStart || appState.accounts.any { it.label == account })
         if (!current) throw CancellationException("attachment save account retired")
     }
 }
+
+/** Runs one explicit Save so that wiping [account] cancels it and waits for it before the wipe reports. */
+internal suspend fun <T> trackAttachmentSave(
+    account: String?,
+    save: suspend () -> T,
+): T = if (account == null) save() else AttachmentSaveSettlement.track(account, save)
