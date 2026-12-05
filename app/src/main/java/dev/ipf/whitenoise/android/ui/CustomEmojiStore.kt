@@ -154,9 +154,10 @@ internal class CustomEmojiStore(
         bytes: ByteArray,
     ): CustomEmojiSaveResult {
         val extension = imageExtension(bytes, domain()) ?: return CustomEmojiSaveResult.NotAnImage
+        val clean = sanitizedEmojiBytes(bytes, domain()) ?: return CustomEmojiSaveResult.NotAnImage
         val written =
             try {
-                write(code, extension, bytes)
+                write(code, extension, clean)
                 true
             } catch (_: IOException) {
                 false
@@ -256,6 +257,30 @@ internal fun customEmojiDomain(context: android.content.Context): dev.ipf.whiten
     val app = context.applicationContext as? dev.ipf.whitenoise.android.WhiteNoiseApplication
     return dev.ipf.whitenoise.android.media.MediaTrustDomain
         .local(app?.initializedAppState()?.activeAccountRef)
+}
+
+/**
+ * [bytes] without EXIF, XMP, IPTC or comment metadata, or null when they cannot be cleaned safely: an
+ * unrecognized container, or an EXIF orientation that stripping would turn into a sideways image. An
+ * animation is cleaned only if it is still an animation afterwards.
+ */
+internal fun sanitizedEmojiBytes(
+    bytes: ByteArray,
+    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain =
+        dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
+            .current(),
+): ByteArray? {
+    val pipeline = dev.ipf.whitenoise.android.media.MediaPipeline
+    return if (pipeline.imageAnimationStatus(bytes) == dev.ipf.whitenoise.android.media.ImageAnimationStatus.ANIMATED) {
+        pipeline.sanitizeAnimatedImageMetadata(bytes, domain)
+    } else {
+        val orientation = pipeline.readExifOrientation(bytes, domain)
+        if (orientation == null || pipeline.exifOrientationRequiresPixelTransform(orientation)) {
+            null
+        } else {
+            pipeline.stripOriginalImageMetadata(bytes)
+        }
+    }
 }
 
 /** File extension for a decodable image, from its content rather than its name, inspected in [domain]. */

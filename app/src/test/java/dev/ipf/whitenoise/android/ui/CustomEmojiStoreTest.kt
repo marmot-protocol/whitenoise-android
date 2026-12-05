@@ -2,6 +2,11 @@ package dev.ipf.whitenoise.android.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.exifinterface.media.ExifInterface
+import dev.ipf.whitenoise.android.core.twoFrameGif
+import dev.ipf.whitenoise.android.media.ImageAnimationStatus
+import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.state.readLocalEmojiArtwork
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -154,5 +159,69 @@ class CustomEmojiStoreTest {
             val store = CustomEmojiStore(directory).apply { load() }
             assertEquals(listOf(":ok:"), store.emoji.entries.map { it.shortcode })
             assertNull(store.emoji[":broken:"])
+        }
+
+    private fun jpegWithLocation(): ByteArray {
+        val file = folder.newFile()
+        file.writeBytes(image(Bitmap.CompressFormat.JPEG))
+        ExifInterface(file.absolutePath).apply {
+            setAttribute(ExifInterface.TAG_MAKE, "Private device")
+            setAttribute(ExifInterface.TAG_MODEL, "Private model")
+            setLatLong(48.8584, 2.2945)
+            saveAttributes()
+        }
+        val bytes = file.readBytes()
+        val source = ExifInterface(bytes.inputStream())
+        assertEquals("Private device", source.getAttribute(ExifInterface.TAG_MAKE))
+        assertTrue(source.latLong != null)
+        return bytes
+    }
+
+    private fun assertNoMetadata(bytes: ByteArray) {
+        val metadata = ExifInterface(bytes.inputStream())
+        assertNull(metadata.latLong)
+        assertNull(metadata.getAttribute(ExifInterface.TAG_MAKE))
+        assertNull(metadata.getAttribute(ExifInterface.TAG_MODEL))
+        assertNull(metadata.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+    }
+
+    /** An imported photo keeps no location or device metadata in the stored file, so every upload is clean. */
+    @Test
+    fun importedPhotoMetadataIsNotStored() =
+        runBlocking {
+            val directory = folder.newFolder("emoji")
+            val store = CustomEmojiStore(directory)
+            assertEquals(CustomEmojiSaveResult.Saved, store.save("photo", jpegWithLocation()))
+            assertNoMetadata(directory.resolve("photo.jpg").readBytes())
+            assertTrue(store.emoji[":photo:"]!!.image.width > 0)
+        }
+
+    /** A file stored before import was sanitized is cleaned when it is read for sending. */
+    @Test
+    fun previouslyStoredPhotoIsCleanedWhenRead() {
+        val directory = folder.newFolder("emoji")
+        directory.resolve("old.jpg").writeBytes(jpegWithLocation())
+        assertNoMetadata(readLocalEmojiArtwork(directory, listOf(":old:")).single().bytes)
+    }
+
+    @Test
+    fun staticPngStillSaves() =
+        runBlocking {
+            val directory = folder.newFolder("emoji")
+            val saved = CustomEmojiStore(directory).save("flat", image(Bitmap.CompressFormat.PNG))
+            assertEquals(CustomEmojiSaveResult.Saved, saved)
+            assertTrue(CustomEmojiStore(directory).apply { load() }.emoji[":flat:"]!!.image.width > 0)
+        }
+
+    /** A GIF animation loses its comment block but keeps both frames. */
+    @Test
+    fun animatedGifStaysAnimatedAndLosesItsComment() =
+        runBlocking {
+            val directory = folder.newFolder("emoji")
+            val store = CustomEmojiStore(directory)
+            assertEquals(CustomEmojiSaveResult.Saved, store.save("spin", twoFrameGif(comment = "private note")))
+            val stored = directory.resolve("spin.gif").readBytes()
+            assertEquals(ImageAnimationStatus.ANIMATED, MediaPipeline.imageAnimationStatus(stored))
+            assertFalse(String(stored, Charsets.ISO_8859_1).contains("private note"))
         }
 }
