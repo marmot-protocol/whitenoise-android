@@ -24,6 +24,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
@@ -38,6 +41,9 @@ private val BLUE_PNG =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
     )
 
+/** Robolectric supplies the codec transport and ExifInterface that read-time metadata cleaning uses. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class CustomEmojiSendTest {
     @get:Rule
     val folder = TemporaryFolder()
