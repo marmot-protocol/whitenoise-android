@@ -99,6 +99,7 @@ internal fun WindowSecureFlag(enabled: Boolean = true) {
  * Earlier versions have no accessibility switch and keep their behavior. Autofill returns to its previous value and
  * the accessibility mode to AUTO when this leaves composition.
  */
+@Suppress("FunctionNaming")
 @Composable
 internal fun SecretSurfaceProtection() {
     val view = LocalView.current
