@@ -337,6 +337,24 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** Opening or closing the message menu restarts the keyboard effects without recomposing ConversationScreen. */
+    @Test
+    fun menuOpenStateIsReadOutsideTheConversationRootScope() {
+        val conversation = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
+        // A value-returning composable has no restart scope, so its composition reads recompose its caller.
+        val backdrop = appModuleSource("$conversation/ConversationMenuImeHandoff.kt").functionBody(
+            "conversationMenuImeBackdrop",
+        )
+        assertFalse(
+            "conversationMenuImeBackdrop must key menu effects in MenuImeRestoreEffects",
+            Regex("""LaunchedEffect\([^)]*openActionMenuId""").containsMatchIn(backdrop),
+        )
+        assertFalse(
+            "conversationMenuImeBackdrop must not read the open menu during composition",
+            "openActionMenuIdState.value" in backdrop,
+        )
+    }
+
     /** Mention names convert through a memo, read one account's revision and defer fetches. */
     @Test
     fun mentionResolutionStaysOffTheCompositionHotPath() {
