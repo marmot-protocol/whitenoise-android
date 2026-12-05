@@ -4,6 +4,7 @@ import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.IOException
+import java.io.Reader
 
 private const val PDFA_NAMESPACE = "http://www.aiim.org/pdfa/ns/id/"
 private const val RDF_NAMESPACE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
@@ -49,9 +50,9 @@ private class PdfaIdentificationReader {
     private val value = StringBuilder()
 
     /** Reads a packet whose prolog has already been checked, keeping any identification found before a read error. */
-    fun read(text: String) {
+    fun read(input: Reader) {
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-        parser.setInput(text.reader())
+        parser.setInput(input)
         var nodes = 0
         while (!complete) {
             val event = parser.next()
@@ -178,7 +179,7 @@ private fun pdfaIdentification(packet: ByteArray): Map<String, String> {
     if (!prologEndsAtElement(text)) return emptyMap()
     val reader = PdfaIdentificationReader()
     try {
-        reader.read(text)
+        text.reader().use(reader::read)
     } catch (_: XmlPullParserException) {
         // Malformed XML: keep what was read.
     } catch (_: IOException) {
