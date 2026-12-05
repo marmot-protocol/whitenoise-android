@@ -44,14 +44,6 @@
         "test_ids": [
           "MED-043"
         ]
-      },
-      {
-        "surface": "Random neutral names for outgoing photos and videos",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/MediaPipeline.kt",
-        "anchor": "internal fun defaultVideoFileName(",
-        "test_ids": [
-          "MED-082"
-        ]
       }
     ]
   },

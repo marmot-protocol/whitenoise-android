@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.OutgoingMediaNames
 import dev.ipf.whitenoise.android.state.DraftStoredFile
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
@@ -246,7 +247,7 @@ internal class PhotoDraftStager(
                         }
                         MessageDraftAttachmentFfi(
                             id = attachmentId,
-                            fileName = MediaPipeline.randomMediaFileName(rendered.image.fileExtension),
+                            fileName = OutgoingMediaNames.randomFileName(rendered.image.fileExtension),
                             mediaType = rendered.image.mediaType,
                             plaintext = rendered.image.bytes,
                             dim = "${rendered.image.width}x${rendered.image.height}",

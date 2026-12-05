@@ -14,7 +14,7 @@
       {
         "surface": "Staged gallery photos get a random neutral name",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/editor/PhotoDraftStager.kt",
-        "anchor": "MediaPipeline.randomMediaFileName(rendered.image.fileExtension)",
+        "anchor": "OutgoingMediaNames.randomFileName(rendered.image.fileExtension)",
         "test_ids": [
           "MED-082"
         ]

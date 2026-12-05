@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import dev.ipf.whitenoise.android.media.DocumentImageSniff
 import dev.ipf.whitenoise.android.media.ImageAnimationStatus
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.OutgoingMediaNames
 import dev.ipf.whitenoise.android.media.VideoScrubResult
 import dev.ipf.whitenoise.android.media.dropKeptOversizedCacheEntries
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -166,7 +168,7 @@ internal class ConversationAttachmentReader(
                             queryDisplayName(context.contentResolver, uri) ?: "animated-image",
                         )
                     } else {
-                        MediaPipeline.defaultOriginalImageFileName(sanitizedMediaType)
+                        OutgoingMediaNames.defaultImageFileName(sanitizedMediaType)
                     },
                 dim = MediaPipeline.imageDimOrNull(sanitized),
             ),
@@ -195,7 +197,7 @@ internal class ConversationAttachmentReader(
                     if (keepProviderName) {
                         MediaPipeline.swapExtensionToJpg(queryDisplayName(context.contentResolver, uri) ?: "image.jpg")
                     } else {
-                        MediaPipeline.defaultOriginalImageFileName(MediaPipeline.RECOMPRESSED_MIME)
+                        OutgoingMediaNames.defaultImageFileName(MediaPipeline.RECOMPRESSED_MIME)
                     }
                 ImageAttachmentReadOutcome(
                     PendingAttachment(
@@ -276,7 +278,7 @@ internal class ConversationAttachmentReader(
     ) {
         val resolvedMime = normalizeDocumentMime(ownedMime ?: safeGetType(context.contentResolver, uri))
         val remainingBytes = (bytesBudget - state.totalBytes).coerceAtLeast(0L)
-        val sniffedImageMime = MediaPipeline.sniffDocumentImageMediaType(context.contentResolver, uri)
+        val sniffedImageMime = DocumentImageSniff.mediaType(context.contentResolver, uri)
         if (isImageDocumentPick(resolvedMime, sniffedImageMime)) {
             readSanitizedImageDocument(uri, remainingBytes, state, pick)
         } else {
@@ -576,7 +578,7 @@ internal class ConversationAttachmentReader(
                     PendingAttachment(
                         plaintextBytes = ByteArray(0),
                         mediaType = mediaType,
-                        fileName = MediaPipeline.defaultVideoFileName(mediaType),
+                        fileName = OutgoingMediaNames.defaultVideoFileName(mediaType),
                         dim = "${poster.width}x${poster.height}",
                         thumbhash = poster.thumbhash,
                         sourceFile = source,
