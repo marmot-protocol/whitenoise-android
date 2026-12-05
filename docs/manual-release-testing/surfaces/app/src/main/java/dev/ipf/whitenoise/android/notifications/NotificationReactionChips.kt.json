@@ -4,7 +4,7 @@
   "categories": {
     "notification_content_contracts": [
       {
-        "surface": "quick-reaction pictures for Android's conversation card: centered custom artwork and text emoji on one tile",
+        "surface": "quick-reaction pictures for Android's conversation card: custom artwork and text emoji with layout-direction-aware alignment",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationReactionChips.kt",
         "anchor": "internal suspend fun notificationReactionChipArtwork(",
         "test_ids": [
