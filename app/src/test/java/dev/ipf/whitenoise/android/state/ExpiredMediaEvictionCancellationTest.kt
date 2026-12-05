@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -12,7 +15,9 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
+import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -28,11 +33,19 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /** Expiry eviction runs through the playback purge even when the sweep that started it is cancelled. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class ExpiredMediaEvictionCancellationTest {
+    private val context: Context by lazy { ApplicationProvider.getApplicationContext() }
+    private val card =
+        LocalNotificationFormatter.conversationDismissalKey(
+            ConversationTimelineTestIds.ACCOUNT_REF,
+            ConversationTimelineTestIds.GROUP_ID,
+        )
+
     /** A cancelled sweep still purges the expired message's playback copy. */
     @Test
     fun cancellingTheSweepMidEvictionStillPurgesTheExpiredPlaybackCopy() =
@@ -231,10 +244,99 @@ class ExpiredMediaEvictionCancellationTest {
             }
         }
 
+    /**
+     * Closing the chat while its own sweep waits for MDK's report still applies that report: the chat's notification
+     * and the pruned rows' playback copies go, in this group and in any other group the sweep pruned. The closed chat
+     * gets no timeline publication.
+     */
+    @Test
+    fun closingTheChatBeforeItsSweepReportArrivesStillFinishesTheCleanupWithoutPublishing() =
+        runBlocking {
+            val entered = CountDownLatch(1)
+            val reported = CountDownLatch(1)
+            val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            val nowMillis = AtomicLong(NOW_MILLIS)
+            val otherHash = "ee".repeat(32)
+            val scripted = expiringVoiceNoteSubscriptions()
+            val reports =
+                listOf(prunedOutcome(ConversationTimelineTestIds.GROUP_ID, HASH), prunedOutcome("g2", otherHash))
+            val controller =
+                ConversationController(
+                    appState =
+                        conversationTimelineTestAppState(
+                            scripted.subscriptions,
+                            marmotRuntime = AppMarmotRuntime("test", sweepingMarmot(entered, reported, reports)),
+                            marmotIoDispatcher = io,
+                        ),
+                    initialGroup = conversationTimelineTestGroup(),
+                    initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                    groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                    clockMillis = nowMillis::get,
+                    startOnConstruction = true,
+                )
+            val notifications = context.getSystemService(NotificationManager::class.java)
+            val prunedCopy = playbackCopy(context.cacheDir, MediaCacheDirs.VOICE, EXPIRED, "m4a", HASH)
+            val otherGroupCopy = playbackCopy(context.cacheDir, MediaCacheDirs.VIDEO, "e2e2", "mp4", otherHash)
+            try {
+                awaitConversationCondition { controller.timeline.size == 1 }
+                // The row is now past its deadline, so any later publication would drop it from the timeline.
+                nowMillis.set(NOW_MILLIS + 5_000L)
+                controller.signalForegroundSweepScheduleChanged()
+                awaitConversationCondition { entered.count == 0L }
+                postConversationCard(notifications)
+
+                controller.onCleared()
+                reported.countDown()
+                val scopeJob = checkNotNull(controller.controllerScope.coroutineContext[Job])
+                awaitConversationCondition { scopeJob.isCompleted }
+
+                assertFalse("the pruned row's playback copy is purged after the chat closed", prunedCopy.exists())
+                assertFalse("another pruned group's copy is purged after the chat closed", otherGroupCopy.exists())
+                val cards = notifications.activeNotifications.map { it.tag to it.id }
+                assertFalse("the chat's notification is dismissed after the chat closed", card.tag to card.id in cards)
+                assertEquals("the closed chat's timeline is not republished", 1, controller.timeline.size)
+            } finally {
+                reported.countDown()
+                listOf(prunedCopy, otherGroupCopy).forEach(File::delete)
+                notifications.cancelAll()
+                controller.onCleared()
+                awaitOpenedTimelineSubscriptionsClosed(scripted)
+                io.close()
+            }
+        }
+
+    /** One sent voice note that expires a second after [NOW_MILLIS], with the attachment hashed [HASH]. */
+    private fun expiringVoiceNoteSubscriptions(): ScriptedConversationLiveSubscriptions {
+        val record =
+            timelineRecord(messageId = EXPIRED, timelineAt = 1uL).copy(
+                direction = "sent",
+                retentionExpiresAt = (NOW_MILLIS / 1_000L).toULong() + 1uL,
+                media = MessageAttachments.acceptedOutcomes(listOf(reference())),
+            )
+        val page = TimelinePageFfi(messages = listOf(record), hasMoreBefore = false, hasMoreAfter = false)
+        return ScriptedConversationLiveSubscriptions(
+            timelineScripts = listOf(ScriptedConversationTimelineSubscription(page)),
+            group = conversationTimelineTestGroup(),
+        )
+    }
+
+    private fun postConversationCard(notifications: NotificationManager) {
+        notifications.createNotificationChannel(
+            NotificationChannel(TEST_CHANNEL, "Test", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val notification =
+            NotificationCompat
+                .Builder(context, TEST_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .build()
+        notifications.notify(card.tag, card.id, notification)
+    }
+
     /** An engine whose sweep commits a prune on entry and hands back its report only once [reported] opens. */
     private fun sweepingMarmot(
         entered: CountDownLatch,
         reported: CountDownLatch,
+        groups: List<RetentionSweepGroupOutcomeFfi> = listOf(prunedOutcome("g1", HASH)),
     ): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -245,7 +347,7 @@ class ExpiredMediaEvictionCancellationTest {
                 method.name.startsWith("sweepExpiredRetention") -> {
                     entered.countDown()
                     check(reported.await(5, TimeUnit.SECONDS)) { "the test never released the sweep report" }
-                    RetentionSweepReportFfi(groups = listOf(prunedOutcome("g1", HASH)))
+                    RetentionSweepReportFfi(groups = groups)
                 }
                 method.name == "toString" -> "SweepingMarmotFake"
                 method.name == "hashCode" -> System.identityHashCode(proxy)
@@ -298,5 +400,7 @@ class ExpiredMediaEvictionCancellationTest {
         const val PLAYING = "a1a1"
         val OTHER_HASH = "dd".repeat(32)
         val HASH = "aa".repeat(32)
+        const val NOW_MILLIS = 1_700_000_000_000L
+        const val TEST_CHANNEL = "expiry-test"
     }
 }

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -22,18 +23,20 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
             // eviction (#334) — for this group here, with precise keys
             // from the loaded timeline; any other pruned group of the
             // account goes through the shared closed-conversation path.
-            val outcome =
-                appState.runRetentionSweep(account, nowMillis, handledGroupIdHex = group.groupIdHex)
-            if (outcome != null) {
-                // MDK has pruned these rows and will not report them again: leaving the chat now must not skip
-                // the notification dismissal or the eviction of their decrypted copies.
-                withContext(NonCancellable) {
+            // MDK reports a committed prune only once, so once the sweep is admitted its report and the cleanup it
+            // drives finish together, like the background sweep's: leaving the chat while the report is on its way
+            // must not skip the notification dismissal or the eviction of the pruned rows' decrypted copies.
+            withContext(NonCancellable) {
+                val outcome = appState.runRetentionSweep(account, nowMillis, handledGroupIdHex = group.groupIdHex)
+                if (outcome != null) {
                     if (outcome.prunedMessages > 0uL) {
                         appState.dismissConversationNotifications(account, group.groupIdHex)
                     }
                     evictExpiredMediaCaches(account, outcome.mediaCiphertextSha256.toSet())
                 }
             }
+            // A chat closed while its sweep finished is not republished.
+            coroutineContext.ensureActive()
             publishTimelineFromIndexes()
         }
         awaitForegroundDisappearingSweepSchedule()
