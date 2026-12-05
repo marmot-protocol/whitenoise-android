@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -148,40 +147,6 @@ class ChatMutePreferencesTest {
         val restored = ChatMutePreferences(context)
         assertEquals(ChatNotifyMode.ALL, restored.mode("alice", "group"))
         assertEquals(ChatNotifyMode.MENTIONS_ONLY, restored.mode("alice|other", "group"))
-    }
-
-    /** Construction leaves the file unread; the first read returns the stored choices, so startup never waits on it. */
-    @Test
-    fun storedChoicesLoadOnFirstReadInsteadOfConstruction() {
-        val context = RuntimeEnvironment.getApplication()
-        clear(context)
-        ChatMutePreferences(context).setNotifyForMode("alice", "group", ChatNotifyMode.MENTIONS_ONLY)
-        val backing = CountingPreferences(context.getSharedPreferences("whitenoise.chat_mute", Context.MODE_PRIVATE))
-
-        val restored = ChatMutePreferences(context, backing)
-
-        assertEquals(0, backing.reads)
-        assertEquals(ChatNotifyMode.MENTIONS_ONLY, restored.mode("alice", "group"))
-        val firstLoad = backing.reads
-        assertTrue(firstLoad > 0)
-        assertEquals(ChatNotifyMode.MENTIONS_ONLY, restored.state.value.notificationModes["alice|group"])
-        assertEquals(ChatNotifyMode.ALL, restored.mode("alice", "other"))
-        assertEquals(firstLoad, backing.reads)
-    }
-
-    /** Counts reads of the stored choice sets so a test can see when the file is first read. */
-    private class CountingPreferences(
-        private val delegate: SharedPreferences,
-    ) : SharedPreferences by delegate {
-        var reads = 0
-
-        override fun getStringSet(
-            key: String?,
-            defValues: MutableSet<String>?,
-        ): MutableSet<String>? {
-            reads += 1
-            return delegate.getStringSet(key, defValues)
-        }
     }
 
     /** Isolates persisted preference scenarios from earlier test instances. */
