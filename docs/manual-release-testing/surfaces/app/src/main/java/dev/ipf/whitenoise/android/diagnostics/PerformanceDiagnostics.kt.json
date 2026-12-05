@@ -5,14 +5,6 @@
     "source_coverage": [
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt",
-        "surface": "Connection phase diagnostic vocabulary",
-        "anchor": "CONNECTION_SESSION_ATTEMPT",
-        "test_ids": [
-          "CHL-030"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt",
         "surface": "Account-switch diagnostic vocabulary",
         "anchor": "ACCOUNT_SWITCH(\"account_switch\")",
         "test_ids": [
