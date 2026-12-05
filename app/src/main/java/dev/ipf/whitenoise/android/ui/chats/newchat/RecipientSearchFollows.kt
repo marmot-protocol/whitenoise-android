@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -19,6 +23,21 @@ internal class RecipientSearchFollows(
     }
 
     suspend fun await(): Set<String> = ids.await()
+}
+
+/**
+ * The follow list read for the active account, created once per account snapshot rather than per keystroke.
+ * It is null without an active account.
+ */
+@Composable
+internal fun rememberRecipientSearchFollows(appState: WhiteNoiseAppState): RecipientSearchFollows? {
+    val activeAccountRef = appState.activeAccountRef
+    val scope = rememberCoroutineScope()
+    return remember(activeAccountRef, appState.runtimeGeneration, appState.relationshipRevision) {
+        activeAccountRef?.let { ref ->
+            RecipientSearchFollows(scope) { appState.marmotIo { accountFollows(ref) } }
+        }
+    }
 }
 
 /**

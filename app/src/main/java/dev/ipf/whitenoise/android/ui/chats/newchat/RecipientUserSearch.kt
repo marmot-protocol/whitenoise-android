@@ -16,7 +16,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -188,14 +187,7 @@ internal fun rememberRecipientUserSearchState(
             retryKey = retryKey,
             runtimeGeneration = appState.runtimeGeneration,
         )
-    // The follow list is read once per account snapshot, not per keystroke, and overlaps the debounce.
-    val followScope = rememberCoroutineScope()
-    val follows =
-        remember(activeAccountRef, appState.runtimeGeneration, appState.relationshipRevision) {
-            activeAccountRef?.let { ref ->
-                RecipientSearchFollows(followScope) { appState.marmotIo { accountFollows(ref) } }
-            }
-        }
+    val follows = rememberRecipientSearchFollows(appState)
     val lastQuery = remember { arrayOf("") }
     val rawState =
         key(requestKey) {
