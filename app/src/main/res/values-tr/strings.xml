@@ -331,7 +331,7 @@
     <string name="profile_add_nickname_and_notes">Takma ad ve not ekle</string>
     <string name="profile_contact_name_hint">Ad</string>
     <string name="profile_contact_notes_hint">Notlar</string>
-    <string name="profile_contact_editor_private_hint">Takma adlar ve notlar bu cihazda kalır ve yalnızca siz görürsünüz. Profil adını yeniden göstermek için takma adı temizleyin. Takma adlar en fazla 80 karakter olabilir.</string>
+    <string name="profile_contact_editor_private_hint">Takma adlar bu cihazda bu profil için kaydedilir. Android bildirimleri eşleştirilmiş cihazlara yansıtıldığında da takma adlar görünebilir. Notlar bu cihazda kalır ve yalnızca siz görürsünüz. Profil adını yeniden göstermek için takma adı temizleyin. Takma adlar en fazla 80 karakter olabilir.</string>
     <string name="dismiss">Kapat</string>
     <string name="edit">Düzenle</string>
     <string name="edit_group_info_title">Grubu düzenle</string>

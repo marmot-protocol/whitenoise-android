@@ -333,7 +333,7 @@
     <string name="profile_add_nickname_and_notes">Ajouter un surnom et des notes</string>
     <string name="profile_contact_name_hint">Nom</string>
     <string name="profile_contact_notes_hint">Remarques</string>
-    <string name="profile_contact_editor_private_hint">Les surnoms et les notes restent sur cet appareil et vous seul pouvez les voir. Effacez le surnom pour réafficher le nom du profil. Les surnoms peuvent compter jusqu’à 80 caractères.</string>
+    <string name="profile_contact_editor_private_hint">Les surnoms sont enregistrés pour ce profil sur cet appareil. Ils peuvent apparaître dans les notifications Android, y compris lorsqu’elles sont dupliquées sur des appareils associés. Les notes restent sur cet appareil et vous seul pouvez les voir. Effacez le surnom pour réafficher le nom du profil. Un surnom peut comporter jusqu’à 80 caractères.</string>
     <string name="dismiss">Fermer</string>
     <string name="edit">Modifier</string>
     <string name="edit_group_info_title">Modifier le groupe</string>

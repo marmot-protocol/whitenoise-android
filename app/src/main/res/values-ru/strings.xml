@@ -357,7 +357,7 @@
     <string name="profile_add_nickname_and_notes">Добавить псевдоним и заметки</string>
     <string name="profile_contact_name_hint">Имя</string>
     <string name="profile_contact_notes_hint">Заметки</string>
-    <string name="profile_contact_editor_private_hint">Псевдонимы и заметки остаются на этом устройстве и видны только вам. Очистите псевдоним, чтобы снова показывать имя из профиля. Длина псевдонима — до 80 символов.</string>
+    <string name="profile_contact_editor_private_hint">Псевдонимы сохраняются для этого профиля на этом устройстве. Они могут появляться в уведомлениях Android, в том числе при дублировании уведомлений на сопряжённых устройствах. Заметки остаются на этом устройстве и видны только вам. Очистите псевдоним, чтобы снова показывать имя из профиля. Длина псевдонима — не более 80 символов.</string>
     <string name="dismiss">Закрыть</string>
     <string name="edit">Изменить</string>
     <string name="edit_group_info_title">Изменить группу</string>
