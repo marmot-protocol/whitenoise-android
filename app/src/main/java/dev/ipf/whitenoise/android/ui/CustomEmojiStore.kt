@@ -153,8 +153,9 @@ internal class CustomEmojiStore(
         code: String,
         bytes: ByteArray,
     ): CustomEmojiSaveResult {
-        val extension = imageExtension(bytes, domain()) ?: return CustomEmojiSaveResult.NotAnImage
-        val clean = sanitizedEmojiBytes(bytes, domain()) ?: return CustomEmojiSaveResult.NotAnImage
+        val extension = imageExtension(bytes, domain())
+        val clean = extension?.let { sanitizedEmojiBytes(bytes, domain()) }
+        if (extension == null || clean == null) return CustomEmojiSaveResult.NotAnImage
         val written =
             try {
                 write(code, extension, clean)
