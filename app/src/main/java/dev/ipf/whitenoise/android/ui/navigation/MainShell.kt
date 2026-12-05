@@ -731,7 +731,7 @@ internal fun MainShell(
         accountRef = appState.activeAccountRef,
         ready = chatsController.boundAccountRef == appState.activeAccountRef && !chatsController.isLoading,
         targetRevision = { chatsController.forwardTargetsRevision },
-        profileRevision = appState.profileRevisionForCompose,
+        profileRevision = { appState.profileRevisionForCompose },
         publish = {
             if (chatsController.boundAccountRef == appState.activeAccountRef && !chatsController.isLoading) {
                 appState.publishShareShortcuts(chatsController.forwardTargets())

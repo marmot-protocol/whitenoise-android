@@ -40,7 +40,7 @@ class ConversationShortcutRefreshEffectTest {
                 accountRef = "personal",
                 ready = true,
                 targetRevision = { targets.intValue.toLong() },
-                profileRevision = profile.intValue,
+                profileRevision = { profile.intValue },
                 publish = { publications += title.value },
                 refreshPins = {
                     pinRefreshes +=
@@ -88,7 +88,7 @@ class ConversationShortcutRefreshEffectTest {
                 accountRef = "personal",
                 ready = true,
                 targetRevision = { targets.intValue.toLong() },
-                profileRevision = 0,
+                profileRevision = { 0 },
                 publish = { publications += 1 },
                 refreshPins = {},
             )
@@ -96,6 +96,31 @@ class ConversationShortcutRefreshEffectTest {
         awaitPublication { publications == 1 }
         val settled = callerCompositions
         composeRule.runOnIdle { targets.intValue += 1 }
+        awaitPublication { publications == 2 }
+        assertEquals(settled, callerCompositions)
+    }
+
+    /** A profile or nickname revision also republishes from inside the effect without recomposing the shell. */
+    @Test
+    fun profileChangesRepublishWithoutRecomposingTheCaller() {
+        val profile = mutableIntStateOf(0)
+        var callerCompositions = 0
+        var publications = 0
+        composeRule.setContent {
+            callerCompositions += 1
+            ConversationShortcutRefreshEffect(
+                owner = this,
+                accountRef = "personal",
+                ready = true,
+                targetRevision = { 0L },
+                profileRevision = { profile.intValue },
+                publish = { publications += 1 },
+                refreshPins = {},
+            )
+        }
+        awaitPublication { publications == 1 }
+        val settled = callerCompositions
+        composeRule.runOnIdle { profile.intValue += 1 }
         awaitPublication { publications == 2 }
         assertEquals(settled, callerCompositions)
     }
@@ -109,7 +134,7 @@ class ConversationShortcutRefreshEffectTest {
         var pinRefreshes = 0
         composeRule.setContent {
             if (mounted.value) {
-                ConversationShortcutRefreshEffect(this, "personal", ready.value, { 0L }, 0, { publications += 1 }) {
+                ConversationShortcutRefreshEffect(this, "personal", ready.value, { 0L }, { 0 }, { publications += 1 }) {
                     pinRefreshes += 1
                 }
             }
