@@ -106,6 +106,7 @@ class NotificationNetworkReconnectCoverageTest {
         assertTrue(
             "the reconnect wakes outbound work and catches up through push-wake recovery",
             "notifyConnectivityRestored()" in bridge &&
+                "ensureNotificationReceiverForNetworkReconnect" in bridge &&
                 "catchUpAccounts = { pushWakeRecovery.catchUpAfterNetworkReconnect() }" in bridge,
         )
         assertTrue(
@@ -171,6 +172,13 @@ class NotificationNetworkReconnectCoverageTest {
                         """!networkNotificationRecoverySuppressed\s*&&\s*""" +
                         """notificationRuntimeRecovery\.isCurrent\(generation\)""",
                 ).containsMatchIn(appState),
+        )
+        assertTrue(
+            "the wipe fences retries and suppresses reconnect before it suspends to drain controllers",
+            prepare.indexOf("notificationRuntimeRecovery.advance()") in 0 until
+                prepare.indexOf("networkNotificationRecoverySuppressed = true") &&
+                prepare.indexOf("networkNotificationRecoverySuppressed = true") <
+                prepare.indexOf("AccountSessionTeardown("),
         )
         assertTrue(
             "failed-wipe recovery must remember every notification runtime owner",

@@ -103,7 +103,22 @@ class NotificationPushWakeDrainCoverageTest {
             assertEquals(false, scheduled)
         }
 
-    /** A rejected foreground push-wake start releases its connection and schedules durable catch-up. */
+    /** One service run owns one bootstrap: a duplicate start folds its push wake into the running one. */
+    @Test
+    fun duplicateStartsShareOneBootstrapOwner() {
+        val onStart = serviceFunctionBody("onStartCommand")
+        assertEquals(
+            "only the BootstrapAndKeep branch may launch a service-owned bootstrap",
+            1,
+            Regex("serviceScope\\.launch").findAll(onStart).count(),
+        )
+        assertTrue(
+            "queued push wakes must be folded into the active bootstrap instead of launching waiters",
+            "pendingPushWakeGeneration" in onStart && "KeepRunningExistingBootstrap" in onStart,
+        )
+    }
+
+    /** A rejected foreground push-wake start releases its connection and schedules durable catch-up off main. */
     @Test
     fun rejectedForegroundServicePushWakeSchedulesDurableCatchUp() {
         val onStart = serviceFunctionBody("onStartCommand")
@@ -111,7 +126,8 @@ class NotificationPushWakeDrainCoverageTest {
         assertTrue(
             "onStartCommand must release connection synchronously before scheduling durable catch-up",
             "foreground.releaseConnection(startId)" in onStart &&
-                "recordPendingPushWakeCatchUpAfterStop()" in onStart,
+                "recordPendingPushWakeCatchUpAfterStop()" in onStart &&
+                "recordPendingPushWakeCatchUp(applicationContext)" !in onStart,
         )
         assertTrue(
             "rejected push-wake starts must schedule their persisted marker off-main on the application scope",
