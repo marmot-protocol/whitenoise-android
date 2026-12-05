@@ -38,12 +38,8 @@ class ChatMutePreferences(
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
     private val mutationLock = Any()
-
-    // getSharedPreferences above starts loading the file on Android's own thread. Reading it here would block
-    // the AppState constructor on Main until that load finishes, so the first caller reads it instead, with the
-    // same result.
-    private val _state by lazy { MutableStateFlow(ChatNotificationState(readNotificationModes(preferences))) }
-    val state: StateFlow<ChatNotificationState> by lazy { _state.asStateFlow() }
+    private val _state = MutableStateFlow(ChatNotificationState(readNotificationModes(preferences)))
+    val state: StateFlow<ChatNotificationState> = _state.asStateFlow()
 
     /** Explicit account/group choices win; every new conversation starts with all messages. */
     fun mode(
