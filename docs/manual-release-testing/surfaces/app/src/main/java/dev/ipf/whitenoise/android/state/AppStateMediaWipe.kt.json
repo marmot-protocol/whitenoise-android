@@ -14,7 +14,7 @@
       {
         "surface": "Account-owned share leases and inactive media cleanup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateMediaWipe.kt",
-        "anchor": ".leases.releaseAccount(account)",
+        "anchor": "finishAccountWipeCleanup(cleanup, shareFiles())",
         "test_ids": [
           "SET-066",
           "SYS-005"

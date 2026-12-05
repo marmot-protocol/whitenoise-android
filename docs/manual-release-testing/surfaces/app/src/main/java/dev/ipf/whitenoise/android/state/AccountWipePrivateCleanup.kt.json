@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipePrivateCleanup.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Wipe journals voice-draft and inbound-share cleanup, reports a failed delete and retries it after restart",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipePrivateCleanup.kt",
+        "anchor": "internal class AccountWipeCleanupJournal(",
+        "test_ids": [
+          "ACC-015"
+        ]
+      },
+      {
+        "surface": "Signing a wiped account in again waits for its unfinished draft cleanup and reports when it cannot finish",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipePrivateCleanup.kt",
+        "anchor": "R.string.toast_couldnt_sign_in_account",
+        "test_ids": [
+          "ACC-015"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

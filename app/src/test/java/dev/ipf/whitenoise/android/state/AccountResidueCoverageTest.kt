@@ -204,11 +204,13 @@ class AccountResidueCoverageTest {
             "filesDir/emoji" to Decision.Device("the device's custom emoji images"),
             "filesDir/media-containment-canary" to Decision.Device("debug sandbox canary file"),
             "filesDir/startup_diagnostics" to Decision.Device("build, stage timings and native startup counts"),
+            "noBackupFilesDir/account-wipe-cleanup" to
+                Decision.Own("voice && shares && journal.finish(cleanup.account)"),
             "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
             "noBackupFilesDir/dictation-diagnostics" to Decision.Device("dictation events and uptimes"),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
             "noBackupFilesDir/dm-create-diagnostics" to Decision.Device("random interaction id and phases"),
-            "noBackupFilesDir/inbound-share-files" to Decision.Own("files.leases.releaseAccount(account)"),
+            "noBackupFilesDir/inbound-share-files" to Decision.Own("shareFiles.leases.releaseAccount(account)"),
             "noBackupFilesDir/local-group-delete-cleanup" to Decision.Registry("localGroupDeleteCleanupJournal.run {"),
             "noBackupFilesDir/pending-forward-requests" to
                 Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
@@ -337,6 +339,72 @@ class AccountResidueCoverageTest {
             "store.removeAccounts(absent)",
             "conversationNotificationRouting.forgetAll()",
         ).forEach { assertTrue(it, it in retained) }
+    }
+
+    /**
+     * The wiped account's voice takes and inbound-share leases are deleted with checked results that reach the wipe
+     * receipt. The obligation is recorded before native removal and retried for accounts an accepted list lacks.
+     */
+    @Test
+    fun wipePrivateDraftCleanupResultsReachTheReceipt() {
+        val wipe = appState.functionBody("finishRevokedAccountWipe")
+        val prepare = wipe.indexOf("prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)")
+        assertTrue(prepare in 0 until wipe.indexOf("wipeAccountAndPurgeVoiceDrafts(wipedRef)"))
+        assertTrue("discardRejectedAccountWipeCleanup(wipedRef, retireSession)" in wipe)
+        assertTrue("wipeDecryptedMediaFromDisk(wipedRef, retireSession, wipedShareAccount)" in wipe)
+
+        val media = sources.getValue("state/AppStateMediaWipe.kt").functionBody("wipeDecryptedMediaFromDisk")
+        assertTrue("AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)" in media)
+        val finish = media.indexOf("finishAccountWipeCleanup(cleanup, shareFiles())")
+        assertTrue(finish >= 0 && media.indexOf("failed = true", finish) > finish)
+
+        val cleanup = sources.getValue("state/AccountWipePrivateCleanup.kt")
+        val drafts = cleanup.functionBody("finishAccountWipeCleanup")
+        assertTrue(drafts.indexOf("journal.pendingFor(cleanup.account)") in 0 until drafts.indexOf("purgeAccount("))
+        listOf(
+            "purgeAccount(cleanup.account)",
+            "leases.releaseAccount(account)",
+            "voice && shares && journal.finish(",
+        ).forEach { assertTrue(it, it in drafts) }
+        val prepareBody = cleanup.functionBody("prepareAccountWipeCleanup")
+        assertTrue("journal.record(AccountWipeCleanup(accountRef, shareAccount, removed = owed))" in prepareBody)
+        assertTrue("if (recorded) unrecordedAccountWipeRemovals -= accountRef" in prepareBody)
+        val discard = cleanup.functionBody("discardRejectedAccountWipeCleanup")
+        assertTrue("journal.owesConfirmedCleanup(accountRef) || journal.finish(accountRef)" in discard)
+        val retention = cleaner.functionBody("scheduleAccountResidueReconciliation")
+        assertTrue("retryAccountWipeCleanup(accounts, accountListToken)" in retention)
+        // A label signed in again before the retry runs finishes its cleanup before any session for it opens.
+        val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
+        val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
+        assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
+        // Only a confirmed removal is finished there, so a failed wipe keeps the drafts of an account it never removed.
+        // An unreadable record may hold a confirmed removal, so activation finishes it as removed.
+        val activationGate = cleanup.functionBody("clearWipedDrafts")
+        assertTrue("if (!unreadable && pending?.removed != true) return true" in activationGate)
+        assertTrue("readAccountWipeCleanup {" in activationGate && "hasRecord(account)" in activationGate)
+        assertTrue("?: return@withLock !journal.hasRecord(cleanup.account)" in drafts)
+        assertTrue("cleanup.takeIf { it.removed && journal.hasRecord(cleanup.account) }" in drafts)
+        assertTrue("recorded?.removed != true && !journal.record(pending.copy(removed = true))" in drafts)
+        assertTrue("unrecordedAccountWipeRemovals += cleanup.account" in drafts)
+        assertTrue("account in unrecordedAccountWipeRemovals" in activationGate)
+        // A damaged record lost its share identity, so activation derives it from the label when the list lacks it.
+        assertTrue("shareAccountOf(account)?.let { AccountWipeCleanup(account, it, removed = true) }" in activationGate)
+        assertTrue("?: runCatchingCancellable { resolveAccountIdHex(account) }.getOrNull()" in cleanup)
+        // A current list without the account confirms its removal before either delete runs, checked under the lock.
+        assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)" in cleanup)
+        assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
+
+        val voice = sources.getValue("audio/VoiceDraftStore.kt").functionBody("purgeAccount")
+        assertTrue("dir.deleteRecursively() && Files.notExists(" in voice)
+        val leases = sources.getValue("share/PrivateShareLeases.kt").functionBody("releaseAccount")
+        assertTrue("fun releaseAccount(account: String): Boolean" in sources.getValue("share/PrivateShareLeases.kt"))
+        assertTrue("!delete(Uri.parse(uri))" in leases && "deleteFile(file)" in leases)
+        assertFalse("file.delete()" in leases)
+        assertTrue("root.listFiles() ?: return@synchronized false" in leases)
+        assertTrue("if (leases.containsValue(null)) return@synchronized false" in leases)
+        val files = sources.getValue("share/PrivateShareFiles.kt")
+        val delete = files.functionBody("delete")
+        assertTrue("val id = shareId(uri) ?: return true" in delete && "resolve(" !in delete)
     }
 
     @Test
