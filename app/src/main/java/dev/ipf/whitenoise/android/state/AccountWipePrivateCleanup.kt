@@ -213,8 +213,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boole
         }
     if (!unreadable && pending?.removed != true) return true
     val cleanup =
-        pending?.takeUnless { unreadable }
-            ?: AccountWipeCleanup(account, accounts.firstOrNull { it.label == account }?.accountIdHex, removed = true)
+        pending?.takeUnless { unreadable } ?: AccountWipeCleanup(account, shareAccountOf(account), removed = true)
     val finished =
         runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }.getOrDefault(false)
     if (!finished) {
@@ -226,6 +225,11 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boole
     }
     return finished
 }
+
+/** The share identity of [account], derived from its label when the account list no longer has it. */
+private suspend fun WhiteNoiseAppState.shareAccountOf(account: String): String? =
+    accounts.firstOrNull { it.label == account }?.accountIdHex
+        ?: runCatchingCancellable { resolveAccountIdHex(account) }.getOrNull()
 
 /** Retries recorded cleanup for accounts a successful, still-current native list no longer has. */
 internal fun WhiteNoiseAppState.retryAccountWipeCleanup(

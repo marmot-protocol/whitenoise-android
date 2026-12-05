@@ -339,6 +339,30 @@ class AccountWipePrivateCleanupTest {
             assertFalse(removed.exists())
         }
 
+    /** An unreadable record for an account the list no longer has still releases its shares under the label's id. */
+    @Test
+    fun anUnreadableRecordForAnAbsentAccountStillReleasesItsShares() =
+        runBlocking {
+            val files = shareFiles()
+            val shareAccount = account(WIPED).accountIdHex
+            val uri = stagedFile(files, shareAccount)
+            val state = appState(listOf(account(SURVIVING))) { label -> account(label).accountIdHex }
+            val recorded = AccountWipeCleanup(WIPED, shareAccount, removed = true)
+            assertTrue(state.accountWipeCleanupJournal().record(recorded))
+            journalDirectory()
+                .listFiles()
+                .orEmpty()
+                .single { it.name.endsWith(".json") }
+                .writeText("{")
+
+            try {
+                assertTrue(state.clearWipedDrafts(WIPED))
+                assertNull("the removed account's share original must be deleted", files.resolve(uri))
+            } finally {
+                files.leases.releaseAccount(shareAccount)
+            }
+        }
+
     /** A confirmation from an account list that went stale while it waited for the lock deletes nothing. */
     @Test
     fun aStaleConfirmationDeletesNothing() =
@@ -360,12 +384,15 @@ class AccountWipePrivateCleanupTest {
 
     private fun journalDirectory(): File = context.noBackupFilesDir.resolve("account-wipe-cleanup")
 
-    private fun appState(): WhiteNoiseAppState =
+    private fun appState(
+        accounts: List<AccountSummaryFfi> = listOf(account(WIPED), account(SURVIVING)),
+        accountIdHexResolver: suspend (String) -> String? = { null },
+    ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts = listOf(account(WIPED), account(SURVIVING)),
+            accountIdHexResolver = accountIdHexResolver,
+            accounts = accounts,
             activeAccountRef = WIPED,
         ).also { state ->
             WhiteNoiseAppState::class.java

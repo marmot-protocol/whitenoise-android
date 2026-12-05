@@ -387,6 +387,9 @@ class AccountResidueCoverageTest {
         assertTrue("recorded?.removed != true && !journal.record(pending.copy(removed = true))" in drafts)
         assertTrue("unrecordedAccountWipeRemovals += cleanup.account" in drafts)
         assertTrue("account in unrecordedAccountWipeRemovals" in activationGate)
+        // A damaged record lost its share identity, so activation derives it from the label when the list lacks it.
+        assertTrue("AccountWipeCleanup(account, shareAccountOf(account), removed = true)" in activationGate)
+        assertTrue("?: runCatchingCancellable { resolveAccountIdHex(account) }.getOrNull()" in cleanup)
         // A current list without the account confirms its removal before either delete runs, checked under the lock.
         assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)" in cleanup)
         assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
