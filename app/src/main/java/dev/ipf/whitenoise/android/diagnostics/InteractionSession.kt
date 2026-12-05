@@ -41,6 +41,9 @@ internal object InteractionSession {
         }
     private val tick = Runnable { evaluate(final = false) }
 
+    /** Monotonic clock for the cap and quiet checks; tests drive it past the cap. */
+    var nanoClock: () -> Long = System::nanoTime
+
     /** Opens [next] on the main thread, ending the open interaction first. */
     fun open(next: InteractionFrameWindow) {
         if (Looper.myLooper() == Looper.getMainLooper()) openOnMain(next) else mainHandler.post { openOnMain(next) }
@@ -76,9 +79,10 @@ internal object InteractionSession {
         }
     }
 
-    private fun evaluate(final: Boolean) {
+    /** Resolves the open window at [nanoClock], emitting it once done or capped; the tick calls it every 50 ms. */
+    fun evaluate(final: Boolean) {
         val current = window ?: return
-        val now = System.nanoTime()
+        val now = nanoClock()
         mainHandler.removeCallbacks(tick)
         val summary = current.resolve(now, QUIET_NANOS, final || now - current.startNanos >= CAP_NANOS)
         if (summary == null) {

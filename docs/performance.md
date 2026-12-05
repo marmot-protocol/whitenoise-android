@@ -268,8 +268,10 @@ The input time is the last touch or key down or up event, kept only while a sess
 for one second. A system back gesture or IME text records no event, so a back gesture right after a tap
 can start at that tap. `back_to_list` ends its useful frame at the chat list's first draw, which can be
 the first exit animation frame. In a two-pane layout the list does not redraw, so the interaction drops.
-With diagnostics off, every hook is a build flag and a volatile read, and a release build carries none of
-them.
+A keystroke while a `search_results` interaction is open joins it instead of starting another, so each
+typing burst is timed from its first keystroke. A keystroke during the 100 ms quiet period after results
+appear is not timed. With diagnostics off, every hook is a build flag and a volatile read, and a release
+build carries none of them.
 
 ### Send and attachment diagnosis
 

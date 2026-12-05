@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.diagnostics
 
 import android.view.View
+import android.view.ViewTreeObserver
 import dev.ipf.whitenoise.android.BuildConfig
 
 /**
@@ -34,7 +35,7 @@ internal object InteractionPerformance {
         fromInput: Boolean = true,
         rowKey: Any? = null,
     ) {
-        if (!sessionOpen) return
+        if (!sessionOpen || (kind.coalesces && matching(kind) != null)) return
         val now = System.nanoTime()
         val input = inputClock.consume(now)
         val useInput = fromInput && input != InteractionInputClock.NONE
@@ -57,19 +58,16 @@ internal object InteractionPerformance {
     }
 
     /**
-     * Marks the frame a popup window draws. Popups are separate windows the activity's frame metrics never see,
-     * so the popup frame is added when [view]'s frame commits.
+     * Marks the next frame the popup window holding [view] draws as [kind]'s useful frame. Call it before that
+     * frame's draw, from composition or attach: the probe runs at pre-draw, because a frame commit callback
+     * registered during a draw only fires after the following one.
      */
-    fun usefulPopupFrame(
+    fun armPopupFrame(
         kind: PerformanceInteraction,
         view: View,
     ) {
         val window = matching(kind) ?: return
-        val frame = InteractionSession.frameNanos
-        if (!window.markUseful(frame)) return
-        view.viewTreeObserver.registerFrameCommitCallback {
-            window.addFrame(frame, frame, System.nanoTime() - frame, InteractionSession.deadlineNanos)
-        }
+        view.viewTreeObserver.addOnPreDrawListener(PopupUsefulFrameProbe(window, view))
     }
 
     /** Marks [kind] settled at [frameNanos], the frame time at which its route or scroll came to rest. */
@@ -81,8 +79,10 @@ internal object InteractionPerformance {
     }
 
     /** Whether the open interaction waits for a conversation route to settle. */
-    fun awaitsRouteSettle(): Boolean =
-        matching(PerformanceInteraction.CHAT_OPEN) != null || matching(PerformanceInteraction.BACK_TO_LIST) != null
+    fun awaitsRouteSettle(): Boolean {
+        val chat = matching(PerformanceInteraction.CHAT_OPEN) ?: matching(PerformanceInteraction.BACK_TO_LIST)
+        return chat != null
+    }
 
     /** A drag started on [kind]'s list; releasing it while it still scrolls begins a fling. */
     fun armFling(kind: PerformanceInteraction) {
@@ -113,4 +113,28 @@ internal object InteractionPerformance {
         } else {
             null
         }
+}
+
+/**
+ * One-shot pre-draw probe for a popup window, which the activity's frame metrics never see. It marks the frame
+ * about to draw as useful and registers a frame commit callback before the draw collects them, so the synthetic
+ * frame completes when this frame, not the next one, is committed.
+ */
+internal class PopupUsefulFrameProbe(
+    private val window: InteractionFrameWindow,
+    private val view: View,
+    private val frameNanos: () -> Long = { InteractionSession.frameNanos },
+    private val nowNanos: () -> Long = System::nanoTime,
+) : ViewTreeObserver.OnPreDrawListener {
+    override fun onPreDraw(): Boolean {
+        val observer = view.viewTreeObserver
+        observer.removeOnPreDrawListener(this)
+        val frame = frameNanos()
+        if (window.markUseful(frame)) {
+            observer.registerFrameCommitCallback {
+                window.addFrame(frame, frame, nowNanos() - frame, InteractionSession.deadlineNanos)
+            }
+        }
+        return true
+    }
 }

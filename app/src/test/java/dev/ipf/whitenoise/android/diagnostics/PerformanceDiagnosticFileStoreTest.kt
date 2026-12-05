@@ -64,7 +64,7 @@ class PerformanceDiagnosticFileStoreTest {
                 .trimEnd()
                 .lines()
         assertEquals(PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT, lines.size)
-        assertTrue(lines.last().endsWith("count=255"))
+        assertTrue(lines.last().endsWith("count=${PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT - 1}"))
         assertTrue(store.delete())
         assertNull(store.readForExport())
     }

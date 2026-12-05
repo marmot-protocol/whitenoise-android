@@ -175,11 +175,9 @@ internal class InteractionFrameWindow(
         size += 1
     }
 
-    private fun indexOfFrame(frameNanos: Long): Int =
-        (0 until size).firstOrNull { vsync[it] == frameNanos || intended[it] == frameNanos } ?: -1
+    private fun indexOfFrame(frame: Long) = (0 until size).indexOfFirst { vsync[it] == frame || intended[it] == frame }
 
-    private fun lastIndexAtOrBefore(frameNanos: Long): Int =
-        (size - 1 downTo 0).firstOrNull { vsync[it] <= frameNanos } ?: -1
+    private fun lastIndexAtOrBefore(frame: Long): Int = (0 until size).indexOfLast { vsync[it] <= frame }
 
     private fun sinceStart(index: Int): Long = (intended[index] + total[index] - startNanos).coerceAtLeast(0L)
 

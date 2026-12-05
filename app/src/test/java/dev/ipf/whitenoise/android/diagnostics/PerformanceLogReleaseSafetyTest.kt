@@ -40,7 +40,7 @@ class PerformanceLogReleaseSafetyTest {
         }
         val gate = "BuildConfig.ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS && PerformanceDiagnostics.isSessionOpen()"
         assertTrue(hooks.contains(gate))
-        assertEquals(3, Regex("if \\(BuildConfig.ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS\\)").findAll(modifiers).count())
+        assertEquals(3, Regex("if \\(!?BuildConfig.ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS\\)").findAll(modifiers).count())
     }
 
     /** Release journey logs, including every split part of the disk cache, never carry known dynamic payloads. */

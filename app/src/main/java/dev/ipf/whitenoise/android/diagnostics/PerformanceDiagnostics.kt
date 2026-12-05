@@ -169,6 +169,7 @@ internal class PerformanceDiagnosticEmitter(
     private val appRevision = sanitizePerformanceRevision(appRevision)
     private val mdkRevision = sanitizePerformanceRevision(mdkRevision)
     internal val output = PerformanceDiagnosticOutput(sink)
+
     @Volatile
     private var activeUntilMs = 0L
     private var sessionStartedAtMs = 0L

@@ -7,12 +7,14 @@ internal enum class PerformanceInteraction(
     val explicitSettle: Boolean = false,
     /** Reports only `settled` and `jank_summary`: a fling has no useful frame. */
     val fling: Boolean = false,
+    /** A begin while one of this kind is still open keeps the earlier start, so a typing burst is one interaction. */
+    val coalesces: Boolean = false,
 ) {
     CHAT_OPEN("chat_open", explicitSettle = true),
     BACK_TO_LIST("back_to_list", explicitSettle = true),
     TEXT_SEND_BUBBLE("text_send_bubble"),
     MESSAGE_MENU_OPEN("message_menu_open"),
-    SEARCH_RESULTS("search_results"),
+    SEARCH_RESULTS("search_results", coalesces = true),
     ACCOUNT_SWITCH("account_switch"),
     CHAT_LIST_FLING("chat_list_fling", explicitSettle = true, fling = true),
     CONVERSATION_FLING("conversation_fling", explicitSettle = true, fling = true),

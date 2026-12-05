@@ -44,10 +44,9 @@ internal class InteractionInputClock(
         action: Int,
         eventTimeMillis: Long,
     ): Boolean {
-        if (action != ACTION_DOWN && action != ACTION_UP) return false
-        if (!isActive()) return false
-        lastInputNanos = eventTimeMillis * NANOS_PER_MILLI
-        return true
+        val recorded = (action == ACTION_DOWN || action == ACTION_UP) && isActive()
+        if (recorded) lastInputNanos = eventTimeMillis * NANOS_PER_MILLI
+        return recorded
     }
 
     internal companion object {

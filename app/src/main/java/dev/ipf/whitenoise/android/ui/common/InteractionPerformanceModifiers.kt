@@ -97,8 +97,7 @@ private data class InteractionUsefulDrawElement(
         node.kind = kind
         node.enabled = enabled
         node.popupWindow = popupWindow
-        // A redraw lets the node see the frame it was enabled in; it paints the same content.
-        if (enabling && InteractionPerformance.collecting) node.invalidateDraw()
+        if (enabling) node.onEnabled()
     }
 }
 
@@ -109,12 +108,25 @@ private class InteractionUsefulDrawNode(
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
+    override fun onAttach() {
+        // New content draws anyway; only a popup needs its probe armed before that first draw.
+        if (enabled && popupWindow) onEnabled()
+    }
+
+    /**
+     * Runs before the frame that first draws this content while enabled. A popup arms its pre-draw probe now; other
+     * content redraws, painting the same pixels, so its draw sees that frame.
+     */
+    fun onEnabled() {
+        when {
+            !isAttached || !InteractionPerformance.collecting -> Unit
+            popupWindow -> InteractionPerformance.armPopupFrame(kind, currentValueOf(LocalView))
+            else -> invalidateDraw()
+        }
+    }
+
     override fun ContentDrawScope.draw() {
         drawContent()
-        when {
-            !enabled || !InteractionPerformance.collecting -> Unit
-            popupWindow -> InteractionPerformance.usefulPopupFrame(kind, currentValueOf(LocalView))
-            else -> InteractionPerformance.usefulFrame(kind)
-        }
+        if (enabled && !popupWindow && InteractionPerformance.collecting) InteractionPerformance.usefulFrame(kind)
     }
 }
