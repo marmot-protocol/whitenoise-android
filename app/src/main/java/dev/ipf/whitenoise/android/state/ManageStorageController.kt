@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -122,9 +123,13 @@ internal class ManageStorageController(
             )
         loadJob =
             scope.launch {
-                if (readUsage) reloadUsage()
-                reloadKeepMedia()
-                loadChatPage()
+                // The three reads are independent and each applies its own slice of state on this dispatcher,
+                // so they overlap; a replaced refresh cancels all of them together.
+                coroutineScope {
+                    if (readUsage) launch { reloadUsage() }
+                    launch { reloadKeepMedia() }
+                    launch { loadChatPage() }
+                }
             }
     }
 
