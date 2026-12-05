@@ -44,7 +44,7 @@ jobs:
           BASELINE_TEST: ${{ matrix.test }}
           BASELINE_FLAVOR: ${{ matrix.distribution }}
         run: |
-          python3 scripts/run_unit_tests_with_diagnostics.py --             ./gradlew ":app:testDev${BASELINE_FLAVOR}DebugUnitTest" --tests "$BASELINE_TEST"             -Proborazzi.test.verify=true --build-cache --no-daemon --stacktrace
+          ./gradlew ":app:testDev${BASELINE_FLAVOR}DebugUnitTest" --tests "$BASELINE_TEST"             -Proborazzi.test.verify=true --build-cache --no-daemon --stacktrace
       - name: Retain the exact baseline and test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
