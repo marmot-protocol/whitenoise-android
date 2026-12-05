@@ -263,7 +263,7 @@ class MainActivity : AppCompatActivity() {
             }
             val notificationPending = inboundRouteOwnsForeground()
             SideEffect { syncHostReadiness(notificationPending) }
-            AppLockBackgroundSecureFlagRelease(appLockBackgroundSecureFlag) { state.appLock.screenVisible }
+            AppLockRecentsProtection(appLockBackgroundSecureFlag, state.appLock)
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
                 amoled = state.themeMode.isAmoled,
