@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -30,6 +31,15 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedCard
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedIconDisc
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedPadding
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
+
+private const val CONTACT_LABEL_CODE_POINTS = 256
+
+/** Bounds both shortcode scanning and text measurement without changing the contact used by an action. */
+private fun String.contactCardLabel(): String {
+    val prefix = take(CONTACT_LABEL_CODE_POINTS * 2)
+    if (prefix.codePointCount(0, prefix.length) <= CONTACT_LABEL_CODE_POINTS) return prefix
+    return prefix.substring(0, prefix.offsetByCodePoints(0, CONTACT_LABEL_CODE_POINTS))
+}
 
 /**
  * Contact-card bubble drawn from the share caption (name + phone), so no vCard
@@ -47,6 +57,9 @@ internal fun ContactMessageBubble(
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val displayName = remember(contact) { contact.displayName.contactCardLabel() }
+    val displayPhone = remember(contact.phone) { contact.phone?.contactCardLabel() }
+    val displayEmail = remember(contact.email) { contact.email?.contactCardLabel() }
     ConversationEmbedCard(modifier = modifier.width(ConversationMessageMetrics.RichContentCanvasWidth)) {
         Column(Modifier.padding(ConversationEmbedPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -54,13 +67,13 @@ internal fun ContactMessageBubble(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     EmojiLabel(
-                        contact.displayName,
+                        displayName,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    contact.phone?.let {
+                    displayPhone?.let {
                         Text(
                             it,
                             style = MaterialTheme.typography.bodySmall,
@@ -69,7 +82,7 @@ internal fun ContactMessageBubble(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    contact.email?.let {
+                    displayEmail?.let {
                         Text(
                             it,
                             style = MaterialTheme.typography.bodySmall,

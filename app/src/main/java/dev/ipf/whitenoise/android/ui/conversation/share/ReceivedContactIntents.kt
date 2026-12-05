@@ -14,6 +14,9 @@ import java.nio.charset.CodingErrorAction
 /** Largest vCard the app reads or parses, so a contact file is never copied past this onto the heap. */
 internal const val MAX_VCARD_BYTES = 1_048_576
 
+/** Keep UTF-16 contact extras small relative to the shared Binder buffer. */
+private const val MAX_CONTACT_INSERT_CHARACTERS = 16 * 1024
+
 /** Rejects oversized, malformed or multi-contact files before handing decrypted bytes to another app. */
 @Suppress("ReturnCount") // Size and read failures stop before any parse.
 internal fun validatedReceivedVCard(file: File): SharedContact? {
@@ -90,12 +93,14 @@ private fun decodeVCardEscapes(value: String): String =
 /** View uses the platform vCard handler with only a temporary read grant. */
 internal fun viewReceivedContactIntent(uri: Uri): Intent = attachmentOpenIntent(uri, VCARD_MIME_TYPE)
 
-/** Add opens the system editor with fields from the validated VCF; no Contacts write permission is needed. */
+/** Opens the system editor for ordinary cards or passes a large validated card directly to the importer. */
 internal fun addReceivedContactIntent(
     uri: Uri,
     contact: SharedContact,
-): Intent =
-    Intent(Intent.ACTION_INSERT).apply {
+): Intent {
+    val fieldLength = contact.name.orEmpty().length + contact.phone.orEmpty().length + contact.email.orEmpty().length
+    if (fieldLength > MAX_CONTACT_INSERT_CHARACTERS) return viewReceivedContactIntent(uri)
+    return Intent(Intent.ACTION_INSERT).apply {
         type = ContactsContract.Contacts.CONTENT_TYPE
         contact.name?.let { putExtra(ContactsContract.Intents.Insert.NAME, it) }
         contact.phone?.let { putExtra(ContactsContract.Intents.Insert.PHONE, it) }
@@ -103,6 +108,7 @@ internal fun addReceivedContactIntent(
         clipData = ClipData.newRawUri("contact", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+}
 
 /** Start only a user-requested system contact UI and report a missing handler for the card's Save fallback. */
 internal fun launchReceivedContactIntent(

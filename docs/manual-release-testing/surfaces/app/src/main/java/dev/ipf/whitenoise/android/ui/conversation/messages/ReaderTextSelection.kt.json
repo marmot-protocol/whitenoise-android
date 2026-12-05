@@ -1,0 +1,52 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt",
+  "legacy_sha256": "6ca2c8ad514c8531e75590c114259db7a1c8bd9012481b243b6919af79d1cdd0",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Modifier.readerTextSelectionLongPress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt",
+        "anchor": "fun Modifier.readerTextSelectionLongPress(",
+        "test_ids": [
+          "MED-010",
+          "MSG-009"
+        ]
+      },
+      {
+        "surface": "ReaderSelectablePlainText",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt",
+        "anchor": "fun ReaderSelectablePlainText(",
+        "test_ids": [
+          "MSG-001"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Reader speech geometry disposal after text replacement",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt",
+        "anchor": "DisposableEffect(key, rendered.text, sentenceLayoutReporter)",
+        "test_ids": [
+          "MED-010"
+        ]
+      },
+      {
+        "surface": "Large plain-text rendering and selection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt",
+        "anchor": "fun ReaderSelectablePlainText(",
+        "test_ids": [
+          "MED-010"
+        ]
+      },
+      {
+        "surface": "Large attachment preview loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt",
+        "anchor": "R.string.text_attachment_loading",
+        "test_ids": [
+          "MED-010"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

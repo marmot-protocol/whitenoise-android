@@ -79,6 +79,15 @@
         "test_ids": [
           "TTS-004"
         ]
+      },
+      {
+        "surface": "Plain-text reader sentence choices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/TtsSentenceAccessibility.kt",
+        "anchor": "fun readerTtsSentenceAccessibilityActions(",
+        "test_ids": [
+          "MED-010",
+          "TTS-004"
+        ]
       }
     ]
   },

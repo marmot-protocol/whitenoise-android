@@ -163,6 +163,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentOpenDispatchDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentProgressDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/TranscriptSaveStagingDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/LargeTextAttachmentReaderDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ExternalShareFixtureContentsDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/PrivateSharePlatformPersistenceDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HostTimingConsentDeviceTest.kt'
@@ -277,6 +278,10 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ComposeRectListRegressionAndroidTest.kt'
       - 'app/src/testSupport/kotlin/dev/ipf/whitenoise/android/ui/conversation/messages/ComposeRectListReuseFixture.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/TtsReadAloudHighlight.kt'
+      # Reader preparation and layout are exercised with a real near-limit text attachment.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/TtsSentenceAccessibility.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReaderState.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/MediaReferenceSupportFuzzIntegrationTest.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/media/MediaReferenceSupport.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/media/AnimationSource*.kt'
