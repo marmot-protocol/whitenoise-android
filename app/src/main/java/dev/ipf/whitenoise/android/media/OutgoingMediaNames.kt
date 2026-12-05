@@ -41,6 +41,8 @@ internal object OutgoingMediaNames {
  */
 internal object DocumentImageSniff {
     private const val TIFF_MAGIC_BYTES = 4
+    private val TIFF_LITTLE_ENDIAN_MAGIC = byteArrayOf(0x49, 0x49, 0x2A, 0x00)
+    private val TIFF_BIG_ENDIAN_MAGIC = byteArrayOf(0x4D, 0x4D, 0x00, 0x2A)
 
     fun mediaType(
         contentResolver: ContentResolver,
@@ -74,7 +76,7 @@ internal object DocumentImageSniff {
     private fun isTiff(header: ByteArray): Boolean =
         header.size >= TIFF_MAGIC_BYTES &&
             (
-                header.copyOfRange(0, TIFF_MAGIC_BYTES).contentEquals(byteArrayOf(0x49, 0x49, 0x2A, 0x00)) ||
-                    header.copyOfRange(0, TIFF_MAGIC_BYTES).contentEquals(byteArrayOf(0x4D, 0x4D, 0x00, 0x2A))
+                header.copyOfRange(0, TIFF_MAGIC_BYTES).contentEquals(TIFF_LITTLE_ENDIAN_MAGIC) ||
+                    header.copyOfRange(0, TIFF_MAGIC_BYTES).contentEquals(TIFF_BIG_ENDIAN_MAGIC)
             )
 }
