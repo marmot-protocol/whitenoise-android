@@ -356,7 +356,10 @@ class FileBackedLargeSendDeviceTest {
     }
 
     /** Samples heap every 50 ms from before the pick until [stop], within the scenario's scope. */
-    private inner class HeapSampler(scope: CoroutineScope, baseline: Heap) {
+    private inner class HeapSampler(
+        scope: CoroutineScope,
+        baseline: Heap,
+    ) {
         private var javaPeak = baseline.java
         private var nativePeak = baseline.native
         private var sampleCount = 0
