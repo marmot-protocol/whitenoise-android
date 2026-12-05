@@ -11,10 +11,12 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -22,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -33,12 +36,15 @@ class ConversationTranscriptActionsScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Available actions light deliver each native callback once. */
+    /** The history scope is visible before either native export action. */
     @Test
     fun availableActionsLightDeliverEachNativeCallbackOnce() {
         var shares = 0
         var saves = 0
         showActions(onShare = { shares++ }, onSave = { saves++ })
+        composeRule
+            .onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.conversation_transcript_scope))
+            .assertIsDisplayed()
         composeRule
             .onNodeWithTag("chat_info.share_transcript")
             .assertIsDisplayed()

@@ -3,4 +3,5 @@
     <string name="disappearing">Disappearing</string>
     <string name="advanced">Advanced</string>
     <string name="save_conversation_transcript">Save transcript</string>
+    <string name="conversation_transcript_scope">The transcript contains stored chat history and can include messages hidden with Delete for me.</string>
 </resources>

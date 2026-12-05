@@ -3,4 +3,5 @@
     <string name="disappearing">Temporales</string>
     <string name="advanced">Avanzado</string>
     <string name="save_conversation_transcript">Guardar transcripción</string>
+    <string name="conversation_transcript_scope">La transcripción contiene el historial guardado del chat y puede incluir mensajes ocultos con «Eliminar para mí».</string>
 </resources>

@@ -548,8 +548,8 @@
     <string name="delete_for_me">Für mich löschen</string>
     <string name="delete_for_everyone">Für alle löschen</string>
     <string name="delete_message_title">Nachricht löschen?</string>
-    <string name="delete_message_scope_choice">Entferne diese Nachricht nur von diesem Gerät oder lösche sie für alle in diesem Chat. Das Löschen für alle kann nicht rückgängig gemacht werden.</string>
-    <string name="delete_message_local_only">„Für mich löschen“ entfernt die ausgewählten Inhalte von diesem Gerät.</string>
+    <string name="delete_message_scope_choice">Blende diese Nachricht im Chatverlauf dieses Profils aus oder lösche sie für alle im Chat. Das Löschen für alle kann nicht rückgängig gemacht werden.</string>
+    <string name="delete_message_local_only">„Für mich löschen“ blendet diese Nachricht im Chatverlauf dieses Profils aus.</string>
     <string name="confirm_delete_member_message_title">Nachricht von %1$s löschen?</string>
     <string name="confirm_delete_member_message_message">Dadurch wird die Nachricht für alle in der Gruppe gelöscht. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="sent">Gesendet</string>
@@ -1055,10 +1055,10 @@
         <item quantity="one">%1$d Nachricht löschen?</item>
         <item quantity="other">%1$d Nachrichten löschen?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Entferne diese Nachrichten nur von diesem Gerät oder lösche sie für alle in diesem Chat. Das Löschen für alle kann nicht rückgängig gemacht werden.</string>
+    <string name="batch_delete_scope_choice">Blende diese Nachrichten im Chatverlauf dieses Profils aus oder lösche sie für alle im Chat. Das Löschen für alle kann nicht rückgängig gemacht werden.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Dadurch wird %1$d Nachricht nur von diesem Gerät entfernt. Andere können sie weiterhin sehen.</item>
-        <item quantity="other">Dadurch werden %1$d Nachrichten nur von diesem Gerät entfernt. Andere können sie weiterhin sehen.</item>
+        <item quantity="one">Dadurch wird %1$d Nachricht im Chatverlauf dieses Profils ausgeblendet. Andere können sie weiterhin sehen.</item>
+        <item quantity="other">Dadurch werden %1$d Nachrichten im Chatverlauf dieses Profils ausgeblendet. Andere können sie weiterhin sehen.</item>
     </plurals>
     <string name="batch_delete_complete">Ausgewählte Nachrichten entfernt</string>
     <string name="batch_delete_failure_progress">%1$d von %2$d ausgewählten Nachrichten entfernt</string>
