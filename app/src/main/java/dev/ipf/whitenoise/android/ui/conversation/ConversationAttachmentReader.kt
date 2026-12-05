@@ -33,7 +33,6 @@ import kotlinx.coroutines.withContext
 // Keep picker limits aligned with the retained-upload LRU. A larger value
 // could evict an attachment during its own insert and make retries impossible.
 private const val MEDIA_ATTACHMENT_MAX_BYTES = ConversationController.MEDIA_RETAINED_MAX_BYTES
-private const val VIDEO_FALLBACK_NAME = "video.mp4"
 
 /**
  * Reads picks for a send. [fileBackedLimits] and [usableSpace] are the native file-upload bounds and the
@@ -67,18 +66,23 @@ internal class ConversationAttachmentReader(
             )
         }
 
-    /** Reads one image pick at the chosen quality, inspecting and decoding it in [pick]'s draft's outgoing worker. */
+    /**
+     * Reads one image pick at the chosen quality, inspecting and decoding it in [pick]'s draft's outgoing worker.
+     * Gallery and share-in photos get a random neutral name; a Files document ([keepProviderName]) keeps its own.
+     */
     fun readImageAttachment(
         uri: android.net.Uri,
         remainingBytes: Long,
         pick: String?,
+        keepProviderName: Boolean = false,
     ): ImageAttachmentReadOutcome =
         dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
-            .within(domain(pick)) { readImageAttachmentInScope(uri, remainingBytes) }
+            .within(domain(pick)) { readImageAttachmentInScope(uri, remainingBytes, keepProviderName) }
 
     private fun readImageAttachmentInScope(
         uri: android.net.Uri,
         remainingBytes: Long,
+        keepProviderName: Boolean,
     ): ImageAttachmentReadOutcome {
         val quality = appState.mediaQuality
         // Animated images cannot survive JPEG recompression. Preserve their
@@ -87,21 +91,29 @@ internal class ConversationAttachmentReader(
         val preserveOriginalSource = animationStatus != ImageAnimationStatus.STATIC
         val original =
             if (quality.preservesOriginalImageBytes || preserveOriginalSource) {
-                readOriginalImageAttachment(uri, remainingBytes, animationStatus)
+                readOriginalImageAttachment(uri, remainingBytes, animationStatus, keepProviderName)
             } else {
                 null
             }
-        return original ?: readRecompressedImageAttachment(uri, remainingBytes)
+        return original ?: readRecompressedImageAttachment(uri, remainingBytes, keepProviderName)
     }
 
     private fun readOriginalImageAttachment(
         uri: android.net.Uri,
         remainingBytes: Long,
         animationStatus: ImageAnimationStatus,
+        keepProviderName: Boolean,
     ): ImageAttachmentReadOutcome? {
         val mustPreserveSource = animationStatus != ImageAnimationStatus.STATIC
         val cap = remainingBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        return when (val original = MediaPipeline.readOriginalImageForUpload(context.contentResolver, uri, cap)) {
+        val result =
+            MediaPipeline.readOriginalImageForUpload(
+                context.contentResolver,
+                uri,
+                cap,
+                keepProviderName = keepProviderName,
+            )
+        return when (val original = result) {
             is MediaPipeline.OriginalImageReadResult.Success ->
                 ImageAttachmentReadOutcome(
                     PendingAttachment(
@@ -116,7 +128,7 @@ internal class ConversationAttachmentReader(
                 ImageAttachmentReadOutcome(null, overflowed = true)
             MediaPipeline.OriginalImageReadResult.Unsupported ->
                 if (animationStatus == ImageAnimationStatus.ANIMATED) {
-                    readRawAnimatedImageAttachment(uri, cap)
+                    readRawAnimatedImageAttachment(uri, cap, keepProviderName)
                 } else if (mustPreserveSource) {
                     ImageAttachmentReadOutcome(null)
                 } else {
@@ -132,6 +144,7 @@ internal class ConversationAttachmentReader(
     private fun readRawAnimatedImageAttachment(
         uri: android.net.Uri,
         maxBytes: Int,
+        keepProviderName: Boolean,
     ): ImageAttachmentReadOutcome {
         val mediaType = safeGetType(context.contentResolver, uri)
         if (!mediaType.startsWith("image/", ignoreCase = true)) return ImageAttachmentReadOutcome(null)
@@ -148,9 +161,13 @@ internal class ConversationAttachmentReader(
                 plaintextBytes = sanitized,
                 mediaType = sanitizedMediaType,
                 fileName =
-                    MediaPipeline.safeDisplayName(
-                        queryDisplayName(context.contentResolver, uri) ?: "animated-image",
-                    ),
+                    if (keepProviderName) {
+                        MediaPipeline.safeDisplayName(
+                            queryDisplayName(context.contentResolver, uri) ?: "animated-image",
+                        )
+                    } else {
+                        MediaPipeline.defaultOriginalImageFileName(sanitizedMediaType)
+                    },
                 dim = MediaPipeline.imageDimOrNull(sanitized),
             ),
         )
@@ -160,6 +177,7 @@ internal class ConversationAttachmentReader(
     private fun readRecompressedImageAttachment(
         uri: android.net.Uri,
         remainingBytes: Long,
+        keepProviderName: Boolean,
     ): ImageAttachmentReadOutcome {
         val quality = appState.mediaQuality
         val jpeg =
@@ -173,12 +191,17 @@ internal class ConversationAttachmentReader(
             jpeg == null -> ImageAttachmentReadOutcome(null)
             jpeg.bytes.size.toLong() > remainingBytes -> ImageAttachmentReadOutcome(null, overflowed = true)
             else -> {
-                val sourceName = queryDisplayName(context.contentResolver, uri) ?: "image.jpg"
+                val fileName =
+                    if (keepProviderName) {
+                        MediaPipeline.swapExtensionToJpg(queryDisplayName(context.contentResolver, uri) ?: "image.jpg")
+                    } else {
+                        MediaPipeline.defaultOriginalImageFileName(MediaPipeline.RECOMPRESSED_MIME)
+                    }
                 ImageAttachmentReadOutcome(
                     PendingAttachment(
                         plaintextBytes = jpeg.bytes,
                         mediaType = MediaPipeline.RECOMPRESSED_MIME,
-                        fileName = MediaPipeline.swapExtensionToJpg(sourceName),
+                        fileName = fileName,
                         dim = "${jpeg.width}x${jpeg.height}",
                         thumbhash = jpeg.thumbhash,
                     ),
@@ -253,7 +276,7 @@ internal class ConversationAttachmentReader(
     ) {
         val resolvedMime = normalizeDocumentMime(ownedMime ?: safeGetType(context.contentResolver, uri))
         val remainingBytes = (bytesBudget - state.totalBytes).coerceAtLeast(0L)
-        val sniffedImageMime = MediaPipeline.sniffImageMediaType(context.contentResolver, uri)
+        val sniffedImageMime = MediaPipeline.sniffDocumentImageMediaType(context.contentResolver, uri)
         if (isImageDocumentPick(resolvedMime, sniffedImageMime)) {
             readSanitizedImageDocument(uri, remainingBytes, state, pick)
         } else {
@@ -271,7 +294,7 @@ internal class ConversationAttachmentReader(
         state: DocumentReadAccumulator,
         pick: String,
     ) {
-        val outcome = readImageAttachment(uri, remainingBytes, pick)
+        val outcome = readImageAttachment(uri, remainingBytes, pick, keepProviderName = true)
         val attachment = outcome.attachment
         when {
             outcome.overflowed && remainingBytes < MEDIA_ATTACHMENT_MAX_BYTES -> state.albumOverflowed = true
@@ -553,11 +576,7 @@ internal class ConversationAttachmentReader(
                     PendingAttachment(
                         plaintextBytes = ByteArray(0),
                         mediaType = mediaType,
-                        fileName =
-                            MediaPipeline.safeDisplayName(
-                                queryDisplayName(context.contentResolver, uri).orEmpty(),
-                                VIDEO_FALLBACK_NAME,
-                            ),
+                        fileName = MediaPipeline.defaultVideoFileName(mediaType),
                         dim = "${poster.width}x${poster.height}",
                         thumbhash = poster.thumbhash,
                         sourceFile = source,

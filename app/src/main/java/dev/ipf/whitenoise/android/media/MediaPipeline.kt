@@ -198,6 +198,46 @@ object MediaPipeline {
     fun sniffImageMediaType(header: ByteArray): String? = originalImageMediaType(header)
 
     /**
+     * Like [sniffImageMediaType] on a document pick's prefix, but also recognizes HEIC and AVIF stills (a still-image
+     * ISO BMFF brand) and TIFF-based photos, which the original-bytes path cannot clean. The result routes the pick
+     * to the image sanitizer, which re-encodes it or refuses it.
+     */
+    internal fun sniffDocumentImageMediaType(
+        contentResolver: ContentResolver,
+        uri: Uri,
+    ): String? {
+        val header =
+            try {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    readPrefixBytes(stream, ANIMATED_SNIFF_MAX_BYTES)
+                }
+            } catch (_: java.io.IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            } catch (_: RuntimeException) {
+                null
+            } ?: return null
+        return sniffDocumentImageMediaType(header)
+    }
+
+    internal fun sniffDocumentImageMediaType(header: ByteArray): String? =
+        sniffImageMediaType(header)
+            ?: "image/heif".takeIf { isIsoBmffImage(header) }
+            ?: "image/tiff".takeIf { isTiff(header) }
+
+    /** Whether [header] is a complete ISO BMFF file type box naming a still or sequence image brand. */
+    private fun isIsoBmffImage(header: ByteArray): Boolean =
+        isIsoBmff(header) && isoBmffAnimationStatus(header) != ImageAnimationStatus.INDETERMINATE
+
+    private fun isTiff(header: ByteArray): Boolean =
+        header.size >= TIFF_MAGIC_BYTES &&
+            (
+                header.copyOfRange(0, TIFF_MAGIC_BYTES).contentEquals(byteArrayOf(0x49, 0x49, 0x2A, 0x00)) ||
+                    header.copyOfRange(0, TIFF_MAGIC_BYTES).contentEquals(byteArrayOf(0x4D, 0x4D, 0x00, 0x2A))
+            )
+
+    /**
      * Bounded header sniff for document picks whose resolver MIME is blank or
      * `application/octet-stream` — common when SAF/cloud providers omit type.
      */
@@ -808,6 +848,7 @@ object MediaPipeline {
         uri: Uri,
         maxBytes: Int,
         domain: MediaTrustDomain = MediaTrustScope.current(),
+        keepProviderName: Boolean = false,
     ): OriginalImageReadResult {
         if (maxBytes <= 0) return OriginalImageReadResult.TooLarge
         val sourceBytes =
@@ -821,7 +862,7 @@ object MediaPipeline {
             }
         return prepareOriginalImageForUpload(
             sourceBytes = sourceBytes,
-            sourceFileName = queryDisplayNameFromResolver(contentResolver, uri),
+            sourceFileName = if (keepProviderName) queryDisplayNameFromResolver(contentResolver, uri) else null,
             domain = domain,
         )
     }
@@ -832,6 +873,7 @@ object MediaPipeline {
      * URI would both waste work and introduce generation loss. Keep the
      * encoded pixels intact while applying the exact same metadata policy as
      * a normal Original-quality send. Its worker generations serve only [domain].
+     * A null [sourceFileName] gets a random neutral name; a given one is kept after sanitizing.
      */
     internal fun prepareOriginalImageForUpload(
         sourceBytes: ByteArray,
@@ -1057,13 +1099,33 @@ object MediaPipeline {
             null -> null
         }
 
-    private fun defaultOriginalImageFileName(mediaType: String): String =
-        when (mediaType) {
-            "image/png" -> "image.png"
-            "image/webp" -> "image.webp"
-            "image/gif" -> "image.gif"
-            else -> "image.jpg"
-        }
+    /** A random neutral name for an image of [mediaType], shaped like the camera's `capture_<random>` names. */
+    internal fun defaultOriginalImageFileName(mediaType: String): String =
+        randomMediaFileName(
+            when (mediaType) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "image/gif" -> "gif"
+                else -> "jpg"
+            },
+        )
+
+    /** A random neutral name for a video of [mediaType], with the extension its type implies. */
+    internal fun defaultVideoFileName(mediaType: String): String =
+        randomMediaFileName(
+            when (mediaType.lowercase()) {
+                "video/quicktime" -> "mov"
+                "video/webm" -> "webm"
+                "video/3gpp" -> "3gp"
+                "video/x-matroska" -> "mkv"
+                else -> "mp4"
+            },
+        )
+
+    private val neutralNameRandom = java.security.SecureRandom()
+
+    internal fun randomMediaFileName(extension: String): String =
+        "capture_${java.lang.Long.toUnsignedString(neutralNameRandom.nextLong())}.$extension"
 
     /** Retains the existing MediaPipeline test and animation-sniff boundary. */
     internal fun isGif(bytes: ByteArray): Boolean =
@@ -1162,6 +1224,7 @@ object MediaPipeline {
         return null
     }
 
+    private const val TIFF_MAGIC_BYTES = 4
     private const val ISO_BMFF_BOX_TYPE_OFFSET = 4
     private const val ISO_BMFF_MAJOR_BRAND_OFFSET = 8
     private const val ISO_BMFF_COMPATIBLE_BRANDS_OFFSET = 16
@@ -1253,7 +1316,7 @@ object MediaPipeline {
         val mime =
             (resolvedMime ?: resolver.getType(uri))?.takeIf { it.startsWith("video/", ignoreCase = true) }
                 ?: return VideoReadResult.Failed
-        val displayName = queryDisplayNameFromResolver(resolver, uri) ?: "video.mp4"
+        val displayName = defaultVideoFileName(mime)
 
         val perFileCap = minOf(VIDEO_MAX_BYTES, remainingBytes.coerceAtLeast(0L))
         if (perFileCap <= 0L) return VideoReadResult.TooLarge

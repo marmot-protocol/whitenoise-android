@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
@@ -142,7 +143,7 @@ class ConversationAttachmentReaderFileBackedTest {
             val attachment = outcome.attachments.single()
             assertFalse(outcome.albumOverflowed)
             assertEquals("video/mp4", attachment.mediaType)
-            assertEquals("clip.mp4", attachment.fileName)
+            assertTrue(attachment.fileName, NEUTRAL_MP4.matches(attachment.fileName))
             assertEquals("the poster metadata was read from the snapshot", "0x0", attachment.dim)
             assertEquals(4096L, attachment.byteCount)
             assertNull(attachment.inMemoryBytes)
@@ -277,6 +278,41 @@ class ConversationAttachmentReaderFileBackedTest {
             assertTrue(uploadSources.list().orEmpty().isEmpty())
         }
 
+    /** A gallery pick goes out under a random neutral name, while the same file picked through Files keeps its own. */
+    @Test
+    fun galleryPicksAreRenamedAndFilesDocumentsKeepTheirNames() =
+        runBlocking {
+            val gif = twoFrameGif()
+            val gallery = pick("PXL_20261205_143022123.gif", "image/gif", gif, declaredSize = null)
+            val document = pick("PXL_20261205_150000000.gif", "image/gif", gif, declaredSize = null)
+
+            val picked = reader().readPickedImages(listOf(gallery)).attachments.single()
+            val filed = reader().readPickedDocuments(listOf(document)).attachments.single()
+
+            assertTrue(picked.fileName, Regex("capture_\\d+\\.gif").matches(picked.fileName))
+            assertEquals("PXL_20261205_150000000.gif", filed.fileName)
+        }
+
+    /** A HEIC or TIFF photo a provider reports as an opaque binary is decoded or refused, never sent raw. */
+    @Test
+    fun opaqueTypedHeicAndTiffDocumentsReachTheImageSanitizer() =
+        runBlocking {
+            val heic =
+                byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
+                    "mif1heic".encodeToByteArray() + ByteArray(64)
+            val tiff = byteArrayOf(0x49, 0x49, 0x2A, 0x00, 8, 0, 0, 0) + ByteArray(64)
+            val uris =
+                listOf(
+                    pick("IMG_0001.heic", "application/octet-stream", heic, declaredSize = null),
+                    pick("IMG_0002.tif", "application/octet-stream", tiff, declaredSize = null),
+                )
+
+            val outcome = reader().readPickedDocuments(uris)
+
+            assertTrue(outcome.attachments.isEmpty())
+            assertEquals(setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE), outcome.failures)
+        }
+
     /** [bytes] as the scrubber leaves them. */
     private fun scrubbed(bytes: ByteArray): ByteArray = bytes.copyOf().also { VideoMetadataScrubber.scrub(it) }
 
@@ -404,6 +440,7 @@ class ScriptedPickProvider : ContentProvider() {
 
 private const val AUTHORITY = "dev.ipf.whitenoise.test.largepicks"
 private const val MIB = 1024L * 1024L
+private val NEUTRAL_MP4 = Regex("capture_\\d+\\.mp4")
 
 /** The eight-byte PNG signature, enough for the document path to treat a pick as an image. */
 private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
