@@ -38,14 +38,22 @@ class ContextEdgesPairedDeviceTest {
         )
         // Android assigns each user a disjoint range of 100,000 UIDs.
         assertEquals(args.getString("expectedFixtureUser")?.toInt(), Process.myUid() / 100_000)
-        val expectedService = ComponentName(OFFLINE_SPEECH_TO_TEXT_PACKAGE, "dev.notune.transcribe.VoiceRecognitionService")
+        val expectedService = ComponentName(
+            OFFLINE_SPEECH_TO_TEXT_PACKAGE,
+            "dev.notune.transcribe.VoiceRecognitionService",
+        )
         assertEquals(
             expectedService,
-            ComponentName.unflattenFromString(Settings.Secure.getString(app.contentResolver, "voice_recognition_service").orEmpty()),
+            ComponentName.unflattenFromString(
+                Settings.Secure.getString(app.contentResolver, "voice_recognition_service").orEmpty(),
+            ),
         )
         assertTrue(app.packageManager.callerAudioContextEdges(expectedService) != null)
         val provider = app.packageManager.getPackageInfo(OFFLINE_SPEECH_TO_TEXT_PACKAGE, 0)
-        assertEquals(args.getString("expectedProviderVersion")?.toLong(), PackageInfoCompat.getLongVersionCode(provider))
+        assertEquals(
+            args.getString("expectedProviderVersion")?.toLong(),
+            PackageInfoCompat.getLongVersionCode(provider),
+        )
     }
 
     @Test
@@ -77,7 +85,10 @@ class ContextEdgesPairedDeviceTest {
         val captureOwner = ConversationDictationCaptureOwner {
             ConversationDictationCallerAudio(
                 device,
-                ConversationDictationAudioChunkBuffer(sessionId = 1, minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES),
+                ConversationDictationAudioChunkBuffer(
+                    sessionId = 1,
+                    minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                ),
             )
         }
         // Replace only the recorder factory. Provider selection, chunking, real pipe,
@@ -150,9 +161,12 @@ class ContextEdgesPairedDeviceTest {
                 // The caller has appended the last real samples. A running
                 // microphone supplies silence until the composer starts draining.
                 consumed.countDown()
-                if (!waitForSamples) return 0
-                target.fill(0)
-                return target.size
+                return if (waitForSamples) {
+                    target.fill(0)
+                    target.size
+                } else {
+                    0
+                }
             }
             val samples = minOf(pcm.remaining(), target.size)
             pcm.get(target, 0, samples)
@@ -168,7 +182,8 @@ class ContextEdgesPairedDeviceTest {
 
     private companion object {
         const val SHARED_PREFIX =
-            "We spent the morning checking the labels on the boxes and writing down the names of everyone who has a key. " +
+            "We spent the morning checking the labels on the boxes and " +
+                "writing down the names of everyone who has a key. " +
                 "Each team sent one person to help with the count. "
     }
 }
