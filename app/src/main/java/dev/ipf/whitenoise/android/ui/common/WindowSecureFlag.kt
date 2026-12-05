@@ -3,12 +3,15 @@ package dev.ipf.whitenoise.android.ui.common
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.LifecycleOwner
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 
@@ -84,6 +87,36 @@ internal fun WindowSecureFlag(enabled: Boolean = true) {
             // chat surface leaves composition.
             if (enabled) {
                 window?.releaseSecureFlag()
+            }
+        }
+    }
+}
+
+/**
+ * Keeps secret text on this surface away from services that do not need it. On API 34 and up the host view is marked
+ * accessibility-data-sensitive, so only accessibility tools such as TalkBack read it (clearing semantics would silence
+ * them too), and the view and its descendants are excluded from autofill so password managers never offer to save it.
+ * Earlier versions have no accessibility switch and keep their behavior. Both settings return to their previous
+ * values when this leaves composition.
+ */
+@Composable
+internal fun SecretSurfaceProtection() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val previousAutofill = view.importantForAutofill
+        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        val previousSensitivity =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                view.accessibilityDataSensitivity.also {
+                    view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+                }
+            } else {
+                null
+            }
+        onDispose {
+            view.importantForAutofill = previousAutofill
+            if (previousSensitivity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                view.setAccessibilityDataSensitive(previousSensitivity)
             }
         }
     }
