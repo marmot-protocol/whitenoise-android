@@ -38,11 +38,12 @@ either revision moved, review the current revision before requesting the preview
 again. The [preview resolver shell contract](../.github/scripts/test-pr-preview-contract.sh)
 covers matching, moved and partial pins, plus legacy requests.
 
-Use an authenticated GitHub CLI with workflow dispatch access. Contributors without dispatch access can give
-a maintainer the PR number, exact candidate head and reviewed workflow revision. Dispatch from `master`
-(`--ref master`). The workflow checks the open internal PR's exact head and records the request before PR
-code runs. The trusted publisher signs, uploads and updates the description only for candidates that match
-that record.
+Use an authenticated GitHub CLI with workflow dispatch access and read the candidate from live GitHub state.
+Dispatch from `master` (`--ref master`), the only builder ref the publisher accepts. The preview builder accepts
+open PRs with branches in this repository. Contributors can give a maintainer the PR number, exact candidate
+head and reviewed workflow revision. For a fork PR, share the fork PR link and exact commit so the maintainer can
+decide whether to prepare a reviewed internal candidate. The workflow records the internal PR and exact head
+before any PR code runs. The trusted publisher signs, uploads and links candidates that match that record.
 
 Play-flavor release packaging and minification are checked by the requested
 preview build; core debug checks do not replace that coverage. For Play-specific

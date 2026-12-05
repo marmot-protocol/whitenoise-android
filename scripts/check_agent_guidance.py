@@ -14,7 +14,8 @@ SKILLS = Path(".agents/skills")
 REQUIRED_SKILLS = {"issue-intake", "change-validation", "pr-review"}
 ADAPTERS = {"CLAUDE.md": "AGENTS.md", ".claude/skills": "../.agents/skills"}
 ENTRY_POINTS = [Path(path) for path in ("AGENTS.md", "CONTRIBUTING.md", ".agents/README.md", ".github/copilot-instructions.md")]
-FENCED_BLOCK = re.compile(r"^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[ \t]*$", re.MULTILINE | re.DOTALL)
+FENCE_OR_COMMENT = re.compile(r"^ {0,3}(?:(`{3,})[^`\r\n]*|(~{3,})[^\r\n]*)\r?(?:\n|\Z)|<!--", re.MULTILINE)
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL)
 LINK = re.compile(r"\]\(\s*(?:<([^>]+)>|([^\s)]+))[^)\n]*\)")
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)\s*#*\s*$", re.MULTILINE)
 EXPLICIT_ANCHOR = re.compile(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', re.IGNORECASE)
@@ -48,9 +49,28 @@ def skill_errors(skill: Path) -> list[str]:
     return errors
 
 
+def visible_markdown(text: str) -> str:
+    """Mask fenced examples and HTML comments while preserving line boundaries."""
+    chunks = []
+    offset = 0
+    while opening := FENCE_OR_COMMENT.search(text, offset):
+        chunks.append(text[offset:opening.start()])
+        fence = opening[1] or opening[2]
+        if fence:
+            closer = re.compile(rf"^ {{0,3}}{fence[0]}{{{len(fence)},}}[ \t]*\r?$", re.MULTILINE)
+            closing = closer.search(text, opening.end())
+            offset = closing.end() if closing else len(text)
+        else:
+            comment_end = text.find("-->", opening.end())
+            offset = comment_end + 3 if comment_end != -1 else len(text)
+        chunks.append(re.sub(r"[^\r\n]", " ", text[opening.start():offset]))
+    chunks.append(text[offset:])
+    return "".join(chunks)
+
+
 def anchors(text: str) -> set[str]:
     """Recognize ATX headings and explicit HTML anchors used by project guides."""
-    text = FENCED_BLOCK.sub("", text)
+    text = visible_markdown(text)
     found = set(EXPLICIT_ANCHOR.findall(text))
     seen: Counter[str] = Counter()
     for heading in HEADING.findall(text):
@@ -65,7 +85,8 @@ def anchors(text: str) -> set[str]:
 def link_errors(root: Path, source: Path, text: str) -> list[str]:
     """Check local targets and Markdown anchors while leaving external links to readers."""
     errors = []
-    for enclosed, bare in LINK.findall(FENCED_BLOCK.sub("", text)):
+    visible_links = CODE_SPAN.sub("", visible_markdown(text))
+    for enclosed, bare in LINK.findall(visible_links):
         reference = enclosed or bare
         try:
             url = urlsplit(reference)

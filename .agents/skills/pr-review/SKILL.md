@@ -106,7 +106,7 @@ earlier findings visible until they are resolved.
 
 ## Integration handoff
 
-Source review and PR checks cover the recorded head. Integration must separately match that head and the current
-base, pass required full checks and receive trusted authorization. Verify the deployed queue mode from live
-rules and check evidence. The existing source owner repairs failures. See the
+Source review and PR checks cover the recorded head. Fixes return to the source owner and need follow-up on the
+new head. Verify the deployed queue mode from live rules and check evidence before admission. Full integration
+must cover the exact reviewed or repaired head and current base before trusted authorization. See the
 [maintainer queue guide](../../../docs/android-serial-merge-queue.md) for integration and recovery.

@@ -1,7 +1,7 @@
 # White Noise Android agent guide
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [task guide](.agents/README.md).
-`CLAUDE.md` points here. Use [README.md](README.md) for build commands.
+Use the [task guide](.agents/README.md) when you need specialized instructions.
+`CLAUDE.md` points here. See [README.md](README.md) for build commands.
 
 ## Architecture: minimal Android display layer
 

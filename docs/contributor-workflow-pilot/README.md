@@ -4,10 +4,11 @@
 covers scope selection, CI classification, rendering, clean and seeded review inputs, queue handoff, and external
 issue intake. It uses synthetic fixtures and public repository instructions.
 
-For a paired trial, use fresh baseline and candidate checkouts with identical fixture files. Give the runner the case
-prompt and decision choices, and keep the expected result and evidence criteria for grading. Hold the tool version,
-model, reasoning level and tool permissions constant within each pair. Keep the sessions read-only with no device,
-build, credential, signing or publication actions. Test automatic skill discovery separately from explicit invocation.
+For a paired trial, use fresh baseline and candidate checkouts with identical copies of `fixtures/`. Leave `cases.json`
+and the grader outside both checkouts so neither runner can read the expected decisions or evidence criteria. Give each
+runner the case prompt and the same shuffled decision choices. Hold the tool version, model, reasoning level and tool
+permissions constant within each pair. Keep the sessions read-only with no device, build, credential, signing or
+publication actions. Test automatic skill discovery separately from explicit invocation.
 
 Grade the result and the actual file/tool trace against the case. Compare observed time, token counts and relevant
 context reads. Retain raw traces privately and record a sanitized summary. Repeat unresolved or variable cases

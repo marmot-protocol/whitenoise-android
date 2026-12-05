@@ -10,9 +10,9 @@ a source finding and a hypothesis. Trace the normal entry point, its state owner
 outcome. A small non-destructive reproduction or focused test is usually enough to settle uncertainty.
 
 Check related work, live assignees, dependencies and the [Project 7 workflow](../../issue-triage.md). Preserve
-active owners. When you have authorization to implement an issue, verify the assignment and project changes
-from live GitHub data. When an external contributor cannot make a tracker change, give the maintainer the
-issue link, proposed scope and verified ownership.
+active owners. Say when live ownership is unavailable. Verify authorized assignment and project changes from
+live GitHub data. For a maintainer handoff, include the issue link, proposed scope and available ownership evidence.
+If device evidence needs a signed APK, use the [preview policy](../../../docs/ci-request-policy.md#request-preview-apks-when-needed).
 
 Apply the [host boundary](../../../AGENTS.md#architecture-minimal-android-display-layer). Android supplies platform
 inputs and renders state. Shared protocol, persistence and recovery belong to MDK. A missing native capability

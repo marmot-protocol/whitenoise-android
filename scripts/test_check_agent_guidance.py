@@ -33,8 +33,28 @@ class AgentGuidanceTest(unittest.TestCase):
 
     def test_valid_guidance_and_external_references(self):
         self.write("CONTRIBUTING.md", "[Agent guide](AGENTS.md#host-boundary)\n[External](https://example.invalid/a#b)\n"
-                   "\n~~~md\n[Example placeholder](missing.md)\n~~~\n")
+                   "\n`[Inline example](missing.md)`\n\n~~~md\n[Block example](missing.md)\n~~~\n")
         self.assertEqual([], validate(self.root))
+
+    def test_fenced_example_accepts_a_longer_closer_and_resumes_validation(self):
+        self.write("CONTRIBUTING.md", "```md\n[Example](missing.md)\n````\n[Broken link](gone.md)\n")
+        self.assertEqual(
+            ["CONTRIBUTING.md: missing or out-of-tree local target gone.md"], validate(self.root)
+        )
+
+    def test_unclosed_fence_ignores_examples_through_the_end_of_the_file(self):
+        self.write("CONTRIBUTING.md", "[Guide](AGENTS.md#host-boundary)\n~~~~md\n~~~\n[Example](missing.md)\n")
+        self.assertEqual([], validate(self.root))
+
+    def test_commented_out_headings_and_explicit_anchors_are_not_link_targets(self):
+        self.write("AGENTS.md", "<!--\n## Retired\n<a id=\"old\"></a>\n-->\n"
+                   "## Host boundary\n<a id=\"live\"></a>\n")
+        self.write("CONTRIBUTING.md", "[Retired](AGENTS.md#retired)\n[Old](AGENTS.md#old)\n[Live](AGENTS.md#live)\n")
+        self.assertEqual(
+            ["CONTRIBUTING.md: missing Markdown anchor AGENTS.md#retired",
+             "CONTRIBUTING.md: missing Markdown anchor AGENTS.md#old"],
+            validate(self.root),
+        )
 
     def test_missing_skill_and_invalid_metadata_are_reported(self):
         (self.root / ".agents/skills/issue-intake/SKILL.md").unlink()
