@@ -92,12 +92,15 @@ class NotificationTapTokens internal constructor(
         token: String?,
         target: NotificationTarget,
     ): Boolean {
-        if (!isValid(notificationKey, token)) return false
-        val owner = preferences.getString(ownerKeyFor(storageKey(notificationKey)), null) ?: return false
-        return MessageDigest.isEqual(
-            owner.toByteArray(Charsets.UTF_8),
-            attachmentIdentityDigest(target.accountRef).toByteArray(Charsets.UTF_8),
-        )
+        val owner =
+            preferences
+                .getString(ownerKeyFor(storageKey(notificationKey)), null)
+                ?.takeIf { isValid(notificationKey, token) }
+        return owner != null &&
+            MessageDigest.isEqual(
+                owner.toByteArray(Charsets.UTF_8),
+                attachmentIdentityDigest(target.accountRef).toByteArray(Charsets.UTF_8),
+            )
     }
 
     fun isValid(

@@ -204,7 +204,8 @@ class NotificationTapTokensTest {
         assertFalse(tokens.isValidForTarget("ownerless-card", token, targetFor(ACCOUNT)))
     }
 
-    private fun targetFor(account: String) = NotificationTarget(account, "group-1", null, NotificationTargetKind.MESSAGE)
+    private fun targetFor(account: String) =
+        NotificationTarget(account, "group-1", null, NotificationTargetKind.MESSAGE)
 
     private fun fillBytes(bytes: ByteArray) {
         bytes.indices.forEach { bytes[it] = it.toByte() }
