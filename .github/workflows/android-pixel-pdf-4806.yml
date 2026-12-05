@@ -1,0 +1,111 @@
+name: Android Pixel PDF test APK
+
+on:
+  push:
+    branches: [test/pixel-pdf-4806]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  SOURCE_PR: '4806'
+  CANDIDATE: 2d83935ee8d38e52b30f9118c23e264c309d6a93
+
+jobs:
+  build:
+    name: Build isolated Pixel test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: Verify and fetch the exact PR source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = marmot-protocol/whitenoise-android
+          expected="open develop $GITHUB_REPOSITORY $CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$SOURCE_PR" \
+            --jq '[.state,.base.ref,.head.repo.full_name,.head.sha] | join(" ")')" = "$expected"
+          git fetch --no-tags --depth=1 origin "refs/pull/$SOURCE_PR/head:refs/remotes/pixel-source/candidate"
+          test "$(git rev-parse refs/remotes/pixel-source/candidate)" = "$CANDIDATE"
+      - name: Assemble unsigned ARM64 test build
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/pixel-source" "$CANDIDATE"
+          cd "$RUNNER_TEMP/pixel-source"
+          export PR_NUMBER="${GITHUB_RUN_ID}${GITHUB_RUN_ATTEMPT}${SOURCE_PR}"
+          export PR_PREVIEW_CHANNEL=isolated PREVIEW_HEAD_SHA="$CANDIDATE"
+          export WHITENOISE_ALLOW_UNSIGNED_RELEASE=true
+          ./gradlew :app:assemblePreviewPlayRelease -Pandroid.injected.build.abi=arm64-v8a \
+            -Pandroid.injected.testOnly=true --build-cache --no-daemon
+          shopt -s nullglob
+          apk=(app/build/{outputs,intermediates}/apk/previewPlay/release/*arm64-v8a*.apk)
+          [[ ${#apk[@]} == 1 ]]
+          mkdir "$RUNNER_TEMP/unsigned"
+          cp "${apk[0]}" "$RUNNER_TEMP/unsigned/unsigned.apk"
+          cp app/src/main/marmotkit/MARMOT_VERSION "$RUNNER_TEMP/unsigned/MARMOT_VERSION"
+          (cd "$RUNNER_TEMP/unsigned" && sha256sum unsigned.apk MARMOT_VERSION > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pixel-pdf-unsigned-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unsigned/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: Sign with a disposable test key
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pixel-pdf-unsigned-${{ github.run_attempt }}
+          path: unsigned
+      - name: Sign and verify the isolated APK
+        run: |
+          set -euo pipefail
+          (cd unsigned && sha256sum --strict -c SHA256SUMS)
+          mkdir pixel-test
+          package="dev.ipf.whitenoise.android.preview.pr${GITHUB_RUN_ID}${GITHUB_RUN_ATTEMPT}${SOURCE_PR}"
+          signer=$(find "${ANDROID_HOME:?}/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -x "$signer"
+          tools=$(dirname "$signer")
+          key="$RUNNER_TEMP/pixel-pdf-test.jks"
+          trap 'rm -f -- "$key"' EXIT
+          password=$(openssl rand -hex 24)
+          PIXEL_TEST_KEY_PASS="$password" keytool -genkeypair -keystore "$key" -storepass:env PIXEL_TEST_KEY_PASS \
+            -keypass:env PIXEL_TEST_KEY_PASS -alias pixel-test -keyalg RSA -keysize 2048 \
+            -validity 30 -dname 'CN=White Noise Pixel PDF Test'
+          "$tools/zipalign" -P 16 -f 4 unsigned/unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          PIXEL_TEST_KEY_PASS="$password" "$signer" sign --ks "$key" --ks-key-alias pixel-test \
+            --ks-pass env:PIXEL_TEST_KEY_PASS --key-pass env:PIXEL_TEST_KEY_PASS \
+            --out pixel-test/candidate.apk "$RUNNER_TEMP/aligned.apk"
+          "$signer" verify --print-certs pixel-test/candidate.apk > pixel-test/certificate.txt
+          "$tools/aapt2" dump badging pixel-test/candidate.apk > pixel-test/manifest.txt
+          grep -Fx "testOnly='-1'" pixel-test/manifest.txt
+          grep -F "package: name='$package'" pixel-test/manifest.txt | grep -F -- "-${CANDIDATE:0:7}-isolated'"
+          grep -Fx "native-code: 'arm64-v8a'" pixel-test/manifest.txt
+          cp unsigned/MARMOT_VERSION pixel-test/MARMOT_VERSION
+          cd pixel-test
+          sha256sum candidate.apk MARMOT_VERSION > SHA256SUMS
+          jq -n --arg source "$CANDIDATE" --arg package "$package" --arg run "$GITHUB_RUN_ID" \
+            --arg attempt "$GITHUB_RUN_ATTEMPT" '{source:$source,package:$package,run:$run,attempt:$attempt}' \
+            > provenance.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pixel-pdf-isolated-${{ github.run_attempt }}
+          path: pixel-test/
+          if-no-files-found: error
+          retention-days: 1
