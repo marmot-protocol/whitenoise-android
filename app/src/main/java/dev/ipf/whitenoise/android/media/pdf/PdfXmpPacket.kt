@@ -24,6 +24,7 @@ private const val MAX_VALUE_CHARS = 64
 // Bound the depth and work across XML tokens, including ignored text and attributes.
 private const val MAX_DEPTH = 64
 private const val MAX_XML_ITEMS = 100_000
+private const val MAX_TAG_ATTRIBUTES = 128
 
 private const val LEADING_SPACE = " \t\r\n\u000C"
 
@@ -49,14 +50,14 @@ private class PdfaIdentificationReader {
     private var complete = false
     private val value = StringBuilder()
 
-    /** Reads a packet whose prolog has already been checked, keeping any identification found before a read error. */
+    /** Reads the bounded packet prefix, keeping any identification found before a read error. */
     fun read(input: Reader) {
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
         parser.setInput(input)
         var items = 0
         while (!complete) {
-            val event = parser.nextToken()
-            items += if (event == XmlPullParser.START_TAG) 1 + parser.attributeCount else 1
+            val event = nextToken()
+            items += if (event == XmlPullParser.START_TAG) startTagItems() else 1
             if (items > MAX_XML_ITEMS || parser.depth > MAX_DEPTH || reachedEnd(event)) break
             when (event) {
                 XmlPullParser.START_TAG -> startElement()
@@ -64,6 +65,22 @@ private class PdfaIdentificationReader {
                 XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> appendText()
             }
         }
+    }
+
+    /** Android reports some malformed attribute namespaces as a plain RuntimeException. */
+    private fun nextToken(): Int =
+        try {
+            parser.nextToken()
+        } catch (expected: RuntimeException) {
+            if (expected.javaClass != RuntimeException::class.java) throw expected
+            XmlPullParser.END_DOCUMENT
+        }
+
+    /** Counts namespace declarations alongside ordinary attributes in the packet-wide budget. */
+    private fun startTagItems(): Int {
+        val depth = parser.depth
+        val declarations = parser.getNamespaceCount(depth) - parser.getNamespaceCount(depth - 1)
+        return 1 + parser.attributeCount + declarations
     }
 
     /** Stops at the end of the first graph or root, a DTD, or an unresolved text entity. */
@@ -132,7 +149,7 @@ private class PdfaIdentificationReader {
 /**
  * The packet as text: UTF-16 when a byte order mark or a NUL beside the first `<` says so, otherwise UTF-8, without
  * the byte order mark and leading white space. Normalize literal XML line endings here because the pull parser
- * returns raw line endings in CDATA. The prolog check and the parse read this same text.
+ * returns raw line endings in CDATA. The markup check and the parser read this same text.
  */
 private fun packetText(packet: ByteArray): String {
     val first = packet.getOrElse(0) { 0 }.toInt() and BYTE_MASK
@@ -146,21 +163,52 @@ private fun packetText(packet: ByteArray): String {
 }
 
 /**
- * Whether [text] reaches its root element past only white space, comments and processing instructions. A document
- * type declaration, which could declare entities or name an external subset, or anything else there, fails.
+ * Excludes unsupported declarations and oversized tags before the platform parser can buffer them. Passing the
+ * preceding prefix lets the parser keep complete PDF/A fields it reaches before the limit.
  */
-private fun prologEndsAtElement(text: String): Boolean {
-    var index = 0
-    while (index >= 0) {
-        while (index < text.length && text[index] in LEADING_SPACE) index++
-        index =
-            when {
-                text.startsWith("<?", index) -> pastEnd(text, index, "<?", "?>")
-                text.startsWith("<!--", index) -> pastEnd(text, index, "<!--", "-->")
-                else -> break
-            }
+private fun boundedPacketLength(text: String): Int {
+    var markup = text.indexOf('<')
+    while (markup >= 0) {
+        val end = markupEnd(text, markup)
+        if (end < 0) break
+        markup = text.indexOf('<', end)
     }
-    return index >= 0 && text.startsWith("<", index) && text.getOrNull(index + 1)?.let { it !in "!?/" } == true
+    return if (markup < 0) text.length else markup
+}
+
+/** Skips opaque markup by its delimiter and bounds tag and XML declaration attributes. */
+private fun markupEnd(
+    text: String,
+    start: Int,
+): Int =
+    when {
+        text.startsWith("<!--", start) -> pastEnd(text, start, "<!--", "-->")
+        text.startsWith("<![CDATA[", start) -> pastEnd(text, start, "<![CDATA[", "]]>")
+        text.startsWith("<?xml ", start, ignoreCase = true) -> boundedTagEnd(text, start, "?>")
+        text.startsWith("<?", start) -> pastEnd(text, start, "<?", "?>")
+        text.startsWith("<!", start) -> -1
+        else -> boundedTagEnd(text, start, ">")
+    }
+
+/** Counts raw assignments outside quotes so the limit includes namespace declarations. */
+private fun boundedTagEnd(
+    text: String,
+    start: Int,
+    close: String,
+): Int {
+    var quote: Char? = null
+    var attributes = 0
+    for (index in start + 1 until text.length) {
+        val character = text[index]
+        if (quote == null && text.startsWith(close, index)) return index + close.length
+        when {
+            quote != null -> if (character == quote) quote = null
+            character == '\'' || character == '"' -> quote = character
+            character == '=' -> attributes++
+        }
+        if (character == '<' || attributes > MAX_TAG_ATTRIBUTES) break
+    }
+    return -1
 }
 
 /** The index just past the [close] that ends the construct [open] starts at [from], or -1 when it never closes. */
@@ -179,10 +227,11 @@ private fun pastEnd(
  */
 private fun pdfaIdentification(packet: ByteArray): Map<String, String> {
     val text = packetText(packet)
-    if (!prologEndsAtElement(text)) return emptyMap()
+    val limit = boundedPacketLength(text)
+    if (limit == 0) return emptyMap()
     val reader = PdfaIdentificationReader()
     try {
-        text.reader().use(reader::read)
+        text.substring(0, limit).reader().use(reader::read)
     } catch (_: XmlPullParserException) {
         // Malformed XML: keep what was read.
     } catch (_: IOException) {

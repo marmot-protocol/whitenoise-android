@@ -248,6 +248,28 @@ class PdfMetadataEdgeCaseTest {
         }
     }
 
+    /** Namespace declarations count toward the tag limit, while quoted punctuation stays inside attribute values. */
+    @Test
+    fun archivalIdentificationStopsBeforeATagOverTheAttributeLimit() {
+        val labels = (1..126).joinToString(" ") { "label$it=\"note > = label\"" }
+        val description =
+            """<r:Description xmlns:r="$RDF_NAMESPACE" $labels a:conformance="U"/>"""
+
+        /** Reads the tag after an already complete PDF/A part. */
+        fun identification(tag: String): String {
+            val packet =
+                """<rdf:RDF xmlns:rdf="$RDF_NAMESPACE" xmlns:a="$PDFA_NAMESPACE">""" +
+                    """<rdf:Description a:part="2"/>$tag</rdf:RDF>"""
+            return PdfXmpPacket.replacing(packet.toByteArray()).head.text()
+        }
+
+        assertTrue(identification(description).contains("pdfaid:conformance=\"U\""))
+
+        val overLimit = identification(description.replace("/>", " extra='note'/>"))
+        assertTrue(overLimit.contains("pdfaid:part=\"2\""))
+        assertFalse(overLimit.contains("pdfaid:conformance"))
+    }
+
     /** A CRLF in CDATA occupies one character of the property text limit after XML normalization. */
     @Test
     fun archivalIdentificationNormalizesLineEndingsInsideCdata() {
