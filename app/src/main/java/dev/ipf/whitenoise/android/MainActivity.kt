@@ -263,7 +263,7 @@ class MainActivity : AppCompatActivity() {
             }
             val notificationPending = inboundRouteOwnsForeground()
             SideEffect { syncHostReadiness(notificationPending) }
-            AppLockBackgroundSecureFlagRelease(appLockBackgroundSecureFlag) { state.appLock.screenVisible }
+            AppLockRecentsProtection(appLockBackgroundSecureFlag, state.appLock)
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
                 amoled = state.themeMode.isAmoled,
@@ -573,7 +573,7 @@ class MainActivity : AppCompatActivity() {
         if (
             BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS &&
             intent.action != NotificationNavigation.ACTION_OPEN &&
-            intent.getBooleanExtra(BENCHMARK_RECREATE_ACTIVITY_EXTRA, false)
+            readableInboundIntent(intent)?.getBooleanExtra(BENCHMARK_RECREATE_ACTIVITY_EXTRA, false) == true
         ) {
             setIntent(Intent(this, MainActivity::class.java))
             recreate()
@@ -581,7 +581,7 @@ class MainActivity : AppCompatActivity() {
         }
         setIntent(intent)
         consumeIntent(
-            intent,
+            readableInboundIntent(intent),
             lifecycleClass = notificationTapLifecycle(warmResumeLifecycleClass, deliveredToRunningActivity = true),
             deliveredToRunningActivity = true,
         )

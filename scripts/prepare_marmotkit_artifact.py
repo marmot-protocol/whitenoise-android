@@ -147,6 +147,11 @@ def sha256(path: Path) -> str:
 
 def download_once(url: str, temporary: Path, opener) -> None:
     request = urllib.request.Request(url, headers={"User-Agent": "whitenoise-android-marmotkit/1"})
+    # Unauthenticated GitHub API calls share a 60/hour limit per address, which hosted runners exhaust.
+    # The workflow token is sent to the API host only, and never follows a redirect elsewhere.
+    token = os.environ.get("GITHUB_TOKEN")
+    if token and urllib.parse.urlsplit(url).hostname == "api.github.com":
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     with temporary.open("wb") as output, opener.open(request, timeout=60) as response:
         if response.status != 200:
             raise PreparationError(f"artifact download returned HTTP {response.status}")

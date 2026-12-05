@@ -77,12 +77,32 @@ class MainActivityRecentsSecureFlagCoverageTest {
 
         assertTrue(
             "the content must watch the lock cover and give the App Lock reference back while resumed",
-            "AppLockBackgroundSecureFlagRelease(appLockBackgroundSecureFlag) { state.appLock.screenVisible }" in
-                source.functionBody("installComposeContent"),
+            "AppLockRecentsProtection(appLockBackgroundSecureFlag, state.appLock)" in
+                source.functionBody("installComposeContent") &&
+                "AppLockBackgroundSecureFlagRelease(flag) { appLock.screenVisible }" in
+                appLockSource().functionBody("AppLockRecentsProtection"),
         )
         assertTrue(
             "pausing must take the reference through the same owner the content releases",
             "appLockBackgroundSecureFlag.retainIf(" in source.functionBody("retainAppLockBackgroundSecureFlagIfNeeded"),
+        )
+    }
+
+    /** App Lock turns the Recents snapshot off ahead of the transition; foreground screenshots hold no flag for it. */
+    @Test
+    fun appLockRecentsSnapshotPolicyFollowsTheSettingFromComposition() {
+        val protection = appLockSource().functionBody("AppLockRecentsProtection")
+
+        assertTrue(
+            "composition must apply the policy from the App Lock setting, so a change re-applies it",
+            "val required = appLock.required" in protection &&
+                "SideEffect { activity?.applyRecentsScreenshotPolicy(required) }" in protection,
+        )
+        val policy = appLockSource().substringAfter("fun applyRecentsScreenshotPolicy")
+        assertTrue("the policy and its Activity adapter must not hold FLAG_SECURE", "retainSecureFlag" !in policy)
+        assertTrue(
+            "the Activity adapter must hand the policy to the platform's Recents snapshot switch",
+            "setRecentsScreenshotEnabled(enabled)" in policy.substringAfter("internal fun Activity"),
         )
     }
 
@@ -96,6 +116,8 @@ class MainActivityRecentsSecureFlagCoverageTest {
                 "appState.onAllowChatScreenshotsChanged = null" in onDestroy,
         )
     }
+
+    private fun appLockSource() = File(mainActivitySource().parentFile, "AppLockBackgroundSecureFlag.kt").readText()
 
     private fun mainActivitySource(): File =
         listOf(

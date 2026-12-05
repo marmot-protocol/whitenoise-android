@@ -586,6 +586,31 @@ class MarmotKitArtifactPreparationTest(unittest.TestCase):
 
         self.assertFalse(destination.exists())
 
+    def test_workflow_token_authenticates_only_the_github_api_and_never_a_redirect(self) -> None:
+        class FakeResponse(io.BytesIO):
+            status = 200
+            headers: dict[str, str] = {}
+
+            def geturl(self) -> str:
+                return "https://invalid.example/artifact.zip"
+
+        cases = [
+            ("https://api.github.com/repos/o/r/commits/rc-meta", "secret", "Bearer secret"),
+            ("https://raw.githubusercontent.com/o/r/c/stable/latest.json", "secret", None),
+            ("https://api.github.com/repos/o/r/commits/rc-meta", None, None),
+        ]
+        for url, token, expected in cases:
+            with self.subTest(url=url, token=token):
+                opener = mock.Mock()
+                opener.open.return_value = FakeResponse(b"{}")
+                environment = {"GITHUB_TOKEN": token} if token else {}
+                with mock.patch.dict(PREPARE.os.environ, environment, clear=True):
+                    PREPARE.download_once(url, self.root / "response.json", opener)
+                request = opener.open.call_args.args[0]
+                self.assertEqual(request.unredirected_hdrs.get("Authorization"), expected)
+                # A header added with add_header would be copied onto a redirected request.
+                self.assertNotIn("Authorization", request.headers)
+
     def test_transient_download_failure_retries_then_succeeds(self) -> None:
         class FakeResponse(io.BytesIO):
             status = 200

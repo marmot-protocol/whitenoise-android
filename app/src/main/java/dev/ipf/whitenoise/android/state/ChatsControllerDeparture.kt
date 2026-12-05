@@ -192,6 +192,7 @@ internal suspend fun ChatsController.runChatListAdminHandover(
                         appState.runGroupChange(
                             account,
                             groupIdHex,
+                            stillWanted = isCurrent,
                             actionLabel = R.string.group_action_transfer_and_leave,
                             affectedMemberIds = listOf(newAdmin.memberIdHex),
                         ) {

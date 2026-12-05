@@ -14,6 +14,8 @@ jobs:
   prepare:
     permissions:
       actions: read
+      # Reads the builder's request record from its request job's annotations.
+      checks: read
       contents: read
       pull-requests: read
     if: >-
@@ -26,27 +28,25 @@ jobs:
     outputs:
       pr_number: ${{ steps.provenance.outputs.pr_number }}
       head_sha: ${{ steps.provenance.outputs.head_sha }}
+      channels: ${{ steps.provenance.outputs.channels }}
+      artifacts: ${{ steps.provenance.outputs.artifacts }}
     env:
       BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
       BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+      BUILD_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
 
     steps:
-      - name: Download candidate provenance from completed run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p candidates/stable
-          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-stable --dir candidates/stable
-          artifact_names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts" --paginate --jq '.artifacts[].name')
-          if grep -Fxq pr-preview-isolated <<< "$artifact_names"; then
-            gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-isolated --dir candidates/isolated
-          fi
+      - name: Checkout trusted request verifier only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+          path: trusted
 
       # Resolve the validated PR number before the publisher starts so job-level
       # concurrency cannot couple distinct PRs that happen to share a branch.
-      - name: Resolve exact candidate provenance and current PR
+      - name: Bind candidates to the trusted request and current PR
         id: provenance
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,30 +62,47 @@ jobs:
           master_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq .object.sha)
           builder_on_master=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BUILDER_SHA}...${master_sha}" --jq .status)
           [[ "$builder_on_master" == identical || "$builder_on_master" == ahead ]]
-          provenance_value() {
-            local file=$1 key=$2
-            local value
-            value=$(sed -nE "s/^${key}=//p" "$file")
-            [[ $(grep -c "^${key}=" "$file") -eq 1 ]]
-            printf '%s' "$value"
+          # Only the builder run's latest attempt may publish. A retried
+          # publisher for a superseded attempt must not replace a newer APK.
+          latest_attempt=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq .run_attempt)
+          [[ "$latest_attempt" == "$BUILD_RUN_ATTEMPT" ]] || {
+            printf 'Builder attempt %s was superseded by attempt %s; refusing to publish.\n' \
+              "$BUILD_RUN_ATTEMPT" "$latest_attempt" >&2
+            exit 1
           }
-          stable=candidates/stable/provenance.env
-          stable_pr=$(provenance_value "$stable" pr_number)
-          stable_sha=$(provenance_value "$stable" head_sha)
-          stable_run=$(provenance_value "$stable" run_number)
-          if [[ -d candidates/isolated ]]; then
-            isolated=candidates/isolated/provenance.env
-            [[ $(provenance_value "$isolated" pr_number) == "$stable_pr" ]]
-            [[ $(provenance_value "$isolated" head_sha) == "$stable_sha" ]]
-            [[ $(provenance_value "$isolated" run_number) == "$stable_run" ]]
-          fi
-          [[ "$stable_pr" =~ ^[1-9][0-9]*$ && "$stable_sha" =~ ^[0-9a-f]{40}$ && "$stable_run" =~ ^[1-9][0-9]*$ ]]
-          [[ "$stable_run" == "$BUILD_RUN_NUMBER" ]]
+          verifier=trusted/.github/scripts/verify-pr-preview-request.py
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/jobs?filter=all&per_page=100" \
+            --jq '.jobs[]' > "$RUNNER_TEMP/builder-jobs.jsonl"
+          # A run without a request record is refused, including runs from a
+          # builder that predates the record. Signing never falls back to
+          # provenance written beside PR code.
+          python3 -I "$verifier" select-job "$RUNNER_TEMP/builder-jobs.jsonl" "$BUILD_RUN_ATTEMPT" \
+            > "$RUNNER_TEMP/request-job.env"
+          check_run=$(sed -n 's/^check_run=//p' "$RUNNER_TEMP/request-job.env")
+          request_attempt=$(sed -n 's/^request_attempt=//p' "$RUNNER_TEMP/request-job.env")
+          # Same-named artifacts from other attempts can coexist in one run.
+          # Take only the artifacts uploaded by the build jobs this attempt
+          # used, by immutable ID and digest, and hand those IDs to publish.
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}/artifacts?per_page=100" \
+            --jq '.artifacts[]' > "$RUNNER_TEMP/builder-artifacts.jsonl"
+          python3 -I "$verifier" select-artifacts "$RUNNER_TEMP/builder-jobs.jsonl" \
+            "$RUNNER_TEMP/builder-artifacts.jsonl" "$BUILD_RUN_ID" "$BUILD_RUN_ATTEMPT" > "$RUNNER_TEMP/artifacts.env"
+          artifacts=$(paste -sd, "$RUNNER_TEMP/artifacts.env")
+          trusted/.github/scripts/download-pr-preview-candidates.sh "$artifacts" candidates
+          gh api --paginate "${check_run}/annotations?per_page=100" --jq '.[]' > "$RUNNER_TEMP/request-annotations.jsonl"
+          python3 -I "$verifier" verify "$RUNNER_TEMP/request-annotations.jsonl" \
+            "$BUILD_RUN_ID" "$request_attempt" "$BUILD_RUN_NUMBER" candidates > "$RUNNER_TEMP/request.env"
+          stable_pr=$(sed -n 's/^pr_number=//p' "$RUNNER_TEMP/request.env")
+          stable_sha=$(sed -n 's/^head_sha=//p' "$RUNNER_TEMP/request.env")
+          channels=$(sed -n 's/^channels=//p' "$RUNNER_TEMP/request.env")
+          [[ "$stable_pr" =~ ^[1-9][0-9]*$ && "$stable_sha" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$channels" == stable || "$channels" == stable,isolated ]]
           current=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${stable_pr}" \
             --jq '[.state, .head.sha, .head.repo.full_name] | @tsv')
           expected=$(printf 'open\t%s\t%s' "$stable_sha" "$GITHUB_REPOSITORY")
           [[ "$current" == "$expected" ]]
-          printf 'pr_number=%s\nhead_sha=%s\n' "$stable_pr" "$stable_sha" >> "$GITHUB_OUTPUT"
+          printf 'pr_number=%s\nhead_sha=%s\nchannels=%s\nartifacts=%s\n' \
+            "$stable_pr" "$stable_sha" "$channels" "$artifacts" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: prepare
@@ -106,8 +123,11 @@ jobs:
     env:
       BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
       BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+      BUILD_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
       PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
       HEAD_SHA: ${{ needs.prepare.outputs.head_sha }}
+      CHANNELS: ${{ needs.prepare.outputs.channels }}
+      ARTIFACTS: ${{ needs.prepare.outputs.artifacts }}
 
     steps:
       - name: Checkout trusted publisher only
@@ -126,18 +146,13 @@ jobs:
           .github/scripts/test-publish-pr-apk-to-github-release.sh
           node --test .github/scripts/update-pr-preview-links.test.js
 
-      - name: Download candidates from completed run
+      # Download the artifacts prepare verified, by ID, so a rerun of the
+      # builder cannot swap in another attempt's same-named candidate.
+      - name: Download verified candidates
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p candidates/stable
-          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-stable --dir candidates/stable
-          artifact_names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts" --paginate --jq '.artifacts[].name')
-          if grep -Fxq pr-preview-isolated <<< "$artifact_names"; then
-            gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-isolated --dir candidates/isolated
-          fi
+        run: .github/scripts/download-pr-preview-candidates.sh "$ARTIFACTS" candidates
 
       # Recheck the freshly downloaded untrusted artifacts against the values
       # that selected this PR's concurrency group before exposing any secret.
@@ -147,30 +162,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          provenance_value() {
-            local file=$1 key=$2
-            local value
-            value=$(sed -nE "s/^${key}=//p" "$file")
-            [[ $(grep -c "^${key}=" "$file") -eq 1 ]]
-            printf '%s' "$value"
-          }
-          stable=candidates/stable/provenance.env
-          stable_pr=$(provenance_value "$stable" pr_number)
-          stable_sha=$(provenance_value "$stable" head_sha)
-          stable_run=$(provenance_value "$stable" run_number)
-          if [[ -d candidates/isolated ]]; then
-            isolated=candidates/isolated/provenance.env
-            [[ $(provenance_value "$isolated" pr_number) == "$stable_pr" ]]
-            [[ $(provenance_value "$isolated" head_sha) == "$stable_sha" ]]
-            [[ $(provenance_value "$isolated" run_number) == "$stable_run" ]]
-          fi
-          [[ "$stable_pr" =~ ^[1-9][0-9]*$ && "$stable_sha" =~ ^[0-9a-f]{40}$ && "$stable_run" =~ ^[1-9][0-9]*$ ]]
-          [[ "$stable_run" == "$BUILD_RUN_NUMBER" ]]
-          current=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${stable_pr}" \
+          python3 -I .github/scripts/verify-pr-preview-request.py candidates "$BUILD_RUN_NUMBER" candidates \
+            > "$RUNNER_TEMP/candidates.env"
+          bound=$(printf 'pr_number=%s\nhead_sha=%s\nchannels=%s' "$PR_NUMBER" "$HEAD_SHA" "$CHANNELS")
+          [[ "$(cat "$RUNNER_TEMP/candidates.env")" == "$bound" ]]
+          current=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
             --jq '[.state, .head.sha, .head.repo.full_name] | @tsv')
-          expected=$(printf 'open\t%s\t%s' "$stable_sha" "$GITHUB_REPOSITORY")
+          expected=$(printf 'open\t%s\t%s' "$HEAD_SHA" "$GITHUB_REPOSITORY")
           [[ "$current" == "$expected" ]]
-          [[ "$stable_pr" == "$PR_NUMBER" && "$stable_sha" == "$HEAD_SHA" ]]
 
       - name: Verify current PR head
         env:
@@ -242,6 +241,14 @@ jobs:
           expected=$(printf 'open\t%s' "$HEAD_SHA")
           [[ "$current" == "$expected" ]] || {
             printf 'PR changed before upload; refusing to publish stale APKs.\n' >&2
+            exit 1
+          }
+          # Only the builder run's latest attempt may publish. A retried
+          # publisher for a superseded attempt must not replace a newer APK.
+          latest_attempt=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" --jq .run_attempt)
+          [[ "$latest_attempt" == "$BUILD_RUN_ATTEMPT" ]] || {
+            printf 'Builder attempt %s was superseded by attempt %s; refusing to publish.\n' \
+              "$BUILD_RUN_ATTEMPT" "$latest_attempt" >&2
             exit 1
           }
 

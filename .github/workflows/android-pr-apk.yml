@@ -35,22 +35,21 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build untrusted preview candidates
-    # Preview signing is intentionally limited to branches in this repository.
-    # Skip fork PRs cleanly instead of failing inside the internal-PR resolver.
+  # Trusted request record. This job runs no PR code. It resolves the PR, head
+  # and channels before any candidate build starts and publishes them as an
+  # annotation on its own check run. The publisher reads that annotation
+  # instead of trusting provenance files written next to PR code.
+  request:
+    name: Resolve preview request
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      matrix:
-        channel: ${{ fromJSON(inputs.include_isolated && '["stable","isolated"]' || '["stable"]') }}
-    env:
-      PR_PREVIEW_CHANNEL: ${{ matrix.channel }}
-      GITHUB_RUN_NUMBER: ${{ github.run_number }}
-      WHITENOISE_ALLOW_UNSIGNED_RELEASE: 'true'
+    timeout-minutes: 5
+    outputs:
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      channels: ${{ steps.record.outputs.channels }}
 
     steps:
       - name: Resolve exact current internal PR head
@@ -101,12 +100,52 @@ jobs:
           expected=$(printf 'open\t%s\t%s' "$head_sha" "$GITHUB_REPOSITORY")
           [[ "$current" == "$expected" ]]
           printf 'pr_number=%s\nhead_sha=%s\n' "$pr_number" "$head_sha" >> "$GITHUB_OUTPUT"
-          printf 'PR_NUMBER=%s\nPREVIEW_HEAD_SHA=%s\n' "$pr_number" "$head_sha" >> "$GITHUB_ENV"
 
+      - name: Record trusted preview request
+        id: record
+        env:
+          PR_NUMBER: ${{ steps.resolve.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
+          INCLUDE_ISOLATED: ${{ inputs.include_isolated && 'true' || 'false' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$INCLUDE_ISOLATED" == true ]]; then
+            channels='["stable","isolated"]'
+          else
+            channels='["stable"]'
+          fi
+          record=$(jq -cn \
+            --argjson run_id "$GITHUB_RUN_ID" \
+            --argjson run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --argjson pr_number "$PR_NUMBER" \
+            --arg head_sha "$HEAD_SHA" \
+            --argjson channels "$channels" \
+            '{version: 1, run_id: $run_id, run_attempt: $run_attempt, pr_number: $pr_number, head_sha: $head_sha, channels: $channels}')
+          # Built from parts so the echoed script cannot read as a second record.
+          printf '::%s title=%s::%s\n' notice pr-preview-request "$record"
+          printf 'channels=%s\n' "$channels" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build untrusted preview candidates
+    needs: request
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        channel: ${{ fromJSON(needs.request.outputs.channels) }}
+    env:
+      PR_PREVIEW_CHANNEL: ${{ matrix.channel }}
+      GITHUB_RUN_NUMBER: ${{ github.run_number }}
+      WHITENOISE_ALLOW_UNSIGNED_RELEASE: 'true'
+      PR_NUMBER: ${{ needs.request.outputs.pr_number }}
+      PREVIEW_HEAD_SHA: ${{ needs.request.outputs.head_sha }}
+
+    steps:
       - name: Checkout PR commit without credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ steps.resolve.outputs.head_sha }}
+          ref: ${{ needs.request.outputs.head_sha }}
           persist-credentials: false
 
       - name: Configure MarmotKit cache directory

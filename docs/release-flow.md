@@ -17,7 +17,7 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 - Branch features and fixes from `origin/develop` and open PRs targeting `develop`.
 - Daily MDK Release Candidates land on `develop` via `.github/workflows/marmotkit-rc-bump.yml`
   (or `just sync-rc`).
-- A nightly build on `develop` (03:07 UTC, plus manual dispatch when needed) builds
+- A nightly build on `develop` (03:07 UTC, plus manual dispatch on `develop` when needed) builds
   a signed `White Noise Staging` APK (`.github/workflows/android-staging-apk.yml`)
   with `-staging-<shortsha>` appended.
 - Every successful `develop` staging build is tagged on GitHub, matching the iOS and Mac
@@ -25,7 +25,8 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
   `staging/YYYY.MM.DD-<run_number>` when that day's tag already exists. A commit that
   already has a `staging/*` tag is not tagged again, but the nightly still builds it
   because the APK artifact expires. Manual dispatch on `develop` tags by default
-  (untick `tag_staging` to skip); builds from other branches are never tagged.
+  (untick `tag_staging` to skip). The signed build runs only on `develop`, because the
+  `android-staging-signing` environment that holds the staging signer admits no other ref.
 - **Do not bump `versionName`, `versionCode`, or release changelogs on `develop`.**
   Staging installs side-by-side with Production in its own package and data container.
 

@@ -10,6 +10,14 @@
         "test_ids": [
           "SEC-020"
         ]
+      },
+      {
+        "surface": "AppLockRecentsProtection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/AppLockBackgroundSecureFlag.kt",
+        "anchor": "fun AppLockRecentsProtection(",
+        "test_ids": [
+          "SEC-020"
+        ]
       }
     ]
   },

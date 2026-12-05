@@ -148,6 +148,7 @@ internal fun ConversationForegroundRestoreEffects(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val rootView = LocalView.current
+    ConversationHostPauseEffect(lifecycleOwner, scrollCoordinator.hostInterruptions)
     ConversationForegroundTimelineMeasureEffect(
         timelineViewport,
         controller.timeline,
@@ -172,8 +173,7 @@ internal fun ConversationForegroundRestoreEffects(
                 )
             },
         )
-    val currentTimelineStructureProvider by
-        rememberUpdatedState(newValue = { controller.conversationTimelineStructure() })
+    val currentTimelineStructureProvider by rememberUpdatedState { controller.conversationTimelineStructure() }
     val currentForegroundSettleStateProvider by
         rememberUpdatedState(
             newValue = {
