@@ -65,7 +65,8 @@ class StoredAttachmentsSecureFlagCoverageTest {
         }
     }
 
-    private fun secure(): Boolean = composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+    private fun secure(): Boolean =
+        composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
 
     private fun appState(): WhiteNoiseAppState {
         val preferences = context.getSharedPreferences("stored-attachments-secure", Context.MODE_PRIVATE)
