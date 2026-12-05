@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import android.net.Uri
-import androidx.annotation.StringRes
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AttachmentPageReadFfi
@@ -252,47 +251,6 @@ class VideoMetadataFixtureDeviceTest {
 
 internal const val OCTET_STREAM = "application/octet-stream"
 internal const val ANDROID_VERSION_KEY = "com.android.version"
-
-/** How one route hands its video to the sender, named as the report names it. */
-internal enum class VideoRouteEntry(
-    val label: String,
-) {
-    VISUAL("visual-content-uri"),
-    FILES("files-content-uri"),
-    SHARE("share-file-importer"),
-    VISUAL_DRAFT("prepared-draft-injection-visual"),
-    FILES_DRAFT("prepared-draft-injection-files"),
-}
-
-/**
- * One provider document: [source] served as [mimeType], grown to exactly [paddedBytes] when positive and followed by
- * one extra byte when [trailingByte] is set.
- */
-internal data class VideoSource(
-    val source: String,
-    val mimeType: String,
-    val paddedBytes: Long = 0L,
-    val trailingByte: Boolean = false,
-)
-
-/**
- * What a route must show: the [privateStrings] its source carries, whether the platform retriever reads a location
- * from the source ([locationPositive]), and for a refused route the [notice] the sender must present.
- */
-internal data class VideoExpectation(
-    val privateStrings: List<String> = emptyList(),
-    val locationPositive: Boolean = false,
-    @param:StringRes val notice: Int? = null,
-)
-
-/** One fixture route: a closed [name] for the report, its [entry], the [fileName] it is sent under and its bytes. */
-internal data class VideoRoute(
-    val name: String,
-    val entry: VideoRouteEntry,
-    val fileName: String,
-    val source: VideoSource,
-    val expect: VideoExpectation,
-)
 
 /** One generated session's sender, receiver and working directory, and the steps every route takes. */
 private class VideoMetadataRun(
