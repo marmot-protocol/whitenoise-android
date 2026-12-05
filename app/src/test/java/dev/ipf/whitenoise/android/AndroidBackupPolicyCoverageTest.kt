@@ -8,7 +8,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /** Keeps every app data domain out of platform backup and device transfer. */
 class AndroidBackupPolicyCoverageTest {
-    private val appSource = listOf(File("src/main"), File("app/src/main")).first { File(it, "AndroidManifest.xml").isFile }
+    private val appSource =
+        listOf(File("src/main"), File("app/src/main")).first { File(it, "AndroidManifest.xml").isFile }
     private val parser = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
 
     /** Resolves the manifest's actual rule files and checks every backup mode independently. */
@@ -51,7 +52,10 @@ class AndroidBackupPolicyCoverageTest {
     }
 
     /** Returns immediate child elements so an exclusion under a different mode cannot satisfy this mode. */
-    private fun Element.elements(): List<Element> = (0 until childNodes.length).mapNotNull { childNodes.item(it) as? Element }
+    private fun Element.elements(): List<Element> {
+        val nodes = childNodes
+        return (0 until nodes.length).mapNotNull { nodes.item(it) as? Element }
+    }
 
     private companion object {
         const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android"
