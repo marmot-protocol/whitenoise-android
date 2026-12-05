@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "string:shared_media_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt",
+        "anchor": "R.string.shared_media_save_failed",
+        "test_ids": [
+          "INT-001"
+        ]
+      },
+      {
+        "surface": "string:shared_media_saved",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt",
+        "anchor": "R.string.shared_media_saved",
+        "test_ids": [
+          "INT-001"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Library file Save publishes to Downloads only while its account is current",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt",
+        "anchor": "beforePublish = requireOwner",
+        "test_ids": [
+          "MED-081"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
