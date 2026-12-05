@@ -91,6 +91,7 @@ internal class NotificationInteractionFactory(
             ).setContextual(true)
             .setAllowGeneratedReplies(false)
             .setShowsUserInterface(false)
+            .setAuthenticationRequired(true)
             .build()
 
     fun replyNotificationAction(
