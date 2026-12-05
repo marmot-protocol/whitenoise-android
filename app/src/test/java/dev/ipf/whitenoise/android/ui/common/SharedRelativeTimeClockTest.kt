@@ -169,6 +169,15 @@ class SharedRelativeTimeClockTest {
         }
 
     @Test
+    fun newLabelFormatsAgainstItsCompositionUntilTheSharedClockPassesIt() {
+        val tick = Instant.parse("2026-01-01T00:00:00Z")
+        val composed = Instant.parse("2026-01-01T00:00:40Z")
+        assertEquals(composed, relativeLabelTime(composed, tick))
+        val nextTick = Instant.parse("2026-01-01T00:01:00Z")
+        assertEquals(nextTick, relativeLabelTime(composed, nextTick))
+    }
+
+    @Test
     fun clockDoesNotKeepItsLifecycleOwnerAlive() {
         val ownerRef = attachAndDestroyOwner()
         repeat(GC_ATTEMPTS) {

@@ -57,6 +57,9 @@ internal class SharedRelativeTimeClock(
         return if (sameMinute(current, stored)) stored else current
     }
 
+    /** The current time, read without subscribing to ticks. */
+    fun current(): Instant = nowSource()
+
     fun acquire() {
         if (holders++ == 0) {
             resumed = resume.isResumed
@@ -172,5 +175,14 @@ internal fun rememberRelativeTimeNow(): Instant {
         clock.acquire()
         onDispose { clock.release() }
     }
-    return clock.read()
+    // A row formats against its own first composition until the shared clock passes it. The shared time can be up
+    // to a minute old, and a peer timestamp a little ahead of it would otherwise read as "future" until the tick.
+    val composedAt = remember(clock) { clock.current() }
+    return relativeLabelTime(composedAt, clock.read())
 }
+
+/** The later of a label's first composition and the shared clock. */
+internal fun relativeLabelTime(
+    composedAt: Instant,
+    shared: Instant,
+): Instant = maxOf(composedAt, shared)
