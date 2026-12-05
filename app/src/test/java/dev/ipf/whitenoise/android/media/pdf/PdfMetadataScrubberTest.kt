@@ -5,10 +5,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.nio.file.Files
 
 /** Removing PDF metadata in place (#3377): what goes, what stays, and which PDFs are left alone. */
+@RunWith(RobolectricTestRunner::class)
 class PdfMetadataScrubberTest {
     @Test
     fun everyCleanableFixtureLosesItsPrivateValuesAtTheSameLength() {
