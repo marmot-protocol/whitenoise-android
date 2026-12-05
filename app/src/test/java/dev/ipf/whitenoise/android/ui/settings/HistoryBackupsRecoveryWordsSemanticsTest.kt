@@ -66,6 +66,6 @@ class HistoryBackupsRecoveryWordsSemanticsTest {
 
     private fun assertSensitive(view: View) {
         assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, view.importantForAutofill)
-        assertEquals(View.ACCESSIBILITY_DATA_SENSITIVE_YES, view.accessibilityDataSensitivity)
+        assertTrue("host is accessibility-data-sensitive", view.isAccessibilityDataSensitive)
     }
 }

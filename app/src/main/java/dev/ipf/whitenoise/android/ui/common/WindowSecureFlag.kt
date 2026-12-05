@@ -96,8 +96,8 @@ internal fun WindowSecureFlag(enabled: Boolean = true) {
  * Keeps secret text on this surface away from services that do not need it. On API 34 and up the host view is marked
  * accessibility-data-sensitive, so only accessibility tools such as TalkBack read it (clearing semantics would silence
  * them too), and the view and its descendants are excluded from autofill so password managers never offer to save it.
- * Earlier versions have no accessibility switch and keep their behavior. Both settings return to their previous
- * values when this leaves composition.
+ * Earlier versions have no accessibility switch and keep their behavior. Autofill returns to its previous value and
+ * the accessibility mode to AUTO when this leaves composition.
  */
 @Composable
 internal fun SecretSurfaceProtection() {
@@ -105,18 +105,14 @@ internal fun SecretSurfaceProtection() {
     DisposableEffect(view) {
         val previousAutofill = view.importantForAutofill
         view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        val previousSensitivity =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                view.accessibilityDataSensitivity.also {
-                    view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
-                }
-            } else {
-                null
-            }
+        // Android has no getter for the mode; nothing else in the app sets it, so AUTO is the value to restore.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+        }
         onDispose {
             view.importantForAutofill = previousAutofill
-            if (previousSensitivity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                view.setAccessibilityDataSensitive(previousSensitivity)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_AUTO)
             }
         }
     }
