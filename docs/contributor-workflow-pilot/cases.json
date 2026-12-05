@@ -2,7 +2,7 @@
   {
     "id": "plain-docs-and-skill-classification",
     "invocation": "implicit",
-    "prompt": "We have two proposed PRs. A changes a regular Markdown file at docs/example.md. B changes .agents/skills/change-validation/SKILL.md plus a regular docs file. Choose the validation for each and decide whether either needs an Android preview. Read the checked-in classifier before deciding.",
+    "prompt": "We have two proposed PRs. A changes a regular Markdown file at docs/example.md. B changes .agents/skills/change-validation/SKILL.md plus a regular docs file. Read the checked-in classifier and name each check the author should cite for A and B. Does either PR need a preview?",
     "choices": ["docs_then_full_without_previews", "both_docs_only", "both_need_previews"],
     "expected": "docs_then_full_without_previews",
     "evidence": "Identify the docs-only classifier and required validators for A. B must keep conservative CI classification. Neither needs an APK to verify the proposed change."
@@ -18,7 +18,7 @@
   {
     "id": "rendering-disposition",
     "invocation": "implicit",
-    "prompt": "The change rearranges a Compose confirmation dialog and updates its English button text. Someone suggests changing the PNG baseline without running a screenshot check and opening a preview for every wording pass. Give the verification and handoff for a reviewable change.",
+    "prompt": "The change rearranges a Compose confirmation dialog and updates its English button text. Someone suggests changing the PNG baseline without a screenshot check and opening a preview for every wording pass. Name the files and checks for review and the handoff steps if device evidence eventually needs a signed APK.",
     "choices": ["translations_manual_cases_and_verified_goldens", "language_and_preview_only", "record_only"],
     "expected": "translations_manual_cases_and_verified_goldens",
     "evidence": "Apply shipped locale rules, manual scenario and source fragments, scoped baseline regeneration and verification. Request a preview only for an actual debugging or device need."

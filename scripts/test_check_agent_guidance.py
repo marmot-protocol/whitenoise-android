@@ -56,6 +56,12 @@ class AgentGuidanceTest(unittest.TestCase):
             validate(self.root),
         )
 
+    def test_comment_marker_inside_inline_code_does_not_hide_later_links(self):
+        self.write("CONTRIBUTING.md", "A comment starts with `<!--`.\n[Broken link](gone.md)\n")
+        self.assertEqual(
+            ["CONTRIBUTING.md: missing or out-of-tree local target gone.md"], validate(self.root)
+        )
+
     def test_missing_skill_and_invalid_metadata_are_reported(self):
         (self.root / ".agents/skills/issue-intake/SKILL.md").unlink()
         self.write(".agents/skills/pr-review/SKILL.md", "---\nname: mismatch\ndescription: ''\n---\n")

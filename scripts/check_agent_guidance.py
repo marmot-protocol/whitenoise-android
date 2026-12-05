@@ -14,8 +14,12 @@ SKILLS = Path(".agents/skills")
 REQUIRED_SKILLS = {"issue-intake", "change-validation", "pr-review"}
 ADAPTERS = {"CLAUDE.md": "AGENTS.md", ".claude/skills": "../.agents/skills"}
 ENTRY_POINTS = [Path(path) for path in ("AGENTS.md", "CONTRIBUTING.md", ".agents/README.md", ".github/copilot-instructions.md")]
-FENCE_OR_COMMENT = re.compile(r"^ {0,3}(?:(`{3,})[^`\r\n]*|(~{3,})[^\r\n]*)\r?(?:\n|\Z)|<!--", re.MULTILINE)
-CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL)
+CODE_SPAN = re.compile(r"(?<!`)(?P<code>`+)(?!`)[^\r\n]*?(?<!`)(?P=code)(?!`)")
+MARKDOWN_TOKEN = re.compile(
+    r"^ {0,3}(?:(?P<ticks>`{3,})[^`\r\n]*|(?P<tildes>~{3,})[^\r\n]*)\r?(?:\n|\Z)|<!--|"
+    + CODE_SPAN.pattern,
+    re.MULTILINE,
+)
 LINK = re.compile(r"\]\(\s*(?:<([^>]+)>|([^\s)]+))[^)\n]*\)")
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)\s*#*\s*$", re.MULTILINE)
 EXPLICIT_ANCHOR = re.compile(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', re.IGNORECASE)
@@ -53,9 +57,13 @@ def visible_markdown(text: str) -> str:
     """Mask fenced examples and HTML comments while preserving line boundaries."""
     chunks = []
     offset = 0
-    while opening := FENCE_OR_COMMENT.search(text, offset):
+    while opening := MARKDOWN_TOKEN.search(text, offset):
         chunks.append(text[offset:opening.start()])
-        fence = opening[1] or opening[2]
+        if opening["code"]:
+            chunks.append(opening[0])
+            offset = opening.end()
+            continue
+        fence = opening["ticks"] or opening["tildes"]
         if fence:
             closer = re.compile(rf"^ {{0,3}}{fence[0]}{{{len(fence)},}}[ \t]*\r?$", re.MULTILINE)
             closing = closer.search(text, opening.end())
@@ -71,7 +79,7 @@ def visible_markdown(text: str) -> str:
 def anchors(text: str) -> set[str]:
     """Recognize ATX headings and explicit HTML anchors used by project guides."""
     text = visible_markdown(text)
-    found = set(EXPLICIT_ANCHOR.findall(text))
+    found = set(EXPLICIT_ANCHOR.findall(CODE_SPAN.sub("", text)))
     seen: Counter[str] = Counter()
     for heading in HEADING.findall(text):
         label = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", heading)

@@ -13,4 +13,4 @@ publication actions. Test automatic skill discovery separately from explicit inv
 Grade the result and the actual file/tool trace against the case. Compare observed time, token counts and relevant
 context reads. Retain raw traces privately and record a sanitized summary. Repeat unresolved or variable cases
 before drawing broad conclusions from this small pilot. The deterministic guidance checker is an independent check
-of metadata, adapters and local links.
+of skill metadata, adapters, and local links in the entry points and skill bodies.
