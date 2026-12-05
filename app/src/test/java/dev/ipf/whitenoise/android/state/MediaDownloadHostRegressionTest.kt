@@ -415,17 +415,23 @@ class MediaDownloadHostRegressionTest {
             }
         }
 
-    /** Session teardown stops observing an in-flight fetch without cancelling the shared native job. */
+    /** Session teardown stops observing in-flight fetches of either priority without cancelling their native jobs. */
     @Test
     fun sessionTeardownLeavesTheNativeJobRunning() =
         runTest(dispatcher) {
-            val fetched = async { runCatching { download(0) } }
-            fixture.entered.receive()
+            val automatic = async { runCatching { download(0) } }
+            val automaticCall = fixture.entered.receive()
+            automaticCall.observed.await()
+            val interactive = async { runCatching { download(1, AttachmentDownloadPriority.Interactive) } }
+            val interactiveCall = fixture.entered.receive()
+            interactiveCall.observed.await()
 
             fixture.state.downloads.cancelAll()
 
-            assertTrue(fetched.await().exceptionOrNull() is kotlinx.coroutines.CancellationException)
-            assertFalse("teardown cancelled the native job", fixture.cancellationObserved.isCompleted)
+            listOf(automatic, interactive).forEach {
+                assertTrue(it.await().exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            }
+            assertFalse("teardown cancelled a native job", fixture.cancellationObserved.isCompleted)
         }
 
     /** Timeout and integrity failures terminate once, leave both caches empty, and allow a later explicit retry. */

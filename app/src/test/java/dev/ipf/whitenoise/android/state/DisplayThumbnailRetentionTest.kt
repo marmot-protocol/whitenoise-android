@@ -17,7 +17,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -117,12 +116,14 @@ class DisplayThumbnailRetentionTest {
                 fixture.disk.put(key, byteArrayOf(1), fixture.disk.capturePublicationToken(), tag)
             }
 
+            val originals = { (0..2).filter { fixture.disk.contains(qualifiedRequest(it).cacheKey()) } }
+
             fixture.state.removeMediaDiskCacheTags(setOf(source(0).ciphertextTag))
-            assertFalse("the tagged original is removed", fixture.disk.contains(qualifiedRequest(0).cacheKey()))
+            assertEquals("only the tagged original is removed", listOf(1, 2), originals())
             assertEquals(setOf(source(1), source(2)), fixture.thumbnails.storedSources())
 
             fixture.state.clearMediaDiskCaches()
-            assertFalse("every original is cleared", fixture.disk.contains(qualifiedRequest(1).cacheKey()))
+            assertEquals("every original is cleared", emptyList<Int>(), originals())
             assertEquals(emptySet<DisplayThumbnailSource>(), fixture.thumbnails.storedSources())
         }
 
