@@ -245,6 +245,8 @@ class AccountWipePrivateCleanupTest {
                     assertTrue(chatDirectory.setWritable(true))
                 }
             assertFalse("a session must not open over the removed account's takes", blocked)
+            val rewritten = state.readAccountWipeCleanup { pending() }.single()
+            assertTrue("the damaged record is rewritten for later retries", rewritten.removed)
             assertTrue("another account opens without cleanup", state.clearWipedDrafts(SURVIVING))
 
             assertTrue(state.clearWipedDrafts(WIPED))
@@ -272,6 +274,55 @@ class AccountWipePrivateCleanupTest {
             }
             assertTrue("nothing of the removed account is left to open over", state.clearWipedDrafts(WIPED))
         }
+
+    /** A confirmed removal the journal cannot record keeps the session closed while its drafts cannot be deleted. */
+    @Test
+    fun aConfirmationThatCannotBeRecordedStillKeepsTheSessionClosed() =
+        runBlocking {
+            val removed = saveVoiceDraft(WIPED)
+            val chatDirectory = checkNotNull(removed.parentFile)
+            val state = appState()
+            assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
+
+            assertTrue(chatDirectory.setWritable(false))
+            try {
+                assertTrue(journalDirectory().setWritable(false))
+                val confirmed =
+                    try {
+                        state.finishAccountWipeCleanup(AccountWipeCleanup(WIPED, null, removed = true), shareFiles())
+                    } finally {
+                        assertTrue(journalDirectory().setWritable(true))
+                    }
+                assertFalse(confirmed)
+                assertEquals(false, state.readAccountWipeCleanup { pendingFor(WIPED) }?.removed)
+                assertFalse("a session must not open over the removed account's takes", state.clearWipedDrafts(WIPED))
+            } finally {
+                assertTrue(chatDirectory.setWritable(true))
+            }
+            assertTrue(removed.isFile)
+
+            assertTrue(state.clearWipedDrafts(WIPED))
+            assertFalse(removed.exists())
+        }
+
+    /** A confirmation from an account list that went stale while it waited for the lock deletes nothing. */
+    @Test
+    fun aStaleConfirmationDeletesNothing() =
+        runBlocking {
+            val kept = saveVoiceDraft(WIPED)
+            val state = appState()
+            assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
+
+            val cleanup = AccountWipeCleanup(WIPED, null, removed = true)
+            assertFalse(state.finishAccountWipeCleanup(cleanup, shareFiles()) { false })
+            assertTrue(kept.isFile)
+            assertEquals(false, state.readAccountWipeCleanup { pendingFor(WIPED) }?.removed)
+            assertTrue("an unconfirmed record leaves the session open", state.clearWipedDrafts(WIPED))
+            assertTrue(kept.isFile)
+            assertTrue(state.accountWipeCleanupJournal().finish(WIPED))
+        }
+
+    private fun shareFiles(): PrivateShareFiles = PrivateShareFiles(context)
 
     private fun journalDirectory(): File = context.noBackupFilesDir.resolve("account-wipe-cleanup")
 

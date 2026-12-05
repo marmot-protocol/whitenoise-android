@@ -380,9 +380,12 @@ class AccountResidueCoverageTest {
         assertTrue("readAccountWipeCleanup {" in activationGate && "hasRecord(account)" in activationGate)
         assertTrue("?: return@withLock !journal.hasRecord(cleanup.account)" in drafts)
         assertTrue("cleanup.takeIf { it.removed && journal.hasRecord(cleanup.account) }" in drafts)
-        assertTrue("if (cleanup.removed && !pending.removed) journal.record(pending.copy(removed = true))" in drafts)
-        // A current list without the account confirms its removal before either delete runs.
-        assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles)" in cleanup)
+        assertTrue("recorded?.removed != true && !journal.record(pending.copy(removed = true))" in drafts)
+        assertTrue("unrecordedAccountWipeRemovals += cleanup.account" in drafts)
+        assertTrue("account in unrecordedAccountWipeRemovals" in activationGate)
+        // A current list without the account confirms its removal before either delete runs, checked under the lock.
+        assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)" in cleanup)
+        assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
 
         val voice = sources.getValue("audio/VoiceDraftStore.kt").functionBody("purgeAccount")
         assertTrue("dir.deleteRecursively() && Files.notExists(" in voice)
