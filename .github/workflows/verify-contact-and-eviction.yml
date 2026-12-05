@@ -1,0 +1,99 @@
+name: Contact emulator and develop eviction comparison
+
+on:
+  push:
+    branches: [codex/verify-contact-and-eviction-20261206]
+
+permissions:
+  contents: read
+
+jobs:
+  contact:
+    name: Open the 1 MiB contact and 512 KiB reader on API 34
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 228a7a7a3dd02bd2bfcdbef0340b4aa64f2f549b
+          persist-credentials: false
+      - name: Record the exact source revision
+        run: |
+          test "$(git rev-parse HEAD)" = 228a7a7a3dd02bd2bfcdbef0340b4aa64f2f549b
+          git rev-parse HEAD > source-revision.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          cache-read-only: true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: >-
+            bash -e -c 'trap "adb -s emulator-5554 logcat -d -s LargeTextReaderDevice OversizedContactDevice > attachment-timing.log" EXIT &&
+            ./gradlew :app:connectedDevZapstoreDebugAndroidTest
+            -Pandroid.testInstrumentationRunnerArguments.class=dev.ipf.whitenoise.android.ui.conversation.media.LargeTextAttachmentReaderDeviceTest,dev.ipf.whitenoise.android.ui.conversation.share.OversizedContactCardDeviceTest
+            -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+            -Pkotlin.daemon.jvmargs=-Xmx5g --max-workers=2 --no-daemon --stacktrace'
+      - name: Retain exact-source emulator results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: focused-contact-and-reader-4801-zapstore
+          path: |
+            source-revision.txt
+            attachment-timing.log
+            app/build/outputs/androidTest-results/connected/**/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 7
+  eviction-baseline:
+    name: Run the failing expiry test class on #4818’s exact develop base
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: bc82cdfe7cafa6c3b598d827e6f5df74f1ac67ef
+          persist-credentials: false
+      - name: Record the exact base revision
+        run: |
+          test "$(git rev-parse HEAD)" = bc82cdfe7cafa6c3b598d827e6f5df74f1ac67ef
+          git rev-parse HEAD > source-revision.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          cache-read-only: true
+      - name: Prefetch Robolectric Android jars
+        run: ./scripts/prefetch-robolectric-android-all.sh
+      - name: Run the notification and playback cleanup regression
+        env:
+          TZ: UTC
+          ORG_GRADLE_PROJECT_ciTestForks: '2'
+        run: >-
+          ./gradlew :app:testDevZapstoreDebugUnitTest
+          --tests dev.ipf.whitenoise.android.state.ExpiredMediaEvictionCancellationTest
+          -Proborazzi.test.verify=true --no-daemon --stacktrace
+      - name: Retain exact-base regression results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: expired-media-eviction-develop-baseline
+          path: |
+            source-revision.txt
+            app/build/test-results/testDevZapstoreDebugUnitTest/
+          if-no-files-found: error
+          retention-days: 7
