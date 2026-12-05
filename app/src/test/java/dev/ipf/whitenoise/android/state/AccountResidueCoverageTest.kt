@@ -360,7 +360,7 @@ class AccountResidueCoverageTest {
 
         val cleanup = sources.getValue("state/AccountWipePrivateCleanup.kt")
         val drafts = cleanup.functionBody("finishAccountWipeCleanup")
-        assertTrue(drafts.indexOf("pendingFor(cleanup.account) ?: return") in 0 until drafts.indexOf("purgeAccount("))
+        assertTrue(drafts.indexOf("journal.pendingFor(cleanup.account)") in 0 until drafts.indexOf("purgeAccount("))
         listOf(
             "purgeAccount(cleanup.account)",
             "leases.releaseAccount(account)",
@@ -374,12 +374,13 @@ class AccountResidueCoverageTest {
         val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
         assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
         // Only a confirmed removal is finished there, so a failed wipe keeps the drafts of an account it never removed.
-        // An unreadable record may hold a confirmed removal, so it keeps the session closed too.
+        // An unreadable record may hold a confirmed removal, so activation finishes it as removed.
         val activationGate = cleanup.functionBody("clearWipedDrafts")
         assertTrue("if (!unreadable && pending?.removed != true) return true" in activationGate)
-        assertTrue("journal.hasRecord(account)" in activationGate)
+        assertTrue("readAccountWipeCleanup {" in activationGate && "hasRecord(account)" in activationGate)
         assertTrue("?: return@withLock !journal.hasRecord(cleanup.account)" in drafts)
-        assertTrue("!journal.record(pending.copy(removed = true))" in drafts)
+        assertTrue("cleanup.takeIf { it.removed && journal.hasRecord(cleanup.account) }" in drafts)
+        assertTrue("if (cleanup.removed && !pending.removed) journal.record(pending.copy(removed = true))" in drafts)
         // A current list without the account confirms its removal before either delete runs.
         assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles)" in cleanup)
 

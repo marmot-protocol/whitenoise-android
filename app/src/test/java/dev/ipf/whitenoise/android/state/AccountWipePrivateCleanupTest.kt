@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -186,7 +187,7 @@ class AccountWipePrivateCleanupTest {
 
             state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
             withTimeout(RETRY_TIMEOUT_MS) { while (kept.exists()) delay(RETRY_POLL_MS) }
-            assertNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
+            assertNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
         }
 
     /** A current list without the account confirms its removal even when the retry's delete fails. */
@@ -201,8 +202,11 @@ class AccountWipePrivateCleanupTest {
 
             assertTrue(chatDirectory.setWritable(false))
             try {
-                state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
-                withTimeout(RETRY_TIMEOUT_MS) { while (journal.pendingFor(WIPED)?.removed != true) delay(RETRY_POLL_MS) }
+                val token = state.accountListLifetime.advance()
+                state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), token)
+                withTimeout(RETRY_TIMEOUT_MS) {
+                    while (state.readAccountWipeCleanup { pendingFor(WIPED) }?.removed != true) delay(RETRY_POLL_MS)
+                }
                 assertFalse("a session must not open over the removed account's takes", state.clearWipedDrafts(WIPED))
             } finally {
                 assertTrue(chatDirectory.setWritable(true))
@@ -213,27 +217,63 @@ class AccountWipePrivateCleanupTest {
             assertFalse(removed.exists())
         }
 
-    /** A damaged record may hold a confirmed removal, so it neither reports a clean cleanup nor opens a session. */
+    /**
+     * A damaged record may hold a confirmed removal: an unconfirmed retry leaves it, and signing the label in again
+     * deletes its drafts first and stays closed while they cannot be deleted.
+     */
     @Test
-    fun anUnreadableCleanupRecordFailsClosed() =
+    fun signingInOverAnUnreadableCleanupRecordFinishesItAsRemoved() =
         runBlocking {
-            val kept = saveVoiceDraft(WIPED)
+            val removed = saveVoiceDraft(WIPED)
+            val chatDirectory = checkNotNull(removed.parentFile)
             val state = appState()
-            assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, null, removed = true)))
-            val record =
-                context.noBackupFilesDir
-                    .resolve("account-wipe-cleanup")
-                    .listFiles()
-                    .orEmpty()
-                    .single { it.name.endsWith(".json") }
-            record.writeText("{")
+            val journal = state.accountWipeCleanupJournal()
+            assertTrue(journal.record(AccountWipeCleanup(WIPED, null, removed = true)))
+            journalDirectory()
+                .listFiles()
+                .orEmpty()
+                .single { it.name.endsWith(".json") }
+                .writeText("{")
 
-            val cleanup = AccountWipeCleanup(WIPED, null, removed = true)
-            assertFalse(state.finishAccountWipeCleanup(cleanup, PrivateShareFiles(context)))
-            assertFalse(state.clearWipedDrafts(WIPED))
-            assertTrue(kept.isFile)
+            assertFalse(state.finishAccountWipeCleanup(AccountWipeCleanup(WIPED, null), PrivateShareFiles(context)))
+            assertTrue(removed.isFile)
+            assertTrue(chatDirectory.setWritable(false))
+            val blocked =
+                try {
+                    state.clearWipedDrafts(WIPED)
+                } finally {
+                    assertTrue(chatDirectory.setWritable(true))
+                }
+            assertFalse("a session must not open over the removed account's takes", blocked)
             assertTrue("another account opens without cleanup", state.clearWipedDrafts(SURVIVING))
+
+            assertTrue(state.clearWipedDrafts(WIPED))
+            assertFalse(removed.exists())
+            assertFalse(journal.hasRecord(WIPED))
         }
+
+    /** A list without the account still deletes its drafts when the journal cannot record the confirmed removal. */
+    @Test
+    fun aRetryThatCannotRecordTheRemovalStillDeletesTheDrafts() =
+        runBlocking {
+            val removed = saveVoiceDraft(WIPED)
+            val state = appState()
+            val journal = state.accountWipeCleanupJournal()
+            assertTrue(journal.record(AccountWipeCleanup(WIPED, shareAccount = null)))
+
+            assertTrue(journalDirectory().setWritable(false))
+            try {
+                val token = state.accountListLifetime.advance()
+                state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), token)
+                withTimeout(RETRY_TIMEOUT_MS) { while (removed.exists()) delay(RETRY_POLL_MS) }
+                assertEquals(false, state.readAccountWipeCleanup { pendingFor(WIPED) }?.removed)
+            } finally {
+                assertTrue(journalDirectory().setWritable(true))
+            }
+            assertTrue("nothing of the removed account is left to open over", state.clearWipedDrafts(WIPED))
+        }
+
+    private fun journalDirectory(): File = context.noBackupFilesDir.resolve("account-wipe-cleanup")
 
     private fun appState(): WhiteNoiseAppState =
         WhiteNoiseAppState(

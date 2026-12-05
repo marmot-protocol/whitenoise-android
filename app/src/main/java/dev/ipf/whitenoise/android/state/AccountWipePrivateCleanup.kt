@@ -107,6 +107,10 @@ private val accountWipeCleanupMutex = Mutex()
 internal fun WhiteNoiseAppState.accountWipeCleanupJournal(): AccountWipeCleanupJournal =
     AccountWipeCleanupJournal(appContext.noBackupFilesDir.resolve("account-wipe-cleanup"))
 
+/** Reads the journal under the cleanup lock, because an AtomicFile read during a write discards that write. */
+internal suspend fun <T> WhiteNoiseAppState.readAccountWipeCleanup(read: AccountWipeCleanupJournal.() -> T): T =
+    withContext(Dispatchers.IO) { accountWipeCleanupMutex.withLock { accountWipeCleanupJournal().read() } }
+
 /** Records the private draft cleanup with the shared-file obligation, failing closed before native removal. */
 internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
     accountRef: String,
@@ -150,12 +154,14 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
     withContext(NonCancellable + Dispatchers.IO) {
         accountWipeCleanupMutex.withLock {
             val journal = accountWipeCleanupJournal()
-            // A record that is on disk but unreadable leaves the cleanup unknown, so it is never reported done.
-            val pending = journal.pendingFor(cleanup.account) ?: return@withLock !journal.hasRecord(cleanup.account)
-            // Keep the confirmation even if this attempt fails, so activation can finish the cleanup.
-            if (cleanup.removed && !pending.removed && !journal.record(pending.copy(removed = true))) {
-                return@withLock false
-            }
+            // A damaged record may hold a confirmed removal, so only a caller that confirms removal finishes it.
+            val pending =
+                journal.pendingFor(cleanup.account)
+                    ?: cleanup.takeIf { it.removed && journal.hasRecord(cleanup.account) }
+                    ?: return@withLock !journal.hasRecord(cleanup.account)
+            // Keep the confirmation for activation if this attempt fails. Removal is already confirmed, so the deletes
+            // still run when that write fails.
+            if (cleanup.removed && !pending.removed) journal.record(pending.copy(removed = true))
             val voiceDrafts = VoiceDraftStore(appContext.noBackupFilesDir.resolve("voice-drafts"))
             val voice = runCatching { voiceDrafts.purgeAccount(cleanup.account) }.getOrDefault(false)
             val shares =
@@ -171,18 +177,21 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
  * in again restores its label, so the account-list retry would skip it and the old drafts would return. Returns false,
  * and the session must not open, while that cleanup still cannot finish. A record whose native removal was never
  * confirmed is left to the account-list retry, so drafts recorded under an account that was never removed survive.
- * An unreadable record also keeps the session closed, because it may hold a confirmed removal.
+ * An unreadable record may hold a confirmed removal, so signing that label in finishes it as removed: the label's
+ * drafts are deleted, or the session stays closed while they cannot be.
  */
 internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boolean {
-    val journal = accountWipeCleanupJournal()
-    val pending = withContext(Dispatchers.IO) { runCatching { journal.pendingFor(account) }.getOrNull() }
-    val unreadable = pending == null && withContext(Dispatchers.IO) { journal.hasRecord(account) }
+    val (pending, unreadable) =
+        readAccountWipeCleanup {
+            val pending = runCatching { pendingFor(account) }.getOrNull()
+            pending to (pending == null && hasRecord(account))
+        }
     if (!unreadable && pending?.removed != true) return true
+    val cleanup =
+        pending?.takeUnless { unreadable }
+            ?: AccountWipeCleanup(account, accounts.firstOrNull { it.label == account }?.accountIdHex, removed = true)
     val finished =
-        pending?.takeUnless { unreadable }?.let { cleanup ->
-            runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }
-                .getOrDefault(false)
-        } ?: false
+        runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }.getOrDefault(false)
     if (!finished) {
         presentFailure(
             R.string.toast_couldnt_sign_in_account,
@@ -200,7 +209,7 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
 ) {
     val present = accounts.mapTo(mutableSetOf(), AccountSummaryFfi::label)
     mutationsScope.launch(Dispatchers.IO) {
-        val pending = runCatching { accountWipeCleanupJournal().pending() }.getOrDefault(emptyList())
+        val pending = readAccountWipeCleanup { runCatching { pending() }.getOrDefault(emptyList()) }
         val absent = pending.filter { it.account !in present }.takeIf { it.isNotEmpty() } ?: return@launch
         val shareFiles = runCatching { PrivateShareFiles(appContext) }.getOrNull()
         absent.forEach { cleanup ->
