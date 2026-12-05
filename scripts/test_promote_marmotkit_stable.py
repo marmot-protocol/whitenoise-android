@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 from pathlib import Path
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
@@ -119,7 +121,16 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
                              ("staging/2026.11.28-1910", STAGING_SHA, "0.20.0-rc.4", False))
 
     def test_new_staging_tag_uses_the_nightly_name_and_the_commit_only_when_the_day_is_taken(self):
-        day = f"staging/{promote.dt.datetime.now(promote.dt.timezone.utc):%Y.%m.%d}"
+        instant = datetime.datetime(2026, 12, 4, 23, 30, tzinfo=datetime.timezone.utc)
+
+        class FrozenDatetime(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                # Local time is already the next day here, so only a UTC read yields 2026.12.04.
+                return instant.astimezone(tz) if tz else (instant + datetime.timedelta(hours=12)).replace(tzinfo=None)
+
+        clock = types.SimpleNamespace(datetime=FrozenDatetime, timezone=datetime.timezone, date=datetime.date)
+        day = "staging/2026.12.04"
         for existing, expected in (("", day), (day, f"{day}-{STAGING_SHA[:7]}")):
             with self.subTest(existing=existing), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
@@ -135,7 +146,8 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
                     raise AssertionError(f"Unexpected git args: {args}")
 
                 with patch.object(promote.promotion, "git", side_effect=fake_git), \
-                     patch.object(promote, "_read_commit_rc_pin", return_value=staging_pin):
+                     patch.object(promote, "_read_commit_rc_pin", return_value=staging_pin), \
+                     patch.object(promote, "dt", clock):
                     tag, commit, _, needs_new = promote.resolve_staging_bookmark(
                         root, "0.20.0-rc.4", None, create_staging_tag=True
                     )
