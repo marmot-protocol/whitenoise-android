@@ -201,6 +201,6 @@ class AccountWipeShareCleanupFaultTest {
         const val WIPED_SHARE_ACCOUNT = "aa00"
         const val SURVIVING_SHARE_ACCOUNT = "bb00"
         const val GROUP = "aa11bb22"
-        val cleanup = AccountWipeCleanup(WIPED, WIPED_SHARE_ACCOUNT)
+        val cleanup = AccountWipeCleanup(WIPED, WIPED_SHARE_ACCOUNT, removed = true)
     }
 }

@@ -143,7 +143,7 @@ class AccountWipePrivateCleanupTest {
             val retained = saveVoiceDraft(SURVIVING)
             val chatDirectory = checkNotNull(removed.parentFile)
             val state = appState()
-            assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
+            assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, null, removed = true)))
 
             assertTrue(chatDirectory.setWritable(false))
             val blocked =
@@ -167,6 +167,26 @@ class AccountWipePrivateCleanupTest {
             assertTrue(fresh.isFile)
             assertTrue("an account with no record opens without cleanup", state.clearWipedDrafts(SURVIVING))
             assertTrue(retained.isFile)
+        }
+
+    /**
+     * A native wipe that failed without an outcome keeps its record unconfirmed, so signing that account in again
+     * keeps the drafts it still owns; the account-list retry removes them only once a list no longer has the account.
+     */
+    @Test
+    fun signingInAnAccountWhoseRemovalWasNeverConfirmedKeepsItsDrafts() =
+        runBlocking {
+            val kept = saveVoiceDraft(WIPED)
+            val state = appState()
+            assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
+
+            assertTrue(state.clearWipedDrafts(WIPED))
+            assertTrue("drafts of an account that was never removed must survive", kept.isFile)
+            assertNotNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
+
+            state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
+            withTimeout(RETRY_TIMEOUT_MS) { while (kept.exists()) delay(RETRY_POLL_MS) }
+            assertNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
         }
 
     private fun appState(): WhiteNoiseAppState =

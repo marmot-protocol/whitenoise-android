@@ -77,7 +77,7 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             runCatching { forwardRequestPersistence.removeForAccount(wipedAccountRef) }
                 .onFailure { onFailure("pending forward request", it) }
             wipeSharedPlaintext(appContext, wipedAccountRef, retireSession, onFailure)
-            val cleanup = AccountWipeCleanup(wipedAccountRef, wipedShareAccount)
+            val cleanup = AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)
             if (!runCatching { finishAccountWipeCleanup(cleanup, shareFiles()) }.getOrDefault(false)) {
                 failed = true
                 appStateDebug { "account draft cleanup failed" }

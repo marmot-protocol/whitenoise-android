@@ -19,6 +19,8 @@ import java.nio.file.Files
 internal data class AccountWipeCleanup(
     val account: String,
     val shareAccount: String?,
+    /** Native removal was confirmed; until then the account may still exist and own its drafts. */
+    val removed: Boolean = false,
 )
 
 /** Persists unfinished wipe cleanup so a failed delete is retried after the process restarts. */
@@ -34,6 +36,7 @@ internal class AccountWipeCleanupJournal(
                 JSONObject()
                     .put("account", cleanup.account)
                     .put("shareAccount", cleanup.shareAccount ?: JSONObject.NULL)
+                    .put("removed", cleanup.removed)
                     .toString()
                     .toByteArray(Charsets.UTF_8)
             val file = fileFor(cleanup.account)
@@ -79,6 +82,7 @@ internal class AccountWipeCleanupJournal(
                 AccountWipeCleanup(
                     account = value.getString("account"),
                     shareAccount = value.optString("shareAccount").takeUnless { value.isNull("shareAccount") },
+                    removed = value.optBoolean("removed", false),
                 )
             check(fileFor(cleanup.account).baseFile.name == name)
             cleanup
@@ -138,29 +142,33 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
 ): Boolean =
     withContext(NonCancellable + Dispatchers.IO) {
         accountWipeCleanupMutex.withLock {
-            if (accountWipeCleanupJournal().pendingFor(cleanup.account) == null) return@withLock true
+            val journal = accountWipeCleanupJournal()
+            val pending = journal.pendingFor(cleanup.account) ?: return@withLock true
+            // Keep the confirmation even if this attempt fails, so activation can finish the cleanup.
+            if (cleanup.removed && !pending.removed) journal.record(pending.copy(removed = true))
             val voiceDrafts = VoiceDraftStore(appContext.noBackupFilesDir.resolve("voice-drafts"))
             val voice = runCatching { voiceDrafts.purgeAccount(cleanup.account) }.getOrDefault(false)
             val shares =
                 cleanup.shareAccount?.takeIf(String::isNotBlank)?.let { account ->
                     runCatching { shareFiles.leases.releaseAccount(account) }.getOrDefault(false)
                 } ?: true
-            voice && shares && accountWipeCleanupJournal().finish(cleanup.account)
+            voice && shares && journal.finish(cleanup.account)
         }
     }
 
 /**
  * Finishes a removed account's recorded draft cleanup before a session for the same label opens. Signing the account
  * in again restores its label, so the account-list retry would skip it and the old drafts would return. Returns false,
- * and the session must not open, while that cleanup still cannot finish.
+ * and the session must not open, while that cleanup still cannot finish. A record whose native removal was never
+ * confirmed is left to the account-list retry, so drafts recorded under an account that was never removed survive.
  */
 internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boolean {
     val pending =
         withContext(Dispatchers.IO) {
             runCatching { accountWipeCleanupJournal().pendingFor(account) }.getOrNull()
-        } ?: return true
+        }?.takeIf(AccountWipeCleanup::removed) ?: return true
     val finished =
-        runCatching { finishAccountWipeCleanup(pending, PrivateShareFiles(appContext)) }.getOrDefault(false)
+        runCatchingCancellable { finishAccountWipeCleanup(pending, PrivateShareFiles(appContext)) }.getOrDefault(false)
     if (!finished) {
         presentFailure(
             R.string.toast_couldnt_sign_in_account,

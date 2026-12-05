@@ -205,7 +205,7 @@ class AccountResidueCoverageTest {
             "filesDir/media-containment-canary" to Decision.Device("debug sandbox canary file"),
             "filesDir/startup_diagnostics" to Decision.Device("build, stage timings and native startup counts"),
             "noBackupFilesDir/account-wipe-cleanup" to
-                Decision.Own("accountWipeCleanupJournal().finish(cleanup.account)"),
+                Decision.Own("voice && shares && journal.finish(cleanup.account)"),
             "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
             "noBackupFilesDir/dictation-diagnostics" to Decision.Device("dictation events and uptimes"),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
@@ -354,17 +354,17 @@ class AccountResidueCoverageTest {
         assertTrue("wipeDecryptedMediaFromDisk(wipedRef, retireSession, wipedShareAccount)" in wipe)
 
         val media = sources.getValue("state/AppStateMediaWipe.kt").functionBody("wipeDecryptedMediaFromDisk")
-        assertTrue("AccountWipeCleanup(wipedAccountRef, wipedShareAccount)" in media)
+        assertTrue("AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)" in media)
         val finish = media.indexOf("finishAccountWipeCleanup(cleanup, shareFiles())")
         assertTrue(finish >= 0 && media.indexOf("failed = true", finish) > finish)
 
         val cleanup = sources.getValue("state/AccountWipePrivateCleanup.kt")
         val drafts = cleanup.functionBody("finishAccountWipeCleanup")
-        assertTrue(drafts.indexOf("pendingFor(cleanup.account) == null") in 0 until drafts.indexOf("purgeAccount("))
+        assertTrue(drafts.indexOf("pendingFor(cleanup.account) ?: return") in 0 until drafts.indexOf("purgeAccount("))
         listOf(
             "purgeAccount(cleanup.account)",
             "leases.releaseAccount(account)",
-            "voice && shares && accountWipeCleanupJournal().finish(",
+            "voice && shares && journal.finish(",
         ).forEach { assertTrue(it, it in drafts) }
         assertTrue("accountWipeCleanupJournal().record(" in cleanup.functionBody("prepareAccountWipeCleanup"))
         val retention = cleaner.functionBody("scheduleAccountResidueReconciliation")
@@ -373,6 +373,8 @@ class AccountResidueCoverageTest {
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
         val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
         assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
+        // Only a confirmed removal is finished there, so a failed wipe keeps the drafts of an account it never removed.
+        assertTrue("takeIf(AccountWipeCleanup::removed)" in cleanup.functionBody("clearWipedDrafts"))
 
         val voice = sources.getValue("audio/VoiceDraftStore.kt").functionBody("purgeAccount")
         assertTrue("dir.deleteRecursively() && Files.notExists(" in voice)

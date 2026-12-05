@@ -10,6 +10,14 @@
         "test_ids": [
           "ACC-015"
         ]
+      },
+      {
+        "surface": "Signing a wiped account in again waits for its unfinished draft cleanup and reports when it cannot finish",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipePrivateCleanup.kt",
+        "anchor": "R.string.toast_couldnt_sign_in_account",
+        "test_ids": [
+          "ACC-015"
+        ]
       }
     ]
   },
