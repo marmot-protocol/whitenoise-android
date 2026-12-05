@@ -137,9 +137,10 @@ class MainThreadConfinementCoverageTest {
         )
 
         val actions = sourceFile("TtsSentenceAccessibility.kt", "ui").readText()
+        val readerActions = actions.functionSection("readerTtsSentenceAccessibilityActions")
         assertTrue(
             "the reader must resolve its speech choices on Default",
-            "withContext(Dispatchers.Default) { owner.choices(" in actions.functionSection("readerTtsSentenceAccessibilityActions"),
+            "withContext(Dispatchers.Default) { owner.choices(" in readerActions,
         )
     }
 

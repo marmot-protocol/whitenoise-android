@@ -37,7 +37,10 @@ class LargeTextAttachmentReaderDeviceTest {
         val bytes = original.toByteArray()
         assertEquals(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES, bytes.size)
         val candidate = TextAttachmentCandidate("fixture.txt", "text/plain", TextAttachmentFormat.PlainText)
-        val state = runBlocking { loadTextAttachmentPreview(candidate, bytes) { error("Plain text has no Markdown parse") } }
+        val state =
+            runBlocking {
+                loadTextAttachmentPreview(candidate, bytes) { error("Plain text has no Markdown parse") }
+            }
         var open by mutableStateOf(true)
         var copied: String? = null
         val started = SystemClock.elapsedRealtime()
