@@ -251,8 +251,11 @@ class AttachmentExportOwnerCoverageTest {
                     }.exceptionOrNull()
             }
         barrier.awaitWriting()
-        whileWriting()
-        barrier.release()
+        try {
+            whileWriting()
+        } finally {
+            barrier.release()
+        }
         save.join()
         return failure
     }
