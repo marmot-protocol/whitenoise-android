@@ -4,7 +4,9 @@ import android.content.Context
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
+import android.view.MotionEvent
 import android.view.Window
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 
 /**
  * Puts [router] in front of [window]'s callback: keys reach the router before the views, and Android's Keyboard
@@ -29,7 +31,16 @@ internal class HardwareShortcutWindowCallback(
     val router: HardwareShortcutRouter,
 ) : Window.Callback by original {
     /** Runs a messaging shortcut before the focused view, so a text field cannot swallow it (#4005). */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = router.handle(event) || original.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        InteractionPerformance.inputClock.recordKey(event.action, event.eventTime)
+        return router.handle(event) || original.dispatchKeyEvent(event)
+    }
+
+    /** Notes the touch time for interaction latency diagnostics, then forwards unchanged. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        InteractionPerformance.inputClock.recordTouch(event.actionMasked, event.eventTime)
+        return original.dispatchTouchEvent(event)
+    }
 
     /** Adds the messaging shortcuts available right now after the activity's own groups. */
     override fun onProvideKeyboardShortcuts(

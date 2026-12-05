@@ -6,6 +6,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
@@ -101,6 +103,7 @@ internal fun ConversationController.insertOptimisticTextSend(
                 group.groupIdHex,
                 tempId,
             ) == true
+    InteractionPerformance.begin(PerformanceInteraction.TEXT_SEND_BUBBLE, rowKey = optimisticKey)
     publishTimelineFromIndexes()
     return OptimisticTextSendRow(optimisticKey, tempId, optimistic, optimisticOrder, chatListPreviewReserved)
 }

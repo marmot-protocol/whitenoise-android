@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +107,9 @@ internal class GlobalSearchResultsController(
         debounceMillis: Long = 0L,
     ) {
         if (closed || (next == query && state.generation > 0)) return
+        // Typed text reaches the field through the IME, not a recorded key event, so the probe starts here. Later
+        // keystrokes join the open probe, which then times the first keystroke of a burst to its results.
+        InteractionPerformance.begin(PerformanceInteraction.SEARCH_RESULTS, fromInput = false)
         val keepRows = !stale && !recheckFailed && keepsShownRows(query, next)
         job?.cancel()
         refreshPending = false

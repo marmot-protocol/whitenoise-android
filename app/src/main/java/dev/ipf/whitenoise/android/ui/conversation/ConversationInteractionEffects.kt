@@ -6,14 +6,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
+import dev.ipf.whitenoise.android.ui.common.InteractionFlingProbe
 import kotlinx.coroutines.flow.filter
 
+/** Closes the message menu when the transcript scrolls; the same scroll state drives the conversation fling probe. */
 @Composable
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 internal fun DismissMessageActionMenuOnScroll(
     listState: LazyListState,
     onDismiss: () -> Unit,
 ) {
+    InteractionFlingProbe(listState, PerformanceInteraction.CONVERSATION_FLING)
     val currentOnDismiss = rememberUpdatedState(onDismiss)
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
