@@ -156,6 +156,15 @@ class ConversationDictationCallerAudioProviderTerminalTest {
     /** A terminal during the final write requeues the chunk and reports a pipe failure once that write returns. */
     @Test
     fun terminalDuringTheFinalWriteRequeuesTheChunk() {
+        assertTerminalDuringFinalWriteRequeuesChunk(context = null)
+    }
+
+    @Test
+    fun terminalDuringTrailingContextCannotAcknowledgeTheRequest() {
+        assertTerminalDuringFinalWriteRequeuesChunk(ConversationDictationContextEdges())
+    }
+
+    private fun assertTerminalDuringFinalWriteRequeuesChunk(context: ConversationDictationContextEdges?) {
         val inWrite = CountDownLatch(1)
         val terminalSent = CountDownLatch(1)
         val buffer = pcmBuffer()
@@ -163,13 +172,15 @@ class ConversationDictationCallerAudioProviderTerminalTest {
             sealedCapture(
                 buffer,
                 ConversationDictationAudioPipeWriter { _, _, _, length ->
-                    inWrite.countDown()
-                    terminalSent.await(2, TimeUnit.SECONDS)
+                    if (context == null || length == context.trailingBytes) {
+                        inWrite.countDown()
+                        terminalSent.await(2, TimeUnit.SECONDS)
+                    }
                     length
                 },
             )
         val failures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
-        val stream = checkNotNull(capture.openProviderStream(failures::add))
+        val stream = checkNotNull(capture.openProviderStream(failures::add, context))
         try {
             assertTrue(stream.start())
             assertTrue(inWrite.await(2, TimeUnit.SECONDS))

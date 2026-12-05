@@ -4,10 +4,8 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.system.Os
-import android.system.OsConstants
 import java.io.FileDescriptor
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -178,20 +176,21 @@ internal class ConversationDictationCallerAudio internal constructor(
         return true
     }
 
-    /** Opens the only serial provider stream. The recorder itself is not restarted. */
+    /** Opens the serial provider stream, framing each request with [contextEdges] when declared. */
     @Synchronized
-    @Suppress("MaxLineLength", "ReturnCount")
-    fun openProviderStream(onFailure: (ConversationDictationCallerAudioFailure) -> Unit = {}): ConversationDictationCallerAudioStream? {
+    @Suppress("ReturnCount")
+    fun openProviderStream(
+        onFailure: (ConversationDictationCallerAudioFailure) -> Unit,
+        contextEdges: ConversationDictationContextEdges?,
+    ): ConversationDictationCallerAudioStream? {
         if (discarded.get()) return null
-        val pipe = openPipe() ?: return null
-        val stream = ConversationDictationCallerAudioStream(this, pipe[1], pipe[0], buffer, pipeWriter, onFailure)
+        val pipe = ConversationDictationAudioPipe.open() ?: return null
+        val stream = ConversationDictationCallerAudioStream(this, pipe, buffer, pipeWriter, onFailure, contextEdges)
         return if (activeStream.compareAndSet(null, stream)) {
-            pendingFailure?.let { failure ->
-                stream.reportFailure(failure)
-            }
+            pendingFailure?.let(stream::reportFailure)
             stream
         } else {
-            pipe.forEach { runCatching(it::close) }
+            pipe.close()
             null
         }
     }
@@ -463,27 +462,6 @@ internal class ConversationDictationCallerAudio internal constructor(
                         ),
                 )
             }
-
-        /** Creates a provider pipe with a nonblocking writer; closes both ends if configuration fails. */
-        internal fun openPipe(): Array<ParcelFileDescriptor>? {
-            val pipe = runCatching { ParcelFileDescriptor.createPipe() }.reportPipeFailure() ?: return null
-            return runCatching { markWriteEndNonBlocking(pipe[1]) }
-                .onFailure { pipe.forEach { end -> runCatching(end::close) } }
-                .map { pipe }
-                .reportPipeFailure()
-        }
-
-        /** Returns the pipe operation result or records its failure type without logging audio. */
-        private fun <T> Result<T>.reportPipeFailure(): T? =
-            onFailure {
-                conversationDictationDiagnostic("event=caller_audio_pipe_failed type=${it.javaClass.simpleName}")
-            }.getOrNull()
-
-        /** Allows the feeder to detect stalled providers instead of blocking indefinitely in a write. */
-        private fun markWriteEndNonBlocking(writeEnd: ParcelFileDescriptor) {
-            val current = Os.fcntlInt(writeEnd.fileDescriptor, OsConstants.F_GETFL, 0)
-            Os.fcntlInt(writeEnd.fileDescriptor, OsConstants.F_SETFL, current or OsConstants.O_NONBLOCK)
-        }
 
         /** Returns only an initialized microphone recorder and releases failed allocations. */
         private fun openRecorder(): AudioRecord? {
