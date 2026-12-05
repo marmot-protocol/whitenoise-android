@@ -78,24 +78,9 @@ class ContextEdgesPairedDeviceTest {
     }
 
     private fun dictate(fixture: String): String {
-        val app = instrumentation.targetContext
         val audio = instrumentation.context.assets.open("context/$fixture.pcm").use { it.readBytes() }
         val device = FixtureRecorder(audio)
-        val platform = AndroidConversationDictationPlatform(app)
-        val captureOwner = ConversationDictationCaptureOwner {
-            ConversationDictationCallerAudio(
-                device,
-                ConversationDictationAudioChunkBuffer(
-                    sessionId = 1,
-                    minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-                ),
-            )
-        }
-        // Replace only the recorder factory. Provider selection, chunking, real pipe,
-        // Android SpeechRecognizer, recognition generations and draft writes are production code.
-        val field = AndroidConversationDictationPlatform::class.java.getDeclaredField("callerAudio")
-        field.isAccessible = true
-        field.set(platform, captureOwner)
+        val platform = fixturePlatform(device)
         var draft = TextFieldValue()
         var revision = 0L
         val controller = ConversationDictationController(
@@ -140,6 +125,26 @@ class ContextEdgesPairedDeviceTest {
         } finally {
             instrumentation.runOnMainSync { controller.cancel() }
         }
+    }
+
+    private fun fixturePlatform(device: FixtureRecorder): AndroidConversationDictationPlatform {
+        val app = instrumentation.targetContext
+        val platform = AndroidConversationDictationPlatform(app)
+        val captureOwner = ConversationDictationCaptureOwner {
+            ConversationDictationCallerAudio(
+                device,
+                ConversationDictationAudioChunkBuffer(
+                    sessionId = 1,
+                    minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                ),
+            )
+        }
+        // Replace only the recorder factory. Provider selection, chunking, real pipe,
+        // Android SpeechRecognizer, recognition generations and draft writes are production code.
+        val field = AndroidConversationDictationPlatform::class.java.getDeclaredField("callerAudio")
+        field.isAccessible = true
+        field.set(platform, captureOwner)
+        return platform
     }
 
     private class FixtureRecorder(raw: ByteArray) : ConversationDictationAudioCaptureDevice {
