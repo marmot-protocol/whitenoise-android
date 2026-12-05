@@ -146,14 +146,32 @@ class NotificationNetworkReconnectCoverageTest {
         )
     }
 
-    /** A wipe remembers every runtime owner for a failed-wipe restart and always clears reconnect suppression. */
+    /**
+     * Teardown cancels both recovery producers, a wipe invalidates captured service retries, remembers every runtime
+     * owner for a failed-wipe restart, and always clears reconnect suppression.
+     */
     @Test
     fun accountWipeRestartsRecoveryAndNeverLatchesSuppression() {
         val appState = appStateSource().readText()
         val prepare = appState.functionBody("prepareForDestructiveAccountWipe")
         val restore = appState.functionBody("restoreAfterFailedDestructiveAccountWipe")
         val wipe = appState.functionBody("finishRevokedAccountWipe")
+        val teardownBindings = appState.propertyInitializerCall("runtimeListenerTeardownOwner")
 
+        assertTrue(
+            "teardown must cancel the reconnect and push-wake drain producers it orders",
+            "cancelNetworkRecovery = { notificationNetworkRecovery.cancelAndJoin() }" in teardownBindings &&
+                "cancelPushWakeDrain = { pushWakeRecovery.cancelDrainAndJoin() }" in teardownBindings,
+        )
+        assertTrue(
+            "a wipe invalidates service retries captured before it, so they stay refused after suppression clears",
+            "notificationRuntimeRecovery.advance()" in prepare &&
+                Regex(
+                    """fun\s+notificationRuntimeRecoveryAllowed\(generation:\s*Long\):\s*Boolean\s*=\s*""" +
+                        """!networkNotificationRecoverySuppressed\s*&&\s*""" +
+                        """notificationRuntimeRecovery\.isCurrent\(generation\)""",
+                ).containsMatchIn(appState),
+        )
         assertTrue(
             "failed-wipe recovery must remember every notification runtime owner",
             "backgroundConnectionEnabled" in prepare &&

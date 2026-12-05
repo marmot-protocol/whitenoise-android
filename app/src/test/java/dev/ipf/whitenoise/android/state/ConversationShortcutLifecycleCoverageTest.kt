@@ -142,6 +142,34 @@ class ConversationShortcutLifecycleCoverageTest {
         )
     }
 
+    /** Channels are redacted and deleted before shortcut removal, so Android cannot soft-delete a named one first. */
+    @Test
+    fun channelCleanupRunsBeforeShortcutRemoval() {
+        val platformCleanup =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/notifications/ConversationShortcuts.kt")
+                .functionBody("clearRevokedConversationShortcutsForAccount")
+        val pinnedLifecycle =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/PinnedShortcutLifecycle.kt")
+        assertChannelsFirst(platformCleanup, "deleteAccountNotificationChannels(", "disableShortcuts(")
+        assertChannelsFirst(
+            pinnedLifecycle.functionBody("removePinnedConversationShortcuts"),
+            "deleteConversationNotificationChannels(",
+            ".removeGroup(",
+        )
+    }
+
+    /** Asserts [body] calls [channelCall] before [shortcutCall]. */
+    private fun assertChannelsFirst(
+        body: String,
+        channelCall: String,
+        shortcutCall: String,
+    ) {
+        val channelAt = body.indexOf(channelCall)
+        val shortcutAt = body.indexOf(shortcutCall)
+        assertTrue("expected $channelCall and $shortcutCall", channelAt >= 0 && shortcutAt >= 0)
+        assertTrue("$channelCall must run before $shortcutCall", channelAt < shortcutAt)
+    }
+
     /** Sign-out capture includes pending local-delete journal groups, whose replay stops once the account leaves. */
     @Test
     fun signOutCaptureIncludesPendingLocalDeleteJournalGroups() {

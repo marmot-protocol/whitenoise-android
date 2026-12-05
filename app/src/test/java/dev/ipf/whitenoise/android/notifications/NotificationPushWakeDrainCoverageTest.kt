@@ -114,8 +114,9 @@ class NotificationPushWakeDrainCoverageTest {
                 "recordPendingPushWakeCatchUpAfterStop()" in onStart,
         )
         assertTrue(
-            "rejected push-wake starts must schedule their persisted marker",
-            "PushWakeRecoveryScheduler.schedule(applicationContext)" in recordAfterStop,
+            "rejected push-wake starts must schedule their persisted marker off-main on the application scope",
+            "applicationScope.launch" in recordAfterStop &&
+                "PushWakeRecoveryScheduler.schedule(applicationContext)" in recordAfterStop,
         )
     }
 
@@ -135,6 +136,7 @@ class NotificationPushWakeDrainCoverageTest {
         assertTrue(
             "recovery attempts, exhaustion and completion reach the push-wake drain for their exact generation",
             "pushWakeRecovery.noteNetworkRecoveryAttempt(networkGeneration)" in appState &&
+                "notificationPushWakeRecoveryCircuit.noteRecoveryAttempt" in pushWakeRecovery &&
                 "pushWakeRecovery.noteNetworkRecoveryExhausted(networkGeneration)" in appState &&
                 "notificationPushWakeRecoveryCircuit.noteRecoveryExhausted" in pushWakeRecovery &&
                 "onDrainCompleted = { pushWakeRecovery.schedulePendingPushWakeCatchUpDrain() }" in appState,
