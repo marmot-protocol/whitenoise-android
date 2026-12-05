@@ -41,4 +41,27 @@ class TtsPlaybackTrustRequestTest {
         request.respond(false)
         assertFalse(runBlocking { request.awaitApproval() })
     }
+
+    /** Only the reader's own dismissal is a decline; the app retiring the question is not. */
+    @Test
+    fun onlyTheReadersDismissalIsADecline() {
+        val declined = TtsPlaybackTrustRequest { true }
+        declined.decline()
+        assertTrue(declined.declined)
+        assertFalse(runBlocking { declined.awaitApproval() })
+
+        val retired = TtsPlaybackTrustRequest { true }
+        retired.respond(false)
+        assertFalse(retired.declined)
+    }
+
+    /** A dismissal that arrives after the reader agreed revokes the approval but is not a decline. */
+    @Test
+    fun aDismissalAfterApprovalIsNotADecline() {
+        val request = TtsPlaybackTrustRequest { true }
+        request.respond(true)
+        request.decline()
+        assertFalse(request.declined)
+        assertFalse(runBlocking { request.awaitApproval() })
+    }
 }

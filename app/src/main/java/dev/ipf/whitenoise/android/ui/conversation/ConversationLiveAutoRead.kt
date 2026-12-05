@@ -56,7 +56,7 @@ internal class ConversationLiveAutoReadCursor(
     private var attachedBefore = attachedToLiveTail
     private var retryFrom: ConversationAutoReadCursor? = null
 
-    /** True after the reader stopped speech in the visible conversation, or a start was refused. */
+    /** True after a reader Stop or a declined warning in the visible chat, or a start refused for its language. */
     var stopped: Boolean = false
         private set
 
@@ -77,7 +77,7 @@ internal class ConversationLiveAutoReadCursor(
         this.readerStops = readerStops
     }
 
-    /** Keeps the lane quiet after a refused start, so it does not ask again for every arrival. */
+    /** Keeps the lane quiet after a start refused for its language, so it is not retried for every arrival. */
     fun stop() {
         stopped = true
     }
@@ -147,8 +147,10 @@ internal class ConversationLiveAutoRead(
             readerStops = appState.readAloud.ttsReaderStops,
         )
 
-    private fun readVisible(): Boolean =
-        controller.boundAccountRef?.let { account -> appState.isConversationReadVisible(account, group) } == true
+    private fun readVisible(): Boolean {
+        val account = controller.boundAccountRef ?: return false
+        return appState.isConversationReadVisible(account, group)
+    }
 
     private fun visible(): Boolean = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && readVisible()
 
@@ -201,43 +203,67 @@ internal class ConversationLiveAutoRead(
         // A row deleted or invalidated during projection, consent or preparation cancels the start.
         fun canCommit(): Boolean = ownerIsCurrent() && visible() && ids.all(::stillSpeakable)
 
-        val asksConsent = appState.ttsEngineNeedsAcknowledgment()
         val locale = Locale.getDefault()
         val entries = rows.mapNotNull { row -> project(row.record) }
-        val started = entries.isNotEmpty() && speak(entries, locale, playbackIsCurrent, ::canCommit)
-        if (!started && ownerIsCurrent() && enabled()) afterFailedStart(asksConsent, locale)
+        // Rows with nothing to read aloud are passed over, not retried.
+        if (entries.isEmpty()) return
+        val result = speak(entries, locale, playbackIsCurrent, ::canCommit)
+        if (result != LiveStart.Started && ownerIsCurrent() && enabled()) afterFailedStart(result)
     }
 
-    private fun stillSpeakable(id: String): Boolean =
-        controller.timeline.firstOrNull { it.record.messageIdHex == id }?.let(::speakable) == true
+    private fun stillSpeakable(id: String): Boolean {
+        val row = controller.timeline.firstOrNull { it.record.messageIdHex == id }
+        return row != null && speakable(row)
+    }
 
+    /** Other speech that began before the claim supersedes the start; it is not a failure. */
     private suspend fun speak(
         entries: List<TtsSpeakableEntry>,
         locale: Locale,
         playbackIsCurrent: () -> Boolean,
         canCommit: () -> Boolean,
-    ): Boolean =
-        playbackIsCurrent() &&
-            canCommit() &&
-            appState.confirmTtsPlaybackTrust(locale) { playbackIsCurrent() && canCommit() } &&
+    ): LiveStart {
+        val confirmed =
             playbackIsCurrent() &&
-            appState.speakAloudAutoRead(group, entries, locale, backgroundPreparation = true, canCommit = canCommit)
+                canCommit() &&
+                appState.confirmTtsPlaybackTrust(locale) { playbackIsCurrent() && canCommit() }
+        if (!playbackIsCurrent()) return LiveStart.Superseded
+        val started =
+            confirmed &&
+                appState.speakAloudAutoRead(
+                    group,
+                    entries,
+                    locale,
+                    backgroundPreparation = true,
+                    canCommit = canCommit,
+                )
+        return when {
+            started -> LiveStart.Started
+            confirmed && appState.readAloud.ttsLacksVoiceFor(locale) -> LiveStart.Refused
+            else -> LiveStart.Failed
+        }
+    }
 
     /**
-     * Keeps rows that could not be heard yet, because the chat was hidden or other speech began, for
-     * later. A declined consent prompt or a language without a voice would repeat for every arrival,
-     * so the lane goes quiet instead. Other failures drop the rows rather than retry them in a loop.
+     * Keeps rows that could not be heard yet, because other speech began or the chat was hidden, for
+     * later. A language without a voice would be refused for every arrival, so the lane goes quiet.
+     * A declined warning counts as the reader's Stop. Other failures drop the rows rather than loop.
      */
-    private fun afterFailedStart(
-        askedConsent: Boolean,
-        locale: Locale,
-    ) {
-        val refused =
-            (askedConsent && appState.ttsEngineNeedsAcknowledgment()) ||
-                appState.readAloud.ttsRefusedLanguageWithoutVoice == locale
+    private fun afterFailedStart(result: LiveStart) {
+        val heardLater =
+            result == LiveStart.Superseded || !visible() || appState.ttsController.state.value !is TtsState.Idle
         when {
-            !visible() || appState.ttsController.state.value !is TtsState.Idle -> cursor.retry()
-            refused -> cursor.stop()
+            heardLater -> cursor.retry()
+            result == LiveStart.Refused -> cursor.stop()
         }
+    }
+
+    private enum class LiveStart {
+        Started,
+        Superseded,
+
+        /** The language has no voice, so every later arrival would be refused too. */
+        Refused,
+        Failed,
     }
 }

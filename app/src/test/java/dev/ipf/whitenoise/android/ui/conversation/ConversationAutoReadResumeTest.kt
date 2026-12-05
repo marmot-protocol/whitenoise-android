@@ -51,6 +51,30 @@ class ConversationAutoReadResumeTest {
         assertEquals(emptyList<TimelineMessage>(), conversationMessagesAfterAutoReadCursor(withOlderHistory, cursor))
     }
 
+    /** Projected rows carry timeline order 0, so a replaced tail must anchor on an earlier handled row. */
+    @Test
+    fun aSentMessageThatTakesItsConfirmedIdKeepsTheReplyAfterIt() {
+        val sent = message("temp", 0uL)
+        val cursor = conversationAutoReadCursor(listOf(message("one", 0uL), sent))
+        val confirmed = listOf(message("one", 0uL), message("confirmed", 0uL), message("reply", 0uL))
+
+        assertEquals(
+            listOf("confirmed", "reply"),
+            conversationMessagesAfterAutoReadCursor(confirmed, cursor).map { it.record.messageIdHex },
+        )
+    }
+
+    @Test
+    fun anExpiredTailRowDoesNotDropTheRowsAfterIt() {
+        val cursor = conversationAutoReadCursor(listOf(message("one", 0uL), message("expiring", 0uL)))
+        val afterExpiry = listOf(message("one", 0uL), message("new", 0uL))
+
+        assertEquals(
+            listOf("new"),
+            conversationMessagesAfterAutoReadCursor(afterExpiry, cursor).map { it.record.messageIdHex },
+        )
+    }
+
     /** Builds a received message with the given id and timeline order. */
     private fun message(
         id: String,
