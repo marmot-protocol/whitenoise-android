@@ -139,49 +139,83 @@ object Nip55 {
         return stored?.takeIf { it.isNotEmpty() }
     }
 
+    /** Serializes reads and writes of the saved signer and its pin across concurrent requests. */
+    private val signerBindingLock = Any()
+
     /**
      * Saves the selected signer together with its current signing certificate.
-     * When the certificate cannot be read it stays unpinned, and every request
-     * is refused until it can be read.
+     * Returns false, and saves nothing, when the certificate cannot be read.
      */
     fun saveSignerPackage(
         context: Context,
         packageName: String,
-    ) {
+    ): Boolean {
         val pin = readSignerCertificates(context, packageName)?.let(::signerCertificatePin)
-        prefs(context)
-            .edit()
-            .putString(PREFS_KEY_PACKAGE, packageName)
-            .putString(PREFS_KEY_CERTIFICATE, pin.orEmpty())
-            .apply()
+        synchronized(signerBindingLock) {
+            if (pin == null) {
+                clearSignerPackage(context)
+                return false
+            }
+            prefs(context)
+                .edit()
+                .putString(PREFS_KEY_PACKAGE, packageName)
+                .putString(PREFS_KEY_CERTIFICATE, pin)
+                .apply()
+            return true
+        }
     }
 
     fun clearSignerPackage(context: Context) {
-        prefs(context)
-            .edit()
-            .putString(PREFS_KEY_PACKAGE, "")
-            .putString(PREFS_KEY_CERTIFICATE, "")
-            .apply()
+        synchronized(signerBindingLock) {
+            prefs(context)
+                .edit()
+                .putString(PREFS_KEY_PACKAGE, "")
+                .putString(PREFS_KEY_CERTIFICATE, "")
+                .apply()
+        }
     }
 
     /**
-     * True when the installed [packageName] is signed by the pinned certificate.
-     * An unpinned saved signer (saved before pinning existed) is pinned now. A
-     * mismatch or an unreadable certificate clears the saved signer.
+     * True when [packageName] is still the saved signer and the installed
+     * package is signed by the pinned certificate. A saved signer from before
+     * pinning existed is pinned now. A mismatch or an unreadable certificate
+     * clears the saved signer. The check and its write happen under one lock,
+     * so a request that read the package before another request refused it
+     * cannot pin it again.
      */
     fun verifySignerCertificate(
         context: Context,
         packageName: String,
     ): Boolean {
         val installed = readSignerCertificates(context, packageName)
-        val decision = decideSignerCertificate(savedSignerCertificate(context), installed)
-        when (decision) {
-            is SignerCertificateDecision.Pin ->
-                prefs(context).edit().putString(PREFS_KEY_CERTIFICATE, decision.pin).apply()
-            SignerCertificateDecision.Trusted -> Unit
-            SignerCertificateDecision.Refuse -> clearSignerPackage(context)
+        synchronized(signerBindingLock) {
+            if (savedSignerPackage(context) != packageName) return false
+            val decision = decideSignerCertificate(savedSignerCertificate(context), installed)
+            when (decision) {
+                is SignerCertificateDecision.Pin ->
+                    prefs(context).edit().putString(PREFS_KEY_CERTIFICATE, decision.pin).apply()
+                SignerCertificateDecision.Trusted -> Unit
+                SignerCertificateDecision.Refuse -> clearSignerPackage(context)
+            }
+            return decision != SignerCertificateDecision.Refuse
         }
-        return decision != SignerCertificateDecision.Refuse
+    }
+
+    /**
+     * Read-only check for a launch addressed to [packageName]: when it is the
+     * saved, pinned signer, its installed certificate must still match. Other
+     * launches (signing in, choosing another signer) are left to their callers.
+     */
+    internal fun launchMatchesPinnedSigner(
+        context: Context,
+        packageName: String,
+    ): Boolean {
+        val installed = readSignerCertificates(context, packageName)
+        synchronized(signerBindingLock) {
+            if (savedSignerPackage(context) != packageName) return true
+            val pin = savedSignerCertificate(context) ?: return true
+            return decideSignerCertificate(pin, installed) != SignerCertificateDecision.Refuse
+        }
     }
 
     private fun readSignerCertificates(

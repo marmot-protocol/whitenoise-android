@@ -108,6 +108,47 @@ class Nip55SignerCertificateTest {
     }
 
     @Test
+    fun requestThatReadTheSignerBeforeARefusalCannotPinItAgain() {
+        context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
+
+        // First request refuses and clears; a second one still holding the old package name follows.
+        assertFalse(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
+
+        assertNull(Nip55.savedSignerPackage(context))
+        assertNull(Nip55.savedSignerCertificate(context))
+    }
+
+    @Test
+    fun signingInWithAnUnreadableCertificateSavesNothing() {
+        assertFalse(Nip55.saveSignerPackage(context, "com.missing.signer"))
+
+        assertNull(Nip55.savedSignerPackage(context))
+        assertNull(Nip55.savedSignerCertificate(context))
+    }
+
+    @Test
+    fun delayedLaunchRechecksThePinnedSigner() {
+        context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        assertTrue(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE))
+
+        context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
+
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context))
+    }
+
+    @Test
+    fun launchForSigningInIsNotBlockedByThePin() {
+        context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
+
+        assertTrue(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE))
+    }
+
+    @Test
     fun multipleSignersMustAllMatch() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT, otherCert)
         Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)

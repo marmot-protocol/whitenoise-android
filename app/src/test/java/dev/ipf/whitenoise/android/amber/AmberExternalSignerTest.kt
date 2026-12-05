@@ -121,7 +121,11 @@ class AmberExternalSignerTest {
 
     @Test
     fun missingStoredSignerPackageIsClearedBeforeAnyOperation() {
-        Nip55.saveSignerPackage(context, "com.missing.signer")
+        context
+            .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+            .edit()
+            .putString(Nip55.PREFS_KEY_PACKAGE, "com.missing.signer")
+            .commit()
         val signer = AmberExternalSigner(context, accountPubkey = "account-pubkey", approvalTimeoutMs = 200)
 
         assertThrows(MarmotKitException.ExternalSignerUnavailable::class.java) {
