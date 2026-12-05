@@ -216,7 +216,9 @@ class TtsAutoReadWiringCoverageTest {
             "speech that began before the claim must hand the rows back rather than drop them",
             speak.indexOf("if (!playbackIsCurrent()) return LiveStart.Superseded") in 0 until
                 speak.indexOf("appState.speakAloudAutoRead(") &&
-                "result == LiveStart.Superseded ||" in live.functionBody("afterFailedStart"),
+                "result == LiveStart.Superseded ||" in live.functionBody("afterFailedStart") &&
+                "result == LiveStart.Superseded && appState.ttsController.state.value is TtsState.Idle" in
+                live.functionBody("start"),
         )
         assertTrue(
             "only a start refused for its language right now may keep the lane quiet, not an older refusal",

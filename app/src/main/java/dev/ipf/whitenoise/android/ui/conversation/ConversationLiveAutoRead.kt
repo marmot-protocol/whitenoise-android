@@ -178,23 +178,27 @@ internal class ConversationLiveAutoRead(
     }
 
     private suspend fun onChange() {
-        val visible = visible()
-        cursor.observe(appState.readAloud.ttsReaderStops, visible)
-        val playback = appState.ttsController.state.value
-        val rows =
-            cursor
-                .arrivals(
-                    timeline = controller.timeline,
-                    attachedToLiveTail = !controller.hasMoreAfterTimeline,
-                    visible = visible,
-                    enabled = enabled(),
-                    playback = conversationLivePlayback(playback, appState.ownsTtsAutoReadSession(group)),
-                ).filter(::speakable)
-        // Later rows reach the queue through the continuation once this start commits.
-        if (rows.isNotEmpty()) start(rows.take(TTS_AUTO_READ_MAX_MESSAGES * 2))
+        // A start superseded by speech that has already ended gets one more pass, as no change is left to wake it.
+        repeat(2) {
+            val visible = visible()
+            cursor.observe(appState.readAloud.ttsReaderStops, visible)
+            val playback = appState.ttsController.state.value
+            val rows =
+                cursor
+                    .arrivals(
+                        timeline = controller.timeline,
+                        attachedToLiveTail = !controller.hasMoreAfterTimeline,
+                        visible = visible,
+                        enabled = enabled(),
+                        playback = conversationLivePlayback(playback, appState.ownsTtsAutoReadSession(group)),
+                    ).filter(::speakable)
+            // Later rows reach the queue through the continuation once this start commits.
+            if (rows.isEmpty() || !start(rows.take(TTS_AUTO_READ_MAX_MESSAGES * 2))) return
+        }
     }
 
-    private suspend fun start(rows: List<TimelineMessage>) {
+    /** Returns true when the start was superseded and playback is idle again, so the rows can be tried now. */
+    private suspend fun start(rows: List<TimelineMessage>): Boolean {
         val ownerIsCurrent = captureOwner()
         // Any explicit playback change before the queue is claimed cancels this start.
         val playbackIsCurrent = appState.ttsController.speechStartProjectionGuard()
@@ -206,9 +210,11 @@ internal class ConversationLiveAutoRead(
         val locale = Locale.getDefault()
         val entries = rows.mapNotNull { row -> project(row.record) }
         // Rows with nothing to read aloud are passed over, not retried.
-        if (entries.isEmpty()) return
+        if (entries.isEmpty()) return false
         val result = speak(entries, locale, playbackIsCurrent, ::canCommit)
-        if (result != LiveStart.Started && ownerIsCurrent() && enabled()) afterFailedStart(result)
+        val failed = result != LiveStart.Started && ownerIsCurrent() && enabled()
+        if (failed) afterFailedStart(result)
+        return failed && result == LiveStart.Superseded && appState.ttsController.state.value is TtsState.Idle
     }
 
     private fun stillSpeakable(id: String): Boolean {

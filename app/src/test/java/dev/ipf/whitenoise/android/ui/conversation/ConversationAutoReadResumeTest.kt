@@ -32,7 +32,7 @@ class ConversationAutoReadResumeTest {
     }
 
     @Test
-    fun timelineOrderRecoversWhenBoundedWindowTrimmedCursorRow() {
+    fun recordedTimeRecoversWhenBoundedWindowTrimmedCursorRow() {
         val cursor = conversationAutoReadCursor(listOf(message("trimmed", 10uL)))
         val reloadedWindow = listOf(message("new-11", 11uL), message("new-12", 12uL))
 
@@ -51,7 +51,7 @@ class ConversationAutoReadResumeTest {
         assertEquals(emptyList<TimelineMessage>(), conversationMessagesAfterAutoReadCursor(withOlderHistory, cursor))
     }
 
-    /** Projected rows carry timeline order 0, so a replaced tail must anchor on an earlier handled row. */
+    /** Projected rows carry timeline order 0, so a replaced tail anchors on a handled row still loaded. */
     @Test
     fun aSentMessageThatTakesItsConfirmedIdKeepsTheReplyAfterIt() {
         val sent = message("temp", 0uL)
@@ -75,10 +75,44 @@ class ConversationAutoReadResumeTest {
         )
     }
 
-    /** Builds a received message with the given id and timeline order. */
+    @Test
+    fun aReplyThatSortsBeforeThePendingSendIsStillAnArrival() {
+        val cursor = conversationAutoReadCursor(listOf(message("one", 0uL), message("temp", 0uL)))
+        val crossed = listOf(message("one", 0uL), message("reply", 0uL), message("temp", 0uL))
+
+        assertEquals(
+            listOf("reply"),
+            conversationMessagesAfterAutoReadCursor(crossed, cursor).map { it.record.messageIdHex },
+        )
+    }
+
+    @Test
+    fun aLoneSentMessageThatTakesItsConfirmedIdKeepsTheReplyAfterIt() {
+        val cursor = conversationAutoReadCursor(listOf(message("temp", 0uL, recordedAt = 100uL)))
+        val confirmed = listOf(message("confirmed", 0uL, recordedAt = 100uL), message("reply", 0uL, recordedAt = 105uL))
+
+        assertEquals(
+            listOf("confirmed", "reply"),
+            conversationMessagesAfterAutoReadCursor(confirmed, cursor).map { it.record.messageIdHex },
+        )
+    }
+
+    @Test
+    fun aLoneExpiredRowKeepsLaterRowsButNotOlderHistory() {
+        val cursor = conversationAutoReadCursor(listOf(message("expiring", 0uL, recordedAt = 100uL)))
+        val afterExpiry = listOf(message("older", 0uL, recordedAt = 90uL), message("new", 0uL, recordedAt = 110uL))
+
+        assertEquals(
+            listOf("new"),
+            conversationMessagesAfterAutoReadCursor(afterExpiry, cursor).map { it.record.messageIdHex },
+        )
+    }
+
+    /** Builds a received message with the given id, timeline order and recorded time. */
     private fun message(
         id: String,
         timelineOrder: ULong,
+        recordedAt: ULong = timelineOrder,
     ): TimelineMessage =
         TimelineMessage(
             id = "msg:$id",
@@ -101,8 +135,8 @@ class ConversationAutoReadResumeTest {
                     sourceEpoch = null,
                     retentionSeconds = null,
                     retentionExpiresAt = null,
-                    recordedAt = timelineOrder,
-                    receivedAt = timelineOrder,
+                    recordedAt = recordedAt,
+                    receivedAt = recordedAt,
                     sticker = null,
                 ),
             status = MessageStatus.Received,
