@@ -38,13 +38,11 @@ either revision moved, review the current revision before requesting the preview
 again. The [preview resolver shell contract](../.github/scripts/test-pr-preview-contract.sh)
 covers matching, moved and partial pins, plus legacy requests.
 
-Hermes agents use the maintained authenticated CLI at `/opt/data/.local/bin/gh`
-with `HERMES_GH_NO_CACHE=1` for live reads and writes. Dispatch from `master`
-(`--ref master`), not PR-controlled workflow code; the publisher refuses builds
-from any other ref. The workflow resolves and
-rechecks the open internal PR's exact head and records the request before any
-PR code runs; the separate trusted publisher signs, uploads and updates the
-description only for candidates that match that record.
+Use an authenticated GitHub CLI with workflow dispatch access. Contributors without dispatch access can give
+a maintainer the PR number, exact candidate head and reviewed workflow revision. Dispatch from `master`
+(`--ref master`). The workflow checks the open internal PR's exact head and records the request before PR
+code runs. The trusted publisher signs, uploads and updates the description only for candidates that match
+that record.
 
 Play-flavor release packaging and minification are checked by the requested
 preview build; core debug checks do not replace that coverage. For Play-specific
