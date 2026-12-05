@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The stored attachments list, and the viewer it opens, block captures exactly as chats do. */
+/** The stored attachments list blocks captures exactly as chats do; the viewer dialog inherits its window flag. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
