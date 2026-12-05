@@ -68,6 +68,27 @@ class PlaybackPlaintextPurgeCoverageTest {
         assertTrue("open-conversation expiry purges", "purgeExpiredMessagePlayback(" in expiry)
         assertTrue("expiry eviction survives cancellation", "withContext(NonCancellable)" in expiry)
 
+        // MDK reports a committed prune once: an admitted sweep and the cleanup its report drives share one
+        // non-cancellable block, and a chat closed meanwhile is not republished.
+        val foreground =
+            appModuleSource("$root/state/ConversationControllerExpirySweep.kt")
+                .functionBody("runForegroundDisappearingMessageSweep")
+        val admitted = foreground.substringAfter("withContext(NonCancellable)", missingDelimiterValue = "")
+        assertTrue(
+            "an open chat's sweep report and its cleanup survive the chat closing",
+            "appState.runRetentionSweep(" in admitted && "evictExpiredMediaCaches(" in admitted,
+        )
+        assertTrue(
+            "a chat closed during its sweep is not republished",
+            Regex("""ensureActive\(\)\s*publishTimelineFromIndexes\(\)""").containsMatchIn(admitted),
+        )
+        val background =
+            appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("runAdmittedRetentionSweep")
+        assertTrue(
+            "an admitted background sweep survives cancellation",
+            "withContext(NonCancellable) { runRetentionSweep(" in background,
+        )
+
         val retention =
             appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("processRetentionSweepOutcome")
         assertTrue("closed-group retention sweep purges", "purgeRemovedMessagePlayback(" in retention)
