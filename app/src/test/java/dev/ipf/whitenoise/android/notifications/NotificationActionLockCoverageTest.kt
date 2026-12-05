@@ -71,7 +71,10 @@ class NotificationActionLockCoverageTest {
         run(NotificationActionKind.MARK_READ, deviceLocked = true)
 
         assertEquals(0, receiverWorkCount())
-        assertEquals(application.getString(R.string.notification_action_unlock_required), ShadowToast.getTextOfLatestToast())
+        assertEquals(
+            application.getString(R.string.notification_action_unlock_required),
+            ShadowToast.getTextOfLatestToast(),
+        )
     }
 
     @Test
@@ -79,7 +82,10 @@ class NotificationActionLockCoverageTest {
         run(NotificationActionKind.REACT, deviceLocked = true, reaction = "👍")
 
         assertEquals(0, receiverWorkCount())
-        assertEquals(application.getString(R.string.notification_action_unlock_required), ShadowToast.getTextOfLatestToast())
+        assertEquals(
+            application.getString(R.string.notification_action_unlock_required),
+            ShadowToast.getTextOfLatestToast(),
+        )
     }
 
     @Test

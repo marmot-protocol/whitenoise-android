@@ -54,7 +54,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
             when {
                 action.kind != NotificationActionKind.REPLY && deviceLocked() -> {
                     withContext(Dispatchers.Main.immediate) {
-                        Toast.makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG).show()
+                        Toast
+                            .makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG)
+                            .show()
                     }
                 }
                 action.kind == NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
