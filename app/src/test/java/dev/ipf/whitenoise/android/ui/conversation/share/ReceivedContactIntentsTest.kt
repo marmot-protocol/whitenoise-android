@@ -48,7 +48,6 @@ class ReceivedContactIntentsTest {
         assertEquals("Backslash \\n and comma, here", validatedReceivedVCard(escaped)?.name)
     }
 
-    /** View passes the exact content URI as data and ClipData with a temporary read grant. */
     /** Each field is capped on a code point boundary so a card cannot force an enormous layout. */
     @Test fun capsFieldsWithoutSplittingSurrogatePairs() {
         val emoji = "\uD83D\uDE00"
@@ -60,6 +59,14 @@ class ReceivedContactIntentsTest {
         assertEquals("a@b.c", contact.email)
     }
 
+    /** Padding is trimmed before the cap, so a short value after long whitespace still validates. */
+    @Test fun capsFieldsAfterTrimmingPadding() {
+        val padding = " ".repeat(MAX_VCARD_FIELD_LENGTH * 2)
+        val card = "BEGIN:VCARD\nVERSION:4.0\nFN:${padding}Alice\nEND:VCARD\n"
+        assertEquals("Alice", parseSingleVCard(card.toByteArray())!!.name)
+    }
+
+    /** View passes the exact content URI as data and ClipData with a temporary read grant. */
     @Test fun viewIntentGrantsOnlyReadAccess() {
         val uri = Uri.parse("content://test.example/contact.vcf")
         val intent = viewReceivedContactIntent(uri)

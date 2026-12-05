@@ -225,8 +225,11 @@ class MainThreadConfinementCoverageTest {
                 File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt"),
             ).first(File::exists).readText()
         val body = source.substringAfter("fun ReaderSelectablePlainText(").substringBefore("fun reportIfReady")
-        val prepare = body.substringAfter("produceState").substringBefore("val rendered")
-        assertTrue("Dispatchers.Default" in prepare)
+        val prepare =
+            source.substringAfter("fun rememberPreparedPlainText(").substringBefore("fun ReaderSelectablePlainText")
+        assertTrue("withContext(dispatcher)" in prepare)
+        assertTrue("Dispatchers.Default" in source.substringBefore("fun rememberPreparedPlainText("))
+        assertTrue("it.text == text" in prepare)
         assertTrue("EmojiShortcodes.annotate" in prepare)
         assertTrue("choices" in prepare)
         assertFalse("remember(text) { EmojiShortcodes.annotate" in body)

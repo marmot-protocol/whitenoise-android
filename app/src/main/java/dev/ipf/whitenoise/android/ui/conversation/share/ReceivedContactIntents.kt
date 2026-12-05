@@ -69,8 +69,8 @@ internal fun parseSingleVCard(bytes: ByteArray): SharedContact? {
             .firstOrNull { it.substringBefore(';').substringBefore(':').equals(name, ignoreCase = true) }
             ?.substringAfter(':', "")
             ?.let(::decodeVCardEscapes)
-            ?.let { ProfileSanitizer.safeTake(it, MAX_VCARD_FIELD_LENGTH) }
             ?.trim()
+            ?.let { ProfileSanitizer.safeTake(it, MAX_VCARD_FIELD_LENGTH) }
             ?.takeIf(String::isNotEmpty)
     val contact = SharedContact(name = field("FN"), phone = field("TEL"), email = field("EMAIL"))
     return contact.takeUnless { it.isEmpty }

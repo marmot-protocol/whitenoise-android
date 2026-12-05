@@ -29,9 +29,11 @@ import dev.ipf.whitenoise.android.ui.chats.ChatRowPreviewLine
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResult
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultPresentation
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultRow
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalReaderPreparationDispatcher
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderSelectablePlainText
 import dev.ipf.whitenoise.android.ui.rememberMarkdownPreviewText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,6 +132,8 @@ class BuiltinEmojiScreenshotTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(1f, if (rtl) 1.6f else 1f),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                // Prepare reader text inline so the capture never races background work.
+                LocalReaderPreparationDispatcher provides Dispatchers.Unconfined,
             ) {
                 WhiteNoiseTheme(darkTheme = dark) {
                     Surface(Modifier.width(360.dp).testTag("builtin-emoji")) {
@@ -154,11 +158,6 @@ class BuiltinEmojiScreenshotTest {
             } else {
                 "light"
             }
-        // The plain-text reader annotates emoji on Dispatchers.Default, which compose idling does not track.
-        Thread.sleep(READER_PREPARE_WAIT_MS)
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("builtin-emoji").captureRoboImage("src/test/snapshots/builtin_emoji_$variant.png")
     }
 }
-
-private const val READER_PREPARE_WAIT_MS = 500L

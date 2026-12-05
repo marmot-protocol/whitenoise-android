@@ -41,10 +41,12 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.EMOJI_SUGGESTIONS_TES
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerContent
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiShortcodeSuggestions
 import dev.ipf.whitenoise.android.ui.conversation.composer.emojiPickerCategoryTestTag
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalReaderPreparationDispatcher
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderSelectablePlainText
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import dev.ipf.whitenoise.android.ui.settings.CustomEmojiContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -214,7 +216,11 @@ class CustomEmojiScreenshotTest {
                 blankLinesBefore = byteArrayOf(0, 0, 0),
             )
         setVariantContent(mode, userEmoji()) {
-            CompositionLocalProvider(LocalReceivedEmoji provides received()) {
+            CompositionLocalProvider(
+                LocalReceivedEmoji provides received(),
+                // Prepare reader text inline so the capture never races background work.
+                LocalReaderPreparationDispatcher provides Dispatchers.Unconfined,
+            ) {
                 Surface(Modifier.width(360.dp).testTag("custom-emoji-inline")) {
                     Column(Modifier.padding(16.dp)) {
                         MarkdownMessageBody(document)
@@ -235,9 +241,6 @@ class CustomEmojiScreenshotTest {
                 }
             }
         }
-        // The plain-text reader annotates emoji on Dispatchers.Default, which compose idling does not track.
-        Thread.sleep(READER_PREPARE_WAIT_MS)
-        composeRule.waitForIdle()
         composeRule
             .onNodeWithTag("custom-emoji-inline")
             .captureRoboImage("src/test/snapshots/custom_emoji_inline_${variantName(mode)}.png")
@@ -257,5 +260,3 @@ class CustomEmojiScreenshotTest {
             .captureRoboImage("src/test/snapshots/custom_emoji_suggestions_${variantName(mode)}.png")
     }
 }
-
-private const val READER_PREPARE_WAIT_MS = 500L
