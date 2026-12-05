@@ -1574,6 +1574,7 @@ class AmberActivityCoordinatorTest {
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
                 packageName = Nip55.AMBER_PACKAGE
+                signingInfo = testSigningInfo(AMBER_CERT)
                 this.versionName = versionName
                 applicationInfo =
                     ApplicationInfo().apply {

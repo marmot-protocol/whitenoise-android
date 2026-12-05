@@ -74,7 +74,10 @@ class AmberExternalSigner(
         val packageName =
             Nip55.savedSignerPackage(appContext)
                 ?: throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
-        if (!Nip55.isSignerPackageAvailable(appContext, packageName)) {
+        val trusted =
+            Nip55.isSignerPackageAvailable(appContext, packageName) &&
+                Nip55.verifySignerCertificate(appContext, packageName)
+        if (!trusted) {
             Nip55.clearSignerPackage(appContext)
             throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
         }

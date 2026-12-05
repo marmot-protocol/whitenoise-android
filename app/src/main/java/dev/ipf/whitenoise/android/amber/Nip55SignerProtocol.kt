@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
+import dev.ipf.whitenoise.android.translation.certificateHash
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +31,7 @@ object Nip55 {
 
     const val PREFS_FILE = "amber_signer_prefs"
     const val PREFS_KEY_PACKAGE = "signer_package_name"
+    const val PREFS_KEY_CERTIFICATE = "signer_certificate_sha256"
 
     const val EXTRA_TYPE = "type"
     const val EXTRA_PERMISSIONS = "permissions"
@@ -131,16 +133,83 @@ object Nip55 {
 
     fun savedSignerPackage(context: Context): String? = prefs(context).getString(PREFS_KEY_PACKAGE, null)?.takeIf { it.isNotEmpty() }
 
+    /** The pinned signing-certificate digest of the saved signer, or null before it is pinned. */
+    internal fun savedSignerCertificate(context: Context): String? {
+        val stored = prefs(context).getString(PREFS_KEY_CERTIFICATE, null)
+        return stored?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Saves the selected signer together with its current signing certificate.
+     * When the certificate cannot be read it stays unpinned, and every request
+     * is refused until it can be read.
+     */
     fun saveSignerPackage(
         context: Context,
         packageName: String,
     ) {
-        prefs(context).edit().putString(PREFS_KEY_PACKAGE, packageName).apply()
+        val pin = readSignerCertificates(context, packageName)?.let(::signerCertificatePin)
+        prefs(context)
+            .edit()
+            .putString(PREFS_KEY_PACKAGE, packageName)
+            .putString(PREFS_KEY_CERTIFICATE, pin.orEmpty())
+            .apply()
     }
 
     fun clearSignerPackage(context: Context) {
-        prefs(context).edit().putString(PREFS_KEY_PACKAGE, "").apply()
+        prefs(context)
+            .edit()
+            .putString(PREFS_KEY_PACKAGE, "")
+            .putString(PREFS_KEY_CERTIFICATE, "")
+            .apply()
     }
+
+    /**
+     * True when the installed [packageName] is signed by the pinned certificate.
+     * An unpinned saved signer (saved before pinning existed) is pinned now. A
+     * mismatch or an unreadable certificate clears the saved signer.
+     */
+    fun verifySignerCertificate(
+        context: Context,
+        packageName: String,
+    ): Boolean {
+        val installed = readSignerCertificates(context, packageName)
+        val decision = decideSignerCertificate(savedSignerCertificate(context), installed)
+        when (decision) {
+            is SignerCertificateDecision.Pin ->
+                prefs(context).edit().putString(PREFS_KEY_CERTIFICATE, decision.pin).apply()
+            SignerCertificateDecision.Trusted -> Unit
+            SignerCertificateDecision.Refuse -> clearSignerPackage(context)
+        }
+        return decision != SignerCertificateDecision.Refuse
+    }
+
+    private fun readSignerCertificates(
+        context: Context,
+        packageName: String,
+    ): SignerCertificates? =
+        runCatching {
+            val manager = context.packageManager
+            val info =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    manager.getPackageInfo(
+                        packageName,
+                        PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    manager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                }
+            val signing = info.signingInfo ?: return@runCatching null
+            val current = signing.apkContentsSigners.orEmpty().map { certificateHash(it.toByteArray()) }
+            val lineage =
+                if (signing.hasMultipleSigners()) {
+                    current
+                } else {
+                    signing.signingCertificateHistory?.map { certificateHash(it.toByteArray()) } ?: current
+                }
+            SignerCertificates(current, lineage, signing.hasMultipleSigners())
+        }.getOrNull()
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
 
