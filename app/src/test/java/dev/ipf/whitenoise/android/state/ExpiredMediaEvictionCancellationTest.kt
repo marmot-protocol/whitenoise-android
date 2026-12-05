@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -28,8 +29,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.lang.reflect.Proxy
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -250,7 +253,17 @@ class ExpiredMediaEvictionCancellationTest {
      * gets no timeline publication.
      */
     @Test
-    fun closingTheChatBeforeItsSweepReportArrivesStillFinishesTheCleanupWithoutPublishing() =
+    fun closingTheChatBeforeItsSweepReportArrivesStillFinishesTheCleanupWithoutPublishing() {
+        closeTheChatWhileItsSweepReportIsHeld(freshCardAfterClose = false)
+    }
+
+    /** A card posted after the chat closed belongs to a message the held sweep never saw, so its cleanup keeps it. */
+    @Test
+    fun cleanupFinishedAfterTheChatClosedKeepsACardPostedAfterClosing() {
+        closeTheChatWhileItsSweepReportIsHeld(freshCardAfterClose = true)
+    }
+
+    private fun closeTheChatWhileItsSweepReportIsHeld(freshCardAfterClose: Boolean) =
         runBlocking {
             val entered = CountDownLatch(1)
             val reported = CountDownLatch(1)
@@ -279,13 +292,19 @@ class ExpiredMediaEvictionCancellationTest {
             val otherGroupCopy = playbackCopy(context.cacheDir, MediaCacheDirs.VIDEO, "e2e2", "mp4", otherHash)
             try {
                 awaitConversationCondition { controller.timeline.size == 1 }
+                postConversationCard(notifications)
                 // The row is now past its deadline, so any later publication would drop it from the timeline.
                 nowMillis.set(NOW_MILLIS + 5_000L)
                 controller.signalForegroundSweepScheduleChanged()
                 awaitConversationCondition { entered.count == 0L }
-                postConversationCard(notifications)
 
                 controller.onCleared()
+                if (freshCardAfterClose) {
+                    // The new card's write lands after the boundary the sweep captured while the chat was open.
+                    ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+                    postConversationCard(notifications)
+                    ConversationCardPostedRegistry.markPosted(card.tag, card.id) // As the app's publisher records it.
+                }
                 reported.countDown()
                 val scopeJob = checkNotNull(controller.controllerScope.coroutineContext[Job])
                 awaitConversationCondition { scopeJob.isCompleted }
@@ -293,11 +312,16 @@ class ExpiredMediaEvictionCancellationTest {
                 assertFalse("the pruned row's playback copy is purged after the chat closed", prunedCopy.exists())
                 assertFalse("another pruned group's copy is purged after the chat closed", otherGroupCopy.exists())
                 val cards = notifications.activeNotifications.map { it.tag to it.id }
-                assertFalse("the chat's notification is dismissed after the chat closed", card.tag to card.id in cards)
+                assertEquals(
+                    "only the card posted before the sweep is dismissed after the chat closed",
+                    freshCardAfterClose,
+                    card.tag to card.id in cards,
+                )
                 assertEquals("the closed chat's timeline is not republished", 1, controller.timeline.size)
             } finally {
                 reported.countDown()
                 listOf(prunedCopy, otherGroupCopy).forEach(File::delete)
+                ConversationCardPostedRegistry.clearPosted(card.tag, card.id)
                 notifications.cancelAll()
                 controller.onCleared()
                 awaitOpenedTimelineSubscriptionsClosed(scripted)

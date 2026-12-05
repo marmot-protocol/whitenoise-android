@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -28,10 +29,13 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
             // must not skip the notification dismissal or the eviction of the pruned rows' decrypted copies.
             coroutineContext.ensureActive() // A chat that already closed does not start a sweep.
             withContext(NonCancellable) {
+                // The boundary is taken while the chat is still open, so a card posted after it closes survives.
+                val dismissal =
+                    appState.localNotificationPresenter.captureConversationDismissal(account, group.groupIdHex)
                 val outcome = appState.runRetentionSweep(account, nowMillis, handledGroupIdHex = group.groupIdHex)
                 if (outcome != null) {
-                    if (outcome.prunedMessages > 0uL) {
-                        appState.dismissConversationNotifications(account, group.groupIdHex)
+                    if (outcome.prunedMessages > 0uL && dismissal != null) {
+                        appState.dismissPrunedConversationCards(dismissal)
                     }
                     evictExpiredMediaCaches(account, outcome.mediaCiphertextSha256.toSet())
                 }
@@ -175,3 +179,12 @@ internal fun ConversationController.signalForegroundSweepScheduleChanged() {
 internal fun ConversationController.nowSeconds(): ULong = (clockMillis() / MILLIS_PER_SECOND).toULong()
 
 private const val MILLIS_PER_SECOND = 1_000L
+
+/** Clears the conversation's cards posted up to [request]'s boundary; later cards are left in place. */
+private suspend fun WhiteNoiseAppState.dismissPrunedConversationCards(request: ConversationDismissalRequest) {
+    runCatchingCancellable {
+        localNotificationPresenter.dismissConversationMessages(request, notificationCardCancellationDispatcher)
+    }.onFailure {
+        appStateDebug { "notification dismiss failed after the foreground expiry sweep" }
+    }
+}

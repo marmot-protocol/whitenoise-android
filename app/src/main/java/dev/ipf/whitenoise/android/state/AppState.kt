@@ -182,7 +182,7 @@ class WhiteNoiseAppState private constructor(
     internal val notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription,
     internal val notificationDispatcher: CoroutineDispatcher,
     private val marmotIoDispatcher: CoroutineDispatcher,
-    private val notificationCardCancellationDispatcher: CoroutineDispatcher,
+    internal val notificationCardCancellationDispatcher: CoroutineDispatcher,
     private val notificationReceiverTimeoutMillis: () -> Long,
     private val pushWakeNowMs: () -> Long,
     private val pushWakeStorageDispatcher: CoroutineDispatcher,
