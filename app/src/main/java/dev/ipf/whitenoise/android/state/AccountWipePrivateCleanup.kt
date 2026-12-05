@@ -65,6 +65,13 @@ internal class AccountWipeCleanupJournal(
     /** The unfinished cleanup recorded for [account], or null when none is committed. */
     fun pendingFor(account: String): AccountWipeCleanup? = read(fileFor(account).baseFile.name)
 
+    /** Whether a version of [account]'s record is on disk, readable or not; an unknown state counts as present. */
+    fun hasRecord(account: String): Boolean =
+        runCatching {
+            val file = fileFor(account).baseFile
+            !Files.notExists(file.toPath()) || !Files.notExists(File(file.path + ".bak").toPath())
+        }.getOrDefault(true)
+
     /** Drops a finished record only if no committed version remains on disk. */
     fun finish(account: String): Boolean =
         runCatching {
@@ -143,9 +150,12 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
     withContext(NonCancellable + Dispatchers.IO) {
         accountWipeCleanupMutex.withLock {
             val journal = accountWipeCleanupJournal()
-            val pending = journal.pendingFor(cleanup.account) ?: return@withLock true
+            // A record that is on disk but unreadable leaves the cleanup unknown, so it is never reported done.
+            val pending = journal.pendingFor(cleanup.account) ?: return@withLock !journal.hasRecord(cleanup.account)
             // Keep the confirmation even if this attempt fails, so activation can finish the cleanup.
-            if (cleanup.removed && !pending.removed) journal.record(pending.copy(removed = true))
+            if (cleanup.removed && !pending.removed && !journal.record(pending.copy(removed = true))) {
+                return@withLock false
+            }
             val voiceDrafts = VoiceDraftStore(appContext.noBackupFilesDir.resolve("voice-drafts"))
             val voice = runCatching { voiceDrafts.purgeAccount(cleanup.account) }.getOrDefault(false)
             val shares =
@@ -161,14 +171,18 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
  * in again restores its label, so the account-list retry would skip it and the old drafts would return. Returns false,
  * and the session must not open, while that cleanup still cannot finish. A record whose native removal was never
  * confirmed is left to the account-list retry, so drafts recorded under an account that was never removed survive.
+ * An unreadable record also keeps the session closed, because it may hold a confirmed removal.
  */
 internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boolean {
-    val pending =
-        withContext(Dispatchers.IO) {
-            runCatching { accountWipeCleanupJournal().pendingFor(account) }.getOrNull()
-        }?.takeIf(AccountWipeCleanup::removed) ?: return true
+    val journal = accountWipeCleanupJournal()
+    val pending = withContext(Dispatchers.IO) { runCatching { journal.pendingFor(account) }.getOrNull() }
+    val unreadable = pending == null && withContext(Dispatchers.IO) { journal.hasRecord(account) }
+    if (!unreadable && pending?.removed != true) return true
     val finished =
-        runCatchingCancellable { finishAccountWipeCleanup(pending, PrivateShareFiles(appContext)) }.getOrDefault(false)
+        pending?.takeUnless { unreadable }?.let { cleanup ->
+            runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }
+                .getOrDefault(false)
+        } ?: false
     if (!finished) {
         presentFailure(
             R.string.toast_couldnt_sign_in_account,
@@ -191,7 +205,8 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
         val shareFiles = runCatching { PrivateShareFiles(appContext) }.getOrNull()
         absent.forEach { cleanup ->
             if (!accountListLifetime.isCurrent(accountListToken)) return@launch
-            if (shareFiles == null || !finishAccountWipeCleanup(cleanup, shareFiles)) {
+            // A current list without the account confirms its removal; record that before deleting anything.
+            if (shareFiles == null || !finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles)) {
                 appStateDebug { "account draft cleanup retry failed" }
             }
         }

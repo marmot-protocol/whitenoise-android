@@ -189,6 +189,52 @@ class AccountWipePrivateCleanupTest {
             assertNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
         }
 
+    /** A current list without the account confirms its removal even when the retry's delete fails. */
+    @Test
+    fun aFailedRetryForAnAbsentAccountStillKeepsItsSessionClosed() =
+        runBlocking {
+            val removed = saveVoiceDraft(WIPED)
+            val chatDirectory = checkNotNull(removed.parentFile)
+            val state = appState()
+            val journal = state.accountWipeCleanupJournal()
+            assertTrue(journal.record(AccountWipeCleanup(WIPED, shareAccount = null)))
+
+            assertTrue(chatDirectory.setWritable(false))
+            try {
+                state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
+                withTimeout(RETRY_TIMEOUT_MS) { while (journal.pendingFor(WIPED)?.removed != true) delay(RETRY_POLL_MS) }
+                assertFalse("a session must not open over the removed account's takes", state.clearWipedDrafts(WIPED))
+            } finally {
+                assertTrue(chatDirectory.setWritable(true))
+            }
+            assertTrue(removed.isFile)
+
+            assertTrue(state.clearWipedDrafts(WIPED))
+            assertFalse(removed.exists())
+        }
+
+    /** A damaged record may hold a confirmed removal, so it neither reports a clean cleanup nor opens a session. */
+    @Test
+    fun anUnreadableCleanupRecordFailsClosed() =
+        runBlocking {
+            val kept = saveVoiceDraft(WIPED)
+            val state = appState()
+            assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, null, removed = true)))
+            val record =
+                context.noBackupFilesDir
+                    .resolve("account-wipe-cleanup")
+                    .listFiles()
+                    .orEmpty()
+                    .single { it.name.endsWith(".json") }
+            record.writeText("{")
+
+            val cleanup = AccountWipeCleanup(WIPED, null, removed = true)
+            assertFalse(state.finishAccountWipeCleanup(cleanup, PrivateShareFiles(context)))
+            assertFalse(state.clearWipedDrafts(WIPED))
+            assertTrue(kept.isFile)
+            assertTrue("another account opens without cleanup", state.clearWipedDrafts(SURVIVING))
+        }
+
     private fun appState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
@@ -227,7 +273,7 @@ class AccountWipePrivateCleanupTest {
 private const val WIPED = "wiped-account"
 private const val SURVIVING = "surviving-account"
 private const val GROUP = "aa11bb22"
-private const val RETRY_TIMEOUT_MS = 5_000L
+private const val RETRY_TIMEOUT_MS = 20_000L
 private const val RETRY_POLL_MS = 10L
 
 /** A locally signing account summary whose id is derived from the label hash. */

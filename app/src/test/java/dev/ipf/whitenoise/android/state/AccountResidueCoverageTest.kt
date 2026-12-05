@@ -374,7 +374,14 @@ class AccountResidueCoverageTest {
         val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
         assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
         // Only a confirmed removal is finished there, so a failed wipe keeps the drafts of an account it never removed.
-        assertTrue("takeIf(AccountWipeCleanup::removed)" in cleanup.functionBody("clearWipedDrafts"))
+        // An unreadable record may hold a confirmed removal, so it keeps the session closed too.
+        val activationGate = cleanup.functionBody("clearWipedDrafts")
+        assertTrue("if (!unreadable && pending?.removed != true) return true" in activationGate)
+        assertTrue("journal.hasRecord(account)" in activationGate)
+        assertTrue("?: return@withLock !journal.hasRecord(cleanup.account)" in drafts)
+        assertTrue("!journal.record(pending.copy(removed = true))" in drafts)
+        // A current list without the account confirms its removal before either delete runs.
+        assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles)" in cleanup)
 
         val voice = sources.getValue("audio/VoiceDraftStore.kt").functionBody("purgeAccount")
         assertTrue("dir.deleteRecursively() && Files.notExists(" in voice)
