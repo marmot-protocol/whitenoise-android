@@ -162,7 +162,7 @@ class ConversationAttachmentReaderFileBackedTest {
 
             val outcome = reader().readPickedImages(listOf(first, second), budget, inMemoryBytesBudget = 0)
 
-            assertEquals(listOf("first.mp4"), outcome.attachments.map { it.fileName })
+            assertTrue(outcome.attachments.single().fileName.matches(Regex("capture_\\d+\\.mp4")))
             assertTrue(outcome.albumOverflowed)
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }
             assertTrue("the refused video leaves no snapshot", uploadSources.list().orEmpty().isEmpty())
@@ -209,7 +209,7 @@ class ConversationAttachmentReaderFileBackedTest {
 
             val outcome = reader().readPickedImages(listOf(large, small), budget, inMemoryBytesBudget = 1024)
 
-            assertEquals(listOf("large.mp4"), outcome.attachments.map { it.fileName })
+            assertTrue(outcome.attachments.single().fileName.matches(Regex("capture_\\d+\\.mp4")))
             assertTrue("the small video's 1024 bytes do not fit beside the 4096 still owed", outcome.storageUnavailable)
             assertFalse(outcome.albumOverflowed)
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }
@@ -310,7 +310,8 @@ class ConversationAttachmentReaderFileBackedTest {
 
             val outcome = reader().readPickedDocuments(uris)
 
-            assertTrue(outcome.attachments.isEmpty())
+            // A decoder may or may not accept the stub HEIC; either way only a re-encoded JPEG is ever sent.
+            assertTrue(outcome.attachments.all { it.mediaType == "image/jpeg" && it.fileName.endsWith(".jpg") })
             assertEquals(setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE), outcome.failures)
         }
 

@@ -57,8 +57,12 @@ internal object DocumentImageSniff {
         uri: Uri,
     ): Route {
         if (reportedMime.startsWith("image/", ignoreCase = true)) return Route.IMAGE
-        val header = readHeader(contentResolver, uri) ?: return Route.UNREADABLE
-        return if (mediaType(header) != null) Route.IMAGE else Route.RAW
+        val header = readHeader(contentResolver, uri)
+        return when {
+            header == null -> Route.UNREADABLE
+            mediaType(header) != null -> Route.IMAGE
+            else -> Route.RAW
+        }
     }
 
     /** The first bytes of [uri], or null when the provider could not be read. */
