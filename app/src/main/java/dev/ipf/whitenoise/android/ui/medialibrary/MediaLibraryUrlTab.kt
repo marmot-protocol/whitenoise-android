@@ -36,10 +36,10 @@ import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
+import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
 import dev.ipf.whitenoise.android.ui.openMarkdownLink
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
-import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.Radii
