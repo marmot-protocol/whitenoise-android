@@ -175,6 +175,16 @@ object Nip55 {
         }
     }
 
+    /** Clears the saved signer only while it is still [packageName], so a stale request cannot erase a newer binding. */
+    fun clearSignerPackage(
+        context: Context,
+        packageName: String,
+    ) {
+        synchronized(signerBindingLock) {
+            if (savedSignerPackage(context) == packageName) clearSignerPackage(context)
+        }
+    }
+
     /**
      * True when [packageName] is still the saved signer and the installed
      * package is signed by the pinned certificate. A saved signer from before
@@ -202,18 +212,21 @@ object Nip55 {
     }
 
     /**
-     * Read-only check for a launch addressed to [packageName]: when it is the
-     * saved, pinned signer, its installed certificate must still match. Other
-     * launches (signing in, choosing another signer) are left to their callers.
+     * Read-only check for a launch addressed to [packageName]. Signing in may
+     * address any signer; the binding is pinned when it completes. Every other
+     * request was authorized against the saved signer, so that signer must
+     * still be [packageName] with a pin its installed certificate matches.
      */
     internal fun launchMatchesPinnedSigner(
         context: Context,
         packageName: String,
+        signingIn: Boolean,
     ): Boolean {
+        if (signingIn) return true
         val installed = readSignerCertificates(context, packageName)
         synchronized(signerBindingLock) {
-            if (savedSignerPackage(context) != packageName) return true
-            val pin = savedSignerCertificate(context) ?: return true
+            if (savedSignerPackage(context) != packageName) return false
+            val pin = savedSignerCertificate(context) ?: return false
             return decideSignerCertificate(pin, installed) != SignerCertificateDecision.Refuse
         }
     }

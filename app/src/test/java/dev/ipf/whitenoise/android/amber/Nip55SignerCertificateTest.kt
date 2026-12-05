@@ -133,19 +133,44 @@ class Nip55SignerCertificateTest {
     fun delayedLaunchRechecksThePinnedSigner() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
         Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
-        assertTrue(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE))
+        assertTrue(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE, signingIn = false))
 
         context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
 
-        assertFalse(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE, signingIn = false))
         assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context))
+    }
+
+    @Test
+    fun pendingRequestCannotLaunchAfterAnotherRequestClearedTheSigner() {
+        context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+        handleScheme(Nip55.AMBER_PACKAGE)
+        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        val pending = Nip55.buildSignEventIntent(Nip55.AMBER_PACKAGE, "{}", "pending", "account")
+
+        Nip55.clearSignerPackage(context)
+
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE, signingIn = false))
+        assertNull(AmberSignerRelay.prepareSignerLaunch(context, "pending-request", pending))
     }
 
     @Test
     fun launchForSigningInIsNotBlockedByThePin() {
         context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
 
-        assertTrue(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE))
+        assertTrue(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE, signingIn = true))
+    }
+
+    @Test
+    fun staleRequestCannotClearANewerSigner() {
+        context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+
+        Nip55.clearSignerPackage(context, "com.example.previous")
+        assertFalse(Nip55.verifySignerCertificate(context, "com.example.previous"))
+
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context))
+        assertTrue(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
     }
 
     @Test
