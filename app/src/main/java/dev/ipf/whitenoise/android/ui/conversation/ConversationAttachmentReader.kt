@@ -5,6 +5,10 @@ import dev.ipf.whitenoise.android.media.ImageAnimationStatus
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.VideoScrubResult
 import dev.ipf.whitenoise.android.media.dropKeptOversizedCacheEntries
+import dev.ipf.whitenoise.android.media.hasDocumentImageContent
+import dev.ipf.whitenoise.android.media.isDocumentImageContent
+import dev.ipf.whitenoise.android.media.isImageDocumentPick
+import dev.ipf.whitenoise.android.media.privateVisualMediaName
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -33,7 +37,6 @@ import kotlinx.coroutines.withContext
 // Keep picker limits aligned with the retained-upload LRU. A larger value
 // could evict an attachment during its own insert and make retries impossible.
 private const val MEDIA_ATTACHMENT_MAX_BYTES = ConversationController.MEDIA_RETAINED_MAX_BYTES
-private const val VIDEO_FALLBACK_NAME = "video.mp4"
 
 /**
  * Reads picks for a send. [fileBackedLimits] and [usableSpace] are the native file-upload bounds and the
@@ -147,10 +150,7 @@ internal class ConversationAttachmentReader(
             PendingAttachment(
                 plaintextBytes = sanitized,
                 mediaType = sanitizedMediaType,
-                fileName =
-                    MediaPipeline.safeDisplayName(
-                        queryDisplayName(context.contentResolver, uri) ?: "animated-image",
-                    ),
+                fileName = privateVisualMediaName(sanitizedMediaType),
                 dim = MediaPipeline.imageDimOrNull(sanitized),
             ),
         )
@@ -173,12 +173,11 @@ internal class ConversationAttachmentReader(
             jpeg == null -> ImageAttachmentReadOutcome(null)
             jpeg.bytes.size.toLong() > remainingBytes -> ImageAttachmentReadOutcome(null, overflowed = true)
             else -> {
-                val sourceName = queryDisplayName(context.contentResolver, uri) ?: "image.jpg"
                 ImageAttachmentReadOutcome(
                     PendingAttachment(
                         plaintextBytes = jpeg.bytes,
                         mediaType = MediaPipeline.RECOMPRESSED_MIME,
-                        fileName = MediaPipeline.swapExtensionToJpg(sourceName),
+                        fileName = privateVisualMediaName(MediaPipeline.RECOMPRESSED_MIME),
                         dim = "${jpeg.width}x${jpeg.height}",
                         thumbhash = jpeg.thumbhash,
                     ),
@@ -253,8 +252,7 @@ internal class ConversationAttachmentReader(
     ) {
         val resolvedMime = normalizeDocumentMime(ownedMime ?: safeGetType(context.contentResolver, uri))
         val remainingBytes = (bytesBudget - state.totalBytes).coerceAtLeast(0L)
-        val sniffedImageMime = MediaPipeline.sniffImageMediaType(context.contentResolver, uri)
-        if (isImageDocumentPick(resolvedMime, sniffedImageMime)) {
+        if (isImageDocumentPick(context.contentResolver, uri, resolvedMime)) {
             readSanitizedImageDocument(uri, remainingBytes, state, pick)
         } else {
             readRawDocument(uri, resolvedMime, remainingBytes, state, allowFileBacked, keepPdfMetadata)
@@ -319,11 +317,10 @@ internal class ConversationAttachmentReader(
                 }
                 BoundedDocumentRead.Empty -> state.failures += DocumentReadFailure.EMPTY
                 BoundedDocumentRead.Unreadable -> state.failures += DocumentReadFailure.UNREADABLE
-                // Content decides: a video container or a PDF loses its private metadata in place first, an
-                // uncleanable video reported as video is refused, and every other document stays byte-for-byte.
-                is BoundedDocumentRead.Success ->
-                    if (!removeDocumentMetadataInPlace(mediaType, read.bytes, keepPdfMetadata)) {
-                        state.failures += DocumentReadFailure.VIDEO_METADATA
+                is BoundedDocumentRead.Success -> {
+                    val refusal = rawDocumentFailure(read.bytes, mediaType, keepPdfMetadata)
+                    if (refusal != null) {
+                        state.failures += refusal
                     } else {
                         state.totalBytes += read.bytes.size
                         state.attachments +=
@@ -334,9 +331,22 @@ internal class ConversationAttachmentReader(
                                 dim = null,
                             )
                     }
+                }
             }
         }
     }
+
+    /** Applies the document privacy checks to the actual bytes, even if a provider served a different prefix. */
+    private fun rawDocumentFailure(
+        bytes: ByteArray,
+        mediaType: String,
+        keepPdfMetadata: Boolean,
+    ): DocumentReadFailure? =
+        when {
+            isDocumentImageContent(bytes) -> DocumentReadFailure.UNPROCESSABLE_IMAGE
+            !removeDocumentMetadataInPlace(mediaType, bytes, keepPdfMetadata) -> DocumentReadFailure.VIDEO_METADATA
+            else -> null
+        }
 
     /**
      * Stages one document that does not fit in memory into a private file under its own message budget. A snapshot
@@ -352,18 +362,25 @@ internal class ConversationAttachmentReader(
     ) {
         val budget = fileBackedBudget(state.staging)
         var metadataRemoved = true
+        var unexpectedImage = false
         val pick =
             budget?.stage(
                 declaredSize,
                 state.checkCancellation,
                 accept = { source ->
-                    source.removeDocumentMetadata(mediaType, keepPdfMetadata).also { metadataRemoved = it }
+                    unexpectedImage = source.file.hasDocumentImageContent() ?: return@stage false
+                    metadataRemoved = !unexpectedImage && source.removeDocumentMetadata(mediaType, keepPdfMetadata)
+                    metadataRemoved
                 },
             ) { context.contentResolver.openInputStream(uri) }
         val source = pick?.source
         if (source == null) {
             state.failures +=
-                if (metadataRemoved) pick?.failure.toDocumentReadFailure() else DocumentReadFailure.VIDEO_METADATA
+                when {
+                    unexpectedImage -> DocumentReadFailure.UNPROCESSABLE_IMAGE
+                    !metadataRemoved -> DocumentReadFailure.VIDEO_METADATA
+                    else -> pick?.failure.toDocumentReadFailure()
+                }
             return
         }
         state.attachments +=
@@ -553,11 +570,7 @@ internal class ConversationAttachmentReader(
                     PendingAttachment(
                         plaintextBytes = ByteArray(0),
                         mediaType = mediaType,
-                        fileName =
-                            MediaPipeline.safeDisplayName(
-                                queryDisplayName(context.contentResolver, uri).orEmpty(),
-                                VIDEO_FALLBACK_NAME,
-                            ),
+                        fileName = privateVisualMediaName(mediaType),
                         dim = "${poster.width}x${poster.height}",
                         thumbhash = poster.thumbhash,
                         sourceFile = source,
@@ -566,12 +579,6 @@ internal class ConversationAttachmentReader(
         }
     }
 }
-
-/** Whether a document pick is an image, by its reported type or its sniffed content. */
-internal fun isImageDocumentPick(
-    reportedMime: String,
-    sniffedImageMime: String?,
-): Boolean = reportedMime.startsWith("image/", ignoreCase = true) || sniffedImageMime != null
 
 /** Maps a refused file-backed pick to the document toast; no budget at all reads as too large. */
 internal fun FileBackedPickFailure?.toDocumentReadFailure(): DocumentReadFailure =

@@ -4,7 +4,7 @@ import copy
 import unittest
 
 from video_metadata_checker import (
-    ACCEPTED, BOUNDARY, CIPHERTEXT_OVERHEAD, IN_MEMORY_LIMIT, KEPT, MIB, REFUSED, check_video_metadata,
+    ACCEPTED, BOUNDARY, CIPHERTEXT_OVERHEAD, IN_MEMORY_LIMIT, KEPT, MIB, PHOTO_ROUTES, REFUSED, check_video_metadata,
 )
 
 SIZES = {
@@ -23,6 +23,7 @@ REFUSED_SIZES = {
     "refused-files-content-uri-trailer-in-memory": 5_302,
     "refused-files-content-uri-trailer-file-backed": 34 * MIB + 1,
 }
+PHOTO_SIZES = {route: 200 + index for index, route in enumerate(PHOTO_ROUTES)}
 
 
 def digest(seed):
@@ -61,13 +62,15 @@ def passing_metrics():
     rows.append({"phase": "video-metadata-history", "accepted_published": len(ACCEPTED),
                  "accepted_received": len(ACCEPTED), "refused_published": 0, "refused_received": 0,
                  "unexpected_published": 0})
+    rows += [{"phase": "outgoing-photo-name", "route": name, "received_bytes": size, "private_name": True}
+             for name, size in PHOTO_SIZES.items()]
     return rows
 
 
 def ledger(sizes):
     """One complete upload per plaintext size, as the fixture server records it."""
     events = []
-    for size in sizes:
+    for size in list(sizes) + list(PHOTO_SIZES.values()):
         seq = len(events) + 1
         events.append({"seq": seq, "request": None, "kind": "upload", "value": size + CIPHERTEXT_OVERHEAD})
         events.append({"seq": seq + 1, "request": seq, "kind": "upload_complete", "value": 0})
@@ -92,6 +95,13 @@ class VideoMetadataCheckerTest(unittest.TestCase):
         result = check_video_metadata(passing_metrics(), passing_ledger())
         self.assertEqual([], result["violations"])
         self.assertTrue(result["passed"])
+
+    def test_all_photo_qualities_must_report_a_received_private_name(self):
+        """A video-only result cannot qualify outgoing photo naming."""
+        metrics = passing_metrics()
+        route(metrics, "original")["private_name"] = False
+        result = check_video_metadata(metrics, passing_ledger())
+        self.assertIn("original: photo name or received size was not verified", result["violations"])
 
     def test_every_large_route_must_exceed_the_in_memory_limit_and_every_small_one_fit_it(self):
         """Only a route above the album budget proves the staged-file path, so the sizes must select each path."""

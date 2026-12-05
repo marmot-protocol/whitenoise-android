@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import androidx.annotation.StringRes
 import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
@@ -231,4 +232,57 @@ internal object VideoRouteFacts {
             .put("reported_mime", route.source.mimeType)
             .put("input_bytes", original.length())
             .put("input_sha256", VideoMetadataFixtureEvidence.sha256(original))
+}
+
+/** How one route hands its video to the sender, named as the report names it. */
+internal enum class VideoRouteEntry(
+    val label: String,
+) {
+    VISUAL("visual-content-uri"),
+    FILES("files-content-uri"),
+    SHARE("share-file-importer"),
+    VISUAL_DRAFT("prepared-draft-injection-visual"),
+    FILES_DRAFT("prepared-draft-injection-files"),
+}
+
+/**
+ * One provider document: [source] served as [mimeType], grown to exactly [paddedBytes] when positive and followed by
+ * one extra byte when [trailingByte] is set.
+ */
+internal data class VideoSource(
+    val source: String,
+    val mimeType: String,
+    val paddedBytes: Long = 0L,
+    val trailingByte: Boolean = false,
+)
+
+/**
+ * What a route must show: the [privateStrings] its source carries, whether the platform retriever reads a location
+ * from the source ([locationPositive]), and for a refused route the [notice] the sender must present.
+ */
+internal data class VideoExpectation(
+    val privateStrings: List<String> = emptyList(),
+    val locationPositive: Boolean = false,
+    @param:StringRes val notice: Int? = null,
+)
+
+/** One fixture route with its report [name], [entry], provider [fileName] and bytes. */
+internal data class VideoRoute(
+    val name: String,
+    val entry: VideoRouteEntry,
+    val fileName: String,
+    val source: VideoSource,
+    val expect: VideoExpectation,
+)
+
+/** Fresh visual and shared picks use random names, while the Files routes retain the chosen document name. */
+internal fun VideoRoute.assertPublishedName(publishedName: String) {
+    val isFreshVisual = entry == VideoRouteEntry.VISUAL || entry == VideoRouteEntry.SHARE
+    if (isFreshVisual) {
+        val extension = fileName.substringAfterLast('.')
+        val privateName = Regex("video_[a-f0-9-]{36}\\.$extension")
+        check(publishedName.matches(privateName)) { "$name did not use a private video name" }
+    } else {
+        check(publishedName == fileName) { "$name changed an existing attachment name" }
+    }
 }

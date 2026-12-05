@@ -45,7 +45,7 @@ class PhotoEditorCommitterTest {
             assertTrue(result is PhotoEditorCommitResult.Success)
             result as PhotoEditorCommitResult.Success
             assertEquals(fixture.original.id, result.attachment.id)
-            assertEquals("photo-edited.jpg", result.attachment.fileName)
+            assertTrue(result.attachment.fileName.matches(Regex("image_[0-9a-f-]{36}\\.jpg")))
             assertEquals("image/jpeg", result.attachment.mediaType)
             assertEquals(1, fixture.gateway.saveCalls)
             assertEquals(

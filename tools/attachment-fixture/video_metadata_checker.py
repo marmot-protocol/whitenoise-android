@@ -19,6 +19,7 @@ ACCEPTED = {
     "prepared-draft-injection-visual": ("prepared-draft-injection-visual", False, False),
     "prepared-draft-injection-files": ("prepared-draft-injection-files", False, False),
 }
+PHOTO_ROUTES = ("low", "standard", "high", "original", "gif")
 # Route name: (entry, the notice the sender must present).
 REFUSED = {
     "refused-visual-content-uri-avi": ("visual-content-uri", "toast_video_metadata_not_removable"),
@@ -135,14 +136,15 @@ def _check_boundary(metrics, violations):
         violations.append("boundary: the uncovered entry points were not stated")
 
 
-def _check_ledger(accepted, refused, events, violations):
+def _check_ledger(accepted, photos, refused, events, violations):
     """The fixture saw exactly one complete upload per accepted route, of its size, and nothing of a refused one."""
     uploads = [event for event in events if event.get("kind") == "upload"]
     completed = {event.get("request") for event in events if event.get("kind") == "upload_complete"}
     sizes = sorted(event.get("value") for event in uploads if event.get("seq") in completed)
-    expected = sorted(row.get("input_bytes", 0) + CIPHERTEXT_OVERHEAD for row in accepted.values()
-                      if _size(row.get("input_bytes")))
-    if len(uploads) != len(ACCEPTED) or sizes != expected:
+    video_sizes = [row["input_bytes"] for row in accepted.values() if _size(row.get("input_bytes"))]
+    photo_sizes = [row["received_bytes"] for row in photos.values() if _size(row.get("received_bytes"))]
+    expected = sorted(size + CIPHERTEXT_OVERHEAD for size in video_sizes + photo_sizes)
+    if len(uploads) != len(ACCEPTED) + len(PHOTO_ROUTES) or sizes != expected:
         violations.append("ledger: expected exactly one complete upload of each accepted route and nothing else")
     refused_sizes = {row.get("input_bytes", 0) + CIPHERTEXT_OVERHEAD for row in refused.values()
                      if _size(row.get("input_bytes"))}
@@ -157,11 +159,15 @@ def check_video_metadata(metrics, events):
     events = events if isinstance(events, list) else []
     accepted = _rows(metrics, "video-metadata-route", ACCEPTED, violations)
     refused = _rows(metrics, "video-metadata-refusal", REFUSED, violations)
+    photos = _rows(metrics, "outgoing-photo-name", PHOTO_ROUTES, violations)
     for route, row in accepted.items():
         _check_accepted(route, row, violations)
     for route, row in refused.items():
         _check_refused(route, row, violations)
+    for route, row in photos.items():
+        if row.get("private_name") is not True or not _size(row.get("received_bytes")):
+            violations.append(f"{route}: photo name or received size was not verified")
     _check_history(metrics, violations)
     _check_boundary(metrics, violations)
-    _check_ledger(accepted, refused, events, violations)
+    _check_ledger(accepted, photos, refused, events, violations)
     return {"scope": SCOPE, "passed": not violations, "violations": violations}

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import android.net.Uri
-import androidx.annotation.StringRes
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AttachmentPageReadFfi
@@ -100,6 +99,7 @@ class VideoMetadataFixtureDeviceTest {
                         ACCEPTED.forEach { run.accepted(it) }
                         REFUSED.forEach { run.refused(it) }
                         run.reportHistories(ACCEPTED, REFUSED)
+                        run.verifyPhotoNames()
                     } finally {
                         harness.close()
                     }
@@ -253,47 +253,6 @@ class VideoMetadataFixtureDeviceTest {
 internal const val OCTET_STREAM = "application/octet-stream"
 internal const val ANDROID_VERSION_KEY = "com.android.version"
 
-/** How one route hands its video to the sender, named as the report names it. */
-internal enum class VideoRouteEntry(
-    val label: String,
-) {
-    VISUAL("visual-content-uri"),
-    FILES("files-content-uri"),
-    SHARE("share-file-importer"),
-    VISUAL_DRAFT("prepared-draft-injection-visual"),
-    FILES_DRAFT("prepared-draft-injection-files"),
-}
-
-/**
- * One provider document: [source] served as [mimeType], grown to exactly [paddedBytes] when positive and followed by
- * one extra byte when [trailingByte] is set.
- */
-internal data class VideoSource(
-    val source: String,
-    val mimeType: String,
-    val paddedBytes: Long = 0L,
-    val trailingByte: Boolean = false,
-)
-
-/**
- * What a route must show: the [privateStrings] its source carries, whether the platform retriever reads a location
- * from the source ([locationPositive]), and for a refused route the [notice] the sender must present.
- */
-internal data class VideoExpectation(
-    val privateStrings: List<String> = emptyList(),
-    val locationPositive: Boolean = false,
-    @param:StringRes val notice: Int? = null,
-)
-
-/** One fixture route: a closed [name] for the report, its [entry], the [fileName] it is sent under and its bytes. */
-internal data class VideoRoute(
-    val name: String,
-    val entry: VideoRouteEntry,
-    val fileName: String,
-    val source: VideoSource,
-    val expect: VideoExpectation,
-)
-
 /** One generated session's sender, receiver and working directory, and the steps every route takes. */
 private class VideoMetadataRun(
     private val session: FixtureSession,
@@ -304,6 +263,7 @@ private class VideoMetadataRun(
     private val context: Context = session.context
     private val testPackage = InstrumentationRegistry.getInstrumentation().context.packageName
     private val sender = ConversationMediaSender(harness.state, harness.controller, context) {}
+    private val namesOnWire = mutableMapOf<String, String>()
 
     /**
      * Sends one route, waits for the sender's genuine publication, downloads it as the receiver and reports what the
@@ -314,8 +274,12 @@ private class VideoMetadataRun(
         val expected = scrubbedCopy(original, route)
         val sent = send(route, original)
         check(sent.accepted) { "${route.name} was not accepted" }
-        val reference = awaitPublished(route.fileName)
-        val received = receive(route, reference)
+        val expectedHash = withContext(Dispatchers.IO) { VideoMetadataFixtureEvidence.sha256(expected) }
+        val reference = awaitPublished { it.plaintextSha256 == expectedHash }
+        val name = checkNotNull(reference.fileName)
+        route.assertPublishedName(name)
+        namesOnWire[route.name] = name
+        val received = receive(route.name, reference)
         val facts = VideoRouteFacts.accepted(route, original, expected, received)
         facts.put("published_sha256", reference.plaintextSha256)
         facts.put("share_imported_private_copy", sent.sharedPrivateCopy)
@@ -349,7 +313,7 @@ private class VideoMetadataRun(
         refusedRoutes: List<VideoRoute>,
     ) {
         delay(REFUSAL_SETTLE_MILLIS)
-        val accepted = acceptedRoutes.map { it.fileName }
+        val accepted = acceptedRoutes.map { namesOnWire.getValue(it.name) }
         val refused = refusedRoutes.map { it.fileName }
         val sent = publishedNames(peers.sender.label)
         val received = publishedNames(peers.receiver.label)
@@ -362,6 +326,26 @@ private class VideoMetadataRun(
                 .put("refused_received", refused.count { it in received })
                 .put("unexpected_published", (sent - accepted.toSet() - refused.toSet()).size),
         )
+    }
+
+    /** Sends real photos at each quality and checks the receiver's name and bytes. */
+    suspend fun verifyPhotoNames() {
+        OutgoingPhotoFixture.verifyGenericHeic(sender, testPackage)
+        for (pick in OutgoingPhotoFixture.picks(work)) {
+            val before = publishedNames(peers.sender.label)
+            withContext(Dispatchers.Main.immediate) { harness.state.updateMediaQuality(pick.quality) }
+            val slot = PendingMediaSlot(pick.label, Uri.fromFile(pick.file))
+            check(sendStaging(Staging(slots = listOf(slot)))) { "${pick.label} photo was refused" }
+            val reference = awaitPublished { it.fileName?.let { name -> name !in before } == true }
+            val received = receive("photo-${pick.label}", reference)
+            val hash = withContext(Dispatchers.IO) { VideoMetadataFixtureEvidence.sha256(received) }
+            check(hash == reference.plaintextSha256) { "${pick.label} photo bytes changed in transit" }
+            val receivedReference = awaitPublished(peers.receiver.label) { it.plaintextSha256 == hash }
+            check(receivedReference.fileName == reference.fileName) { "${pick.label} photo name changed in transit" }
+            val receipt = OutgoingPhotoFixture.receipt(pick, receivedReference.fileName, received.length())
+            ControlledAttachmentProbe.report(receipt)
+            received.delete()
+        }
     }
 
     /** One send's outcome: whether the sender accepted it and whether it went through a private share copy. */
@@ -415,6 +399,15 @@ private class VideoMetadataRun(
     ): Sent {
         val shareRequest = if (route.entry == VideoRouteEntry.SHARE) importShare(route) else null
         val staged = shareRequest?.let(::shareStaging) ?: entryStaging(route, original)
+        val accepted = sendStaging(staged)
+        shareRequest?.let { request ->
+            withContext(Dispatchers.IO) { PrivateShareFiles(context).leases.releaseRequest(request.requestId) }
+        }
+        return Sent(accepted, sharedPrivateCopy = shareRequest != null)
+    }
+
+    /** Waits for the production sender's decision on one prepared set of picks. */
+    private suspend fun sendStaging(staged: Staging): Boolean {
         val decided = CompletableDeferred<Boolean>()
         withContext(Dispatchers.Main.immediate) {
             sender.sendStagedAttachments(
@@ -427,11 +420,7 @@ private class VideoMetadataRun(
                 onRejected = { decided.complete(false) },
             )
         }
-        val accepted = withTimeout(DECISION_TIMEOUT_MILLIS) { decided.await() }
-        shareRequest?.let { request ->
-            withContext(Dispatchers.IO) { PrivateShareFiles(context).leases.releaseRequest(request.requestId) }
-        }
-        return Sent(accepted, sharedPrivateCopy = shareRequest != null)
+        return withTimeout(DECISION_TIMEOUT_MILLIS) { decided.await() }
     }
 
     /** What one send hands the sender: visual slots, document URIs and any prepared draft attachments. */
@@ -513,27 +502,30 @@ private class VideoMetadataRun(
         )
     }
 
-    /** Waits for the sender's genuine publication of [fileName] and returns its reference. */
-    private suspend fun awaitPublished(fileName: String): MediaAttachmentReferenceFfi =
+    /** Finds an accepted attachment matching [matches] in the named account's local history. */
+    private suspend fun awaitPublished(
+        account: String = peers.sender.label,
+        matches: (MediaAttachmentReferenceFfi) -> Boolean,
+    ): MediaAttachmentReferenceFfi =
         withTimeout(PUBLISH_TIMEOUT_MILLIS) {
-            var reference = historyReferences(peers.sender.label)?.firstOrNull { it.fileName == fileName }
+            var reference = historyReferences(account)?.firstOrNull(matches)
             while (reference == null) {
                 delay(POLL_MILLIS)
-                reference = historyReferences(peers.sender.label)?.firstOrNull { it.fileName == fileName }
+                reference = historyReferences(account)?.firstOrNull(matches)
             }
             reference
         }
 
     /** Downloads the receiver's copy of [reference] through the shipping resolver into the working directory. */
     private suspend fun receive(
-        route: VideoRoute,
+        routeName: String,
         reference: MediaAttachmentReferenceFfi,
     ): File {
         val request =
             MediaLifecycleAttachmentProbe
                 .projectRequests(session.marmot, peers.receiver, peers.group, listOf(reference))
                 .single()
-        val file = File(work, "received-${route.name}")
+        val file = File(work, "received-$routeName")
         val state = session.state(peers.receiver.label)
         state.downloadAttachmentPlaintextSource(request, reference, persistInteractiveIntent = false).use { lease ->
             withContext(Dispatchers.IO) { file.outputStream().use(lease::copyTo) }

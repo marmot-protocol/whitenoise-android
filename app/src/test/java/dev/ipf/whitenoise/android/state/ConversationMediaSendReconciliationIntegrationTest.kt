@@ -1905,7 +1905,7 @@ class ConversationFileBackedMediaSendTest {
             // The prepared draft photo goes up from memory once the video has been sent.
             val controller =
                 fileBackedController(state, inMemoryUpload = { acceptedUploadResult(1) }) { request, _ ->
-                    uploaded.record(request.attachments.map { it.fileName })
+                    uploaded.record(request.attachments.map { it.mediaType })
                     oneAttachmentUpload()
                 }
             val albumLimits =
@@ -1924,7 +1924,7 @@ class ConversationFileBackedMediaSendTest {
                     preparedImageAttachments = mapOf("photo" to draftPhoto()),
                 )
 
-                assertEquals(listOf("clip.mp4"), uploaded.first.await())
+                assertEquals(listOf(VIDEO_MEDIA_TYPE), uploaded.first.await())
                 val photoState = awaitPhotoQueuedOrSettled(state)
                 assertTrue("the photo is not left out", photoState != CollectionItemState.SKIPPED)
                 assertNull("no pick is refused or left out", state.toast)
@@ -1952,7 +1952,7 @@ class ConversationFileBackedMediaSendTest {
             // The prepared draft photo goes up from memory once the video has been sent.
             val controller =
                 fileBackedController(state, inMemoryUpload = { acceptedUploadResult(1) }) { request, _ ->
-                    uploaded.record(request.attachments.map { it.fileName })
+                    uploaded.record(request.attachments.map { it.mediaType })
                     oneAttachmentUpload()
                 }
             val roomyLimits =
@@ -1979,7 +1979,7 @@ class ConversationFileBackedMediaSendTest {
                     preparedImageAttachments = mapOf("photo" to draftPhoto()),
                 )
 
-                assertEquals(listOf("clip.mp4"), uploaded.first.await())
+                assertEquals(listOf(VIDEO_MEDIA_TYPE), uploaded.first.await())
                 val photoState = awaitPhotoQueuedOrSettled(state)
                 assertTrue("the photo is not left out", photoState != CollectionItemState.SKIPPED)
                 assertNull("no pick is refused or left out", state.toast)
@@ -2005,7 +2005,7 @@ class ConversationFileBackedMediaSendTest {
             val uploaded = ChunkUploads()
             val controller =
                 fileBackedController(state) { request, _ ->
-                    uploaded.record(request.attachments.map { it.fileName })
+                    uploaded.record(request.attachments.map { it.mediaType })
                     oneAttachmentUpload()
                 }
             // After the video lands there is room for the document's two copies alone, but not for its
@@ -2030,8 +2030,8 @@ class ConversationFileBackedMediaSendTest {
                     caption = "",
                 )
 
-                assertEquals(listOf("clip.mp4"), uploaded.first.await())
-                assertEquals(1, uploaded.second.await().size)
+                assertEquals(listOf(VIDEO_MEDIA_TYPE), uploaded.first.await())
+                assertEquals(listOf("application/pdf"), uploaded.second.await())
                 assertNull("no pick is refused or left out", state.toast)
             } finally {
                 ScriptedPickProvider.picks.clear()
@@ -2345,14 +2345,14 @@ internal fun collectionLifecycleController(
     )
 }
 
-/** The attachment names of the first two uploads, in order; later uploads are ignored. */
+/** The attachment media types of the first two uploads, in order. */
 private class ChunkUploads {
     val first = CompletableDeferred<List<String>>()
     val second = CompletableDeferred<List<String>>()
 
-    /** Completes [first], then [second], with one upload's attachment names. */
-    fun record(names: List<String>) {
-        if (!first.complete(names)) second.complete(names)
+    /** Completes [first], then [second], with the uploaded attachment types. */
+    fun record(mediaTypes: List<String>) {
+        if (!first.complete(mediaTypes)) second.complete(mediaTypes)
     }
 }
 

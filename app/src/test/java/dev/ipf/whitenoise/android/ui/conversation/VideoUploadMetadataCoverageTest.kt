@@ -335,15 +335,8 @@ class VideoUploadMetadataCoverageTest {
         }
 
     /**
-     * Files picks are routed by content, in memory and staged alike. A video-branded video container is scrubbed
-     * whatever its type (even `application/octet-stream`), and refused when it cannot be (a tagged MP4 with a
-     * trailer), and a video-handler movie of unknown brand with a trailer is refused too. A container the scrubber
-     * cannot clean is refused whatever its type when its content proves video (AVI and DV, even reported as generic
-     * files, or an Ogg Theora reported as `audio/ogg`) or its streams cannot be read (a truncated WMA). TypeScript
-     * reported as `video/mp2t`, Ogg Vorbis and Opus and an audio-only WMA reported as audio or as generic files, an
-     * audio-only MP4, and a Canon CR3 raw photo, an AVIF sequence and a HEIC image reported as generic files all
-     * arrive byte-for-byte. So do audio-only files with trailing bytes after a complete track list (an `.m4a` with a
-     * trailer or an ID3v1 tag, an audio WebM with stray bytes), which are refused only when reported as video.
+     * Files videos are scrubbed or refused by content, even with a generic MIME type and in staged uploads.
+     * Audio with a complete track list and ordinary text keep their bytes, including text with a video extension.
      */
     @Test
     fun filesPickerRoutesByContent() =
@@ -417,7 +410,7 @@ class VideoUploadMetadataCoverageTest {
     /**
      * Prepared drafts are re-checked before a send reuses them, without mutating the native draft's array: visual
      * drafts by reported type (a legacy tagged video is scrubbed, a clean one and a photo are reused as-is, AVI and a
-     * video draft carrying a staged file are refused), and Files drafts by content like a fresh Files pick.
+     * video draft carrying a staged file are refused), and Files draft videos by content.
      */
     @Test
     fun preparedDraftsAreScrubbedBeforeTheyAreReused() {
@@ -449,9 +442,16 @@ class VideoUploadMetadataCoverageTest {
         assertArrayEquals("a staged draft file is never rewritten in place", stagedBefore, stagedAfter)
         stagedSource.close()
 
-        val documents = filesCases().associate { case -> case.name to draft(case.name, case.mime, case.bytes.copyOf()) }
+        val cases =
+            filesCases() +
+                listOf(
+                    FilesCase("IMG_0001.CR3", "application/octet-stream", cr3ShapedPhoto(), cr3ShapedPhoto()),
+                    FilesCase("sequence.avifs", "application/octet-stream", avifSequenceShaped(), avifSequenceShaped()),
+                    FilesCase("photo.heic", "application/octet-stream", heicShapedImage(), heicShapedImage()),
+                )
+        val documents = cases.associate { case -> case.name to draft(case.name, case.mime, case.bytes.copyOf()) }
         val checked = removePreparedDocumentVideoMetadata(documents.mapValues { (_, it) -> it.toPendingAttachment() })
-        filesCases().forEach { case ->
+        cases.forEach { case ->
             assertArrayEquals(case.name, case.expected, checked.ready[case.name]?.plaintextBytes)
             assertEquals(case.name, case.expected == null, case.name in checked.refused)
         }
@@ -546,9 +546,6 @@ class VideoUploadMetadataCoverageTest {
             FilesCase("old.avi", "video/x-msvideo", aviVideoBytes(), null),
             FilesCase("tape.dv", "video/dv", dvShapedVideo(), null),
             FilesCase("tape.bin", "application/octet-stream", dvShapedVideo(), null),
-            FilesCase("IMG_0001.CR3", "application/octet-stream", cr3ShapedPhoto(), cr3ShapedPhoto()),
-            FilesCase("sequence.avifs", "application/octet-stream", avifSequenceShaped(), avifSequenceShaped()),
-            FilesCase("photo.heic", "application/octet-stream", heicShapedImage(), heicShapedImage()),
         )
     }
 

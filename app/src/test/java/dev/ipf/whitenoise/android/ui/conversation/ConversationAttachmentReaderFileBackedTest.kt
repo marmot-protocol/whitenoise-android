@@ -10,10 +10,12 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
 import dev.ipf.whitenoise.android.media.aviVideoBytes
 import dev.ipf.whitenoise.android.media.containsAscii
+import dev.ipf.whitenoise.android.media.cr3ShapedPhoto
 import dev.ipf.whitenoise.android.media.minimalMp4
 import dev.ipf.whitenoise.android.media.videoFixture
 import dev.ipf.whitenoise.android.state.DraftPersistence
@@ -37,8 +39,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -142,7 +147,7 @@ class ConversationAttachmentReaderFileBackedTest {
             val attachment = outcome.attachments.single()
             assertFalse(outcome.albumOverflowed)
             assertEquals("video/mp4", attachment.mediaType)
-            assertEquals("clip.mp4", attachment.fileName)
+            assertPrivateVideoName(attachment.fileName)
             assertEquals("the poster metadata was read from the snapshot", "0x0", attachment.dim)
             assertEquals(4096L, attachment.byteCount)
             assertNull(attachment.inMemoryBytes)
@@ -160,7 +165,7 @@ class ConversationAttachmentReaderFileBackedTest {
 
             val outcome = reader().readPickedImages(listOf(first, second), budget, inMemoryBytesBudget = 0)
 
-            assertEquals(listOf("first.mp4"), outcome.attachments.map { it.fileName })
+            assertPrivateVideoName(outcome.attachments.single().fileName)
             assertTrue(outcome.albumOverflowed)
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }
             assertTrue("the refused video leaves no snapshot", uploadSources.list().orEmpty().isEmpty())
@@ -207,7 +212,7 @@ class ConversationAttachmentReaderFileBackedTest {
 
             val outcome = reader().readPickedImages(listOf(large, small), budget, inMemoryBytesBudget = 1024)
 
-            assertEquals(listOf("large.mp4"), outcome.attachments.map { it.fileName })
+            assertPrivateVideoName(outcome.attachments.single().fileName)
             assertTrue("the small video's 1024 bytes do not fit beside the 4096 still owed", outcome.storageUnavailable)
             assertFalse(outcome.albumOverflowed)
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }
@@ -276,6 +281,79 @@ class ConversationAttachmentReaderFileBackedTest {
             source.close()
             assertTrue(uploadSources.list().orEmpty().isEmpty())
         }
+
+    /** Two small clips picked from one source still get independent, neutral names for the send. */
+    @Test
+    fun memoryVideoPicksDoNotSendTheProviderName() =
+        runBlocking {
+            val bytes = minimalMp4(4096)
+            val uri = pick("PXL_20261205_143022.mp4", "video/mp4", bytes, declaredSize = bytes.size.toLong())
+
+            val outcome = reader().readPickedImages(listOf(uri, uri))
+
+            val names = outcome.attachments.map { it.fileName }
+            assertEquals(2, names.toSet().size)
+            names.forEach(::assertPrivateVideoName)
+        }
+
+    /** Each generic image is prepared as a JPEG or refused, while an ordinary document keeps its bytes and name. */
+    @Test
+    fun genericFilePicksDoNotBypassImageMetadataPreparation() =
+        runBlocking {
+            val prefix = byteArrayOf(0, 0, 0, 24)
+            val heic = prefix + "ftypheic".encodeToByteArray() + ByteArray(4) + "mif1heic".encodeToByteArray()
+            val avif = prefix + "ftypmif1".encodeToByteArray() + ByteArray(4) + "miafavif".encodeToByteArray()
+            val raw = byteArrayOf(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0)
+            val reader = reader()
+            for ((index, bytes) in listOf(heic, avif, raw, cr3ShapedPhoto()).withIndex()) {
+                val name = "photo-$index.bin"
+                val uri = pick(name, "application/octet-stream", bytes, declaredSize = 40L * MIB)
+                val outcome = reader.readPickedDocuments(listOf(uri), allowFileBacked = true)
+                if (outcome.attachments.isEmpty()) {
+                    assertEquals(name, setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE), outcome.failures)
+                } else {
+                    val image = outcome.attachments.single()
+                    assertTrue(name, outcome.failures.isEmpty())
+                    assertEquals(name, MediaPipeline.RECOMPRESSED_MIME, image.mediaType)
+                    assertNull(name, image.sourceFile)
+                    assertFalse(name, bytes.contentEquals(image.plaintextBytes))
+                    assertTrue(name, image.fileName.matches(Regex("image_[0-9a-f-]{36}\\.jpg")))
+                }
+            }
+
+            val notes = "Meeting notes".encodeToByteArray()
+            val uri = pick("notes.txt", "text/plain", notes, declaredSize = notes.size.toLong())
+            val document = reader.readPickedDocuments(listOf(uri)).attachments.single()
+            assertEquals("notes.txt", document.fileName)
+            assertArrayEquals(notes, document.plaintextBytes)
+        }
+
+    /** The bytes copied for upload are checked even when the provider changes them after the prefix probe. */
+    @Test
+    fun aDocumentSourceThatBecomesAnImageIsRefusedInMemoryAndOnDisk() =
+        runBlocking {
+            val notes = "Meeting notes".encodeToByteArray()
+            val tiff = byteArrayOf(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0)
+            for ((name, size) in listOf("memory.bin" to notes.size.toLong(), "staged.bin" to 40L * MIB)) {
+                val uri = pick(name, "application/octet-stream", notes, declaredSize = size)
+                val opens = AtomicInteger()
+                shadowOf(context.contentResolver).registerInputStreamSupplier(uri) {
+                    ByteArrayInputStream(if (opens.getAndIncrement() == 0) notes else tiff)
+                }
+
+                val result = reader().readPickedDocuments(listOf(uri), allowFileBacked = true)
+
+                assertEquals(name, 2, opens.get())
+                assertEquals(name, setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE), result.failures)
+                assertTrue(name, result.attachments.isEmpty())
+                assertTrue(name, uploadSources.list().orEmpty().isEmpty())
+            }
+        }
+
+    /** Accepts only a random video name and the actual output extension. */
+    private fun assertPrivateVideoName(name: String) {
+        assertTrue(name, name.matches(Regex("video_[0-9a-f-]{36}\\.mp4")))
+    }
 
     /** [bytes] as the scrubber leaves them. */
     private fun scrubbed(bytes: ByteArray): ByteArray = bytes.copyOf().also { VideoMetadataScrubber.scrub(it) }

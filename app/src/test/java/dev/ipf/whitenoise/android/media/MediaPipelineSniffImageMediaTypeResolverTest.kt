@@ -6,7 +6,7 @@ import android.database.Cursor
 import android.net.Uri
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,8 +28,9 @@ class MediaPipelineSniffImageMediaTypeResolverTest {
         ShadowContentResolver.reset()
     }
 
+    /** A dead provider cannot crash the initial Files image check. */
     @Test
-    fun sniffImageMediaType_swallowsDeadProviderOpenInputStreamExceptions() {
+    fun imageCheckHandlesDeadProvider() {
         val context = RuntimeEnvironment.getApplication()
         val uri = Uri.parse("content://$AUTHORITY/ghost.jpg")
         ShadowContentResolver.registerProviderInternal(AUTHORITY, GhostProvider())
@@ -38,11 +39,12 @@ class MediaPipelineSniffImageMediaTypeResolverTest {
             throw IllegalArgumentException("Unknown URI")
         }
 
-        assertNull(MediaPipeline.sniffImageMediaType(context.contentResolver, uri))
+        assertFalse(isImageDocumentPick(context.contentResolver, uri, "application/octet-stream"))
     }
 
+    /** A released provider safely defers failure to the document read. */
     @Test
-    fun sniffImageMediaType_swallowsNullPointerFromOpenInputStream() {
+    fun imageCheckHandlesReleasedProvider() {
         val context = RuntimeEnvironment.getApplication()
         val uri = Uri.parse("content://$AUTHORITY/released.jpg")
         ShadowContentResolver.registerProviderInternal(AUTHORITY, GhostProvider())
@@ -51,11 +53,12 @@ class MediaPipelineSniffImageMediaTypeResolverTest {
             throw NullPointerException("provider released")
         }
 
-        assertNull(MediaPipeline.sniffImageMediaType(context.contentResolver, uri))
+        assertFalse(isImageDocumentPick(context.contentResolver, uri, "application/octet-stream"))
     }
 
+    /** A JPEG with a generic reported MIME still uses image preparation. */
     @Test
-    fun sniffImageMediaType_readsBoundedJpegHeaderFromResolver() {
+    fun genericMimeRecognizesJpegHeader() {
         val context = RuntimeEnvironment.getApplication()
         val uri = Uri.parse("content://$AUTHORITY/photo.jpg")
         ShadowContentResolver.registerProviderInternal(AUTHORITY, GhostProvider())
@@ -63,7 +66,7 @@ class MediaPipelineSniffImageMediaTypeResolverTest {
             ByteArrayInputStream(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte()))
         }
 
-        assertEquals("image/jpeg", MediaPipeline.sniffImageMediaType(context.contentResolver, uri))
+        assertTrue(isImageDocumentPick(context.contentResolver, uri, "application/octet-stream"))
     }
 
     @Test

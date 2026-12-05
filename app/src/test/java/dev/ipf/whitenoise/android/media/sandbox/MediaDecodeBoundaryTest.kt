@@ -46,16 +46,16 @@ class MediaDecodeBoundaryTest {
         )
         try {
             assertNull(MediaPipeline.readExifOrientation(source))
-            val unavailable = MediaPipeline.prepareOriginalImageForUpload(source, "photo.png")
+            val unavailable = MediaPipeline.prepareOriginalImageForUpload(source)
             assertEquals(MediaPipeline.OriginalImageReadResult.Failed, unavailable)
             assertNull(MediaPipeline.sanitizeAnimatedImageMetadata(gif))
             orientation = MediaPipeline.EXIF_ORIENTATION_ROTATE_90
-            val rotated = MediaPipeline.prepareOriginalImageForUpload(source, "photo.png")
+            val rotated = MediaPipeline.prepareOriginalImageForUpload(source)
             assertEquals(MediaPipeline.OriginalImageReadResult.Unsupported, rotated)
             assertNull(MediaPipeline.sanitizeAnimatedImageMetadata(gif))
             assertEquals(0, downstreamCalls)
             IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
-            val recovered = MediaPipeline.prepareOriginalImageForUpload(source, "photo.png")
+            val recovered = MediaPipeline.prepareOriginalImageForUpload(source)
             assertTrue(recovered is MediaPipeline.OriginalImageReadResult.Success)
         } finally {
             IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)

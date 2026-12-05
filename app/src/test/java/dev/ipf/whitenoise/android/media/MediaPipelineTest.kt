@@ -78,38 +78,6 @@ class MediaPipelineTest {
         assertEquals(1, MediaPipeline.computeInSampleSize(1000, 1000, 0, 0))
     }
 
-    // ---- swapExtensionToJpg -------------------------------------------------
-
-    @Test
-    fun swapExtension_replacesExistingExtension() {
-        assertEquals("photo.jpg", MediaPipeline.swapExtensionToJpg("photo.png"))
-        assertEquals("img.jpg", MediaPipeline.swapExtensionToJpg("img.HEIC"))
-        assertEquals("scan.jpg", MediaPipeline.swapExtensionToJpg("scan.webp"))
-    }
-
-    @Test
-    fun swapExtension_appendsWhenNoExtension() {
-        assertEquals("photo.jpg", MediaPipeline.swapExtensionToJpg("photo"))
-    }
-
-    @Test
-    fun swapExtension_appendsWhenLeadingDot() {
-        // ".env"-style names — overwriting would produce ".jpg", a hidden file.
-        assertEquals(".env.jpg", MediaPipeline.swapExtensionToJpg(".env"))
-    }
-
-    @Test
-    fun swapExtension_preservesPathBeforeDot() {
-        // Multiple dots — only the last one is the extension.
-        assertEquals("my.photo.from.2026.jpg", MediaPipeline.swapExtensionToJpg("my.photo.from.2026.png"))
-    }
-
-    @Test
-    fun swapExtension_blankInputFallsBackToImageJpg() {
-        assertEquals("image.jpg", MediaPipeline.swapExtensionToJpg(""))
-        assertEquals("image.jpg", MediaPipeline.swapExtensionToJpg("   "))
-    }
-
     // ---- safeDisplayName (remote-supplied filename hardening) ----------------
 
     @Test

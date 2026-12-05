@@ -12,9 +12,9 @@
         ]
       },
       {
-        "surface": "Bounded provider display-name lookup",
+        "surface": "Prepared photo uses a neutral name before the draft is saved",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/editor/PhotoDraftStager.kt",
-        "anchor": "displayNames.query(uri)",
+        "anchor": "fileName = privateVisualMediaName(rendered.image.mediaType)",
         "test_ids": [
           "MED-006"
         ]
