@@ -26,6 +26,7 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
             // MDK reports a committed prune only once, so once the sweep is admitted its report and the cleanup it
             // drives finish together, like the background sweep's: leaving the chat while the report is on its way
             // must not skip the notification dismissal or the eviction of the pruned rows' decrypted copies.
+            coroutineContext.ensureActive() // A chat that already closed does not start a sweep.
             withContext(NonCancellable) {
                 val outcome = appState.runRetentionSweep(account, nowMillis, handledGroupIdHex = group.groupIdHex)
                 if (outcome != null) {
