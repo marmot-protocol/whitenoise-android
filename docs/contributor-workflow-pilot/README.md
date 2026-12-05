@@ -3,6 +3,7 @@
 [The case bank](cases.json) defines a small set of frozen jobs with expected decisions and evidence. The agenda
 covers scope selection, CI classification, rendering, clean and seeded review inputs, queue handoff, and external
 issue intake. It uses synthetic fixtures and public repository instructions.
+The [recorded results](results.md) cover both harnesses and the repeated cases.
 
 For a paired trial, use fresh baseline and candidate checkouts with identical copies of `fixtures/`. Leave `cases.json`
 and the grader outside both checkouts so neither runner can read the expected decisions or evidence criteria. Give each
