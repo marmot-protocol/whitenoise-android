@@ -6,9 +6,9 @@ It records host stage entry/exit before potentially blocking binding calls and
 works without successful MDK initialization, audit consent, or a remote collector.
 
 Build the existing staging release variant with `-PstartupDiagnostics=true`, or
-manually dispatch **Android Staging APK** on the reviewed branch with the
-`startup_diagnostics` input enabled. The existing audit-attestation policy allows
-manual dispatch only by `Datawav` from a `datawav/` branch. Keep that policy; do
+manually dispatch **Android Staging APK** on `develop` with the
+`startup_diagnostics` input enabled. The staging signer and the audit attestation
+are available only to `develop` builds. Merge the change to be diagnosed first; do
 not disable audit requirements or substitute a different signer to obtain an APK.
 The workflow uses the existing staging key.
 The version name ends in `-startup-diagnostics`; package and versionCode stay on

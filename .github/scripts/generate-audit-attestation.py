@@ -51,12 +51,8 @@ def build_attestation() -> dict[str, object]:
     ref = require("GITHUB_REF")
     if event not in ALLOWED_EVENTS:
         raise ValueError("attestation event is not trusted")
-    if event == "schedule" and ref != STAGING_REF:
-        raise ValueError("scheduled attestation must be generated from develop")
-    if event == "workflow_dispatch" and ref != STAGING_REF and (
-        require("GITHUB_ACTOR") != "Datawav" or not ref.startswith("refs/heads/datawav/")
-    ):
-        raise ValueError("manual attestation requires develop or a Datawav-owned branch dispatch")
+    if ref != STAGING_REF:
+        raise ValueError("staging attestation must be generated from develop")
 
     source_revision = require("GITHUB_SHA")
     if not HEX40.fullmatch(source_revision):

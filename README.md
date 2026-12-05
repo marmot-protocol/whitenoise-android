@@ -202,21 +202,26 @@ A nightly schedule on `develop` (03:07 UTC, plus manual dispatch) runs
 `arm64-v8a` staging release APK for internal installation. Download the
 `whitenoise-staging-v8a-release-*` artifact from the
 [latest successful `develop` run](https://github.com/marmot-protocol/whitenoise-android/actions/workflows/android-staging-apk.yml?query=branch%3Adevelop+is%3Asuccess)
-to update an existing Staging install. Maintainers can also dispatch this
-workflow on a reviewed branch for on-demand staging builds or diagnostics. Its
+to update an existing Staging install. Maintainers can also dispatch it on
+`develop` for an on-demand staging build or diagnostics. The staging signer is
+held by the `android-staging-signing` environment, which admits only `develop`;
+use a PR preview to test branch code. Its
 summary shows the APK's size by component (each native library and dex file,
 `resources.arsc`, `res/`, `assets/`, `META-INF/` and ZIP overhead), and the same
 report is kept as an `apk-size-staging-*` artifact. The production build workflow
 records an `apk-size-production-*` report the same way. Both steps are observational;
 run `.github/scripts/apk-size-report.py <apk> --flavor <name>` for a local APK. It
-uses the checksum-verified MarmotKit artifact pinned by the repository and requires these repository Actions
-secrets:
+uses the checksum-verified MarmotKit artifact pinned by the repository. The
+`android-staging-signing` environment holds the staging signer secrets:
 
-- `ANDROID_GOOGLE_SERVICES_JSON_BASE64`
 - `WHITENOISE_STAGING_KEYSTORE_BASE64`
 - `WHITENOISE_STAGING_KEYSTORE_PASSWORD`
 - `WHITENOISE_STAGING_KEY_ALIAS`
 - `WHITENOISE_STAGING_KEY_PASSWORD`
+
+It also reads these repository Actions secrets:
+
+- `ANDROID_GOOGLE_SERVICES_JSON_BASE64`
 - `WHITENOISE_OTLP_AUTH_TOKEN`
 - `WHITENOISE_AUDIT_OTLP_AUTH_TOKEN`
 - `WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX`
