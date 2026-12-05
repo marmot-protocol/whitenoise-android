@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.share
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -19,12 +20,36 @@ import dev.ipf.whitenoise.android.ui.conversation.media.fileProviderUri
 import dev.ipf.whitenoise.android.ui.conversation.media.localAttachmentBytes
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeMediaFile
 import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentToDownloads
+import dev.ipf.whitenoise.android.ui.conversation.media.trackAttachmentSave
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private enum class ReceivedContactAction { View, Add, Save }
+
+/**
+ * Saves the card to Downloads, removing the pending entry if its conversation owner changed while writing or Sign Out
+ * & Wipe of [account] cancelled the save.
+ */
+private suspend fun saveReceivedContactToDownloads(
+    context: Context,
+    account: String?,
+    file: File,
+    fileName: String,
+    ownerCurrent: () -> Boolean,
+): Boolean =
+    trackAttachmentSave(account) {
+        withContext(Dispatchers.IO) {
+            val save = coroutineContext
+            saveDocumentToDownloads(context, file, fileName, VCARD_MIME_TYPE) {
+                save.ensureActive()
+                if (!ownerCurrent()) throw CancellationException("contact card owner changed")
+            }
+        }
+    }
 
 /**
  * Reads a raw `.vcf` attachment's contact from bytes this device already holds,
@@ -111,8 +136,8 @@ internal fun ReceivedContactActions(
                 }
                 if (action == ReceivedContactAction.Save) {
                     val success =
-                        withContext(Dispatchers.IO) {
-                            saveDocumentToDownloads(context, file, reference.fileName, VCARD_MIME_TYPE)
+                        saveReceivedContactToDownloads(context, ownerAccount, file, reference.fileName) {
+                            ownerCurrent()
                         }
                     if (ownerCurrent()) {
                         if (success) appState.present(saved) else error = failed

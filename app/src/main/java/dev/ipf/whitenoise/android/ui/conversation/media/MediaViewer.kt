@@ -560,7 +560,7 @@ internal fun FullScreenMediaViewer(
                         val msgId = selected.messageIdHex
                         val owned = selected.mine
                         val controller = pageController(selected)
-                        scope.launch {
+                        scope.launchAttachmentSave(controller.conversationAccountRef) {
                             val exportContext = currentCoroutineContext()
                             val beforePublish = {
                                 exportContext.ensureActive()
