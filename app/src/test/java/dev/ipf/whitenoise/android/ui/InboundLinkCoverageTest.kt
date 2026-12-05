@@ -277,6 +277,46 @@ class InboundLinkCoverageTest {
         }
     }
 
+    /** A chat link from another app held only by an inactive account asks before switching instead of opening it. */
+    @Test
+    fun anExternalLinkHeldOnlyByAnInactiveAccountShowsTheChooserInsteadOfSwitching() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fixture =
+            readyAccountFixture(context, extraAccounts = listOf("second")) { accountRef, groupIdHex ->
+                chatRow(groupIdHex).takeIf { accountRef != FIXTURE_ACCOUNT }
+            }
+        runBlocking { fixture.bootstrap() }
+        val pending = mutableStateOf<String?>(null)
+        val opened = CopyOnWriteArrayList<NotificationTarget?>()
+        val outcomes = CopyOnWriteArrayList<ChatLinkOutcome>()
+        val state = { lookupState(fixture, pending.value, opened, outcomes) }
+        try {
+            withGlobalSnapshotApply {
+                composeRule.setContent {
+                    InboundLinkEffect(
+                        inboundProfilePayload = pending.value,
+                        appState = fixture.appState,
+                        profileEntryTicket = null,
+                        onProfilePayloadHandled = { if (pending.value == it) pending.value = null },
+                        onChatLinkResolved = { _, target -> opened += target },
+                        showChatLinkOutcome = { outcomes += it },
+                    )
+                }
+                val app = fixture.appState
+                awaitOrReport(state) { app.phase == AppPhase.Ready && app.accounts.isNotEmpty() }
+                composeRule.runOnIdle { pending.value = LINKED_CHAT }
+                awaitOrReport(state) { outcomes.isNotEmpty() }
+
+                val choice = ChatLinkAccountChoice(LINKED_GROUP, listOf("second"))
+                assertEquals(listOf<ChatLinkOutcome>(ChatLinkOutcome.Choose(choice)), outcomes.toList())
+                assertEquals(emptyList<NotificationTarget?>(), opened.toList())
+                assertEquals(FIXTURE_ACCOUNT, app.activeAccountRef)
+            }
+        } finally {
+            fixture.close()
+        }
+    }
+
     /** Waits for [condition] on the idled main looper and fails with [state], so a CI timeout names its cause. */
     private fun awaitOrReport(
         state: () -> String,

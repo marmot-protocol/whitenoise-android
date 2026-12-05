@@ -65,7 +65,8 @@ internal fun rootInAppLinkHandler(
     )
 
 /**
- * A chat link held by more than one signed-in account, none of them active, waiting for the user to pick one.
+ * A chat link held only by inactive signed-in accounts, waiting for the user to pick one. A link from another app
+ * offers even a single holder here, so it cannot switch the active account silently.
  * [routeGeneration] is the inbound route generation the chooser was offered under (#4186).
  */
 internal data class ChatLinkAccountChoice(
