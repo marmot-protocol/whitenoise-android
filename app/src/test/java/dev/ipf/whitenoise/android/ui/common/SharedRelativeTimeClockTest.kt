@@ -44,8 +44,10 @@ class SharedRelativeTimeClockTest {
     // Virtual time 0 is 10 seconds into a minute.
     private val base = Instant.parse("2026-01-01T00:00:10Z")
 
-    private fun TestScope.clock(resume: FakeResume) =
-        SharedRelativeTimeClock(resume, backgroundScope) { base.plusMillis(currentTime) }
+    private fun TestScope.clock(resume: FakeResume): SharedRelativeTimeClock {
+        val now = { base.plusMillis(currentTime) }
+        return SharedRelativeTimeClock(resume, backgroundScope, now)
+    }
 
     @Test
     fun ticksOncePerMinuteBoundaryForAnyNumberOfHolders() =
@@ -100,7 +102,8 @@ class SharedRelativeTimeClockTest {
             assertEquals(base, clock.now.value)
             resume.set(true)
             assertEquals(base.plusMillis(200_000), clock.now.value)
-            advanceTimeBy(39_999)
+            // Resumed at 00:03:30, so the next boundary is 30 seconds away.
+            advanceTimeBy(29_999)
             runCurrent()
             assertEquals(base.plusMillis(200_000), clock.now.value)
             advanceTimeBy(1)
