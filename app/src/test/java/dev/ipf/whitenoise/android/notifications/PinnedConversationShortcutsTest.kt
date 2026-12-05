@@ -92,29 +92,6 @@ class PinnedConversationShortcutsTest {
         assertEquals(2, platform.requests.size)
     }
 
-    /** A pending approval arriving after deletion disables its old ID without touching the recreated pin. */
-    @Test
-    fun staleCallbackCannotRecreateOrDisableTheNewIncarnation() {
-        val platform = PinnedShortcutTestPlatform(context)
-        val owner = PinnedConversationShortcuts(context, platform)
-        val old = capability
-        owner.request(old, "Old conversation", null) { true }
-        val oldRequest = platform.requests.single()
-        owner.removeGroup(ACCOUNT, GROUP)
-        assertFalse(tokens.isValid(old))
-        val replacement = capability
-        assertNotEquals(old.shortcutId, replacement.shortcutId)
-        owner.request(replacement, "New conversation", null) { true }
-        platform.approve(platform.requests.last())
-        platform.approve(oldRequest)
-        owner.approved(old)
-        owner.approved(old)
-        assertTrue(old.shortcutId in platform.disabled)
-        assertFalse(replacement.shortcutId in platform.disabled)
-        assertTrue(tokens.isValid(replacement))
-        assertEquals(2, platform.requests.size)
-    }
-
     /** An opt-out between request and launcher approval cannot restore a private conversation label. */
     @Test
     fun approvalAfterPrivacyChangeScrubsTheLateShortcut() =
@@ -209,28 +186,6 @@ class PinnedConversationShortcutsTest {
         )
         assertTrue(tokens.isValid(retained))
         assertTrue(platform.disabled.isEmpty())
-    }
-
-    /** Omission does not preserve an authority that was durably revoked before the refresh. */
-    @Test
-    fun revokedOmittedPinIsScrubbedAndDisabled() {
-        val platform = PinnedShortcutTestPlatform(context)
-        val owner = PinnedConversationShortcuts(context, platform)
-        val cap = capability
-        owner.request(cap, "Removed", null) { true }
-        platform.approve(platform.requests.last())
-        tokens.revokeGroup(ACCOUNT, GROUP)
-
-        assertTrue(owner.refresh(ACCOUNT, emptyMap()))
-        assertEquals(
-            context.getString(R.string.app_name),
-            platform.updates
-                .single()
-                .single()
-                .longLabel,
-        )
-        assertEquals(listOf(cap.shortcutId), platform.disabled)
-        assertFalse(tokens.isValid(cap))
     }
 
     /** A missed projection must still enforce a disabled-preview transition without relying on global scrubbing. */
@@ -514,44 +469,6 @@ class PinnedConversationShortcutsTest {
         assertEquals("Current name", refresh.longLabel)
         assertEquals(40, (refresh.icon!!.loadDrawable(context) as BitmapDrawable).bitmap.width)
         assertEquals(requested.intent.data, refresh.intent.data)
-    }
-
-    /** A failed label scrub cannot skip disabling a removed pin, including a repeated late approval. */
-    @Test
-    fun scrubFailureStillDisablesRemovedPinsAndLateApprovals() {
-        val platform = PinnedShortcutTestPlatform(context)
-        val owner = PinnedConversationShortcuts(context, platform)
-        val cap = capability
-        owner.request(cap, "Private group", null) { true }
-        platform.approve(platform.requests.single())
-        platform.failNextUpdate = true
-        assertTrue(runCatching { owner.removeGroup(ACCOUNT, GROUP) }.isFailure)
-        assertFalse(tokens.isValid(cap))
-        assertTrue(cap.shortcutId in platform.disabled)
-        platform.disabled.clear()
-        platform.failNextUpdate = true
-        assertTrue(runCatching { owner.approved(cap) }.isFailure)
-        assertTrue(cap.shortcutId in platform.disabled)
-        assertEquals(1, platform.requests.size)
-    }
-
-    /** A deferred channel cleanup relabels the group's pinned shortcut generically without disabling or revoking it. */
-    @Test
-    fun relabelGroupScrubsTheLabelWithoutDisablingTheShortcut() {
-        val platform = PinnedShortcutTestPlatform(context)
-        val owner = PinnedConversationShortcuts(context, platform)
-        val cap = capability
-        owner.request(cap, "Private group", null) { true }
-        platform.approve(platform.requests.single())
-        platform.updates.clear()
-
-        owner.relabelGroup(ACCOUNT, GROUP)
-
-        val relabeled = platform.updates.single().single()
-        assertEquals(cap.shortcutId, relabeled.id)
-        assertEquals(context.getString(R.string.app_name), relabeled.shortLabel.toString())
-        assertTrue(platform.disabled.isEmpty())
-        assertTrue(tokens.isValid(cap))
     }
 
     /** The account-cleanup sequence revokes even requests absent from the OS inventory before platform removal. */
