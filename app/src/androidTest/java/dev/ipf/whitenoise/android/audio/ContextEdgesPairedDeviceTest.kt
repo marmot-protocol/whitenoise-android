@@ -38,10 +38,11 @@ class ContextEdgesPairedDeviceTest {
         )
         // Android assigns each user a disjoint range of 100,000 UIDs.
         assertEquals(args.getString("expectedFixtureUser")?.toInt(), Process.myUid() / 100_000)
-        val expectedService = ComponentName(
-            OFFLINE_SPEECH_TO_TEXT_PACKAGE,
-            "dev.notune.transcribe.VoiceRecognitionService",
-        )
+        val expectedService =
+            ComponentName(
+                OFFLINE_SPEECH_TO_TEXT_PACKAGE,
+                "dev.notune.transcribe.VoiceRecognitionService",
+            )
         assertEquals(
             expectedService,
             ComponentName.unflattenFromString(
@@ -78,24 +79,28 @@ class ContextEdgesPairedDeviceTest {
     }
 
     private fun dictate(fixture: String): String {
-        val audio = instrumentation.context.assets.open("context/$fixture.pcm").use { it.readBytes() }
+        val audio =
+            instrumentation.context.assets
+                .open("context/$fixture.pcm")
+                .use { it.readBytes() }
         val device = FixtureRecorder(audio)
         val platform = fixturePlatform(device)
         var draft = TextFieldValue()
         var revision = 0L
-        val controller = ConversationDictationController(
-            platform = platform,
-            readDraft = { _, _ -> ConversationDictationDraftSnapshot(draft, revision) },
-            writeDraft = { _, _, expected, newDraft ->
-                assertEquals(revision, expected)
-                draft = newDraft
-                ++revision
-            },
-            disclosureAccepted = { true },
-            markDisclosureAccepted = {},
-            offlineDisclosureAccepted = { true },
-            sendTranscriptIfOriginUnchanged = { error("Fixture must never send a message") },
-        )
+        val controller =
+            ConversationDictationController(
+                platform = platform,
+                readDraft = { _, _ -> ConversationDictationDraftSnapshot(draft, revision) },
+                writeDraft = { _, _, expected, newDraft ->
+                    assertEquals(revision, expected)
+                    draft = newDraft
+                    ++revision
+                },
+                disclosureAccepted = { true },
+                markDisclosureAccepted = {},
+                offlineDisclosureAccepted = { true },
+                sendTranscriptIfOriginUnchanged = { error("Fixture must never send a message") },
+            )
         var text = ""
         val deadline = SystemClock.elapsedRealtime() + 90_000
         try {
@@ -130,15 +135,16 @@ class ContextEdgesPairedDeviceTest {
     private fun fixturePlatform(device: FixtureRecorder): AndroidConversationDictationPlatform {
         val app = instrumentation.targetContext
         val platform = AndroidConversationDictationPlatform(app)
-        val captureOwner = ConversationDictationCaptureOwner {
-            ConversationDictationCallerAudio(
-                device,
-                ConversationDictationAudioChunkBuffer(
-                    sessionId = 1,
-                    minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-                ),
-            )
-        }
+        val captureOwner =
+            ConversationDictationCaptureOwner {
+                ConversationDictationCallerAudio(
+                    device,
+                    ConversationDictationAudioChunkBuffer(
+                        sessionId = 1,
+                        minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                    ),
+                )
+            }
         // Replace only the recorder factory. Provider selection, chunking, real pipe,
         // Android SpeechRecognizer, recognition generations and draft writes are production code.
         val field = AndroidConversationDictationPlatform::class.java.getDeclaredField("callerAudio")
@@ -147,7 +153,9 @@ class ContextEdgesPairedDeviceTest {
         return platform
     }
 
-    private class FixtureRecorder(raw: ByteArray) : ConversationDictationAudioCaptureDevice {
+    private class FixtureRecorder(
+        raw: ByteArray,
+    ) : ConversationDictationAudioCaptureDevice {
         private val pcm = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val consumed = CountDownLatch(1)
         override val initialized = true
@@ -160,7 +168,10 @@ class ContextEdgesPairedDeviceTest {
             recording = true
         }
 
-        override fun read(target: ShortArray, waitForSamples: Boolean): Int {
+        override fun read(
+            target: ShortArray,
+            waitForSamples: Boolean,
+        ): Int {
             if (waitForSamples) Thread.sleep(20)
             if (!pcm.hasRemaining()) {
                 // The caller has appended the last real samples. A running
