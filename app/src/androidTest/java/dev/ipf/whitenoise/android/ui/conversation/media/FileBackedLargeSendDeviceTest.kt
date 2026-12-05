@@ -122,10 +122,12 @@ class FileBackedLargeSendDeviceTest {
         peers: FixturePeers,
         harness: SenderHarness,
         bytes: Long,
-    ) {
-        val staged = stage(session, harness, bytes, "large.bin")
+    ) = coroutineScope {
         val baseline = heapNow()
-        val sampler = HeapSampler()
+        val sampler = HeapSampler(this, baseline)
+        val preparationStarted = SystemClock.elapsedRealtime()
+        val staged = stage(session, harness, bytes, "large.bin")
+        val preparationMs = SystemClock.elapsedRealtime() - preparationStarted
         val started = SystemClock.elapsedRealtime()
         val queued = queue(harness.controller, staged.attachment)
         val progress = ProgressRecorder(progressOf(harness.controller, queued))
@@ -140,6 +142,8 @@ class FileBackedLargeSendDeviceTest {
                 .put("picked_from_content_uri", staged.pickedFromContentUri)
                 .put("bytes", bytes)
                 .put("ms", elapsed)
+                .put("preparation_ms", preparationMs)
+                .put("heap_scope", "pick-and-send")
                 .put("sha256_matches", sent.references.single().plaintextSha256 == staged.sha256)
                 .put("java_baseline_bytes", baseline.java)
                 .put("java_peak_bytes", peak.java)
@@ -351,15 +355,16 @@ class FileBackedLargeSendDeviceTest {
         return Heap(runtime.totalMemory() - runtime.freeMemory(), Debug.getNativeHeapAllocatedSize())
     }
 
-    /** Samples heap every 50 ms on a background thread and keeps each peak until [stop]. */
-    private inner class HeapSampler {
-        @Volatile private var javaPeak = 0L
-
-        @Volatile private var nativePeak = 0L
+    /** Samples heap every 50 ms from before the pick until [stop], within the scenario's scope. */
+    private inner class HeapSampler(scope: CoroutineScope, baseline: Heap) {
+        private var javaPeak = baseline.java
+        private var nativePeak = baseline.native
+        private var sampleCount = 0
         private val job =
-            CoroutineScope(Dispatchers.Default).launch {
+            scope.launch(Dispatchers.Default) {
                 while (isActive) {
                     val now = heapNow()
+                    sampleCount++
                     if (now.java > javaPeak) javaPeak = now.java
                     if (now.native > nativePeak) nativePeak = now.native
                     delay(50L)
@@ -370,7 +375,9 @@ class FileBackedLargeSendDeviceTest {
         suspend fun stop(): Heap {
             job.cancel()
             job.join()
-            return Heap(javaPeak, nativePeak)
+            check(sampleCount > 0) { "Heap sampler did not run" }
+            val end = heapNow()
+            return Heap(maxOf(javaPeak, end.java), maxOf(nativePeak, end.native))
         }
     }
 

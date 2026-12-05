@@ -13,7 +13,8 @@ RETRY = 64 * MIB
 def passing_metrics():
     """Rows a fully qualified run reports."""
     return [
-        {"scenario": "large-send", "bytes": LARGE, "ms": 60_000, "picked_from_content_uri": True,
+        {"scenario": "large-send", "bytes": LARGE, "ms": 60_000,
+         "preparation_ms": 4_000, "heap_scope": "pick-and-send", "picked_from_content_uri": True,
          "sha256_matches": True,
          "java_baseline_bytes": 10 * MIB, "java_peak_bytes": 16 * MIB,
          "native_baseline_bytes": 70 * MIB, "native_peak_bytes": 90 * MIB,
@@ -57,6 +58,19 @@ class LargeSendCheckerTest(unittest.TestCase):
         metrics[0]["java_baseline_bytes"] = metrics[0]["java_peak_bytes"] = 0
         self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"])
         self.assertFalse(check_large_send(passing_metrics() + passing_metrics()[:1], PASSING_LEDGER)["passed"])
+
+    def test_upload_only_or_unmeasured_preparation_fails(self):
+        metrics = passing_metrics()
+        del metrics[0]["heap_scope"]
+        del metrics[0]["preparation_ms"]
+        self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"])
+        for value in (None, 0, -1, True, float("inf")):
+            metrics = passing_metrics()
+            metrics[0]["preparation_ms"] = value
+            self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"], value)
+        metrics = passing_metrics()
+        metrics[0]["heap_scope"] = "upload-only"
+        self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"])
 
     def test_a_lowered_run_is_not_at_the_ceiling(self):
         """A run lowered for a small emulator may pass, but it is reported as below the ceiling."""

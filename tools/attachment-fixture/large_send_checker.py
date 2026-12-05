@@ -43,10 +43,15 @@ def _received_upload_bytes(events, size):
 
 
 def _check_large_send(row, violations):
-    """Heap growth stays bounded, progress names every step and the message ends sending."""
+    """Heap growth through preparation and send stays bounded; progress reaches sending."""
+    if row.get("heap_scope") != "pick-and-send":
+        violations.append("large-send: heap measurement did not cover document preparation")
+    preparation_ms = row.get("preparation_ms")
+    if not (_measurement(preparation_ms) and preparation_ms > 0):
+        violations.append("large-send: document preparation time was not measured")
     for side, limit in (("java", JAVA_GROWTH_LIMIT), ("native", NATIVE_GROWTH_LIMIT)):
         baseline, peak = row.get(f"{side}_baseline_bytes"), row.get(f"{side}_peak_bytes")
-        # A sampler that never ran reports nothing above the baseline, which must not pass as bounded growth.
+        # Reject missing or unusable heap readings rather than treating them as bounded growth.
         if not (_measurement(baseline) and _measurement(peak) and 0 < baseline <= peak):
             violations.append(f"large-send: {side} heap was not measured")
         elif peak - baseline > limit:
