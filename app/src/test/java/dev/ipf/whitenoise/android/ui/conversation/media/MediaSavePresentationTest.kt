@@ -190,7 +190,9 @@ class MediaSavePresentationTest {
 
     @Test
     fun saveJourneysUseSharedPresentationContract() {
-        val mediaLibrarySource = source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt")
+        val mediaLibrarySource =
+            source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt") +
+                source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt")
         val mediaViewerSource = source("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewer.kt")
         val avatarViewerSource = source("src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewer.kt")
 

@@ -2,15 +2,12 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
-import android.content.ContentProvider
-import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
-import android.database.Cursor
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings
@@ -38,7 +35,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
-import java.io.FilterOutputStream
 import java.io.OutputStream
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -66,7 +62,8 @@ class MediaAttachmentSaveTest {
 
     @Test
     fun imageAttachmentSavesToPicturesCollection() {
-        val saved = saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "photo.png", "IMAGE/PNG")
+        val saved =
+            saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "photo.png", "IMAGE/PNG") {}
 
         assertTrue(saved)
         assertEquals(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, provider.insertedCollection)
@@ -74,7 +71,8 @@ class MediaAttachmentSaveTest {
 
     @Test
     fun videoAttachmentSavesToMoviesCollection() {
-        val saved = saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "clip.mp4", "video/mp4")
+        val saved =
+            saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "clip.mp4", "video/mp4") {}
 
         assertTrue(saved)
         assertEquals(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, provider.insertedCollection)
@@ -83,7 +81,7 @@ class MediaAttachmentSaveTest {
     @Test
     fun fileAttachmentSavesSanitizedBytesToDownloadsCollection() {
         val source = AttachmentPlaintext.Bytes(PAYLOAD)
-        val saved = saveAttachmentToMediaStore(context(), source, "../report.pdf", "application/pdf")
+        val saved = saveAttachmentToMediaStore(context(), source, "../report.pdf", "application/pdf") {}
 
         assertTrue(saved)
         assertEquals(MediaStore.Downloads.EXTERNAL_CONTENT_URI, provider.insertedCollection)
@@ -112,7 +110,7 @@ class MediaAttachmentSaveTest {
         try {
             source.writeBytes(PAYLOAD)
             cases.forEach { (name, mime) ->
-                assertTrue(saveDocumentToDownloads(context(), source, name, mime))
+                assertTrue(saveDocumentToDownloads(context(), source, name, mime) {})
                 assertEquals(name, provider.insertedValues?.getAsString(MediaStore.Downloads.DISPLAY_NAME))
                 assertEquals(mime, provider.insertedValues?.getAsString(MediaStore.Downloads.MIME_TYPE))
                 assertArrayEquals(PAYLOAD, outputFile.readBytes())
@@ -130,7 +128,7 @@ class MediaAttachmentSaveTest {
         val size = ATTACHMENT_PRESENTATION_MAX_BYTES + 1024L * 1024L
         val source = PatternPlaintext(size)
 
-        val saved = saveAttachmentToMediaStore(context(), source, "large.png", "image/png")
+        val saved = saveAttachmentToMediaStore(context(), source, "large.png", "image/png") {}
 
         assertTrue(saved)
         assertEquals(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, provider.insertedCollection)
@@ -149,11 +147,11 @@ class MediaAttachmentSaveTest {
     @Test
     fun streamedSourceRoutesVideosAndDocumentsLikeTheByteOverload() {
         val source = AttachmentPlaintext.Bytes(PAYLOAD)
-        assertTrue(saveAttachmentToMediaStore(context(), source, "clip.mp4", "video/mp4"))
+        assertTrue(saveAttachmentToMediaStore(context(), source, "clip.mp4", "video/mp4") {})
         assertEquals(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, provider.insertedCollection)
         assertArrayEquals(PAYLOAD, outputFile.readBytes())
 
-        assertTrue(saveAttachmentToMediaStore(context(), source, "../report.pdf", "application/pdf"))
+        assertTrue(saveAttachmentToMediaStore(context(), source, "../report.pdf", "application/pdf") {})
         assertEquals(MediaStore.Downloads.EXTERNAL_CONTENT_URI, provider.insertedCollection)
         assertEquals("report.pdf", provider.insertedValues?.getAsString(MediaStore.Downloads.DISPLAY_NAME))
         assertArrayEquals(PAYLOAD, outputFile.readBytes())
@@ -166,7 +164,7 @@ class MediaAttachmentSaveTest {
 
         val failure =
             runCatching {
-                saveImageToGallery(context(), AttachmentPlaintext.Bytes(PAYLOAD), "photo.png", "image/png")
+                saveImageToGallery(context(), AttachmentPlaintext.Bytes(PAYLOAD), "photo.png", "image/png") {}
             }.exceptionOrNull()
 
         assertEquals(AttachmentSaveStage.MEDIASTORE_WRITE, (failure as AttachmentSaveException).stage)
@@ -297,7 +295,7 @@ class MediaAttachmentSaveTest {
 
     @Test
     fun unknownDocumentMetadataUsesSafeGenericFallbackOnSaveAndPicker() {
-        assertTrue(saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "../..", "*/*"))
+        assertTrue(saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "../..", "*/*") {})
         assertEquals("file", provider.insertedValues?.getAsString(MediaStore.Downloads.DISPLAY_NAME))
         assertEquals("application/octet-stream", provider.insertedValues?.getAsString(MediaStore.Downloads.MIME_TYPE))
         val intent = createDocumentIntent("..\\..", "application/pdf/invalid")
@@ -317,7 +315,7 @@ class MediaAttachmentSaveTest {
                     source,
                     "agent-build.apk",
                     "application/vnd.android.package-archive",
-                )
+                ) {}
 
             assertTrue(saved)
             assertEquals(MediaStore.Downloads.EXTERNAL_CONTENT_URI, provider.insertedCollection)
@@ -585,6 +583,7 @@ class MediaAttachmentSaveTest {
                         fileName = "agent-build.apk",
                         mediaType = ANDROID_PACKAGE_MIME,
                         fallback = { fallbackSource, _, _, _ -> selectedSource = fallbackSource },
+                        beforePublish = {},
                     )
 
                 assertTrue(saved)
@@ -607,7 +606,7 @@ class MediaAttachmentSaveTest {
                     AttachmentPlaintext.Bytes(PAYLOAD),
                     "private-name.png",
                     "image/png",
-                )
+                ) {}
             }.exceptionOrNull()
 
         assertTrue(failure is AttachmentSaveException)
@@ -627,7 +626,7 @@ class MediaAttachmentSaveTest {
                     AttachmentPlaintext.Bytes(PAYLOAD),
                     "private-name.png",
                     "image/png",
-                )
+                ) {}
             }.exceptionOrNull()
 
         assertTrue(failure is AttachmentSaveException)
@@ -665,7 +664,7 @@ class MediaAttachmentSaveTest {
         ).forEachIndexed { index, (fileName, mediaType, collection) ->
             val failure =
                 runCatching {
-                    saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), fileName, mediaType)
+                    saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), fileName, mediaType) {}
                 }.exceptionOrNull()
 
             assertTrue(failure is AttachmentSaveException)
@@ -708,7 +707,7 @@ class MediaAttachmentSaveTest {
     fun mediaStoreCancellationIsNeverReducedToSaveFailure() {
         provider.outputFailure = CancellationException("cancelled")
 
-        saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "private-name.png", "image/png")
+        saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "private-name.png", "image/png") {}
     }
 
     private fun context() = RuntimeEnvironment.getApplication()
@@ -770,88 +769,6 @@ class MediaAttachmentSaveTest {
 
         /** The fixture owns no external resource. */
         override fun close() = Unit
-    }
-
-    private class RecordingMediaProvider(
-        private val outputFile: File,
-        private val resolver: ContentResolver,
-    ) : ContentProvider() {
-        var insertedCollection: Uri? = null
-            private set
-        var insertedValues: ContentValues? = null
-            private set
-        var updatedValues: ContentValues? = null
-            private set
-        var outputFailure: Throwable? = null
-        var writeFailure: Throwable? = null
-        var updateResult: Int = 1
-        var deleteCount: Int = 0
-            private set
-        var outputCloseCount: Int = 0
-            private set
-
-        override fun onCreate(): Boolean = true
-
-        override fun getType(uri: Uri): String? = null
-
-        override fun query(
-            uri: Uri,
-            projection: Array<out String>?,
-            selection: String?,
-            selectionArgs: Array<out String>?,
-            sortOrder: String?,
-        ): Cursor? = null
-
-        override fun insert(
-            uri: Uri,
-            values: ContentValues?,
-        ): Uri {
-            insertedCollection = uri
-            insertedValues = values?.let(::ContentValues)
-            val inserted = uri.buildUpon().appendPath("1").build()
-            shadowOf(resolver)
-                .registerOutputStreamSupplier(inserted) {
-                    outputFailure?.let { throw it }
-                    object : FilterOutputStream(outputFile.outputStream()) {
-                        override fun write(
-                            buffer: ByteArray,
-                            offset: Int,
-                            length: Int,
-                        ) {
-                            writeFailure?.let { throw it }
-                            super.write(buffer, offset, length)
-                        }
-
-                        override fun close() {
-                            try {
-                                super.close()
-                            } finally {
-                                outputCloseCount += 1
-                            }
-                        }
-                    }
-                }
-            return inserted
-        }
-
-        override fun delete(
-            uri: Uri,
-            selection: String?,
-            selectionArgs: Array<out String>?,
-        ): Int {
-            deleteCount += 1
-            return 1
-        }
-
-        override fun update(
-            uri: Uri,
-            values: ContentValues?,
-            selection: String?,
-            selectionArgs: Array<out String>?,
-        ): Int {
-            updatedValues = values?.let(::ContentValues)
-            return updateResult
-        }
     }
 
     private companion object {
