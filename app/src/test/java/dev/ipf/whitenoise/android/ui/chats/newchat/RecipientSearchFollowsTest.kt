@@ -12,7 +12,7 @@ class RecipientSearchFollowsTest {
     fun followsAreReadOncePerOpen() =
         runTest {
             var reads = 0
-            val follows = 
+            val follows =
                 RecipientSearchFollows(this) {
                     reads++
                     listOf(" ALICE ")

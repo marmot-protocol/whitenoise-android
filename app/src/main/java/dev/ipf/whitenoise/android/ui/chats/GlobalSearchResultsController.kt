@@ -99,8 +99,8 @@ internal class GlobalSearchResultsController(
 
     /**
      * Starts a generation for [next] unless it is already the current query. [debounceMillis] delays only the
-     * first read, and not the first one after a blank needle, so typing does not read a page per keystroke. When only the text changed, the rows on screen stay
-     * listed until the first batch lands ([keepsShownRows]).
+     * first read, and not the first one after a blank needle, so typing does not read a page per keystroke.
+     * When only the text changed, the rows on screen stay listed until the first batch lands ([keepsShownRows]).
      */
     fun search(
         next: GlobalSearchResultsQuery,

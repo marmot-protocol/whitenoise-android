@@ -103,6 +103,7 @@ internal class ManageStorageController(
     private var closed = false
     private var chatCursor: StorageCursor? = null
     private var loadJob: Job? = null
+    private var pageJob: Job? = null
     private var pollJob: Job? = null
 
     private val current: Boolean get() = !closed && access?.isCurrent() == true
@@ -111,6 +112,7 @@ internal class ManageStorageController(
     fun refresh(readUsage: Boolean = true) {
         if (!current) return retire()
         loadJob?.cancel()
+        pageJob?.cancel()
         replaceChatCursor(null)
         // A cancelled load never clears its own loading flags, so the replacement starts from idle.
         mutable.value =
@@ -138,8 +140,8 @@ internal class ManageStorageController(
         val value = state.value
         val idle = !value.chatsLoading && !value.chatsComplete
         if (!current || !idle || chatCursor == null) return
-        // Tracked with the refresh, so a refresh cancels a page still loading instead of letting it land after.
-        loadJob = scope.launch { loadChatPage() }
+        // Its own job, so it never replaces a refresh still reading usage; a refresh or close cancels both.
+        pageJob = scope.launch { loadChatPage() }
     }
 
     /** Runs [action] when nothing else is running, then reports what it did and refreshes everything. */
@@ -246,6 +248,7 @@ internal class ManageStorageController(
     override fun close() {
         closed = true
         loadJob?.cancel()
+        pageJob?.cancel()
         pollJob?.cancel()
         replaceChatCursor(null)
     }

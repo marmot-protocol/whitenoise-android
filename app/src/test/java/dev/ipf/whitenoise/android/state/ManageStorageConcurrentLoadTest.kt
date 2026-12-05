@@ -87,9 +87,35 @@ class ManageStorageConcurrentLoadTest {
             controller.close()
         }
 
+    /** Loading the next page never detaches a running refresh, so a later refresh still cancels its usage read. */
+    @Test fun nextPageLoadDoesNotOrphanTheRefreshReads() =
+        runTest {
+            val access = GatedStorageAccess(firstPageHasMore = true)
+            val controller = ManageStorageController(access, this)
+            controller.refresh()
+            runCurrent()
+            access.chatGates[0].complete(listOf(chat("a", 5)))
+            runCurrent()
+            controller.loadMoreChats()
+            runCurrent()
+            assertEquals(2, access.chatStarts)
+
+            controller.refresh()
+            runCurrent()
+            assertEquals(2, access.usageStarts)
+            access.usageGates[1].complete(access.base.usage.copy(attachmentBytes = 7))
+            runCurrent()
+            access.usageGates[0].complete(access.base.usage.copy(attachmentBytes = 99))
+            runCurrent()
+
+            assertEquals(7L, controller.state.value.usage?.attachmentBytes)
+            controller.close()
+        }
+
     /** Each call to a gated read waits for its own gate, so the test decides which read finishes when. */
     private class GatedStorageAccess(
         val base: FakeStorageAccess = FakeStorageAccess(),
+        private val firstPageHasMore: Boolean = false,
     ) : ManageStorageAccess by base {
         val usageGates = mutableListOf<CompletableDeferred<StorageUsage>>()
         val keepGates = mutableListOf<CompletableDeferred<KeepMediaPeriod>>()
@@ -98,12 +124,16 @@ class ManageStorageConcurrentLoadTest {
         val keepStarts get() = keepGates.size
         val chatStarts get() = chatGates.size
 
-        override suspend fun usage(): StorageUsage = CompletableDeferred<StorageUsage>().also { usageGates += it }.await()
+        override suspend fun usage(): StorageUsage =
+            CompletableDeferred<StorageUsage>().also { usageGates += it }.await()
 
         override suspend fun keepMedia(): KeepMediaPeriod =
             CompletableDeferred<KeepMediaPeriod>().also { keepGates += it }.await()
 
-        override suspend fun chats(cursor: StorageCursor?): StoragePage<ChatStorageEntry> =
-            StoragePage(CompletableDeferred<List<ChatStorageEntry>>().also { chatGates += it }.await(), null)
+        override suspend fun chats(cursor: StorageCursor?): StoragePage<ChatStorageEntry> {
+            val items = CompletableDeferred<List<ChatStorageEntry>>().also { chatGates += it }.await()
+            val next = if (firstPageHasMore && cursor == null) StorageCursor(AutoCloseable {}) else null
+            return StoragePage(items, next)
+        }
     }
 }
