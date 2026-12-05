@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.share
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -23,8 +24,22 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private enum class ReceivedContactAction { View, Add, Save }
+
+/** Saves the card to Downloads, removing the pending entry if its conversation owner changed while writing. */
+private suspend fun saveReceivedContactToDownloads(
+    context: Context,
+    file: File,
+    fileName: String,
+    ownerCurrent: () -> Boolean,
+): Boolean =
+    withContext(Dispatchers.IO) {
+        saveDocumentToDownloads(context, file, fileName, VCARD_MIME_TYPE) {
+            if (!ownerCurrent()) throw CancellationException("contact card owner changed")
+        }
+    }
 
 /**
  * Reads a raw `.vcf` attachment's contact from bytes this device already holds,
@@ -110,10 +125,7 @@ internal fun ReceivedContactActions(
                     return@launch
                 }
                 if (action == ReceivedContactAction.Save) {
-                    val success =
-                        withContext(Dispatchers.IO) {
-                            saveDocumentToDownloads(context, file, reference.fileName, VCARD_MIME_TYPE)
-                        }
+                    val success = saveReceivedContactToDownloads(context, file, reference.fileName) { ownerCurrent() }
                     if (ownerCurrent()) {
                         if (success) appState.present(saved) else error = failed
                     }

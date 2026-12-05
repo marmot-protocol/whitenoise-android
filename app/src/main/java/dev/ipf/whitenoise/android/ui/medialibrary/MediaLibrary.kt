@@ -74,13 +74,11 @@ import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeDescriptio
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeLabel
 import dev.ipf.whitenoise.android.ui.conversation.media.fileIconFor
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
-import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaSaveOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChromeIconProvider
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
-import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentWithFallback
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
@@ -806,25 +804,9 @@ internal fun FileLibraryRow(
                                 label = stringResource(R.string.shared_media_save),
                                 onClick = {
                                     scope.launch {
-                                        val outcome =
-                                            runCatchingCancellable {
-                                                val file = fetchFile()
-                                                val saved =
-                                                    saveDocumentWithFallback(
-                                                        context = context,
-                                                        source = file,
-                                                        fileName = row.reference.fileName,
-                                                        mediaType = row.reference.mediaType,
-                                                        fallback = documentSaveFallback,
-                                                    )
-                                                check(saved) { "MediaStore save returned false" }
-                                            }
-                                        appState.presentMediaSaveOutcome(
-                                            outcome = outcome,
-                                            successTitleRes = R.string.shared_media_saved,
-                                            failureTitleRes = R.string.shared_media_save_failed,
-                                            operationCode = "MEDIA_LIBRARY_FILE_SAVE",
-                                        )
+                                        saveLibraryFile(context, controller, appState, row, documentSaveFallback) {
+                                            fetchFile()
+                                        }
                                     }
                                 },
                             ),

@@ -48,14 +48,14 @@ internal fun saveImageToGallery(
 
 /**
  * Streams a received image's verified plaintext into the gallery, so an explicit Save never holds the whole image
- * on the heap. The caller owns and closes [source].
+ * on the heap. The caller owns and closes [source]; [beforePublish] is its owner check at the finalize boundary.
  */
 internal fun saveImageToGallery(
     context: android.content.Context,
     source: AttachmentPlaintext,
     fileName: String,
     mediaType: String,
-    beforePublish: () -> Unit = {},
+    beforePublish: () -> Unit,
 ): Boolean = saveImageToGallery(context, fileName, mediaType, beforePublish, source::copyTo)
 
 /** Publishes one gallery image whose bytes [write] produces, with the same pending-entry and naming rules. */
@@ -105,30 +105,28 @@ internal fun saveVideoToGallery(
     source: java.io.File,
     fileName: String,
     mediaType: String,
-    beforePublish: () -> Unit = {},
+    beforePublish: () -> Unit,
 ): Boolean = source.inputStream().use { saveVideoToGallery(context, it, fileName, mediaType, beforePublish) }
 
 /**
  * Streams a decrypted attachment into the public collection appropriate for its MIME type without reading the whole
  * file into memory. The caller owns and closes [source]; a pending own send passes its retained bytes as a source.
+ * [beforePublish] is the caller's owner check at the finalize boundary.
  */
 internal fun saveAttachmentToMediaStore(
     context: Context,
     source: AttachmentPlaintext,
     fileName: String,
     mediaType: String,
+    beforePublish: () -> Unit,
 ): Boolean {
     val normalizedMime = normalizeDocumentMime(mediaType)
     return when {
-        normalizedMime.startsWith("image/") -> saveImageToGallery(context, source, fileName, normalizedMime)
+        normalizedMime.startsWith("image/") ->
+            saveImageToGallery(context, source, fileName, normalizedMime, beforePublish)
         normalizedMime.startsWith("video/") ->
-            publishVideoToGallery(
-                context,
-                fileName,
-                normalizedMime,
-                write = source::copyTo,
-            )
-        else -> publishFileToDownloads(context, fileName, normalizedMime, write = source::copyTo)
+            publishVideoToGallery(context, fileName, normalizedMime, beforePublish, write = source::copyTo)
+        else -> publishFileToDownloads(context, fileName, normalizedMime, beforePublish, write = source::copyTo)
     }
 }
 
@@ -141,7 +139,7 @@ internal fun saveDocumentToDownloads(
     source: java.io.File,
     fileName: String,
     mediaType: String,
-    beforePublish: () -> Unit = {},
+    beforePublish: () -> Unit,
 ): Boolean = source.inputStream().use { saveFileToDownloads(context, it, fileName, mediaType, beforePublish) }
 
 /** Streams [source] into Download/White Noise without reading it whole. */
@@ -150,7 +148,7 @@ private fun saveFileToDownloads(
     source: java.io.InputStream,
     fileName: String,
     mediaType: String,
-    beforePublish: () -> Unit = {},
+    beforePublish: () -> Unit,
 ): Boolean =
     publishFileToDownloads(context, fileName, mediaType, beforePublish) { output ->
         source.copyTo(output, DEFAULT_BUFFER_SIZE)
@@ -161,7 +159,7 @@ private fun publishFileToDownloads(
     context: Context,
     fileName: String,
     mediaType: String,
-    beforePublish: () -> Unit = {},
+    beforePublish: () -> Unit,
     write: (java.io.OutputStream) -> Unit,
 ): Boolean {
     val resolver = context.contentResolver

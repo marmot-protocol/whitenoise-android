@@ -198,7 +198,7 @@ internal suspend fun saveDocumentWithFallback(
     fileName: String,
     mediaType: String,
     fallback: DocumentSaveFallback?,
-    beforePublish: () -> Unit = {},
+    beforePublish: () -> Unit,
 ): Boolean =
     try {
         withContext(Dispatchers.IO) {

@@ -1,0 +1,29 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.isAccountTeardownRequested
+import kotlinx.coroutines.CancellationException
+
+/**
+ * Returns a publication check that keeps an explicit attachment Save from finishing once its conversation's account
+ * is retired. Sign Out & Wipe requests account teardown and advances the runtime generation before native deletion,
+ * and removing a background account drops it from the account list. Navigation, switching accounts and App Lock leave
+ * the owner current, so a save the user started still completes across them.
+ *
+ * The check throws [CancellationException], which keeps a MediaStore entry pending, deletes it and skips the
+ * destination picker.
+ */
+internal fun ConversationController.attachmentExportOwnerCheck(): () -> Unit {
+    val account = conversationAccountRef
+    val runtime = conversationRuntimeGeneration
+    // A list that has not loaded yet cannot name the account, so only a removal after the save started counts.
+    val listedAtStart = account != null && appState.accounts.any { it.label == account }
+    return {
+        val current =
+            account != null &&
+                !isAccountTeardownRequested() &&
+                appState.runtimeGeneration == runtime &&
+                (!listedAtStart || appState.accounts.any { it.label == account })
+        if (!current) throw CancellationException("attachment save account retired")
+    }
+}

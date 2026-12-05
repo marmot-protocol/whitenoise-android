@@ -1,0 +1,47 @@
+package dev.ipf.whitenoise.android.ui.medialibrary
+
+import android.content.Context
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
+import dev.ipf.whitenoise.android.ui.conversation.media.attachmentExportOwnerCheck
+import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaSaveOutcome
+import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentWithFallback
+import java.io.File
+
+/**
+ * Saves a library file to Downloads, or through [fallback] when MediaStore is unavailable, and reports the outcome.
+ * The save is fenced to the conversation's account: retiring it while the file is written removes the unfinished
+ * entry instead of publishing it.
+ */
+internal suspend fun saveLibraryFile(
+    context: Context,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    row: SharedMediaRow,
+    fallback: DocumentSaveFallback,
+    fetchFile: suspend () -> File,
+) {
+    val requireOwner = controller.attachmentExportOwnerCheck()
+    val outcome =
+        runCatchingCancellable {
+            val saved =
+                saveDocumentWithFallback(
+                    context = context,
+                    source = fetchFile(),
+                    fileName = row.reference.fileName,
+                    mediaType = row.reference.mediaType,
+                    fallback = fallback,
+                    beforePublish = requireOwner,
+                )
+            check(saved) { "MediaStore save returned false" }
+        }
+    appState.presentMediaSaveOutcome(
+        outcome = outcome,
+        successTitleRes = R.string.shared_media_saved,
+        failureTitleRes = R.string.shared_media_save_failed,
+        operationCode = "MEDIA_LIBRARY_FILE_SAVE",
+    )
+}
