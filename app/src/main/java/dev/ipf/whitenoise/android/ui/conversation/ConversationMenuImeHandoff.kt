@@ -164,6 +164,7 @@ internal fun conversationMenuImeBackdrop(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+@Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 private fun MenuImeRestoreEffects(
     handoff: ConversationMenuImeHandoff,
     openActionMenuIdState: MutableState<String?>,
