@@ -3939,7 +3939,7 @@ class WhiteNoiseAppState private constructor(
         return runCatchingCancellable {
             withRevokedPinnedTarget(wipedRef) {
                 admitted = true
-                finishRevokedAccountWipe(wipedRef, wipedShareAccount, knownGroupIds)
+                holdAttachmentSaves(wipedRef) { finishRevokedAccountWipe(wipedRef, wipedShareAccount, knownGroupIds) }
             }
         }.getOrElse { failure ->
             if (admitted) throw failure

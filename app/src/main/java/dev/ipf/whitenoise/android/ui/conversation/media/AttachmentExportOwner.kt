@@ -4,6 +4,9 @@ import dev.ipf.whitenoise.android.state.AttachmentSaveSettlement
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isAccountTeardownRequested
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Returns a publication check that keeps an explicit attachment Save from finishing once its conversation's account
@@ -35,3 +38,9 @@ internal suspend fun <T> trackAttachmentSave(
     account: String?,
     save: suspend () -> T,
 ): T = if (account == null) save() else AttachmentSaveSettlement.track(account, save)
+
+/** Launches one explicit Save in this scope through [trackAttachmentSave]. */
+internal fun CoroutineScope.launchAttachmentSave(
+    account: String?,
+    save: suspend () -> Unit,
+): Job = launch { trackAttachmentSave(account, save) }

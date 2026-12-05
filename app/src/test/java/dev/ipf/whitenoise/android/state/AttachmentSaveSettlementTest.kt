@@ -30,21 +30,44 @@ class AttachmentSaveSettlementTest {
                         }
                     }
                 }
-            started.await()
-            val settlement = launch(Dispatchers.Default) { AttachmentSaveSettlement.settle(WIPED) }
-            withTimeout(TIMEOUT_MS) { while (!AttachmentSaveSettlement.isSettling(WIPED)) yield() }
+            try {
+                started.await()
+                val settlement = launch(Dispatchers.Default) { AttachmentSaveSettlement.holding(WIPED) {} }
+                withTimeout(TIMEOUT_MS) { while (!AttachmentSaveSettlement.isSettling(WIPED)) yield() }
 
-            val refused = runCatching { AttachmentSaveSettlement.track(WIPED) { "saved" } }.exceptionOrNull()
-            assertTrue(refused is CancellationException)
-            assertEquals("saved", AttachmentSaveSettlement.track(OTHER) { "saved" })
-            assertTrue("settling waits for the running Save", settlement.isActive)
+                assertRefused()
+                assertEquals("saved", AttachmentSaveSettlement.track(OTHER) { "saved" })
+                assertTrue("settling waits for the running Save", settlement.isActive)
 
-            finish.complete(Unit)
-            running.join()
-            settlement.join()
+                finish.complete(Unit)
+                running.join()
+                settlement.join()
+            } finally {
+                finish.complete(Unit)
+            }
             assertFalse(AttachmentSaveSettlement.isSettling(WIPED))
             assertEquals("saved", AttachmentSaveSettlement.track(WIPED) { "saved" })
         }
+
+    @Test
+    fun aHeldAccountRefusesSavesUntilItsBlockReturns() =
+        runBlocking {
+            val result =
+                AttachmentSaveSettlement.holding(WIPED) {
+                    assertRefused()
+                    assertEquals("saved", AttachmentSaveSettlement.track(OTHER) { "saved" })
+                    "wiped"
+                }
+
+            assertEquals("wiped", result)
+            assertFalse(AttachmentSaveSettlement.isSettling(WIPED))
+            assertEquals("saved", AttachmentSaveSettlement.track(WIPED) { "saved" })
+        }
+
+    private suspend fun assertRefused() {
+        val refused = runCatching { AttachmentSaveSettlement.track(WIPED) { "saved" } }.exceptionOrNull()
+        assertTrue(refused is CancellationException)
+    }
 
     private companion object {
         const val WIPED = "settlement-wiped"

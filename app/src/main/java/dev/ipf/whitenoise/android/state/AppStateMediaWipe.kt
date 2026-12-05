@@ -13,19 +13,14 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Settles the account's running attachment Saves, so none can publish once the wipe begins, then fails closed before
- * native deletion if Android cannot persist the share cleanup obligation.
- */
+/** Fails closed before native deletion if Android cannot persist the share cleanup obligation. */
 internal suspend fun WhiteNoiseAppState.prepareSharedPlaintextWipe(
     accountRef: String,
     retireSession: Boolean,
-): Boolean {
-    AttachmentSaveSettlement.settle(accountRef)
-    return runCatchingCancellable {
+): Boolean =
+    runCatchingCancellable {
         recordSharedPlaintextWipe(appContext, accountRef, retireSession)
     }.getOrDefault(false)
-}
 
 /** Keeps the staged files when a definitive native outcome leaves the owning account intact. */
 internal suspend fun WhiteNoiseAppState.discardRejectedSharedPlaintextWipe(
@@ -48,8 +43,6 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
     retireSession: Boolean = true,
 ): WipeFailureItem? =
     withContext(NonCancellable + Dispatchers.IO) {
-        // A Save started while the native wipe ran is cancelled too, and its pending entry is gone before the report.
-        wipedAccountRef?.let { AttachmentSaveSettlement.settle(it) }
         var failed = false
         var retained = false
         val onFailure: (String, Throwable) -> Unit = { area, failure ->

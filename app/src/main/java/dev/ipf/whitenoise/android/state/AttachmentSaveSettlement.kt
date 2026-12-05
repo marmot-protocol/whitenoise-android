@@ -41,8 +41,11 @@ internal object AttachmentSaveSettlement {
     /** Whether [account]'s Saves are being settled, which a Save's owner check treats as retirement. */
     fun isSettling(account: String): Boolean = synchronized(lock) { account in settling }
 
-    /** Cancels every running Save for [account] and returns once each has finished. */
-    suspend fun settle(account: String) {
+    /** Cancels every running Save for [account], waits for each to finish, then refuses new ones until [block] returns. */
+    suspend fun <T> holding(
+        account: String,
+        block: suspend () -> T,
+    ): T {
         val saves =
             synchronized(lock) {
                 settling[account] = (settling[account] ?: 0) + 1
@@ -51,6 +54,7 @@ internal object AttachmentSaveSettlement {
         try {
             saves.forEach(Job::cancel)
             saves.joinAll()
+            return block()
         } finally {
             synchronized(lock) {
                 val remaining = (settling[account] ?: 1) - 1
@@ -59,3 +63,9 @@ internal object AttachmentSaveSettlement {
         }
     }
 }
+
+/** Holds [account]'s Saves for a whole Sign Out & Wipe: running ones are settled first and none start until it ends. */
+internal suspend fun <T> holdAttachmentSaves(
+    account: String,
+    block: suspend () -> T,
+): T = AttachmentSaveSettlement.holding(account, block)

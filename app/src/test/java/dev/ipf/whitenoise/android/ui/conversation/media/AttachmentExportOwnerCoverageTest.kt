@@ -6,11 +6,11 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.state.AttachmentSaveSettlement
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.holdAttachmentSaves
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.GROUP_A
@@ -98,7 +98,7 @@ class AttachmentExportOwnerCoverageTest {
             val source = appModuleSource("$MAIN_ROOT/$path")
             assertTrue("$path must pass $ownerCheck", ownerCheck in source)
             assertTrue("$path must not pass an empty owner check", EMPTY_OWNER_CHECK !in source)
-            assertTrue("$path must let Sign Out & Wipe settle its Save", SETTLED_SAVE in source)
+            assertTrue("$path must let Sign Out & Wipe settle its Save", SETTLED_SAVES.any { it in source })
         }
         PROFILE_IMAGE_CALLERS.forEach { path ->
             val calls = EXPORT_CALL.findAll(appModuleSource("$MAIN_ROOT/$path"))
@@ -107,6 +107,13 @@ class AttachmentExportOwnerCoverageTest {
                 calls.all { it.groupValues[1] == "saveImageToGallery" },
             )
         }
+    }
+
+    /** Sign Out & Wipe holds the account's Saves from before its first wipe phase until it finishes. */
+    @Test
+    fun signOutAndWipeHoldsSavesForTheWholeWipe() {
+        val wipe = appModuleSource("$MAIN_ROOT/state/AppState.kt").substringAfter("fun signOutAndWipeActiveAccountLocked(")
+        assertTrue(WIPE_HOLD in wipe.substringBefore("\n    }\n"))
     }
 
     /** Sign Out & Wipe retiring the account while message Save writes removes the pending entry. */
@@ -154,8 +161,7 @@ class AttachmentExportOwnerCoverageTest {
                 saveWhileWriting(controller, holdWhen = { provider.updatedValues != null }) {
                     settlement =
                         launch(Dispatchers.Default) {
-                            AttachmentSaveSettlement.settle(ACCOUNT_REF)
-                            deletesWhenSettled = provider.deleteCount
+                            holdAttachmentSaves(ACCOUNT_REF) { deletesWhenSettled = provider.deleteCount }
                         }
                     delay(SETTLE_HOLD_MS)
                     assertTrue("settling must wait for the Save still writing", checkNotNull(settlement).isActive)
@@ -310,8 +316,9 @@ class AttachmentExportOwnerCoverageTest {
         const val LAUNCHERS = "$MAIN_ROOT/ui/conversation/media/AttachmentPlatformLaunchers.kt"
         const val EXPECTED_OWNER_CHECKED_DECLARATIONS = 7
         const val EMPTY_OWNER_CHECK = "beforePublish = {}"
-        const val SETTLED_SAVE = "trackAttachmentSave("
+        val SETTLED_SAVES = listOf("trackAttachmentSave(", "launchAttachmentSave(")
         const val SETTLE_HOLD_MS = 200L
+        const val WIPE_HOLD = "holdAttachmentSaves(wipedRef) { finishRevokedAccountWipe("
         const val MESSAGE_ID = "msg-own-image"
         const val OTHER_ACCOUNT_REF = "bob"
         val OTHER_ACCOUNT_HEX = "b0".repeat(32)

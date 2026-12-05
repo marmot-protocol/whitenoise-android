@@ -185,9 +185,7 @@ internal fun rememberTextAttachmentNativeActions(
                                                 fallback,
                                                 beforePublish = beforePublish,
                                             )
-                                        check(saved) {
-                                            "MediaStore save returned false"
-                                        }
+                                        check(saved) { "MediaStore save returned false" }
                                     },
                                 )
                             }
