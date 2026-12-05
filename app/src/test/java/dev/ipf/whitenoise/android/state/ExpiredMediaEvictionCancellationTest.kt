@@ -29,8 +29,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystem
+import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.lang.reflect.Proxy
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -344,6 +347,9 @@ class ExpiredMediaEvictionCancellationTest {
     private fun postCardAfterTheSweepBoundary(notifications: NotificationManager) {
         val closedAtMillis = System.currentTimeMillis()
         while (System.currentTimeMillis() <= closedAtMillis) Thread.sleep(1)
+        // Android stamps a card with the wall-clock time it was posted, and notification repair re-records a card at
+        // that time. Robolectric's clock starts near zero, so bring it to the wall clock for this later post.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(System.currentTimeMillis() - ShadowSystem.currentTimeMillis()))
         postConversationCard(notifications)
         ConversationCardPostedRegistry.markPosted(card.tag, card.id) // As the app's publisher records it.
     }
