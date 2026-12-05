@@ -550,8 +550,8 @@
     <string name="delete_for_me">Excluir para mim</string>
     <string name="delete_for_everyone">Excluir para todos</string>
     <string name="delete_message_title">Apagar mensagem?</string>
-    <string name="delete_message_scope_choice">Oculte esta mensagem do histórico da conversa para este perfil ou exclua-a para todos na conversa. A exclusão para todos não pode ser desfeita.</string>
-    <string name="delete_message_local_only">«Excluir para mim» oculta esta mensagem do histórico da conversa para este perfil.</string>
+    <string name="delete_message_scope_choice">Oculte esta mensagem da conversa para este perfil neste dispositivo ou exclua-a para todos na conversa. A exclusão para todos não pode ser desfeita.</string>
+    <string name="delete_message_local_only">«Excluir para mim» oculta este item da conversa para este perfil neste dispositivo.</string>
     <string name="confirm_delete_member_message_title">Excluir a mensagem de %1$s?</string>
     <string name="confirm_delete_member_message_message">Isso excluirá a mensagem para todos no grupo. Esta ação não pode ser desfeita.</string>
     <string name="sent">Enviado</string>
@@ -1057,10 +1057,10 @@
         <item quantity="one">Excluir %1$d mensagem?</item>
         <item quantity="other">Excluir %1$d mensagens?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Oculte estas mensagens do histórico da conversa para este perfil ou exclua-as para todos na conversa. A exclusão para todos não pode ser desfeita.</string>
+    <string name="batch_delete_scope_choice">Oculte estas mensagens da conversa para este perfil neste dispositivo ou exclua-as para todos na conversa. A exclusão para todos não pode ser desfeita.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Isso oculta %1$d mensagem do histórico da conversa para este perfil. As outras pessoas ainda podem vê-la.</item>
-        <item quantity="other">Isso oculta %1$d mensagens do histórico da conversa para este perfil. As outras pessoas ainda podem vê-las.</item>
+        <item quantity="one">Isso oculta %1$d mensagem da conversa para este perfil neste dispositivo. As outras pessoas ainda podem vê-la.</item>
+        <item quantity="other">Isso oculta %1$d mensagens da conversa para este perfil neste dispositivo. As outras pessoas ainda podem vê-las.</item>
     </plurals>
     <string name="batch_delete_complete">Mensagens selecionadas removidas</string>
     <string name="batch_delete_failure_progress">%1$d de %2$d mensagens selecionadas removidas</string>

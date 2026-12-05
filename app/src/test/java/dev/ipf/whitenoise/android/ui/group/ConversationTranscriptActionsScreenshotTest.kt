@@ -38,7 +38,7 @@ class ConversationTranscriptActionsScreenshotTest {
 
     /** The history scope is visible before either native export action. */
     @Test
-    fun availableActionsLightDeliverEachNativeCallbackOnce() {
+    fun availableActionsLightShowScopeAndInvokeBothCallbacks() {
         var shares = 0
         var saves = 0
         showActions(onShare = { shares++ }, onSave = { saves++ })
