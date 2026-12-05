@@ -125,9 +125,15 @@ class ManageStorageConcurrentLoadTest {
         val keepStarts get() = keepGates.size
         val chatStarts get() = chatGates.size
 
-        override suspend fun usage(): StorageUsage = CompletableDeferred<StorageUsage>().also { usageGates += it }.await()
+        override suspend fun usage(): StorageUsage {
+            val gate = CompletableDeferred<StorageUsage>().also { usageGates += it }
+            return gate.await()
+        }
 
-        override suspend fun keepMedia(): KeepMediaPeriod = CompletableDeferred<KeepMediaPeriod>().also { keepGates += it }.await()
+        override suspend fun keepMedia(): KeepMediaPeriod {
+            val gate = CompletableDeferred<KeepMediaPeriod>().also { keepGates += it }
+            return gate.await()
+        }
 
         override suspend fun chats(cursor: StorageCursor?): StoragePage<ChatStorageEntry> {
             val items = CompletableDeferred<List<ChatStorageEntry>>().also { chatGates += it }.await()
