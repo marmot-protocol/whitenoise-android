@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -321,7 +320,6 @@ internal fun RecoveryWordsInput(
             },
         supportingText = (error ?: supporting)?.let { { Text(it) } },
         errorMessage = error ?: answerLabel.takeIf { answerMatch == false },
-        textObfuscationMode = TextObfuscationMode.Hidden,
         keyboardOptions =
             KeyboardOptions(
                 capitalization = KeyboardCapitalization.None,
