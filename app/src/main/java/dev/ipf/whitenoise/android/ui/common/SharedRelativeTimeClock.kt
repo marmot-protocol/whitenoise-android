@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 import java.time.Instant
 import java.util.WeakHashMap
 
@@ -45,12 +46,13 @@ internal class SharedRelativeTimeClock(
     val now: State<Instant> get() = time
 
     /**
-     * The time a composing row should format. An idle clock may hold a time from minutes ago, and the catch-up
-     * in [acquire] only runs after this frame, so an idle read uses the current time when the minute changed.
+     * The time a composing row should format. A clock that is not ticking (idle, or held by a paused screen) may
+     * hold a time from minutes ago, and the catch-up in [acquire] only runs after this frame, so such a read uses
+     * the current time when the minute changed.
      */
     fun read(): Instant {
         val stored = time.value
-        if (holders > 0) return stored
+        if (ticker != null) return stored
         val current = nowSource()
         return if (sameMinute(current, stored)) stored else current
     }
@@ -76,6 +78,8 @@ internal class SharedRelativeTimeClock(
     }
 
     private fun onResumeChanged(isResumed: Boolean) {
+        // A lifecycle replays its current state to a new observer; that replay is not a resume.
+        if (isResumed == resumed) return
         resumed = isResumed
         if (isResumed) refresh(force = true)
         updateTicker()
@@ -114,12 +118,20 @@ internal class SharedRelativeTimeClock(
     }
 }
 
-private class LifecycleResumeSource(
-    private val lifecycle: Lifecycle,
+/**
+ * Holds its lifecycle weakly: the clock is the value of a weak map keyed by the owner, and a strong reference back
+ * to the owner's lifecycle (whose observers hold the owner) would keep every recreated activity alive.
+ */
+internal class LifecycleResumeSource(
+    lifecycle: Lifecycle,
 ) : ResumeSource {
-    override val isResumed: Boolean get() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    private val lifecycleRef = WeakReference(lifecycle)
+
+    override val isResumed: Boolean
+        get() = lifecycleRef.get()?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: false
 
     override fun observe(onChange: (Boolean) -> Unit): () -> Unit {
+        val lifecycle = lifecycleRef.get() ?: return {}
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
@@ -129,6 +141,7 @@ private class LifecycleResumeSource(
                 }
             }
         lifecycle.addObserver(observer)
+        // Strong only while a composable holds the clock, and the owner's own composition holds it then.
         return { lifecycle.removeObserver(observer) }
     }
 }
@@ -143,7 +156,7 @@ private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 private val clocksByOwner = WeakHashMap<LifecycleOwner, SharedRelativeTimeClock>()
 private val detachedClock by lazy { SharedRelativeTimeClock(AlwaysResumed, mainScope) }
 
-private fun sharedClockFor(owner: LifecycleOwner?): SharedRelativeTimeClock =
+internal fun sharedClockFor(owner: LifecycleOwner?): SharedRelativeTimeClock =
     if (owner == null) {
         detachedClock
     } else {
