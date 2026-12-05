@@ -10,10 +10,12 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
 import dev.ipf.whitenoise.android.media.aviVideoBytes
 import dev.ipf.whitenoise.android.media.containsAscii
+import dev.ipf.whitenoise.android.media.cr3ShapedPhoto
 import dev.ipf.whitenoise.android.media.minimalMp4
 import dev.ipf.whitenoise.android.media.videoFixture
 import dev.ipf.whitenoise.android.state.DraftPersistence
@@ -294,7 +296,7 @@ class ConversationAttachmentReaderFileBackedTest {
             names.forEach(::assertPrivateVideoName)
         }
 
-    /** Files that report a generic MIME cannot send an undecodable image as an untouched document. */
+    /** Each generic image is prepared as a JPEG or refused, while an ordinary document keeps its bytes and name. */
     @Test
     fun genericFilePicksDoNotBypassImageMetadataPreparation() =
         runBlocking {
@@ -302,20 +304,28 @@ class ConversationAttachmentReaderFileBackedTest {
             val heic = prefix + "ftypheic".encodeToByteArray() + ByteArray(4) + "mif1heic".encodeToByteArray()
             val avif = prefix + "ftypmif1".encodeToByteArray() + ByteArray(4) + "miafavif".encodeToByteArray()
             val raw = byteArrayOf(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0)
+            val reader = reader()
+            for ((index, bytes) in listOf(heic, avif, raw, cr3ShapedPhoto()).withIndex()) {
+                val name = "photo-$index.bin"
+                val uri = pick(name, "application/octet-stream", bytes, declaredSize = 40L * MIB)
+                val outcome = reader.readPickedDocuments(listOf(uri), allowFileBacked = true)
+                if (outcome.attachments.isEmpty()) {
+                    assertEquals(name, setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE), outcome.failures)
+                } else {
+                    val image = outcome.attachments.single()
+                    assertTrue(name, outcome.failures.isEmpty())
+                    assertEquals(name, MediaPipeline.RECOMPRESSED_MIME, image.mediaType)
+                    assertNull(name, image.sourceFile)
+                    assertFalse(name, bytes.contentEquals(image.plaintextBytes))
+                    assertTrue(name, image.fileName.matches(Regex("image_[0-9a-f-]{36}\\.jpg")))
+                }
+            }
+
             val notes = "Meeting notes".encodeToByteArray()
-            val uris =
-                listOf(
-                    pick("first.bin", "application/octet-stream", heic, declaredSize = 40L * MIB),
-                    pick("second.bin", "application/octet-stream", avif, declaredSize = null),
-                    pick("third.bin", "application/octet-stream", raw, declaredSize = null),
-                    pick("notes.txt", "text/plain", notes, declaredSize = notes.size.toLong()),
-                )
-
-            val outcome = reader().readPickedDocuments(uris, allowFileBacked = true)
-
-            assertEquals(setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE), outcome.failures)
-            assertEquals("notes.txt", outcome.attachments.single().fileName)
-            assertArrayEquals(notes, outcome.attachments.single().plaintextBytes)
+            val uri = pick("notes.txt", "text/plain", notes, declaredSize = notes.size.toLong())
+            val document = reader.readPickedDocuments(listOf(uri)).attachments.single()
+            assertEquals("notes.txt", document.fileName)
+            assertArrayEquals(notes, document.plaintextBytes)
         }
 
     /** The bytes copied for upload are checked even when the provider changes them after the prefix probe. */
