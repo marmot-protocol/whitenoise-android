@@ -112,7 +112,8 @@ class AttachmentExportOwnerCoverageTest {
     /** Sign Out & Wipe holds the account's Saves from before its first wipe phase until it finishes. */
     @Test
     fun signOutAndWipeHoldsSavesForTheWholeWipe() {
-        val wipe = appModuleSource("$MAIN_ROOT/state/AppState.kt").substringAfter("fun signOutAndWipeActiveAccountLocked(")
+        val appState = appModuleSource("$MAIN_ROOT/state/AppState.kt")
+        val wipe = appState.substringAfter("fun signOutAndWipeActiveAccountLocked(")
         assertTrue(WIPE_HOLD in wipe.substringBefore("\n    }\n"))
     }
 

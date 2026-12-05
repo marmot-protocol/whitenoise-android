@@ -41,7 +41,7 @@ internal object AttachmentSaveSettlement {
     /** Whether [account]'s Saves are being settled, which a Save's owner check treats as retirement. */
     fun isSettling(account: String): Boolean = synchronized(lock) { account in settling }
 
-    /** Cancels every running Save for [account], waits for each to finish, then refuses new ones until [block] returns. */
+    /** Cancels and waits for every running Save for [account], then refuses new ones until [block] returns. */
     suspend fun <T> holding(
         account: String,
         block: suspend () -> T,
