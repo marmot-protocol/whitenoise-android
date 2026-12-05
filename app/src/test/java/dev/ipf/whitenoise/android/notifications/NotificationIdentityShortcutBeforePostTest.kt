@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -347,6 +348,45 @@ class NotificationIdentityShortcutBeforePostTest {
         post(presenter, update(isDm = false, groupIdHex = OTHER_GROUP, messageIdHex = "second"), picture = picture)
 
         assertEquals(listOf("shortcut", "post", "post"), recorder.events)
+    }
+
+    /** Forgetting a conversation drops its snapshot, so its next card publishes the still-listed shortcut again. */
+    @Test
+    fun forgettingAConversationPublishesItsListedShortcutAgain() {
+        val recorder = Recorder()
+        val presenter = presenter(recorder)
+        val picture = solid(Color.BLUE)
+        post(presenter, update(isDm = false), picture = picture)
+        manager.cancelAll()
+        presenter.forgetConversationShortcut(ACCOUNT, GROUP)
+
+        post(presenter, update(isDm = false, messageIdHex = "after-forget"), picture = picture)
+
+        assertEquals(listOf("shortcut", "post", "shortcut", "post"), recorder.events)
+    }
+
+    /** Making room for a new conversation shortcut never removes one held for a card about to be written. */
+    @Test
+    fun shortcutPruningSparesShortcutsHeldForPendingCards() {
+        val held =
+            (0 until ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)).map { index ->
+                "${CONVERSATION_SHORTCUT_PREFIX}held-$index"
+            }
+        ShortcutManagerCompat.addDynamicShortcuts(
+            context,
+            held.map { id ->
+                ShortcutInfoCompat
+                    .Builder(context, id)
+                    .setShortLabel(id)
+                    .setIntent(Intent(Intent.ACTION_VIEW))
+                    .build()
+            },
+        )
+        held.forEach { InFlightConversationShortcuts.hold(it) }
+
+        post(presenter(Recorder()), update(isDm = true), picture = solid(Color.BLUE))
+
+        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.containsAll(held))
     }
 
     /** App lock never publishes a shortcut, and its card carries none. */
