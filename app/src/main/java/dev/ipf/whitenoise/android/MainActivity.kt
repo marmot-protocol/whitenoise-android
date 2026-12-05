@@ -581,7 +581,7 @@ class MainActivity : AppCompatActivity() {
         }
         setIntent(intent)
         consumeIntent(
-            intent,
+            readableInboundIntent(intent),
             lifecycleClass = notificationTapLifecycle(warmResumeLifecycleClass, deliveredToRunningActivity = true),
             deliveredToRunningActivity = true,
         )

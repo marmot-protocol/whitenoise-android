@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.state.AUDIT_LOG_ARCHIVE_MIME_TYPE
 import dev.ipf.whitenoise.android.state.AUDIT_LOG_ARCHIVE_NAME
 import dev.ipf.whitenoise.android.state.auditLogShareChooserIntent
+import dev.ipf.whitenoise.android.unreadableSendMultiple
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -190,5 +191,12 @@ class ShareIntentTest {
                 putExtra(Intent.EXTRA_TEXT, "  original text\n")
             }
         assertEquals("  original text\n", parseShareIntent(intent)?.text)
+    }
+
+    /** A multiple share whose extras fail to unparcel is not a share, rather than an exception at the Activity. */
+    @Test
+    @Config(sdk = [30])
+    fun multipleShareWithUnreadableExtrasIsNotAShare() {
+        assertNull(parseShareIntent(unreadableSendMultiple()))
     }
 }

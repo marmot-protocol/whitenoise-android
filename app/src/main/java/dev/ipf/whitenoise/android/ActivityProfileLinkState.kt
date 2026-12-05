@@ -93,7 +93,7 @@ internal class ProfileIntentData(
  * The intent an Activity routes on create: when it is recreated ([savedState] is non-null) with a saved [pendingLink]
  * that still waits to settle, that link as a fresh delivery, else the [stored] intent. After process death Android
  * hands back the task's launch intent, which may be an older link or notification tap that would otherwise replace
- * the newer link (#4186).
+ * the newer link (#4186). A stored intent whose extras cannot be read is dropped ([readableInboundIntent]).
  */
 internal fun restoredLaunchIntent(
     context: Context,
@@ -104,4 +104,4 @@ internal fun restoredLaunchIntent(
     pendingLink
         ?.takeIf { savedState != null }
         ?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it), context, MainActivity::class.java) }
-        ?: stored
+        ?: readableInboundIntent(stored)
