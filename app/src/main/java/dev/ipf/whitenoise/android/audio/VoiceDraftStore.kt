@@ -193,8 +193,11 @@ internal class VoiceDraftStore(
         return complete
     }
 
-    /** Removes every draft of a signed-out or wiped account. */
-    fun purgeAccount(accountRef: String): Boolean = accountDirectory(accountRef).deleteRecursively()
+    /** Removes every draft of a signed-out or wiped account and reports whether its directory is gone. */
+    fun purgeAccount(accountRef: String): Boolean {
+        val dir = accountDirectory(accountRef)
+        return dir.deleteRecursively() && Files.notExists(dir.toPath())
+    }
 
     /** Leaves the consumption markers in place until both indexes and any listed audio have been removed. */
     private fun finishConsumption(dir: File): Boolean {
