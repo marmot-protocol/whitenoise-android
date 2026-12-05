@@ -116,6 +116,42 @@ class NotificationNetworkReconnectCoverageTest {
         )
     }
 
+    /**
+     * Real connectivity callbacks reach the push-wake resume before the restored generation is published,
+     * until a callback-driven integration test covers this bridge.
+     */
+    @Test
+    fun usableInternetEdgeResumesPushWakeThroughTheProductionBridge() {
+        val appState = appStateSource().readText()
+        val networkConnectivity = networkConnectivitySource().readText()
+        val networkListener = networkConnectivity.functionBody("registerActiveNetworkListener")
+        val networkSnapshot = networkConnectivity.functionBody("noteActiveNetworkSnapshot")
+        val validatedListener = networkConnectivity.functionBody("registerValidatedInternetListener")
+        val usableRecovery = networkConnectivity.functionBody("noteUsableValidatedInternetSnapshot")
+
+        assertTrue(
+            "connectivity callbacks must funnel through the shared snapshot helper",
+            "noteActiveNetworkSnapshot(" in networkListener,
+        )
+        assertTrue(
+            "both callback streams must feed the aggregate usable-internet edge",
+            "noteUsableValidatedInternetSnapshot()" in networkSnapshot &&
+                "noteUsableValidatedInternetSnapshot()" in validatedListener,
+        )
+        val restoring = usableRecovery.indexOf("host.onUsableInternetRestoring()")
+        val restored = usableRecovery.indexOf("host.onUsableInternetRestored(")
+        assertTrue(
+            "the usable-internet edge must resume push-wake before publishing the restored generation",
+            restoring >= 0 && restored > restoring,
+        )
+        val restoringForward =
+            "override fun onUsableInternetRestoring() = pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()"
+        assertTrue(
+            "AppState must forward the restoring edge to push-wake recovery",
+            restoringForward in appState,
+        )
+    }
+
     /** The reconnect receiver wait is capped at three seconds, below the startup budget. */
     @Test
     fun reconnectReceiverWaitIsCappedAtThreeSeconds() {
@@ -220,6 +256,13 @@ class NotificationNetworkReconnectCoverageTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt"),
         ).firstOrNull { it.exists() }
             ?: error("Missing AppStateNotificationContent.kt source file")
+
+    private fun networkConnectivitySource(): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/state/AppNetworkConnectivity.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppNetworkConnectivity.kt"),
+        ).firstOrNull { it.exists() }
+            ?: error("Missing AppNetworkConnectivity.kt source file")
 
     private fun pushWakeRecoverySource(): File =
         listOf(
