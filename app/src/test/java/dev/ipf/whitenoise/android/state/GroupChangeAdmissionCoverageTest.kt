@@ -71,6 +71,17 @@ class GroupChangeAdmissionCoverageTest {
         }
     }
 
+    /** A chat-list handover can acknowledge a caution only for the binding that started it. */
+    @Test
+    fun chatListHandoverAdmissionRetainsItsBinding() {
+        val lines = source("state/ChatsControllerDeparture.kt").lines()
+        val header =
+            groupChangeBodies(lines)
+                .map { (body, start) -> lines.subList(start, body + 1).joinToString(" ") }
+                .single { "actionLabel = R.string.group_action_transfer_and_leave" in it }
+        assertTrue("the handover retry must use the captured chat-list binding", "stillWanted = isCurrent" in header)
+    }
+
     /** Start the existing distance bound at the callback body, excluding a multiline metadata argument list. */
     private fun groupChangeBodies(lines: List<String>): List<Pair<Int, Int>> =
         lines.indices.filter { "runGroupChange(" in lines[it] && "fun " !in lines[it] }.map { start ->
