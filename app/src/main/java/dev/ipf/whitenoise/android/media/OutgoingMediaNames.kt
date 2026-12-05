@@ -44,24 +44,39 @@ internal object DocumentImageSniff {
     private val TIFF_LITTLE_ENDIAN_MAGIC = byteArrayOf(0x49, 0x49, 0x2A, 0x00)
     private val TIFF_BIG_ENDIAN_MAGIC = byteArrayOf(0x4D, 0x4D, 0x00, 0x2A)
 
-    fun mediaType(
+    /** How a document pick is handled: sanitized as an image, read as a raw file, or refused unread. */
+    enum class Route { IMAGE, RAW, UNREADABLE }
+
+    /**
+     * Routes a document pick of [reportedMime]. A pick whose prefix cannot be read is [Route.UNREADABLE], never
+     * [Route.RAW], so a failed inspection cannot let a HEIC or TIFF photo bypass the image sanitizer.
+     */
+    fun route(
+        reportedMime: String,
         contentResolver: ContentResolver,
         uri: Uri,
-    ): String? {
-        val header =
-            try {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    MediaPipeline.readPrefixBytes(stream, MediaPipeline.ANIMATED_SNIFF_MAX_BYTES)
-                }
-            } catch (_: java.io.IOException) {
-                null
-            } catch (_: SecurityException) {
-                null
-            } catch (_: RuntimeException) {
-                null
-            } ?: return null
-        return mediaType(header)
+    ): Route {
+        if (reportedMime.startsWith("image/", ignoreCase = true)) return Route.IMAGE
+        val header = readHeader(contentResolver, uri) ?: return Route.UNREADABLE
+        return if (mediaType(header) != null) Route.IMAGE else Route.RAW
     }
+
+    /** The first bytes of [uri], or null when the provider could not be read. */
+    private fun readHeader(
+        contentResolver: ContentResolver,
+        uri: Uri,
+    ): ByteArray? =
+        try {
+            contentResolver.openInputStream(uri)?.use { stream ->
+                MediaPipeline.readPrefixBytes(stream, MediaPipeline.ANIMATED_SNIFF_MAX_BYTES)
+            }
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
 
     fun mediaType(header: ByteArray): String? =
         MediaPipeline.sniffImageMediaType(header)

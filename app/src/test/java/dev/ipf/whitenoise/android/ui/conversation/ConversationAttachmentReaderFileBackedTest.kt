@@ -58,6 +58,7 @@ class ConversationAttachmentReaderFileBackedTest {
     @After
     fun tearDown() {
         ScriptedPickProvider.picks.clear()
+        ScriptedPickProvider.failFirstOpen.clear()
         File(context.cacheDir, MediaCacheDirs.UPLOAD_SOURCES).deleteRecursively()
     }
 
@@ -313,6 +314,22 @@ class ConversationAttachmentReaderFileBackedTest {
             assertEquals(setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE), outcome.failures)
         }
 
+    /** A failed inspection read never lets a later successful raw read upload an opaque HEIC unsanitized. */
+    @Test
+    fun uninspectableOpaqueDocumentIsRefusedNotUploadedRaw() =
+        runBlocking {
+            val heic =
+                byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
+                    "mif1heic".encodeToByteArray() + ByteArray(64)
+            val uri = pick("IMG_0003.heic", "application/octet-stream", heic, declaredSize = null)
+            ScriptedPickProvider.failFirstOpen += "IMG_0003.heic"
+
+            val outcome = reader().readPickedDocuments(listOf(uri))
+
+            assertTrue(outcome.attachments.isEmpty())
+            assertEquals(setOf(DocumentReadFailure.UNREADABLE), outcome.failures)
+        }
+
     /** [bytes] as the scrubber leaves them. */
     private fun scrubbed(bytes: ByteArray): ByteArray = bytes.copyOf().also { VideoMetadataScrubber.scrub(it) }
 
@@ -409,6 +426,7 @@ class ScriptedPickProvider : ContentProvider() {
         mode: String,
     ): ParcelFileDescriptor? {
         val pick = picks[uri.lastPathSegment] ?: return null
+        if (failFirstOpen.remove(uri.lastPathSegment)) throw java.io.FileNotFoundException("transient failure")
         return ParcelFileDescriptor.open(pick.file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
@@ -435,6 +453,9 @@ class ScriptedPickProvider : ContentProvider() {
 
     companion object {
         val picks = mutableMapOf<String, ScriptedPick>()
+
+        /** Names whose next open fails, as a provider hiccup would. */
+        val failFirstOpen = mutableSetOf<String>()
     }
 }
 

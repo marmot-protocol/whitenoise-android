@@ -278,11 +278,11 @@ internal class ConversationAttachmentReader(
     ) {
         val resolvedMime = normalizeDocumentMime(ownedMime ?: safeGetType(context.contentResolver, uri))
         val remainingBytes = (bytesBudget - state.totalBytes).coerceAtLeast(0L)
-        val sniffedImageMime = DocumentImageSniff.mediaType(context.contentResolver, uri)
-        if (isImageDocumentPick(resolvedMime, sniffedImageMime)) {
-            readSanitizedImageDocument(uri, remainingBytes, state, pick)
-        } else {
-            readRawDocument(uri, resolvedMime, remainingBytes, state, allowFileBacked, keepPdfMetadata)
+        when (DocumentImageSniff.route(resolvedMime, context.contentResolver, uri)) {
+            DocumentImageSniff.Route.IMAGE -> readSanitizedImageDocument(uri, remainingBytes, state, pick)
+            DocumentImageSniff.Route.UNREADABLE -> state.failures += DocumentReadFailure.UNREADABLE
+            DocumentImageSniff.Route.RAW ->
+                readRawDocument(uri, resolvedMime, remainingBytes, state, allowFileBacked, keepPdfMetadata)
         }
     }
 
@@ -587,12 +587,6 @@ internal class ConversationAttachmentReader(
         }
     }
 }
-
-/** Whether a document pick is an image, by its reported type or its sniffed content. */
-internal fun isImageDocumentPick(
-    reportedMime: String,
-    sniffedImageMime: String?,
-): Boolean = reportedMime.startsWith("image/", ignoreCase = true) || sniffedImageMime != null
 
 /** Maps a refused file-backed pick to the document toast; no budget at all reads as too large. */
 internal fun FileBackedPickFailure?.toDocumentReadFailure(): DocumentReadFailure =
