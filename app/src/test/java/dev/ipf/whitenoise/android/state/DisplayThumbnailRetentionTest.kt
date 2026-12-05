@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -103,6 +104,26 @@ class DisplayThumbnailRetentionTest {
             assertEquals(1, snapshots)
             assertEquals(0, fixture.nativeAssetReads.get())
             assertTrue(fixture.calls.isEmpty())
+        }
+
+    /** Removing originals by ciphertext tag, or clearing them all, retires the paired derivatives too. */
+    @Test
+    fun tagAndFullOriginalRemovalRetireTheirDerivatives() =
+        runTest(dispatcher) {
+            (0..2).forEach { index ->
+                seed(source(index))
+                val key = qualifiedRequest(index).cacheKey()
+                val tag = source(index).ciphertextTag
+                fixture.disk.put(key, byteArrayOf(1), fixture.disk.capturePublicationToken(), tag)
+            }
+
+            fixture.state.removeMediaDiskCacheTags(setOf(source(0).ciphertextTag))
+            assertFalse("the tagged original is removed", fixture.disk.contains(qualifiedRequest(0).cacheKey()))
+            assertEquals(setOf(source(1), source(2)), fixture.thumbnails.storedSources())
+
+            fixture.state.clearMediaDiskCaches()
+            assertFalse("every original is cleared", fixture.disk.contains(qualifiedRequest(1).cacheKey()))
+            assertEquals(emptySet<DisplayThumbnailSource>(), fixture.thumbnails.storedSources())
         }
 
     /** A derivative backs a read only while MDK retains the body or this device holds its own original. */

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
@@ -29,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -353,6 +355,75 @@ class MediaDownloadHostRegressionTest {
             assertEquals(0, fixture.active.get())
             assertNull(fixture.state.cachedMediaPlaintext(request.cacheKey()))
             assertNull(withContext(Dispatchers.IO) { fixture.disk.get(request.cacheKey()) })
+        }
+
+    /** A fetch reads the native snapshot once, before its demand, and never polls it while the transfer runs. */
+    @Test
+    fun fetchReadsTheNativeSnapshotOnceBeforeItsDemand() =
+        runTest(dispatcher) {
+            val demandsAtEachSnapshot = java.util.concurrent.CopyOnWriteArrayList<Int>()
+            fixture.onNativeSnapshot = { demandsAtEachSnapshot += fixture.automaticDemands.get() }
+            val fetched = async { download(0) }
+            val call = fixture.entered.receive()
+            call.succeed(bytes(call.reference.fileName))
+            fetched.await()
+
+            assertEquals(listOf(0), demandsAtEachSnapshot)
+        }
+
+    /** A production fetch records its request, the native pre-demand snapshot and each later transfer update. */
+    @Test
+    fun productionFetchRecordsItsRequestAndNativeTransferUpdates() =
+        runTest(dispatcher) {
+            PerformanceDiagnostics.stop()
+            assumeTrue(PerformanceDiagnostics.start().active)
+            try {
+                val fetched = async { download(0) }
+                val call = fixture.entered.receive()
+                call.succeed(bytes(call.reference.fileName))
+                fetched.await()
+
+                val phases =
+                    PerformanceDiagnostics
+                        .exportLines()
+                        .filter { " op=attachment_fetch " in it }
+                        .map { line ->
+                            line.substringAfter(" phase=").substringBefore(' ') +
+                                line.substringAfter(" attachment_state=", "").let { if (it.isEmpty()) "" else ":$it" }
+                        }
+                // The pre-demand snapshot and the feed's opening snapshot each report the state they read.
+                assertEquals(
+                    listOf(
+                        "attachment_requested",
+                        "attachment_memory_lookup",
+                        "attachment_disk_lookup",
+                        "attachment_acquisition_start",
+                        "attachment_native_snapshot",
+                        "attachment_transfer_update:not_requested",
+                        "attachment_transfer_update:not_requested",
+                        "attachment_native_demand",
+                        "attachment_transfer_update:downloading",
+                        "attachment_transfer_update:ready",
+                        "attachment_plaintext_ready",
+                    ),
+                    phases,
+                )
+            } finally {
+                PerformanceDiagnostics.stop()
+            }
+        }
+
+    /** Session teardown stops observing an in-flight fetch without cancelling the shared native job. */
+    @Test
+    fun sessionTeardownLeavesTheNativeJobRunning() =
+        runTest(dispatcher) {
+            val fetched = async { runCatching { download(0) } }
+            fixture.entered.receive()
+
+            fixture.state.downloads.cancelAll()
+
+            assertTrue(fetched.await().exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertFalse("teardown cancelled the native job", fixture.cancellationObserved.isCompleted)
         }
 
     /** Timeout and integrity failures terminate once, leave both caches empty, and allow a later explicit retry. */
