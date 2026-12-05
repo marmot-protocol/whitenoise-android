@@ -184,7 +184,6 @@ class MainActivity : AppCompatActivity() {
         applyRecentsPreferenceSecureFlag(
             allowChatScreenshots = ChatScreenshotPreferences.readAllowChatScreenshots(this),
         )
-        applyRecentsScreenshotPolicy(appState.appLock.required)
         notificationTapTokens = NotificationTapTokens.create(this)
         registerAmberSignerLauncher()
         profileLinks.attach(savedStateRegistry)
@@ -264,9 +263,7 @@ class MainActivity : AppCompatActivity() {
             }
             val notificationPending = inboundRouteOwnsForeground()
             SideEffect { syncHostReadiness(notificationPending) }
-            val appLockRequired = state.appLock.required
-            SideEffect { applyRecentsScreenshotPolicy(appLockRequired) }
-            AppLockBackgroundSecureFlagRelease(appLockBackgroundSecureFlag) { state.appLock.screenVisible }
+            AppLockRecentsProtection(appLockBackgroundSecureFlag, state.appLock)
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
                 amoled = state.themeMode.isAmoled,
@@ -520,7 +517,6 @@ class MainActivity : AppCompatActivity() {
             // the Activity restarted, so settle directly at the lifecycle boundary in that case.
             foregroundHostReady.successIf(appState.phase == AppPhase.Ready)
             applyRecentsPreferenceSecureFlag(appState.allowChatScreenshotsInChats)
-            applyRecentsScreenshotPolicy(appState.appLock.required)
             appLockBackgroundSecureFlag.releaseUnless(appState.appLock.screenVisible)
         }
     }
@@ -541,7 +537,6 @@ class MainActivity : AppCompatActivity() {
                 appState.dismissRetainedVisibleConversationNotifications()
             }
             applyRecentsPreferenceSecureFlag(appState.allowChatScreenshotsInChats)
-            applyRecentsScreenshotPolicy(appState.appLock.required)
             appLockBackgroundSecureFlag.releaseUnless(appState.appLock.screenVisible)
         }
     }

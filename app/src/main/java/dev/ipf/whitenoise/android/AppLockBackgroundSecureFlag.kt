@@ -3,8 +3,11 @@ package dev.ipf.whitenoise.android
 import android.app.Activity
 import android.os.Build
 import android.view.Window
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.ui.common.releaseSecureFlag
 import dev.ipf.whitenoise.android.ui.common.retainSecureFlag
 
@@ -59,6 +62,23 @@ internal fun AppLockBackgroundSecureFlagRelease(
         flag.releaseUnless(coverVisible())
         onPauseOrDispose { }
     }
+}
+
+/**
+ * App Lock's Recents protection for the Activity's content: releases [flag] when the lock cover clears, and turns the
+ * Recents task snapshot off while App Lock is enabled ([applyRecentsScreenshotPolicy]). Composition re-applies the
+ * snapshot policy before the first frame and whenever the setting changes.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun AppLockRecentsProtection(
+    flag: AppLockBackgroundSecureFlag,
+    appLock: AppLockController,
+) {
+    AppLockBackgroundSecureFlagRelease(flag) { appLock.screenVisible }
+    val activity = LocalActivity.current
+    val required = appLock.required
+    SideEffect { activity?.applyRecentsScreenshotPolicy(required) }
 }
 
 /**
