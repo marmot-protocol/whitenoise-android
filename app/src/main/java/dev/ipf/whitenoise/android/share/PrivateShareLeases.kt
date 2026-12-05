@@ -10,7 +10,8 @@ internal class PrivateShareLeases(
     private val root: File,
     private val owns: (Uri) -> Boolean,
     private val metadata: (Uri) -> JSONObject?,
-    private val delete: (Uri) -> Unit,
+    private val delete: (Uri) -> Boolean,
+    private val deleteFile: (File) -> Boolean = ::deletePrivateShareFile,
     private val limits: () -> ShareImportLimits = { LEGACY_SHARE_IMPORT_LIMITS },
 ) {
     /** One recoverable shelf per explicitly selected account/chat. Calls run on I/O. */
@@ -173,18 +174,28 @@ internal class PrivateShareLeases(
             uris.forEach(::deleteIfUnreferenced)
         }
 
-    /** Wipe only this account's destination/send ownership; shared bytes stay with their other owners. */
-    fun releaseAccount(account: String) =
+    /**
+     * Wipe only this account's destination/send ownership; shared bytes stay with their other owners. A lease is
+     * dropped only after its unshared originals are gone, so a failed deletion keeps their identifiers for a retry.
+     * Returns whether every lease of the account and every original no other lease names is gone.
+     */
+    fun releaseAccount(account: String): Boolean =
         synchronized(privateShareLock) {
             require(account.isNotBlank())
-            root.listFiles().orEmpty().filter { it.extension == "lease" }.forEach { file ->
-                val json = readPrivateShareJson(file) ?: return@forEach
-                if (json.optString("account") == account) {
-                    if (!file.delete()) throw IOException("Cannot release private share account")
-                    val rows = json.optJSONArray("uris")
-                    if (rows != null) repeat(rows.length()) { deleteIfUnreferenced(Uri.parse(rows.optString(it))) }
+            val leases =
+                root
+                    .listFiles()
+                    .orEmpty()
+                    .filter { it.extension == "lease" }
+                    .associateWith(::readPrivateShareJson)
+            val released = leases.filterValues { it?.optString("account") == account }
+            val others = (leases - released.keys).values.map(::leaseUris)
+            val failed =
+                released.values.flatMapTo(mutableSetOf(), ::leaseUris).filterTo(mutableSetOf()) { uri ->
+                    others.none { uri in it } && !delete(Uri.parse(uri))
                 }
-            }
+            val leasesGone = released.map { (file, json) -> leaseUris(json).none(failed::contains) && deleteFile(file) }
+            failed.isEmpty() && leasesGone.all { it }
         }
 
     /** Deletes a private original only after the locked lease scan proves no durable owner still names it. */
@@ -197,4 +208,10 @@ internal class PrivateShareLeases(
             }
         if (!referenced) delete(uri)
     }
+}
+
+/** The source URIs a lease names, empty when it cannot be read. */
+private fun leaseUris(json: JSONObject?): List<String> {
+    val rows = json?.optJSONArray("uris") ?: return emptyList()
+    return List(rows.length()) { rows.optString(it) }
 }

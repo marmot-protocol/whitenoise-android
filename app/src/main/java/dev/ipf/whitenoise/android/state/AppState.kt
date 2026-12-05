@@ -3958,7 +3958,7 @@ class WhiteNoiseAppState private constructor(
         val inView = activeAccountRef
         val wipedAccountId = accounts.firstOrNull { it.label == wipedRef }?.accountIdHex
         val retireSession = inView == wipedRef || (inView == null && accounts.none { it.label != wipedRef })
-        if (!prepareSharedPlaintextWipe(wipedRef, retireSession)) return null
+        if (!prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)) return null
         receivedVoiceTranscripts.forgetAccount(wipedRef)
         stopCaptureOwners(wipedRef)
         if (retireSession) clearInMemoryMediaCaches()
@@ -4000,14 +4000,14 @@ class WhiteNoiseAppState private constructor(
                     return null
                 }
             if (!outcome.localCleanup.completed) {
-                discardRejectedSharedPlaintextWipe(wipedRef, retireSession)
+                discardRejectedAccountWipeCleanup(wipedRef, retireSession)
                 appStateDebug {
                     "signOutAndWipe kept active account=${wipedRef.take(8)} because engine cleanup did not complete"
                 }
                 if (retireSession) restoreAfterFailedDestructiveAccountWipe(inView, restartNotifications)
                 return AccountWipeCompletion(outcome, wipeReport(outcome))
             }
-            val mediaFailure = wipeDecryptedMediaFromDisk(wipedRef, retireSession)
+            val mediaFailure = wipeDecryptedMediaFromDisk(wipedRef, retireSession, wipedShareAccount)
             chatMutePreferences.removeAccount(wipedRef)
             defaultDisappearingMessagesPreferences.removeAccount(wipedRef)
             attachmentCollections.forgetAccount(wipedRef)

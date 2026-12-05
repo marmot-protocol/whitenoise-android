@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.discardSharedPlaintextWipe
 import dev.ipf.whitenoise.android.media.recordSharedPlaintextWipe
 import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.media.wipeSharedPlaintext
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -41,6 +42,8 @@ internal suspend fun WhiteNoiseAppState.discardRejectedSharedPlaintextWipe(
 internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
     wipedAccountRef: String? = null,
     retireSession: Boolean = true,
+    wipedShareAccount: String? = null,
+    shareFiles: () -> PrivateShareFiles = { PrivateShareFiles(appContext) },
 ): WipeFailureItem? =
     withContext(NonCancellable + Dispatchers.IO) {
         var failed = false
@@ -74,6 +77,11 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             runCatching { forwardRequestPersistence.removeForAccount(wipedAccountRef) }
                 .onFailure { onFailure("pending forward request", it) }
             wipeSharedPlaintext(appContext, wipedAccountRef, retireSession, onFailure)
+            val cleanup = AccountWipeCleanup(wipedAccountRef, wipedShareAccount)
+            if (!runCatching { finishAccountWipeCleanup(cleanup, shareFiles()) }.getOrDefault(false)) {
+                failed = true
+                appStateDebug { "account draft cleanup failed" }
+            }
         }
         val reasons =
             listOfNotNull(
@@ -83,7 +91,7 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
         reasons.takeIf { it.isNotEmpty() }?.let { WipeFailureItem(null, it.joinToString("\n")) }
     }
 
-/** Drops the removed profile’s preview consent and key reminder, and releases its private share and editor leases. */
+/** Drops the removed profile’s preview consent and key reminder, and releases its editor leases. */
 internal suspend fun WhiteNoiseAppState.purgeWipedAccountSources(
     wipedRef: String,
     wipedShareAccount: String?,
@@ -94,16 +102,6 @@ internal suspend fun WhiteNoiseAppState.purgeWipedAccountSources(
         publicJpegPreviewLoader.clearPixels(id)
     }
     withContext(NonCancellable + Dispatchers.IO) {
-        wipedShareAccount?.takeIf(String::isNotBlank)?.let { account ->
-            runCatching {
-                val files =
-                    dev.ipf.whitenoise.android.share
-                        .PrivateShareFiles(appContext)
-                files.leases.releaseAccount(account)
-            }.onFailure {
-                appStateDebug(it) { "private share purge failed after wipe: ${it.readableMessage()}" }
-            }
-        }
         runCatching {
             if (editorSessionStore.removeAccount(wipedRef)) {
                 editorSessionStore.sourceLeaseReferenceCounts()?.let(editorSourceStore::reconcile)

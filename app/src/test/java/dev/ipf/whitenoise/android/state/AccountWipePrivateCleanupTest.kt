@@ -1,0 +1,190 @@
+package dev.ipf.whitenoise.android.state
+
+import android.app.Application
+import android.net.Uri
+import androidx.core.content.pm.ShortcutManagerCompat
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
+import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.lang.reflect.Proxy
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
+
+/**
+ * Sign Out & Wipe reports app-private cleanup it could not finish: the wiped account's saved voice takes and the
+ * inbound-share originals its shelves and queued sends hold. Unfinished cleanup stays recorded and is retried once an
+ * accepted account list no longer has the account, without touching another account's files.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AccountWipePrivateCleanupTest {
+    private val context: Application = RuntimeEnvironment.getApplication()
+    private var wiped = false
+
+    @Suppress("UNCHECKED_CAST")
+    private val marmot =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            when (method.name) {
+                "signOutAndWipe" -> {
+                    wiped = true
+                    WipeOutcomeFfi(
+                        groupsLeft = 0u,
+                        groupLeaveFailures = emptyList(),
+                        keyPackagesDeleted = 1u,
+                        keyPackageFailures = emptyList(),
+                        localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
+                        groupsLeftToSiblings = 0u,
+                        siblingsNotReached = false,
+                    )
+                }
+                "listAccounts" ->
+                    if (wiped) listOf(account(SURVIVING)) else listOf(account(WIPED), account(SURVIVING))
+                "signInAccount" -> Unit
+                "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                "accountUnreadSummary", "chatList" -> emptyList<Any>()
+                "toString" -> "AccountWipePrivateCleanupMarmotFake"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === arguments?.firstOrNull()
+                else -> {
+                    val failure = UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                    val continuation = arguments?.lastOrNull() as? Continuation<Any?> ?: throw failure
+                    continuation.resumeWithException(failure)
+                    COROUTINE_SUSPENDED
+                }
+            }
+        } as MarmotInterface
+
+    @Before
+    fun setUp() {
+        ShortcutManagerCompat.removeAllDynamicShortcuts(context)
+    }
+
+    /** A take the filesystem refuses to delete makes the receipt incomplete and is deleted by the next retry. */
+    @Test
+    fun failedVoiceDraftDeletionPreventsACleanReceiptAndIsRetried() =
+        runBlocking {
+            val removed = saveVoiceDraft(WIPED)
+            val retained = saveVoiceDraft(SURVIVING)
+            val chatDirectory = checkNotNull(removed.parentFile)
+            val state = appState()
+            assertTrue(chatDirectory.setWritable(false))
+            val completion =
+                try {
+                    checkNotNull(state.signOutAndWipeActiveAccount())
+                } finally {
+                    assertTrue(chatDirectory.setWritable(true))
+                }
+
+            assertTrue(completion.native.localCleanup.completed)
+            assertFalse("an undeleted voice take must not produce a clean wipe", completion.report.clean)
+            assertTrue(removed.isFile)
+
+            state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
+            withTimeout(RETRY_TIMEOUT_MS) { while (removed.exists()) delay(RETRY_POLL_MS) }
+            assertTrue("another account's take must survive the retry", retained.isFile)
+        }
+
+    /** A share original the filesystem refuses to delete keeps its lease and makes the receipt incomplete. */
+    @Test
+    fun failedInboundShareCleanupPreventsACleanReceipt() =
+        runBlocking {
+            val files = PrivateShareFiles(context)
+            val uri = stagedFile(files, account(WIPED).accountIdHex)
+            val root = File(context.noBackupFilesDir, "inbound-share-files")
+            val state = appState()
+            assertTrue(root.setWritable(false))
+            val completion =
+                try {
+                    checkNotNull(state.signOutAndWipeActiveAccount())
+                } finally {
+                    assertTrue(root.setWritable(true))
+                }
+
+            try {
+                assertTrue(completion.native.localCleanup.completed)
+                assertFalse("an undeleted share original must not produce a clean wipe", completion.report.clean)
+                assertNotNull(files.resolve(uri))
+            } finally {
+                files.leases.releaseAccount(account(WIPED).accountIdHex)
+            }
+        }
+
+    private fun appState(): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore.forContext(context),
+            accountIdHexResolver = { null },
+            accounts = listOf(account(WIPED), account(SURVIVING)),
+            activeAccountRef = WIPED,
+        ).also { state ->
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
+        }
+
+    /** Saves a real indexed take in the same private store the app's voice owner opens. */
+    private fun saveVoiceDraft(account: String): File {
+        val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
+        val key = VoiceNoteKey(account, GROUP)
+        val capture = store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeText("audio") }
+        return checkNotNull(store.commit(key, capture, 2_000L, stopReason = null)).file
+    }
+
+    /** Creates a completed one-byte original held by an account-scoped shelf lease. */
+    private fun stagedFile(
+        files: PrivateShareFiles,
+        account: String,
+    ): Uri {
+        val (uri, file) = files.newFile()
+        file.writeBytes(byteArrayOf(1))
+        files.finish(uri, "file", "application/octet-stream", 1)
+        files.leases.saveShelf(account, GROUP, listOf(uri))
+        return uri
+    }
+}
+
+private const val WIPED = "wiped-account"
+private const val SURVIVING = "surviving-account"
+private const val GROUP = "aa11bb22"
+private const val RETRY_TIMEOUT_MS = 5_000L
+private const val RETRY_POLL_MS = 10L
+
+/** A locally signing account summary whose id is derived from the label hash. */
+private fun account(label: String) =
+    AccountSummaryFfi(
+        label = label,
+        accountIdHex =
+            label
+                .hashCode()
+                .toUInt()
+                .toString(16)
+                .padStart(8, '0'),
+        localSigning = true,
+        externalSigning = false,
+        signedOut = false,
+        running = true,
+        unlinked = false,
+    )

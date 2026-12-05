@@ -1,0 +1,162 @@
+package dev.ipf.whitenoise.android.state
+
+import android.util.AtomicFile
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.nio.file.Files
+
+/** App-private drafts a wiped account leaves behind: its saved voice takes and its inbound-share leases. */
+internal data class AccountWipeCleanup(
+    val account: String,
+    val shareAccount: String?,
+)
+
+/** Persists unfinished wipe cleanup so a failed delete is retried after the process restarts. */
+internal class AccountWipeCleanupJournal(
+    private val directory: File,
+) {
+    /** Commits the account identifiers under a hashed filename and confirms the readback. */
+    @Suppress("TooGenericExceptionCaught") // Release AtomicFile's temporary output on any failed write.
+    fun record(cleanup: AccountWipeCleanup): Boolean =
+        runCatching {
+            check(directory.isDirectory || directory.mkdirs())
+            val data =
+                JSONObject()
+                    .put("account", cleanup.account)
+                    .put("shareAccount", cleanup.shareAccount ?: JSONObject.NULL)
+                    .toString()
+                    .toByteArray(Charsets.UTF_8)
+            val file = fileFor(cleanup.account)
+            val output = file.startWrite()
+            try {
+                output.write(data)
+                output.fd.sync()
+            } catch (failure: Throwable) {
+                file.failWrite(output)
+                throw failure
+            }
+            file.finishWrite(output)
+            file.readFully().contentEquals(data)
+        }.getOrDefault(false)
+
+    /** Reads committed records, including records left with an AtomicFile backup. */
+    fun pending(): List<AccountWipeCleanup> =
+        directory
+            .list()
+            .orEmpty()
+            .map { it.removeSuffix(".bak") }
+            .filter { it.endsWith(".json") }
+            .distinct()
+            .mapNotNull(::read)
+
+    /** Drops a finished record only if no committed version remains on disk. */
+    fun finish(account: String): Boolean =
+        runCatching {
+            val file = fileFor(account)
+            val backup = File(file.baseFile.path + ".bak")
+            file.delete()
+            Files.notExists(file.baseFile.toPath()) && Files.notExists(backup.toPath())
+        }.getOrDefault(false)
+
+    /** Rejects missing or damaged records and any contents that disagree with their hashed identity. */
+    private fun read(name: String): AccountWipeCleanup? =
+        runCatching {
+            val value = JSONObject(String(AtomicFile(File(directory, name)).readFully(), Charsets.UTF_8))
+            val cleanup =
+                AccountWipeCleanup(
+                    account = value.getString("account"),
+                    shareAccount = value.optString("shareAccount").takeUnless { value.isNull("shareAccount") },
+                )
+            check(fileFor(cleanup.account).baseFile.name == name)
+            cleanup
+        }.getOrNull()
+
+    private fun fileFor(account: String): AtomicFile {
+        val name = "${attachmentIdentityDigest(account)}.json"
+        return AtomicFile(File(directory, name))
+    }
+}
+
+/** Serializes the wipe's own cleanup with the account-list retry so neither deletes under the other. */
+private val accountWipeCleanupMutex = Mutex()
+
+internal fun WhiteNoiseAppState.accountWipeCleanupJournal(): AccountWipeCleanupJournal =
+    AccountWipeCleanupJournal(appContext.noBackupFilesDir.resolve("account-wipe-cleanup"))
+
+/** Records the private draft cleanup with the shared-file obligation, failing closed before native removal. */
+internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
+    accountRef: String,
+    shareAccount: String?,
+    retireSession: Boolean,
+): Boolean {
+    if (!prepareSharedPlaintextWipe(accountRef, retireSession)) return false
+    val recorded =
+        withContext(NonCancellable + Dispatchers.IO) {
+            accountWipeCleanupMutex.withLock {
+                accountWipeCleanupJournal().record(AccountWipeCleanup(accountRef, shareAccount))
+            }
+        }
+    if (!recorded) discardRejectedSharedPlaintextWipe(accountRef, retireSession)
+    return recorded
+}
+
+/** Disarms both obligations when a definitive native outcome keeps the account. */
+internal suspend fun WhiteNoiseAppState.discardRejectedAccountWipeCleanup(
+    accountRef: String,
+    retireSession: Boolean,
+) {
+    discardRejectedSharedPlaintextWipe(accountRef, retireSession)
+    val discarded =
+        withContext(NonCancellable + Dispatchers.IO) {
+            accountWipeCleanupMutex.withLock { accountWipeCleanupJournal().finish(accountRef) }
+        }
+    if (!discarded) appStateDebug { "could not disarm rejected account draft cleanup" }
+}
+
+/**
+ * Deletes the removed account's voice takes and its inbound-share leases with the originals no other lease holds.
+ * Reports success only once both are gone and the record is dropped; otherwise the record stays for a retry.
+ */
+internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
+    cleanup: AccountWipeCleanup,
+    shareFiles: PrivateShareFiles,
+): Boolean =
+    withContext(NonCancellable + Dispatchers.IO) {
+        accountWipeCleanupMutex.withLock {
+            val voiceDrafts = VoiceDraftStore(appContext.noBackupFilesDir.resolve("voice-drafts"))
+            val voice = runCatching { voiceDrafts.purgeAccount(cleanup.account) }.getOrDefault(false)
+            val shares =
+                cleanup.shareAccount?.takeIf(String::isNotBlank)?.let { account ->
+                    runCatching { shareFiles.leases.releaseAccount(account) }.getOrDefault(false)
+                } ?: true
+            voice && shares && accountWipeCleanupJournal().finish(cleanup.account)
+        }
+    }
+
+/** Retries recorded cleanup for accounts a successful, still-current native list no longer has. */
+internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
+    accounts: List<AccountSummaryFfi>,
+    accountListToken: Long,
+) {
+    val present = accounts.mapTo(mutableSetOf(), AccountSummaryFfi::label)
+    mutationsScope.launch(Dispatchers.IO) {
+        val pending = runCatching { accountWipeCleanupJournal().pending() }.getOrDefault(emptyList())
+        val absent = pending.filter { it.account !in present }.takeIf { it.isNotEmpty() } ?: return@launch
+        val shareFiles = runCatching { PrivateShareFiles(appContext) }.getOrNull()
+        absent.forEach { cleanup ->
+            if (!accountListLifetime.isCurrent(accountListToken)) return@launch
+            if (shareFiles == null || !finishAccountWipeCleanup(cleanup, shareFiles)) {
+                appStateDebug { "account draft cleanup retry failed" }
+            }
+        }
+    }
+}

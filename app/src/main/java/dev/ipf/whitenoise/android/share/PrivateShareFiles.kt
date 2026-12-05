@@ -24,24 +24,27 @@ internal class PrivateShareFiles private constructor(
     private val authority: String,
     limitsForIo: () -> ShareImportLimits,
     private val usableBytes: (File) -> Long,
+    private val deleteFile: (File) -> Boolean,
 ) {
     constructor(
         root: File,
         authority: String,
         limits: ShareImportLimits = LEGACY_SHARE_IMPORT_LIMITS,
+        deleteFile: (File) -> Boolean = ::deletePrivateShareFile,
         usableBytes: (File) -> Long = ::usableSpaceFor,
-    ) : this({ root }, authority, { limits }, usableBytes)
+    ) : this({ root }, authority, { limits }, usableBytes, deleteFile)
 
     constructor(context: Context) : this(
         privateShareRootForIo(context),
         "${context.packageName}.private-share",
         ::nativeShareImportLimits,
         ::usableSpaceFor,
+        ::deletePrivateShareFile,
     )
 
     private val root by lazy(rootForIo)
     val limits by lazy(limitsForIo)
-    val leases by lazy { PrivateShareLeases(root, ::owns, ::metadata, ::delete) { limits } }
+    val leases by lazy { PrivateShareLeases(root, ::owns, ::metadata, ::delete, deleteFile) { limits } }
 
     /** Checks only the app-private provider identity, without touching storage or granting external access. */
     fun owns(uri: Uri): Boolean = uri.scheme == "content" && uri.authority == authority
@@ -124,13 +127,13 @@ internal class PrivateShareFiles private constructor(
         }
 
     /**
-     * Removes an original and its metadata after the caller has reconciled ownership; foreign/missing URIs are
-     * ignored.
+     * Removes an original and its metadata after the caller has reconciled ownership and reports whether both are
+     * gone; foreign/missing URIs have nothing left to remove.
      */
-    fun delete(uri: Uri) {
-        val file = resolve(uri) ?: return
-        File(root, "${file.nameWithoutExtension}.json").delete()
-        file.delete()
+    fun delete(uri: Uri): Boolean {
+        val file = resolve(uri) ?: return true
+        val metadataGone = deleteFile(File(root, "${file.nameWithoutExtension}.json"))
+        return deleteFile(file) && metadataGone
     }
 
     /** Called only by the serialized importer, before opening any new source. */
@@ -159,6 +162,9 @@ internal class PrivateShareFiles private constructor(
         val UUID_PATTERN = Regex("[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
     }
 }
+
+/** Deletes one private intake file and reports whether it is gone. */
+internal fun deletePrivateShareFile(file: File): Boolean = file.delete() || !file.exists()
 
 /** Composition can create an ownership checker without creating Android's no-backup directory on Main. */
 private fun privateShareRootForIo(context: Context): () -> File {

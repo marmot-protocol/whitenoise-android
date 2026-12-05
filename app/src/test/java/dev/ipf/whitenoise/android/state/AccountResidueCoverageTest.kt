@@ -204,11 +204,13 @@ class AccountResidueCoverageTest {
             "filesDir/emoji" to Decision.Device("the device's custom emoji images"),
             "filesDir/media-containment-canary" to Decision.Device("debug sandbox canary file"),
             "filesDir/startup_diagnostics" to Decision.Device("build, stage timings and native startup counts"),
+            "noBackupFilesDir/account-wipe-cleanup" to
+                Decision.Own("accountWipeCleanupJournal().finish(cleanup.account)"),
             "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
             "noBackupFilesDir/dictation-diagnostics" to Decision.Device("dictation events and uptimes"),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
             "noBackupFilesDir/dm-create-diagnostics" to Decision.Device("random interaction id and phases"),
-            "noBackupFilesDir/inbound-share-files" to Decision.Own("files.leases.releaseAccount(account)"),
+            "noBackupFilesDir/inbound-share-files" to Decision.Own("shareFiles.leases.releaseAccount(account)"),
             "noBackupFilesDir/local-group-delete-cleanup" to Decision.Registry("localGroupDeleteCleanupJournal.run {"),
             "noBackupFilesDir/pending-forward-requests" to
                 Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
@@ -337,6 +339,44 @@ class AccountResidueCoverageTest {
             "store.removeAccounts(absent)",
             "conversationNotificationRouting.forgetAll()",
         ).forEach { assertTrue(it, it in retained) }
+    }
+
+    /**
+     * The wiped account's voice takes and inbound-share leases are deleted with checked results that reach the wipe
+     * receipt. The obligation is recorded before native removal and retried for accounts an accepted list lacks.
+     */
+    @Test
+    fun wipePrivateDraftCleanupResultsReachTheReceipt() {
+        val wipe = appState.functionBody("finishRevokedAccountWipe")
+        val prepare = wipe.indexOf("prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)")
+        assertTrue(prepare in 0 until wipe.indexOf("wipeAccountAndPurgeVoiceDrafts(wipedRef)"))
+        assertTrue("discardRejectedAccountWipeCleanup(wipedRef, retireSession)" in wipe)
+        assertTrue("wipeDecryptedMediaFromDisk(wipedRef, retireSession, wipedShareAccount)" in wipe)
+
+        val media = sources.getValue("state/AppStateMediaWipe.kt").functionBody("wipeDecryptedMediaFromDisk")
+        assertTrue("AccountWipeCleanup(wipedAccountRef, wipedShareAccount)" in media)
+        val finish = media.indexOf("finishAccountWipeCleanup(cleanup, shareFiles())")
+        assertTrue(finish >= 0 && media.indexOf("failed = true", finish) > finish)
+
+        val cleanup = sources.getValue("state/AccountWipePrivateCleanup.kt")
+        val drafts = cleanup.functionBody("finishAccountWipeCleanup")
+        listOf(
+            "purgeAccount(cleanup.account)",
+            "leases.releaseAccount(account)",
+            "voice && shares && accountWipeCleanupJournal().finish(",
+        ).forEach { assertTrue(it, it in drafts) }
+        assertTrue("accountWipeCleanupJournal().record(" in cleanup.functionBody("prepareAccountWipeCleanup"))
+        val retention = cleaner.functionBody("scheduleAccountResidueReconciliation")
+        assertTrue("retryAccountWipeCleanup(accounts, accountListToken)" in retention)
+
+        val voice = sources.getValue("audio/VoiceDraftStore.kt").functionBody("purgeAccount")
+        assertTrue("dir.deleteRecursively() && Files.notExists(" in voice)
+        val leases = sources.getValue("share/PrivateShareLeases.kt").functionBody("releaseAccount")
+        assertTrue("fun releaseAccount(account: String): Boolean" in sources.getValue("share/PrivateShareLeases.kt"))
+        assertTrue("!delete(Uri.parse(uri))" in leases && "deleteFile(file)" in leases)
+        assertFalse("file.delete()" in leases)
+        val files = sources.getValue("share/PrivateShareFiles.kt")
+        assertTrue("fun delete(uri: Uri): Boolean" in files)
     }
 
     @Test
