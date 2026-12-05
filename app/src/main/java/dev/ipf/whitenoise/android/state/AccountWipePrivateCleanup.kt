@@ -202,7 +202,8 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
  * and the session must not open, while that cleanup still cannot finish. A record whose native removal was never
  * confirmed is left to the account-list retry, so drafts recorded under an account that was never removed survive.
  * An unreadable record may hold a confirmed removal, so signing that label in finishes it as removed: the label's
- * drafts are deleted, or the session stays closed while they cannot be.
+ * drafts and shares are deleted, or the session stays closed while they cannot be, including while the label's
+ * share identity cannot be recovered.
  */
 internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boolean {
     val (pending, unreadable) =
@@ -212,10 +213,14 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boole
             (confirmed ?: pending) to (pending == null && hasRecord(account))
         }
     if (!unreadable && pending?.removed != true) return true
+    // Without the share identity the shares cannot be released, so the record and the closed session both stay.
     val cleanup =
-        pending?.takeUnless { unreadable } ?: AccountWipeCleanup(account, shareAccountOf(account), removed = true)
+        pending?.takeUnless { unreadable }
+            ?: shareAccountOf(account)?.let { AccountWipeCleanup(account, it, removed = true) }
     val finished =
-        runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }.getOrDefault(false)
+        cleanup != null &&
+            runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }
+                .getOrDefault(false)
     if (!finished) {
         presentFailure(
             R.string.toast_couldnt_sign_in_account,

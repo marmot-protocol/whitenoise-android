@@ -339,14 +339,22 @@ class AccountWipePrivateCleanupTest {
             assertFalse(removed.exists())
         }
 
-    /** An unreadable record for an account the list no longer has still releases its shares under the label's id. */
+    /**
+     * An unreadable record for an account the list no longer has still releases its shares under the label's id, and
+     * keeps the record and the session closed while that id cannot be recovered.
+     */
     @Test
     fun anUnreadableRecordForAnAbsentAccountStillReleasesItsShares() =
         runBlocking {
             val files = shareFiles()
             val shareAccount = account(WIPED).accountIdHex
             val uri = stagedFile(files, shareAccount)
-            val state = appState(listOf(account(SURVIVING))) { label -> account(label).accountIdHex }
+            var resolvable = false
+            val state =
+                appState(listOf(account(SURVIVING))) { label ->
+                    check(resolvable) { "identity unavailable" }
+                    account(label).accountIdHex
+                }
             val recorded = AccountWipeCleanup(WIPED, shareAccount, removed = true)
             assertTrue(state.accountWipeCleanupJournal().record(recorded))
             journalDirectory()
@@ -356,6 +364,11 @@ class AccountWipePrivateCleanupTest {
                 .writeText("{")
 
             try {
+                assertFalse(state.clearWipedDrafts(WIPED))
+                assertNotNull("shares must survive until their owner is known", files.resolve(uri))
+                assertTrue(state.readAccountWipeCleanup { hasRecord(WIPED) })
+
+                resolvable = true
                 assertTrue(state.clearWipedDrafts(WIPED))
                 assertNull("the removed account's share original must be deleted", files.resolve(uri))
             } finally {
