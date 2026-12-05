@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -36,8 +37,6 @@ import dev.ipf.whitenoise.android.ui.settings.HistoryBackupsActions
 import dev.ipf.whitenoise.android.ui.settings.HistoryBackupsContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -187,7 +186,7 @@ class HistoryBackupsScreenshotTest {
         button.assertIsNotEnabled()
         tester.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("history_backups.list").performScrollToNode(hasTestTag("history_backups.restore"))
-        assertFalse(restoreFieldContains("alpha"))
+        assertEquals(0, restoreFieldLength())
         val fixture = setup().words.joinToString(" ")
         compose.onNodeWithTag("history_backups.restore_words").performTextInput(fixture)
         button.performClick()
@@ -195,7 +194,7 @@ class HistoryBackupsScreenshotTest {
         compose.runOnIdle { state.value = state.value.copy(problem = HistoryBackupProblem.InvalidRestoreWords) }
         val error = context.getString(R.string.history_backups_problem_restore_words)
         compose.onNodeWithText(error).assertIsDisplayed()
-        assertTrue(restoreFieldContains("orbit"))
+        assertEquals(fixture.length, restoreFieldLength())
         button.performClick()
         compose.runOnIdle {
             state.value = state.value.copy(problem = null, restore = progress(BackupRestorePhaseFfi.RESTORING, 0))
@@ -205,17 +204,17 @@ class HistoryBackupsScreenshotTest {
             state.value = state.value.copy(restore = progress(BackupRestorePhaseFfi.COMPLETE, 1))
         }
         compose.onNodeWithTag("history_backups.list").performScrollToNode(hasTestTag("history_backups.restore"))
-        assertFalse(restoreFieldContains("orbit"))
+        assertEquals(0, restoreFieldLength())
     }
 
-    /** Checks whether the restore field still contains the supplied word. */
-    private fun restoreFieldContains(word: String): Boolean =
+    /** Length of the restore field's text; the secure field exposes it obscured, so only the length is readable. */
+    private fun restoreFieldLength(): Int =
         compose
             .onNodeWithTag("history_backups.restore_words")
             .fetchSemanticsNode()
-            .config
-            .toString()
-            .contains(word)
+            .config[SemanticsProperties.EditableText]
+            .text
+            .length
 
     /** Renders [state] in the requested theme and direction, scrolls to [scrollTo], and records [name]. */
     private fun capture(

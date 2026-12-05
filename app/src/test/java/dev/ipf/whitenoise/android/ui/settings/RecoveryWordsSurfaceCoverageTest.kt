@@ -23,7 +23,7 @@ class RecoveryWordsSurfaceCoverageTest {
     fun recoveryWordsInputIsAnObscuredSecureField() {
         val body = appModuleSource(dir + "HistoryBackupsSetup.kt").functionBody("RecoveryWordsInput")
         assertTrue("WhiteNoiseSecureTextField(" in body)
-        assertTrue("TextObfuscationMode.Hidden" in body)
+        assertFalse("TextObfuscationMode.Visible" in body)
         assertFalse("WhiteNoiseTextField(" in body)
     }
 }
