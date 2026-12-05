@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.graphics.drawable.IconCompat
 import dev.ipf.whitenoise.android.R
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,9 +83,37 @@ class PinnedConversationShortcutRemovalTest {
         assertFalse(tokens.isValid(cap))
     }
 
-    /** A failed label scrub cannot skip disabling a removed pin, including a repeated late approval. */
+    /** A rejected redaction retires dynamic entries immediately and keeps an unusable pin for retry. */
     @Test
-    fun scrubFailureStillDisablesRemovedPinsAndLateApprovals() {
+    fun rateLimitedRemovalRetiresThePinOnlyAfterTheRetryRedactsIt() {
+        val platform = PinnedShortcutTestPlatform(context)
+        val owner = PinnedConversationShortcuts(context, platform)
+        val cap = capability
+        owner.request(cap, "Private group", null) { true }
+        platform.approve(platform.requests.single())
+        val dynamicId = requireNotNull(conversationShortcutId(ACCOUNT, GROUP))
+        platform.inventory +=
+            ShortcutInfoCompat
+                .Builder(context, dynamicId)
+                .setShortLabel("Private group")
+                .setIntent(platform.requests.single().intent)
+                .build()
+
+        platform.rejectNextUpdate = true
+        assertTrue(runCatching { owner.removeGroup(ACCOUNT, GROUP) }.isFailure)
+        assertEquals(listOf(dynamicId), platform.disabled)
+        assertFalse(tokens.isValid(cap))
+
+        owner.removeRevokedGroup(ACCOUNT, GROUP)
+        val redacted = platform.updates.last().single()
+        assertEquals(context.getString(R.string.app_name), redacted.longLabel)
+        assertEquals(IconCompat.TYPE_RESOURCE, redacted.icon!!.type)
+        assertEquals(cap.shortcutId, platform.disabled.last())
+    }
+
+    /** Inventory refresh and a late launcher callback cannot disable a revoked pin before redaction. */
+    @Test
+    fun revokedPinStaysAvailableForRedactionAfterThrownAndRejectedUpdates() {
         val platform = PinnedShortcutTestPlatform(context)
         val owner = PinnedConversationShortcuts(context, platform)
         val cap = capability
@@ -92,11 +122,23 @@ class PinnedConversationShortcutRemovalTest {
         platform.failNextUpdate = true
         assertTrue(runCatching { owner.removeGroup(ACCOUNT, GROUP) }.isFailure)
         assertFalse(tokens.isValid(cap))
-        assertTrue(cap.shortcutId in platform.disabled)
-        platform.disabled.clear()
+        assertTrue(platform.disabled.isEmpty())
+
         platform.failNextUpdate = true
         assertTrue(runCatching { owner.approved(cap) }.isFailure)
-        assertTrue(cap.shortcutId in platform.disabled)
+        assertTrue(platform.disabled.isEmpty())
+        platform.rejectNextUpdate = true
+        assertTrue(runCatching { owner.approved(cap) }.isFailure)
+        assertTrue(platform.disabled.isEmpty())
+
+        platform.failNextUpdate = true
+        platform.rejectNextUpdate = true
+        assertFalse(owner.refresh(ACCOUNT, emptyMap()))
+        assertTrue(platform.disabled.isEmpty())
+
+        assertTrue(owner.refresh(ACCOUNT, emptyMap()))
+        assertEquals(context.getString(R.string.app_name), platform.updates.last().single().longLabel)
+        assertEquals(listOf(cap.shortcutId), platform.disabled)
         assertEquals(1, platform.requests.size)
     }
 

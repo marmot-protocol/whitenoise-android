@@ -45,7 +45,7 @@ internal fun WhiteNoiseAppState.pinnedShortcutTargetIsCurrent(target: Notificati
  * conversation's `:conv:` notification channels. All three run together with dropping the
  * presenter's shortcut snapshot inside the publication lock, off the main thread, so no card can
  * publish between them and a recreated conversation under the same group id publishes cleanly.
- * Incomplete channel cleanup throws so [finishLocalGroupDeleteCleanup] retains its durable retry.
+ * Incomplete channel or pinned label cleanup throws so the local-delete journal retains its durable retry.
  */
 internal suspend fun WhiteNoiseAppState.removePinnedConversationShortcuts(
     accountRef: String,

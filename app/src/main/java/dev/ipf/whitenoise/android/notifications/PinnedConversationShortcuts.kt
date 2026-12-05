@@ -146,16 +146,13 @@ internal class PinnedConversationShortcuts(
      */
     fun approved(capability: PinnedConversationCapability): Boolean =
         synchronized(UserEventNotificationGroup.mutationLock) {
-            val prior = runCatching { platform.shortcuts().firstOrNull { it.id == capability.shortcutId } }.getOrNull()
+            val inventory = runCatching { platform.shortcuts().firstOrNull { it.id == capability.shortcutId } }
             if (!tokens.isValid(capability)) {
-                try {
-                    prior?.let { platform.update(listOf(genericNotificationShortcut(context, it))) }
-                } finally {
-                    platform.disable(listOf(capability.shortcutId))
-                }
+                val revoked = inventory.getOrThrow()
+                if (revoked != null) platform.redactAndDisablePins(context, listOf(revoked))
                 return@synchronized false
             }
-            if (prior == null) return@synchronized false
+            val prior = inventory.getOrNull() ?: return@synchronized false
             val previewAllowed = shortcutPreviewAllowed(context, prior)
             val contactOwned = contactPictureOwnsConversationIcon(prior)
             if (!previewAllowed || contactOwned) {
@@ -208,14 +205,11 @@ internal class PinnedConversationShortcuts(
                 }
             val generic = prepared.map { genericNotificationShortcut(context, it) }
             if (!isCurrent()) return@synchronized false
-            if (prepared.isEmpty()) {
-                platform.disable(revoked)
-                return@synchronized true
-            }
+            if (prepared.isEmpty()) return@synchronized true
             val updated =
                 runCatching { platform.update(prepared) }.getOrDefault(false) ||
                     (isCurrent() && runCatching { platform.update(generic) }.getOrDefault(false))
-            platform.disable(revoked)
+            if (updated) platform.disable(revoked)
             updated
         }
 
@@ -240,19 +234,14 @@ internal class PinnedConversationShortcuts(
         if (old.isNotEmpty()) platform.update(old.map { genericNotificationShortcut(context, it) })
     }
 
-    /** Platform-only cleanup; the caller must already hold the durable account/group revocation fence. */
+    /** Removes other variants immediately and reports redaction failures to the group cleanup journal. */
     fun removeRevokedGroup(
         accountRef: String,
         groupIdHex: String,
     ) = synchronized(UserEventNotificationGroup.mutationLock) {
-        val old = platform.groupShortcuts(accountRef, groupIdHex)
-        if (old.isEmpty() && conversationShortcutId(accountRef, groupIdHex) == null) return@synchronized
-        val ids = old.map { it.id }
-        try {
-            if (old.isNotEmpty()) platform.update(old.map { genericNotificationShortcut(context, it) })
-        } finally {
-            platform.disable(ids)
-        }
+        val (pinned, other) = platform.groupShortcuts(accountRef, groupIdHex).partition { it.isPinned }
+        if (other.isNotEmpty()) platform.disable(other.map { it.id })
+        platform.redactAndDisablePins(context, pinned)
     }
 
     /** Builds privacy-checked labels and cached pixels only; it never acquires media or includes message text. */
@@ -385,6 +374,18 @@ class PinnedConversationPinReceiver : BroadcastReceiver() {
     private companion object {
         const val APPROVAL_REFRESH_TIMEOUT_MS = 2_000L
     }
+}
+
+/** A revoked pin can stay on the launcher after disable, so its presentation must be replaced first. */
+private fun PinnedShortcutPlatform.redactAndDisablePins(
+    context: Context,
+    pinned: List<ShortcutInfoCompat>,
+) {
+    if (pinned.isEmpty()) return
+    check(update(pinned.map { genericNotificationShortcut(context, it) })) {
+        "Android deferred pinned shortcut redaction"
+    }
+    disable(pinned.map { it.id })
 }
 
 /** The group's base, reaction and pinned shortcuts currently known to the platform. */

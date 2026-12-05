@@ -13,6 +13,7 @@ internal class PinnedShortcutTestPlatform(
     var supported = true
     var accepted = true
     var failNextUpdate = false
+    var rejectNextUpdate = false
     var inventory = emptyList<ShortcutInfoCompat>()
     var afterInventoryRead: (() -> Unit)? = null
     val requests = mutableListOf<ShortcutInfoCompat>()
@@ -41,7 +42,9 @@ internal class PinnedShortcutTestPlatform(
             failNextUpdate = false
             error("scripted launcher update failure")
         }
-        return true
+        val updated = !rejectNextUpdate
+        rejectNextUpdate = false
+        return updated
     }
 
     /** Retains the launcher item while making its revoked identity unavailable to future taps. */

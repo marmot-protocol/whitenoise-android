@@ -28,6 +28,17 @@
           "STB-006"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Removed group pin redaction before disable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/PinnedConversationShortcuts.kt",
+        "anchor": "fun removeRevokedGroup(",
+        "test_ids": [
+          "SYS-012",
+          "NTF-059"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
