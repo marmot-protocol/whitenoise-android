@@ -197,12 +197,15 @@ internal class ConversationDictationCallerAudioStream(
         if (!cancelled.get() && reported.compareAndSet(false, true)) onFailure(failure)
     }
 
+    private fun pollReadyRequest(): ConversationDictationAudioRequest? =
+        if (providerReady.get()) buffer.requests.pollRequest(contextEdges?.trailingBytes ?: 0) else null
+
     /** Claims one chunk, feeds its PCM, and requeues ownership on interruption or provider disconnection. */
     private fun feed() {
         try {
             var owned: ConversationDictationAudioRequest? = null
             while (feedOpen() && owned == null) {
-                if (providerReady.get()) owned = buffer.requests.pollRequest(contextEdges?.trailingBytes ?: 0)
+                owned = pollReadyRequest()
                 if (owned == null) Thread.sleep(PIPE_RETRY_MILLIS)
             }
             if (owned == null) {
