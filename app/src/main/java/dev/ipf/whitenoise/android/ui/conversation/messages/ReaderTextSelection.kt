@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -35,9 +36,12 @@ import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlightResolver
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
+import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
 import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
 import dev.ipf.whitenoise.android.ui.markdownLinkDestinationAt
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Activates Compose's native selection only after a reader long-press. Keeping
@@ -180,6 +184,11 @@ internal fun Modifier.readerTextSelectionLongPress(
         }
 }
 
+private class PreparedPlainText(
+    val annotated: AnnotatedString,
+    val choices: List<TtsSentenceChoice>,
+)
+
 /** Reports a plain-text layout so native selection can seed the pressed word. */
 @Composable
 @Suppress("LongParameterList") // Optional speech hooks keep existing plain reader callers source-compatible.
@@ -195,9 +204,19 @@ internal fun ReaderSelectablePlainText(
     val key = remember(text, leafId) { leafId ?: Any() }
     var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     var coordinates by remember(text) { mutableStateOf<LayoutCoordinates?>(null) }
-    val rendered = remember(text) { EmojiShortcodes.annotate(AnnotatedString(text)) }
-    val highlight = highlightResolver?.invoke(leafId.orEmpty(), rendered.text)
-    val actions = ttsSentenceAccessibilityActions(leafId.orEmpty(), rendered.text, sentenceActions)
+    // Emoji annotation and sentence splitting scan the whole text, so large documents prepare them off the
+    // main thread and show the plain text until the result is ready.
+    val prepared by produceState<PreparedPlainText?>(null, text, leafId, sentenceActions) {
+        value =
+            withContext(Dispatchers.Default) {
+                val annotated = EmojiShortcodes.annotate(AnnotatedString(text))
+                val choices = sentenceActions?.choices?.invoke(leafId.orEmpty(), annotated.text).orEmpty()
+                PreparedPlainText(annotated, choices)
+            }
+    }
+    val rendered = prepared?.annotated ?: AnnotatedString(text)
+    val highlight = prepared?.let { highlightResolver?.invoke(leafId.orEmpty(), rendered.text) }
+    val actions = ttsSentenceAccessibilityActions(prepared?.choices.orEmpty(), sentenceActions)
 
     /** Publishes only after both text layout and window coordinates are available. */
     fun reportIfReady() {

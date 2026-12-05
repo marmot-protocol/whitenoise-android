@@ -49,6 +49,17 @@ class ReceivedContactIntentsTest {
     }
 
     /** View passes the exact content URI as data and ClipData with a temporary read grant. */
+    /** Each field is capped on a code point boundary so a card cannot force an enormous layout. */
+    @Test fun capsFieldsWithoutSplittingSurrogatePairs() {
+        val emoji = "\uD83D\uDE00"
+        val long = emoji.repeat(MAX_VCARD_FIELD_LENGTH + 50)
+        val card = "BEGIN:VCARD\nVERSION:4.0\nFN:$long\nTEL:${"1".repeat(100_000)}\nEMAIL:a@b.c\nEND:VCARD\n"
+        val contact = parseSingleVCard(card.toByteArray())!!
+        assertEquals(emoji.repeat(MAX_VCARD_FIELD_LENGTH), contact.name)
+        assertEquals(MAX_VCARD_FIELD_LENGTH, contact.phone!!.length)
+        assertEquals("a@b.c", contact.email)
+    }
+
     @Test fun viewIntentGrantsOnlyReadAccess() {
         val uri = Uri.parse("content://test.example/contact.vcf")
         val intent = viewReceivedContactIntent(uri)
