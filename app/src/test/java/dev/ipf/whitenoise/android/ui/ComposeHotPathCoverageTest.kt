@@ -342,9 +342,8 @@ class ComposeHotPathCoverageTest {
     fun menuOpenStateIsReadOutsideTheConversationRootScope() {
         val conversation = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
         // A value-returning composable has no restart scope, so its composition reads recompose its caller.
-        val backdrop = appModuleSource("$conversation/ConversationMenuImeHandoff.kt").functionBody(
-            "conversationMenuImeBackdrop",
-        )
+        val backdrop =
+            appModuleSource("$conversation/ConversationMenuImeHandoff.kt").functionBody("conversationMenuImeBackdrop")
         assertFalse(
             "conversationMenuImeBackdrop must key menu effects in MenuImeRestoreEffects",
             Regex("""LaunchedEffect\([^)]*openActionMenuId""").containsMatchIn(backdrop),
