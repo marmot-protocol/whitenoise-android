@@ -360,6 +360,7 @@ class AccountResidueCoverageTest {
 
         val cleanup = sources.getValue("state/AccountWipePrivateCleanup.kt")
         val drafts = cleanup.functionBody("finishAccountWipeCleanup")
+        assertTrue(drafts.indexOf("pendingFor(cleanup.account) == null") in 0 until drafts.indexOf("purgeAccount("))
         listOf(
             "purgeAccount(cleanup.account)",
             "leases.releaseAccount(account)",
@@ -368,6 +369,10 @@ class AccountResidueCoverageTest {
         assertTrue("accountWipeCleanupJournal().record(" in cleanup.functionBody("prepareAccountWipeCleanup"))
         val retention = cleaner.functionBody("scheduleAccountResidueReconciliation")
         assertTrue("retryAccountWipeCleanup(accounts, accountListToken)" in retention)
+        // A label signed in again before the retry runs finishes its cleanup before any session for it opens.
+        val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
+        val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
+        assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
 
         val voice = sources.getValue("audio/VoiceDraftStore.kt").functionBody("purgeAccount")
         assertTrue("dir.deleteRecursively() && Files.notExists(" in voice)
@@ -375,8 +380,11 @@ class AccountResidueCoverageTest {
         assertTrue("fun releaseAccount(account: String): Boolean" in sources.getValue("share/PrivateShareLeases.kt"))
         assertTrue("!delete(Uri.parse(uri))" in leases && "deleteFile(file)" in leases)
         assertFalse("file.delete()" in leases)
+        assertTrue("root.listFiles() ?: return@synchronized false" in leases)
+        assertTrue("if (leases.containsValue(null)) return@synchronized false" in leases)
         val files = sources.getValue("share/PrivateShareFiles.kt")
-        assertTrue("fun delete(uri: Uri): Boolean" in files)
+        val delete = files.functionBody("delete")
+        assertTrue("val id = shareId(uri) ?: return true" in delete && "resolve(" !in delete)
     }
 
     @Test

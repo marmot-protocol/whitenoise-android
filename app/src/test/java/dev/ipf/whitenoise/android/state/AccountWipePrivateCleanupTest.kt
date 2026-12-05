@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -129,6 +130,43 @@ class AccountWipePrivateCleanupTest {
             } finally {
                 files.leases.releaseAccount(account(WIPED).accountIdHex)
             }
+        }
+
+    /**
+     * The same account signed in again before the list retry ran finishes the recorded cleanup before its session
+     * opens, and refuses to open while a take still cannot be deleted.
+     */
+    @Test
+    fun signingTheSameAccountInAgainFinishesItsRecordedCleanupFirst() =
+        runBlocking {
+            val removed = saveVoiceDraft(WIPED)
+            val retained = saveVoiceDraft(SURVIVING)
+            val chatDirectory = checkNotNull(removed.parentFile)
+            val state = appState()
+            assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
+
+            assertTrue(chatDirectory.setWritable(false))
+            val blocked =
+                try {
+                    state.clearWipedDrafts(WIPED)
+                } finally {
+                    assertTrue(chatDirectory.setWritable(true))
+                }
+            assertFalse("a session must not open over the removed account's takes", blocked)
+            assertTrue(removed.isFile)
+            assertNotNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
+
+            assertTrue(state.clearWipedDrafts(WIPED))
+            assertFalse(removed.exists())
+            assertNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
+
+            // A retry queued before the sign-in finds the record gone and leaves the new session's take alone.
+            val fresh = saveVoiceDraft(WIPED)
+            val stale = AccountWipeCleanup(WIPED, shareAccount = null)
+            assertTrue(state.finishAccountWipeCleanup(stale, PrivateShareFiles(context)))
+            assertTrue(fresh.isFile)
+            assertTrue("an account with no record opens without cleanup", state.clearWipedDrafts(SURVIVING))
+            assertTrue(retained.isFile)
         }
 
     private fun appState(): WhiteNoiseAppState =

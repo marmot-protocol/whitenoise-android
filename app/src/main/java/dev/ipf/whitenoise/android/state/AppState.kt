@@ -3218,19 +3218,18 @@ class WhiteNoiseAppState private constructor(
 
     private suspend fun restoreSignedOutAccountForActivation(
         target: AccountSummaryFfi?,
-        label: String,
-        deferUnreadRefresh: Boolean,
+        request: AccountSessionActivationRequest,
     ): Boolean =
         if (target?.signedOut != true) {
             true
         } else {
-            val signInFailure = runCatchingCancellable { marmotIo { signInAccount(label) } }.exceptionOrNull()
+            val signInFailure = runCatchingCancellable { marmotIo { signInAccount(request.label) } }.exceptionOrNull()
             if (signInFailure != null) {
                 presentFailure(R.string.toast_couldnt_sign_in_account, "ACCOUNT_SIGN_IN", signInFailure)
                 false
             } else {
                 val refreshedAccounts = refreshAccountSnapshot()
-                if (deferUnreadRefresh) {
+                if (request.deferUnreadRefresh) {
                     prepareStartupUnreadRefresh(refreshedAccounts)
                 } else {
                     refreshAccountUnreadCounts(refreshedAccounts)
@@ -3340,7 +3339,7 @@ class WhiteNoiseAppState private constructor(
             switchingAccounts: Boolean,
         ): PreparedAccountSessionActivation? {
             val target = accounts.firstOrNull { it.label == request.label }
-            if (!restoreSignedOutAccountForActivation(target, request.label, request.deferUnreadRefresh)) return null
+            if (!clearWipedDrafts(request.label) || !restoreSignedOutAccountForActivation(target, request)) return null
             return PreparedAccountSessionActivation(
                 runtimeGeneration,
                 StartupSelfProfilePresentation(revision = null, seeds = emptyList()),

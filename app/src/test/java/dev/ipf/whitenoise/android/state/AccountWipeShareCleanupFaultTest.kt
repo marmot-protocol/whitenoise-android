@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.share.deletePrivateShareFile
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -71,6 +72,67 @@ class AccountWipeShareCleanupFaultTest {
             val healthy = shareFiles(root)
             assertNull(state.wipeShares(healthy))
             assertNull(healthy.resolve(uri))
+            assertTrue(state.accountWipeCleanupJournal().pending().isEmpty())
+        }
+
+    /** Metadata that outlived its deleted original is still removed by the retry before the lease and record go. */
+    @Test
+    fun metadataLeftByAFailedAttemptIsRemovedOnRetry() =
+        runBlocking {
+            val root = temporary.newFolder("shares")
+            val faulty = shareFiles(root) { it.extension != "json" }
+            val uri = staged(faulty, WIPED_SHARE_ACCOUNT)
+            val metadata = File(root, "${checkNotNull(uri.lastPathSegment)}.json")
+            val state = appState()
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+
+            assertFailed(state.wipeShares(faulty))
+            assertNull("the original is already gone", faulty.resolve(uri))
+            assertTrue(metadata.isFile)
+            assertEquals(listOf(cleanup), state.accountWipeCleanupJournal().pending())
+            assertTrue("the lease keeps naming the share", leases(root).isNotEmpty())
+
+            assertNull(state.wipeShares(shareFiles(root)))
+            assertFalse(metadata.exists())
+            assertTrue(leases(root).isEmpty())
+            assertTrue(state.accountWipeCleanupJournal().pending().isEmpty())
+        }
+
+    /** A lease that cannot be read might hold the wiped account's originals, so nothing is deleted until it reads. */
+    @Test
+    fun unreadableLeaseKeepsTheRecordAndEveryOriginal() =
+        runBlocking {
+            val root = temporary.newFolder("shares")
+            val files = shareFiles(root)
+            val uri = staged(files, WIPED_SHARE_ACCOUNT)
+            val damaged = File(root, "send-damaged.lease").apply { writeText("{not json") }
+            val state = appState()
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+
+            assertFailed(state.wipeShares(files))
+            assertNotNull(files.resolve(uri))
+            assertEquals(listOf(uri), files.leases.loadShelf(WIPED_SHARE_ACCOUNT, GROUP))
+            assertEquals(listOf(cleanup), state.accountWipeCleanupJournal().pending())
+
+            assertTrue(damaged.delete())
+            assertNull(state.wipeShares(files))
+            assertNull(files.resolve(uri))
+            assertTrue(state.accountWipeCleanupJournal().pending().isEmpty())
+        }
+
+    /** A share directory that exists but cannot be listed is not mistaken for one with no owners. */
+    @Test
+    fun unlistableShareDirectoryKeepsTheRecord() =
+        runBlocking {
+            val notADirectory = temporary.newFile("shares")
+            val state = appState()
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+
+            assertFailed(state.wipeShares(shareFiles(notADirectory)))
+            assertEquals(listOf(cleanup), state.accountWipeCleanupJournal().pending())
+
+            assertTrue(notADirectory.delete())
+            assertNull("a missing directory holds nothing", state.wipeShares(shareFiles(notADirectory)))
             assertTrue(state.accountWipeCleanupJournal().pending().isEmpty())
         }
 

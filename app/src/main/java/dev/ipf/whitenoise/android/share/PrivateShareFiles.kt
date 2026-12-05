@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.util.UUID
 
 internal const val PRIVATE_SHARE_DIRECTORY = "inbound-share-files"
@@ -89,8 +90,7 @@ internal class PrivateShareFiles private constructor(
      * null.
      */
     fun resolve(uri: Uri): File? {
-        val id = uri.pathSegments.singleOrNull()
-        val file = if (owns(uri) && id != null && UUID_PATTERN.matches(id)) File(root, "$id.bin") else null
+        val file = shareId(uri)?.let { File(root, "$it.bin") }
         return file?.takeIf {
             it.isFile && !Files.isSymbolicLink(it.toPath()) && it.canonicalFile.parentFile == root.canonicalFile
         }
@@ -128,12 +128,19 @@ internal class PrivateShareFiles private constructor(
 
     /**
      * Removes an original and its metadata after the caller has reconciled ownership and reports whether both are
-     * gone; foreign/missing URIs have nothing left to remove.
+     * gone. Each path comes from the validated share ID, so a retry still removes metadata whose original is already
+     * gone; foreign URIs have nothing to remove.
      */
     fun delete(uri: Uri): Boolean {
-        val file = resolve(uri) ?: return true
-        val metadataGone = deleteFile(File(root, "${file.nameWithoutExtension}.json"))
-        return deleteFile(file) && metadataGone
+        val id = shareId(uri) ?: return true
+        val metadataGone = deleteFile(File(root, "$id.json"))
+        return deleteFile(File(root, "$id.bin")) && metadataGone
+    }
+
+    /** The UUID this provider gave [uri], or null for a foreign or malformed URI. */
+    private fun shareId(uri: Uri): String? {
+        val id = uri.pathSegments.singleOrNull()
+        return id?.takeIf { owns(uri) && UUID_PATTERN.matches(it) }
     }
 
     /** Called only by the serialized importer, before opening any new source. */
@@ -163,8 +170,11 @@ internal class PrivateShareFiles private constructor(
     }
 }
 
-/** Deletes one private intake file and reports whether it is gone. */
-internal fun deletePrivateShareFile(file: File): Boolean = file.delete() || !file.exists()
+/** Deletes one private intake file, or a link in its place, and reports whether it is gone. */
+internal fun deletePrivateShareFile(file: File): Boolean {
+    val deleted = file.delete()
+    return deleted || Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+}
 
 /** Composition can create an ownership checker without creating Android's no-backup directory on Main. */
 private fun privateShareRootForIo(context: Context): () -> File {

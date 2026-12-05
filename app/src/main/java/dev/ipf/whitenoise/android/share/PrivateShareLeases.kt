@@ -4,6 +4,8 @@ import android.net.Uri
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 /** Durable ownership references; one picker, destination shelf or queued send can release independently. */
 internal class PrivateShareLeases(
@@ -177,17 +179,17 @@ internal class PrivateShareLeases(
     /**
      * Wipe only this account's destination/send ownership; shared bytes stay with their other owners. A lease is
      * dropped only after its unshared originals are gone, so a failed deletion keeps their identifiers for a retry.
+     * Ownership is known only from a complete scan: a directory that cannot be listed or a lease that cannot be read
+     * might name this account or hold one of its originals, so the call then deletes nothing and reports failure.
      * Returns whether every lease of the account and every original no other lease names is gone.
      */
     fun releaseAccount(account: String): Boolean =
         synchronized(privateShareLock) {
             require(account.isNotBlank())
-            val leases =
-                root
-                    .listFiles()
-                    .orEmpty()
-                    .filter { it.extension == "lease" }
-                    .associateWith(::readPrivateShareJson)
+            if (Files.notExists(root.toPath(), LinkOption.NOFOLLOW_LINKS)) return@synchronized true
+            val listed = root.listFiles() ?: return@synchronized false
+            val leases = listed.filter { it.extension == "lease" }.associateWith(::readPrivateShareJson)
+            if (leases.containsValue(null)) return@synchronized false
             val released = leases.filterValues { it?.optString("account") == account }
             val others = (leases - released.keys).values.map(::leaseUris)
             val failed =
