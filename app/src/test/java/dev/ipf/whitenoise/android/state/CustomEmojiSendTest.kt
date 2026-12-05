@@ -29,6 +29,15 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resume
 
+private val RED_PNG =
+    java.util.Base64.getDecoder().decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+    )
+private val BLUE_PNG =
+    java.util.Base64.getDecoder().decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
+    )
+
 class CustomEmojiSendTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -162,8 +171,8 @@ class CustomEmojiSendTest {
     @Test
     fun readsOnlyUsableEmojiFilesInRequestedOrder() {
         val directory = folder.newFolder("emoji")
-        directory.resolve("party.png").writeBytes(byteArrayOf(1, 2))
-        directory.resolve("wave.webp").writeBytes(byteArrayOf(3))
+        directory.resolve("party.png").writeBytes(RED_PNG)
+        directory.resolve("wave.webp").writeBytes(RED_PNG)
         directory.resolve("odd.img").writeBytes(byteArrayOf(4))
         directory.resolve("huge.png").writeBytes(ByteArray(CustomEmojiStore.MAX_BYTES + 1))
         directory.resolve("bad.code.png").writeBytes(byteArrayOf(6))
@@ -175,7 +184,7 @@ class CustomEmojiSendTest {
             )
         assertEquals(listOf(":wave:", ":party:"), read.map { it.shortcode })
         assertEquals(listOf("image/webp", "image/png"), read.map { it.mediaType })
-        assertArrayEquals(byteArrayOf(1, 2), read.last().bytes)
+        assertArrayEquals(RED_PNG, read.last().bytes)
         assertTrue(readLocalEmojiArtwork(folder.root.resolve("missing"), listOf(":party:")).isEmpty())
     }
 
@@ -194,12 +203,12 @@ class CustomEmojiSendTest {
     fun staleUnsendableFileDoesNotShadowTheSendableOne() {
         val directory = folder.newFolder("emoji")
         directory.resolve("party.img").writeBytes(byteArrayOf(8))
-        directory.resolve("party.png").writeBytes(byteArrayOf(1, 2))
+        directory.resolve("party.png").writeBytes(RED_PNG)
         val listed = directoryListing(directory, "party.img", "party.png")
         assertEquals("party.img", listed.listFiles()!!.first().name)
         val read = readLocalEmojiArtwork(listed, listOf(":party:")).single()
         assertEquals("party.png", read.fileName)
-        assertArrayEquals(byteArrayOf(1, 2), read.bytes)
+        assertArrayEquals(RED_PNG, read.bytes)
     }
 
     /** An oversized first match falls through to the next sendable file, as the picker does. */
@@ -207,7 +216,7 @@ class CustomEmojiSendTest {
     fun oversizedFirstMatchFallsThroughToTheNextSendableFile() {
         val directory = folder.newFolder("emoji")
         directory.resolve("party.gif").writeBytes(ByteArray(CustomEmojiStore.MAX_BYTES + 1))
-        directory.resolve("party.png").writeBytes(byteArrayOf(1, 2))
+        directory.resolve("party.png").writeBytes(RED_PNG)
         val listed = directoryListing(directory, "party.png", "party.gif")
         val read = readLocalEmojiArtwork(listed, listOf(":party:")).single()
         assertEquals("party.png", read.fileName)
@@ -219,12 +228,12 @@ class CustomEmojiSendTest {
     @Test
     fun rereadingAfterAnEditReturnsTheCurrentImage() {
         val directory = folder.newFolder("emoji")
-        directory.resolve("party.png").writeBytes(byteArrayOf(9, 9))
+        directory.resolve("party.png").writeBytes(RED_PNG)
         val first = readLocalEmojiArtwork(directory, listOf(":party:")).single()
-        directory.resolve("party.png").writeBytes(byteArrayOf(7, 7, 7))
+        directory.resolve("party.png").writeBytes(BLUE_PNG)
         val second = readLocalEmojiArtwork(directory, listOf(":party:")).single()
-        assertArrayEquals(byteArrayOf(9, 9), first.bytes)
-        assertArrayEquals(byteArrayOf(7, 7, 7), second.bytes)
+        assertArrayEquals(RED_PNG, first.bytes)
+        assertArrayEquals(BLUE_PNG, second.bytes)
         assertFalse(first.sha256 == second.sha256)
         assertEquals(64, first.sha256.length)
     }
