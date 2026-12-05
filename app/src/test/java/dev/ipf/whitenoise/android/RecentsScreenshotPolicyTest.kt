@@ -44,11 +44,33 @@ class RecentsScreenshotPolicyTest {
     }
 
     @Test
-    @Config(sdk = [30, 33, 34])
-    fun activityExtensionRunsOnEveryApi() {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+    @Config(sdk = [33, 34])
+    fun activityAdapterPassesThePolicyToThePlatformSwitch() {
+        val activity = Robolectric.buildActivity(RecentsRecordingActivity::class.java).setup().get()
 
         activity.applyRecentsScreenshotPolicy(appLockRequired = true)
         activity.applyRecentsScreenshotPolicy(appLockRequired = false)
+
+        assertEquals(listOf(false, true), activity.recentsScreenshotCalls)
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun activityAdapterSkipsThePlatformSwitchBelowApi33() {
+        val activity = Robolectric.buildActivity(RecentsRecordingActivity::class.java).setup().get()
+
+        activity.applyRecentsScreenshotPolicy(appLockRequired = true)
+
+        assertEquals(emptyList<Boolean>(), activity.recentsScreenshotCalls)
+    }
+}
+
+/** Records every value the production adapter hands to the platform's Recents snapshot switch. */
+class RecentsRecordingActivity : ComponentActivity() {
+    val recentsScreenshotCalls = mutableListOf<Boolean>()
+
+    override fun setRecentsScreenshotEnabled(enabled: Boolean) {
+        recentsScreenshotCalls += enabled
+        super.setRecentsScreenshotEnabled(enabled)
     }
 }

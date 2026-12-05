@@ -98,12 +98,11 @@ class MainActivityRecentsSecureFlagCoverageTest {
             "val required = appLock.required" in protection &&
                 "SideEffect { activity?.applyRecentsScreenshotPolicy(required) }" in protection,
         )
+        val policy = appLockSource().substringAfter("fun applyRecentsScreenshotPolicy")
+        assertTrue("the policy and its Activity adapter must not hold FLAG_SECURE", "retainSecureFlag" !in policy)
         assertTrue(
-            "the policy must not hold FLAG_SECURE",
-            "retainSecureFlag" !in
-                appLockSource()
-                    .substringAfter("fun applyRecentsScreenshotPolicy")
-                    .substringBefore("internal fun Activity"),
+            "the Activity adapter must hand the policy to the platform's Recents snapshot switch",
+            "setRecentsScreenshotEnabled(enabled)" in policy.substringAfter("internal fun Activity"),
         )
     }
 
