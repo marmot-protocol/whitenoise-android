@@ -156,6 +156,8 @@ jobs:
           WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX: ${{ secrets.WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX }}
           WHITENOISE_PUSH_RELAY_HINT: ${{ secrets.WHITENOISE_PUSH_RELAY_HINT }}
           EXPECTED_VERSION: ${{ steps.version.outputs.name }}
+          # release.sh checks the Stable promotion on the GitHub API; the read-only token lifts its shared rate limit.
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/prepare-production-release.sh --expected-version "$EXPECTED_VERSION"
 
       - name: Upload verified release bundle
