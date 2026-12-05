@@ -228,22 +228,24 @@ class PdfMetadataEdgeCaseTest {
         assertFalse(bounded.contains("pdfaid:conformance"))
     }
 
-    /** Malformed XML ends the read before later properties while retaining identification already read. */
+    /** A malformed tag or unresolved text entity keeps only the identification read so far. */
     @Test
-    fun archivalIdentificationStopsAtMalformedAttribute() {
-        val packet =
-            """
-            <rdf:RDF xmlns:rdf="$RDF_NAMESPACE" xmlns:a="$PDFA_NAMESPACE">
-              <rdf:Description a:part="2"/>
-              <invalid label="&missing;"/>
-              <rdf:Description a:conformance="U"/>
-            </rdf:RDF>
-            """.trimIndent()
+    fun archivalIdentificationStopsAtMalformedXml() {
+        for (invalid in listOf("<invalid label=unquoted/>", "<invalid>&missing;</invalid>")) {
+            val packet =
+                """
+                <rdf:RDF xmlns:rdf="$RDF_NAMESPACE" xmlns:a="$PDFA_NAMESPACE">
+                  <rdf:Description a:part="2"/>
+                  $invalid
+                  <rdf:Description a:conformance="U"/>
+                </rdf:RDF>
+                """.trimIndent()
 
-        val replacement = PdfXmpPacket.replacing(packet.toByteArray()).head.text()
+            val replacement = PdfXmpPacket.replacing(packet.toByteArray()).head.text()
 
-        assertTrue(replacement.contains("pdfaid:part=\"2\""))
-        assertFalse(replacement.contains("pdfaid:conformance"))
+            assertTrue(replacement.contains("pdfaid:part=\"2\""))
+            assertFalse(replacement.contains("pdfaid:conformance"))
+        }
     }
 
     /** A CRLF in CDATA occupies one character of the property text limit after XML normalization. */

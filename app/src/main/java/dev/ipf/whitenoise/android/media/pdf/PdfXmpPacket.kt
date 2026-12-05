@@ -21,9 +21,9 @@ private val PDFA_VALUES =
 // Longer element text cannot hold an accepted value, so it is not collected.
 private const val MAX_VALUE_CHARS = 64
 
-// XMP nests a few levels and holds at most thousands of elements and attributes; past these the read stops.
+// Bound the depth and work across XML tokens, including ignored text and attributes.
 private const val MAX_DEPTH = 64
-private const val MAX_NODES = 100_000
+private const val MAX_XML_ITEMS = 100_000
 
 private const val LEADING_SPACE = " \t\r\n\u000C"
 
@@ -53,24 +53,25 @@ private class PdfaIdentificationReader {
     fun read(input: Reader) {
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
         parser.setInput(input)
-        var nodes = 0
+        var items = 0
         while (!complete) {
-            val event = parser.next()
-            if (event == XmlPullParser.START_TAG) nodes += 1 + parser.attributeCount
-            if (nodes > MAX_NODES || parser.depth > MAX_DEPTH || reachedEnd(event)) break
+            val event = parser.nextToken()
+            items += if (event == XmlPullParser.START_TAG) 1 + parser.attributeCount else 1
+            if (items > MAX_XML_ITEMS || parser.depth > MAX_DEPTH || reachedEnd(event)) break
             when (event) {
                 XmlPullParser.START_TAG -> startElement()
                 XmlPullParser.END_TAG -> endElement()
-                XmlPullParser.TEXT -> appendText()
+                XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> appendText()
             }
         }
     }
 
-    /** Stops at the closing tag of the first RDF graph or the document root, whichever comes first. */
+    /** Stops at the end of the first graph or root, a DTD, or an unresolved text entity. */
     private fun reachedEnd(event: Int): Boolean =
         when (event) {
-            XmlPullParser.END_DOCUMENT -> true
+            XmlPullParser.END_DOCUMENT, XmlPullParser.DOCDECL -> true
             XmlPullParser.END_TAG -> parser.depth == rdfDepth || parser.depth == 1
+            XmlPullParser.ENTITY_REF -> parser.text == null
             else -> false
         }
 
@@ -172,7 +173,9 @@ private fun pastEnd(
 
 /**
  * Reads PDF/A identification with Android's pull parser, which avoids the native SAX parser's JNI references.
- * Refuses DTDs before parsing and keeps values read before a malformed token or the depth or node limit.
+ * Refuses DTDs before parsing and keeps values read before a parse error or a processing limit.
+ * Android can tolerate unresolved references in attribute values in token mode. Kept PDF/A values still have
+ * to match their allowlists.
  */
 private fun pdfaIdentification(packet: ByteArray): Map<String, String> {
     val text = packetText(packet)
