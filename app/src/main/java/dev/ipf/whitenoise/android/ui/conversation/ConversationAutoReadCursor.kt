@@ -3,9 +3,9 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.whitenoise.android.state.TimelineMessage
 
 /**
- * Tail position captured when a foreground-only auto-read session is stopped
- * by backgrounding. It is independent of the read watermark because an open
- * conversation may mark messages read before speech resumes.
+ * Tail position the live auto-read lane has handled. It is independent of the
+ * read watermark because an open conversation may mark messages read before
+ * they are spoken.
  */
 internal data class ConversationAutoReadCursor(
     val timelineItemId: String?,
@@ -23,7 +23,7 @@ internal fun conversationAutoReadCursor(timeline: List<TimelineMessage>): Conver
 /**
  * Rows that arrived after [cursor]. Exact item identity is preferred while the
  * anchor remains loaded; timeline order keeps the cursor usable if the bounded
- * window trims that anchor before foreground synchronization completes.
+ * window trims that anchor while arrivals are held.
  */
 internal fun conversationMessagesAfterAutoReadCursor(
     timeline: List<TimelineMessage>,

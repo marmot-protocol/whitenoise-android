@@ -3,19 +3,14 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.annotation.SuppressLint
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.TTS_AUTO_READ_MAX_MESSAGES
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
@@ -35,15 +30,8 @@ import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
-
-// Foreground catch-up normally materializes almost immediately. Keep the
-// background-arrival listener bounded so a later, genuinely foreground
-// message does not unexpectedly start an otherwise idle auto-reader.
-private const val TTS_AUTO_READ_RESUME_SYNC_TIMEOUT_MS = 10_000L
 
 /**
  * Small conversation-owned handle for TTS-follow UI events. The expensive
@@ -110,11 +98,10 @@ internal fun rememberConversationTtsFollowHandle(groupIdHex: String): Conversati
 }
 
 /**
- * Owns open-time, live, and foreground-return auto-read orchestration outside
- * ConversationScreen. This is deliberately a code-motion boundary: MDK and
- * the controller remain the source of truth and no new cache is introduced.
- * These lifecycle-coupled effects intentionally share one conversation-owned
- * state boundary so session ownership and resume cursors cannot drift apart.
+ * Owns open-time and live auto-read orchestration outside ConversationScreen.
+ * MDK and the controller remain the source of truth and no new cache is
+ * introduced. Both lanes run in one effect so the live lane's cursor starts
+ * at the tail the open-time backlog already covered.
  */
 @Suppress("CyclomaticComplexMethod", "FunctionNaming", "LongMethod")
 @Composable
@@ -169,83 +156,28 @@ internal fun ConversationTtsAutoReadEffects(
     }
 
     // Auto-read (#1483): once the authoritative transcript can be revealed,
-    // read the unread backlog. The reveal key also restarts a route that was
-    // initially withheld for membership verification.
+    // read the unread backlog, then speak arrivals while the chat stays open.
+    // The reveal key also restarts a route that was initially withheld for
+    // membership verification.
     LaunchedEffect(controller, chatId, transcriptReadyToReveal) {
         if (!transcriptReadyToReveal) return@LaunchedEffect
-        if (appState.ownsTtsAutoReadSession(controller.group.groupIdHex)) return@LaunchedEffect
+        // Rows after this tail belong to the live lane, or to the continuation of a backlog queue started below.
+        val live =
+            lifecycleOwner?.let { owner ->
+                ConversationLiveAutoRead(appState, controller, owner.lifecycle, ::captureAutoReadOwner, ::projectEntry)
+            }
+        // An owned queue already covers the backlog; a finished queue's stale owner key does not.
+        val backlogFree = !appState.ownsActiveTtsAutoReadSession(controller.group.groupIdHex)
         val canCommit = captureAutoReadOwner()
-        if (!canCommit()) return@LaunchedEffect
-        val entries = autoReadBacklogEntries()
+        val entries = if (backlogFree && canCommit()) autoReadBacklogEntries() else emptyList()
         if (entries.isNotEmpty()) appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit)
+        live?.listen()
     }
 
     // The process-owned continuation consumes complete native batches, including
     // while this screen is disposed. A second UI observer would compete with it.
-
-    // On a real foreground return, narrate rows materialized after the paused
-    // timeline cursor without replacing a newer manual/active speech session.
-    var autoReadResumeCursor by
-        remember(controller, chatId) {
-            mutableStateOf(conversationAutoReadCursor(controller.timeline))
-        }
-    var autoReadResumeGeneration by remember(controller, chatId) { mutableLongStateOf(0L) }
-    var handledAutoReadResumeGeneration by remember(controller, chatId) { mutableLongStateOf(0L) }
-    DisposableEffect(controller, chatId, lifecycleOwner) {
-        if (lifecycleOwner == null) {
-            onDispose { }
-        } else {
-            var hadPaused = false
-            val observer =
-                LifecycleEventObserver { _, event ->
-                    when (event) {
-                        Lifecycle.Event.ON_PAUSE -> {
-                            autoReadResumeCursor = conversationAutoReadCursor(controller.timeline)
-                            hadPaused = true
-                        }
-                        Lifecycle.Event.ON_RESUME ->
-                            if (hadPaused) {
-                                hadPaused = false
-                                autoReadResumeGeneration += 1L
-                            }
-                        else -> Unit
-                    }
-                }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-        }
-    }
-    LaunchedEffect(controller, chatId, autoReadResumeGeneration, transcriptReadyToReveal) {
-        if (autoReadResumeGeneration == 0L) return@LaunchedEffect
-        if (autoReadResumeGeneration <= handledAutoReadResumeGeneration) return@LaunchedEffect
-        // Claim before reveal/policy/projection work. A resume while hidden is
-        // owned by the open-time backlog when reveal later changes, and a
-        // cancelled visible attempt cannot resurrect after another hide/reveal.
-        handledAutoReadResumeGeneration = autoReadResumeGeneration
-        if (!transcriptReadyToReveal) return@LaunchedEffect
-        if (!appState.ttsCanOfferPlayback) return@LaunchedEffect
-        if (!appState.isConversationAutoRead(controller.group.groupIdHex)) return@LaunchedEffect
-        val canCommit = captureAutoReadOwner()
-        if (!canCommit()) return@LaunchedEffect
-        val cursor = autoReadResumeCursor
-        val entries =
-            withTimeoutOrNull(TTS_AUTO_READ_RESUME_SYNC_TIMEOUT_MS) {
-                snapshotFlow {
-                    conversationMessagesAfterAutoReadCursor(controller.timeline, cursor)
-                        .take(TTS_AUTO_READ_MAX_MESSAGES * 2)
-                }.map { messages ->
-                    messages.mapNotNull { message -> projectEntry(message.record) }
-                }.first { it.isNotEmpty() }
-            } ?: return@LaunchedEffect
-        val ttsState = appState.ttsController.state.value
-        if (ttsState is TtsState.Speaking ||
-            ttsState is TtsState.Paused ||
-            ttsState is TtsState.Preparing
-        ) {
-            return@LaunchedEffect
-        }
-        appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit)
-    }
+    // The live lane only starts a queue when playback is idle, including for rows
+    // that arrived while the app was in the background.
 }
 
 /**
@@ -430,7 +362,7 @@ internal fun ConversationTtsFollowEffects(
 }
 
 /** Uses the actual loaded roster for foreground/backlog narration, with conservative unresolved fallback. */
-private suspend fun projectConversationTtsEntry(
+internal suspend fun projectConversationTtsEntry(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     record: AppMessageRecordFfi,

@@ -117,37 +117,86 @@ class TtsAutoReadWiringCoverageTest {
 
     /** Withheld notification transcripts must gate every automatic speech lane, not only paint. */
     @Test
-    fun notificationTranscriptRevealOwnsOpenLiveAndResumeAutoRead() {
+    fun notificationTranscriptRevealOwnsOpenAndLiveAutoRead() {
         val effects = source("ui/conversation/ConversationTtsEffects.kt").replace(Regex("\\s+"), " ")
         val screen = source("ui/conversation/ConversationScreen.kt").replace(Regex("\\s+"), " ")
+        val open = effects.substringAfter("LaunchedEffect(controller, chatId, transcriptReadyToReveal) {")
 
         assertTrue(
             "the screen must pass the same reveal owner used by paint and accessibility",
             "transcriptReadyToReveal = transcriptReadyToReveal" in screen,
         )
         assertTrue(
-            "open-time auto-read must restart only for a revealed transcript",
+            "automatic speech must restart only for a revealed transcript",
             effects
                 .split("LaunchedEffect(controller, chatId, transcriptReadyToReveal)")
                 .size == 2,
         )
         assertTrue(
-            "foreground-return auto-read must retry when the withheld transcript reveals",
-            "LaunchedEffect(controller, chatId, autoReadResumeGeneration, transcriptReadyToReveal)" in effects,
+            "open and live speech must fail closed before any projection work",
+            open.trimStart().startsWith("if (!transcriptReadyToReveal) return@LaunchedEffect"),
         )
         assertTrue(
-            "a hidden or cancelled resume generation must not replay when reveal changes",
-            "handledAutoReadResumeGeneration = autoReadResumeGeneration" in effects,
+            "the live lane must run inside the reveal-gated effect, after the backlog attempt",
+            open.indexOf("autoReadBacklogEntries()") in 0 until open.indexOf("live?.listen()"),
         )
         assertTrue(
-            "open and resume speech must fail closed before their cancellable projection work",
-            effects
-                .split("if (!transcriptReadyToReveal) return@LaunchedEffect")
-                .size > 2,
+            "reveal must not replace an already owned queue, and a finished queue's stale key must not block it",
+            "val backlogFree = !appState.ownsActiveTtsAutoReadSession(controller.group.groupIdHex)" in open &&
+                "if (backlogFree && canCommit()) autoReadBacklogEntries()" in open,
+        )
+        assertFalse(
+            "no separate foreground-return lane may compete with the live lane",
+            "autoReadResumeGeneration" in effects || "LifecycleEventObserver" in effects,
+        )
+    }
+
+    /** Arrivals in an open chat start a queue only when idle and visible, and never read the reader's own messages. */
+    @Test
+    fun liveArrivalsStartOnlyIdleVisibleIncomingSpeechAfterConsent() {
+        val live = ownSource("ui/conversation/ConversationLiveAutoRead.kt")
+        val flat = live.replace(Regex("\\s+"), " ")
+        val start = live.functionBody("start").replace(Regex("\\s+"), " ")
+
+        assertTrue(
+            "the reader's own, invalidated and deleted messages must never be spoken",
+            "!controller.isMessageMine(row.record)" in live &&
+                "!row.record.invalidated" in live &&
+                "row.projected?.invalidationStatus == null" in live &&
+                "!controller.isMessageDeleted(row.record.messageIdHex)" in live,
         )
         assertTrue(
-            "reveal must not replace an already owned background queue",
-            "if (appState.ownsTtsAutoReadSession(controller.group.groupIdHex)) return@LaunchedEffect" in effects,
+            "playback transitions must be observed as a flow, not only on timeline changes",
+            "combine(" in flat && "appState.ttsController.state," in flat && "lifecycle.currentStateFlow" in flat,
+        )
+        assertTrue(
+            "only idle playback may start a queue; an owned queue is left to the continuation",
+            "is TtsState.Idle -> ConversationLivePlayback.Idle" in flat &&
+                "if (eligible && playback == ConversationLivePlayback.Idle)" in flat,
+        )
+        assertTrue(
+            "a window detached from the live tail must not treat paged rows as arrivals",
+            "!controller.hasMoreAfterTimeline" in flat && "attachedToLiveTail && attachedBefore" in flat,
+        )
+        assertTrue(
+            "the start must capture ownership and the playback guard before projection",
+            start.indexOf("captureOwner()") in 0 until start.indexOf("project(row.record)") &&
+                start.indexOf("speechStartProjectionGuard()") in 0 until start.indexOf("project(row.record)"),
+        )
+        assertTrue(
+            "commit must recheck ownership, visibility and every row",
+            "fun canCommit(): Boolean = ownerIsCurrent() && visible() && rowsStillSpeakable()" in start,
+        )
+        val consent = start.indexOf("appState.confirmTtsPlaybackTrust(locale)")
+        assertTrue(
+            "consent must come before auto-read speech, in the language it reads",
+            consent >= 0 && consent < start.indexOf("appState.speakAloudAutoRead(group, entries, locale,"),
+        )
+        assertTrue("live speech must claim auto-read ownership", "canCommit = ::canCommit" in start)
+        assertFalse("live speech must not use manual-only speech", "appState.speakAloud(" in live)
+        assertTrue(
+            "a stale key from a finished queue must not count as an active session",
+            "ownsTtsAutoReadSession(groupIdHex) && ttsController.state.value !is TtsState.Idle" in flat,
         )
     }
 
@@ -159,18 +208,11 @@ class TtsAutoReadWiringCoverageTest {
             effects
                 .substringAfter("LaunchedEffect(controller, chatId, transcriptReadyToReveal)")
                 .substringBefore("// The process-owned continuation")
-        val resume =
-            effects
-                .substringAfter("LaunchedEffect(controller, chatId, autoReadResumeGeneration")
-                .substringBefore("private suspend fun WhiteNoiseAppState.startAutoReadAfterConsent(")
         val startCall = "appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit)"
-        for ((effect, projection) in listOf(open to "autoReadBacklogEntries()", resume to "withTimeoutOrNull(")) {
-            val capture = effect.indexOf("val canCommit = captureAutoReadOwner()")
-            val projected = effect.indexOf(projection)
-            val start = effect.indexOf(startCall)
-            assertTrue(capture >= 0 && capture < projected && projected < start)
-            assertFalse("auto-read starts only through the consent helper", "speakAloudAutoRead(" in effect)
-        }
+        val capture = open.indexOf("val canCommit = captureAutoReadOwner()")
+        val projected = open.indexOf("autoReadBacklogEntries()")
+        assertTrue(capture >= 0 && capture < projected && projected < open.indexOf(startCall))
+        assertFalse("auto-read starts only through the consent helper", "speakAloudAutoRead(" in open)
         assertTrue("if (entries.isNotEmpty()) $startCall" in open.replace(Regex("\\s+"), " "))
         // The helper asks consent for the language it then reads in, and a refused or discarded answer returns first.
         val helper = effects.functionBody("startAutoReadAfterConsent").replace(Regex("\\s+"), " ")
