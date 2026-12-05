@@ -264,6 +264,29 @@ class AndroidTtsSpeechEngineTest {
         assertEquals(0, tts.spoken)
     }
 
+    @Test
+    fun providerChangeRetiresApprovalBeforeAnyMoreTextLeavesTheApp() {
+        val tts = CapturingTextToSpeech(RuntimeEnvironment.getApplication())
+        var current = true
+        var retirements = 0
+        val engine =
+            AndroidTtsSpeechEngine(
+                tts,
+                onConnectionUncertain = { retirements++ },
+                handOff = inline,
+                providerRouteIsCurrent = { current },
+            )
+        engine.speak("Approved text", "first")
+        assertEquals("first", tts.lastUtteranceId)
+
+        current = false
+        engine.speak("Queued text", "later")
+
+        assertEquals("first", tts.lastUtteranceId)
+        assertEquals(1, retirements)
+        assertEquals(TextToSpeech.ERROR, engine.speak("Other text", "retry"))
+    }
+
     /** A failed framework call retires authorization for all later chunks on that adapter. */
     @Test
     fun frameworkFailureRetiresTheConnectionEvenWhenTheSameObjectRecovers() {

@@ -103,12 +103,29 @@ class AppReadAloudLanguageRecheckTest {
             assertTrue(readAloud.ttsLacksVoiceFor(Locale.GERMANY))
         }
 
+    @Test
+    fun timedOutLanguageRecheckDropsAnEngineFromAChangedRoute() =
+        runBlocking {
+            val first = frenchOnly()
+            val hung = frenchOnly()
+            val recovered = frenchOnly()
+            readAloud = readAloudOver(first, hung, recovered, silent = hung)
+            assertTrue(confirmIn(Locale.US))
+
+            catalog.packages = listOf(ENGINE, LOCAL_ENGINE)
+            Locale.setDefault(Locale.GERMANY)
+            confirmIn(Locale.GERMANY)
+            assertNull(readAloud.attachedTtsHandle)
+
+            assertTrue(confirmIn(Locale.GERMANY))
+            assertSame(recovered, readAloud.attachedTtsHandle?.textToSpeech)
+        }
+
     /**
-     * A language recheck that finds a new unrecognized default beside the local engine publishes the fresh engine list,
-     * which needs the user's choice, rather than keeping the old engine.
+     * A language recheck attaches the new system default, which still needs consent before speech.
      */
     @Test
-    fun languageRecheckPublishesAnEngineChoice() =
+    fun languageRecheckAttachesNewDefaultWithoutConsent() =
         runBlocking {
             val local = frenchOnly()
             val vendor = frenchOnly()
@@ -124,7 +141,8 @@ class AppReadAloudLanguageRecheckTest {
             readAloud.refreshTtsAvailability()
 
             assertEquals(listOf(LOCAL_ENGINE, ENGINE), readAloud.ttsResolution?.engines?.map { it.packageName })
-            assertNull("the user must choose an engine", readAloud.attachedTtsHandle)
+            assertSame(vendor, readAloud.attachedTtsHandle?.textToSpeech)
+            assertTrue(readAloud.ttsEngineNeedsAcknowledgment())
         }
 
     /** Asks consent for a start in [locale], failing rather than waiting if a prompt opens. */

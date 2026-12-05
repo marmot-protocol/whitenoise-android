@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatformSession.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Dictation platform-error cause mapping",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatformSession.kt",
+        "anchor": "val mapped = error.toConversationDictationFailure()",
+        "test_ids": [
+          "DIC-003"
+        ]
+      },
+      {
+        "surface": "Verified offline session readiness releases buffered dictation audio",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatformSession.kt",
+        "anchor": "callerAudio?.allowProviderAudio()",
+        "test_ids": [
+          "DIC-014"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
