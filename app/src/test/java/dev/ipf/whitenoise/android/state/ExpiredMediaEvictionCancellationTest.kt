@@ -29,10 +29,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.lang.reflect.Proxy
-import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -299,12 +297,7 @@ class ExpiredMediaEvictionCancellationTest {
                 awaitConversationCondition { entered.count == 0L }
 
                 controller.onCleared()
-                if (freshCardAfterClose) {
-                    // The new card's write lands after the boundary the sweep captured while the chat was open.
-                    ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
-                    postConversationCard(notifications)
-                    ConversationCardPostedRegistry.markPosted(card.tag, card.id) // As the app's publisher records it.
-                }
+                if (freshCardAfterClose) postCardAfterTheSweepBoundary(notifications)
                 reported.countDown()
                 val scopeJob = checkNotNull(controller.controllerScope.coroutineContext[Job])
                 awaitConversationCondition { scopeJob.isCompleted }
@@ -342,6 +335,17 @@ class ExpiredMediaEvictionCancellationTest {
             timelineScripts = listOf(ScriptedConversationTimelineSubscription(page)),
             group = conversationTimelineTestGroup(),
         )
+    }
+
+    /**
+     * The sweep captured its boundary from the wall clock while the chat was open. Waiting for the next millisecond
+     * keeps the new card's write strictly after it, as a later message's would be.
+     */
+    private fun postCardAfterTheSweepBoundary(notifications: NotificationManager) {
+        val closedAtMillis = System.currentTimeMillis()
+        while (System.currentTimeMillis() <= closedAtMillis) Thread.sleep(1)
+        postConversationCard(notifications)
+        ConversationCardPostedRegistry.markPosted(card.tag, card.id) // As the app's publisher records it.
     }
 
     private fun postConversationCard(notifications: NotificationManager) {
