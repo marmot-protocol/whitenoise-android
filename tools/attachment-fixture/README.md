@@ -322,7 +322,9 @@ the Pixel results recorded so far and which criteria the gate still does not cov
 `GeneratedDocumentProvider`, picked through the composer's own document reader. A file at the per-file ceiling sends
 with bounded heap and progress through every step, a 256 MiB send is cancelled while it uploads, and a 64 MiB send
 fails against a closed port and then succeeds on Retry. `large_send_checker.py` judges the facts against the
-fixture's upload ledger.
+fixture's upload ledger. The ceiling scenario samples Java and native heap from before document preparation through
+publication, including the provider/hash checks. Preparation and upload-to-publication elapsed times are reported
+separately. The checker requires the wider measurement scope so an older upload-only test APK cannot qualify it.
 
 The run needs three times the large file plus 2 GiB free on the device, and refuses to start without it. It
 records the free storage before and after, so anything left behind shows in the report. On a physical device it
