@@ -19,6 +19,7 @@
     "conversation/ConversationScreen.kt": "Reverse transcript, incoming/outgoing/system rows, loading/history/search/selection, keyboard and measured floating composer overlap; preserve newest row readability.",
     "conversation/PollCreateDialog.kt": "Create/edit poll option form, keyboard, validity/error/busy and overflowing option list.",
     "conversation/PollVotesSheet.kt": "Loading/empty/result/paged votes and retry/load-more footers.",
+    "conversation/ConversationSyncNotice.kt": "Sync details sheet: optional live sync line above the recovery card, long recovery text at large font.",
     "conversation/GroupSystemRow.kt": "System-row native context menu open/closed and overflow.",
     "conversation/TtsTransportRatePicker.kt": "Read-aloud rate menu open/closed, selected rate and overflow.",
     "conversation/agent": "Agent activity sheet, expandable work and history paging in a bounded viewport; composer agent menu and option pages with many agents, settings or options in a bounded popup.",
@@ -435,7 +436,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt",
       "calls": {
         "LazyColumn": 1
       },
@@ -482,6 +483,21 @@
       "family": "conversation/PollCreateDialog.kt",
       "policy": "ordinary",
       "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/ConversationSyncNotice.kt",
+      "policy": "ordinary",
+      "test_ids": [
+        "GRP-052",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -938,20 +954,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/AppMenus.kt",
-      "calls": {
-        "AnimatedDropdownMenu": 1
-      },
-      "family": "design",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
       "calls": {
         "SettingsList": 1
@@ -1011,7 +1013,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
       "calls": {
         "fadingVerticalScroll": 1
       },
@@ -1309,20 +1311,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileQrSheet.kt",
-      "calls": {
-        "fadingVerticalScroll": 1
-      },
-      "family": "profile",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
       "calls": {
         "fadingVerticalScroll": 1
@@ -1481,8 +1469,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
       "calls": {
-        "SettingsList": 1,
-        "fadingVerticalScroll": 1
+        "SettingsList": 1
       },
       "family": "settings",
       "policy": "ordinary",
@@ -1767,6 +1754,34 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DonateScreen.kt",
       "calls": {
         "whiteNoiseVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
       },
       "family": "settings",
       "policy": "ordinary",

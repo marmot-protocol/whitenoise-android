@@ -25,20 +25,6 @@ internal fun ConversationController.pruneConfirmedOptimisticMessages() {
     ).forEach(optimisticMessages::remove)
 }
 
-/** Settles reaction overlays once the authoritative projection matches their intended state. */
-internal fun ConversationController.pruneConfirmedOptimisticReactions() {
-    if (optimisticReactionChanges.isEmpty() && unprojectedOwnReactions.isEmpty()) return
-    confirmedOptimisticReactionKeys(
-        activeAccountIdHex = conversationAccountIdHex,
-        optimisticChanges = optimisticReactionChanges,
-        confirmedSendersByTarget = baseReactionSenders(),
-        references = window.frame?.references,
-    ).forEach(optimisticReactionChanges::remove)
-    unprojectedOwnReactions.removeAll { (target, emoji) ->
-        window.references(target)?.reactions?.viewerReactedTo(emoji) == true
-    }
-}
-
 /** Only newly delivered live events are timed; initial, paging and refresh rows are excluded. */
 internal fun ConversationController.recordMembershipProjectionArrival(change: TimelineMessageChangeFfi.Upsert) {
     if (change.trigger != TimelineUpdateTriggerFfi.NEW_MESSAGE &&
@@ -185,12 +171,9 @@ internal fun ConversationController.upsertProjectedRecord(
                 ).takeIf { reconcileOptimistic }
             }
     acceptedPendingOptimisticId?.let { optimisticId ->
-        appState.commitOptimisticSentPreview(
-            accountRef = conversationAccountRef,
-            groupIdHex = record.groupIdHex,
-            optimisticMessageIdHex = optimisticId,
-            confirmedMessageIdHex = record.messageIdHex,
-        )
+        appState
+            .boundChats(conversationAccountRef)
+            ?.commitOptimisticSentPreview(record.groupIdHex, optimisticId, record.messageIdHex)
     }
     retentionAtSendSeconds =
         retentionAtSendForProjection(
@@ -423,12 +406,12 @@ internal fun ConversationController.trimLiveTimelineWindow(maxItems: Int) {
 }
 
 internal fun ConversationController.pruneMessageOverlaysToWindow() {
-    if (deletedMessageIds.isEmpty() && optimisticReactionChanges.isEmpty()) return
+    if (deletedMessageIds.isEmpty() && !reactionState.hasOptimisticChanges) return
     val optimisticIds = optimisticMessages.values.map { it.record.messageIdHex }
     val overlayTargets =
         buildList {
             addAll(deletedMessageIds)
-            optimisticReactionChanges.values.forEach { add(it.targetMessageId) }
+            addAll(reactionState.optimisticTargets)
         }
     val retained =
         retainedMessageOverlayTargets(
@@ -439,7 +422,7 @@ internal fun ConversationController.pruneMessageOverlaysToWindow() {
     if (deletedMessageIds.any { it !in retained }) {
         deletedMessageIds = deletedMessageIds.filterTo(linkedSetOf()) { it in retained }
     }
-    optimisticReactionChanges.entries.removeAll { (_, change) -> change.targetMessageId !in retained }
+    reactionState.retainOptimisticTargets(retained)
 }
 
 /** Projects one MDK row with its authoritative rank and any transient display bridge. */

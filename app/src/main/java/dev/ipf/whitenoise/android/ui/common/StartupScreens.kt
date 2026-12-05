@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,11 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 
@@ -28,10 +32,17 @@ import dev.ipf.whitenoise.android.state.ErrorPresentation
 internal fun StartupProgressContent() {
     StateProgressPage(
         modifier = Modifier.testTag(STARTUP_LOADING_TEST_TAG),
-        icon = R.drawable.ic_white_noise_mark,
         progressLabel = stringResource(R.string.startup_loading_message),
-    )
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_white_noise_mark),
+            contentDescription = null,
+            modifier = Modifier.size(96.dp).testTag(STARTUP_MARK_TEST_TAG),
+        )
+    }
 }
+
+internal const val STARTUP_MARK_TEST_TAG = "startup-mark"
 
 /**
  * Startup-only recovery preserves the native retry grant and safe report while adopting prototype chrome.

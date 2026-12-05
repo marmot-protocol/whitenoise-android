@@ -24,6 +24,18 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
+ * Returns once [thread] is parked in a timed wait, which for a caller of the automatic lane means it has joined
+ * the line, so the next caller a test starts arrives behind it.
+ */
+internal fun awaitTimedWait(thread: Thread) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+    while (thread.state != Thread.State.TIMED_WAITING) {
+        check(System.nanoTime() < deadline) { "The caller never reached its timed wait" }
+        Thread.yield()
+    }
+}
+
+/**
  * Starts one decode on its own thread, in [domain]. The source is one byte [value], or, with [sized], [value]
  * bytes long, so an endpoint can tell inputs apart by their declared length.
  */

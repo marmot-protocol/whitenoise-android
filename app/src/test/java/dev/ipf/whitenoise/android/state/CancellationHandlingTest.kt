@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.conversationControllerSource
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -46,19 +45,10 @@ class CancellationHandlingTest {
     @Test
     fun issue1457FallbackSitesUseCancellationSafeWrappers() {
         val appState = appStateSource().readText()
-        val forwardText = sourceFile("AppStateForwarding.kt").readText().functionBody("forwardText")
-        val wrapperStart = forwardText.indexOf("runCatchingCancellable {")
-        assertTrue("forwardText must use cancellation-safe result handling", wrapperStart >= 0)
-        val wrapperBrace = forwardText.indexOf('{', wrapperStart)
-        val wrappedBlock = forwardText.kotlinBlockFrom(wrapperBrace, "forwardText cancellation-safe wrapper")
-        val failureHandler = forwardText.indexOf(".onFailure", wrapperBrace + wrappedBlock.length)
-
-        assertTrue("forwardText send must stay inside the cancellation-safe wrapper", "sendText(" in wrappedBlock)
-        assertTrue("forwardText failure handler must follow the wrapped send", failureHandler >= 0)
-        assertFalse("forwardText must not use plain runCatching around sendText", Regex("""runCatching\s*\{[^}]*sendText""").containsMatchIn(forwardText))
+        val profilePresentations = sourceFile("AppProfilePresentations.kt").readText()
 
         val compactAppState =
-            (appState + sourceFile("AppStateRelayLists.kt").readText())
+            (appState + sourceFile("AppStateRelayLists.kt").readText() + profilePresentations)
                 .replace(Regex("""\s+"""), " ")
                 .replace(Regex("""\s+\."""), ".")
         listOf(
@@ -88,7 +78,7 @@ class CancellationHandlingTest {
         }
 
         assertNotificationIdentityReadPreservesCancellation(appState)
-        assertLocalProfileReadUsesExtractedBoundary(appState)
+        assertLocalProfileReadUsesExtractedBoundary(profilePresentations)
 
         val controllers = conversationControllerSource()
         val unsafeRelayHealth = "runCatching { appState.marmotIo { relayHealth() } }.getOrNull()"
@@ -132,10 +122,10 @@ class CancellationHandlingTest {
     }
 
     /** Pins production adapter wiring while executable tests audit the extracted fallback behavior. */
-    private fun assertLocalProfileReadUsesExtractedBoundary(appState: String) {
-        assertTrue("local profile adapter must exist", "internal suspend fun loadAccountSwitchProfileSeed(" in appState)
+    private fun assertLocalProfileReadUsesExtractedBoundary(source: String) {
+        assertTrue("local profile adapter must exist", "internal suspend fun loadAccountSwitchProfileSeed(" in source)
         val adapter =
-            appState
+            source
                 .substringAfter("internal suspend fun loadAccountSwitchProfileSeed(")
                 .substringBefore("/**")
                 .replace(Regex("""\s+"""), " ")

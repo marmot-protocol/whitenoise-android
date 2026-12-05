@@ -20,11 +20,27 @@
         ]
       },
       {
+        "surface": "Retention sweep follows the loaded signing-account inventory",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "DisappearingMessageSweepWorker.observeAccountInventory(",
+        "test_ids": [
+          "GRP-017"
+        ]
+      },
+      {
         "surface": "Native library prewarm launched off the main thread when the runtime is first requested",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
         "anchor": "prewarmNativeLibrary(this@WhiteNoiseApplication)",
         "test_ids": [
           "INT-003"
+        ]
+      },
+      {
+        "surface": "Interrupted push-wake check held until the main screen's first frame, immediate for a start with no screen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "pushWakeRecoveryStart.attach(this)",
+        "test_ids": [
+          "NTF-066"
         ]
       }
     ]

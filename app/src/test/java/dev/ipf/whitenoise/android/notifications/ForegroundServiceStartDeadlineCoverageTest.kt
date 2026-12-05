@@ -215,13 +215,97 @@ class ForegroundServiceStartDeadlineCoverageTest {
             )
         assertTrue("stopForeground must run only when stopSelfResult returns true", "stopForeground(" in gateBranch)
         val onStart = source.functionBody("onStartCommand")
-        val startForegroundIndex = onStart.indexOf("startForeground(")
-        assertTrue("onStartCommand must call startForeground", startForegroundIndex >= 0)
+        val startForegroundIndex = onStart.indexOf("promoteForeground(")
+        assertTrue("onStartCommand must promote through promoteForeground", startForegroundIndex >= 0)
         val earlyStops = Regex("""\bstopForegroundIfStopped\s*\(""").findAll(onStart).toList()
         assertTrue("onStartCommand must route early stops through stopForegroundIfStopped", earlyStops.isNotEmpty())
         earlyStops.forEach { stop ->
             assertTrue("TTS must promote before stopping", stop.range.first > startForegroundIndex)
         }
+    }
+
+    /**
+     * TTS promotes only through one typed, contained `ServiceCompat.startForeground` call, and playback state
+     * updates repost through NotificationManager instead of re-entering startForeground (#4584).
+     */
+    @Test
+    fun ttsServicePromotesTypedOnceAndUpdatesStateThroughNotify() {
+        val source = appModuleSource(TTS_PATH).withoutComments()
+        val promote = source.functionBody("promoteForeground")
+        val promoteStart = source.indexOf(promote)
+        val startCalls = Regex("""\bstartForeground\s*\(""").findAll(source).toList()
+        assertEquals("TtsPlaybackForegroundService must call startForeground from one site", 1, startCalls.size)
+        assertTrue(
+            "the only startForeground call must live inside promoteForeground",
+            startCalls.single().range.first in promoteStart until promoteStart + promote.length,
+        )
+        assertTrue(
+            "promotion must use ServiceCompat.startForeground with the mediaPlayback type",
+            Regex("""ServiceCompat\.startForeground\([\s\S]*?FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK""")
+                .containsMatchIn(promote),
+        )
+        listOf("IllegalStateException", "SecurityException").forEach { rejection ->
+            assertTrue(
+                "promoteForeground must contain a platform $rejection",
+                Regex("""catch\s*\(\s*\w+\s*:\s*$rejection\s*\)""").containsMatchIn(promote),
+            )
+        }
+        val onStart = source.functionBody("onStartCommand")
+        val rejectedBranch =
+            requireBranch(
+                body = onStart,
+                gate = Regex("""if\s*\(\s*needsPromotion\(isActionStart\)\s*&&\s*!promoteForeground\("""),
+                missingMessage = "onStartCommand must handle a rejected promotion",
+                description = "rejected promotion branch in onStartCommand",
+            )
+        assertTrue(
+            "a rejected promotion must stop the session only after its startId stops the service",
+            Regex("""if\s*\(\s*stopForegroundIfStopped\(startId\)\s*\)\s*host\?\.let\s*\{\s*stopSessionIfCurrent\(""")
+                .containsMatchIn(rejectedBranch),
+        )
+        // Any reference counts, so a callable reference (::promoteForeground) cannot slip past.
+        val promoteReferences = Regex("""\bpromoteForeground\b""").findAll(source).count()
+        assertEquals("promoteForeground must be declared once and used only from onStartCommand", 2, promoteReferences)
+        val observe = source.functionBody("observe")
+        assertFalse("observed state must never re-promote", "promoteForeground" in observe)
+        assertTrue("observed state must repost the notification", "updateNotification(" in observe)
+        assertTrue(
+            "updateNotification must post through NotificationManager.notify",
+            Regex("""\.notify\(\s*NOTIFICATION_ID\b""").containsMatchIn(source.functionBody("updateNotification")),
+        )
+    }
+
+    /**
+     * Only a startService() notification action on an already-promoted TTS service skips promotion, and
+     * the promoted flag is set only by a successful promotion and cleared by an accepted stop (#4584).
+     */
+    @Test
+    fun ttsServiceSkipsPromotionOnlyForActionsOnAPromotedService() {
+        val source = appModuleSource(TTS_PATH).withoutComments()
+        val onStart = source.functionBody("onStartCommand")
+        val promote = source.functionBody("promoteForeground")
+        val promoteStart = source.indexOf(promote)
+        assertTrue(
+            "only an action start on an already-promoted service may skip promotion",
+            Regex(
+                """fun\s+needsPromotion\(isActionStart:\s*Boolean\):\s*Boolean\s*=""" +
+                    """\s*!\(\s*isActionStart\s*&&\s*promoted\s*\)""",
+            ).containsMatchIn(source),
+        )
+        assertTrue(
+            "isActionStart must mean a startService() notification action, never a startForegroundService() start",
+            Regex("""val\s+isActionStart\s*=\s*intent\?\.action\s*!=\s*null""").containsMatchIn(onStart),
+        )
+        val promotedTrue = Regex("""\bpromoted\s*=\s*true\b""").findAll(source).toList()
+        assertEquals("promoted may be set only after a successful promotion", 1, promotedTrue.size)
+        assertTrue(
+            "promoted = true must live inside promoteForeground",
+            promotedTrue.single().range.first in promoteStart until promoteStart + promote.length,
+        )
+        assertTrue(
+            "a service that actually stops must clear promoted",
+            Regex("""\bpromoted\s*=\s*false\b""").containsMatchIn(source.functionBody("stopForegroundIfStopped")),
+        )
     }
 
     /** Manifest must keep specialUse declared on the shared foreground host used for capture teardown. */

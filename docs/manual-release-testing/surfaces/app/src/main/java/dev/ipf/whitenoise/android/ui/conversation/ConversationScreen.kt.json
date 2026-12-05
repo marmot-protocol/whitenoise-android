@@ -4,46 +4,11 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "A short cached transcript paints in the frame that measures it",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "if (transcriptRevealReady()) {",
-        "test_ids": [
-          "NAV-015"
-        ]
-      },
-      {
-        "surface": "Empty timeline recovery clears the composer",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": ".padding(bottom = overlayPadding)",
-        "test_ids": [
-          "GRP-039"
-        ]
-      },
-      {
-        "surface": "share_import_recovered_limit",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.share_import_recovered_limit",
-        "test_ids": [
-          "SYS-005"
-        ]
-      },
-      {
         "surface": "Jump-to-newest badge count owner",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "rememberConversationUnreadBadge(",
         "test_ids": [
           "CON-003"
-        ]
-      },
-      {
-        "surface": "ConversationLoadErrorContent",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "fun ConversationLoadErrorContent(",
-        "test_ids": [
-          "CON-001",
-          "NTF-009",
-          "FIND-013",
-          "FIND-014"
         ]
       },
       {
@@ -65,14 +30,6 @@
         ]
       },
       {
-        "surface": "Staged attachment send claimed once for keyboard and dictation Send",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "attachmentSendClaim.send(",
-        "test_ids": [
-          "DIC-008"
-        ]
-      },
-      {
         "surface": "Compact conversation keyboard shortcut ownership",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "ChatsReturnShortcut(",
@@ -91,43 +48,11 @@
     ],
     "settings_controls": [
       {
-        "surface": "string:close",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.close",
-        "test_ids": [
-          "MED-008"
-        ]
-      },
-      {
-        "surface": "Retryable exact-message jump notice",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.error_loaded_content_kept",
-        "test_ids": [
-          "CON-003"
-        ]
-      },
-      {
         "surface": "Authoritative missing reply-target notice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "R.string.toast_original_message_unavailable",
         "test_ids": [
           "CON-003"
-        ]
-      },
-      {
-        "surface": "string:refresh",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.refresh",
-        "test_ids": [
-          "MED-008"
-        ]
-      },
-      {
-        "surface": "string:you",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.you",
-        "test_ids": [
-          "MED-008"
         ]
       }
     ],
@@ -141,35 +66,11 @@
         ]
       },
       {
-        "surface": "Share-owned attachment discard storage recovery",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.share_import_storage",
-        "test_ids": [
-          "SYS-005"
-        ]
-      },
-      {
         "surface": "Settled visible-read retry on resume and manual-reminder changes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "observeConversationVisibleReads(",
         "test_ids": [
           "CHL-008"
-        ]
-      },
-      {
-        "surface": "Wave sends a mention without changing the composer draft",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "onWave =",
-        "test_ids": [
-          "CON-019"
-        ]
-      },
-      {
-        "surface": "R.string.send_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.send_failed",
-        "test_ids": [
-          "MED-008"
         ]
       },
       {
@@ -181,35 +82,11 @@
         ]
       },
       {
-        "surface": "Composer callbacks retain the displayed dictation revision",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "conversationDictationDraftWriter(",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "DM trace attribution and owner-approved diagnostic export",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "RecordDmConversationFirstFrame(",
         "test_ids": [
           "SEC-009"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Mention landings retain only normal transcript tail clearance",
-        "anchor": "conversationTimelineContentPadding(",
-        "test_ids": [
-          "CON-032"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Actual first painted transcript composition evidence",
-        "anchor": "ConversationTranscriptDrawProbe.drawn(",
-        "test_ids": [
-          "CON-033"
         ]
       },
       {
@@ -253,43 +130,11 @@
         ]
       },
       {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Local clipboard draft persistence does not consume a new navigation-entry keyboard restore",
-        "anchor": "composerAutoFocusConsumed.value = true",
-        "test_ids": [
-          "CON-013"
-        ]
-      },
-      {
-        "surface": "Media source uses the current clear reading viewport",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "readingViewport = { timelineViewport.readingBoundsInWindow }",
-        "test_ids": [
-          "MED-044"
-        ]
-      },
-      {
         "surface": "Batch-selection forward eligibility follows attachment downloads while messages are selected",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "val selectionMediaCacheRevision",
+        "anchor": "observeBatchSelectionCache(",
         "test_ids": [
           "MSG-012"
-        ]
-      },
-      {
-        "surface": "Actual composer text edits remain distinct from unchanged presentation across draft hydration and remount",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "conversationDictationDraftWriter(",
-        "test_ids": [
-          "DIC-011"
-        ]
-      },
-      {
-        "surface": "Over-limit attachment caption refused before the shelf is sent",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.toast_message_too_long",
-        "test_ids": [
-          "MSG-048"
         ]
       },
       {
@@ -302,42 +147,10 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Reopened message menu suppresses an unfinished keyboard return",
-        "anchor": "restoreInFlight = menuIme.backdropBottom != null",
-        "test_ids": [
-          "MSG-004"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Create poll hidden while replying to an unsent message",
-        "anchor": "controller.createPollAction { pollCreateOpen = true }",
-        "test_ids": [
-          "MSG-021"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Stickers offered while replying, hidden while editing",
-        "anchor": "controller.stickerSheetAction { stickerSheetOpen = true }",
-        "test_ids": [
-          "MSG-045"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "surface": "The unread line on reopen starts from the first chat-list row seen on open",
         "anchor": "rememberConversationEntryRow(entryUnreadSessionIdentity) { controller.latestChatListRow ?: chat.projection }",
         "test_ids": [
           "CON-002"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Transcript overlap follows the bottom chrome only when its value changes",
-        "anchor": "derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }",
-        "test_ids": [
-          "CON-010"
         ]
       }
     ]

@@ -43,6 +43,22 @@
         "test_ids": [
           "TTS-002"
         ]
+      },
+      {
+        "surface": "Read-aloud discovers an engine on the first playback request",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppReadAloud.kt",
+        "anchor": "internal suspend fun confirmTtsPlaybackTrust(",
+        "test_ids": [
+          "TTS-001"
+        ]
+      },
+      {
+        "surface": "Read-aloud refuses the device language before consent when the engine has no voice for it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppReadAloud.kt",
+        "anchor": "private fun refuseLanguageWithoutVoice(",
+        "test_ids": [
+          "TTS-003"
+        ]
       }
     ]
   },

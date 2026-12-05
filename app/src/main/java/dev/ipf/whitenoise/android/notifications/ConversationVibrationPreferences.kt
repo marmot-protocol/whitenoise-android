@@ -24,11 +24,16 @@ enum class ConversationVibrationPattern(
 /** Device-local, per-account/per-conversation vibration selection. */
 class ConversationVibrationPreferences(
     context: Context,
-    private val preferences: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+    providedPreferences: SharedPreferences? = null,
 ) {
-    private val _state = MutableStateFlow(readSelections(preferences))
-    val state: StateFlow<Map<String, ConversationVibrationPattern>> = _state.asStateFlow()
+    // Opened on first use as well: opening a file starts its load, and app state is built before the first frame.
+    private val preferences by lazy {
+        providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
+
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
+    private val _state by lazy { MutableStateFlow(readSelections(preferences)) }
+    val state: StateFlow<Map<String, ConversationVibrationPattern>> by lazy { _state.asStateFlow() }
 
     fun pattern(
         accountRef: String,
@@ -77,6 +82,20 @@ class ConversationVibrationPreferences(
             .mapNotNull { key ->
                 key.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf(String::isNotEmpty)
             }.toSet()
+    }
+
+    /** Drops the selections of every trimmed account label [removeAccount] accepts, publishing only once saved. */
+    fun removeAccounts(removeAccount: (String) -> Boolean) {
+        synchronized(mutationLock) {
+            val current = readSelections(preferences)
+            val updated = current.filterKeys { key -> !removeAccount(key.substringBeforeLast('|')) }
+            if (updated.size != current.size) {
+                val encoded = updated.map(::encodeSelection).toSet()
+                val saved = preferences.edit().putStringSet(KEY_SELECTIONS, encoded).commit()
+                check(saved) { "vibration cleanup not saved" }
+            }
+            _state.value = updated
+        }
     }
 
     internal companion object {

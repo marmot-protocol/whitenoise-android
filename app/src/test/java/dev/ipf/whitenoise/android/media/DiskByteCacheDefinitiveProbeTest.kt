@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media
 
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -76,6 +77,26 @@ class DiskByteCacheDefinitiveProbeTest {
             probeThread.join(JOIN_TIMEOUT_MS)
         }
         assertTrue("definitive probe must report the published replacement", probeResult.get() == true)
+    }
+
+    /** A cache observer that saw a cold miss receives a callback after the entry becomes readable. */
+    @Test
+    fun hydrationPublishesTheInstalledIndexToObservers() {
+        DiskByteCache(dir, maxBytes = 1024L, keyProvider = keyProvider).put("cached", byteArrayOf(7))
+        val observedAvailability = mutableListOf<Boolean>()
+        lateinit var reopened: DiskByteCache
+        reopened =
+            DiskByteCache(dir, maxBytes = 1024L, keyProvider = keyProvider, onMutation = {
+                observedAvailability += reopened.contains("cached")
+            })
+        assertFalse(reopened.contains("cached"))
+        assertTrue(observedAvailability.isEmpty())
+
+        reopened.prepare()
+        reopened.prepare()
+
+        assertTrue(reopened.contains("cached"))
+        assertEquals(listOf(true), observedAvailability)
     }
 
     /** Polls until [thread] is blocked on a monitor or the barrier deadline expires. */

@@ -67,7 +67,7 @@ private const val PAGE_HEIGHT = 56
 // From this text scale, system and in-app together, the card keeps one line: the metadata state's icon and the name.
 private const val COMPACT_FONT_SCALE = 1.5f
 private val PDF_CARD_SHAPE =
-    RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
+    RoundedCornerShape(topStart = Radii.lg, topEnd = Radii.lg, bottomStart = Radii.md, bottomEnd = Radii.md)
 private val PAGE_SHAPE = RoundedCornerShape(Radii.sm)
 
 /** What a staged PDF's card says about its metadata. */

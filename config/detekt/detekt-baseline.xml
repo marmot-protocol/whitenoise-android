@@ -23,7 +23,6 @@
     <ID>CyclomaticComplexMethod:ChatListReadState.kt:internal fun reduceSubscriptionChatListRow: ChatListRowFfi</ID>
     <ID>CyclomaticComplexMethod:ChatRow.kt:@Composable internal fun ChatRow</ID>
     <ID>CyclomaticComplexMethod:ChatsController.kt:ChatsController$suspend fun bind</ID>
-    <ID>CyclomaticComplexMethod:ChatsControllerRowEnrichment.kt:internal fun ChatsController.schedulePendingMediaKindResolves</ID>
     <ID>CyclomaticComplexMethod:ComposerBar.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ComposerBar</ID>
     <ID>CyclomaticComplexMethod:ComposerPills.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ComposerPill</ID>
     <ID>CyclomaticComplexMethod:ContactPickerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ContactPickerScreen</ID>
@@ -85,7 +84,6 @@
     <ID>FunctionNaming:AccountSwitcher.kt:@Composable fun AccountAvatarButton</ID>
     <ID>FunctionNaming:AccountSwitcher.kt:@Composable private fun OverflowAccountChip</ID>
     <ID>FunctionNaming:AnimatedAttachmentImage.kt:@Composable fun AnimatedDrawableAttachmentImage</ID>
-    <ID>FunctionNaming:AppMenus.kt:@Composable internal fun KeyboardPreservingDropdownMenu</ID>
     <ID>FunctionNaming:AppSelfUpdateDialog.kt:@Composable fun AppSelfUpdateDialog</ID>
     <ID>FunctionNaming:AppSheets.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun KeyboardPreservingBottomSheet</ID>
     <ID>FunctionNaming:Avatar.kt:@Composable internal fun Avatar</ID>
@@ -227,7 +225,6 @@
     <ID>LongMethod:ChatListReadState.kt:internal fun reduceSubscriptionChatListRow: ChatListRowFfi</ID>
     <ID>LongMethod:ChatRow.kt:@Composable internal fun ChatRow</ID>
     <ID>LongMethod:ChatsController.kt:ChatsController$suspend fun bind</ID>
-    <ID>LongMethod:ChatsControllerRowEnrichment.kt:internal fun ChatsController.schedulePendingMediaKindResolves</ID>
     <ID>LongMethod:ComposerBar.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ComposerBar</ID>
     <ID>LongMethod:ComposerPills.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ComposerPill</ID>
     <ID>LongMethod:ContactPickerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ContactPickerScreen</ID>
@@ -354,7 +351,6 @@
     <ID>MagicNumber:ChatsController.kt:9uL</ID>
     <ID>MagicNumber:ChatsController.kt:ChatsController$8</ID>
     <ID>MagicNumber:ChatsControllerInitialMembers.kt:8</ID>
-    <ID>MagicNumber:ChatsControllerMemberSnapshots.kt:8</ID>
     <ID>MagicNumber:ComposerBar.kt:900L</ID>
     <ID>MagicNumber:ConversationCardPostSynchronizer.kt:ConversationCardPostSynchronizer$31</ID>
     <ID>MagicNumber:ConversationControllerProjection.kt:8</ID>
@@ -616,10 +612,8 @@
     <ID>MaxLineLength:ConversationController.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerAdministration.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerExpirySweep.kt:internal</ID>
-    <ID>MaxLineLength:ConversationControllerInvite.kt:internal suspend</ID>
     <ID>MaxLineLength:ConversationControllerInvite.kt:private</ID>
     <ID>MaxLineLength:ConversationControllerOptimisticSend.kt:internal</ID>
-    <ID>MaxLineLength:ConversationControllerReactions.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerSubscriptions.kt:internal</ID>
     <ID>MaxLineLength:ConversationControllerSubscriptions.kt:private suspend</ID>
     <ID>MaxLineLength:ConversationControllerTimelinePage.kt:private suspend</ID>
@@ -822,8 +816,6 @@
     <ID>MaxLineLength:OptimisticMessageReconciliationTest.kt:OptimisticMessageReconciliationTest$val optimisticMessages = linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, plaintext = "confirmed retry"))</ID>
     <ID>MaxLineLength:OptimisticMessageReconciliationTest.kt:OptimisticMessageReconciliationTest$val optimisticMessages = linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, plaintext = "retry me"))</ID>
     <ID>MaxLineLength:ProfileLink.kt:ProfileLink.Companion$private val PROFILE_HTTPS_HOSTS = setOf("whitenoise.chat", "www.whitenoise.chat", "marmot.app", "www.marmot.app")</ID>
-    <ID>MaxLineLength:ProfileQrSheet.kt:Text(appState.displayName(accountIdHex), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)</ID>
-    <ID>MaxLineLength:ProfileQrSheet.kt:Text(if (copied) stringResource(R.string.copied) else IdentityFormatter.short(npub, prefix = 16, suffix = 14))</ID>
     <ID>MaxLineLength:ProjectedPreviewTextTest.kt:ProjectedPreviewTextTest$defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"))</ID>
     <ID>MaxLineLength:ProjectedPreviewTextTest.kt:ProjectedPreviewTextTest$resolvedMediaPreviewFallback = MediaPreviewFallback(filename = "442929.jpg", kind = ReplyMediaKind.Photo)</ID>
     <ID>MaxLineLength:ProjectedPreviewTextTest.kt:ProjectedPreviewTextTest$resolvedMediaPreviewFallback = MediaPreviewFallback(filename = "invoice.pdf", kind = ReplyMediaKind.Document)</ID>
@@ -912,13 +904,9 @@
     <ID>ReturnCount:ChatsController.kt:ChatsController$fun applyChatListRow</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$private suspend fun searchOneChat: MessageBodyMatch?</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun deleteGroupFromChatList: Boolean</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun deleteGroupLocalFromChatList: Boolean</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun leaveGroup: Boolean</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun markAllRead: Boolean</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun searchMessageBodies: Map&lt;String, MessageBodyMatch&gt;</ID>
     <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun soleAdminTransferCandidates: List&lt;AppGroupMemberRecordFfi&gt;?</ID>
-    <ID>ReturnCount:ChatsController.kt:ChatsController$suspend fun transferAdminThenDeleteFromChatList: Boolean</ID>
-    <ID>ReturnCount:ChatsController.kt:internal fun chatRowNeedsMediaKindResolve: String?</ID>
     <ID>ReturnCount:ComposerPills.kt:&lt;no name provided&gt;$override fun onReceive: TransferableContent?</ID>
     <ID>ReturnCount:ContactNicknamePreferences.kt:ContactNicknamePreferences$fun clearAllForAccount: Boolean</ID>
     <ID>ReturnCount:ContactNicknamePreferences.kt:ContactNicknamePreferences$fun preferenceKey: String?</ID>
@@ -929,7 +917,6 @@
     <ID>ReturnCount:ContactShare.kt:internal fun parseSharedContactFromText: SharedContact?</ID>
     <ID>ReturnCount:ConversationController.kt:ConversationController$fun replyPreview: TimelineReplyDisplay?</ID>
     <ID>ReturnCount:ConversationController.kt:ConversationController$suspend fun send</ID>
-    <ID>ReturnCount:ConversationController.kt:ConversationController$suspend fun toggleReaction</ID>
     <ID>ReturnCount:ConversationControllerMedia.kt:internal suspend fun ConversationController.performMediaUpload</ID>
     <ID>ReturnCount:ConversationControllerPendingEdit.kt:suspend fun ConversationController.editMessage</ID>
     <ID>ReturnCount:ConversationControllerProjection.kt:internal fun ConversationController.upsertProjectedRecord: AppMessageRecordFfi</ID>
@@ -1115,8 +1102,6 @@
     <ID>TooGenericExceptionCaught:BackgroundConnectionBootReceiver.kt:BackgroundConnectionBootReceiver$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:Cancellation.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ChatsController.kt:ChatsController$throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:ChatsControllerMemberSnapshots.kt:throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:ChatsControllerRowEnrichment.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationController.kt:ConversationController$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerAdministration.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerMedia.kt:throwable: Throwable</ID>

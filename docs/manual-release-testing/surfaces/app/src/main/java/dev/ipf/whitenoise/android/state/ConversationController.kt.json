@@ -63,14 +63,6 @@
         ]
       },
       {
-        "surface": "Group history notice dismiss failure",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.history_notice_dismiss_failed",
-        "test_ids": [
-          "GRP-024"
-        ]
-      },
-      {
         "surface": "Group history notice dismissal",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
         "anchor": "suspend fun dismissGroupHistoryNotices(",
@@ -97,61 +89,11 @@
         ]
       },
       {
-        "surface": "R.string.toast_group_needs_admin",
+        "surface": "Conversation reaction entry point",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_group_needs_admin",
-        "test_ids": [
-          "CHL-012"
-        ]
-      },
-      {
-        "surface": "R.string.toast_left_chat",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_left_chat",
-        "test_ids": [
-          "CHL-012"
-        ]
-      },
-      {
-        "surface": "R.string.toast_make_another_admin_before_leaving",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_make_another_admin_before_leaving",
-        "test_ids": [
-          "CHL-012"
-        ]
-      },
-      {
-        "surface": "Reaction mutation rejected",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_reaction_failed",
+        "anchor": "suspend fun toggleReaction(",
         "test_ids": [
           "MSG-005"
-        ]
-      },
-      {
-        "surface": "toast chat already abandoned",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_chat_already_abandoned",
-        "test_ids": [
-          "GRP-033"
-        ]
-      },
-      {
-        "surface": "toast chat deleted local",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_chat_deleted_local",
-        "test_ids": [
-          "CHL-010",
-          "GRP-010"
-        ]
-      },
-      {
-        "surface": "toast couldnt delete chat",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_couldnt_delete_chat",
-        "test_ids": [
-          "CHL-010",
-          "GRP-010"
         ]
       },
       {
@@ -161,82 +103,9 @@
         "test_ids": [
           "MSG-019"
         ]
-      },
-      {
-        "surface": "toast couldnt reset group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_couldnt_reset_group",
-        "test_ids": [
-          "GRP-021",
-          "GRP-033"
-        ]
-      },
-      {
-        "surface": "toast group reset already waiting",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_group_reset_already_waiting",
-        "test_ids": [
-          "GRP-021",
-          "GRP-033"
-        ]
-      },
-      {
-        "surface": "toast group reset done",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_group_reset_done",
-        "test_ids": [
-          "GRP-021",
-          "GRP-033"
-        ]
       }
     ],
     "settings_controls": [
-      {
-        "surface": "setting:group_rejoin_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.group_rejoin_failed",
-        "test_ids": [
-          "GRP-021"
-        ]
-      },
-      {
-        "surface": "setting:group_rejoin_success",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.group_rejoin_success",
-        "test_ids": [
-          "GRP-021"
-        ]
-      },
-      {
-        "surface": "R.string.toast_chat_archived",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_chat_archived",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.toast_chat_restored",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_chat_restored",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.toast_couldnt_leave_chat",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_couldnt_leave_chat",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
       {
         "surface": "R.string.toast_couldnt_load_mls_state",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
@@ -251,46 +120,6 @@
         "surface": "R.string.toast_couldnt_load_push_debug_info",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
         "anchor": "R.string.toast_couldnt_load_push_debug_info",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.toast_couldnt_update_chat",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_couldnt_update_chat",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.toast_demoted_but_couldnt_leave",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_demoted_but_couldnt_leave",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.toast_invite_accepted",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_invite_accepted",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.toast_left_named",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt",
-        "anchor": "R.string.toast_left_named",
         "test_ids": [
           "CHL-026",
           "CHL-027",

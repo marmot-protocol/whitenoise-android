@@ -90,7 +90,7 @@ class NotificationReactionWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val application = applicationContext as? WhiteNoiseApplication ?: return Result.success()
-        val retryStore = NotificationActionRetryStore.create(applicationContext)
+        val retryStore = NotificationActionRetryStore.create(applicationContext, actionOwner)
         val retryKey = id.toString()
         return when (val input = decodeReactionInput(inputData)) {
             is NotificationReactionInput.Ready -> processReaction(application, input, retryStore, retryKey)
@@ -361,6 +361,7 @@ class NotificationReactionWorker(
             actionStartedAtMs: Long,
         ) = OneTimeWorkRequestBuilder<NotificationReactionWorker>()
             .setId(requestId)
+            .addTag(notificationActionAccountTag(action.target.accountRef))
             .setConstraints(
                 Constraints
                     .Builder()

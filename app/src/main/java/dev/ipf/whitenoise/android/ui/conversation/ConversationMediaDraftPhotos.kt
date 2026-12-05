@@ -3,25 +3,49 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.geometry.Rect
 import androidx.core.content.FileProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.editor.DraftBackedPhoto
 import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.media.editor.PhotoDraftStageResult
+import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
+import dev.ipf.whitenoise.android.media.editor.PhotoEditorCommitResult
+import dev.ipf.whitenoise.android.media.editor.PhotoEditorCommitter
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorRenderer
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorSourceFailure
 import dev.ipf.whitenoise.android.media.editor.hasInlineBody
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.clearMediaTempFiles
+import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
 import dev.ipf.whitenoise.android.ui.conversation.media.photoApprovalOutputQuality
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.UUID
+
+internal data class PhotoEditorMessages(
+    val animationNotEditable: String,
+    val sourceNotEditable: String,
+    val sourceUnavailable: String,
+    val saveFailed: String,
+    val budgetExceeded: String = saveFailed,
+)
+
+internal data class ActivePhotoEditor(
+    val slot: PendingMediaSlot,
+    val photo: DraftBackedPhoto,
+    val previewBitmap: Bitmap,
+    val stateHolder: PhotoEditorStateHolder,
+    val origin: Rect? = null,
+)
 
 /** The composer presentation file of one native draft attachment, named stably by its id, or null without one. */
 internal fun draftPresentationFile(
@@ -125,3 +149,27 @@ internal fun nonEditablePhotoDescription(
     } else {
         messages.sourceNotEditable
     }
+
+internal data class DraftPhotoEdit(
+    val recipe: PhotoEditRecipe,
+    val quality: MediaQuality,
+)
+
+/** Commits [edit] to the native draft, guarded by the backed photo's expected digest, rendering in [domain]. */
+internal suspend fun PhotoEditorCommitter.commitPhoto(
+    accountRef: String,
+    groupIdHex: String,
+    photo: DraftBackedPhoto,
+    edit: DraftPhotoEdit,
+    domain: MediaTrustDomain,
+): PhotoEditorCommitResult =
+    commit(
+        accountRef = accountRef,
+        groupIdHex = groupIdHex,
+        currentAttachment = photo.attachment,
+        expectedDigest = photo.attachmentDigest,
+        sourceLeaseId = photo.sourceLeaseId,
+        recipe = edit.recipe,
+        quality = edit.quality,
+        domain = domain,
+    )

@@ -3,11 +3,14 @@ package dev.ipf.whitenoise.android.ui.common
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
@@ -96,6 +99,10 @@ class StartupRecoveryPresentationTest {
         composeRule.onNodeWithTag(STARTUP_FAILURE_TEST_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(WARM_RESUME_USEFUL_SURFACE_TEST_TAG).assertDoesNotExist()
         composeRule.onNodeWithText("Starting White Noise…").assertExists()
+        composeRule
+            .onNodeWithTag(STARTUP_MARK_TEST_TAG)
+            .assertWidthIsEqualTo(96.dp)
+            .assertHeightIsEqualTo(96.dp)
     }
 
     /** Sharing is a separate explicit action and cannot retry or alter the supplied error. */

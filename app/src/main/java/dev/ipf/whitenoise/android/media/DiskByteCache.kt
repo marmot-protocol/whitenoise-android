@@ -12,9 +12,11 @@ import java.nio.file.StandardOpenOption
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.security.ProviderException
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /**
  * On-disk byte cache, bounded by total size. Persists across process
@@ -36,15 +38,13 @@ import javax.crypto.spec.GCMParameterSpec
  * its message isn't currently loaded (the in-memory hash→key map only covers
  * loaded rows). The hash is non-secret metadata bound into the GCM AAD.
  *
- * Index state is guarded by `this` for pure in-memory operations only — no disk
- * I/O runs under `this`, so main-thread [contains] probes never block on
- * background cache work. Filesystem publication, deletion, and [clear] wipes are
- * serialized on [publicationLock] (always acquired outside `this`, under lock
- * order `hydrationLock` -> `publicationLock` -> `this` -> `fileNameMemo`).
+ * The index monitor (`this`) protects memory only, so [contains] skips disk waits.
+ * [publicationLock] guards rename, publication and same-key deletion.
+ * [directoryMutationLock] fences file creation and publication throughout [clear].
+ * Acquire `hydrationLock` and `directoryMutationLock` before `publicationLock`, then `this` and `fileNameMemo`.
  *
- * Eviction is LRU by access order via `LinkedHashMap(accessOrder=true)`.
- * During preparation, the directory is scanned and the in-memory index is
- * repopulated using file `lastModified` as the proxy for recency.
+ * Eviction follows LRU access order via `LinkedHashMap(accessOrder=true)`.
+ * Index hydration uses file `lastModified` as its initial recency estimate.
  */
 internal class DiskByteCache(
     private val cacheDir: File,
@@ -86,8 +86,7 @@ internal class DiskByteCache(
     private var legacyPlaintextWiped = false
     private val hydrationLock = Any()
 
-    // Serializes filesystem temp creation, atomic rename/directory sync, stale/poisoned
-    // unlinks, hydration cleanup, and clear() wipes without blocking the index monitor (`this`).
+    private val directoryMutationLock = ReentrantReadWriteLock(true)
     private val publicationLock = Any()
 
     // Bumped on every clear(). A deferred put() captures this at schedule time
@@ -110,25 +109,28 @@ internal class DiskByteCache(
     /** Installs one authenticated cold-start index unless a concurrent clear supersedes it. */
     private fun ensureHydrated() {
         if (synchronized(this) { hydrated && legacyPlaintextWiped }) return
-        synchronized(hydrationLock) {
-            cacheDir.mkdirs()
-            val legacyCleanupComplete = wipeLegacyPlaintext()
-            val generationAtStart =
-                synchronized(this) {
-                    if (legacyCleanupComplete) legacyPlaintextWiped = true
-                    if (hydrated) null else cacheLifetime.capture()
-                } ?: return
-            val snapshot = buildHydratedIndex(generationAtStart)
-            synchronized(this) install@{
-                if (hydrated || !cacheLifetime.isCurrent(generationAtStart)) return@install
-                index.clear()
-                index.putAll(snapshot.index)
-                unresolvedEnvelopes.clear()
-                unresolvedEnvelopes.addAll(snapshot.unresolvedEnvelopes)
-                residentBytes = snapshot.residentBytes
-                hydrated = true
+        val installedEntries =
+            synchronized(hydrationLock) {
+                cacheDir.mkdirs()
+                val legacyCleanupComplete = wipeLegacyPlaintext()
+                val generationAtStart =
+                    synchronized(this) {
+                        if (legacyCleanupComplete) legacyPlaintextWiped = true
+                        if (hydrated) null else cacheLifetime.capture()
+                    } ?: return
+                val snapshot = buildHydratedIndex(generationAtStart)
+                synchronized(this) install@{
+                    if (hydrated || !cacheLifetime.isCurrent(generationAtStart)) return@install false
+                    index.clear()
+                    index.putAll(snapshot.index)
+                    unresolvedEnvelopes.clear()
+                    unresolvedEnvelopes.addAll(snapshot.unresolvedEnvelopes)
+                    residentBytes = snapshot.residentBytes
+                    hydrated = true
+                    index.isNotEmpty()
+                }
             }
-        }
+        if (installedEntries) onMutation()
     }
 
     /**
@@ -297,34 +299,29 @@ internal class DiskByteCache(
     ): DiskByteCacheLease? {
         val hashed = fileNameFor(key)
         ensureHydrated()
-        val (entry, generationAtLookup) =
+        val (entry, generation) =
             synchronized(this) {
                 (index[hashed] ?: return null) to cacheLifetime.capture()
             }
-        val tmp = uniqueTmpFile(hashed, "lease")
+
+        fun stillCurrent() = synchronized(this) { cacheLifetime.isCurrent(generation) && index[hashed] === entry }
+
+        val tmp = uniqueDiskCacheTempFile(cacheDir, hashed, "lease", TMP_SUFFIX)
         var leased = false
         try {
             cancellationCheck()
-            cacheDir.mkdirs()
-            if (!tmp.createNewFile()) throw IOException("failed to create private cache lease")
-            val revokedForAll =
-                tmp.setReadable(false, false) &&
-                    tmp.setWritable(false, false) &&
-                    tmp.setExecutable(false, false)
-            val grantedToOwner = tmp.setReadable(true, true) && tmp.setWritable(true, true)
-            if (!revokedForAll || !grantedToOwner || tmp.canExecute()) {
-                throw IOException("failed to restrict cache lease permissions")
-            }
-            // Leases are ephemeral; publication performs the durability fsync once,
-            // after moving or copying the plaintext into its presentation directory.
-            if (!FileOutputStream(tmp).use { output -> readEncryptedTo(entry, hashed, output, cancellationCheck) }) {
-                return null
-            }
+            @Suppress("MissingUseCall") // The stream is closed by use after releasing the directory lock.
+            val output =
+                directoryMutationLock.read {
+                    if (!stillCurrent()) return null
+                    cacheDir.mkdirs()
+                    openPrivateCacheLease(tmp)
+                }
+            // Publication performs the fsync after moving or copying the lease to its presentation directory.
+            if (!output.use { readEncryptedTo(entry, hashed, it, cancellationCheck) }) return null
             afterLeasePlaintextWritten()
             cancellationCheck()
-            synchronized(this) {
-                if (!cacheLifetime.isCurrent(generationAtLookup) || index[hashed] !== entry) return null
-            }
+            if (!stillCurrent()) return null
             entry.file.setLastModified(System.currentTimeMillis())
             leased = true
             return DiskByteCacheLease(tmp)
@@ -332,14 +329,14 @@ internal class DiskByteCache(
             throw cancelled
         } catch (error: IOException) {
             if (error.isAuthenticationFailure() || error.isMalformedEnvelope()) {
-                evictPoisonedEntry(hashed, entry, generationAtLookup)
+                evictPoisonedEntry(hashed, entry, generation)
             } else if (!entry.file.isFile) {
                 dropIndexedEntry(hashed, entry)
             }
             return null
         } catch (error: GeneralSecurityException) {
             if (error.isAuthenticationFailure()) {
-                evictPoisonedEntry(hashed, entry, generationAtLookup)
+                evictPoisonedEntry(hashed, entry, generation)
             }
             return null
         } catch (_: ProviderException) {
@@ -397,14 +394,14 @@ internal class DiskByteCache(
         val hashed = fileNameFor(key)
         val file = File(cacheDir, hashed)
         val putContext =
-            synchronized(publicationLock) {
+            withFilePublication {
                 val (existingSnapshot, unresolvedAtStart) =
                     synchronized(this) {
                         if (!publicationTokenIsCurrent(token)) return
                         index[hashed] to unresolvedEnvelopes.contains(hashed)
                     }
                 cacheDir.mkdirs()
-                val tmp = uniqueTmpFile(hashed.removeSuffix(SUFFIX), "enc")
+                val tmp = uniqueDiskCacheTempFile(cacheDir, hashed.removeSuffix(SUFFIX), "enc", TMP_SUFFIX)
                 val output =
                     try {
                         FileOutputStream(tmp)
@@ -445,7 +442,7 @@ internal class DiskByteCache(
             return
         }
         val evicted = mutableListOf<Pair<String, List<File>>>()
-        synchronized(publicationLock) {
+        withFilePublication {
             // A concurrent clear() (sign-out / account switch) or expiry sweep may
             // have run while we were writing — abort and drop temp artifacts
             // rather than re-persisting plaintext for a wiped session. See #154,
@@ -622,50 +619,35 @@ internal class DiskByteCache(
 
     /** Wipes every cache surface and invalidates reads, writes, sweeps, and filename memoization. */
     fun clear(onFailure: (Throwable) -> Unit = {}) {
-        synchronized(publicationLock) {
+        directoryMutationLock.write {
             val files =
-                synchronized(this) {
-                    // Bump first so any put scheduled against the prior generation is
-                    // rejected even if it grabs this lock right after the wipe. See #154.
-                    cacheLifetime.advance()
-                    // The memo retains raw cache-key strings, which can carry account and
-                    // blob identifiers — drop them with the rest of the account's data.
-                    // The epoch bump rejects re-inserts from lookups mid-hash right now.
-                    synchronized(fileNameMemo) {
-                        fileNameMemoLifetime.advance()
-                        fileNameMemo.clear()
+                synchronized(publicationLock) {
+                    synchronized(this) {
+                        // Revoke older readers, writers and filename lookups before exposing the cleared index.
+                        cacheLifetime.advance()
+                        // Memoized keys can contain account and attachment identifiers.
+                        synchronized(fileNameMemo) {
+                            fileNameMemoLifetime.advance()
+                            fileNameMemo.clear()
+                        }
+                        val indexed = index.values.flatMap(::filesFor).toSet()
+                        index.clear()
+                        unresolvedEnvelopes.clear()
+                        residentBytes = 0L
+                        hydrated = true
+                        indexed
                     }
-                    val indexed =
-                        index.values
-                            .flatMap { listOf(it.file, legacyTagFileFor(it.file, SUFFIX)) }
-                            .toMutableSet()
-                    index.clear()
-                    unresolvedEnvelopes.clear()
-                    residentBytes = 0L
-                    hydrated = true
-                    indexed
                 }
-            // Keep deletion under publicationLock (outside the index monitor) so a
-            // concurrent put cannot recreate an entry during the orphan sweep while
-            // main-thread contains() never blocks on unlinks.
-            val listed =
-                runCatching {
-                    if (cacheDir.exists()) {
-                        cacheDir.listFiles() ?: throw IOException("could not list disk cache")
-                    } else {
-                        emptyArray()
-                    }
-                }.onFailure(onFailure).getOrDefault(emptyArray())
-            val suffixes = listOf(SUFFIX, LEGACY_SUFFIX, TMP_SUFFIX, TAG_SUFFIX)
-            files += listed.filter { file -> file.isFile && suffixes.any { file.name.endsWith(it) } }
-            files.forEach { file ->
-                runCatching {
-                    check(file.delete() || !file.exists()) { "could not delete disk cache file" }
-                }.onFailure(onFailure)
-            }
+            val suffixes = listOf(SUFFIX, LEGACY_SUFFIX, TMP_SUFFIX, DISK_CACHE_LEGACY_TAG_SUFFIX)
+            wipeDiskCacheDirectory(cacheDir, files, suffixes, onFailure)
         }
         onMutation()
     }
+
+    private inline fun <T> withFilePublication(block: () -> T): T =
+        directoryMutationLock.read {
+            synchronized(publicationLock, block)
+        }
 
     fun size(): Int {
         ensureHydrated()
@@ -676,15 +658,6 @@ internal class DiskByteCache(
         ensureHydrated()
         return synchronized(this) { residentBytes }
     }
-
-    private fun uniqueTmpFile(
-        baseName: String,
-        kind: String,
-    ): File =
-        File(
-            cacheDir,
-            "$baseName-$kind-${TMP_COUNTER.incrementAndGet()}-${System.nanoTime()}$TMP_SUFFIX",
-        )
 
     private fun abortPut(tmp: File) {
         runCatching { tmp.delete() }
@@ -797,7 +770,7 @@ internal class DiskByteCache(
         }
         // The envelope is authoritative now; every legacy `.tag` is stale.
         allFiles
-            .filter { it.name.endsWith(TAG_SUFFIX) }
+            .filter { it.name.endsWith(DISK_CACHE_LEGACY_TAG_SUFFIX) }
             .forEach { tagFile ->
                 deleteHydrationArtifactsIfGenerationMatches(
                     generationAtStart,
@@ -829,12 +802,6 @@ internal class DiskByteCache(
         fileBytes > Int.MAX_VALUE ||
             plaintextBytes !in 1L..entryByteLimit ||
             fileBytes != expectedEnvelopeBytes(envelope, plaintextBytes)
-
-    /** Locates a metadata sidecar left by the pre-#1373 two-file cache format. */
-    private fun legacyTagFileFor(
-        dataFile: File,
-        dataSuffix: String,
-    ): File = File(dataFile.parentFile, dataFile.name.removeSuffix(dataSuffix) + TAG_SUFFIX)
 
     private data class EnvelopeHeader(
         val ciphertextTag: String?,
@@ -1439,7 +1406,6 @@ internal class DiskByteCache(
         const val SUFFIX = ".enc"
         const val LEGACY_SUFFIX = ".bin"
         const val TMP_SUFFIX = ".tmp"
-        const val TAG_SUFFIX = ".tag"
         const val LEGACY_ENVELOPE_VERSION: Byte = 2
         const val CHUNKED_ENVELOPE_VERSION: Byte = 3
         const val MAX_TAG_BYTES = 255
@@ -1463,7 +1429,6 @@ internal class DiskByteCache(
         val ENVELOPE_MAGIC = byteArrayOf('W'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 'C'.code.toByte())
         val METADATA_AAD_DOMAIN = "WN-DC-META".toByteArray(Charsets.UTF_8)
         val PAYLOAD_AAD_DOMAIN = "WN-DC-PAY".toByteArray(Charsets.UTF_8)
-        val TMP_COUNTER = AtomicLong()
 
         val HEX = "0123456789abcdef".toCharArray()
     }

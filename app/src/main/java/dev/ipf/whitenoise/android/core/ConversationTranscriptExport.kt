@@ -147,6 +147,8 @@ object ConversationTranscriptExport {
         groupIdHex: String,
         exportedAt: Instant = Instant.now(),
     ): File {
+        // The account wipe may have retired the admitted private staging directory.
+        check(cacheDir.isDirectory) { "transcript staging no longer exists" }
         val dir = File(cacheDir, CacheDirName).apply { mkdirs() }
         sweepStaleTranscripts(dir, prefixes)
         val file = File.createTempFile(prefixes.current + fileNamePrefix(groupIdHex, exportedAt), ".json", dir)

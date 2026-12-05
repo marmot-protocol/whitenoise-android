@@ -42,6 +42,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Startup loading mark size",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/StartupScreens.kt",
+        "anchor": "Modifier.size(96.dp).testTag(STARTUP_MARK_TEST_TAG)",
+        "test_ids": [
+          "INT-003"
+        ]
+      },
+      {
         "surface": "R.string.copy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/StartupScreens.kt",
         "anchor": "R.string.copy",

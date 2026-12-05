@@ -35,11 +35,16 @@ class TtsAutoReadWiringCoverageTest {
             "setConversationAutoReadOverride(controller.group.groupIdHex" in body,
         )
         assertTrue(
-            "auto-read row must hide without a usable engine",
-            "if (appState.ttsHasUsableEngine)" in body,
+            "opening chat settings resolves speech availability once",
+            "appState.refreshTtsAvailability(ifNeeded = true)" in body,
+        )
+        assertTrue(
+            "the auto-read setting is shown once discovery confirms a usable engine",
+            "if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback)" in body,
         )
     }
 
+    /** The open-time trigger waits for the reveal, reads the bounded backlog and starts through auto-read ownership. */
     @Test
     fun conversationTtsEffectsOpenIdleTriggerUsesRevealedBacklogAndAutoReadOwnership() {
         val body = source("ui/conversation/ConversationTtsEffects.kt")
@@ -57,7 +62,8 @@ class TtsAutoReadWiringCoverageTest {
         )
         assertTrue(
             "open-time auto-read must use auto-read session ownership",
-            "speakAloudAutoRead(" in openEffect,
+            "startAutoReadAfterConsent(" in openEffect &&
+                "speakAloudAutoRead(" in body.functionBody("startAutoReadAfterConsent"),
         )
         assertFalse(
             "open-time auto-read must not use manual speech entry",
@@ -145,6 +151,7 @@ class TtsAutoReadWiringCoverageTest {
         )
     }
 
+    /** Each projected start checks ownership, then asks consent for the language it then reads in, then starts. */
     @Test
     fun projectedSpeechRequiresCurrentOwnershipAndExternalEngineConsent() {
         val effects = source("ui/conversation/ConversationTtsEffects.kt")
@@ -155,30 +162,26 @@ class TtsAutoReadWiringCoverageTest {
         val resume =
             effects
                 .substringAfter("LaunchedEffect(controller, chatId, autoReadResumeGeneration")
-                .substringBefore("internal fun ConversationTtsFollowEffects")
+                .substringBefore("private suspend fun WhiteNoiseAppState.startAutoReadAfterConsent(")
+        val startCall = "appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit)"
         for ((effect, projection) in listOf(open to "autoReadBacklogEntries()", resume to "withTimeoutOrNull(")) {
             val capture = effect.indexOf("val canCommit = captureAutoReadOwner()")
             val projected = effect.indexOf(projection)
-            val consent = effect.indexOf("confirmTtsPlaybackTrust(canCommit)")
-            val start = effect.indexOf("speakAloudAutoRead(")
-            assertTrue(capture >= 0 && capture < projected && projected < consent && consent < start)
-            assertTrue("canCommit = canCommit" in effect)
+            val start = effect.indexOf(startCall)
+            assertTrue(capture >= 0 && capture < projected && projected < start)
+            assertFalse("auto-read starts only through the consent helper", "speakAloudAutoRead(" in effect)
         }
-        // A refused or discarded consent result must leave the effect before any start call.
-        val openGate = open.replace(Regex("\\s+"), " ")
+        assertTrue("if (entries.isNotEmpty()) $startCall" in open.replace(Regex("\\s+"), " "))
+        // The helper asks consent for the language it then reads in, and a refused or discarded answer returns first.
+        val helper = effects.functionBody("startAutoReadAfterConsent").replace(Regex("\\s+"), " ")
         assertTrue(
-            "open-time start must sit inside the consent condition",
-            "if (entries.isNotEmpty() && appState.confirmTtsPlaybackTrust(canCommit)) { appState.speakAloudAutoRead(" in
-                openGate,
+            "val locale = Locale.getDefault() if (!confirmTtsPlaybackTrust(locale, canCommit)) return " +
+                "speakAloudAutoRead(groupIdHex, entries, locale," in helper,
         )
-        assertTrue(
-            "resume start must follow an early return on refused consent",
-            "if (!appState.confirmTtsPlaybackTrust(canCommit)) return@LaunchedEffect appState.speakAloudAutoRead(" in
-                resume.replace(Regex("\\s+"), " "),
-        )
+        assertTrue("canCommit = canCommit" in helper)
         val message = source("ui/conversation/messages/MessageBubbleReadAloud.kt").functionBody("startSpeakAloud")
         val reader = source("ui/conversation/media/TextAttachmentSpeech.kt")
-        val messageConsent = message.indexOf("confirmTtsPlaybackTrust(canCommit)")
+        val messageConsent = message.indexOf("confirmTtsPlaybackTrust(locale, canCommit)")
         assertTrue(messageConsent in 0 until message.indexOf("speakAloudAutoRead("))
         assertTrue(reader.indexOf("confirmTtsPlaybackTrust(") in 0 until reader.indexOf("speakAloudPrepared("))
         // Long-press only captures its start; speech begins in startSpeakAloud(press = ...), which confirms first.
@@ -247,7 +250,8 @@ class TtsAutoReadWiringCoverageTest {
             "reading bounds, then speech bounds, then viewport evidence must launch in that order",
             readingBounds >= 0 && speechBounds > readingBounds && viewportEvidence > speechBounds,
         )
-        assertEquals(3, Regex("""readAloudFollow\.suspendForDirectDrag\(\)""").findAll(screen).count())
+        val rows = ownSource("ui/conversation/ConversationTimelineItem.kt")
+        assertEquals(3, Regex("""readAloudFollow\.suspendForDirectDrag\(\)""").findAll(screen + rows).count())
     }
 
     @Test

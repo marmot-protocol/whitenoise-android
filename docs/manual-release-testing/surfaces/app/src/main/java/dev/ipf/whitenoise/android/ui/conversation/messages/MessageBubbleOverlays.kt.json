@@ -1,0 +1,48 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MessageBubbleOverlays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+        "anchor": "fun MessageBubbleOverlays(",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "surface": "MessageBubbleSheets",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+        "anchor": "fun MessageBubbleSheets(",
+        "test_ids": [
+          "MSG-005",
+          "MSG-007",
+          "MSG-008",
+          "MSG-010",
+          "MSG-013",
+          "MSG-016"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:report_dismiss_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+        "anchor": "R.string.report_dismiss_failed",
+        "test_ids": [
+          "MSG-016"
+        ]
+      },
+      {
+        "surface": "string:report_dismissed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+        "anchor": "R.string.report_dismissed",
+        "test_ids": [
+          "MSG-016"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

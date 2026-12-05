@@ -43,16 +43,7 @@ internal fun AgentItemTimelineRow(
 ) {
     val account = controller.conversationAccountRef
     val agentName = appState.displayNameForAccount(account, agentItem.agentPubkeyHex)
-    val requests = rememberAgentRequestSender(agentItem, controller, appState)
-    val sessionCanSend = agentItem.state.isOpen && !agentItem.session.isNullOrBlank()
-    val actions =
-        AgentItemActions(
-            agentName = agentName,
-            enabled = !context.readOnly && (agentItem.body !is AgentItemBody.Session || sessionCanSend),
-            status = requests.status,
-            onSend = requests::send,
-            sessionControls = context.sessionControls,
-        )
+    val actions = rememberTimelineActions(agentItem, agentName, controller, appState, context)
     if (agentItemLayout(agentItem) == AgentItemLayout.Session) {
         AgentItemContent(agentItem, actions)
         return
@@ -75,7 +66,12 @@ internal fun AgentItemTimelineRow(
                     modifier = Modifier.padding(start = Dimens.spaceXs, bottom = Dimens.spaceXxs),
                 )
             }
-            AgentItemContent(agentItem, actions, Modifier.widthIn(max = AgentContentMaxWidth))
+            AgentItemContent(
+                agentItem,
+                actions,
+                Modifier.widthIn(max = AgentContentMaxWidth),
+                startedByName = startedByName(agentItem, controller, appState),
+            )
             context.answeredBy?.let { name ->
                 Text(
                     text = stringResource(R.string.agent_answered_by, name),
@@ -86,18 +82,63 @@ internal fun AgentItemTimelineRow(
             context.threadTaskId?.let { AgentThreadLink(it) }
         }
         if (groupChrome && context.showSenderAvatar) {
-            Box(Modifier.align(Alignment.BottomStart)) {
-                Avatar(
-                    title = agentName,
-                    seed = agentItem.agentPubkeyHex,
-                    size = 30.dp,
-                    pictureUrl = appState.contactAvatarSource(agentItem.agentPubkeyHex, accountRef = account),
-                    pictureDomain = AvatarImageLoader.publicProfiles(),
-                )
-            }
+            Box(Modifier.align(Alignment.BottomStart)) { AgentRowAvatar(agentItem, agentName, appState, account) }
         }
     }
 }
+
+/** What the row offers: its requests, the secret-answer gate and, on a waiting approval, whom it waits for. */
+@Composable
+private fun rememberTimelineActions(
+    agentItem: AgentItem,
+    agentName: String,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    context: AgentItemRowContext,
+): AgentItemActions {
+    val requests = rememberAgentRequestSender(agentItem, controller, appState)
+    val sessionCanSend = agentItem.state.isOpen && !agentItem.session.isNullOrBlank()
+    return AgentItemActions(
+        agentName = agentName,
+        enabled = !context.readOnly && (agentItem.body !is AgentItemBody.Session || sessionCanSend),
+        status = requests.status,
+        onSend = requests::send,
+        sessionControls = context.sessionControls,
+        approvalHolders =
+            rememberApprovalHolderKeys(agentItem, controller, appState)?.map {
+                appState.displayNameForAccount(controller.conversationAccountRef, it)
+            },
+        secretAnswers = secretAnswersFor(controller, agentItem),
+        onSendSecret = rememberSecretCheckedSend(controller, agentItem, requests),
+    ).withDraftContext(controller)
+}
+
+@Composable
+private fun AgentRowAvatar(
+    agentItem: AgentItem,
+    agentName: String,
+    appState: WhiteNoiseAppState,
+    account: String?,
+) {
+    Avatar(
+        title = agentName,
+        seed = agentItem.agentPubkeyHex,
+        size = 30.dp,
+        pictureUrl = appState.contactAvatarSource(agentItem.agentPubkeyHex, accountRef = account),
+        pictureDomain = AvatarImageLoader.publicProfiles(),
+    )
+}
+
+/** Names the member whose chat message started a turn, or null when the turn names none or it is not loaded. */
+private fun startedByName(
+    item: AgentItem,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): String? =
+    item.startedByMessageId
+        ?.takeIf { item.body is AgentItemBody.Turn }
+        ?.let { controller.retainedTimelineItem(it)?.record?.sender }
+        ?.let { appState.displayNameForAccount(controller.conversationAccountRef, it) }
 
 /** Draws [item] in the layout its type and state call for. Shared by the transcript and previews. */
 @Composable
@@ -105,6 +146,7 @@ internal fun AgentItemContent(
     item: AgentItem,
     actions: AgentItemActions,
     modifier: Modifier = Modifier,
+    startedByName: String? = null,
 ) {
     if (item.firstEventMissing) {
         Text(
@@ -115,11 +157,11 @@ internal fun AgentItemContent(
         )
     }
     when (agentItemLayout(item)) {
-        AgentItemLayout.Turn -> AgentTurnLine(item, actions, modifier)
+        AgentItemLayout.Turn -> AgentTurnLine(item, actions, modifier, startedByName)
         AgentItemLayout.Session -> AgentSessionContent(item, actions, modifier)
         AgentItemLayout.ApprovalCard -> AgentApprovalCard(item, actions, modifier)
         AgentItemLayout.QuestionCard -> AgentQuestionCard(item, actions, modifier)
-        AgentItemLayout.Activity -> AgentActivityLine(item, modifier)
+        AgentItemLayout.Activity -> AgentActivityLine(item, modifier, actions)
     }
 }
 

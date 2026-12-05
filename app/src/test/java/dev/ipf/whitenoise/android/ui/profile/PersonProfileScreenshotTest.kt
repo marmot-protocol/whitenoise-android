@@ -20,6 +20,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
+import dev.ipf.whitenoise.android.ui.common.ReadyPeople
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +54,15 @@ class PersonProfileScreenshotTest {
 
     /** A followed person's badge stays whole at the avatar's corner, because the avatar's highlight never clips it. */
     @Test fun followedBadge() = profile("followed", followed = true)
+
+    /** A followed person MDK reports ready carries the Ready to chat icon after the name, apart from the badge. */
+    @Test fun readyToChatLight() = profile("ready_light", followed = true, ready = true)
+
+    @Test
+    fun readyToChatAmoled() = profile("ready_amoled", dark = true, amoled = true, followed = true, ready = true)
+
+    @Test
+    fun readyToChatLargeRtl() = profile("ready_large_rtl", rtl = true, scale = 1.6f, followed = true, ready = true)
 
     /** Native self-profile omits contact-only actions. */
     @Test fun self() = profile("self", self = true)
@@ -123,7 +134,7 @@ class PersonProfileScreenshotTest {
         val state = MembershipVisitState(PersonProfileOwner { true })
         val context =
             MembershipRemovalContext(
-                PersonSharedGroupRow(fixture.fast.id, "Friends", 3),
+                PersonSharedGroupRow(fixture.fast.id, "Friends"),
                 fixture.account,
                 fixture.person,
             )
@@ -166,7 +177,7 @@ class PersonProfileScreenshotTest {
             ) {
                 WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
                     PersonGroupsInCommonContent(
-                        rows = listOf(PersonSharedGroupRow("friends", "Friends", 4)),
+                        rows = listOf(PersonSharedGroupRow("friends", "Friends")),
                         unresolved = false,
                         onBack = {},
                         onOpen = {},
@@ -216,11 +227,13 @@ class PersonProfileScreenshotTest {
         nameless: Boolean = false,
         scrollToKey: Boolean = false,
         followed: Boolean = false,
+        ready: Boolean = false,
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalFollowedPeople provides followedPeople(followed),
+                LocalReadyPeople provides if (ready) ReadyPeople.of(listOf(PERSON_SEED), null) else ReadyPeople.None,
             ) {
                 WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = scale) {
                     PersonProfileContent(
@@ -298,9 +311,9 @@ class PersonProfileScreenshotTest {
 
     private val rows =
         listOf(
-            PersonSharedGroupRow("friends", "Friends", 4),
-            PersonSharedGroupRow("design", "Design", 7),
-            PersonSharedGroupRow("local", "Local community", 12),
+            PersonSharedGroupRow("friends", "Friends"),
+            PersonSharedGroupRow("design", "Design"),
+            PersonSharedGroupRow("local", "Local community"),
         )
 
     /** The followed-people list with the shown person on it when [followed], and empty otherwise. */

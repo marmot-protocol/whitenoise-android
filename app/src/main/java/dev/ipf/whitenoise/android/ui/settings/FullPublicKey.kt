@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.isCanonicalNpub
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.ReadyToChatIcon
 import dev.ipf.whitenoise.android.ui.common.animatePublicKeyExpansion
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 
@@ -148,14 +150,14 @@ internal fun CopyablePublicKey(
     targetTestTag: String? = null,
     textTestTag: String? = null,
     @StringRes explanationRes: Int = R.string.explanation_organize_copy_public_key,
+    readyToChat: Boolean = false,
 ) {
     val copyable = isCanonicalNpub(npub)
     var expanded by rememberSaveable(npub) { mutableStateOf(false) }
-    val showFull = expanded || !copyable
     val copyLabel = stringResource(R.string.copy_public_key)
     val state = stringResource(if (copied) R.string.copied else R.string.not_copied)
-    val emphasis = SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-    Row(
+    val readiness = if (readyToChat) stringResource(R.string.friends_on_marmot_ready_label) else null
+    Box(
         modifier =
             modifier
                 .heightIn(min = COPYABLE_PUBLIC_KEY_MIN_HEIGHT)
@@ -178,36 +180,61 @@ internal fun CopyablePublicKey(
                 }.let { base -> targetTestTag?.let(base::testTag) ?: base }
                 .clearAndSetSemantics {
                     text = AnnotatedString(npub)
-                    if (copyable) stateDescription = state
-                }.padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+                    val descriptions = listOfNotNull(state.takeIf { copyable }, readiness)
+                    if (descriptions.isNotEmpty()) stateDescription = descriptions.joinToString(", ")
+                },
+        propagateMinConstraints = true,
     ) {
-        Text(
-            text = if (showFull) groupedPublicKeyText(npub, emphasis) else AnnotatedString(publicKeyShortForm(npub)),
-            modifier =
-                Modifier
-                    .weight(1f, fill = false)
-                    .animatePublicKeyExpansion(expanded)
-                    .let { base -> textTestTag?.let(base::testTag) ?: base },
-            style =
-                MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    textDirection = TextDirection.Ltr,
-                ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        if (copyable) {
-            Icon(
-                painter = painterResource(if (copied) R.drawable.ic_check else R.drawable.ic_content_copy),
-                contentDescription = null,
-                modifier = Modifier.size(COPYABLE_PUBLIC_KEY_ICON_SIZE),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            modifier = Modifier.padding(horizontal = COPYABLE_PUBLIC_KEY_SIDE_PADDING, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PublicKeyCopyContents(npub, expanded, copyable, copied, textTestTag)
         }
+        // Use the existing end padding so readiness cannot reduce the key's width or add another line.
+        if (readyToChat) {
+            ReadyToChatIcon(COPYABLE_PUBLIC_KEY_SIDE_PADDING, Modifier.align(Alignment.CenterEnd))
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun RowScope.PublicKeyCopyContents(
+    npub: String,
+    expanded: Boolean,
+    copyable: Boolean,
+    copied: Boolean,
+    textTestTag: String?,
+) {
+    val showFull = expanded || !copyable
+    val emphasis = SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+    Text(
+        text = if (showFull) groupedPublicKeyText(npub, emphasis) else AnnotatedString(publicKeyShortForm(npub)),
+        modifier =
+            Modifier
+                .weight(1f, fill = false)
+                .animatePublicKeyExpansion(expanded)
+                .let { base -> textTestTag?.let(base::testTag) ?: base },
+        style =
+            MaterialTheme.typography.bodySmall.copy(
+                fontFamily = FontFamily.Monospace,
+                textDirection = TextDirection.Ltr,
+            ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    if (copyable) {
+        Icon(
+            painter = painterResource(if (copied) R.drawable.ic_check else R.drawable.ic_content_copy),
+            contentDescription = null,
+            modifier = Modifier.size(COPYABLE_PUBLIC_KEY_ICON_SIZE),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 private val COPYABLE_PUBLIC_KEY_MIN_HEIGHT = 48.dp
 private val COPYABLE_PUBLIC_KEY_ICON_SIZE = 20.dp
+private val COPYABLE_PUBLIC_KEY_SIDE_PADDING = 12.dp

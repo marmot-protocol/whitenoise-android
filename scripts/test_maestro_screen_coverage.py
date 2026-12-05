@@ -209,7 +209,9 @@ class ScreenProofTest(unittest.TestCase):
                 acquisition = {'package': 'dev.davidv.translator', 'enginePackageAbsent': True,
                                'acquisitionRoute': 'GITHUB_RELEASE'}
                 # No log field exists: the generation-bound native receipt is the proof.
-                qualify_presentation(case, {'presentation': {**proof, 'translationAcquisition': acquisition}})
+                for route in ('ZAPSTORE', 'GITHUB_RELEASE'):
+                    qualify_presentation(case, {'presentation': {
+                        **proof, 'translationAcquisition': {**acquisition, 'acquisitionRoute': route}}})
                 for invalid in (None, {}, {**acquisition, 'enginePackageAbsent': False},
                                 {**acquisition, 'enginePackageAbsent': 1},
                                 {**acquisition, 'package': 'other.package'},

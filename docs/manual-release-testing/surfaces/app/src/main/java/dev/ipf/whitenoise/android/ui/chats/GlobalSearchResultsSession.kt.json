@@ -30,6 +30,14 @@
         "test_ids": [
           "FIND-023"
         ]
+      },
+      {
+        "surface": "Timeline updates recheck matching rows and withdraw removed keys immediately.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsSession.kt",
+        "anchor": "fun touchesLoadedRows(",
+        "test_ids": [
+          "FIND-018"
+        ]
       }
     ]
   },

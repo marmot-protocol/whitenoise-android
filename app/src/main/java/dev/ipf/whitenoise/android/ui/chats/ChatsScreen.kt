@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.items
@@ -30,7 +29,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -62,12 +60,9 @@ import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.core.projectChatListSearchSections
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderSort
-import dev.ipf.whitenoise.android.state.ChatListBatchCommand
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SystemFolderKind
-import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.activeAccountMessageCount
 import dev.ipf.whitenoise.android.state.chatFolderSource
@@ -77,7 +72,6 @@ import dev.ipf.whitenoise.android.state.hasFolderWindows
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.returnChatListToTop
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageFocusSearch
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewChatFlowHost
@@ -95,10 +89,8 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackTransportBar
-import dev.ipf.whitenoise.android.ui.group.groupAbandonmentBatchLabel
 import dev.ipf.whitenoise.android.ui.navigation.FloatingControlVisibility
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
-import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatFoldersScreen
 import kotlinx.coroutines.launch
@@ -164,7 +156,6 @@ internal fun ChatsScreen(
     // Shell-owned global search state survives conversation navigation (#1941).
     globalSearchState: GlobalSearchState = GlobalSearchState(),
     onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit = {},
-    isSearchOpen: () -> Boolean = { globalSearchState.isOpen },
     searchViewport: GlobalSearchViewport? = null,
     searchRecents: GlobalSearchRecents? = null,
     // Shell-owned so the filter survives conversation navigation (issue #1897).
@@ -188,7 +179,6 @@ internal fun ChatsScreen(
     onWelcome: ((WelcomeAction) -> Unit)? = null,
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
-    onFlipToShowQr: (() -> Unit)? = null, // #4413: opt-in forward flip opens the active profile QR.
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.INBOX)
@@ -224,14 +214,16 @@ internal fun ChatsScreen(
             mutableStateOf<ChatListCompleteSelection?>(null)
         }
     var completeSelection by completeSelectionState
-    var pendingLeaveAndDelete by remember(appState.activeAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<PendingChatDeparture?>(null)
-    }
+    val pendingLeaveAndDeleteState =
+        remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<PendingChatDeparture?>(null) }
+    var pendingLeaveAndDelete by pendingLeaveAndDeleteState
     val leavingAndDeleting =
         remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateSetOf<String>() }
-    var pendingAbandonment by remember(appState.activeAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<PendingChatAbandonment?>(null)
-    }
+    val pendingAbandonmentState =
+        remember(appState.activeAccountRef, appState.runtimeGeneration) {
+            mutableStateOf<PendingChatAbandonment?>(null)
+        }
+    var pendingAbandonment by pendingAbandonmentState
     val resources = LocalResources.current
     val batchScope = remember(controller, appState.activeAccountRef, appState.runtimeGeneration) { AtomicBoolean(true) }
     DisposableEffect(batchScope) { onDispose { batchScope.set(false) } }
@@ -634,11 +626,11 @@ internal fun ChatsScreen(
     val edgeFadeMotion = rememberScrollEdgeFadeMotion(appState.activeAccountRef to appState.runtimeGeneration)
     val folderArrival =
         rememberChatFolderArrival(appState.activeAccountRef to appState.runtimeGeneration, selectedFolderId)
-    val userGestureGeneration = rememberChatListUserGestureGeneration(chatListState)
+    val gestureGeneration = rememberChatListUserGestureGeneration(chatListState)
     actionMenuOwner.AnchorViewportEffect(chatListState, actionSheetChatIdState)
     val programmaticViewportGenerationState = remember(chatListState) { mutableLongStateOf(0L) }
     var programmaticViewportGeneration by programmaticViewportGenerationState
-    val viewportGeneration = userGestureGeneration + programmaticViewportGeneration
+    val viewportGeneration = { gestureGeneration.longValue + programmaticViewportGeneration }
     val completeSearchSections =
         rememberCompleteChatSearchSections(
             appState = appState,
@@ -1012,7 +1004,7 @@ internal fun ChatsScreen(
         userHeadDemotionSettled = pendingHeadDemotionSettled,
         userHeadDemotionTargetIndex = pendingHeadDemotionTargetIndex,
         viewportGeneration = viewportGeneration,
-        userGestureGeneration = userGestureGeneration,
+        userGestureGeneration = { gestureGeneration.longValue },
         onUserHeadDemotionConsumed = { consumed ->
             if (pendingHeadDemotion == consumed) pendingHeadDemotion = null
         },
@@ -1030,7 +1022,7 @@ internal fun ChatsScreen(
             scrollCorrectionInProgress = headScrollCorrectionInProgress,
             resumeBaseline = resumeBaseline,
         )
-    SideEffect { pinFollow.currentScope = ChatPinFollowScope(chatListDatasetKey, userGestureGeneration) }
+    SideEffect { pinFollow.scopeSource = { ChatPinFollowScope(chatListDatasetKey, gestureGeneration.longValue) } }
     val unpinnedVisibleIds =
         remember(visibleItems) {
             visibleItems.filterNot { it.pinned() }.mapTo(mutableSetOf()) { chatPinFollowId(it.id) }
@@ -1039,7 +1031,7 @@ internal fun ChatsScreen(
         listState = chatListState,
         request = pinFollow.request,
         datasetKey = chatListDatasetKey,
-        userGestureGeneration = userGestureGeneration,
+        userGestureGeneration = { gestureGeneration.longValue },
         unpinnedVisibleIds = unpinnedVisibleIds,
         motionSettled = !headScrollCorrectionInProgress && !headReorderInProgress && pendingHeadDemotion == null,
         hasEarlierRows = { !unreadOnly && !advancedFolder && controller.hasEarlierChats(chatListWindowView) },
@@ -1055,20 +1047,14 @@ internal fun ChatsScreen(
         onScrollStarted = { programmaticViewportGeneration += 1L },
         onConsumed = pinFollow::consume,
     )
-    val headPromotionMotionEligible by
-        remember(chatListState, ordinaryActiveList) {
-            derivedStateOf {
-                ordinaryActiveList &&
-                    chatListState.firstVisibleItemIndex == 0 &&
-                    !chatListState.isScrollInProgress
-            }
-        }
     val rowPlacementDurationMillis =
         rememberChatListRowPlacementDurationMillis(
             orderedRowIds = if (searchActive) emptyList() else orderedVisibleChatIds,
             pinnedBoundaryIndex = pinnedBoundary.takeUnless { searchActive },
             datasetKey = chatListDatasetKey,
-            headPromotionEligible = headPromotionMotionEligible,
+            headPromotionEligible = {
+                ordinaryActiveList && chatListState.firstVisibleItemIndex == 0 && !chatListState.isScrollInProgress
+            },
             resumeBaseline = resumeBaseline,
         )
     val rowPlacementInProgress =
@@ -1225,10 +1211,6 @@ internal fun ChatsScreen(
 
     fun listUnobstructed() = !showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen
     if (listUnobstructed()) diagnosticsPrompt() // Consent belongs to the unobstructed list after account setup.
-    FlipToShowQrEffect(appState, onFlipToShowQr) {
-        val noListAction = !folderManagerOpen && !folderHandoff.editorOpen && selectedChatIds.isEmpty()
-        noListAction && listUnobstructed() && pendingAbandonment == null && !isSearchOpen() && chatsActive()
-    }
     val returnedSearchSelection = rememberReturnedSearchSelection(searchViewport?.selection)
     globalSearchReturnFocusExpiryEffect(
         owner = searchViewport?.selection,
@@ -1287,510 +1269,101 @@ internal fun ChatsScreen(
             !chatListState.isScrollInProgress &&
                 chatListState.layoutInfo.visibleItemsInfo.any { it.key == globalSearchResultItemKey(result) }
         }
-    val chatRowContent: @Composable LazyItemScope.(ChatListItem, Int) -> Unit =
-        { item, targetIndex ->
-            val rowId = visibleRowId(item)
-            Box(
-                modifier =
-                    if (searchActive) {
-                        Modifier
-                    } else {
-                        chatListRowMotion(targetIndex, rowPlacementDurationMillis)
-                    },
-            ) {
-                val menuAccount = appState.activeAccountRef
-                val menuRuntime = appState.runtimeGeneration
-                val menuToken = actionMenuOwner.token
-                val heldMenuToken = remember(actionMenuOwner, rowId) { arrayOfNulls<Any>(2) }
-                val menuAnchorActive = remember(actionMenuOwner, rowId) { mutableStateOf(true) }
-                DisposableEffect(actionMenuOwner, rowId) {
-                    onDispose {
-                        menuAnchorActive.value = false
-                        heldMenuToken[0] = null
-                        heldMenuToken[1] = null
-                    }
-                }
+    // The rows and bars read the screen's state through these holders where they use it.
+    val actions =
+        rememberLatestChatsScreenActions(
+            object : ChatsScreenActions {
+                override fun visibleRowIdOf(item: ChatListItem) = visibleRowId(item)
 
-                /**
-                 * Admits navigation and menu commands only while the measured row and account scope remain current.
-                 */
-                fun menuActionsCurrent(): Boolean {
-                    val ownsAccount =
-                        menuAccount != null &&
-                            appState.activeAccountRef == menuAccount &&
-                            appState.runtimeGeneration == menuRuntime
-                    val available = ownsAccount && !appState.signOutInProgress && !appState.wipeInProgress
-                    return actionMenuOwner.isActive && menuAnchorActive.value && available
-                }
-                DisposableEffect(actionMenuOwner, menuToken, rowId) {
-                    onDispose {
-                        if (actionMenuOwner.isCurrent(menuToken) && actionSheetChatId == rowId) {
-                            actionSheetChatId = null
-                            actionMenuOwner.dismiss(menuToken)
-                        }
-                    }
-                }
-                val swipeSettings = appState.swipePreferences.state
-                val swipeEnabled =
-                    chatListInteractionsEnabled &&
-                        !selectionMode &&
-                        chatDragSelection.dragAnchorChatId == null &&
-                        actionSheetChatId == null
-                val latestSwipeAdmission by rememberUpdatedState<() -> Boolean> {
-                    val visible = rowId in visibleChatIds && item.group.groupIdHex !in leavingAndDeleting
-                    menuActionsCurrent() && swipeEnabled && visible && appState.swipePreferences.state == swipeSettings
-                }
-                ChatSwipeActions(
-                    owner = rememberOwner(controller, rowId, menuAccount, menuRuntime, item.actions, item.projection),
-                    settings = swipeSettings,
-                    enabled = swipeEnabled,
-                    leftAllowed = chatSwipeAllowed(swipeSettings.chatLeft, item, appState.activeAccount?.accountIdHex),
-                    rightAllowed =
-                        chatSwipeAllowed(swipeSettings.chatRight, item, appState.activeAccount?.accountIdHex),
-                    hasUnread = item.effectiveHasUnread(appState.activeAccount?.accountIdHex),
-                    isMuted = item.engineMuted(),
-                    isPinned = item.pinned(),
-                    onCommit = { action ->
-                        val owner =
-                            controller.captureChatListActionOwner {
-                                actionScope.get() && latestSwipeAdmission()
-                            }
-                        if (owner != null && menuActionsCurrent()) {
-                            // The action below keeps this commit's list values across the native row lookup, as before.
-                            val commitInputs = chatListActions.currentInputs()
-                            appState.launchMutation {
-                                val current = controller.resolveChatListActionItem(item.group.groupIdHex, owner)
-                                val gestureCurrent =
-                                    menuActionsCurrent() &&
-                                        !selectionMode &&
-                                        appState.swipePreferences.state == swipeSettings
-                                val targetVisible =
-                                    rowId in visibleChatIds && item.group.groupIdHex !in leavingAndDeleting
-                                val admitted = current != null && gestureCurrent && targetVisible
-                                if (admitted &&
-                                    current != null &&
-                                    chatSwipeAllowed(action, current, appState.activeAccount?.accountIdHex)
-                                ) {
-                                    val markUnread = !current.effectiveHasUnread(appState.activeAccount?.accountIdHex)
-                                    when (action) {
-                                        SwipeAction.ReadUnread ->
-                                            chatListActions.markChatRead(
-                                                current,
-                                                unread = markUnread,
-                                                resolvedOwner = owner,
-                                                inputs = commitInputs,
-                                            )
-                                        SwipeAction.MuteUnmute ->
-                                            chatListActions.toggleChatMute(
-                                                current,
-                                                current.engineMuted(),
-                                                owner,
-                                                commitInputs,
-                                            )
-                                        SwipeAction.PinUnpin ->
-                                            chatListActions.toggleChatPin(current, owner, commitInputs)
-                                        else -> Unit
-                                    }
-                                }
-                            }
-                        }
-                    },
-                ) {
-                    ChatListRow(
-                        item = item,
-                        appState = appState,
-                        accountRef = controller.boundAccountRef,
-                        isMuted = item.engineMuted(),
-                        interactionsEnabled = chatListInteractionsEnabled,
-                        selectionMode = selectionMode,
-                        selected = rowId in selectedChatIds,
-                        menuHighlighted = actionSheetChatId == rowId,
-                        onActionsHeldChange = { held ->
-                            if (held && menuActionsCurrent()) {
-                                heldMenuToken[0] = actionMenuOwner.open(held = true)
-                                heldMenuToken[1] = heldMenuToken[0]
-                                actionSheetChatId = rowId
-                            } else {
-                                actionMenuOwner.release(heldMenuToken[0])
-                                heldMenuToken[0] = null
-                            }
-                        },
-                        onOpen = {
-                            if (menuActionsCurrent()) {
-                                if (searchActive) recordSearchOpen(GlobalSearchRecent.Chat(item.group.groupIdHex))
-                                searchViewport?.selection?.selected = GlobalSearchSelectedResult()
-                                chatNavigation.openGroupFromVisibleList(item, null, false)
-                            }
-                        },
-                        onOpenProfile = { npub ->
-                            if (menuActionsCurrent()) presentProfileFromVisibleList(npub)
-                        },
-                        onOpenActions = { touchX ->
-                            if (menuActionsCurrent()) {
-                                val held = heldMenuToken[0].takeIf { actionSheetChatId == rowId }
-                                actionMenuOwner.openAt(touchX, held)
-                                actionSheetChatId = rowId
-                            }
-                        },
-                        onDragSelectionStart = { pointerWindowY ->
-                            if (menuActionsCurrent() && actionMenuOwner.isLatest(heldMenuToken[1])) {
-                                actionSheetChatId = null
-                                actionMenuOwner.dismiss(heldMenuToken[1])
-                                chatDragSelection.startChatDrag(rowId, pointerWindowY)
-                            }
-                        },
-                        onDragSelection = { pointerWindowY ->
-                            if (menuActionsCurrent() && actionMenuOwner.isLatest(heldMenuToken[1])) {
-                                chatDragSelection.moveChatDragPointer(pointerWindowY)
-                                chatDragSelection.updateChatDragSelection(pointerWindowY, chatDragInputs)
-                            } else {
-                                false
-                            }
-                        },
-                        onDragSelectionEnd = {
-                            if (menuActionsCurrent() && actionMenuOwner.isLatest(heldMenuToken[1])) {
-                                chatDragSelection.finishChatDrag(clearSelection = false)
-                            }
-                            heldMenuToken[1] = null
-                        },
-                        onDragSelectionCancel = {
-                            if (menuActionsCurrent() && actionMenuOwner.isLatest(heldMenuToken[1])) {
-                                actionSheetChatId = null
-                                actionMenuOwner.dismiss(heldMenuToken[1])
-                                chatDragSelection.finishChatDrag(clearSelection = true)
-                            }
-                            heldMenuToken[1] = null
-                        },
-                        rangeDragActive = chatDragSelection.dragAnchorChatId == rowId,
-                        onToggleSelection = {
-                            if (menuActionsCurrent()) {
-                                // A row choice made while Select all resolves supersedes that pending read.
-                                if (completeSelection?.resolved == false) completeSelection = null
-                                val updated = toggleChatListSelection(selectedChatIds, rowId)
-                                selectedChatIds.clear()
-                                selectedChatIds.addAll(updated)
-                            }
-                        },
-                    )
-                }
-                Box(Modifier.matchParentSize().padding(horizontal = 8.dp)) {
-                    val hasUnread = item.effectiveHasUnread(appState.activeAccount?.accountIdHex)
-                    val muted = item.engineMuted()
-                    val pinnedIndex = pinnedIndex(item)
-                    key(menuToken) {
-                        ChatContextMenu(
-                            hasUnread = hasUnread,
-                            canMarkUnread = !item.removedFromGroup(appState.activeAccount?.accountIdHex),
-                            archived = item.group.archived,
-                            muted = muted,
-                            pinned = item.pinned(),
-                            showPinToggle = !item.group.archived,
-                            showMovePinnedUp = (pinnedIndex ?: 0) > 0,
-                            // Pins below the loaded window still count; a move at the true end leaves the row in place.
-                            showMovePinnedDown = pinnedIndex != null,
-                            onMarkRead = { chatListActions.markChatRead(item, unread = false) },
-                            onMarkUnread = { chatListActions.markChatRead(item, unread = true) },
-                            onAddToFolder = { chatListActions.openFolderPicker(listOf(item)) },
-                            onExcludeFromFolder =
-                                selectedFolder?.let { folder ->
-                                    {
-                                        // The menu admits the action before dismissing its token.
-                                        if (menuActionsCurrent() && menuAccount != null) {
-                                            appState.chatFolderPreferences.excludeChat(
-                                                menuAccount,
-                                                folder.id,
-                                                item.group.groupIdHex,
-                                            )
-                                        }
-                                    }
-                                },
-                            onArchiveToggle = {
-                                chatListActions.archiveChats(listOf(item), archive = !item.group.archived)
-                            },
-                            onMuteToggle = { chatListActions.toggleChatMute(item, muted) },
-                            onPinToggle = { chatListActions.toggleChatPin(item) },
-                            onMovePinned = { delta -> chatListActions.movePinnedChat(item, delta) },
-                            onSelect = {
-                                clearSelection()
-                                selectedChatIds.addAll(enterChatListSelection(visibleRowId(item)))
-                            },
-                            onDelete = {
-                                pendingBulkDelete = PendingLocalChatDelete.capture(listOf(item), controller, appState)
-                            },
-                            onLeaveAndDelete =
-                                if (!item.isDm() &&
-                                    !item.group.leaveRequestPending &&
-                                    item.projection?.leaveRequestPending != true
-                                ) {
-                                    {
-                                        pendingLeaveAndDelete =
-                                            PendingChatDeparture(listOf(item), controller, appState, groupTitleCopy)
-                                    }
-                                } else {
-                                    null
-                                },
-                            onAbandon =
-                                ChatAbandonMenuAction(item.isDm()) {
-                                    pendingAbandonment =
-                                        PendingChatAbandonment.capture(item, controller, appState, groupTitleCopy)
-                                }.takeIf { item.isDm() && item.offersLocalAbandonment() },
-                            historyDeleteBlocked = item.offersLocalAbandonment(),
-                            onDismiss = {
-                                if (actionMenuOwner.isCurrent(menuToken) && actionSheetChatId == rowId) {
-                                    actionSheetChatId = null
-                                    actionMenuOwner.dismiss(menuToken)
-                                }
-                            },
-                            expanded = actionSheetChatId == rowId,
-                            touchX = actionMenuOwner.touchX,
-                            focusable = !actionMenuOwner.pointerHeld,
-                            modifier = Modifier.testTag("chat.menu.$rowId"),
-                            canRunAction = {
-                                val ownsMenu = actionSheetChatId == rowId && rowId in visibleChatIds
-                                ownsMenu &&
-                                    item.group.groupIdHex !in leavingAndDeleting &&
-                                    actionMenuOwner.isCurrent(menuToken) &&
-                                    menuActionsCurrent()
-                            },
-                            actions = item.actions,
-                        )
-                    }
-                }
-            }
-        }
+                override fun pinnedIndexOf(item: ChatListItem) = pinnedIndex(item)
+
+                override fun clearChatSelection() = clearSelection()
+
+                override fun recordOpenedSearch(entry: GlobalSearchRecent) = recordSearchOpen(entry)
+
+                override fun presentVisibleListProfile(npub: String) = presentProfileFromVisibleList(npub)
+            },
+        )
+    val screenInputs =
+        ChatListScreenInputs(
+            appState = appState,
+            controller = controller,
+            stateBatch = stateBatch,
+            chatListActions = chatListActions,
+            actionScope = actionScope,
+            visibleChatIds = visibleChatIds,
+            selectedFolder = selectedFolder,
+            groupTitleCopy = groupTitleCopy,
+        )
+    val selectionInputs =
+        ChatListSelectionInputs(
+            selectionMode = selectionMode,
+            selectedChatIds = selectedChatIds,
+            completeSelection = completeSelectionState,
+            leavingAndDeleting = leavingAndDeleting,
+            pendingBulkDelete = pendingBulkDeleteState,
+            pendingLeaveAndDelete = pendingLeaveAndDeleteState,
+            pendingAbandonment = pendingAbandonmentState,
+        )
+    val rowInputs =
+        ChatListRowInputs(
+            screen = screenInputs,
+            selection = selectionInputs,
+            searchActive = searchActive,
+            rowPlacementDurationMillis = rowPlacementDurationMillis,
+            chatListInteractionsEnabled = chatListInteractionsEnabled,
+            actionMenuOwner = actionMenuOwner,
+            actionSheetChatId = actionSheetChatIdState,
+            chatDragSelection = chatDragSelection,
+            chatDragInputs = chatDragInputs,
+            chatNavigation = chatNavigation,
+            searchViewport = searchViewport,
+        )
+    val chatRowContent: @Composable LazyItemScope.(ChatListItem, Int) -> Unit =
+        { item, targetIndex -> ChatListRowContent(item, targetIndex, rowInputs, actions) }
 
     Scaffold(
         topNoticeSlot = false,
         topBar = {
-            val connectivityState = rememberChatListConnectivityState(appState, controller)
-            Column(Modifier.conversationRouteHeaderMotion()) {
-                if (selectionMode) {
-                    ChatListSelectionBar(onClose = ::clearSelection)
-                } else {
-                    ChatListTopBar(
-                        appState = appState,
-                        accountSheets = accountSheets,
-                        retainedAccountAvatars = retainedAccountAvatars,
-                        searchOpen = searchOpen,
-                        searchQuery = searchQuery,
-                        searchFocusRequester = searchFocusRequester,
-                        onSearchQueryChange = { query ->
-                            onGlobalSearchStateChange { state -> GlobalSearchTransitions.setQuery(state, query) }
-                        },
-                        onSearchOpen = {
-                            onGlobalSearchStateChange(GlobalSearchTransitions::openSearch)
-                        },
-                        onSearchClose = {
-                            onGlobalSearchStateChange(GlobalSearchTransitions::closeSearch)
-                        },
-                        onSwitchAccount = switchAccount,
-                        onSwitchToAccount = onQuickSwitchToAccount,
-                        onMic = {
-                            launchGlobalSearchVoiceInput(voiceSearchLauncher) {
-                                appState.present(R.string.chat_list_voice_unavailable)
-                            }
-                        },
-                        onOpenSettings = onOpenSettings,
-                        connectivityState = connectivityState,
-                        searchFilterState = globalSearchState,
-                        onSearchFilterCategory = { category ->
-                            onGlobalSearchStateChange { state ->
-                                GlobalSearchTransitions.openFilterCategory(state, category)
-                            }
-                        },
-                        onClearSearchFilters = {
-                            onGlobalSearchStateChange(GlobalSearchTransitions::clearAllFilters)
-                        },
-                    )
-                    if (searchOpen) {
-                        GlobalSearchAttachmentModes(
-                            state = globalSearchState,
-                            onSelectionChange = { selection ->
-                                onGlobalSearchStateChange { state ->
-                                    GlobalSearchTransitions.setContentFilterSelection(state, selection)
-                                }
-                            },
-                            byMe =
-                                rememberGlobalSearchByMe(controller.boundAccountIdHex(), selfLabel) { self ->
-                                    onGlobalSearchStateChange { toggleGlobalSearchByMe(it, self, selfLabel) }
-                                },
-                        )
-                    }
-                }
-                stateBatch.RecoveryControls()
-            }
+            ChatsTopBarSlot(
+                ChatListTopBarInputs(
+                    appState = appState,
+                    controller = controller,
+                    stateBatch = stateBatch,
+                    selectionMode = selectionMode,
+                    accountSheets = accountSheets,
+                    retainedAccountAvatars = retainedAccountAvatars,
+                    searchOpen = searchOpen,
+                    searchQuery = searchQuery,
+                    searchFocusRequester = searchFocusRequester,
+                    globalSearchState = globalSearchState,
+                    onGlobalSearchStateChange = onGlobalSearchStateChange,
+                    switchAccount = switchAccount,
+                    onQuickSwitchToAccount = onQuickSwitchToAccount,
+                    voiceSearchLauncher = voiceSearchLauncher,
+                    onOpenSettings = onOpenSettings,
+                    selfLabel = selfLabel,
+                ),
+                actions,
+            )
         },
         bottomBar = {
-            if (selectionMode) {
-                val selectionAccount = appState.activeAccountRef
-                val selectionRuntime = appState.runtimeGeneration
-                val selectionIds = selectedChatIds.toSet()
-                // The review names the acting account, so a selection with no bound account offers nothing. Direct
-                // chats alone need no separate entry: Leave and delete already forgets them.
-                val abandonableSelection =
-                    selectedVisibleItems
-                        .takeIf {
-                            !selectionBeyondLoaded &&
-                                controller.accountRef != null &&
-                                it.any { item -> !item.isDm() } &&
-                                it.offerLocalAbandonment()
-                        }?.map { it.isDm() }
-                dev.ipf.whitenoise.android.ui.common.AdaptiveContent(
-                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-                ) {
-                    ChatListSelectionControls(
-                        count = selectedChatIds.size,
-                        deleteLabel =
-                            stringResource(
-                                if (selectedVisibleItems.any { !it.isDm() }) {
-                                    R.string.leave_and_delete
-                                } else {
-                                    R.string.delete_from_device
-                                },
-                            ),
-                        archiveAction = bulkArchiveAction,
-                        actionsEnabled =
-                            !selectionResolving &&
-                                !stateBatch.hasPendingBatch &&
-                                !controller.chatListBatchInProgress &&
-                                (selectedVisibleItems.isNotEmpty() || resolvedCompleteSelection != null) &&
-                                selectedVisibleItems.none { it.group.groupIdHex in leavingAndDeleting },
-                        // Where MDK owns the complete view, Select all stays offered until that set is resolved.
-                        allVisibleSelected =
-                            visibleChatIds.isNotEmpty() &&
-                                selectedChatIds.containsAll(visibleChatIds) &&
-                                (completeSelectAllScope == null || resolvedCompleteSelection != null),
-                        showMarkRead = selectionActions.showMarkRead,
-                        showMarkUnread = selectionActions.showMarkUnread,
-                        showMute = selectionActions.showMute,
-                        showUnmute = selectionActions.showUnmute,
-                        showPin = selectionActions.showPin,
-                        showUnpin = selectionActions.showUnpin,
-                        showMovePinnedUp = selectionActions.showMovePinned,
-                        showMovePinnedDown = selectionActions.showMovePinned,
-                        onSetMuted =
-                            { stateBatch.start(if (it) ChatListBatchCommand.MUTE else ChatListBatchCommand.UNMUTE) },
-                        onSetPinned =
-                            { stateBatch.start(if (it) ChatListBatchCommand.PIN else ChatListBatchCommand.UNPIN) },
-                        onArchive = {
-                            stateBatch.start(
-                                if (bulkArchiveAction ==
-                                    ChatListBulkArchiveAction.Archive
-                                ) {
-                                    ChatListBatchCommand.ARCHIVE
-                                } else {
-                                    ChatListBatchCommand.RESTORE
-                                },
-                            )
-                        },
-                        onAlternateArchive =
-                            if (
-                                selectionActions.showAlternateArchive
-                            ) {
-                                { stateBatch.start(ChatListBatchCommand.RESTORE) }
-                            } else {
-                                null
-                            },
-                        onExcludeFromFolder =
-                            selectedFolder?.takeIf { !selectionBeyondLoaded }?.let { folder ->
-                                {
-                                    stateBatch.startFolderExclusion(folder.id)
-                                }
-                            },
-                        showDelete = !selectionBeyondLoaded,
-                        showAddToFolder = !selectionBeyondLoaded,
-                        onDeleteLocal =
-                            if (
-                                !selectionBeyondLoaded &&
-                                selectedVisibleItems.any { !it.isDm() } &&
-                                selectedVisibleItems.any { it.actions?.canDeleteLocal == true }
-                            ) {
-                                {
-                                    pendingBulkDelete =
-                                        PendingLocalChatDelete.capture(
-                                            selectedVisibleItems,
-                                            controller,
-                                            appState,
-                                            requireNativeEligibility = true,
-                                        )
-                                }
-                            } else {
-                                null
-                            },
-                        onDelete = {
-                            if (selectedVisibleItems.any { it.group.groupIdHex in leavingAndDeleting }) {
-                                return@ChatListSelectionControls
-                            }
-                            pendingLeaveAndDelete =
-                                selectedVisibleItems
-                                    .takeIf { it.isNotEmpty() }
-                                    ?.let { PendingChatDeparture(it, controller, appState, groupTitleCopy) }
-                        },
-                        // #3310: bulk abandonment, only when every selected chat offers it, through the same
-                        // captured owner, busy set and batch dialog as Leave and delete.
-                        abandonLabel = abandonableSelection?.let { stringResource(groupAbandonmentBatchLabel(it)) },
-                        onAbandon = {
-                            if (selectedVisibleItems.any { it.group.groupIdHex in leavingAndDeleting }) {
-                                return@ChatListSelectionControls
-                            }
-                            val selected = selectedVisibleItems
-                            if (controller.accountRef != null && selected.offerLocalAbandonment()) {
-                                pendingLeaveAndDelete =
-                                    PendingChatDeparture(selected, controller, appState, groupTitleCopy, abandon = true)
-                            }
-                        },
-                        onAddToFolder = {
-                            chatListActions.openFolderPicker(selectedVisibleItems)
-                        },
-                        onMarkRead = { stateBatch.start(ChatListBatchCommand.READ) },
-                        onMarkUnread = { stateBatch.start(ChatListBatchCommand.UNREAD) },
-                        onMovePinned = { delta -> chatListActions.movePinnedChats(selectedChatIds.toSet(), delta) },
-                        onSelectAll = {
-                            selectedChatIds.addAll(selectAllVisibleChats(visibleChatIds))
-                            // #2925: extend past the loaded window to MDK's complete view where it owns membership.
-                            val target = completeSelectAllScope
-                            val owner = target?.let { controller.captureChatListActionOwner { actionScope.get() } }
-                            if (target != null && owner != null) {
-                                val pending = ChatListCompleteSelection(target, resolved = false)
-                                val loadedIds = visibleChatIds
-                                completeSelection = pending
-                                scope.launch {
-                                    val ids =
-                                        runCatchingCancellable {
-                                            resolveCompleteChatListIds { controller.completeChatListIds(target, owner) }
-                                        }.getOrNull()
-                                    if (completeSelection !== pending) return@launch
-                                    if (ids != null && controller.chatListActionIsCurrent(owner)) {
-                                        selectedChatIds.addAll(mergeCompleteChatListIds(ids, loadedIds))
-                                        completeSelection = pending.copy(resolved = true)
-                                    } else {
-                                        completeSelection = null
-                                        if (controller.chatListActionIsCurrent(owner)) {
-                                            appState.presentTransient(
-                                                resources.getString(R.string.toast_chat_list_select_all_loaded_only),
-                                                kind = TransientNoticeKind.Information,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        onDeselectAll = { clearSelection() },
-                        isCurrent = {
-                            val sameOwner =
-                                selectionAccount != null &&
-                                    appState.activeAccountRef == selectionAccount &&
-                                    appState.runtimeGeneration == selectionRuntime
-                            val available =
-                                !appState.signOutInProgress &&
-                                    !appState.wipeInProgress &&
-                                    appState.retainedAccountReactivationRef == null
-                            val sameSelection = selectionIds.isNotEmpty() && selectedChatIds.toSet() == selectionIds
-                            sameOwner && available && sameSelection
-                        },
-                    )
-                }
-            }
+            ChatsBottomBarSlot(
+                ChatListSelectionBarInputs(
+                    screen = screenInputs,
+                    selection = selectionInputs,
+                    selectedVisibleItems = selectedVisibleItems,
+                    selectionBeyondLoaded = selectionBeyondLoaded,
+                    selectionResolving = selectionResolving,
+                    resolvedCompleteSelection = resolvedCompleteSelection,
+                    selectionActions = selectionActions,
+                    bulkArchiveAction = bulkArchiveAction,
+                    completeSelectAllScope = completeSelectAllScope,
+                    scope = scope,
+                    resources = resources,
+                ),
+                actions,
+            )
         },
         floatingActionButton = {
             FloatingControlVisibility(
@@ -2128,7 +1701,7 @@ internal fun ChatsScreen(
                             else -> Unit
                         }
                         ChatListJumpToTopControl(
-                            visible = jumpToTopVisible && !selectionMode,
+                            visible = { jumpToTopVisible && !selectionMode },
                             modifier = Modifier.matchParentSize(),
                             onClick = {
                                 scope.launch {

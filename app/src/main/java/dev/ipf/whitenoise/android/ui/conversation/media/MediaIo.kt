@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.sweepOrphanedTranscriptSaves
 import dev.ipf.whitenoise.android.share.ForeignContentSource
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isCollectionDraftSource
@@ -59,7 +60,7 @@ private fun createCaptureFile(
     suffix: String,
 ): java.io.File? =
     try {
-        val dir = java.io.File(context.cacheDir, "camera").apply { mkdirs() }
+        val dir = java.io.File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }
         java.io.File.createTempFile("capture_", suffix, dir)
     } catch (_: Throwable) {
         null
@@ -136,7 +137,7 @@ internal fun fileProviderUri(
  * startup, and Sign Out & Wipe explicitly revokes access and deletes them.
  */
 internal fun clearMediaTempFiles(context: android.content.Context) {
-    runCatching { AttachmentPlaintextCache.clearUnheldFiles(java.io.File(context.cacheDir, "camera")) }
+    runCatching { AttachmentPlaintextCache.clearUnheldFiles(java.io.File(context.cacheDir, MediaCacheDirs.CAMERA)) }
     runCatching { java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE).deleteRecursively() }
 }
 
@@ -177,6 +178,7 @@ internal fun sweepStaleSharedMedia(
     runCatching { sweepOrphanedUploadSources(context.cacheDir) }
     runCatching { sweepOrphanedDocumentReaderFiles(context.cacheDir) }
     runCatching { sweepOrphanedNostrVideoFiles(context.cacheDir) }
+    runCatching { sweepOrphanedTranscriptSaves(context.cacheDir) }
 }
 
 /** Files in `shared_media` older than this are considered safe to delete —

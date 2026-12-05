@@ -231,8 +231,9 @@ class AccountSwitchLocalSnapshotOrderingTest {
 
     @Test
     fun blockingProfileWarmSelectsWorkAtomicallyBeforeLaunchingReads() {
-        val body = appStateSource().readText().kotlinFunctionBody("warmProfilePresentationsBlocking")
-        val lock = body.indexOf("synchronized(profilePresentationLock)")
+        val body =
+            source("state/AppProfilePresentations.kt").readText().kotlinFunctionBody("warmProfilePresentationsBlocking")
+        val lock = body.indexOf("synchronized(lock)")
         val selection = body.indexOf("profilePresentationIdsNeedingWarm", startIndex = lock)
         val reads = body.indexOf("coroutineScope", startIndex = selection)
 
@@ -503,25 +504,18 @@ class AccountSwitchLocalSnapshotOrderingTest {
         )
     }
 
+    /** The first-local-frame trace is scoped to its target account, timed monotonically and logs no account id. */
     @Test
     fun firstLocalFrameTimingTraceIsTargetScopedAndPrivacySafe() {
-        val appState = appStateSource().readText()
-        val recorder = appState.kotlinFunctionBody("recordAccountSwitchLocalSnapshotRendered")
+        val traceSource = performanceTraceSource().readText()
+        val recorder = traceSource.kotlinFunctionBody("recordAccountSwitchLocalSnapshotRendered")
         val bind = controllersSource().readText().kotlinFunctionBody("bind")
 
         assertTrue(
             "trace must reject a stale controller from another account",
             "trace.accountRef != accountRef" in recorder,
         )
-        assertTrue(
-            "trace must reject a controller that is no longer active",
-            "activeAccountRef != accountRef" in recorder,
-        )
-        assertTrue(
-            "a stale controller must be rejected before publishing startup readiness",
-            recorder.indexOf("activeAccountRef != accountRef") <
-                recorder.indexOf("recordStartupLocalSnapshotRendered()"),
-        )
+        // AppPerformanceTraceTest owns the stale-controller rejection by behavior.
         assertTrue(
             "trace must use a monotonic elapsed clock",
             "SystemClock.elapsedRealtime() - trace.startedAtMs" in recorder,
@@ -532,6 +526,11 @@ class AccountSwitchLocalSnapshotOrderingTest {
             "trace.accountRef" in recorder.substringAfter("appStateDebug"),
         )
         assertTrue(
+            "AppState must forward the recorder to the performance trace owner",
+            "performanceTrace.recordAccountSwitchLocalSnapshotRendered(accountRef, rowCount)" in
+                appStateSource().readText(),
+        )
+        assertTrue(
             "the trace must be recorded only after the local frame boundary",
             bind.indexOf("recordAccountSwitchLocalSnapshotRendered") >
                 bind.indexOf("awaitRenderedChatListFrame()"),
@@ -540,7 +539,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
 
     @Test
     fun readinessStageTracesAreTargetScopedAndPrivacySafe() {
-        val source = appStateSource().readText()
+        val source = performanceTraceSource().readText()
         val localRows = source.kotlinFunctionBody("recordAccountSwitchLocalRowsReady")
         val memberDerived = source.kotlinFunctionBody("recordAccountSwitchMemberDerivedLocalReady")
         val stageRecorder = source.kotlinFunctionBody("recordPendingAccountSwitchStage")
@@ -566,6 +565,8 @@ class AccountSwitchLocalSnapshotOrderingTest {
     private fun controllersSource(): File = source("state/ChatsController.kt")
 
     private fun appStateSource(): File = source("state/AppState.kt")
+
+    private fun performanceTraceSource(): File = source("state/AppPerformanceTrace.kt")
 
     private fun accountSwitchPreloadSource(): File = source("state/AppStateAccountSwitchPreload.kt")
 

@@ -40,7 +40,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.concurrent.atomic.AtomicLong
 
 /** App-level policy keeps local pictures out of public identity and rejects obsolete editors. */
 @RunWith(RobolectricTestRunner::class)
@@ -230,12 +229,12 @@ class AppStateContactPictureTest {
     @Test fun approvalWaitsForBroadJobsWithoutSupersedingTheirRevision() =
         runBlocking {
             val app = app()
-            val revision = app.privateField("pinnedShortcutPresentationRevision") as AtomicLong
+            val revision = app.shortcuts.pinnedShortcutPresentationRevision
             revision.set(7L)
             val publication = Job()
             val avatarRefresh = Job()
-            app.setPrivateField("shareShortcutPublishJob", publication)
-            app.setPrivateField("pinnedShortcutRefreshJob", avatarRefresh)
+            app.shortcuts.shareShortcutPublishJob = publication
+            app.shortcuts.pinnedShortcutRefreshJob = avatarRefresh
             val capability = PinnedConversationCapability("a", "ab".repeat(16), "account-token", "group-token")
             val approval = launch(start = CoroutineStart.UNDISPATCHED) { app.refreshApprovedPinnedShortcut(capability) }
             assertFalse(approval.isCompleted)
@@ -253,30 +252,12 @@ class AppStateContactPictureTest {
     @Test fun inactiveApprovalLeavesBroadRevisionUnchanged() =
         runBlocking {
             val app = app()
-            val revision = app.privateField("pinnedShortcutPresentationRevision") as AtomicLong
+            val revision = app.shortcuts.pinnedShortcutPresentationRevision
             revision.set(7L)
             val capability = PinnedConversationCapability("b", "ab".repeat(16), "account-token", "group-token")
             app.refreshApprovedPinnedShortcut(capability)
             assertEquals(7L, revision.get())
         }
-
-    /** Observes production scheduling state without replacing the approval path with a parallel test implementation. */
-    private fun WhiteNoiseAppState.privateField(name: String): Any? =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField(name)
-            .apply { isAccessible = true }
-            .get(this)
-
-    /** Holds the real AppState broad jobs at a deterministic boundary without invoking native or device work. */
-    private fun WhiteNoiseAppState.setPrivateField(
-        name: String,
-        value: Any,
-    ) {
-        WhiteNoiseAppState::class.java
-            .getDeclaredField(name)
-            .apply { isAccessible = true }
-            .set(this, value)
-    }
 
     /**
      * Writes a direct chat card naming [contact], drawn with a blue picture, through the final-write identity refresh
@@ -299,7 +280,7 @@ class AppStateContactPictureTest {
     private fun WhiteNoiseAppState.contactAvatarChoice(
         account: String,
         contact: String,
-    ): Pair<Boolean, Bitmap?> = contactAvatarOverride(account, contact)
+    ): Pair<Boolean, Bitmap?> = contactDetails.contactAvatarOverride(account, contact)
 
     /** MDK's ready stored copy of the peer's picture, under its own [reference]. */
     private fun storedAsset(reference: String) =

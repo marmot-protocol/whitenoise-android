@@ -26,4 +26,5 @@
     <string name="friends_on_marmot_none_ready_title">Aucune personne suivie n\'est encore prête</string>
     <string name="friends_on_marmot_none_ready_message">Elles peuvent nous rejoindre avec White Noise ou une autre app Marmot.</string>
     <string name="friends_on_marmot_footer">Prête signifie qu\'elle a configuré White Noise ou une autre app Marmot : vous pouvez lui écrire dès maintenant.</string>
+    <string name="friends_on_marmot_ready_label">Disponible pour discuter</string>
 </resources>

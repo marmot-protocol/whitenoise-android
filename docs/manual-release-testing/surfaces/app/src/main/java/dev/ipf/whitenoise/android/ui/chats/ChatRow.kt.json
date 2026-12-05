@@ -41,7 +41,8 @@
           "FIND-003",
           "MSG-007",
           "FIND-013",
-          "NAV-011"
+          "NAV-011",
+          "GRP-052"
         ]
       },
       {
@@ -193,6 +194,14 @@
         "anchor": "R.string.chat_list_search_open_profile",
         "test_ids": [
           "AXY-016"
+        ]
+      },
+      {
+        "surface": "Chat row title metadata",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
+        "anchor": "titleMetadata = {",
+        "test_ids": [
+          "GRP-052"
         ]
       }
     ]

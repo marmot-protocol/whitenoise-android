@@ -22,7 +22,7 @@ class NotificationNetworkReconnectCoverageTest {
     /** Initial online discovery seeds state without manufacturing a recovery edge. */
     @Test
     fun initialNetworkSeedEstablishesBaselineWithoutReconnect() {
-        val listener = appStateSource().readText().functionBody("registerActiveNetworkListener")
+        val listener = networkConnectivitySource().readText().functionBody("registerActiveNetworkListener")
         val seed = listener.substringBefore("cm.registerDefaultNetworkCallback")
 
         assertTrue(
@@ -35,14 +35,19 @@ class NotificationNetworkReconnectCoverageTest {
         )
         assertTrue(
             "an armed push catch-up must still drain when the initial snapshot is online",
-            "if (network != null) pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()" in seed,
+            "if (network != null) host.schedulePendingPushWakeCatchUpDrain()" in seed,
+        )
+        val drainOverride = "override fun schedulePendingPushWakeCatchUpDrain() = "
+        assertTrue(
+            "the connectivity host must route catch-up scheduling to push-wake recovery",
+            "${drainOverride}pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()" in appStateSource().readText(),
         )
     }
 
     /** Availability without capabilities clears transport details until Android supplies them. */
     @Test
     fun networkAvailableWithoutCapabilitiesClearsStaleTransportTypes() {
-        val networkSnapshot = appStateSource().readText().functionBody("noteActiveNetworkSnapshot")
+        val networkSnapshot = networkConnectivitySource().readText().functionBody("noteActiveNetworkSnapshot")
 
         assertTrue(
             "onAvailable must conservatively block auto-download until the new network capabilities arrive",
@@ -110,10 +115,13 @@ class NotificationNetworkReconnectCoverageTest {
     fun offlineToOnlineTransitionReconnectsNotificationRuntimeWithoutPushWakeMarker() {
         val appState = appStateSource().readText()
         val notificationContent = notificationContentSource().readText()
-        val networkListener = appState.functionBody("registerActiveNetworkListener")
-        val networkSnapshot = appState.functionBody("noteActiveNetworkSnapshot")
-        val validatedListener = appState.functionBody("registerValidatedInternetListener")
-        val usableRecovery = appState.functionBody("noteUsableValidatedInternetSnapshot")
+        val networkConnectivity = networkConnectivitySource().readText()
+        val networkListener = networkConnectivity.functionBody("registerActiveNetworkListener")
+        val networkSnapshot = networkConnectivity.functionBody("noteActiveNetworkSnapshot")
+        val validatedListener = networkConnectivity.functionBody("registerValidatedInternetListener")
+        val usableRecovery = networkConnectivity.functionBody("noteUsableValidatedInternetSnapshot")
+        val restoringOverride = "override fun onUsableInternetRestoring() ="
+        val restoredOverride = "override fun onUsableInternetRestored(generation: Long) ="
         val recovery = notificationNetworkRecoverySource().readText()
         val noteRecovery = recovery.functionBody("noteNetworkRestored")
         val reconnect = recovery.functionBody("schedule")
@@ -133,11 +141,23 @@ class NotificationNetworkReconnectCoverageTest {
             "noteUsableValidatedInternetSnapshot()" in networkSnapshot &&
                 "noteUsableValidatedInternetSnapshot()" in validatedListener,
         )
+        // AppNetworkConnectivityTest owns, by behavior, that only a usable-internet edge fires recovery.
         assertTrue(
-            "only validated aggregate recovery may wake pending sends and schedule reconnect",
-            "if (!recovery.restored) return" in usableRecovery &&
-                "validatedConnectivityRecoveryGenerationMutable.update" in usableRecovery &&
-                "notificationNetworkRecovery.noteNetworkRestored" in usableRecovery,
+            "the restored edge must schedule notification reconnect with its generation",
+            "$restoredOverride notificationNetworkRecovery.noteNetworkRestored(generation)" in appState,
+        )
+        val restoredEdge =
+            listOf(
+                "host.onUsableInternetRestoring()",
+                "AvatarLoadRecovery.onNetworkRestored()",
+                "validatedConnectivityRecoveryGenerationMutable.update",
+                "host.onUsableInternetRestored(",
+            ).map(usableRecovery::indexOf)
+        assertTrue(
+            "the restored edge must resume push-wake, recover avatars, then publish the new generation",
+            restoredEdge.none { it < 0 } &&
+                restoredEdge == restoredEdge.sorted() &&
+                "$restoringOverride pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()" in appState,
         )
         assertTrue(
             "notification reconnect must reuse the current listener and await its shared receiver state",
@@ -359,6 +379,13 @@ class NotificationNetworkReconnectCoverageTest {
                 "!networkNotificationRecoverySuppressed" in notificationGates,
         )
     }
+
+    private fun networkConnectivitySource(): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/state/AppNetworkConnectivity.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppNetworkConnectivity.kt"),
+        ).firstOrNull { it.exists() }
+            ?: error("Missing AppNetworkConnectivity.kt source file")
 
     private fun appStateSource(): File =
         listOf(

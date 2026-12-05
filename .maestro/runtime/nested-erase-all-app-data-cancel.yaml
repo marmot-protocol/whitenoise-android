@@ -1,0 +1,27 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: nested-erase-all-app-data-cancel
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible: "Maestro group"
+- runFlow: ../fixtures/open-settings.yaml
+- assertVisible: "Settings"
+- tapOn: "Data & storage"
+- assertVisible:
+    id: "data_usage.storage"
+- scrollUntilVisible:
+    element:
+      id: "settings.erase_all_app_data"
+    direction: DOWN
+- tapOn:
+    id: "settings.erase_all_app_data"
+- assertVisible: "Permanently removes White Noise's data from this device, for every account on it."
+- back
+- assertNotVisible: "Permanently removes White Noise's data from this device, for every account on it."
+- assertVisible:
+    id: "settings.erase_all_app_data"
+- tapOn: "Back"
+- assertVisible: "Settings"
+- tapOn: "Back"
+- assertVisible: "Maestro group"
+- tapOn: "Maestro group"
+- runFlow: ../fixtures/assert-fixture-conversation.yaml

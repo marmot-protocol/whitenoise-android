@@ -1,0 +1,14 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-extra-erase-all-kept-retry
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    text: 1 account was not erased
+- assertVisible:
+    text: Fixture kept account
+- assertVisible:
+    text: Still on this device
+- tapOn:
+    id: erase_all_app_data.retry
+- assertVisible:
+    id: presentation.complete

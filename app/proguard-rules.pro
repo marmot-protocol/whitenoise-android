@@ -23,3 +23,10 @@
 -keepclassmembers class kotlinx.coroutines.** {
     volatile <fields>;
 }
+
+# --- Release logging ---
+# Verbose and debug logs are development aids; release builds drop them.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}

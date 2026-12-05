@@ -480,7 +480,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
                 R.string.copy_public_key,
                 R.string.ai_agents,
                 SettingsDetail.AiAgents,
-                itemKey = "search.AiAgents.7",
+                itemKey = "search.AiAgents.5",
                 rowKey = "public_key",
                 accountRequired = true,
             ),
@@ -488,12 +488,11 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
         add(
             SettingsSearchEntry(
                 "AiAgents.docs",
-                R.string.ai_agents_connector_docs_title,
+                R.string.ai_agents_setup_guide,
                 R.string.ai_agents,
                 SettingsDetail.AiAgents,
                 itemKey = "search.AiAgents.7",
                 rowKey = "docs",
-                summaryRes = R.string.ai_agents_connector_docs_subtitle,
                 accountRequired = true,
             ),
         )

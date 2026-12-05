@@ -100,6 +100,7 @@ class MainThreadConfinementCoverageTest {
         }
 
         val appState = appStateSource().readText()
+        val downloads = sourceFile("AppAttachmentDownloads.kt").readText()
         val resolver = sourceFile("AttachmentPlaintextResolver.kt").readText()
         val download = resolver.functionSection("downloadAttachmentPlaintextSource")
         assertTrue(
@@ -110,7 +111,11 @@ class MainThreadConfinementCoverageTest {
         assertTrue("downloadAttachmentPlaintext must keep disk access on IO", "withContext(Dispatchers.IO)" in diskLoad)
         assertTrue(
             "memoized download publication must run on the main-confined mutation scope",
-            "mutationsScope.async" in appState.functionSection("memoizedDownload"),
+            "mutationsScope.async" in downloads.functionSection("memoizedDownload"),
+        )
+        assertTrue(
+            "AppState must forward memoizedDownload to the downloads owner",
+            "downloads.memoizedDownload(" in appState.functionSection("memoizedDownload"),
         )
 
         val decode = source.functionSection("decodeMediaThumbnailOffMain")
@@ -119,7 +124,7 @@ class MainThreadConfinementCoverageTest {
 
     @Test
     fun profilePublicationAndCacheClearsAssertBeforeComposeMutation() {
-        val source = appStateSource().readText()
+        val source = appStateSource().readText() + profilePresentationsSource().readText()
 
         mapOf(
             "applyProfilePresentation" to "profilePresentations.put",
@@ -138,10 +143,12 @@ class MainThreadConfinementCoverageTest {
     @Test
     fun intentionallyOffMainReadsRemainOutsideTheAssertionBoundary() {
         val source = appStateSource().readText()
-        val networkRegistration = source.functionSection("registerActiveNetworkListener")
+        val networkRegistration =
+            sourceFile("AppNetworkConnectivity.kt").readText().functionSection("registerActiveNetworkListener")
         assertFalse("ConnectivityManager Binder work intentionally runs off-main", "assertMainThread" in networkRegistration)
 
-        val materialization = source.functionSection("materializeProfileLocally")
+        val profiles = profilePresentationsSource().readText()
+        val materialization = profiles.functionSection("materializeProfileLocally")
         assertFalse("profile FFI reads intentionally run off-main", "assertMainThread" in materialization)
         assertTrue(
             "profile materialization must delegate to the shared persisted-profile reader",
@@ -153,17 +160,17 @@ class MainThreadConfinementCoverageTest {
             "applyAccountSwitchProfileSeed" in materialization,
         )
 
-        val seedPublication = source.functionSection("applyAccountSwitchProfileSeed")
+        val seedPublication = profiles.functionSection("applyAccountSwitchProfileSeed")
         assertTrue(
             "the account-switch seed boundary must route to the guarded presentation helper",
             "applyProfilePresentation" in seedPublication,
         )
 
-        val persistedProfileRead = source.functionSection("loadAccountSwitchProfileSeed")
+        val persistedProfileRead = profiles.functionSection("loadAccountSwitchProfileSeed")
         assertFalse("persisted profile reads intentionally run off-main", "assertMainThread" in persistedProfileRead)
         assertTrue("persisted profile reads must stay on marmotIo", "marmotIo" in persistedProfileRead)
 
-        val refresh = source.functionSection("refreshProfile")
+        val refresh = profiles.functionSection("refreshProfile")
         assertTrue("profile refresh reads must stay on marmotIo", "marmotIo" in refresh)
         assertTrue("profile refresh publication must resume on Main", "withContext(Dispatchers.Main.immediate)" in refresh)
     }
@@ -211,6 +218,8 @@ class MainThreadConfinementCoverageTest {
     }
 
     private fun appStateSource(): File = sourceFile("AppState.kt")
+
+    private fun profilePresentationsSource(): File = sourceFile("AppProfilePresentations.kt")
 
     /** Reads every source file that contributes attachment-cache behavior to conversation controllers. */
     private fun controllerSources(): String =

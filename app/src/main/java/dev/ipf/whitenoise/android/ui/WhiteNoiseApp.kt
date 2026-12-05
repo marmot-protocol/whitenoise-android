@@ -34,8 +34,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -75,7 +73,7 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSnackbarTimeoutEffect
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
-import dev.ipf.whitenoise.android.ui.common.followedPeopleFor
+import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
 import dev.ipf.whitenoise.android.ui.common.rememberExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalPendingCameraCaptureFiles
@@ -94,11 +92,10 @@ import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
+import dev.ipf.whitenoise.android.ui.settings.AccountWipeChrome
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
 import dev.ipf.whitenoise.android.ui.settings.LocalKeyFileExportLauncher
 import dev.ipf.whitenoise.android.ui.settings.StartupUsageDiagnosticsPrompt
-import dev.ipf.whitenoise.android.ui.settings.WipeOutcomeSheet
-import dev.ipf.whitenoise.android.ui.settings.WipeProgressSheet
 import dev.ipf.whitenoise.android.ui.settings.rememberKeyFileExport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
@@ -216,8 +213,6 @@ internal fun WhiteNoiseApp(
             mainShellStateHolder,
             inboundShareRequest,
         )
-    val dictationFocusManager = LocalFocusManager.current
-    val dictationKeyboard = LocalSoftwareKeyboardController.current
     val activity = remember(context) { context.findActivity() }
     val scope = rememberCoroutineScope()
     val dictation = appState.conversationDictation
@@ -248,7 +243,6 @@ internal fun WhiteNoiseApp(
         !inboundRoutePending &&
             appState.pendingWipeReport == null &&
             appState.appSelfUpdateState == AppSelfUpdateState.Idle
-    val dictationImeVisible = rememberDictationImeVisible()
     val firstUsefulFrameReady =
         mainShellStateHolder.prepareFirstUsefulFrame(
             phase = appState.phase,
@@ -463,26 +457,8 @@ internal fun WhiteNoiseApp(
             }
         }
     }
-    LaunchedEffect(dictationProviderActivityRequestId, dictationImeVisible) {
-        if (
-            dictationProviderActivityRequestId > 0L &&
-            dictation.state is ConversationDictationState.ProviderActivityRequired
-        ) {
-            if (dictationImeVisible) {
-                dictationFocusManager.clearFocus(force = true)
-                dictationKeyboard?.hide()
-                return@LaunchedEffect
-            }
-            // Let the bounded readiness state draw before provider UI backgrounds White Noise.
-            withFrameNanos { }
-            if (dictation.beginProviderActivityLaunch(dictationProviderActivityRequestId)) {
-                runCatching {
-                    dictationProviderActivityLauncher.launch(dictation.providerActivityIntent())
-                }.onFailure {
-                    dictation.onProviderActivityLaunchFailed(dictationProviderActivityRequestId)
-                }
-            }
-        }
+    dictationProviderActivityLaunchEffect(dictation, dictationProviderActivityRequestId) {
+        dictationProviderActivityLauncher.launch(it)
     }
     LaunchedEffect(appState.appLock.screenVisible) {
         if (appState.appLock.screenVisible) {
@@ -502,7 +478,7 @@ internal fun WhiteNoiseApp(
             LocalHiddenBuiltinEmojiSets provides rememberBuiltinEmojiSetChoices(context).pickerHidden,
             LocalInAppLinkHandler provides inAppLinkHandler,
             LocalExplanationHost provides explanationHost,
-            followedPeopleFor(appState),
+            *peopleRelationshipsFor(appState),
         ) {
             // Holding a control explains it; the lock drops any open explanation.
             ExplanationSheetHost(explanationHost, visible = !appState.appLock.screenVisible)
@@ -730,15 +706,8 @@ internal fun WhiteNoiseApp(
                                     }
                             }
                         }
-                        // Sign Out & Wipe chrome (#350) lives above the phase
-                        // router but below the lock privacy boundary.
-                        if (appState.wipeInProgress) WipeProgressSheet()
-                        appState.pendingWipeReport?.let { report ->
-                            WipeOutcomeSheet(
-                                report = report,
-                                onDismiss = { appState.pendingWipeReport = null },
-                            )
-                        }
+                        // Sign Out & Wipe (#350) and Erase all app data chrome.
+                        AccountWipeChrome(appState)
                     }
                 }
             }

@@ -201,7 +201,7 @@ private fun RememberMaestroPreviousDictate(state: MaestroDictationDraftControlle
             state.controller,
             MaestroDictationDraftController.ACCOUNT,
             state.visibleGroup,
-            state.draft,
+            { state.draft },
             null,
         )
     SideEffect {

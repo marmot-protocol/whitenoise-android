@@ -41,6 +41,21 @@ class GodComposableDecompositionCoverageTest {
         val screenSource = source("conversation/ConversationScreen.kt").motionOwnerSource()
         val screenBody = screenSource.functionBody("ConversationScreen")
 
+        // The scaffold's bars render through slot composables, each of which delegates to its component.
+        val barSlots =
+            mapOf(
+                "ConversationTopBar" to "ConversationTopBarSlot",
+                "ConversationBottomBar" to "ConversationBottomBarSlot",
+            )
+        // The transcript's rows render through a chain of named composables, each of which delegates to the next.
+        val transcriptChain =
+            listOf(
+                "ConversationTranscriptContent",
+                "ConversationTranscriptBody",
+                "ConversationMessageList",
+                "ConversationTimelineItem",
+                "TimelineRow",
+            )
         val componentFiles =
             mapOf(
                 "ConversationTopBar" to "conversation/ConversationTopBar.kt",
@@ -48,7 +63,20 @@ class GodComposableDecompositionCoverageTest {
                 "TimelineRow" to "conversation/TimelineRow.kt",
             )
         componentFiles.forEach { (component, path) ->
-            assertTrue("ConversationScreen must delegate to $component", "$component(" in screenBody)
+            val slot = barSlots[component]
+            if (component == transcriptChain.last()) {
+                val entry = transcriptChain.first()
+                assertTrue("ConversationScreen must delegate to $entry", "$entry(" in screenBody)
+                transcriptChain.zipWithNext().forEach { (owner, next) ->
+                    assertTrue("$owner must delegate to $next", "$next(" in screenSource.functionBody(owner))
+                }
+            } else if (slot == null) {
+                assertTrue("ConversationScreen must delegate to $component", "$component(" in screenBody)
+            } else {
+                assertTrue("ConversationScreen must delegate to $slot", "$slot(" in screenBody)
+                val slotBody = source("conversation/$slot.kt").motionOwnerSource().functionBody(slot)
+                assertTrue("$slot must delegate to $component", "$component(" in slotBody)
+            }
             assertTrue(
                 "$component must be a named composable restart scope",
                 source(path).motionOwnerSource().contains("internal fun $component("),

@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,8 +47,11 @@ internal fun AgentTurnLine(
     item: AgentItem,
     actions: AgentItemActions,
     modifier: Modifier = Modifier,
+    startedByName: String? = null,
+    showMeta: Boolean = true,
 ) {
     val failed = item.state == AgentItemState.Failed
+    val meta = if (showMeta) agentTurnMeta(item, startedByName) else null
     Row(
         modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = LineMinHeight).padding(start = Dimens.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
@@ -68,21 +72,32 @@ internal fun AgentTurnLine(
                     modifier = Modifier.size(16.dp),
                 )
         }
-        Text(
-            text = turnLineStatus(item),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = turnLineStatus(item),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            meta?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (showMeta) AgentCutNoteLines(item)
+        }
         if (item.state.isOpen && actions.enabled) AgentStopButton(actions)
     }
 }
 
 /** Sends an interrupt to the agent, reading Stopping and staying disabled while a request for this turn is pending. */
 @Composable
-private fun AgentStopButton(actions: AgentItemActions) {
+internal fun AgentStopButton(actions: AgentItemActions) {
     val stopping = actions.status != AgentRequestStatus.Idle
     val stopWords = stringResource(R.string.agent_turn_stop)
     val description = stringResource(R.string.agent_turn_stop_description, actions.agentName)
@@ -144,7 +159,9 @@ internal fun AgentSessionDivider(
     val session = item.body as? AgentItemBody.Session
     val model = session?.settings?.firstOrNull { it.id == "model" }?.value
     val started = stringResource(R.string.agent_session_started, agentName)
-    val label = model?.let { "$started · ${stringResource(R.string.agent_session_model, it)}" } ?: started
+    val label =
+        listOfNotNull(started, model?.let { stringResource(R.string.agent_session_model, it) }, session?.label)
+            .joinToString(" · ")
     Box(modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related), contentAlignment = Alignment.Center) {
         Text(
             text = label,

@@ -82,12 +82,33 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   Recheck discussion before marking ready. Pending checks alone do not
   justify demoting a ready PR; readiness never authorizes merging.
 
+## Reviews and agent disclosure
+
+- A PR description, review or issue written with an agent states the model ID
+  and the effort it ran at, for example `Model: claude-opus-5-5, effort: xhigh`.
+  When the runtime does not expose the effort, the person who ran the agent
+  states it.
+- Review with [pr-review](.agents/skills/pr-review/SKILL.md). Unless someone
+  asks for an independent or full review, do not review code that another
+  review already covered: a
+  [follow-up](.agents/skills/pr-review/SKILL.md#follow-up-reviews) covers only
+  commits no [covering review](.agents/skills/pr-review/SKILL.md#covering-reviews)
+  has read, and carries earlier findings until they are resolved.
+- A review of someone else's PR with findings ends with a prompt the author can
+  give their own agent. For each finding a rule, test or check could have
+  prevented, it asks for that guard, not only a fix for that PR.
+- Answer findings on your own PR with [review-feedback](.agents/skills/review-feedback/SKILL.md).
+- `.claude/skills` links to `.agents/skills` for Claude Code. It needs a
+  checkout with symlinks enabled (`core.symlinks=true`).
+
 ## Code structure
 
 Follow [code structure](docs/code-structure.md) and the ownership maps for the
 [conversation controller](docs/conversation-controller-ownership.md) and
 [chat-list controller](docs/chat-list-controller-ownership.md).
 
+- Use the [modularity skill](.agents/skills/white-noise-android-modularity/SKILL.md) for
+  any change to a file over 600 lines or a function over 60 lines. CI fails when either grows.
 - New code goes in a topic file in the owning package, never at the end of a file over 600 lines.
 - Split an oversized file as a pure move first.
 - Never raise or add an entry in `SourceFileSizeBaseline.kt`.

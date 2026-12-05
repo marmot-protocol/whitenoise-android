@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionSend.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "R.string.agent_question_answered_secret",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionSend.kt",
+        "anchor": "R.string.agent_question_answered_secret",
+        "test_ids": [
+          "CON-082"
+        ]
+      },
+      {
+        "surface": "R.string.agent_question_send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionSend.kt",
+        "anchor": "R.string.agent_question_send",
+        "test_ids": [
+          "CON-058"
+        ]
+      },
+      {
+        "surface": "AgentQuestionSendButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionSend.kt",
+        "anchor": "fun AgentQuestionSendButton(",
+        "test_ids": [
+          "CON-058"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

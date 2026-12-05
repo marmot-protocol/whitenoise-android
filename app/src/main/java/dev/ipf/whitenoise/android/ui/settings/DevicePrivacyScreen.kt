@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppLockDelay
 import dev.ipf.whitenoise.android.state.BlockListMirror
@@ -35,7 +36,7 @@ internal const val WIPE_WHEN_UNLINKED_TAG = "privacy.wipe_when_unlinked"
 /**
  * Privacy & Security: device protection switches, the auto-lock choice once device authentication is on, and the
  * Diagnostics & Improvements link with a truthful one-word summary. Screen security stays one combined control
- * because the app owns one secure-window flag (D05); there is no erase-everything backend, so that section is absent.
+ * because the app owns one secure-window flag (D05).
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -48,10 +49,7 @@ internal fun DevicePrivacyScreen(
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { appState.recordProductObservation(ProductObservation.PRIVACY) }
-    LaunchedEffect(appState.runtimeGeneration) {
-        appState.appLock.refreshCredentialAvailability()
-        appState.refreshSecurityPrivacySettings()
-    }
+    refreshDevicePrivacyOnEntry(appState)
     val secure = credentialAvailableOverride ?: appState.appLock.credentialAvailable
     val authenticationEnabled = secure && appState.appLock.required
     var autoLockPicker by rememberSaveable { mutableStateOf(false) }
@@ -271,4 +269,14 @@ internal fun diagnosticsSummaryRes(
 /** Hands off to Android's security settings so the user can set a screen lock. */
 private fun openSecuritySettings(context: Context) {
     runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+}
+
+/** Refreshes the Android credential after returning from system settings, and account policy on runtime changes. */
+@Composable
+private fun refreshDevicePrivacyOnEntry(appState: WhiteNoiseAppState) {
+    LifecycleResumeEffect(appState) {
+        appState.appLock.refreshCredentialAvailability()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(appState.runtimeGeneration) { appState.refreshSecurityPrivacySettings() }
 }

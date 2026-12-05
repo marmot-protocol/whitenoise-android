@@ -33,7 +33,6 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
@@ -46,9 +45,7 @@ internal fun WhiteNoiseAppState.withGroupReviewActorNpub(
     actorHex: String = GROUP_REVIEW_ACTOR_HEX,
     actorNpub: String = GROUP_REVIEW_ACTOR_NPUB,
 ): WhiteNoiseAppState {
-    val field = WhiteNoiseAppState::class.java.getDeclaredField("npubs")
-    field.isAccessible = true
-    val cache = field.get(this) as BoundedNpubCache
+    val cache = profiles.npubs
     cache.put(actorHex, actorNpub)
     // Match the shared picker fixture's a0 public key as well.
     cache.put("a0".repeat(32), "npub15zs2pg9q5zs2pg9q5zs2pg9q5zs2pg9q5zs2pg9q5zs2pg9q5zsqun85q9")

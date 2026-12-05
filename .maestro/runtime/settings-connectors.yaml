@@ -12,7 +12,7 @@ name: settings-connectors
     direction: DOWN
 - tapOn: "AI agents"
 - assertVisible:
-    id: "ai_agents.connectors"
+    id: "ai_agents.copy_setup_prompt"
 - scrollUntilVisible:
     element:
       id: "ai_agents.review_key"

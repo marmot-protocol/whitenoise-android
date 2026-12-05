@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.annotation.StringRes
+import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
@@ -35,12 +36,25 @@ interface RuntimeEventStream {
 
 /** Opens MDK's runtime event firehose, the only stream that carries a chat's park and resume edges. */
 internal suspend fun WhiteNoiseAppState.openRuntimeEventStream(): RuntimeEventStream {
-    val subscription = marmotIo { subscribeEvents() }
-    return object : RuntimeEventStream {
-        override suspend fun next(): MarmotEventFfi? = subscription.next()
+    val subscription = subscribeEventsOwned()
+    return subscription.asRuntimeEventStream()
+}
 
-        override fun destroy() = subscription.destroy()
+/** Adapts the native handle and preserves explicit subscription disposal. */
+internal fun EventsSubscription.asRuntimeEventStream(): RuntimeEventStream =
+    object : RuntimeEventStream {
+        override suspend fun next(): MarmotEventFfi? = this@asRuntimeEventStream.next()
+
+        override fun destroy() = this@asRuntimeEventStream.destroy()
     }
+
+/**
+ * Opens MDK's runtime event subscription for a caller that destroys it. A cancellation that lands as marmotIo
+ * returns destroys the opened handle here instead of dropping it unreleased (#3718).
+ */
+internal suspend fun WhiteNoiseAppState.subscribeEventsOwned(): EventsSubscription {
+    val subscription = marmotIoOwned(EventsSubscription::destroy) { subscribeEvents() }
+    return subscription
 }
 
 /**

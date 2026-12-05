@@ -100,6 +100,22 @@
         ]
       },
       {
+        "surface": "setting:erase_all_app_data",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.erase_all_app_data",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.erase_all_app_data_detail",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
         "surface": "setting:chat_folders_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
         "anchor": "R.string.chat_folders_title",
@@ -660,16 +676,6 @@
         ]
       },
       {
-        "surface": "setting:translation_privacy_warning",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
-        "anchor": "R.string.translation_privacy_warning",
-        "test_ids": [
-          "SET-042",
-          "SET-043",
-          "SET-044"
-        ]
-      },
-      {
         "surface": "setting:translation_target_language",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
         "anchor": "R.string.translation_target_language",
@@ -835,6 +841,15 @@
         "anchor": "R.string.settings_search_alias_notification_profiles",
         "test_ids": [
           "NTF-049"
+        ]
+      },
+      {
+        "surface": "setting:ai_agents_copy_setup_prompt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.ai_agents_copy_setup_prompt",
+        "test_ids": [
+          "SET-016",
+          "SET-042"
         ]
       },
       {

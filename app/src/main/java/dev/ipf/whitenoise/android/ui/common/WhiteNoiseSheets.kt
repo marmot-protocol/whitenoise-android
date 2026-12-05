@@ -41,8 +41,7 @@ val WhiteNoiseSheetInset = WhiteNoiseSpacing.Section
 /**
  * Ordinary sheets only. Material owns the handle, shape, width, IME, motion and dismissal.
  * The container is `surfaceContainerLow`, which the AMOLED scheme already maps to black.
- * [dragHandle] is replaced only by the wipe progress sheet (none) and the
- * keyboard-compact report sheet.
+ * Pass a null [dragHandle] for sheets that must stay open until their action completes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming")

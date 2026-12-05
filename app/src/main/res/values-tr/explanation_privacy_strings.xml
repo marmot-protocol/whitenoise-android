@@ -66,4 +66,5 @@
     <string name="explanation_privacy_profile_system">Bu kişiden gelen bildirimler için Android ayarlarını açar; burada özel bir ses ve davranış belirleyebilirsin. Özel ayarlar bu hesaptaki tüm sohbetlerde geçerlidir.</string>
     <string name="explanation_privacy_profile_vibration">Bu kişiden gelen bildirimlerin titreşim desenini seçer.</string>
     <string name="explanation_privacy_storage_attachment_open">Kaldırmadan önce kontrol edebilmen için bu eki açar. Onay işareti veya satıra basılı tutmak, eki diğerleriyle birlikte kaldırmak üzere seçer. Kaldır\'ı seçene kadar hiçbir şey kaldırılmaz.</string>
+    <string name="explanation_privacy_erase_all_app_data">Bu cihazdaki tüm hesapları sohbetleri, medyaları ve anahtarlarıyla birlikte siler, davet anahtarlarını rölelerden kaldırır, ardından White Noise ayarlarını, bildirimlerini ve kısayollarını temizler. Bir kelime yazarak onaylarsınız; cihaz kimlik doğrulaması zorunluysa önce kilidi açarsınız. White Noise bir sonraki açılışta karşılama ekranıyla açılır.</string>
 </resources>

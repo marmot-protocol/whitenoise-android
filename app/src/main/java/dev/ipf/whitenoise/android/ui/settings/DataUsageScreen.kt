@@ -13,6 +13,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -75,7 +76,7 @@ private val MediaAutoDownloadType.iconRes: Int
 /**
  * Data Usage: the Manage storage entry, one row per media type listing the networks that may download it (a dialog
  * of switches that write the account's matrix immediately, M105), Reset download settings, the automatic download
- * queue's Stop/Restart action with its confirmation, and the sent-media quality choice.
+ * queue's Stop/Restart action with its confirmation, the sent-media quality choice, and Erase all app data.
  */
 @Suppress("CyclomaticComplexMethod", "LongMethod")
 @Composable
@@ -88,12 +89,13 @@ internal fun DataUsageScreen(
     var picker by rememberSaveable { mutableStateOf<MediaAutoDownloadType?>(null) }
     var qualityPicker by rememberSaveable { mutableStateOf(false) }
     var stopConfirmation by rememberSaveable { mutableStateOf(false) }
+    val eraseAll = remember { EraseAllAppDataUiState() }
     val previewPreferences = appState.publicJpegPreviewPreferences
     val previewChoices by previewPreferences.state.collectAsStateWithLifecycle()
     val previewAccount = appState.activeAccountRef
     val previewAccountId = appState.accounts.firstOrNull { it.label == previewAccount }?.accountIdHex
     val scope = rememberCoroutineScope()
-    var savingPreview by androidx.compose.runtime.remember(previewAccount) { mutableStateOf(false) }
+    var savingPreview by remember(previewAccount) { mutableStateOf(false) }
     val matrix = appState.mediaAutoDownloadMatrix
     val paused = appState.automaticAttachmentDownloadsPaused()
     val networkLabels = MediaAutoDownloadNetwork.entries.associateWith { stringResource(it.labelRes) }
@@ -243,8 +245,20 @@ internal fun DataUsageScreen(
                     }
                 }
             }
+            item(key = "search.DataUsage.11") {
+                SettingsGroup {
+                    row("erase_all_app_data") { context ->
+                        EraseAllAppDataAction(
+                            context = context,
+                            enabled = appState.canStartEraseAllAppData,
+                            onClick = { if (appState.canStartEraseAllAppData) eraseAll.open() },
+                        )
+                    }
+                }
+            }
         }
     }
+    EraseAllAppDataFlow(eraseAll, rememberEraseAllAppDataStart(appState))
     picker?.let { type ->
         WhiteNoiseAlertDialog(
             onDismissRequest = { picker = null },

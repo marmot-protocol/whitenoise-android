@@ -6,10 +6,10 @@ name: lifecycle-settings-connectors-warm-resume
     env:
       SETTINGS_DESTINATION: AI agents
 - assertVisible:
-    id: ai_agents.connectors
+    id: ai_agents.copy_setup_prompt
 - runFlow: ../fixtures/runtime-warm-resume.yaml
 - assertVisible:
-    id: ai_agents.connectors
+    id: ai_agents.copy_setup_prompt
 - tapOn: Back
 - assertVisible: Settings
 - tapOn: Back

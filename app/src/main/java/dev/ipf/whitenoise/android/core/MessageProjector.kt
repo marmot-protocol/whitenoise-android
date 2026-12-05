@@ -349,9 +349,7 @@ object MessageProjector {
      *
      * Forwarding the same message twice into one chat (a double-tap in the
      * picker, or a duplicate id from the caller) must produce exactly one send;
-     * blank ids are dropped defensively. Pure list logic, factored out of
-     * [WhiteNoiseAppState.forwardText] so the de-dupe/blank rules are unit
-     * testable without the FFI send path.
+     * blank ids are dropped before the forwarding session starts.
      */
     fun normalizeForwardTargets(targetGroupIds: List<String>): List<String> =
         targetGroupIds
@@ -520,9 +518,7 @@ object MessageProjector {
                 mediaReferences.isEmpty() || mediaReferences.size != mediaTagCount ->
                     ForwardBlockedReason.MalformedAttachment
                 mediaReferences.withIndex().any { (index, reference) ->
-                    reference.sourceEpoch != 0uL &&
-                        reference.locators.isEmpty() &&
-                        index !in cachedAttachmentIndices
+                    forwardMediaNeedsLocalBytes(reference) && index !in cachedAttachmentIndices
                 } -> ForwardBlockedReason.UnavailableAttachment
                 mediaCaption(message, editedText ?: message.plaintext)
                     ?.let { exceedsOutgoingMessageLimit(it.trim()) } == true -> ForwardBlockedReason.TooLong

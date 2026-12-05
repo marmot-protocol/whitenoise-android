@@ -14,7 +14,7 @@
       {
         "surface": "Decoded thumbnail budget scaled to device RAM",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateMediaCacheLimits.kt",
-        "anchor": "internal fun mediaThumbnailCacheMaxBytes(",
+        "anchor": "internal suspend fun loadMediaThumbnailCacheBudget(",
         "test_ids": [
           "MED-053"
         ]

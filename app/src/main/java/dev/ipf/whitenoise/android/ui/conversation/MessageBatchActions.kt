@@ -265,7 +265,20 @@ internal data class BatchSelectionActionAvailability(
     val canReply: Boolean,
     val canInfo: Boolean,
     val canDelete: Boolean,
-)
+) {
+    companion object {
+        /** Every action off, as while a batch delete runs. */
+        val None =
+            BatchSelectionActionAvailability(
+                canCopy = false,
+                canForward = false,
+                canSave = false,
+                canReply = false,
+                canInfo = false,
+                canDelete = false,
+            )
+    }
+}
 
 internal fun batchSelectionActionAvailability(
     items: List<BatchMessageActionItem>,

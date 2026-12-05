@@ -76,13 +76,19 @@ class StalenessGuardCoverageTest {
     @Test
     fun awaitThenPublishPathsAreGuardedOrExplicitlyExempt() {
         val appState = productionSource("AppState.kt")
+        val profilePresentations = productionSource("AppProfilePresentations.kt")
+        val launcherShortcuts = productionSource("AppLauncherShortcuts.kt")
+        val contactDetails = productionSource("AppContactDetails.kt")
+        val identityImport = productionSource("AppIdentityImport.kt")
         val notificationContent = productionSource("AppStateNotificationContent.kt")
         val notificationDelivery = productionSource("NotificationDeliveryController.kt")
         val chats = productionSource("ChatsController.kt")
+        val memberFetches = productionSource("ChatsControllerMemberFetches.kt")
         val conversation = productionSource("ConversationController.kt")
         val nativePushFallback = productionSource("NativePushFallbackRuntime.kt")
         val directChatResolution = productionSource("DirectChatResolution.kt")
         val timelineSession = productionSource("ConversationTimelineSession.kt")
+        val groupRecovery = productionSource("ConversationControllerGroupRecovery.kt")
         val mutationPresentation = productionSource("ConversationMutationPresentation.kt")
         val guardedPaths =
             mapOf(
@@ -107,13 +113,13 @@ class StalenessGuardCoverageTest {
                         "runtimeGeneration == requestRuntimeGeneration",
                         "localNotificationSettings = settings",
                     ),
-                "AppState.kt:recordStartupLocalSnapshotRendered" to
+                "AppState.kt:startDeferredStartupUnreadRefresh" to
                     listOf("accountListLifetime.isCurrent", "stillCurrent = accountListIsCurrent"),
-                "AppState.kt:refreshPinnedConversationPresentation" to
+                "AppLauncherShortcuts.kt:refreshPinnedConversationPresentation" to
                     listOf("isPublicationCurrent(publicationGeneration)", "runtimeGeneration == runtime"),
-                "AppState.kt:refreshProfile" to
+                "AppProfilePresentations.kt:refreshProfile" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
-                "AppState.kt:materializeProfileLocally" to
+                "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppStateNotificationContent.kt:processNotificationUpdate" to
                     listOf(
@@ -167,19 +173,24 @@ class StalenessGuardCoverageTest {
                 "NativePushFallbackRuntime.kt:disableNativePushAfterFallbackReady" to
                     listOf("recordPendingRegistrationClear", "ensureActive", "ownerIsCurrent", "fallbackIsReady"),
                 "ChatsController.kt:bind" to listOf("bindLifetime.advance", "bindEpoch"),
-                // The captured attempt fences account, bind epoch and runtime before applying native roles.
                 "ChatsController.kt:departJoinedChat" to
-                    listOf("attempt.isCurrent()", "resolveAuthoritativeGroupRoster"),
+                    listOf("if (!attempt.isCurrent()) return false", "requireDepartureRoster"),
+                "ChatsControllerDeparture.kt:requireDepartureRoster" to
+                    listOf(
+                        "resolveAuthoritativeGroupRoster(details, activeAccountId)",
+                        "details.group.groupIdHex.equals(groupIdHex, ignoreCase = true) && " +
+                            "resolution.invariant == null",
+                    ),
                 // The captured account/bind/runtime/view owner fences both native ordering and complete UI settlement.
-                "ChatsController.kt:movePinnedSelection" to
+                "ChatListBatchActions.kt:movePinnedSelection" to
                     listOf(
                         "chatListActionIsCurrent(owner)",
                         "authoritativePinOrder(owner)",
                         "val confirmed =",
                         "applyPinState(ChatPinStateFfi(confirmed))",
                     ),
-                "ChatsController.kt:schedulePendingMemberFetches" to
-                    listOf("bindEpoch", "memberCacheEpoch", "memberCacheLifetime.isCurrent"),
+                "ChatsControllerMemberFetches.kt:schedulePendingMemberFetches" to
+                    listOf("host.bindEpoch", "host.memberCacheEpoch", "host.memberCacheLifetime.isCurrent"),
                 "ChatsController.kt:applyFetchedMemberSnapshot" to
                     listOf("isActiveBindEpoch(epoch)", "memberCacheLifetime.isCurrent"),
                 "DirectChatResolution.kt:resolveDirectChatGroup" to
@@ -216,28 +227,28 @@ class StalenessGuardCoverageTest {
                     listOf("shouldAcceptMediaUploadForAccount", "mediaUploadSessionEpoch"),
                 "ConversationController.kt:refreshManagementState" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
-                "ConversationController.kt:runGroupConvergenceEventLoop" to
+                "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to
                     listOf(
-                        "val runtime = conversationRuntimeGeneration",
+                        "val runtime = host.conversationRuntimeGeneration",
                         "ownsGroupRecoveryRead(account, groupId, runtime)",
-                        "synchronized(timelineSession.lock)",
-                        "if (owned) accountDevicesGroupRevision++",
+                        "synchronized(host.timelineSessionLock)",
+                        "if (owned) host.advanceAccountDevicesGroupRevision()",
                         "if (!invalidateEligibility()) return",
                         "watchGroupConvergenceEvents(stream, account, groupId, ::ownsStream, ::invalidateEligibility)",
                     ),
-                "ConversationController.kt:watchGroupConvergenceEvents" to
+                "ConversationControllerGroupRecovery.kt:watchGroupConvergenceEvents" to
                     listOf("stream.next()", "if (!invalidateEligibility()) return", "requestGroupConvergenceRead()"),
-                "ConversationController.kt:refreshGroupRecoveryStatus" to
+                "ConversationControllerGroupRecovery.kt:refreshGroupRecoveryStatus" to
                     listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
-                "ConversationController.kt:confirmGroupRejoin" to
+                "ConversationControllerGroupRecovery.kt:confirmGroupRejoin" to
                     listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
-                "ConversationController.kt:dismissGroupHistoryNotices" to
+                "ConversationControllerGroupRecovery.kt:dismissGroupHistoryNotices" to
                     listOf(
                         "groupRecoveryLifetime.capture",
                         "groupRecoveryLifetime.runIfCurrent",
                         "ownsGroupRecoveryGroup",
                     ),
-                "ConversationController.kt:declineGroupRejoin" to
+                "ConversationControllerGroupRecovery.kt:declineGroupRejoin" to
                     listOf(
                         "groupRecoveryLifetime.capture",
                         "groupRecoveryLifetime.runIfCurrent",
@@ -261,9 +272,18 @@ class StalenessGuardCoverageTest {
             }
         }
 
+        val departure = productionSource("ChatsControllerDeparture.kt").functionSection("departJoinedChat")
+        val read = departure.indexOf("marmotIo { groupDetails(")
+        val fence = departure.indexOf("if (!attempt.isCurrent()) return false")
+        val resolve = departure.indexOf("requireDepartureRoster(")
+        assertTrue(
+            "departure must recheck the captured owner after reading roles",
+            read >= 0 && read < fence && fence < resolve,
+        )
+
         assertTrue(
             "pin movement needs its owner fence after settlement read and before projection",
-            chats.hasPinMoveSettlementFence(),
+            productionSource("ChatListBatchActions.kt").hasPinMoveSettlementFence(),
         )
 
         val exemptions =
@@ -283,13 +303,14 @@ class StalenessGuardCoverageTest {
                 // Identity creation is an accepted engine mutation, not a replaceable cache read.
                 "AppState.kt:createIdentity" to "authoritative identity command result",
                 // A successful import receipt owns its policy qualification and activation sequence.
-                "AppState.kt:activateImportedIdentity" to "authoritative imported identity command result",
+                "AppIdentityImport.kt:activateImportedIdentity" to "authoritative imported identity command result",
                 // One external-signer login completion creates and activates its own account.
-                "AppState.kt:loginWithAmber" to "authoritative identity command result",
+                "AppIdentityImport.kt:loginWithAmber" to "authoritative identity command result",
                 // Durable per-account clears are idempotent and fenced against later contact writes.
                 "AppState.kt:clearContactPrivateDetailsForAccount" to "idempotent account-private clear",
                 // Commits check editor/account ownership under the cleanup lock; refreshes reread current pixels.
-                "AppState.kt:saveContactPrivateDetails" to "serialized private command with current-state refresh",
+                "AppContactDetails.kt:saveContactPrivateDetails" to
+                    "serialized private command with current-state refresh",
                 // Sign-out completion is an accepted destructive command whose engine result is authoritative.
                 "AppState.kt:signOutActiveAccount" to "authoritative destructive command result",
                 // The wipe owns a cancellation-safe lifecycle bracket and serialized native-push teardown.
@@ -329,7 +350,7 @@ class StalenessGuardCoverageTest {
                 // Search returns a value to its caller and does not publish shared controller state.
                 "ChatsController.kt:searchOneChat" to "pure returned search result",
                 // Both leave entry points serialize the engine mutation through the group commit lock.
-                "ChatsController.kt:leaveGroup" to "serialized authoritative group mutation",
+                "ChatsController.kt:runChatListDeparture" to "serialized authoritative group mutation",
                 "ConversationController.kt:leaveGroup" to "serialized authoritative group mutation",
                 // One subscription attempt owns its handles and consults account teardown under a monitor.
                 "ConversationController.kt:runConversationSubscriptionIteration" to
@@ -380,6 +401,10 @@ class StalenessGuardCoverageTest {
         val guardedNames = guardedPaths.keys
         val candidates =
             asyncPublicationCandidates("AppState.kt", appState) +
+                asyncPublicationCandidates("AppProfilePresentations.kt", profilePresentations) +
+                asyncPublicationCandidates("AppLauncherShortcuts.kt", launcherShortcuts) +
+                asyncPublicationCandidates("AppContactDetails.kt", contactDetails) +
+                asyncPublicationCandidates("AppIdentityImport.kt", identityImport) +
                 asyncPublicationCandidates(
                     "AppStateNotificationContent.kt",
                     appState,
@@ -395,11 +420,13 @@ class StalenessGuardCoverageTest {
                     chats,
                     controllerFunctionSections(chatsControllerFiles()),
                 ) +
+                asyncPublicationCandidates("ChatsControllerMemberFetches.kt", memberFetches) +
                 asyncPublicationCandidates(
                     "ConversationController.kt",
                     conversation,
                     controllerFunctionSections(conversationControllerFiles()),
                 ) +
+                asyncPublicationCandidates("ConversationControllerGroupRecovery.kt", groupRecovery) +
                 asyncPublicationCandidates("DirectChatResolution.kt", directChatResolution) +
                 asyncPublicationCandidates("ConversationTimelineSession.kt", timelineSession) +
                 asyncPublicationCandidates("ConversationMutationPresentation.kt", mutationPresentation)
@@ -420,12 +447,12 @@ class StalenessGuardCoverageTest {
                         "mediaCacheRevisionState",
                         "relationshipRevision",
                         "runtimeGeneration",
-                        "profileRevision",
-                        "contactNicknameRevision",
                         "attachmentDownloadPolicyRevision",
                         "draftHydrationRevision",
                         "notificationDrainSequence",
                     ),
+                "AppProfilePresentations.kt" to listOf("profileRevision"),
+                "AppContactDetails.kt" to listOf("contactNicknameRevision"),
                 "TransientNotices.kt" to listOf("transientNoticeSequence"),
                 "ProfilePresentationNames.kt" to
                     listOf("profileAccountRevisionEpoch", "profileAccountRevisionSequence"),
@@ -494,8 +521,8 @@ class StalenessGuardCoverageTest {
     /** A pre-write guard or the next helper cannot justify this post-read projection. */
     @Test fun pinMoveSettlementFenceStaysBetweenItsReadAndProjection() {
         val guard =
-            "if (confirmed == null || !chatListActionIsCurrent(owner)) " +
-                "return ChatListPinMoveResult.UNCONFIRMED"
+            "if (confirmed == null || !controller.chatListActionIsCurrent(owner)) { " +
+                "return@runExclusive ChatListPinMoveResult.UNCONFIRMED }"
         val source =
             """
             internal suspend fun movePinnedSelection() {
@@ -523,8 +550,8 @@ class StalenessGuardCoverageTest {
         val guard =
             Regex(
                 "if\\s*\\(\\s*confirmed\\s*==\\s*null\\s*\\|\\|\\s*" +
-                    "!chatListActionIsCurrent\\(owner\\)\\s*\\)\\s*" +
-                    "return\\s+ChatListPinMoveResult\\.UNCONFIRMED",
+                    "!controller\\.chatListActionIsCurrent\\(owner\\)\\s*\\)\\s*\\{\\s*" +
+                    "return@runExclusive\\s+ChatListPinMoveResult\\.UNCONFIRMED",
             )
         return guard.containsMatchIn(body.substring(read, publish))
     }
@@ -590,6 +617,10 @@ class StalenessGuardCoverageTest {
         listOf(
             "StalenessGuard.kt",
             "AppState.kt",
+            "AppProfilePresentations.kt",
+            "AppLauncherShortcuts.kt",
+            "AppContactDetails.kt",
+            "AppIdentityImport.kt",
             "NotificationDeliveryController.kt",
             "ChatsController.kt",
             "ConversationController.kt",

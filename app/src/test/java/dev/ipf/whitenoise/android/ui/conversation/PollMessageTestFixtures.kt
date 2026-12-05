@@ -59,6 +59,9 @@ open class PollMessageTestFixtures(
     protected var rawMessages: List<AppMessageRecordFfi> = emptyList()
     protected var beforeVoteReturn: (() -> Unit)? = null
 
+    /** Runs on the native thread before `markTimelineMessageRead` returns, so a test can hold the read in flight. */
+    protected var beforeMarkReadReturn: (() -> Unit)? = null
+
     /** Answers `pollVotes` with the fixture's scripted per-voter page; the default is an empty page. */
     protected var pollVotesResponder: (List<Any?>) -> PollVotePageFfi = { PollVotePageFfi(emptyList(), false) }
 
@@ -144,6 +147,7 @@ open class PollMessageTestFixtures(
                     synchronized(nativeCalls) { nativeCalls += name to args.orEmpty().toList() }
                     if (name == "reactToMessage") reactionFailure?.let { throw it }
                     if (name == "castPollVote") beforeVoteReturn?.invoke()
+                    if (name == "markTimelineMessageRead") beforeMarkReadReturn?.invoke()
                     when (name) {
                         "reactToMessage" -> reactionSummary
                         "unreactFromMessageMatching" -> {

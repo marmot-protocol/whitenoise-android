@@ -51,10 +51,11 @@ class FreshSweepCoverageTest {
         assertFalse("profile changes must not re-project forward text", "MessageProjector.forwardableText" in selectableBlock)
         assertTrue("invalid ids must be memoized", "remember(renderedTimeline, selectableMessages)" in block)
 
-        val actionItemsStart = source.indexOf("private fun rememberConversationBatchSelectionUiState(")
+        val batchSource = source("ui/conversation/ConversationBatchSelection.kt")
+        val actionItemsStart = batchSource.indexOf("internal fun rememberConversationBatchSelectionUiState(")
         assertTrue("batch selection UI state helper must exist", actionItemsStart >= 0)
-        val actionItemsEnd = source.indexOf("/** Renders one account-owned conversation", actionItemsStart)
-        val actionItemsBlock = source.substring(actionItemsStart, actionItemsEnd)
+        val actionItemsEnd = batchSource.indexOf("internal data class ConversationBatchSelection(", actionItemsStart)
+        val actionItemsBlock = batchSource.substring(actionItemsStart, actionItemsEnd)
         assertTrue(
             "profile changes must refresh names for the selected set",
             "appState.profileRevisionForCompose" in actionItemsBlock,
@@ -143,7 +144,7 @@ class FreshSweepCoverageTest {
         )
     }
 
-    /** The unread mention ids rebind to the visible controller, chat and account, and reuse the detection cache. */
+    /** Mention ids follow the visible chat and entry-session state objects while reusing the detection cache. */
     @Test
     fun conversationUnreadMentionsRebindToTheVisibleController() {
         val mentions =
@@ -152,10 +153,9 @@ class FreshSweepCoverageTest {
                 .replace(Regex("\\s+"), " ")
         val cacheKeys = "remember(controller, chat.id, selfAccountIdHex)"
         assertTrue("val mentionDetectionCache = $cacheKeys { MentionDetectionCache() }" in mentions)
-        assertTrue(
-            "val unreadMentionMessageIdsState = remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache)"
-                in mentions,
-        )
+        val mentionIds = mentions.section("val unreadMentionMessageIdsState =", "// #4030")
+        val sessionKeys = "mentionDetectionCache, readAnchor, initialTimelineAnchoredState"
+        assertTrue("remember( controller, chat.id, selfAccountIdHex, $sessionKeys, )" in mentionIds)
         assertTrue("mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens)" in mentions)
     }
 
@@ -183,8 +183,8 @@ class FreshSweepCoverageTest {
                     "suspend fun ChatsController.demoteAndLeaveChat",
                     "fun ChatsController.chatListDepartureAllowed",
                 )
-        val conversationLeave = source.section("suspend fun leaveGroup(displayName", "fun dismissConversationNotifications")
-        val accept = source.section("suspend fun acceptInvite", "suspend fun declineInvite")
+        val conversationLeave =
+            source("state/ConversationControllerGroupManagement.kt").kotlinFunctionBody("leaveGroup")
         val invite =
             source.section(
                 "suspend fun ConversationController.inviteMembers",
@@ -196,7 +196,6 @@ class FreshSweepCoverageTest {
         assertTrue(adminLeave.kotlinFunctionBody("demoteThenLeave").contains("withContext(NonCancellable)"))
         val legacyLeave = "leaveAsAdmin(account, group.groupIdHex) { demoteThenLeave(account, onDemoted) }"
         assertTrue(adminLeave.contains(legacyLeave))
-        assertTrue(accept.indexOf("acceptGroupInvite") < accept.indexOf("refreshMembers()"))
         val resolver =
             source.section(
                 "suspend fun ConversationController.resolveCanonicalInviteRefs",
@@ -229,10 +228,10 @@ class FreshSweepCoverageTest {
     @Test
     fun acceptInviteAcknowledgesSuccessBeforeLifecycleScopedWarmup() {
         val body = conversationControllerSource().kotlinFunctionBody("acceptInvite")
-        val resolution = conversationControllerSource().kotlinFunctionBody("resolveInviteAcceptance")
+        val resolution = conversationControllerSource().kotlinFunctionBody("resolveInviteAttempt")
         val optimisticProjection = body.indexOf("group = optimisticGroup")
         val optimisticLocalUpdate = body.indexOf("applyLocalGroupUpdate(optimisticGroup")
-        val accept = body.indexOf("resolveInviteAcceptance(attempt)")
+        val accept = body.indexOf("resolveInviteAttempt(attempt)")
         val nativeAccept = resolution.indexOf("inviteAcceptor(")
         val confirmedProjection = body.indexOf("applyAcceptedInviteGroup(acceptedGroup")
         val confirmedLocalUpdate = body.indexOf("applyLocalGroupUpdate(group", confirmedProjection)

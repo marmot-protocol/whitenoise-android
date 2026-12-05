@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,20 +11,31 @@ import org.junit.Test
  * Header shortcuts reuse the chat details owners instead of copying their commands; timer editing stays in Chat Info.
  */
 class ConversationHeaderShortcutCoverageTest {
-    private val conversation = appModuleSource("$UI/conversation/ConversationScreen.kt")
+    // The screen builds the header's inputs; its top bar slot renders the header from them.
+    private val topBarSlot = appModuleSource("$UI/conversation/ConversationTopBarSlot.kt")
+    private val conversation = appModuleSource("$UI/conversation/ConversationScreen.kt") + topBarSlot
     private val topBar = appModuleSource("$UI/conversation/ConversationTopBar.kt")
     private val headerShortcuts = appModuleSource("$UI/conversation/ConversationHeaderShortcuts.kt")
-    private val details = appModuleSource("$UI/group/GroupDetailsScreen.kt")
+    private val accountActions = appModuleSource("$UI/conversation/ConversationHeaderAccountActions.kt")
+
+    // The details screen composes its child routes and dialogs, including the mute duration host, from its sheets.
+    private val detailsScreen = appModuleFile("$UI/group/GroupDetailsScreen.kt").motionOwnerSource()
+    private val detailsSheets = appModuleSource("$UI/group/GroupDetailsSheets.kt")
+    private val details = detailsScreen + detailsSheets
     private val overview = appModuleSource("$UI/group/ChatInfoOverview.kt")
 
     /** Header and details mount the same mute control and duration host; only Chat Info hosts the timer editor. */
     @Test
     fun headerAndDetailsShareMuteOwnerAndTimerLivesInChatInfo() {
-        for (source in listOf(conversation, details)) {
+        assertContains(conversation, "rememberConversationHeaderAccountActions(appState, controller, headerShortcuts)")
+        for (source in listOf(accountActions, details)) {
             assertContains(source, "rememberConversationMuteControl(appState, controller)")
             assertContains(source, "MuteDurationHost(")
         }
-        assertContains(details, "muteControl = muteControl")
+        assertContains(detailsScreen, "muteControl = muteControl")
+        assertContains(detailsScreen, "GroupDetailsSheets(sheetInputs, sheetActions)")
+        assertContains(detailsSheets, "val muteControl = inputs.muteControl")
+        assertContains(detailsSheets, "MuteDurationHost(muteControl)")
         assertContains(overview, "onClick = muteControl::toggle")
         assertContains(details, "DisappearingTimerEditor(")
         assertContains(details, "disappearingTimerEditable(")
@@ -41,7 +54,8 @@ class ConversationHeaderShortcutCoverageTest {
     @Test
     fun headerAndDetailsShareTheSearchHandler() {
         assertContains(conversation, "onOpenSearch = openConversationSearch")
-        assertContains(conversation, "onSearch = openConversationSearch")
+        assertContains(conversation, "openSearch = openConversationSearch")
+        assertContains(conversation, "onSearch = headerInputs.openSearch")
     }
 
     /**
@@ -51,20 +65,24 @@ class ConversationHeaderShortcutCoverageTest {
     fun groupShortcutsReuseTheDetailsRoutes() {
         assertContains(conversation, "autoOpenMembers = openMembersOnDetails")
         assertContains(conversation, "autoOpenAddMember = openAddMemberOnDetails")
-        val addMembers = conversation.substringAfter("onAddMembers =").substringBefore("playbackTransport =")
-        assertContains(addMembers, "openAddMemberOnDetails = true")
-        assertContains(addMembers, "openDetailsFromHeader()")
+        val addMembers = topBarSlot.substringAfter("onAddMembers =").substringBefore("playbackTransport =")
+        assertContains(addMembers, "headerInputs.openAddMemberOnDetails = true")
+        assertContains(conversation, "openAddMemberOnDetailsState = openAddMemberOnDetailsState")
+        assertContains(conversation, "openMembersOnDetailsState = openMembersOnDetailsState")
+        assertContains(conversation, "openDetails = openDetailsFromHeader")
+        assertContains(addMembers, "headerInputs.openDetails()")
         assertContains(details, "LaunchedEffect(autoOpenMembers)")
     }
 
     /** Read aloud in the header and in details read and write the same per-chat override. */
     @Test
     fun headerAndDetailsShareTheReadAloudOverride() {
-        for (source in listOf(conversation, details)) {
-            assertContains(source, "appState.ttsHasUsableEngine")
+        assertContains(conversation, "toggleHeaderReadAloud(appState, controller, on)")
+        for (source in listOf(accountActions, details)) {
+            assertContains(source, "appState.ttsCanOfferPlayback")
             assertContains(source, "appState.setConversationAutoReadOverride(")
         }
-        assertContains(conversation, "resolveConversationAutoRead(")
+        assertContains(accountActions, "resolveConversationAutoRead(")
     }
 
     /**
@@ -74,10 +92,10 @@ class ConversationHeaderShortcutCoverageTest {
     @Test
     fun headerAccountActionsWaitForTheChatsAccount() {
         val ownerCheck = "controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)"
-        assertContains(conversation, "val headerSettingsOwner = $ownerCheck")
-        assertContains(conversation, "if (headerSettingsOwner && HeaderShortcut.ReadAloud in headerShortcuts")
-        assertContains(conversation, "if (headerSettingsOwner && HeaderShortcut.MuteUnmute in headerShortcuts)")
-        val toggle = conversation.substringAfter("fun toggleHeaderReadAloud(").substringBefore("\n    }")
+        assertContains(accountActions, "val headerSettingsOwner = $ownerCheck")
+        assertContains(accountActions, "if (headerSettingsOwner && HeaderShortcut.ReadAloud in headerShortcuts")
+        assertContains(accountActions, "if (headerSettingsOwner && HeaderShortcut.MuteUnmute in headerShortcuts)")
+        val toggle = accountActions.substringAfter("fun toggleHeaderReadAloud(").substringBefore("\n}")
         assertContains(toggle, "if (!$ownerCheck) return")
     }
 

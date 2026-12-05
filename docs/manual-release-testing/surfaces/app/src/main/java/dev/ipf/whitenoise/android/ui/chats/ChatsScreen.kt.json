@@ -70,42 +70,6 @@
         ]
       },
       {
-        "surface": "R.string.delete_from_device",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.delete_from_device",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.leave_and_delete",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.leave_and_delete",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.toast_chat_list_select_all_loaded_only",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.toast_chat_list_select_all_loaded_only",
-        "test_ids": [
-          "CHL-034"
-        ]
-      },
-      {
-        "surface": "Reviewed group action context: R.string.delete_from_device",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.delete_from_device",
-        "test_ids": [
-          "GRP-034"
-        ]
-      },
-      {
         "surface": "string:chat_list_startup_slow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
         "anchor": "R.string.chat_list_startup_slow",
@@ -142,14 +106,6 @@
       }
     ],
     "source_coverage": [
-      {
-        "surface": "R.string.chat_list_voice_unavailable",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.chat_list_voice_unavailable",
-        "test_ids": [
-          "FIND-010"
-        ]
-      },
       {
         "surface": "R.string.pull_unread_load_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
@@ -195,7 +151,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
         "surface": "User gesture authority during head correction",
-        "anchor": "userGestureGeneration = userGestureGeneration",
+        "anchor": "val gestureGeneration = rememberChatListUserGestureGeneration(chatListState)",
         "test_ids": [
           "CHL-029"
         ]

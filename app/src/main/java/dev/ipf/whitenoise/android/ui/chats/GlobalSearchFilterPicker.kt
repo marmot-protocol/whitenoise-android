@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogCheckRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
@@ -40,8 +41,12 @@ internal data class GlobalSearchFolderOption(
     val name: String,
 )
 
-/** Choices the pickers offer: the account's folders, the chats in scope and the people who write in them. */
+/**
+ * Choices the pickers offer: the account's folders, the chats in scope and the people who write in them. [appState]
+ * draws chat choices with the chat list's own row.
+ */
 internal data class GlobalSearchFilterOptions(
+    val appState: WhiteNoiseAppState? = null,
     val folders: List<GlobalSearchFolderOption> = emptyList(),
     val chats: List<WhiteNoisePickerItem> = emptyList(),
     val senders: List<WhiteNoisePickerItem> = emptyList(),
@@ -71,6 +76,7 @@ internal fun GlobalSearchFilterPicker(
             GlobalSearchEntityPicker(
                 title = stringResource(R.string.chat_list_search_filter_chat),
                 items = options.chats,
+                appState = options.appState,
                 selection =
                     GlobalSearchEntitySelection(
                         state.chatFilters.associate { it.stableId to it.displayLabel },
@@ -176,6 +182,7 @@ private fun GlobalSearchEntityPicker(
     selection: GlobalSearchEntitySelection,
     onToggle: (id: String, title: String) -> Unit,
     onDismiss: () -> Unit,
+    appState: WhiteNoiseAppState? = null,
 ) {
     val unavailable = stringResource(R.string.search_filter_unavailable)
     val choices =
@@ -203,6 +210,7 @@ private fun GlobalSearchEntityPicker(
         onDone = onDismiss,
         searchTag = CHAT_LIST_SEARCH_FILTER_SEARCH_TAG,
         rowTagPrefix = CHAT_LIST_SEARCH_FILTER_CHOICE_PREFIX,
+        appState = appState,
     )
 }
 

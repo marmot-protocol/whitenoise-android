@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageActionKind
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageActionKinds
@@ -65,7 +66,7 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("surfaceState ?: rememberConversationSurfaceState("))
         assertTrue(source.contains("controllerIdentity = controller"))
         assertTrue(mainShell.contains("rememberConversationSurfaceState("))
-        assertTrue(mainShell.contains("controllerIdentity = selectedOrPendingConversationController"))
+        assertTrue(mainShell.contains("controllerIdentity = selectedConversationController"))
         assertTrue(mainShell.contains("chatId = controllerChatId"))
         assertTrue(mainShell.contains("accountRef = conversationAccountRef"))
         assertTrue(mainShell.contains("chatId = openChat.id"))
@@ -76,20 +77,39 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("chatId = chat.id"))
         assertTrue(source.contains("activeAccountRef = conversationAccountRef"))
         assertTrue(source.contains("runtimeGeneration = appState.runtimeGeneration"))
-        assertTrue(source.contains("var batchForwardSnapshot by remember($chatRuntimeIdentity)"))
-        assertTrue(source.contains("var showBatchDeleteConfirm by remember($controllerIdentity)"))
-    }
-
-    @Test
-    fun batchSelectionDerivationsStayRemembered() {
-        val source = source("ConversationScreen.kt").replace(Regex("\\s+"), " ")
-
         assertTrue(
             source.contains(
-                "return remember(selections, appState.profileRevisionForCompose, composerGate) { " +
-                    "val actionItems = selections.map { selection -> " +
-                    "selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId)) }",
+                "val batchActionStates = remember($chatRuntimeIdentity) { ConversationBatchActionStates() }",
             ),
+        )
+        assertTrue(
+            source.contains(
+                "val batchDeleteStates = remember($controllerIdentity) { ConversationBatchDeleteStates() }",
+            ),
+        )
+        assertTrue(source.contains("var showBatchDeleteConfirm by batchDeleteStates.showConfirm"))
+    }
+
+    /** Selected actions remain remembered and consumers read the derived state where they use it. */
+    @Test
+    fun batchSelectionDerivationsStayRemembered() {
+        val source = source("ConversationBatchSelection.kt").functionBody("rememberConversationBatchSelectionUiState")
+        val keys =
+            Regex("""return\s+remember\(([^)]*)\)""")
+                .find(source)
+                ?.groupValues
+                ?.get(1)
+                .orEmpty()
+
+        assertTrue(
+            "The remembered UI state follows selected rows, profile names, and the composer gate",
+            listOf("orderedSelections", "profileRevisionForCompose", "composerGate").all { it in keys },
+        )
+        assertTrue(
+            "Selection consumers derive labels and actions only when their state is read",
+            "derivedStateOf(structuralEqualityPolicy())" in source &&
+                "orderedSelections.value" in source &&
+                "appState.displayName(selection.action.senderId)" in source,
         )
         assertTrue(
             source.contains(
@@ -113,7 +133,9 @@ class MessageMultiSelectCoverageTest {
         val source = source("ConversationScreen.kt")
 
         assertTrue(source.contains("batchInfoSelection"))
-        assertTrue(source.contains("batchInfoSelection = batchSelectionUi.selections.singleOrNull()"))
+        assertTrue(source.contains("actionStates = batchActionStates"))
+        assertTrue(source.contains("var infoSelection by actionStates.infoSelection"))
+        assertTrue(source.contains("batch.infoSelection = batch.ui.selections.singleOrNull()"))
         assertFalse(source.contains("renderedTimeline.firstOrNull { it.record.messageIdHex == infoMessageId }"))
     }
 
@@ -125,7 +147,9 @@ class MessageMultiSelectCoverageTest {
         assertTrue("onDismiss = { batchForwardSnapshot = null selectedMessages.clear() }" in forwardSheet)
         // The picker forwards the payloads captured when it opened, not the live selection.
         assertTrue("payloads = payloads" in forwardSheet)
-        assertTrue("batchForwardSnapshot = batchSelectionUi.forwardPayloads" in source)
+        assertTrue("actionStates = batchActionStates" in source)
+        assertTrue("var forwardSnapshot by actionStates.forwardSnapshot" in source)
+        assertTrue("batch.forwardSnapshot = batch.ui.forwardPayloads" in source)
         assertTrue("sourceAccountRef = controller.boundAccountRef" in forwardSheet)
         assertFalse(
             Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(forwardSheet),
@@ -135,6 +159,7 @@ class MessageMultiSelectCoverageTest {
     /** Batch selection draws a leading gutter and tints behind the bubble content instead of over it. */
     @Test
     fun bubbleSelectionUsesLeadingGutterWithTintBehindContent() {
+        val actionMenu = source("messages/MessageBubbleActionMenu.kt")
         val source = source("messages/MessageBubble.kt")
 
         assertTrue(source.contains("selectionMode: Boolean"))
@@ -146,15 +171,23 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("messageBubbleSelectionGutterWidth"))
         assertTrue(source.contains("if (mine) Spacer(Modifier.weight(1f))"))
         assertTrue(!source.contains(".matchParentSize()"))
-        assertTrue(source.contains("canSelect = !actionsReadOnly && batchSelectable"))
+        assertTrue(actionMenu.contains("canSelect = !actionsReadOnly && batchSelectable"))
+        assertTrue(actionMenu.contains("val batchSelectable = inputs.batchSelectable"))
+        assertTrue(
+            source.replace(Regex("\\s+"), " ").contains(
+                "MessageBubbleOverlayInputs( menuOpen = isActionMenuOpen, selectionMode = selectionMode, " +
+                    "textSelectionMode = textSelectionMode, batchSelectable = batchSelectable,",
+            ),
+        )
     }
 
     /** Every action-menu entry point is gated on selection mode and resets the long-press anchor before opening. */
     @Test
     fun selectionModeBlocksEveryMessageActionMenuEntryPoint() {
+        val actionMenu = source("messages/MessageBubbleActionMenu.kt").replace(Regex("\\s+"), " ")
         val source = source("messages/MessageBubble.kt").replace(Regex("\\s+"), " ")
 
-        assertTrue(source.contains("expanded = isActionMenuOpen && !selectionMode && !textSelectionMode"))
+        assertTrue(actionMenu.contains("expanded = isActionMenuOpen && !selectionMode && !textSelectionMode"))
         assertTrue(
             source.contains(
                 "remember( textSelectionMode, selectionMode, displayedBody, " +

@@ -92,8 +92,9 @@ class BatchDeleteControllerCoverageTest {
             "val selectedMessages = presentationState.selectedMessages" in conversation &&
                 "surfaceState ?: rememberConversationSurfaceState(" in conversation &&
                 "controllerIdentity = controller" in conversation &&
-                "var batchDeleteRetryState by remember($ownerKeys)" in conversation &&
-                "val batchDeleteSubmissionGuard = remember($ownerKeys)" in conversation,
+                "val batchDeleteStates = remember($ownerKeys) { ConversationBatchDeleteStates() }" in conversation &&
+                "val batchDeleteSubmissionGuard = batchDeleteStates.submissionGuard" in conversation &&
+                "var batchDeleteRetryState by batchDeleteStates.retryState" in conversation,
         )
         assertConversationSurfaceOwnership(mainShell)
         assertTrue(
@@ -116,7 +117,7 @@ class BatchDeleteControllerCoverageTest {
 
     private fun assertConversationSurfaceOwnership(mainShell: String) {
         assertTrue("rememberConversationSurfaceState(" in mainShell)
-        assertTrue("controllerIdentity = selectedOrPendingConversationController" in mainShell)
+        assertTrue("controllerIdentity = selectedConversationController" in mainShell)
         assertTrue("chatId = controllerChatId" in mainShell)
         assertTrue("accountRef = conversationAccountRef" in mainShell)
         assertTrue("chatId = openChat.id" in mainShell)

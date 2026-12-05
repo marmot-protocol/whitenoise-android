@@ -159,7 +159,7 @@ internal class AgentSelectorRead(
 )
 
 /** Reads the agent's latest usable session and turn on the Marmot I/O dispatcher; null when the read fails. */
-private suspend fun WhiteNoiseAppState.readAgentSelectorSession(
+internal suspend fun WhiteNoiseAppState.readAgentSelectorSession(
     account: String,
     group: String,
     agent: String,

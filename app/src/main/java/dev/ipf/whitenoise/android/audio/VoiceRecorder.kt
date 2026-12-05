@@ -6,6 +6,7 @@ import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.os.Build
 import android.util.Log
+import dev.ipf.whitenoise.android.BuildConfig
 import java.io.File
 
 /**
@@ -149,7 +150,7 @@ internal class VoiceRecorder(
             // called before any audio was captured (the encoder hasn't
             // emitted a valid atom yet). Drop the partial file and signal
             // failure to the caller without crashing the composer.
-            Log.w("VoiceRecorder", "stop() failed; discarding partial recording", t)
+            Log.w("VoiceRecorder", "stop() failed; discarding partial recording", t.takeIf { BuildConfig.DEBUG })
             release(r)
             runCatching { outputFile.delete() }
             null

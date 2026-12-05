@@ -68,7 +68,7 @@ class EmojiSheetFieldAnchorCoverageTest {
         val NO_TEXT_FIELD =
             listOf(
                 "dev/ipf/whitenoise/android/ui/conversation/GroupSystemTimelineRow.kt",
-                "dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
+                "dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
             )
     }
 }

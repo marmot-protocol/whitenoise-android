@@ -20,7 +20,6 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
@@ -128,10 +127,7 @@ class GridTileSharperLoadFailureTest {
 
     /** Selects Wi-Fi without broadcasting a real connectivity change, so the tile downloads automatically. */
     private fun enableAutomaticImages() {
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("activeNetworkTypesSnapshot")
-            .apply { isAccessible = true }
-            .set(fixture.state, setOf(MediaAutoDownloadNetwork.WiFi))
+        fixture.state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
         fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
         assertTrue(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
     }

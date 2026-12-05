@@ -31,11 +31,14 @@ internal object NotificationActionWorkData {
     fun decode(data: Data): NotificationAction? =
         NotificationActions.parseRawFields(
             action = data.getString(KEY_ACTION),
-            accountRef = data.getString(KEY_ACCOUNT_REF),
+            accountRef = accountRef(data),
             groupIdHex = data.getString(KEY_GROUP_ID_HEX),
             messageIdHex = data.getString(KEY_MESSAGE_ID_HEX),
             targetKindName = data.getString(KEY_TARGET_KIND),
             notificationTag = data.getString(KEY_NOTIFICATION_TAG),
             notificationId = data.getInt(KEY_NOTIFICATION_ID, Int.MIN_VALUE).takeUnless { it == Int.MIN_VALUE },
         )
+
+    /** The stored owner is still readable when another field in the action is invalid. */
+    fun accountRef(data: Data): String? = data.getString(KEY_ACCOUNT_REF)
 }

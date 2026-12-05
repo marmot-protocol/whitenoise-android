@@ -27,6 +27,53 @@ private const val SHORT_UNREAD_READING_START = SHORT_UNREAD_HEIGHT - UNREAD_VIEW
 @Suppress("LargeClass") // Scroll state-machine invariants share one command/writer harness.
 class ConversationScrollCoordinatorTest {
     @Test
+    fun nextMeasureRequestDuringAnAcceptedSendKeepsItsSettleOwner() =
+        runTest {
+            val writer = RecordingScrollWriter()
+            val coordinator = ConversationScrollCoordinator(writer)
+            val layoutReady = CompletableDeferred<Unit>()
+            val reveal =
+                async {
+                    coordinator.revealSentAtLiveTail(
+                        resolveTailIndex = { 0 },
+                        awaitFrame = { layoutReady.await() },
+                    )
+                }
+            runCurrent()
+            assertEquals(ConversationScrollMode.ProgrammaticJump(null, ConversationScrollReason.Send), coordinator.mode)
+
+            coordinator.requestAcceptedSendTailOnNextMeasure(0, replacesPlacedReadingStart = false)
+            assertEquals(listOf(0), writer.nextMeasureRequests)
+            assertFalse(reveal.isCompleted)
+
+            layoutReady.complete(Unit)
+            assertTrue(reveal.await())
+            assertEquals(listOf(ScrollWrite.Snap(0, 0)), writer.writes)
+        }
+
+    @Test
+    fun nextMeasureRequestSupersedesAPassiveCorrection() =
+        runTest {
+            val writer = RecordingScrollWriter()
+            val coordinator = ConversationScrollCoordinator(writer)
+            val correction =
+                async {
+                    coordinator.followTailIfAllowed(
+                        resolveTailIndex = { 2 },
+                        reason = ConversationScrollReason.ViewportChange,
+                        awaitFrame = { CompletableDeferred<Unit>().await() },
+                    )
+                }
+            runCurrent()
+            assertTrue(coordinator.isFollowingTailThroughPassiveCorrection)
+
+            coordinator.requestAcceptedSendTailOnNextMeasure(0, replacesPlacedReadingStart = false)
+            assertFalse(correction.await())
+            assertEquals(listOf(0), writer.nextMeasureRequests)
+            assertTrue(writer.writes.isEmpty())
+        }
+
+    @Test
     fun unmeasuredPublicationKeepsGateAndSafeAnchorUntilMeasurement() {
         val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
         val restore =
@@ -1999,7 +2046,7 @@ class ConversationScrollCoordinatorTest {
         val searchCallbacks =
             screen
                 .substringAfter("onSearchQueryChange = {")
-                .substringBefore("onCloseSearch = messageNavigator::closeSearch")
+                .substringBefore("onCloseSearch = headerInputs.closeSearch")
 
         assertTrue(
             "reply navigation must register with the shared owner",
@@ -2063,16 +2110,20 @@ class ConversationScrollCoordinatorTest {
     @Test
     fun failedFocusTargetSharesExistingLocalizedRetryActions() {
         val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
-        val focus =
-            screen
-                .substringAfter("// Lands a global-search result")
-                .substringBefore("// A settled visible anchor")
+        val recoveryEffect =
+            "searchTargetRetryRecoveryEffect(navigationState.focusTargetRetry, controller.error != null)"
+        val focus = screen.substringAfter(recoveryEffect).substringBefore("// A settled visible anchor")
         assertTrue("explicit Retry must restart the focus effect", "focusTargetRetry.generation" in focus)
-        assertTrue("a newer target must clear the earlier failed request", "focusTargetRetry.clear()" in focus)
-        assertEquals(2, Regex("focusTargetRetry.failed\\(navigationRequest\\)").findAll(focus).count())
         assertTrue(
-            "searchTargetRetryRecoveryEffect(navigationState.focusTargetRetry, controller.error != null)" in screen,
+            "a newer focus must acquire navigation ownership, which clears the earlier failed request",
+            "navigationState.targetNavigation.begin()" in focus &&
+                "MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)" in screen,
         )
+        assertTrue(
+            "speech failures share the focus retry state",
+            "if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)" in focus,
+        )
+        assertTrue(recoveryEffect in screen)
         assertTrue(
             "unavailable speech targets keep the existing localized notice",
             "toast_original_message_unavailable" in focus,
@@ -2738,7 +2789,12 @@ class ConversationScrollCoordinatorTest {
 
     private class RecordingScrollWriter : ConversationScrollWriter {
         val writes = mutableListOf<ScrollWrite>()
+        val nextMeasureRequests = mutableListOf<Int>()
         override var firstVisibleItemIndex = 0
+
+        override fun requestTailOnNextMeasure(index: Int) {
+            nextMeasureRequests += index
+        }
 
         override suspend fun scrollToItem(
             index: Int,

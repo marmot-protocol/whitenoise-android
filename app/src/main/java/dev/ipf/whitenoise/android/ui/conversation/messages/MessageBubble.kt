@@ -43,8 +43,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -89,19 +88,14 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.state.ReportOutcome
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.authoritativeEditHistory
-import dev.ipf.whitenoise.android.state.dismissReports
 import dev.ipf.whitenoise.android.state.effectiveBubbleColorArgb
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
-import dev.ipf.whitenoise.android.state.reportsFor
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
@@ -124,11 +118,8 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutS
 import dev.ipf.whitenoise.android.ui.conversation.ConversationUiTrace
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerSendMotion
 import dev.ipf.whitenoise.android.ui.conversation.LocalPollVotesHost
-import dev.ipf.whitenoise.android.ui.conversation.PollCard
 import dev.ipf.whitenoise.android.ui.conversation.PollMessageActionOwner
 import dev.ipf.whitenoise.android.ui.conversation.PollMessageContent
-import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerPurpose
-import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.currentPollActionTarget
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptionToggle
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOpenRequest
@@ -143,7 +134,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.shareMessageExternally
 import dev.ipf.whitenoise.android.ui.conversation.media.shouldExpandCaptionedPortrait
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardResolver
 import dev.ipf.whitenoise.android.ui.conversation.reactions.CompleteReactionDetailsSheet
-import dev.ipf.whitenoise.android.ui.conversation.reactions.ConfigureReactionsSheet
 import dev.ipf.whitenoise.android.ui.conversation.reactions.localReactionOverlay
 import dev.ipf.whitenoise.android.ui.conversation.reactions.rememberLocalReactionMotion
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
@@ -165,7 +155,6 @@ import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
 import dev.ipf.whitenoise.android.ui.markdownHasLinkAnnotationAt
 import dev.ipf.whitenoise.android.ui.markdownLinkDestinationAt
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -378,11 +367,13 @@ internal fun MessageBubble(
     val pressState = remember(item.presentationId) { MessageBubblePressState() }
     val surfaces = rememberMessageBubbleSurfaces(appState, controller, item)
     // The chat setting supplies the default until Read More or Show less changes this message.
-    var collapseOverride by androidx.compose.runtime.saveable.rememberSaveable(
-        controller.boundAccountRef,
-        controller.group.groupIdHex,
-        item.presentationId,
-    ) { mutableStateOf<Boolean?>(null) }
+    val collapseOverrideState =
+        androidx.compose.runtime.saveable.rememberSaveable(
+            controller.boundAccountRef,
+            controller.group.groupIdHex,
+            item.presentationId,
+        ) { mutableStateOf<Boolean?>(null) }
+    var collapseOverride by collapseOverrideState
     val textLayouts = remember(record.messageIdHex) { MessageBubbleTextLayouts() }
     LaunchedEffect(isActionMenuOpen) {
         if (!isActionMenuOpen) pressState.longPressTtsStart = null
@@ -414,7 +405,7 @@ internal fun MessageBubble(
                 }
             }
     val actionAnchorBoundsModifier =
-        Modifier.onGloballyPositioned { coordinates -> pressState.messageCoordinates[0] = coordinates }
+        Modifier.onPlaced { coordinates -> pressState.messageCoordinates[0] = coordinates }
     val swipeSettings = appState.swipePreferences.state
     val swipeRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeAccount = controller.boundAccountRef
@@ -443,7 +434,7 @@ internal fun MessageBubble(
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val messageTextCopy = rememberMessageTextCopy()
-    val messageTextSelectionState = rememberSelectionState()
+    val messageTextSelectionState = if (textSelectionMode) rememberSelectionState() else null
     val textSelectionClipboard =
         rememberExitOnCopyClipboard { onTextSelectionModeChange(false) }
     MessageBubbleTextSelectionEffects(
@@ -466,22 +457,8 @@ internal fun MessageBubble(
         )
 
     val composerSendMotion = LocalComposerSendMotion.current
-    val plainTextSelectionModifier =
-        Modifier.onGloballyPositioned { coordinates ->
-            composerSendMotion?.destinationText(item.presentationId, coordinates)
-            textLayouts.plainTextLayoutTracker.coordinates = coordinates
-            textSelection.reportPlainTextLayoutIfReady()
-        }
-    val textSelectionBoundsModifier =
-        if (textSelectionMode) {
-            Modifier.onGloballyPositioned {
-                val bounds = it.boundsInWindow()
-                textLayouts.textSelectionBoundsInWindow = bounds
-                onTextSelectionBoundsChange(bounds)
-            }
-        } else {
-            Modifier
-        }
+    val textPlacement = messageTextPlacement(textLayouts, textSelection, composerSendMotion, item.presentationId, mine)
+    val selectionBounds = messageTextSelectionBounds(textSelectionMode, textLayouts, onTextSelectionBoundsChange)
     // The prototype speaks in the first person whenever this account is
     // responsible for the removal — because it authored the message, or because
     // it hid the message locally — and in the passive voice otherwise.
@@ -536,7 +513,8 @@ internal fun MessageBubble(
         )
     val translationSession = dev.ipf.whitenoise.android.translation.LocalConversationTranslation.current
     val translationPreferences = dev.ipf.whitenoise.android.translation.LocalTranslationPreferences.current
-    var translationNoticeOpen by remember(record.messageIdHex) { mutableStateOf(false) }
+    val translationNoticeOpenState = remember(record.messageIdHex) { mutableStateOf(false) }
+    var translationNoticeOpen by translationNoticeOpenState
     val translateMessage = {
         if (translationSource != null && translationSession != null) {
             translationTarget = translationSession.translateMessage(translationSource).target
@@ -576,7 +554,7 @@ internal fun MessageBubble(
             editedText = editState?.latestText,
             deleted = deleted,
             invalidated = invalidated,
-            ttsHasUsableEngine = appState.ttsHasUsableEngine,
+            ttsCanOfferPlayback = appState.ttsCanOfferPlayback,
         )
     val speakAloudLabel = stringResource(R.string.speak_aloud)
     val ttsSpeakableSource =
@@ -637,30 +615,19 @@ internal fun MessageBubble(
     val ttsSentenceLayoutReporter = ttsPresentation.ttsSentenceLayoutReporter
     val effectiveTtsReadAloudProgress = ttsPresentation.effectiveTtsReadAloudProgress
     val ttsBodyExpanded = ttsPresentation.ttsBodyExpanded
-    val forwardNowSeconds = (System.currentTimeMillis() / 1000L).toULong()
-    val forwardEligibility =
-        remember(
-            record,
+    val forward =
+        rememberMessageBubbleForwardAvailability(
+            item,
             editState,
             deleted,
             invalidated,
             persistedFailure,
-            mediaReferences,
-            item.status,
-            isActionMenuOpen,
-            forwardNowSeconds,
-        ) {
-            messageBubbleForwardEligibility(
-                item = item,
-                editState = editState,
-                deleted = deleted,
-                invalidated = invalidated,
-                persistedFailure = persistedFailure,
-                attachments = messageAttachments,
-                controller = controller,
-                nowSeconds = forwardNowSeconds,
-            )
-        }
+            messageAttachments,
+            controller,
+            appState,
+        )
+    val forwardEligibility =
+        if (isActionMenuOpen || surfaces.forwardSheetOpen) forward.eligibility.value else null
     val forwardPayload = (forwardEligibility as? ForwardEligibility.Eligible)?.payload
     // Text is self-contained; a media snapshot still needs its live source.
     val openForwardPayload =
@@ -717,28 +684,29 @@ internal fun MessageBubble(
     CloseDeleteDialogOnCapabilityLoss(deleteCapability.canDeleteAtAll, surfaces)
     CloseMessageSurfacesInSelectionMode(selectionMode, surfaces, onActionMenuOpenChange, onTextSelectionModeChange)
 
+    val messageActionInputs =
+        MessageBubbleActions.Inputs(
+            item = item,
+            isPollRecord = isPollRecord,
+            deleted = deleted,
+            actionsReadOnly = actionsReadOnly,
+            deleteCapability = deleteCapability,
+            resolveForwardPayload = forward.resolvePayload,
+            visibleTranslation = visibleTranslation,
+            displayedBody = displayedBody,
+            messageTextCopy = messageTextCopy,
+            localReactionMotion = localReactionMotion,
+            clipboard = clipboard,
+            onActionMenuOpenChange = onActionMenuOpenChange,
+            onForwardMenuHandoff = onForwardMenuHandoff,
+        )
     val messageActions =
         rememberMessageBubbleActions(
             appState = appState,
             controller = controller,
             surfaces = surfaces,
             pollOwner = pollOwner,
-            inputs =
-                MessageBubbleActions.Inputs(
-                    item = item,
-                    isPollRecord = isPollRecord,
-                    deleted = deleted,
-                    actionsReadOnly = actionsReadOnly,
-                    deleteCapability = deleteCapability,
-                    forwardPayload = forwardPayload,
-                    visibleTranslation = visibleTranslation,
-                    displayedBody = displayedBody,
-                    messageTextCopy = messageTextCopy,
-                    localReactionMotion = localReactionMotion,
-                    clipboard = clipboard,
-                    onActionMenuOpenChange = onActionMenuOpenChange,
-                    onForwardMenuHandoff = onForwardMenuHandoff,
-                ),
+            inputs = messageActionInputs,
         )
 
     val readAloud =
@@ -937,15 +905,11 @@ internal fun MessageBubble(
         val replySwipeUnavailable = deleted || actionsReadOnly || textSelectionMode || selectionMode
 
         /** An unavailable menu command must not claim a swipe or show a misleading cue. */
-        fun availableSwipe(action: SwipeAction): SwipeAction =
-            when {
-                replySwipeUnavailable -> SwipeAction.Off
-                action == SwipeAction.Forward && forwardPayload == null -> SwipeAction.Off
-                else -> action
-            }
+        fun availableSwipe(action: SwipeAction): SwipeAction = if (replySwipeUnavailable) SwipeAction.Off else action
         val leftSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageLeft, swipeRtl))
         val rightSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageRight, swipeRtl))
         val swipeAction = if (swipeDirection < 0) leftSwipe else rightSwipe
+        val canRecognizeSwipe = rememberForwardSwipeRecognition(swipeOwner, leftSwipe, rightSwipe, forward)
 
         /** Re-resolves the retained row and owner before reusing the normal reply/chooser handlers. */
         @Suppress("ReturnCount") // Separate missing target, owner and eligibility rejection boundaries.
@@ -1039,7 +1003,7 @@ internal fun MessageBubble(
                 ),
                 MessageRowAction(
                     stringResource(R.string.forward),
-                    !deleted && !actionsReadOnly && forwardPayload != null,
+                    { !deleted && !actionsReadOnly && forward.eligibility.value is ForwardEligibility.Eligible },
                     messageActions::beginForward,
                 ),
                 MessageRowAction(
@@ -1222,6 +1186,7 @@ internal fun MessageBubble(
                             },
                             onRelease = { direction -> replySwipe.release { commitSwipe(direction) } },
                             onCancel = replySwipe::cancel,
+                            canRecognize = canRecognizeSwipe,
                         ),
                     ).then(
                         Modifier.observeMessageTextDoubleTap(
@@ -1288,9 +1253,8 @@ internal fun MessageBubble(
                             }
                         },
                     )
-                    // Keep the row transform itself: clipped bounds are not the
-                    // row's local origin when a message is partially off-screen.
-                    .onGloballyPositioned { pressState.rowCoordinates[0] = it },
+                    // Keep the un-clipped row transform for gesture coordinates.
+                    .onPlaced { pressState.rowCoordinates[0] = it },
             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1882,7 +1846,7 @@ internal fun MessageBubble(
                             remember(context) { systemReadAloudProcessTextKeyIds(context) }
                         CompositionLocalProvider(LocalClipboard provides textSelectionClipboard) {
                             SelectionContainer(
-                                state = messageTextSelectionState,
+                                state = checkNotNull(messageTextSelectionState),
                                 modifier =
                                     Modifier.appendSpeakAloudTextContextMenuAction(
                                         enabled = canSpeakAloud && !deleted,
@@ -2060,7 +2024,7 @@ internal fun MessageBubble(
                                 mentionedSelf = mentionedSelf,
                                 mentionedYouLabel = mentionedYouLabel,
                                 alignEnd = mine,
-                                contentModifier = textSelectionBoundsModifier,
+                                contentModifier = selectionBounds,
                                 media = {
                                     LookaheadScope {
                                         Column(
@@ -2114,7 +2078,7 @@ internal fun MessageBubble(
                                     markdownLinkLayoutReporter = textLayouts.markdownLinkLayoutReporter,
                                     onCopyMarkdownLink = messageActions::copyMarkdownLink,
                                     deferMarkdownLinkActivation = deferMarkdownLinkActivation,
-                                    plainTextSelectionModifier = plainTextSelectionModifier,
+                                    plainTextSelectionModifier = textPlacement,
                                     onPlainTextLayout = onPlainTextLayout,
                                     ttsLeafHighlightResolver = ttsLeafHighlightResolver,
                                     ttsSentenceActions = ttsSentenceActions,
@@ -2206,7 +2170,7 @@ internal fun MessageBubble(
                                     markdownLinkLayoutReporter = textLayouts.markdownLinkLayoutReporter,
                                     onCopyMarkdownLink = messageActions::copyMarkdownLink,
                                     deferMarkdownLinkActivation = deferMarkdownLinkActivation,
-                                    plainTextSelectionModifier = plainTextSelectionModifier,
+                                    plainTextSelectionModifier = textPlacement,
                                     onPlainTextLayout = onPlainTextLayout,
                                     ttsLeafHighlightResolver = ttsLeafHighlightResolver,
                                     ttsSentenceActions = ttsSentenceActions,
@@ -2246,7 +2210,7 @@ internal fun MessageBubble(
                         // translates with this surface.
                         modifier =
                             Modifier
-                                .then(textSelectionBoundsModifier)
+                                .then(selectionBounds)
                                 .then(actionAnchorBoundsModifier)
                                 .composerSendDestination(
                                     item.presentationId,
@@ -2290,7 +2254,7 @@ internal fun MessageBubble(
                             markdownLinkLayoutReporter = textLayouts.markdownLinkLayoutReporter,
                             onCopyMarkdownLink = messageActions::copyMarkdownLink,
                             deferMarkdownLinkActivation = deferMarkdownLinkActivation,
-                            plainTextSelectionModifier = plainTextSelectionModifier,
+                            plainTextSelectionModifier = textPlacement,
                             onPlainTextLayout = onPlainTextLayout,
                             ttsLeafHighlightResolver = ttsLeafHighlightResolver,
                             ttsSentenceActions = ttsSentenceActions,
@@ -2327,472 +2291,85 @@ internal fun MessageBubble(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                val reportAudience =
-                    messageReportAudience(
-                        mine = mine,
-                        deleted = deleted,
-                        directConversation = controller.isDirectConversation,
-                        teamAvailable = appState.teamReportingAvailable,
-                    )
-                MessageActionMenu(
-                    // A placeholder offers local removal and selection. Batch or partial
-                    // text selection still owns the row interaction completely.
-                    expanded = isActionMenuOpen && !selectionMode && !textSelectionMode,
-                    initiatingHoldActive = pressState.initiatingMenuHoldActive,
-                    anchorBoundsInWindow = pressState.actionMenuAnchorBounds,
-                    anchorWindowYPx = pressState.longPressWindowPosition?.y,
-                    anchorWindowXPx = pressState.longPressWindowPosition?.x,
-                    canReply = !deleted && !actionsReadOnly,
-                    canReact = !deleted && !actionsReadOnly,
-                    canDelete = deleteCapability.canDeleteAtAll,
-                    localDeleteOnly = deleted,
-                    canEdit = canEditMessage,
-                    canForward = !deleted && !actionsReadOnly && forwardPayload != null,
-                    forwardBlockedReason =
-                        if (!isPollRecord && !deleted && !actionsReadOnly) {
-                            (forwardEligibility as? ForwardEligibility.Blocked)?.reason
-                        } else {
-                            null
-                        },
-                    canSelect = !actionsReadOnly && batchSelectable,
-                    // Whole-message Copy keeps using its actual clipboard payload,
-                    // including card-style bubbles whose body is rendered by the
-                    // card rather than the text renderer — a poll card copies its
-                    // question and options. Partial selection is only available
-                    // when this bubble has selectable rendered text.
-                    canCopyText =
-                        messageBubbleCanCopyText(item, deleted, persistedFailure, displayedBody, messageTextCopy),
-                    // Speak aloud uses the same edit-aware user-authored text as TTS
-                    // projection, not the display fallback (filenames, placeholders,
-                    // reactions, system copy).
-                    canShowLess =
-                        record.kind == 9uL &&
-                            (item.status != MessageStatus.Failed || collapseOverride == false) &&
-                            !deleted &&
-                            !persistedFailure &&
-                            !collapsible &&
-                            !ttsBodyExpanded &&
-                            surfaces.bodyExceedsCollapseLimit,
-                    onShowLess = {
-                        onActionMenuOpenChange(false)
-                        onBeforeBodyCollapse()
-                        collapseOverride = true
-                    },
-                    canTranslate =
-                        !deleted &&
-                            translationSource != null &&
-                            translationSession != null &&
-                            translationPreferences != null,
-                    onTranslate = {
-                        onActionMenuOpenChange(false)
-                        if (translationPreferences?.providerNoticeAccepted() == true) {
-                            translateMessage()
-                        } else {
-                            translationNoticeOpen = true
-                        }
-                    },
-                    onTranscribe = audioTranscription?.takeUnless { deleted }?.menuAction(voiceTranscription),
-                    canSpeak = !deleted && canSpeakAloud,
-                    canSpeakCodeLiterally = !deleted && speakableProjection?.speechRoles?.isNotEmpty() == true,
-                    canSelectText = !isPollRecord && !deleted && !bodyTextToRender.isNullOrBlank(),
-                    canKeepOnScreen =
-                        !isPollRecord &&
-                            keptMessages != null &&
-                            keptMessageKey != null &&
-                            !deleted &&
-                            !keptMessages.isKept(keptMessageKey),
-                    canShare = canShareMessage,
-                    canSave = !deleted && mediaReferences.isNotEmpty() && !surfaces.attachmentSaveInFlight,
-                    canInfo = !deleted,
-                    canReport = reportAudience != null,
-                    quickReactionEmojis = quickReactionEmojis,
-                    onDismissRequest = { if (!forwardPickerVisible) onActionMenuOpenChange(false) },
-                    onReactionOrigin = localReactionMotion::choose,
-                    onReact = { emoji ->
-                        if (!deleted && !actionsReadOnly) {
-                            onActionMenuOpenChange(false)
-                            onEmojiUsed(emoji)
-                            messageActions.reactWithEmoji(emoji)
-                        }
-                    },
-                    onKeepOnScreen = {
-                        onActionMenuOpenChange(false)
-                        if (keptMessageKey != null) keptMessages?.keep(keptMessageKey)
-                    },
-                    onOpenEmojiPicker = {
-                        if (!deleted && !actionsReadOnly) {
-                            onActionMenuOpenChange(false)
-                            surfaces.emojiPickerOpen = true
-                        }
-                    },
-                    onReply = messageActions::beginReply,
-                    onEdit = messageActions::beginEdit,
-                    onCopyText = messageActions::copyMessageText,
-                    onSpeak = {
-                        readAloud.speakFromHere()
-                        onActionMenuOpenChange(false)
-                    },
-                    onSpeakCodeLiterally = {
-                        readAloud.startSpeakAloud(literalCode = true)
-                        onActionMenuOpenChange(false)
-                    },
-                    onShare = ::shareMessage,
-                    onSave = ::saveAttachments,
-                    onSelectText = textSelection::beginTextSelection,
-                    onForward = messageActions::beginForward,
-                    onSelect = {
-                        if (batchSelectable && !actionsReadOnly) {
-                            onActionMenuOpenChange(false)
-                            onToggleSelection()
-                        }
-                    },
-                    onInfo = messageActions::openInfoSheet,
-                    onInfoAt = { origin ->
-                        messageActions.openInfoSheet()
-                        surfaces.infoOrigin = origin
-                    },
-                    onForwardAt = { origin ->
-                        messageActions.beginForward()
-                        surfaces.forwardOrigin = origin
-                    },
-                    onReport = {
-                        onActionMenuOpenChange(false)
-                        surfaces.reportSheetOpen = true
-                    },
-                    onDelete = messageActions::requestDelete,
-                    mine = mine,
-                    selectedReactionEmojis = reactionTallies.filter { it.mine }.mapTo(mutableSetOf()) { it.emoji },
-                    previewDescription =
-                        if (isActionMenuOpen) {
-                            focusedMessagePreviewDescription(
-                                author = appState.displayName(record.sender),
-                                body =
-                                    focusedMessagePreviewText(
-                                        displayedBody,
-                                        displayedMarkdownDocument,
-                                        appState::mentionDisplayName,
-                                    ).text,
-                                mediaLabels =
-                                    if (hasMedia) {
-                                        mediaReferences.map { it.fileName }.filter(String::isNotBlank).ifEmpty {
-                                            listOf(
-                                                mediaPendingName?.takeIf(String::isNotBlank)
-                                                    ?: stringResource(R.string.media_attachment),
-                                            )
-                                        }
-                                    } else {
-                                        emptyList()
-                                    },
-                                time = rememberedMessageBubbleTime(record.recordedAt),
-                                status =
-                                    if (showOutgoingStatus) {
-                                        when (item.status) {
-                                            MessageStatus.Pending -> stringResource(R.string.sending)
-                                            MessageStatus.Sent -> stringResource(R.string.sent)
-                                            MessageStatus.Failed -> stringResource(R.string.send_failed)
-                                            else -> null
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                warning = invalidationWarning,
-                            )
-                        } else {
-                            ""
-                        },
-                    previewReady = !hasMedia || focusedMediaReady,
-                    preview = {
-                        val previewFooter: @Composable () -> Unit = {
-                            MessageInlineFooter(
-                                timeText = rememberedMessageBubbleTime(record.recordedAt),
-                                color = if (visiblePoll != null) pollTimestampColor else timestampColor,
-                                showStatus = showOutgoingStatus && !fileFooterInCard && remoteGiphyMedia == null,
-                                status = item.status,
-                                editedLabel = footerLabel.takeIf { remoteGiphyMedia == null },
-                                onEditedClick = null,
-                                showTime = !fileFooterInCard && remoteGiphyMedia == null,
-                                modifier =
-                                    if (visiblePoll != null) Modifier.testTag("poll-preview-footer") else Modifier,
-                                statusContainerColor =
-                                    if (visiblePoll != null) {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    } else {
-                                        colorFromArgb(bubblePresentation.backgroundArgb)
-                                    },
-                            )
-                        }
-                        val mediaPreview: (@Composable () -> Unit)? =
-                            if (visiblePoll != null) {
-                                {
-                                    Box(Modifier.testTag("poll-preview-card")) {
-                                        PollCard(visiblePoll, canVote = false, onVote = {}, footer = previewFooter)
-                                    }
-                                }
-                            } else if (hasMedia) {
-                                {
-                                    FocusedRenderedMessagePreview(
-                                        layer = checkNotNull(focusedMessageLayer),
-                                        sourceSize = pressState.focusedMediaSize,
-                                    )
-                                }
-                            } else if (stickerRef != null) {
-                                {
-                                    StickerMessageContent(
-                                        ref = stickerRef,
-                                        mine = mine,
-                                        controller = controller,
-                                        appState = appState,
-                                    )
-                                }
-                            } else {
-                                null
-                            }
-                        val mediaOnly = hasMedia && !bodyOrWarningInsideBubble && completedTranscript == null
-                        if (visiblePoll != null || mediaOnly) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                replyPreview?.let { preview ->
-                                    ReplyPreviewCard(
-                                        appState = appState,
-                                        receivedEmoji = replyReceivedEmoji,
-                                        senderTitle =
-                                            if (preview.originalUnavailable) {
-                                                ""
-                                            } else {
-                                                senderTitleForReply(preview.sender, appState)
-                                            },
-                                        isOwn =
-                                            if (preview.originalUnavailable) {
-                                                mine
-                                            } else {
-                                                isOwnReplySender(preview.sender, appState)
-                                            },
-                                        body = preview.body,
-                                        mediaKind = preview.mediaKind,
-                                        mediaFileName = preview.mediaFileName,
-                                        mediaType = preview.mediaType,
-                                        originalUnavailable = preview.originalUnavailable,
-                                        warning = preview.warning,
-                                        onClick = null,
-                                        onDismiss = null,
-                                        fillWidth = true,
-                                        mentionDisplayName = appState::mentionDisplayName,
-                                        containerColor = null,
-                                        contentColor = null,
-                                        accentColor =
-                                            replyPreviewAccentArgb(
-                                                insideBubble = false,
-                                                customBubbleColorActive = customBubbleColorActive,
-                                                presentation = bubblePresentation,
-                                            )?.let(::colorFromArgb),
-                                    )
-                                }
-                                mediaPreview?.invoke()
-                                if (visiblePoll == null) {
-                                    if (!footerOnVisualMedia && !footerOnPendingVisual && remoteGiphyMedia == null) {
-                                        previewFooter()
-                                    }
-                                }
-                            }
-                        } else {
-                            FocusedTextMessagePreview(
-                                presentation = bubblePresentation,
-                                mine = mine,
-                                text =
-                                    bodyTextToRender
-                                        ?: completedTranscript
-                                        ?: displayedBody.takeUnless { hasMedia || stickerRef != null }.orEmpty(),
-                                document = displayedMarkdownDocument,
-                                time = rememberedMessageBubbleTime(record.recordedAt),
-                                status = item.status,
-                                showStatus = showOutgoingStatus,
-                                senderName = appState.displayName(record.sender).takeIf { showSenderName },
-                                mentionDisplayName = appState::mentionDisplayName,
-                                media = mediaPreview,
-                                footerContent = previewFooter,
-                                warning = outerInvalidationWarning,
-                                editedLabel = footerLabel,
-                                mentionedSelf = mentionedSelf,
-                                mentionedYouLabel = mentionedYouLabel,
-                                reply =
-                                    replyPreview?.let { preview ->
-                                        {
-                                            ReplyPreviewCard(
-                                                appState = appState,
-                                                receivedEmoji = replyReceivedEmoji,
-                                                senderTitle =
-                                                    if (preview.originalUnavailable) {
-                                                        ""
-                                                    } else {
-                                                        senderTitleForReply(preview.sender, appState)
-                                                    },
-                                                isOwn =
-                                                    if (preview.originalUnavailable) {
-                                                        mine
-                                                    } else {
-                                                        isOwnReplySender(preview.sender, appState)
-                                                    },
-                                                body = preview.body,
-                                                mediaKind = preview.mediaKind,
-                                                mediaFileName = preview.mediaFileName,
-                                                mediaType = preview.mediaType,
-                                                originalUnavailable = preview.originalUnavailable,
-                                                warning = preview.warning,
-                                                onClick = null,
-                                                onDismiss = null,
-                                                fillWidth = true,
-                                                mentionDisplayName = appState::mentionDisplayName,
-                                                containerColor = replyFillColor.takeUnless { hasMedia },
-                                                contentColor = bubbleContentColor.takeUnless { hasMedia },
-                                                accentColor =
-                                                    replyPreviewAccentArgb(
-                                                        insideBubble = !hasMedia,
-                                                        customBubbleColorActive = customBubbleColorActive,
-                                                        presentation = bubblePresentation,
-                                                    )?.let(::colorFromArgb)
-                                                        ?: bubbleContentColor.takeUnless { hasMedia },
-                                                secondaryColor = replySecondaryColor.takeUnless { hasMedia },
-                                                warningColor = replyQuoteColors.warning.takeUnless { hasMedia },
-                                            )
-                                        }
-                                    },
-                            )
-                        }
-                    },
-                )
-                if (surfaces.emojiPickerOpen && !deleted && !actionsReadOnly) {
-                    val pickingSlot = surfaces.configureReactionSlot
-                    dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary(
-                        dev.ipf.whitenoise.android.ui
-                            .rememberInstalledEmojiPicker(appState),
-                        dev.ipf.whitenoise.android.ui
-                            .rememberConversationEmojiPicker(controller),
-                    ) {
-                        EmojiPickerSheet(
-                            purpose =
-                                if (pickingSlot == null) {
-                                    EmojiPickerPurpose.USE
-                                } else {
-                                    EmojiPickerPurpose.CONFIGURE_QUICK_REACTION
-                                },
+                MessageBubbleOverlays(
+                    controller = controller,
+                    appState = appState,
+                    surfaces = surfaces,
+                    pressState = pressState,
+                    messageActions = messageActions,
+                    readAloud = readAloud,
+                    textSelection = textSelection,
+                    actionInputs = messageActionInputs,
+                    inputs =
+                        MessageBubbleOverlayInputs(
+                            menuOpen = isActionMenuOpen,
+                            selectionMode = selectionMode,
+                            textSelectionMode = textSelectionMode,
+                            batchSelectable = batchSelectable,
+                            onToggleSelection = onToggleSelection,
+                            mine = mine,
+                            persistedFailure = persistedFailure,
+                            canEdit = canEditMessage,
+                            editState = editState,
+                            hasReports = hasReports,
+                            collapsible = collapsible,
+                            collapseOverride = collapseOverrideState,
+                            onBeforeBodyCollapse = onBeforeBodyCollapse,
+                            translationSource = translationSource,
+                            translationSession = translationSession,
+                            translationPreferences = translationPreferences,
+                            translationNoticeOpen = translationNoticeOpenState,
+                            translateMessage = translateMessage,
+                            audioTranscription = audioTranscription,
+                            voiceTranscription = voiceTranscription,
+                            canSpeakAloud = canSpeakAloud,
+                            ttsPresentation = ttsPresentation,
+                            keptMessages = keptMessages,
+                            keptMessageKey = keptMessageKey,
+                            mediaReferences = mediaReferences,
+                            canShare = canShareMessage,
+                            onShare = ::shareMessage,
+                            onSave = ::saveAttachments,
+                            forwardEligibility = forwardEligibility,
+                            openForwardPayload = openForwardPayload,
+                            forwardPickerVisible = forwardPickerVisible,
+                            reactionTallies = reactionTallies,
+                            quickReactionEmojis = quickReactionEmojis,
                             recentEmojis = recentEmojis,
                             onEmojiUsed = onEmojiUsed,
-                            onDismissRequest = {
-                                surfaces.emojiPickerOpen = false
-                                surfaces.configureReactionSlot = null
-                            },
-                            onEmojiPicked = { emoji ->
-                                surfaces.emojiPickerOpen = false
-                                if (pickingSlot == null) {
-                                    messageActions.reactWithEmoji(emoji)
-                                } else {
-                                    surfaces.pickConfigureReaction(pickingSlot, emoji)
-                                    surfaces.configureReactionSlot = null
-                                    surfaces.customizeReactionsOpen = true
-                                }
-                            },
-                            onConfigure =
-                                if (pickingSlot != null) {
-                                    null
-                                } else {
-                                    {
-                                        surfaces.configureReactionsDraft = quickReactionEmojis
-                                        surfaces.emojiPickerOpen = false
-                                        surfaces.customizeReactionsOpen = true
-                                    }
-                                },
-                        )
-                    }
-                }
-                if (surfaces.customizeReactionsOpen && !deleted) {
-                    ConfigureReactionsSheet(
-                        current = surfaces.configureReactionsDraft,
-                        onDismiss = { surfaces.customizeReactionsOpen = false },
-                        onApply = { choices ->
-                            onQuickReactionsSave(choices)
-                            surfaces.customizeReactionsOpen = false
-                        },
-                        onPickSlot = { index, draft ->
-                            surfaces.configureReactionsDraft = draft
-                            surfaces.configureReactionSlot = index
-                            surfaces.customizeReactionsOpen = false
-                            surfaces.emojiPickerOpen = true
-                        },
-                    )
-                }
-                if (surfaces.editHistoryOpen && !deleted && editState != null) {
-                    EditHistoryDialog(
-                        origin = surfaces.editHistoryOrigin,
-                        // With an engine edit summary the record's plaintext is already the edited body.
-                        original = record.plaintext.takeIf { item.projected?.edit == null },
-                        originalTimestamp = record.recordedAt,
-                        editState = editState,
-                        onDismissRequest = { surfaces.editHistoryOpen = false },
-                        loadAuthoritativeHistory = { controller.authoritativeEditHistory(record.messageIdHex) },
-                    )
-                }
-                if (surfaces.reportSheetOpen) {
-                    reportAudience?.let { MessageReportSheetHost(appState, controller, record, it, surfaces) }
-                }
-                if (surfaces.infoSheetOpen && !deleted) {
-                    LaunchedEffect(hasReports, surfaces.reportsRevision) {
-                        surfaces.messageReports = if (hasReports) controller.reportsFor(record.messageIdHex) else null
-                    }
-                    MessageDetailsScreen(
-                        origin = surfaces.infoOrigin,
-                        record = record,
-                        reports = surfaces.messageReports?.takeIf { hasReports },
-                        reporterName = appState::displayName,
-                        canDismissReports = controller.isSelfAdmin && !controller.isDirectConversation,
-                        onDismissReport = { report ->
-                            appState.launchMutation {
-                                when (controller.dismissReports(listOf(report.reportIdHex), "")) {
-                                    ReportOutcome.Sent, ReportOutcome.Queued -> {
-                                        appState.present(R.string.report_dismissed)
-                                        surfaces.reportsRevision += 1
-                                    }
-                                    ReportOutcome.NotAllowed -> appState.present(R.string.report_dismiss_failed)
-                                    // The controller already presented the failure with its report.
-                                    ReportOutcome.Failed -> Unit
-                                }
-                            }
-                        },
-                        status = item.status,
-                        mine = mine,
-                        senderDisplayName = appState.displayName(record.sender),
-                        senderNpub = appState.npubForDisplay(record.sender),
-                        senderAvatarUrl = appState.contactAvatarSource(record.sender),
-                        reactions = controller.reactions[record.messageIdHex].orEmpty(),
-                        recipients = messageDetailsRecipients(controller, appState, mine),
-                        attachmentLabels = mediaReferences.map { it.fileName.ifBlank { it.mediaType } },
-                        onDismissRequest = { surfaces.infoSheetOpen = false },
-                        onCopy = { value ->
-                            clipboard.copy(value)
-                        },
-                    )
-                }
-                if (forwardPickerVisible && openForwardPayload != null) {
-                    ForwardMessageSheet(
-                        origin = surfaces.forwardOrigin,
-                        appState = appState,
-                        payloads = listOf(openForwardPayload),
-                        sourceAccountRef = controller.boundAccountRef,
-                        originGroupIdHex = record.groupIdHex,
-                        onDismiss = {
-                            surfaces.forwardSheetOpen = false
-                            surfaces.forwardSnapshot = null
-                            onActionMenuOpenChange(false)
-                        },
-                    )
-                }
-                if (surfaces.deleteDialogOpen) {
-                    MessageBubbleDeleteConfirmation(
-                        surfaces = surfaces,
-                        capability = deleteCapability,
-                        mine = mine,
-                        senderDisplayName = appState.displayName(record.sender),
-                        actions = messageActions,
-                    )
-                }
+                            onQuickReactionsSave = onQuickReactionsSave,
+                        ),
+                    focused =
+                        MessageBubbleFocusedContent(
+                            bubblePresentation = bubblePresentation,
+                            bubbleContentColor = bubbleContentColor,
+                            replyQuoteColors = replyQuoteColors,
+                            customBubbleColorActive = customBubbleColorActive,
+                            showSenderName = showSenderName,
+                            mentionedSelf = mentionedSelf,
+                            mentionedYouLabel = mentionedYouLabel,
+                            replyPreview = replyPreview,
+                            replyReceivedEmoji = replyReceivedEmoji,
+                            bodyTextToRender = bodyTextToRender,
+                            displayedMarkdownDocument = displayedMarkdownDocument,
+                            completedTranscript = completedTranscript,
+                            bodyOrWarningInsideBubble = bodyOrWarningInsideBubble,
+                            invalidationWarning = invalidationWarning,
+                            outerInvalidationWarning = outerInvalidationWarning,
+                            hasMedia = hasMedia,
+                            mediaPendingName = mediaPendingName,
+                            stickerRef = stickerRef,
+                            visiblePoll = visiblePoll,
+                            remoteGiphyMedia = remoteGiphyMedia,
+                            fileFooterInCard = fileFooterInCard,
+                            showOutgoingStatus = showOutgoingStatus,
+                            footerLabel = footerLabel,
+                            timestampColor = timestampColor,
+                            pollTimestampColor = pollTimestampColor,
+                            focusedMessageLayer = focusedMessageLayer,
+                            previewReady = !hasMedia || focusedMediaReady,
+                        ),
+                )
                 // Keep the host composed through its exit; deleted messages target an empty summary.
                 MessageReactionSummary(
                     tallies = reactionTallies,

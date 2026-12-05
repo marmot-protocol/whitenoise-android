@@ -313,7 +313,7 @@
       {
         "surface": "button:profile_keys.wipe_confirm; IME-sized typed confirmation with fixed, touch-reachable actions at 200% RTL",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
-        "anchor": "testTag(\"profile_keys.wipe_confirm\")",
+        "anchor": "confirmTag: String = \"profile_keys.wipe_confirm\"",
         "test_ids": [
           "ACC-014"
         ]

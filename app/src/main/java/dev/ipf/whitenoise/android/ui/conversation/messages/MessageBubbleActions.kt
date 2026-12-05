@@ -43,7 +43,7 @@ internal class MessageBubbleActions(
         val deleted: Boolean,
         val actionsReadOnly: Boolean,
         val deleteCapability: MessageDeleteCapability,
-        val forwardPayload: ForwardMessagePayload?,
+        val resolveForwardPayload: () -> ForwardMessagePayload?,
         val visibleTranslation: String?,
         val displayedBody: String,
         val messageTextCopy: MessageTextCopy,
@@ -193,7 +193,8 @@ internal class MessageBubbleActions(
     fun beginForward() {
         with(latest.value) {
             surfaces.forwardOrigin = null
-            if (deleted || actionsReadOnly || forwardPayload == null) return
+            if (deleted || actionsReadOnly) return
+            val forwardPayload = resolveForwardPayload() ?: return
             // Keep the dimmed menu below the picker until its window is dismissed.
             onForwardMenuHandoff()
             surfaces.forwardSnapshot = forwardPayload

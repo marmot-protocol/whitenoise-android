@@ -11,6 +11,23 @@ import java.io.File
 
 /** Guards attachment and referenced-media routes; debug experiments are separate. */
 class AttachmentMediaContainmentCoverageTest {
+    /** Shipping app dependencies keep Media3 UI and PCM helpers without adding compressed playback modules. */
+    @Test
+    fun appBuildDoesNotLinkUnusedMedia3Extractors() {
+        val root = invariantGateRepositoryRoot()
+        val appBuild = File(root, "app/build.gradle.kts").readText()
+        val unusedModules =
+            Regex("""androidx\.media3(?::media3-|\.)(?:exoplayer|datasource|extractor|decoder|database)""")
+        assertFalse("The app must not link the unused Media3 parser stack", unusedModules.containsMatchIn(appBuild))
+        for (module in listOf("app", "benchmark")) {
+            val lock = File(root, "$module/gradle.lockfile").readText()
+            assertFalse(
+                "The $module graph must exclude unused Media3 parser modules",
+                unusedModules.containsMatchIn(lock),
+            )
+        }
+    }
+
     @Test
     fun pdfConstructionStaysInTheIsolatedService() {
         val constructors =
@@ -140,7 +157,7 @@ class AttachmentMediaContainmentCoverageTest {
         val waveform = source("audio/AudioWaveformExtractor.kt").readText()
         assertTrue(
             "Public waveform decoding must use the isolated facade",
-            ".waveform(file)" in waveform.functionBody("decode"),
+            ".waveform(file, domain)" in waveform.functionBody("decode"),
         )
         assertFalse(
             "No production descriptor-to-platform decoder bridge may remain",
@@ -214,6 +231,38 @@ class AttachmentMediaContainmentCoverageTest {
         assertTrue("return longs(env, {5," in defer)
         assertTrue("kMaxQueuedBytes = 8U * 1024 * 1024" in native)
         assertTrue("s.queuedBytes <= kMaxQueuedBytes - retainedBytes && s.queuedPackets < packetLimit" in native)
+    }
+
+    /** Session scratch storage must be writable, clear frame metadata and retire with its owning decoder. */
+    @Test
+    fun videoScratchStorageBelongsToTheSessionAndResetsPerFrameProperties() {
+        val native = File(invariantGateRepositoryRoot(), "native/media-decoder/media_decoder.cpp").readText()
+        val reset =
+            native.kotlinBlockFrom(
+                openDelimiter = native.indexOf("void resetVideoScratchProperties("),
+                description = "resetVideoScratchProperties",
+                searchForOpening = true,
+            )
+        val detach = reset.indexOf("std::exchange(frame->buf[plane], nullptr)")
+        val clear = reset.indexOf("av_frame_unref(frame)")
+        val attach = reset.indexOf("frame->buf[plane] = buffers[plane]")
+        assertTrue(detach >= 0 && clear > detach && attach > clear)
+        val prepare =
+            native.kotlinBlockFrom(
+                openDelimiter = native.indexOf("AVFrame* prepareVideoScratch("),
+                description = "prepareVideoScratch",
+                searchForOpening = true,
+            )
+        assertTrue("av_frame_is_writable(slot)" in prepare)
+        assertTrue("if (!reusable) check(av_frame_get_buffer(" in prepare)
+        val teardown =
+            native.kotlinBlockFrom(
+                openDelimiter = native.indexOf("~Session()"),
+                description = "Session teardown",
+                searchForOpening = true,
+            )
+        assertTrue("av_frame_free(&scaledScratch)" in teardown)
+        assertTrue("av_frame_free(&rgbaScratch)" in teardown)
     }
 
     /** Local Video And Transcription Enter Only The Isolated Raw Stream. */

@@ -244,7 +244,6 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             SettingsDetail.Translation,
             "search.TranslationSettings.1",
             "automatic",
-            R.string.translation_privacy_warning,
         )
         control(
             "Translation.target",
@@ -272,15 +271,7 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             "search.HistoryBackups.4",
             account = true,
         )
-        control(
-            "AiAgents.review_agent_key",
-            R.string.ai_agent_review_key,
-            R.string.ai_agents,
-            SettingsDetail.AiAgents,
-            "search.AiAgents.7",
-            "review_agent_key",
-            account = true,
-        )
+        addAll(settingsSearchAiAgentsActions())
         control(
             "Account.public_key",
             R.string.public_key,
@@ -375,6 +366,16 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             account = true,
         )
         control("Home.sign_out", R.string.sign_out, R.string.account, null, "SignOut", account = true)
+        control(
+            "Data.erase_all_app_data",
+            R.string.erase_all_app_data,
+            R.string.data_usage_title,
+            SettingsDetail.Data,
+            "search.DataUsage.11",
+            "erase_all_app_data",
+            R.string.erase_all_app_data_detail,
+            account = true,
+        )
         control(
             "Home.add_profile",
             R.string.add_profile,
@@ -473,6 +474,28 @@ private fun settingsSearchOtherStableActions(): List<SettingsSearchEntry> =
             categoryRes = R.string.support,
             destination = SettingsDetail.Support,
             itemKey = "search.SupportScreen.5",
+            accountRequired = true,
+        ),
+    )
+
+/** The AI agents screen's setup prompt and agent key review. */
+private fun settingsSearchAiAgentsActions(): List<SettingsSearchEntry> =
+    listOf(
+        SettingsSearchEntry(
+            id = "AiAgents.setup_prompt",
+            titleRes = R.string.ai_agents_copy_setup_prompt,
+            categoryRes = R.string.ai_agents,
+            destination = SettingsDetail.AiAgents,
+            itemKey = "search.AiAgents.4",
+            accountRequired = true,
+        ),
+        SettingsSearchEntry(
+            id = "AiAgents.review_agent_key",
+            titleRes = R.string.ai_agent_review_key,
+            categoryRes = R.string.ai_agents,
+            destination = SettingsDetail.AiAgents,
+            itemKey = "search.AiAgents.7",
+            rowKey = "review_agent_key",
             accountRequired = true,
         ),
     )

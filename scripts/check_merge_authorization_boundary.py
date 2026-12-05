@@ -16,6 +16,8 @@ WRITE_ALLOW = {
     ('android-pr-preview-cleanup.yml', 'prune'): {'contents'},
     ('android-release-distribute.yml', 'github-draft'): {'contents'},
     ('android-github-release.yml', 'publish-github-release'): {'contents'},
+    # Creates the staging/* bookmark tag after a signed develop staging build; holds no secrets.
+    ('android-staging-apk.yml', 'tag-staging'): {'contents'},
     ('dependency-submission.yml', None): {'contents'},
     ('pr-screenshots.yml', None): {'issues', 'pull-requests'},
     ('codeql.yml', None): {'security-events'},

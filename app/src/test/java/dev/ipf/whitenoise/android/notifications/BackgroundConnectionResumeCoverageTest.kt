@@ -12,7 +12,10 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
 import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,20 +50,23 @@ private const val FALLBACK_GENERATION = 7L
  * Every state that still needs Android's start path keeps queuing the ordinary user-owned start, and the
  * user toggle still stops the connection.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class BackgroundConnectionResumeCoverageTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val publishedTypes = mutableListOf<Int>()
     private var lifecycle: ServiceController<NotificationStreamForegroundService>? = null
+    private val heldMain = StandardTestDispatcher(TestCoroutineScheduler())
 
-    /** Counts foreground publications on a real Main dispatcher, so the paused looper holds bootstraps in flight. */
-    @OptIn(ExperimentalCoroutinesApi::class)
+    /** Counts foreground publications and holds Main, so a launched bootstrap stays in flight until a test runs it. */
     @Before
     fun countForegroundPublications() {
-        // A Main override leaked by an earlier class in this JVM would run the bootstrap to completion on its own
-        // thread, so a test that needs it in flight would race it.
-        Dispatchers.resetMain()
+        // The real Main does not hold a bootstrap. Its first step is an off-Main read, and that `withContext`
+        // returns without suspending whenever the worker finishes before the caller parks. The bootstrap then runs
+        // on into `application as WhiteNoiseApplication`, which this plain Application fails, and leaves a dead job
+        // behind a published connection. A held Main never enters the bootstrap body, whatever the worker does.
+        Dispatchers.setMain(heldMain)
         ConversationDictationForegroundService.hostResolver = { null }
         NotificationStreamForegroundService.foregroundPublisher = { service, notification, type ->
             publishedTypes += type
@@ -68,11 +74,13 @@ class BackgroundConnectionResumeCoverageTest {
         }
     }
 
+    /** Destroys the host and puts back the seams and the Main dispatcher this class replaced. */
     @After
     fun restoreSeams() {
         lifecycle?.destroy()
         ConversationDictationForegroundService.hostResolver = defaultResolver
         NotificationStreamForegroundService.foregroundPublisher = defaultPublisher
+        Dispatchers.resetMain()
     }
 
     @Test
@@ -199,13 +207,14 @@ class BackgroundConnectionResumeCoverageTest {
         assertUserOwnedStartQueued()
     }
 
+    /** A user-owned resume must not join a bootstrap that is still running, it queues a full start instead. */
     @Test
     fun resumeWhileBootstrapIsInFlightQueuesStart() {
         assertTrue(NotificationStreamForegroundService.start(context, ForegroundStartTrigger.UserToggle))
         val command = requireNotNull(shadowOf(context).nextStartedService)
         val controller = Robolectric.buildService(NotificationStreamForegroundService::class.java).create()
         lifecycle = controller
-        // The bootstrap suspends off Main and stays in flight because the main looper is not idled.
+        // The held Main keeps the launched bootstrap in flight.
         controller.get().onStartCommand(command, 0, 1)
 
         assertTrue(NotificationStreamForegroundService.resume(context))
@@ -226,6 +235,7 @@ class BackgroundConnectionResumeCoverageTest {
         assertUserOwnedStartQueued()
     }
 
+    /** Turning the connection off after a resume releases it, and the cancelled replay cannot publish it again. */
     @Test
     fun toggleOffAfterResumeStillStopsConnection() {
         val service = publishedConnectionHost()
@@ -234,6 +244,7 @@ class BackgroundConnectionResumeCoverageTest {
 
         assertTrue(NotificationStreamForegroundService.stop(context))
         // The release cancels the replayed bootstrap, so letting Main run cannot bring the connection back.
+        heldMain.scheduler.advanceUntilIdle()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(0, service.foreground.connectionServiceType)

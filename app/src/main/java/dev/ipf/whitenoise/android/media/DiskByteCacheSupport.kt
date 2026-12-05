@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.media
 
 import java.io.Closeable
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.GeneralSecurityException
+import java.util.concurrent.atomic.AtomicLong
 import java.util.logging.Logger
 import javax.crypto.AEADBadTagException
 import javax.crypto.SecretKey
@@ -20,6 +22,38 @@ internal data class DiskByteCachePublicationToken(
     val generation: Long,
     val expirySweepEpoch: Long,
 )
+
+/** Opens a lease with owner-only permissions before it can receive any decrypted bytes. */
+internal fun openPrivateCacheLease(file: File): FileOutputStream {
+    if (!file.createNewFile()) throw IOException("failed to create private cache lease")
+    val revoked = file.setReadable(false, false) && file.setWritable(false, false) && file.setExecutable(false, false)
+    val granted = file.setReadable(true, true) && file.setWritable(true, true)
+    if (!revoked || !granted || file.canExecute()) throw IOException("failed to restrict cache lease permissions")
+    return FileOutputStream(file)
+}
+
+/** Deletes the detached files and matching orphan artifacts while the caller fences new file creation. */
+internal fun wipeDiskCacheDirectory(
+    directory: File,
+    indexedFiles: Set<File>,
+    suffixes: List<String>,
+    onFailure: (Throwable) -> Unit,
+) {
+    val listed =
+        runCatching {
+            if (directory.exists()) {
+                directory.listFiles() ?: throw IOException("could not list disk cache")
+            } else {
+                emptyArray()
+            }
+        }.onFailure(onFailure).getOrDefault(emptyArray())
+    val files = indexedFiles + listed.filter { file -> file.isFile && suffixes.any { file.name.endsWith(it) } }
+    files.forEach { file ->
+        runCatching {
+            check(file.delete() || !file.exists()) { "could not delete disk cache file" }
+        }.onFailure(onFailure)
+    }
+}
 
 /** Owner-private authenticated plaintext materialization. Closing deletes it. */
 internal class DiskByteCacheLease internal constructor(
@@ -97,3 +131,21 @@ internal fun IOException.isMalformedEnvelope(): Boolean =
         message == "decrypted cache payload exceeds entry limit" ||
         message == "invalid decrypted cache chunk length" ||
         message == "encrypted cache payload exceeds entry limit"
+
+private val diskCacheTempCounter = AtomicLong()
+
+/** Makes a distinct sibling name for an encrypted publication or an owner-private playback lease. */
+internal fun uniqueDiskCacheTempFile(
+    directory: File,
+    baseName: String,
+    kind: String,
+    suffix: String,
+): File = File(directory, "$baseName-$kind-${diskCacheTempCounter.incrementAndGet()}-${System.nanoTime()}$suffix")
+
+internal const val DISK_CACHE_LEGACY_TAG_SUFFIX = ".tag"
+
+/** Locates a metadata sidecar left by the pre-#1373 two-file cache format. */
+internal fun legacyTagFileFor(
+    dataFile: File,
+    dataSuffix: String,
+): File = File(dataFile.parentFile, dataFile.name.removeSuffix(dataSuffix) + DISK_CACHE_LEGACY_TAG_SUFFIX)

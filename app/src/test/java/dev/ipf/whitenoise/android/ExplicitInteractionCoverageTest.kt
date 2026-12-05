@@ -19,9 +19,11 @@ class ExplicitInteractionCoverageTest {
         assertFalse("hasValidatedInternet" in onboarding)
         assertFalse("hasValidatedInternet" in signup)
         val state = source("state/AppState.kt")
-        assertTrue("fun hasActiveNetwork(): Boolean = hasActiveNetworkSnapshot" in state)
-        assertTrue("hasActiveNetworkSnapshot = activeDefaultNetwork.seed(network?.networkHandle)" in state)
-        assertTrue("hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet()" in state)
+        val network = source("state/AppNetworkConnectivity.kt")
+        assertTrue("fun hasActiveNetwork(): Boolean = network.hasActiveNetwork()" in state)
+        assertTrue("fun hasActiveNetwork(): Boolean = hasActiveNetworkSnapshot" in network)
+        assertTrue("hasActiveNetworkSnapshot = activeDefaultNetwork.seed(network?.networkHandle)" in network)
+        assertTrue("hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet()" in network)
     }
 
     @Test

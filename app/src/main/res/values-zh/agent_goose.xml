@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="agent_connector_goose_subtitle">Block 的开源智能体</string>
-    <string name="agent_connector_goose_prompt">通过 Marmot 将此 Goose 配置连接到 White Noise。阅读 Marmot Agents 安装指南：https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent。解释连接的工作方式及安装会产生的更改。检查 harness 指南中的当前要求。确认已安装 Goose CLI，已配置提供商，可通过 PATH 使用，且与手机使用相同的公共中继。为我的公开 npub %1$s 提出安装方案，并在更改前请求批准。我批准后，请按 canary 分支的源码安装指南操作。使用 install/goose.sh --from-source --owner 和我的 npub，将 --cwd 设为约定的项目目录。用 --name 指定尚未使用的名称。使用 --goose-mode approve，让 Goose 在运行工具前请求批准。确认服务就绪后分享代理的 npub，请我在 White Noise 中邀请它并发送测试消息。收到代理在 White Noise 中的回复后才算完成；否则请注明需要在设备上验证。</string>
-</resources>

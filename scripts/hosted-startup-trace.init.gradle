@@ -72,6 +72,23 @@ gradle.projectsEvaluated {
 
 } else {
     // Normal debug instrumentation retains its real fixture closure and manifest.
+    // Give each hosted diagnostic pair its own package so it can also be
+    // installed alongside personal builds with a different signing key.
+    def runId = System.getenv('GITHUB_RUN_ID')
+    def attempt = System.getenv('GITHUB_RUN_ATTEMPT')
+    if (!(runId ==~ /[0-9]+/) || !(attempt ==~ /[0-9]+/)) {
+        throw new GradleException('Hosted AV trace requires a numeric run ID and attempt')
+    }
+    gradle.beforeProject { project ->
+        if (project.path == ':app') {
+            project.pluginManager.withPlugin('com.android.application') {
+                project.extensions.getByName('androidComponents').finalizeDsl { android ->
+                    android.productFlavors.getByName('dev').applicationIdSuffix = ".mediaavtrace.r${runId}a${attempt}"
+                    android.productFlavors.getByName('dev').manifestPlaceholders['appName'] = 'Media AV Lab'
+                }
+            }
+        }
+    }
     gradle.projectsEvaluated {
         def selected = gradle.rootProject.findProject(':app')
         def execution = selected.objects.newInstance(StartupTraceExecution)

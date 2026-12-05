@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-046"
         ]
+      },
+      {
+        "surface": "Playback distinguishes audio end from video end in decoder replies",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedAvStream.kt",
+        "anchor": "AvStreamProtocol.OUTPUT_VIDEO_END -> AvStreamFrame.VideoEnd",
+        "test_ids": [
+          "MED-046"
+        ]
       }
     ]
   },

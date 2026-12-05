@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,11 +25,11 @@ class GroupAbandonmentCoverageTest {
         val body = source("ui/group/GroupDetailsResetControl.kt").functionBody("GroupDetailsResetControl")
         assertTrue("the control may hide only by the shared rule", "if (!offered) return" in body)
         assertFalse("a direct chat must not hide the abandonment control", "isDm ||" in body || "|| isDm" in body)
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        val screen = detailsScreenSource()
         val call = screen.substringAfter("GroupDetailsResetControl(").substringBefore(")\n")
         assertTrue("Group Details must pass the DM flag instead of gating the call", "isDm = isDm" in call)
         assertTrue("Details uses the shared rule", "offered = controller.group.offersLocalAbandonment()" in call)
-        assertTrue("the row opens the reviewed confirmation", "onRequest = ::requestAbandonment" in call)
+        assertTrue("the row opens the reviewed confirmation", "onRequest = actions::reviewAbandonment" in call)
     }
 
     /**
@@ -55,7 +56,7 @@ class GroupAbandonmentCoverageTest {
                 assertFalse("the $name must not withdraw abandonment on $it", it in body)
             }
         }
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        val screen = detailsScreenSource()
         assertTrue(
             "the leave-blocked notice follows the same rule",
             "abandonment.leaveBlocked && controller.group.offersLocalAbandonment()" in screen,
@@ -65,11 +66,12 @@ class GroupAbandonmentCoverageTest {
     /** A failed forget hands its detail to the open review, whose modal window hides the screen's error banner. */
     @Test
     fun failedReviewCarriesTheMutationErrorItHides() {
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        // Group Details composes the review last in its review dialogs.
+        val dialogs = source("ui/group/GroupDetailsReviewDialogs.kt")
         val dialog =
-            screen
+            dialogs
                 .substringAfter("abandonment.target?.let { target ->")
-                .substringBefore("// #3310: the escape path")
+                .substringBefore("\n}\n")
         assertTrue(
             "the review receives the error the banner behind it would show",
             "error = controller.lastMutationError.takeIf { abandonment.attempted }" in dialog,
@@ -79,10 +81,10 @@ class GroupAbandonmentCoverageTest {
     /** The confirmation fixes the acting account and the exact conversation before anything is submitted. */
     @Test
     fun confirmationCapturesTheAccountAndConversation() {
-        val request = source("ui/group/GroupDetailsScreen.kt").functionBody("requestAbandonment")
+        val request = detailsScreenSource().functionBody("requestAbandonment")
         listOf("accountRef = account", "groupIdHex = controller.group.groupIdHex", "isDm = isDm")
             .forEach { assertTrue("Group Details review must capture $it", it in request) }
-        val screen = source("ui/group/GroupDetailsScreen.kt")
+        val screen = detailsScreenSource()
         assertTrue(
             "the review opens only for the conversation's own account while it is active",
             "abandonmentAccount(controller.boundAccountRef, appState.activeAccountRef) ?: return" in request,
@@ -124,10 +126,21 @@ class GroupAbandonmentCoverageTest {
         val chatList = source("state/ChatListAbandonment.kt").extensionBody("abandonChatFromList")
         assertTrue("chat-list abandonment reuses the local-removal path", "deleteGroupLocalFromChatList" in chatList)
         assertTrue("chat-list abandonment must forget, not delete", "forgetProtocol = true" in chatList)
-        val localRemoval = source("state/ChatsController.kt").functionBody("deleteGroupLocalFromChatList")
+        val entry =
+            source("state/ChatsController.kt")
+                .substringAfter("internal suspend fun deleteGroupLocalFromChatList(", missingDelimiterValue = "")
+                .substringBefore("suspend fun transferAdminThenDeleteFromChatList(", missingDelimiterValue = "")
+                .substringAfter("runLocalChatListRemoval(", missingDelimiterValue = "")
+        assertTrue("local removal forwards the requested mode", "forgetProtocol," in entry)
+        val localRemoval = source("state/ChatsControllerDeparture.kt").extensionBody("runLocalChatListRemoval")
+        assertTrue(
+            "the journaled removal receives the requested mode",
+            "LocalGroupRemovalRequest(account, groupIdHex, forgetProtocol)" in localRemoval,
+        )
         assertTrue(
             "a failed abandonment's retry notice must keep forgetting instead of deleting",
-            "forgetProtocol = forgetProtocol" in localRemoval.substringAfter("localDeleteRetryNotice("),
+            "forgetProtocol = forgetProtocol" in
+                localRemoval.substringAfter("localDeleteRetryNotice(", missingDelimiterValue = ""),
         )
         val boundary = source("state/GroupLocalRemoval.kt").extensionBody("forgetGroupLocalWithClientCleanup")
         assertTrue("the boundary must stage the durable journal", "deleteChatGroupLocalWithRecovery" in boundary)
@@ -153,10 +166,10 @@ class GroupAbandonmentCoverageTest {
         )
         assertTrue(
             "the chat list blocks Delete for every receiving chat",
-            "historyDeleteBlocked = item.offersLocalAbandonment()" in source("ui/chats/ChatsScreen.kt"),
+            "historyDeleteBlocked = item.offersLocalAbandonment()" in source("ui/chats/ChatListRowContent.kt"),
         )
-        val screen = source("ui/chats/ChatsScreen.kt")
-        val forgetGate = screen.substringAfter("val abandonableSelection =").substringBefore("?.map")
+        val selectionBar = source("ui/chats/ChatsBottomBarSlot.kt")
+        val forgetGate = selectionBar.substringAfter("val abandonableSelection =").substringBefore("?.map")
         assertTrue("the bulk forget is for selections with a group", "!item.isDm()" in forgetGate)
         val batch = source("ui/chats/ChatDepartureBatchDialog.kt")
         assertTrue("a receiving direct chat is forgotten", "it.isDm() && it.offersLocalAbandonment()" in batch)
@@ -171,7 +184,7 @@ class GroupAbandonmentCoverageTest {
     @Test
     fun bulkAbandonmentUsesTheSharedForgetBoundary() {
         val selection =
-            source("ui/chats/ChatsScreen.kt")
+            source("ui/chats/ChatsBottomBarSlot.kt")
                 .substringAfter("abandonLabel =")
                 .substringBefore("onAddToFolder =")
         assertTrue("only a selection that offers it", "offerLocalAbandonment(" in selection)
@@ -229,7 +242,7 @@ class GroupAbandonmentCoverageTest {
     @Test
     fun chatListRowActionOpensTheReviewedRequest() {
         val screen = source("ui/chats/ChatsScreen.kt")
-        val menu = screen.substringAfter("onAbandon =").substringBefore("onDismiss =")
+        val menu = source("ui/chats/ChatListRowContent.kt").substringAfter("onAbandon =").substringBefore("onDismiss =")
         assertTrue("the menu captures its row and owner", "PendingChatAbandonment.capture(item" in menu)
         assertTrue(
             "the menu offers the action only where it applies",
@@ -260,7 +273,7 @@ class GroupAbandonmentCoverageTest {
     /** How many entry-point sources compose the one shared confirmation. */
     private fun sharedDialogUses(): Int =
         listOf(
-            "ui/group/GroupDetailsScreen.kt",
+            "ui/group/GroupDetailsReviewDialogs.kt",
             "ui/chats/ChatAbandonment.kt",
             "ui/chats/ChatDepartureBatchDialog.kt",
         ).count {
@@ -268,6 +281,8 @@ class GroupAbandonmentCoverageTest {
         }
 
     /** Reads one production source relative to the app package root. */
+    private fun detailsScreenSource(): String = File(mainRoot(), "ui/group/GroupDetailsScreen.kt").motionOwnerSource()
+
     private fun source(relative: String): String = File(mainRoot(), relative).readText()
 
     /** The production package root, whether Gradle runs from the module or the repository. */

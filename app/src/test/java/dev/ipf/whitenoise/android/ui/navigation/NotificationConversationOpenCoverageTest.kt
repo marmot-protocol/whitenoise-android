@@ -179,7 +179,7 @@ class NotificationConversationOpenCoverageTest {
         assertTrue(
             "the current route must reject another request generation from the same controller",
             "conversationTimelineVisibility.isCurrent(" in source &&
-                "owner = selectedOrPendingConversationController" in source &&
+                "owner = selectedConversationController" in source &&
                 "notificationOpenRequestId = selectedChatOpenContext.notificationOpenRequestId" in source,
         )
         assertTrue(

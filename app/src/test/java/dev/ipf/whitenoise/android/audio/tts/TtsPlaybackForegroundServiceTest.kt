@@ -84,6 +84,11 @@ class TtsPlaybackForegroundServiceTest {
         return installed
     }
 
+    /** The read-aloud notification currently posted under the service's id, including post-promotion updates. */
+    private fun postedNotification(): android.app.Notification? =
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java))
+            .getNotification(TtsPlaybackForegroundService.NOTIFICATION_ID)
+
     /** Installs a production-shaped host while retaining Robolectric's service lifecycle. */
     private fun installHost(host: TtsPlaybackSessionHost) {
         TtsPlaybackForegroundService.hostResolver = { host }
@@ -156,7 +161,7 @@ class TtsPlaybackForegroundServiceTest {
             harness.controller.state.value.passage
                 ?.sentenceIndex,
         )
-        val notification = requireNotNull(shadowOf(service as Service).lastForegroundNotification)
+        val notification = requireNotNull(postedNotification())
         val visibleFields =
             listOf(
                 notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE),
@@ -185,6 +190,7 @@ class TtsPlaybackForegroundServiceTest {
         lifecycle.destroy()
     }
 
+    /** Word-progress emissions leave the posted notification instance untouched. */
     @Test
     fun wordProgressDoesNotRepostTheNotification() {
         val harness = installHost()
@@ -194,7 +200,7 @@ class TtsPlaybackForegroundServiceTest {
         val service = controller.get()
         service.onStartCommand(Intent(RuntimeEnvironment.getApplication(), service::class.java), 0, 1)
         shadowOf(Looper.getMainLooper()).idle()
-        val posted = shadowOf(service as Service).lastForegroundNotification
+        val posted = postedNotification()
         assertNotNull(posted)
 
         harness.engine.range(index = 0, start = 0, end = 3)
@@ -203,7 +209,7 @@ class TtsPlaybackForegroundServiceTest {
 
         // Word progress changes the controller state but nothing this surface
         // shows, so the posted notification must be the same instance.
-        assertSame(posted, shadowOf(service as Service).lastForegroundNotification)
+        assertSame(posted, postedNotification())
         controller.destroy()
     }
 
@@ -224,6 +230,7 @@ class TtsPlaybackForegroundServiceTest {
         controller.destroy()
     }
 
+    /** After a terminal state removes the notification, a replacement session posts nothing until its own start. */
     @Test
     fun terminalControllerStateStopsObservingBeforeDestruction() {
         val harness = installHost()
@@ -236,12 +243,12 @@ class TtsPlaybackForegroundServiceTest {
 
         harness.controller.stop()
         shadowOf(Looper.getMainLooper()).idle()
-        val terminalNotification = shadowOf(service as Service).lastForegroundNotification
+        assertNull(postedNotification())
 
         harness.speak("A replacement session.")
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertSame(terminalNotification, shadowOf(service as Service).lastForegroundNotification)
+        assertNull(postedNotification())
         controller.destroy()
     }
 
@@ -257,7 +264,7 @@ class TtsPlaybackForegroundServiceTest {
 
         val shadowService = shadowOf(service as Service) as QueuedStartShadowService
         assertEquals(1, shadowService.publishedNotifications.size)
-        assertEquals(listOf("startForeground:0", "stopSelfResult:7:true", "stopForeground:true"), shadowService.events)
+        assertEquals(listOf("startForeground:2", "stopSelfResult:7:true", "stopForeground:true"), shadowService.events)
         assertNull(shadowService.lastForegroundNotification)
         assertTrue(shadowService.isForegroundStopped)
         assertTrue(shadowService.notificationShouldRemoved)
@@ -402,6 +409,7 @@ class TtsPlaybackForegroundServiceTest {
         assertEquals(sentenceIndex, state.sentenceIndexWithinMessage)
     }
 
+    /** Pausing keeps the service running and reposts its notification without requesting the ongoing flag. */
     @Test
     fun pauseKeepsTheServiceAndItsNotificationAlive() {
         val harness = installHost()
@@ -420,12 +428,13 @@ class TtsPlaybackForegroundServiceTest {
         )
         shadowOf(Looper.getMainLooper()).idle()
 
-        // A paused session does not expire: the service stays up with a
-        // dismissible (non-ongoing) notification offering Play.
+        // A paused session does not expire: the service stays up and reposts a
+        // notification offering Play that the app no longer builds as ongoing.
+        // While the service stays in the foreground, the platform's foreground
+        // flag still keeps a device from letting the user swipe it away.
         val shadowService = shadowOf(service as Service)
         assertFalse(shadowService.isStoppedBySelf)
-        val notification = shadowService.lastForegroundNotification
-        assertNotNull(notification)
+        val notification = requireNotNull(postedNotification())
         assertEquals(0, notification.flags and android.app.Notification.FLAG_ONGOING_EVENT)
         controller.destroy()
     }

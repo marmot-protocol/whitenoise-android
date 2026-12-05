@@ -69,61 +69,9 @@
         "test_ids": [
           "MSG-016"
         ]
-      },
-      {
-        "surface": "string:report_dismiss_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
-        "anchor": "R.string.report_dismiss_failed",
-        "test_ids": [
-          "MSG-016"
-        ]
-      },
-      {
-        "surface": "string:report_dismissed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
-        "anchor": "R.string.report_dismissed",
-        "test_ids": [
-          "MSG-016"
-        ]
       }
     ],
     "source_coverage": [
-      {
-        "surface": "R.string.media_attachment",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
-        "anchor": "R.string.media_attachment",
-        "test_ids": [
-          "MSG-004",
-          "MED-009"
-        ]
-      },
-      {
-        "surface": "R.string.send_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
-        "anchor": "R.string.send_failed",
-        "test_ids": [
-          "MSG-004",
-          "CON-006"
-        ]
-      },
-      {
-        "surface": "R.string.sending",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
-        "anchor": "R.string.sending",
-        "test_ids": [
-          "MSG-004",
-          "CON-005"
-        ]
-      },
-      {
-        "surface": "R.string.sent",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
-        "anchor": "R.string.sent",
-        "test_ids": [
-          "MSG-004",
-          "CON-005"
-        ]
-      },
       {
         "surface": "Bounded Compose measurement and preview safety",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",

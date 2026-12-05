@@ -57,14 +57,6 @@
         ]
       },
       {
-        "surface": "R.string.translation_engine_managed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "R.string.translation_engine_managed",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
         "surface": "R.string.translation_inherit",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
         "anchor": "R.string.translation_inherit",

@@ -207,6 +207,14 @@
         "test_ids": [
           "ONB-006"
         ]
+      },
+      {
+        "surface": "Reading order: camera recovery detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt",
+        "anchor": "TextDirection.Content",
+        "test_ids": [
+          "ACC-003"
+        ]
       }
     ]
   },

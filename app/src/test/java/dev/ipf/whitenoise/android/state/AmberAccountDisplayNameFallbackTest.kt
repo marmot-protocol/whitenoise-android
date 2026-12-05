@@ -56,10 +56,7 @@ class AmberAccountDisplayNameFallbackTest {
         accountIdHex: String,
         npub: String,
     ) {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("npubs")
-        field.isAccessible = true
-        val cache = field.get(appState) as BoundedNpubCache
-        cache.put(accountIdHex, npub)
+        appState.profiles.npubs.put(accountIdHex, npub)
     }
 
     private companion object {

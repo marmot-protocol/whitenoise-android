@@ -231,8 +231,13 @@ use hosted CI and the [CI request policy](docs/ci-request-policy.md):
 ./gradlew :app:verifyRoborazziDevZapstoreDebug :app:verifyRoborazziDevPlayDebug  # screenshot tests
 ./gradlew :app:ktlintCheck             # style/format check  (also: just lint)
 ./gradlew :app:detekt                  # code-smell/complexity check
+./gradlew :app:detektDevZapstoreDebug  # type-resolved coroutine cancellation and resource rules
 ./gradlew :app:lintDevZapstoreDebug :app:lintDevPlayDebug   # Android lint
+python3 scripts/check_oversized_growth.py --base "$(git merge-base HEAD origin/develop)"  # files over 600 lines and functions over 60 must not grow
 ```
+
+Put new code in a topic file instead of growing a large one; see
+[code structure](docs/code-structure.md#growth-check).
 
 Use `just format` (`./gradlew :app:ktlintFormat`) to auto-fix ktlint findings
 before re-running the check.

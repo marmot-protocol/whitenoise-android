@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -37,7 +36,6 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
@@ -94,6 +92,7 @@ internal data class ReactionDetailsReadState(
     val hasSnapshot: Boolean = true,
     val viewerAccountId: String? = null,
     val onRetry: () -> Unit = {},
+    val tallyArtworkIds: Map<String, String?> = emptyMap(),
 )
 
 /** Shows every reactor, starting on [initialEmoji]'s filter when given and on All otherwise. */
@@ -165,6 +164,7 @@ internal fun ReactionDetailsContent(
                     selectedEmoji = selectedEmoji,
                     emojiCounts = emojiCounts,
                     participantCount = participants.size,
+                    tallyArtworkIds = readState.tallyArtworkIds,
                     onSelectedEmoji = { selectedEmoji = it },
                 )
             }
@@ -231,6 +231,7 @@ private fun ReactionFilterChips(
     selectedEmoji: String?,
     emojiCounts: List<Pair<String, Int>>,
     participantCount: Int,
+    tallyArtworkIds: Map<String, String?>,
     onSelectedEmoji: (String?) -> Unit,
 ) {
     FlowRow(
@@ -247,10 +248,7 @@ private fun ReactionFilterChips(
                 selected = selectedEmoji == emoji,
                 onClick = { onSelectedEmoji(emoji) },
                 label = {
-                    Text(
-                        text = EmojiShortcodes.annotate(AnnotatedString("$emoji $count")),
-                        inlineContent = EmojiShortcodes.content(dev.ipf.whitenoise.android.ui.ReceivedEmoji.None),
-                    )
+                    ReactionDetailsEmoji(emoji, tallyArtworkIds[emoji], suffix = " $count")
                 },
             )
         }
@@ -314,9 +312,9 @@ private fun ReactionParticipantRow(
         )
     }
     val trailing: @Composable () -> Unit = {
-        Text(
-            text = EmojiShortcodes.annotate(AnnotatedString(participant.emoji)),
-            inlineContent = EmojiShortcodes.content(dev.ipf.whitenoise.android.ui.ReceivedEmoji.None),
+        ReactionDetailsEmoji(
+            participant.emoji,
+            participant.reactionMessageIdHex,
             style = MaterialTheme.typography.headlineSmall,
         )
     }

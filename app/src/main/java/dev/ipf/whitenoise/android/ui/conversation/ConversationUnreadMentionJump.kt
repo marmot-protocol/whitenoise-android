@@ -307,8 +307,17 @@ internal fun rememberConversationUnreadMentions(
                 documentMentionsAccount(msg.record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
             }
     }
+    // Entry-session state objects can change while this controller and chat stay the same.
+    // Capture the new state objects; their values still update the derived state as the reader moves.
     val unreadMentionMessageIdsState =
-        remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache) {
+        remember(
+            controller,
+            chat.id,
+            selfAccountIdHex,
+            mentionDetectionCache,
+            readAnchor,
+            initialTimelineAnchoredState,
+        ) {
             derivedStateOf {
                 // Anchor on the UI read high-water mark. It advances immediately when
                 // the user visits a mention and when the visible row settles, so a

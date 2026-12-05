@@ -241,13 +241,7 @@ internal fun ChatsController.replaceChatRows(
     optimisticChatListPreviewByGroup.keys.retainAll(chatRowsByGroup.keys)
     val liveGroupIds = rows.mapTo(mutableSetOf()) { it.groupIdHex }
     presentationMembersByGroup = presentationMembersByGroup.filterKeys { it in liveGroupIds }
-    selfOnlyDirectGraceRetryGroups.retainAll(liveGroupIds)
-    memberFetchRetryJobsByGroup.keys
-        .filterNot { it in liveGroupIds }
-        .toList()
-        .forEach(::cancelMemberSnapshotRetry)
-    memberFetchRetryBackoffTierByGroup.keys.retainAll(liveGroupIds)
-    failedMemberFetches.retainAll(liveGroupIds)
+    memberFetches.retainOnly(liveGroupIds)
     if (previousKeys != chatRowsByGroup.keys.toSet()) {
         // A bounded window evicts its tail whenever an off-window chat moves in, and a scrolled window also
         // evicts past its first row. Those chats still exist, so an earlier full read still covers them; only a
@@ -263,7 +257,7 @@ internal fun ChatsController.replaceChatRows(
     }
 }
 
-internal fun ChatsController.snapshotChatRowForRemoval(groupIdHex: String): RemovedChatRowSnapshot? {
+private fun ChatsController.snapshotChatRowForRemoval(groupIdHex: String): RemovedChatRowSnapshot? {
     val rowKey = chatRowKey(groupIdHex)
     val optimisticState = optimisticChatListPreviewByGroup[rowKey]
     val row = optimisticState?.baselineRow ?: chatRowsByGroup[rowKey] ?: return null
@@ -279,6 +273,19 @@ internal fun ChatsController.removeChatRowOptimistically(groupIdHex: String): Re
     val snapshot = snapshotChatRowForRemoval(groupIdHex)
     removeChatRow(groupIdHex, optimistic = true, removal = MembershipRemoval.LocalDeletion)
     return snapshot
+}
+
+internal fun ChatsController.restoreRemovedChatRow(snapshot: RemovedChatRowSnapshot) {
+    val rowKey = chatRowKey(snapshot.row.groupIdHex)
+    if (chatRowsByGroup.containsKey(rowKey)) return
+    chatRowsByGroup[rowKey] = snapshot.row
+    activitySequenceByGroup[rowKey] = snapshot.activitySequence
+    snapshot.optimisticState?.let { state ->
+        optimisticChatListPreviewByGroup[rowKey] = state
+        materializeOptimisticChatListPreview(rowKey, state)
+    }
+    noteMaterializedGroupMembershipChanged(removal = MembershipRemoval.None)
+    scheduleRecompute()
 }
 
 /**
@@ -310,10 +317,7 @@ internal fun ChatsController.finishRemovedChatRowClientState(groupIdHex: String)
     selectedAvatarAssetsByGroup = selectedAvatarAssetsByGroup - rowKey
     selectedPreviewsByGroup = selectedPreviewsByGroup - rowKey
     selectedActionsByGroup = selectedActionsByGroup - rowKey
-    cancelMemberSnapshotRetry(groupIdHex)
-    memberFetchRetryBackoffTierByGroup.remove(groupIdHex)
-    failedMemberFetches.remove(groupIdHex)
-    selfOnlyDirectGraceRetryGroups.remove(groupIdHex)
+    memberFetches.forget(groupIdHex)
     presentationMembersByGroup = presentationMembersByGroup - groupIdHex
     localGroupNames.forget(groupIdHex)
 }

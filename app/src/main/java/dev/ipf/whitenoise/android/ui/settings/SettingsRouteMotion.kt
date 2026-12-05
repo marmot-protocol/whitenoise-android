@@ -304,6 +304,8 @@ internal fun <T> rememberRouteMotionModifier(
     // Draw the themed backplate outside the translated child layer. Moving a whole opaque page
     // otherwise exposes the Activity window behind its vacated edge, including in AMOLED mode.
     val backplate = MaterialTheme.colorScheme.background
+    // Capture the same host bounds while recording Settings and while drawing the close.
+    val trackHost = Modifier.onGloballyPositioned { host.value = it.motionBoundsOnScreen(view) }
     if (bubble) {
         // Settings pages rest on surfaceContainerLow; the bubble's backplate is that page surface.
         val scheme = MaterialTheme.colorScheme
@@ -316,8 +318,7 @@ internal fun <T> rememberRouteMotionModifier(
             hooks.handoff?.hidePen = { motion && progress.value < 1f && landing() != null }
         }
         val running by remember(progress) { derivedStateOf { progress.value < 1f } }
-        return Modifier
-            .onGloballyPositioned { host.value = it.motionBoundsOnScreen(view) }
+        return trackHost
             .settingsTransitionInputGate(opening && motion && running)
             .settingsBubbleMotion(
                 opening = opening,
@@ -334,7 +335,7 @@ internal fun <T> rememberRouteMotionModifier(
     val recorder =
         if (topLevelBubble && depth == 1 && animationsEnabled) {
             // Refresh the close frame after deeper routes return without the bubble motion.
-            Modifier.recordSettingsCard(frame) { progress.value >= 1f && recording() }
+            trackHost.recordSettingsCard(frame) { progress.value >= 1f && recording() }
         } else {
             Modifier
         }

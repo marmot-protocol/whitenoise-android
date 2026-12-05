@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -162,6 +162,7 @@ internal fun ChatRow(
     menuHighlighted: Boolean = false,
     onActionsHeldChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    rowTestTag: String = "chat.row.${item.id}",
 ) {
     val selectedPreview =
         appState.chatRowSelectedPreviewFor(
@@ -236,7 +237,7 @@ internal fun ChatRow(
                                         onLongClick(null)
                                         true
                                     }
-                                }.onGloballyPositioned { rowCoordinates[0] = it }
+                                }.onPlaced { rowCoordinates[0] = it }
                         } else {
                             Modifier
                         },
@@ -268,8 +269,8 @@ internal fun ChatRow(
                 .then(profileActionModifier)
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp)
-                .testTag("chat.row.${item.id}")
-                .onGloballyPositioned { activatingCoordinates[0] = it },
+                .testTag(rowTestTag)
+                .onPlaced { activatingCoordinates[0] = it },
         onClick = {
             if (!selectionMode && routeOrigin != null) {
                 val bounds = activatingCoordinates[0]?.takeIf { it.isAttached }?.motionBoundsOnScreen(view)

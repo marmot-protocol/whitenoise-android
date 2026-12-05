@@ -9,7 +9,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.translation.ConversationTranslationSession
 import dev.ipf.whitenoise.android.translation.OFFLINE_TRANSLATOR_PACKAGE
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorLanguageCatalog
-import dev.ipf.whitenoise.android.translation.OfflineTranslatorRoute
 import dev.ipf.whitenoise.android.translation.TranslationEngine
 import dev.ipf.whitenoise.android.translation.TranslationEngineIdentity
 import dev.ipf.whitenoise.android.translation.TranslationException
@@ -51,7 +50,7 @@ internal class MaestroMessageTranslationState(
         if (failure != null) requireAcquisitionPrecondition()
     }
 
-    /** Fail before the UI check when this device has an engine or the reviewed acquisition route changed. */
+    /** Require the engine to be absent and record the acquisition route chosen for this device. */
     @Suppress("DEPRECATION") // The int-flags lookup also works on the fixture's minimum Android API.
     private fun requireAcquisitionPrecondition() {
         val packages = InstrumentationRegistry.getInstrumentation().targetContext.packageManager
@@ -64,14 +63,11 @@ internal class MaestroMessageTranslationState(
             }
         check(!installed) { "Translation recovery requires an absent Offline Translator package" }
         val route = offlineTranslatorRoute()
-        check(route == OfflineTranslatorRoute.GITHUB_RELEASE) {
-            "Translation recovery expects the reviewed GitHub acquisition route"
-        }
         fixture.recordTranslationAcquisition(enginePackageAbsent = !installed, acquisitionRoute = route)
         Log.i(
             "Maestro",
             "translation-precondition scenario=${fixture.scenario} " +
-                "enginePackageAbsent=true acquisitionRoute=GITHUB_RELEASE",
+                "enginePackageAbsent=true acquisitionRoute=${route.name}",
         )
     }
 

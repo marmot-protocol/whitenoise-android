@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
@@ -30,7 +31,11 @@ import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.state.RetainedRowWatch
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.initializeReadState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,7 +45,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The View votes sheet reads MDK's per-voter pages through the real controller and native boundary. */
@@ -501,6 +509,8 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
     private fun markRead(messageId: String) {
         pollState.setAppInForeground(true)
         runBlocking { pollState.setActiveConversation("personal", pollController.group.groupIdHex) }
+        // The fixture opens without a chat-list row, so reads wait for MDK's read state to fix the visit-start cursor.
+        runBlocking { pollController.initializeReadState("personal") }
         runBlocking { pollController.markReadUpTo(messageId) }
     }
 
@@ -521,9 +531,12 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         composeRule.waitUntil(timeoutMillis = 5_000) { composeRule.countTagged(POLL_VOTES_SHEET_TAG) == 0 }
     }
 
-    /** The expiry order prefers an optimistic row by raw id before display ordering, deferring a newer poll. */
+    /**
+     * A poll read during this visit keeps its engine deadline when an optimistic copy later moves the read message
+     * ahead of it. Raw-id precedence against the opening read cursor is owned by DisappearingExpiryOrderControllerTest.
+     */
     @Test
-    fun expiryOrderPrefersOptimisticCopyOfAnchor() {
+    fun readPollKeepsItsDeadlineWhenAnOptimisticCopyReordersTheReadMessage() {
         val poll = checkNotNull(applyExpiringPage(seconds = 300, direction = "received").projected)
         val anchorId = "aa".repeat(32)
         val anchor =
@@ -550,8 +563,11 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
             )
         pollState.optimisticMessages("personal", pollController.group.groupIdHex)[shadow.id] = shadow
 
-        // With the shadow replacing the projected anchor before ordering, it precedes the poll and defers expiry.
-        assertEquals(RetainedRowWatch.Waiting(60_000L, null), pollController.watchRetainedRow(poll.messageIdHex, null))
+        // The shadow now precedes the poll, but the poll's read this visit is anchored, so reordering cannot unread it.
+        assertEquals(
+            RetainedRowWatch.Waiting(60_000L, (pollClockMillis / 1_000L + 300L) * 1_000L),
+            pollController.watchRetainedRow(poll.messageIdHex, null),
+        )
     }
 
     /** A received poll's deadline is deferred until read, and closes the sheet once the read anchor settles. */
@@ -571,6 +587,51 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         Snapshot.sendApplyNotifications()
         pollClockMillis += 300_000L
         // Shorter than one capped wait, so only the read watermark key can re-evaluate the deadline.
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.countTagged(POLL_VOTES_SHEET_TAG))
+    }
+
+    /** A due poll's sheet closes once a read held in flight is confirmed, without waiting out the capped delay. */
+    @Test
+    fun receivedPollClosesTheSheetWhenAHeldReadIsConfirmed() {
+        pollVotesResponder = { singleVoterPage() }
+        val applied = applyExpiringPage(seconds = 300, direction = "received")
+        val rowShown = openWithPausedClock(applied, alreadyRetained = true)
+        rowShown.value = false
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var releasedExplicitly = false
+        beforeMarkReadReturn = {
+            entered.countDown()
+            releasedExplicitly = release.await(5, TimeUnit.SECONDS)
+        }
+        pollState.setAppInForeground(true)
+        runBlocking { pollState.setActiveConversation("personal", pollController.group.groupIdHex) }
+        runBlocking { pollController.initializeReadState("personal") }
+        val read =
+            CoroutineScope(Dispatchers.Main).launch { pollController.markReadUpTo(applied.record.messageIdHex) }
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+
+            // Compose sees the pending cursor while the row is still deferred, so the watcher waits its capped delay.
+            Snapshot.sendApplyNotifications()
+            pollClockMillis += 400_000L
+            composeRule.mainClock.advanceTimeBy(1_000L)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(POLL_VOTES_SHEET_TAG).assertExists()
+        } finally {
+            release.countDown()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            read.isCompleted
+        }
+        assertTrue("the held read must return only after the explicit release", releasedExplicitly)
+        Snapshot.sendApplyNotifications()
+        // Far shorter than the 60 s capped wait, so only the anchor revision key can re-evaluate the deadline.
         composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitForIdle()
 

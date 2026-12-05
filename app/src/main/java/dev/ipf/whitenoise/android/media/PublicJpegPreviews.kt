@@ -113,10 +113,16 @@ internal class PublicJpegPreviewPreferences(
     context: Context,
     private val accountPresent: (String) -> Boolean,
 ) {
-    private val preferences = context.getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
-    private val choices =
+    // Opened on first use as well: opening a file starts its load, and app state is built before the first frame.
+    private val preferences by lazy {
+        context.getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+    }
+
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
+    private val choices by lazy {
         MutableStateFlow(preferences.all.mapNotNull { (k, v) -> (v as? Boolean)?.let { k to it } }.toMap())
-    val state = choices.asStateFlow()
+    }
+    val state by lazy { choices.asStateFlow() }
     private val consentRevisions = mutableMapOf<String, Long>()
 
     fun enabled(accountRef: String): Boolean = choices.value[accountRef] == true

@@ -73,6 +73,7 @@ internal fun GroupCreationPersonRow(
         count = count,
         isFollowed = candidate.isFollowing,
         followedAccount = candidate.accountIdHex,
+        readyAccount = candidate.accountIdHex,
         selectionState = selected,
         enabled = enabled,
         publicKeyCopyEnabled = true,

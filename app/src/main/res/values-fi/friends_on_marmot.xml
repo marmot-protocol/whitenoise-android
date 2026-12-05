@@ -23,4 +23,5 @@
     <string name="friends_on_marmot_none_ready_title">Kukaan seuraamasi ei ole vielä valmiina</string>
     <string name="friends_on_marmot_none_ready_message">He voivat liittyä White Noisella tai muulla Marmot-sovelluksella.</string>
     <string name="friends_on_marmot_footer">Valmiina tarkoittaa, että he ovat ottaneet käyttöön White Noisen tai muun Marmot-sovelluksen, joten voit lähettää heille viestin nyt.</string>
+    <string name="friends_on_marmot_ready_label">Valmiina keskustelemaan</string>
 </resources>

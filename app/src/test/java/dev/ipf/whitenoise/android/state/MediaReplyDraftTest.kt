@@ -40,10 +40,78 @@ class MediaReplyDraftTest {
                     SelectedMessageDraftFfi(revision(), original)
                 }
 
-            engine.rollbackStagedMediaReply("account", MediaReplyDraft(staged, original))
+            engine.rollbackStagedMediaReply(
+                "account",
+                MediaReplyDraft(staged, original, original?.mediaAttachments?.map { it.id }.orEmpty()),
+            )
 
             assertEquals(1, calls)
         }
+    }
+
+    /** Rolling back into a blank pre-existing draft explicitly removes every newly staged attachment. */
+    @Test
+    fun rollbackIntoBlankPreviousDraftExplicitlyRemovesNewlyStagedAttachments() {
+        val original = revision()
+        val stagedRevision = revision()
+        val blankPrevious = content("   ")
+        val stagedIds = mutableListOf<String>()
+        var rollbackInputs: List<MessageDraftAttachmentInputFfi>? = null
+        val engine =
+            nativeBoundary { method, args ->
+                when (method) {
+                    "selectedMessageDraft" -> SelectedMessageDraftFfi(original, blankPrevious)
+                    "saveMessageDraftIfRevision" -> {
+                        val attachments = (args[4] as List<*>).map { it as MessageDraftAttachmentFfi }
+                        stagedIds += attachments.map { it.id }
+                        SelectedMessageDraftFfi(stagedRevision, null)
+                    }
+                    "saveMessageDraftInputsIfRevision" -> {
+                        assertSame(stagedRevision, args[1])
+                        assertEquals(blankPrevious.content, args[2])
+                        assertEquals(blankPrevious.replyToMessageIdHex, args[3])
+                        @Suppress("UNCHECKED_CAST")
+                        rollbackInputs = args[4] as List<MessageDraftAttachmentInputFfi>
+                        SelectedMessageDraftFfi(revision(), blankPrevious)
+                    }
+                    else -> error(method)
+                }
+            }
+
+        val staged =
+            requireNotNull(
+                engine.stageMediaReply("account", "group", "poll-original", null, listOf(attachment(), attachment())),
+            )
+        assertEquals(2, stagedIds.size)
+        assertEquals(stagedIds, staged.stagedAttachmentIds)
+
+        engine.rollbackStagedMediaReply("account", staged)
+        assertEquals(stagedIds.map { MessageDraftAttachmentInputFfi.Removed(it) }, rollbackInputs)
+    }
+
+    /** Rolling back into a populated draft retains previous attachments and removes only newly staged IDs. */
+    @Test
+    fun rollbackIntoPopulatedDraftRetainsPreviousAndRemovesOnlyNewlyStagedAttachments() {
+        val previousWithExisting = content("caption", "older-target", listOf(descriptor()))
+        var mixedInputs: List<MessageDraftAttachmentInputFfi>? = null
+        val engine =
+            nativeBoundary { method, args ->
+                check(method == "saveMessageDraftInputsIfRevision")
+                @Suppress("UNCHECKED_CAST")
+                mixedInputs = args[4] as List<MessageDraftAttachmentInputFfi>
+                SelectedMessageDraftFfi(revision(), previousWithExisting)
+            }
+        engine.rollbackStagedMediaReply(
+            "account",
+            MediaReplyDraft(revision(), previousWithExisting, listOf("id", "extra-staged")),
+        )
+        assertEquals(
+            listOf(
+                MessageDraftAttachmentInputFfi.Retained("id"),
+                MessageDraftAttachmentInputFfi.Removed("extra-staged"),
+            ),
+            mixedInputs,
+        )
     }
 
     /** Voice, file, video and image replies use the typed draft target, including an initially empty slot. */

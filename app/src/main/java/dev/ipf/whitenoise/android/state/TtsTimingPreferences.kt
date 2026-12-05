@@ -37,9 +37,13 @@ internal fun createAppTtsController(
  */
 class TtsTimingPreferences(
     context: Context,
-    private val preferences: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+    providedPreferences: SharedPreferences? = null,
 ) : TtsTimingStore {
+    // Opened on first use: opening a file starts its load, and app state is built before the first frame.
+    private val preferences by lazy {
+        providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
+
     override fun rangeVerdict(engineKey: String): Boolean? {
         val key = rangeVerdictKey(engineKey)
         val known = engineKey.isNotEmpty() && preferences.contains(key)

@@ -126,12 +126,13 @@ class BootstrapSplashHandoffTest {
 
     @Test
     fun startupMarkersUseTheOptInTypedPerformanceEmitter() {
-        val source = appStateSource()
+        val source = performanceTraceSource()
         val startupTiming = startupPerformanceSource()
 
         assertTrue(startupTiming.contains("PerformanceDiagnostics.record("))
         assertTrue(source.contains("startupPerformance.record(PerformancePhase.SYSTEM_SPLASH_HANDOFF"))
         assertTrue(source.contains("startupPerformance.record(PerformancePhase.FIRST_LOCAL_FRAME"))
+        assertTrue(appStateSource().contains("performanceTrace.recordStartupSystemSplashHandoff()"))
     }
 
     @Test
@@ -174,6 +175,12 @@ class BootstrapSplashHandoffTest {
             File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
             File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
         ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppState.kt")
+
+    private fun performanceTraceSource(): String =
+        sequenceOf(
+            File("src/main/java/dev/ipf/whitenoise/android/state/AppPerformanceTrace.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppPerformanceTrace.kt"),
+        ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppPerformanceTrace.kt")
 
     private fun startupPerformanceSource(): String =
         sequenceOf(

@@ -154,7 +154,7 @@ private fun LocalNotificationPresenter.postLateIdentityRewrite(
     ) == NotificationCardWriteResult.WRITTEN
 
 /** Platform metadata carries only the existing opaque ownership scope, never a local account label. */
-internal fun LocalNotificationPresenter.contactPictureAccountExtras(account: String): Bundle =
+internal fun contactPictureAccountExtras(account: String): Bundle =
     Bundle().apply {
         putString(CONTACT_PICTURE_ACCOUNT_SCOPE_EXTRA, conversationShortcutAccountScope(account))
     }

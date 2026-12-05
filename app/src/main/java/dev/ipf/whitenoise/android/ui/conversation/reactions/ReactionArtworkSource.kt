@@ -1,11 +1,16 @@
 package dev.ipf.whitenoise.android.ui.conversation.reactions
 
 import android.util.LruCache
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
@@ -14,7 +19,10 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.reactionAttachment
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.CustomEmojiSet
 import dev.ipf.whitenoise.android.ui.EmojiArt
+import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.ReceivedEmoji
 import dev.ipf.whitenoise.android.ui.conversation.media.imageAttachmentBytes
 import dev.ipf.whitenoise.android.ui.conversation.messages.reactionArtworkAutoDownloadAllowed
@@ -68,6 +76,26 @@ internal fun rememberReactionReceivedEmoji(
     val art = rememberReactionArtwork(emoji, reactionMessageIdHex)
     return remember(emoji, art) {
         if (emoji != null && art != null) ReceivedEmoji(mapOf(emoji to art), emptySet()) else ReceivedEmoji.None
+    }
+}
+
+/** Displays a reaction's own artwork before the reader's same-code custom emoji, as in the transcript. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ReactionDetailsEmoji(
+    emoji: String,
+    reactionMessageIdHex: String?,
+    suffix: String = "",
+    style: TextStyle = LocalTextStyle.current,
+) {
+    val received = rememberReactionReceivedEmoji(emoji, reactionMessageIdHex)
+    val library = if (received.art.isEmpty()) LocalCustomEmoji.current else CustomEmojiSet.Empty
+    CompositionLocalProvider(LocalCustomEmoji provides library) {
+        Text(
+            text = EmojiShortcodes.annotate(AnnotatedString(emoji + suffix)),
+            inlineContent = EmojiShortcodes.content(received),
+            style = style,
+        )
     }
 }
 

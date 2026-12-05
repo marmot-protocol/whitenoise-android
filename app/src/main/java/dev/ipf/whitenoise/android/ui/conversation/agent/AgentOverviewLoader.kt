@@ -95,13 +95,13 @@ internal fun agentPageItems(
     }
 
 /** Each agent's latest session and latest turn items. */
-private class AgentReads(
+internal class AgentReads(
     val sessions: List<AgentItem>,
     val turns: List<AgentItem>,
 )
 
 /** Reads each sender's latest usable session and turn on the Marmot I/O dispatcher; a failed read lists none. */
-private suspend fun WhiteNoiseAppState.readAgentSessions(
+internal suspend fun WhiteNoiseAppState.readAgentSessions(
     account: String,
     group: String,
     senders: List<String>,

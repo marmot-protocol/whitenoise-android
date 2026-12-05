@@ -10,7 +10,73 @@ import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.markPagingEvent
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+
+/**
+ * Records stops independently of prefetch so a suspended page request cannot hide a stop.
+ */
+internal suspend fun collectPagingEdgeStops(
+    listState: LazyListState,
+    controller: ConversationController,
+) {
+    val edgeStops = PagingEdgeStopTracker()
+    snapshotFlow {
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val oldestAnchoredIndex = visible.lastOrNull { conversationAnchorMessageId(it.key) != null }?.index
+        oldestAnchoredIndex to listState.isScrollInProgress
+    }.collect { (oldestVisibleIndex, scrolling) ->
+        val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
+        if (liveRenderedSize == 0) return@collect
+        val edgeListIndex =
+            conversationTimelineListIndex(
+                timelineIndex = 0,
+                timelineSize = liveRenderedSize,
+                trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize),
+            )
+        if (edgeStops.observe(oldestVisibleIndex ?: -1, edgeListIndex, controller.hasMoreBefore, scrolling)) {
+            markPagingEvent(ConversationPagingTraceSection.EDGE_STOP)
+        }
+    }
+}
+
+/**
+ * Restores the newest part of the window after an unread jump shifts it toward older history.
+ * Reads the initial anchor and the reading viewport together when deciding whether to page.
+ */
+internal suspend fun collectNewerPagingRequests(
+    timelineViewport: ConversationTimelineViewport,
+    controller: ConversationController,
+    initialTimelineAnchored: State<Boolean>,
+) {
+    snapshotFlow {
+        val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
+        val liveTrailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize)
+        val liveNewestEdgeIndex =
+            conversationTimelineTailListIndex(liveRenderedSize, liveTrailingRowCount)
+                // An edit-only page has no message-backed tail yet; retain
+                // forward paging from the rows below the newest edge.
+                ?: liveTrailingRowCount
+        shouldPrefetchNewer(
+            anchored = initialTimelineAnchored.value,
+            hasMoreAfter = controller.hasMoreAfterTimeline,
+            pageInFlight = controller.isLoadingPage,
+            // A send leaves the viewport on this edge, so a forward page the engine could not
+            // answer must not be re-issued on every layout pass (#2764). Any page that
+            // advances, including a live-window update, releases the block.
+            newerPrefetchBlocked = controller.automaticNewerPagingBlocked,
+            newestVisibleIndex =
+                timelineViewport
+                    .readingLayoutInfo()
+                    .visibleItemsInfo
+                    .firstOrNull()
+                    ?.index ?: Int.MAX_VALUE,
+            newestEdgeIndex = liveNewestEdgeIndex,
+        )
+    }.distinctUntilChanged()
+        .filter { it }
+        .collect { controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) }
+}
 
 /**
  * Extends history before the reader reaches the oldest rows. The reversed list appends older

@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -30,7 +32,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** In-chat search arrows stay honest while the full-history scan loads or fails (#2873). */
+/**
+ * In-chat search arrows stay honest while the full-history scan loads or fails (#2873), on the rounded docked
+ * panel the composer and selection bar share in every theme, never a square AMOLED outline.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -72,6 +77,22 @@ class ConversationSearchNavBarScreenshotTest {
         assertEquals(listOf("retry", "prev"), steps)
     }
 
+    /** AMOLED keeps the shared rounded panel and its outline, not a full-width square box. */
+    @Test
+    fun completeAmoled() {
+        render(ConversationSearchScanStatus.COMPLETE, matchCount = 12, dark = true, largeRtl = false, amoled = true)
+        composeRule.onNodeWithTag(STATUS_TAG).assertTextEquals("1/12")
+        capture("conversation_search_nav_complete_amoled")
+    }
+
+    /** The AMOLED panel keeps its rounded outline with the retry control in large RTL. */
+    @Test
+    fun failedAmoledLargeRtl() {
+        render(ConversationSearchScanStatus.FAILED, matchCount = 2, dark = true, largeRtl = true, amoled = true)
+        composeRule.onNodeWithContentDescription("Retry search").assertIsEnabled()
+        capture("conversation_search_nav_failed_amoled_large_rtl")
+    }
+
     /** A failed scan with no loaded matches never claims there are none. */
     @Test
     fun failedWithoutLoadedMatchesLight() {
@@ -87,14 +108,16 @@ class ConversationSearchNavBarScreenshotTest {
         matchCount: Int,
         dark: Boolean,
         largeRtl: Boolean,
+        amoled: Boolean = false,
     ): MutableList<String> {
         val steps = mutableListOf<String>()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = if (largeRtl) 2f else 1f) {
-                    Box(Modifier.fillMaxWidth().testTag(ROOT_TAG)) {
+                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                    // The page background shows the panel's rounded corners against the transcript.
+                    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).testTag(ROOT_TAG)) {
                         ConversationSearchNavBar(
                             matchCount = matchCount,
                             activeIndex = 0,

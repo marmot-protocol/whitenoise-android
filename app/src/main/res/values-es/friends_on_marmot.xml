@@ -26,4 +26,5 @@
     <string name="friends_on_marmot_none_ready_title">Nadie a quien sigues está listo todavía</string>
     <string name="friends_on_marmot_none_ready_message">Pueden unirse con White Noise u otra app de Marmot.</string>
     <string name="friends_on_marmot_footer">Lista significa que han configurado White Noise u otra app de Marmot, así que puedes escribirles ya.</string>
+    <string name="friends_on_marmot_ready_label">Disponible para chatear</string>
 </resources>

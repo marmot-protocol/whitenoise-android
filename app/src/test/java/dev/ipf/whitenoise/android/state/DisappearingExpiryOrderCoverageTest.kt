@@ -86,6 +86,71 @@ class DisappearingExpiryOrderCoverageTest {
         }
     }
 
+    /**
+     * Send-time deferral reads only the visit-start read cursor, never the optimistic `lastReadMessageId` or a cursor
+     * moved by a read in flight, so only post-success read anchors end deferral, and an anchored row is no longer
+     * deferred even without a pinned retention duration. The cursor comes from the opening row, or once from MDK's
+     * first answer when the chat opened without one, visible reads wait for it (bounded, then rechecking visibility),
+     * a failed answer never fixes it, and setting it late wakes watchers.
+     */
+    @Test
+    fun deferralReadsOnlyTheVisitStartReadCursor() {
+        val sweep = appModuleSource(STATE_DIR + "ConversationControllerExpirySweep.kt")
+        val controller = appModuleSource(STATE_DIR + "ConversationController.kt")
+        val readState = appModuleSource(STATE_DIR + "ConversationControllerReadState.kt")
+        val localExpiryRow = sweep.functionBody("localExpiryRow")
+
+        assertTrue(
+            "localExpiryRow must defer send-time expiry from the visit-start cursor and timestamp",
+            "lastReadMessageId = visitStartRead.value?.messageId" in localExpiryRow &&
+                "lastReadTimelineAt = visitStartRead.value?.timelineAt" in localExpiryRow,
+        )
+        assertTrue(
+            "localExpiryRow must end send-time deferral for a row whose read this visit anchored",
+            "readAnchoredAtSeconds[record.messageIdHex] == null &&" in localExpiryRow,
+        )
+        assertTrue(
+            "visitStartRead must start from the opening chat-list row",
+            "MutableStateFlow(initialChatListRow?.let(VisitStartRead::of))" in controller,
+        )
+        val writes =
+            conversationControllerFiles().flatMap { file ->
+                file.readLines().filter { VISIT_START_WRITE.containsMatchIn(it) }.map { "${file.name}: ${it.trim()}" }
+            }
+        assertEquals("visitStartRead may only be set by captureVisitStartRead", 1, writes.size)
+        val capture = readState.functionBody("captureVisitStartRead")
+        assertTrue(
+            "captureVisitStartRead must set the cursor once and wake deadline watchers and the foreground sweep",
+            "if (visitStartRead.value != null) return" in capture &&
+                "readAnchorRevision++" in capture &&
+                "signalForegroundSweepScheduleChanged()" in capture,
+        )
+        assertTrue(
+            "MDK's first row and its read-state answer must both offer the visit-start cursor",
+            "captureVisitStartRead(row)" in controller.functionBody("applyAuthoritativeChatListRow") &&
+                "captureVisitStartRead(" in readState.functionBody("initializeReadState"),
+        )
+        val submit = readState.functionBody("submitVisibleReadUpTo")
+        val awaitIndex = submit.indexOf("visibleReadStart(account, trimmed) ?: return")
+        assertTrue(
+            "a visible read must wait for the visit-start cursor before any read state changes",
+            awaitIndex >= 0 &&
+                awaitIndex < submit.indexOf("lastReadMessageId = trimmed") &&
+                awaitIndex < submit.indexOf("markTimelineMessageRead("),
+        )
+        val awaitVisible = readState.functionBody("visibleReadStart")
+        assertTrue(
+            "after the wait, a read must recheck that this account's chat is still visibly read",
+            "awaitVisitStartRead(account)" in awaitVisible &&
+                "conversationAccountRef == account" in awaitVisible &&
+                "isConversationReadVisible(account, group.groupIdHex)" in awaitVisible,
+        )
+        assertTrue(
+            "the visit-start wait must be bounded so a missing answer cannot hold reads forever",
+            "?: withTimeoutOrNull(VISIT_START_WAIT_MILLIS) { visitStartRead.filterNotNull().first() }" in readState,
+        )
+    }
+
     /** Controller files read `timelineOrder` only for membership and mutate it only through add/remove/clear. */
     @Test
     fun controllerReadsTimelineOrderOnlyForMembershipAndPreservesAppendOnlyInsert() {
@@ -130,6 +195,9 @@ class DisappearingExpiryOrderCoverageTest {
 
     private companion object {
         const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state/"
+
+        /** An assignment to the visit-start read cursor. */
+        val VISIT_START_WRITE = Regex("""\bvisitStartRead\.value\s*=(?!=)""")
 
         /** A named argument forwarding a same-named `timelineOrder` parameter, not the controller list. */
         val NAMED_ARG_FORWARD = Regex("""\btimelineOrder\s*=\s*timelineOrder\b""")

@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.privacySafeErrorPresentation
+import dev.ipf.whitenoise.android.ui.common.ReadyPeopleSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -22,7 +23,8 @@ import kotlinx.coroutines.launch
  * Drives one account's People you follow check from MDK's rows. [load] rereads the cached rows, network-free, for the
  * New message entry. [start] begins a visit: it reads every row, then runs bounded MDK refresh rounds while follows
  * still need a check, polling the rows so partial results appear. [stop] ends the visit, ignores any later result and
- * cancels the visit's MDK refresh through [cleanup], because cancelling the await does not stop MDK's task.
+ * cancels the visit's MDK refresh through [cleanup], because cancelling the await does not stop MDK's task. Each read
+ * of the live run also publishes its ready follows to [readyPeople], the same account's app-wide snapshot.
  */
 internal class FriendsOnMarmotDiscovery(
     private val reader: FollowAvailabilityReader,
@@ -30,6 +32,7 @@ internal class FriendsOnMarmotDiscovery(
     private val cleanup: FollowAvailabilityCleanup,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / MILLIS_PER_SECOND },
     private val timing: FriendsOnMarmotTiming = FriendsOnMarmotTiming(),
+    private val readyPeople: ReadyPeopleSource? = null,
 ) {
     private val mutableState = MutableStateFlow(FriendsOnMarmotState())
     val state: StateFlow<FriendsOnMarmotState> = mutableState.asStateFlow()
@@ -270,7 +273,9 @@ internal class FriendsOnMarmotDiscovery(
         sessionStart: Long,
         phase: FriendsOnMarmotPhase?,
     ): FollowAvailabilitySummary {
+        val ticket = readyPeople?.startRead()
         val summary = summarizeFollowAvailability(reader.pageAll(), sessionStart)
+        if (ticket != null && current == run) readyPeople?.publish(ticket, summary.readyIds)
         update(current) {
             it.copy(
                 phase = phase ?: it.phase,

@@ -16,7 +16,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleDerivations.kt",
         "surface": "Forward eligibility from delivery state, edits and cached attachments",
-        "anchor": "internal fun messageBubbleForwardEligibility(",
+        "anchor": "private fun messageBubbleForwardEligibility(",
         "test_ids": [
           "MSG-010"
         ]

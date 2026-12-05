@@ -61,7 +61,7 @@ internal class ChatListActions(
         val visibleItems: List<ChatListItem>,
         val visibleChatIds: Set<String>,
         val chatListState: LazyListState,
-        val viewportGeneration: Long,
+        val viewportGeneration: () -> Long,
         val pinnedIndex: (ChatListItem) -> Int?,
         val clearSelection: () -> Unit,
     )
@@ -170,7 +170,7 @@ internal class ChatListActions(
                         chatId = item.id,
                         transactionId = nextHeadDemotionTransactionId,
                         viewportAnchor = chatListState.chatListViewportAnchor(visibleChatIds),
-                        viewportGeneration = viewportGeneration,
+                        viewportGeneration = viewportGeneration(),
                     )
                 } else {
                     null

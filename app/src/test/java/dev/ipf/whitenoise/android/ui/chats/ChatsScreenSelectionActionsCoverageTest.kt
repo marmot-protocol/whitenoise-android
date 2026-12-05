@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -93,7 +94,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         val source = chatsScreenSource().motionOwnerSource()
         val controls =
             source
-                .requiredSection("ChatListSelectionControls(", "\n        floatingActionButton =")
+                .requiredSection("ChatListSelectionControls(", "\n    }\n}\n")
                 .replace(Regex("\\s+"), " ")
         assertTrue(
             "fixed scope captured before launch",
@@ -138,7 +139,7 @@ class ChatsScreenSelectionActionsCoverageTest {
      * command revalidates natively first and destructive actions stay hidden while unloaded chats are selected.
      */
     @Test fun selectAllUsesCompleteNativeViewWithFencedRevalidation() {
-        val source = chatsScreenSource().readText()
+        val source = chatsScreenSource().motionOwnerSource()
         val flat = source.replace(Regex("\\s+"), " ")
         assertTrue(
             "select all reads the complete view with not-ready retries",
@@ -216,15 +217,19 @@ class ChatsScreenSelectionActionsCoverageTest {
     }
 
     @Test fun batchRunnerRetainsNativeAuthorityAndSingleFlightAcrossFilterRemoval() {
-        val source = File(chatsScreenSource().parentFile, "../../state/ChatsController.kt").readText()
+        val source = File(chatsScreenSource().parentFile, "../../state/ChatListBatchActions.kt").readText()
         val batch =
             source.requiredSection(
-                "internal suspend fun runChatListBatch(",
-                "internal suspend fun reconcileChatListBatch(",
+                "suspend fun runChatListBatch(",
+                "suspend fun reconcileChatListBatch(",
             )
+        val admissionStart = source.indexOf("private inline fun <T> runExclusive(")
+        require(admissionStart >= 0) { "Missing batch admission helper" }
+        val admission = source.kotlinBlockFrom(admissionStart, "runExclusive body", searchForOpening = true)
+        assertTrue("batch uses shared admission", "runExclusive(owner, null)" in batch)
         assertTrue(
-            "admission is single flight",
-            "if (chatListBatchInProgress || !chatListActionIsCurrent(owner)) return null" in batch,
+            "admission rejects concurrent work and stale owners",
+            "if (inProgress || !controller.chatListActionIsCurrent(owner)) return unavailable" in admission,
         )
         assertTrue("targets are copied before suspension", "val targets = ids.map" in batch)
         assertTrue(
@@ -232,18 +237,22 @@ class ChatsScreenSelectionActionsCoverageTest {
             "liveSubscriptions.presentedRowByGroup?.invoke(owner.accountRef, id)" in batch,
         )
         assertTrue("results retain every target", "targets.associateWith" in batch)
-        assertTrue("retired owners stop remaining targets", "if (!chatListActionIsCurrent(owner)) break" in batch)
+        assertTrue("retired owners stop the batch", "if (!controller.chatListActionIsCurrent(owner)) break" in batch)
     }
 
     /** Long press sheet reuses pin and manual order mutations. */
     @Test
     fun longPressSheetReusesPinAndManualOrderMutations() {
         val source = chatsScreenSource().motionOwnerSource()
-
+        val row = source.functionBody("ChatListRowContent")
+        val menu = row.indexOf("ChatContextMenu(")
+        require(menu >= 0) { "Missing long-press menu in ChatListRowContent" }
         val actionSheet =
-            source.requiredSection(
-                start = "ChatContextMenu(",
-                end = "\n                        )\n                    }",
+            row.kotlinBlockFrom(
+                openDelimiter = menu + "ChatContextMenu".length,
+                description = "ChatContextMenu arguments",
+                opening = '(',
+                closing = ')',
             )
         assertTrue(
             "the long-press sheet must expose the same unarchived pin toggle",
@@ -256,7 +265,7 @@ class ChatsScreenSelectionActionsCoverageTest {
                 "showMovePinnedDown" in actionSheet &&
                 "onMovePinned = { delta -> chatListActions.movePinnedChat(item, delta) }" in actionSheet,
         )
-        val singleMove = source.requiredSection(start = "fun movePinnedChat(", end = "\n    }\n")
+        val singleMove = source.functionBody("movePinnedChat")
         assertTrue(
             "a single-row move submits through the complete native pin order, not the loaded window (#3709)",
             "movePinnedChats(setOf(" in singleMove && "pinnedOrderedIds" !in singleMove,
@@ -270,12 +279,12 @@ class ChatsScreenSelectionActionsCoverageTest {
         val selectionBar =
             source.requiredSection(
                 start = "ChatListSelectionControls(",
-                end = "\n                    )\n                }\n            }\n        },",
+                end = "\n            )\n        }\n    }\n}\n",
             )
         val addToFolderHandler =
             selectionBar.requiredSection(
                 start = "onAddToFolder = {",
-                end = "\n                        onMarkRead = {",
+                end = "\n                onMarkRead = {",
             )
         val folderPickerHelper =
             source.requiredSection(
@@ -360,7 +369,7 @@ class ChatsScreenSelectionActionsCoverageTest {
     /** Chat details and the timer editor refuse protocol changes for groups the person can no longer change. */
     @Test
     fun groupDetailsGatesProtocolMutationsForTerminalGroups() {
-        val source = groupDetailsSource().readText()
+        val source = groupDetailsSource().motionOwnerSource()
         val editor = sourceFile("ui/group/DisappearingTimerEditor.kt").readText()
 
         assertTrue(
@@ -379,6 +388,7 @@ class ChatsScreenSelectionActionsCoverageTest {
     @Test
     fun chatDragSelectionKeepsResetKeysAndComposedInputs() {
         val screen = chatsScreenSource().readText()
+        val row = sourceFile("ui/chats/ChatListRowContent.kt").readText()
         val drag = sourceFile("ui/chats/ChatListDragSelection.kt").readText()
         val holderKeys =
             "rememberChatListDragSelection(\n" +
@@ -404,8 +414,8 @@ class ChatsScreenSelectionActionsCoverageTest {
         )
         assertTrue(
             "a row resolves its range with the inputs of its own composition",
-            "chatDragSelection.moveChatDragPointer(pointerWindowY)\n" in screen &&
-                "chatDragSelection.updateChatDragSelection(pointerWindowY, chatDragInputs)" in screen,
+            "chatDragSelection.moveChatDragPointer(pointerWindowY)\n" in row &&
+                "chatDragSelection.updateChatDragSelection(pointerWindowY, chatDragInputs)" in row,
         )
         val effects =
             drag.requiredSection("@NonRestartableComposable\n    fun chatDragSelectionEffects(", "\n    }\n}\n")

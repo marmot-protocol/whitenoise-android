@@ -3,9 +3,12 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.app.Activity
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseInputsValid
@@ -46,9 +49,31 @@ internal fun rememberRawKeyExportAuthentication(
     return authentication
 }
 
+/**
+ * The same one-shot device-credential challenge for another protected action, titled [title]. It is cancelled when
+ * the caller leaves composition, and [onUnavailable] runs when no screen lock can be asked for.
+ */
+@Composable
+internal fun rememberDeviceCredentialChallenge(
+    @StringRes title: Int,
+    onUnavailable: () -> Unit,
+): RawKeyExportAuthentication {
+    val context = LocalContext.current
+    val latestOnUnavailable by rememberUpdatedState(onUnavailable)
+    val challenge =
+        remember(context, title) {
+            RawKeyExportPrompt(context.findActivity(), title) { latestOnUnavailable() }
+        }
+    DisposableEffect(challenge) {
+        onDispose { challenge.cancel() }
+    }
+    return challenge
+}
+
 /** Uses the framework prompt so profile-key callbacks are independent of App Lock's AndroidX host. */
 private class RawKeyExportPrompt(
     private val activity: Activity?,
+    @StringRes private val title: Int = R.string.raw_key_export_auth_title,
     private val onUnavailable: () -> Unit,
 ) : RawKeyExportAuthentication {
     private var activeRequest: CancellationSignal? = null
@@ -66,7 +91,7 @@ private class RawKeyExportPrompt(
         runCatching {
             BiometricPrompt
                 .Builder(host)
-                .setTitle(host.getString(R.string.raw_key_export_auth_title))
+                .setTitle(host.getString(title))
                 .setAllowedAuthenticators(APP_LOCK_ALLOWED_AUTHENTICATORS)
                 .build()
                 .authenticate(

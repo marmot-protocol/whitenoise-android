@@ -158,10 +158,15 @@ jobs:
           github.ref == 'refs/heads/master' ||
           github.event.pull_request.base.ref == 'master' ||
           github.event.merge_group.base_ref == 'refs/heads/master'
+        # The read-only workflow token lifts the shared unauthenticated GitHub API rate limit.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 -B scripts/check_marmotkit_stable_promotion.py
 
       - name: Verify Stable promotions on develop
         if: github.event.pull_request.base.ref == 'develop'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 -B scripts/check_marmotkit_stable_promotion.py --if-stable
 
       - name: Test conservative CI classification
@@ -242,6 +247,21 @@ jobs:
             python3 scripts/check_source_size_baseline.py --base "$BASE_SHA"
           fi
 
+      - name: Check oversized files and functions do not grow
+        env:
+          BASE_SHA: ${{ needs.changes.outputs.pr_base || github.event.merge_group.base_sha }}
+          TARGET_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
+        run: |
+          python3 -m unittest scripts/test_check_oversized_growth.py
+          if [[ -n "$BASE_SHA" ]]; then
+            # A release into master is judged against develop, which already enforced this check.
+            develop=()
+            if [[ "${TARGET_REF#refs/heads/}" == master ]]; then
+              develop=(--develop origin/develop)
+            fi
+            python3 scripts/check_oversized_growth.py --base "$BASE_SHA" "${develop[@]}"
+          fi
+
       - name: Assemble the source-bound manual testing guide
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -305,6 +325,47 @@ jobs:
 
       - name: Test media A/V decoder, sandbox and report tooling
         run: python3 -m unittest scripts.test_check_media_av_paced_report scripts.test_media_seccomp_filter scripts.test_media_video_geometry scripts.test_prepare_media_decoder scripts.test_summarize_media_av_capability
+
+      - name: Select native video scratch replay
+        id: video-replay
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            BASE_SHA=HEAD^1
+          fi
+          if [[ -n "$BASE_SHA" ]] && git diff --quiet "$BASE_SHA" HEAD -- \
+            native/media-decoder scripts/prepare_media_decoder.py scripts/test_media_video_scratch.py \
+            .github/workflows/android-ci.yml; then
+            exit 0
+          fi
+          ffmpeg_sha=$(jq -er '.ffmpeg.sha256 | select(test("\\A[a-f0-9]{64}\\z"))' native/media-decoder/lock.json)
+          printf 'ffmpeg-sha=%s\n' "$ffmpeg_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pinned FFmpeg archive
+        if: steps.video-replay.outputs.ffmpeg-sha != ''
+        id: ffmpeg-replay-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/video-replay-archive
+          key: video-replay-ffmpeg-${{ steps.video-replay.outputs.ffmpeg-sha }}
+
+      - name: Replay native video scratch buffers
+        if: steps.video-replay.outputs.ffmpeg-sha != ''
+        env:
+          FFMPEG_ARCHIVE_DIR: ${{ runner.temp }}/video-replay-archive
+        run: python3 scripts/test_media_video_scratch.py
+
+      - name: Save pinned FFmpeg archive
+        if: >-
+          (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') &&
+          steps.video-replay.outputs.ffmpeg-sha != '' &&
+          steps.ffmpeg-replay-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/video-replay-archive
+          key: video-replay-ffmpeg-${{ steps.video-replay.outputs.ffmpeg-sha }}
 
       - name: Test package-replacement startup reporter
         run: bash .github/scripts/test-package-replacement-startup-report.sh
@@ -498,7 +559,14 @@ jobs:
 
       - name: ktlint and detekt
         if: matrix.phase == 'tooling'
-        run: ./gradlew :app:ktlintCheck :benchmark:ktlintCheck :app:detekt --build-cache --profile --no-daemon --stacktrace
+        run: ./gradlew :app:ktlintCheck :benchmark:ktlintCheck :app:detekt :app:detektDevZapstoreDebug --build-cache --profile --no-daemon --stacktrace
+
+      # The type-resolved task passes silently if it stops resolving types, so prove it still reports each rule.
+      - name: Type-resolved detekt probes
+        if: matrix.phase == 'tooling'
+        run: |
+          python3 -m unittest scripts/test_check_type_resolved_detekt_probes.py
+          python3 scripts/check_type_resolved_detekt_probes.py --build-cache --no-daemon --stacktrace
 
       # Package on a separate runner so release compilation overlaps tooling checks.
       - name: Assemble app for Baseline Profile verification

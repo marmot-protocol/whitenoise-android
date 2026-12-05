@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,6 +21,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsPlaybackForegroundService
 import dev.ipf.whitenoise.android.audio.tts.TtsPlaybackSessionHost
+import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -169,6 +171,8 @@ class TextAttachmentReaderSessionTest {
 
     /** Opens the production dialog and starts its toolbar action against the fixture foreground host. */
     private fun startReaderSession() {
+        // Complete platform discovery before installing the fixture speech backend.
+        appState.publishTtsResolution(TtsResolutionResult(TextToSpeech.ERROR, emptyList(), null, null))
         appState.ttsController.attachEngine(engine)
         installForegroundHost()
         val actions = TextAttachmentNativeActions({ true }) {}

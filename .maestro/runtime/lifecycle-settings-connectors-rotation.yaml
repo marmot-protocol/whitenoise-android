@@ -6,13 +6,13 @@ name: lifecycle-settings-connectors-rotation
     env:
       SETTINGS_DESTINATION: AI agents
 - assertVisible:
-    id: ai_agents.connectors
+    id: ai_agents.copy_setup_prompt
 - setOrientation: LANDSCAPE_LEFT
 - assertVisible:
-    id: ai_agents.connectors
+    id: ai_agents.copy_setup_prompt
 - setOrientation: PORTRAIT
 - assertVisible:
-    id: ai_agents.connectors
+    id: ai_agents.copy_setup_prompt
 - tapOn: Back
 - assertVisible: Settings
 - tapOn: Back

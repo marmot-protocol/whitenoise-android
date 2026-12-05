@@ -153,6 +153,24 @@ class ConversationSendRecompositionTest {
         assertEquals("bubbles re-run: $counts", 0, counts.of("messages.MessageBubble"))
     }
 
+    /**
+     * Starting a reply re-runs the host of every visible row, because each host reads the reply target to decide
+     * whether a wave is offered. Every host then builds its bubble callbacks again, and those must compare equal to
+     * the ones the bubble already holds, so no unchanged bubble recomposes (#4626).
+     */
+    @Test
+    fun reRunningEveryRowHostRecomposesNoUnchangedBubble() {
+        mountAtLiveTail()
+        val conversation = checkNotNull(controller)
+        val counts =
+            countCompositions {
+                composeRule.runOnIdle { conversation.replyingTo = conversation.timeline.first().record }
+                settle(10)
+            }
+        assertTrue("row hosts must re-run for the bubble count to mean anything: $counts", counts.of("TimelineRow") > 0)
+        assertEquals("bubbles re-run: $counts", 0, counts.of("messages.MessageBubble"))
+    }
+
     /** The entrance modifier compares equal for the same entrance, row and claim source, so unchanged rows skip. */
     @Test
     fun tailEntranceModifierComparesEqualForTheSameRowAndClaim() {

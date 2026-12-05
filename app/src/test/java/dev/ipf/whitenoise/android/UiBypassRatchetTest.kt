@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -25,6 +26,21 @@ class UiBypassRatchetTest {
                 }
             }
         assertTrue(report(failures), failures.isEmpty())
+    }
+
+    /** Raw corner dimensions count once per shape, including mixed token and literal arguments. */
+    @Test
+    fun roundedShapeFlagsRawNonUniformCorners() {
+        val rule = UiBypassRule.ROUNDED_SHAPE
+        assertEquals(1, rule.countIn("RoundedCornerShape(16.dp)"))
+        assertEquals(1, rule.countIn("AbsoluteRoundedCornerShape(16.dp)"))
+        assertEquals(1, rule.countIn("RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)"))
+        assertEquals(1, rule.countIn("RoundedCornerShape(\ntopStart = Radii.lg,\nbottomEnd = 12.dp,\n)"))
+        assertEquals(1, rule.countIn("RoundedCornerShape(topStart = 16f.dp, topEnd = (Radii.lg))"))
+        assertEquals(1, rule.countIn("RoundedCornerShape(topStart = Radii.lg, bottomEnd = 1_6.dp)"))
+        assertEquals(0, rule.countIn("RoundedCornerShape(topStart = Radii.lg, bottomEnd = Radii.md)"))
+        assertEquals(0, rule.countIn("RoundedCornerShape(topStart = Radii.lg, // 16.dp\nbottomEnd = Radii.md)"))
+        assertEquals(0, rule.countIn("RoundedCornerShape(percent = 50).let { 16.dp }"))
     }
 
     /** Keep the audited layouts on the 4 dp grid while allowing the small stroke and detail sizes. */
@@ -84,12 +100,15 @@ class UiBypassRatchetTest {
             .map { it.relativeTo(root).invariantSeparatorsPath to it }
             .filter { (path, _) -> "/android/ui/" in path }
             .mapNotNull { (path, file) ->
-                val code = stripComments(file.readText())
+                val source = file.readText()
+                val code = stripComments(source)
                 val counts =
                     UiBypassRule.entries
                         .filterNot { rule -> rule.isExempt(path) }
-                        .associateWith { rule -> rule.pattern.findAll(code).count() }
-                        .filterValues { it > 0 }
+                        .associateWith { rule ->
+                            val content = if (rule == UiBypassRule.ROUNDED_SHAPE) source else code
+                            rule.countIn(content)
+                        }.filterValues { it > 0 }
                 if (counts.isEmpty()) null else path to counts
             }.toMap()
     }
@@ -165,8 +184,8 @@ internal enum class UiBypassRule(
         setOf("${UI_COMMON}WhiteNoiseTextField.kt", "${UI_COMMON}ProseTextField.kt"),
     ),
     ROUNDED_SHAPE(
-        "RoundedCornerShape(<n>.dp)",
-        """RoundedCornerShape\(\s*\d+(?:\.\d+)?\.dp\s*\)""",
+        "RoundedCornerShape with raw dp",
+        """\b(?:Absolute)?RoundedCornerShape\s*\(""",
         "Use a Radii token (RoundedCornerShape(Radii.md)) or a MaterialTheme.shapes role.",
     ),
     RAW_COLOR(
@@ -182,7 +201,6 @@ internal enum class UiBypassRule(
         setOf(
             "${UI_COMMON}WhiteNoiseMenus.kt",
             "/android/ui/design/AnimatedDropdownMenu.kt",
-            "/android/ui/design/AppMenus.kt",
         ),
     ),
     FONT_SIZE(
@@ -192,7 +210,30 @@ internal enum class UiBypassRule(
     ),
     ;
 
-    val pattern = Regex(regex)
+    private val pattern = Regex(regex)
+
+    /** Counts one bypass per call, examining a rounded shape's complete argument list. */
+    fun countIn(source: String): Int {
+        if (this != ROUNDED_SHAPE) return pattern.findAll(source).count()
+        val code = KotlinTrivia.replace(source, " ")
+        return pattern.findAll(code).count { call ->
+            RawCornerDp.containsMatchIn(
+                code.kotlinBlockFrom(call.range.last, "rounded shape arguments", opening = '(', closing = ')'),
+            )
+        }
+    }
 
     fun isExempt(path: String): Boolean = UI_THEME in path || ownerFiles.any { path.endsWith(it) }
 }
+
+private val KotlinTrivia =
+    Regex(
+        "\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|" +
+            """//[^\r\n]*|/\*[\s\S]*?\*/""",
+    )
+
+private val RawCornerDp =
+    Regex(
+        """(?<![\w.])(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|""" +
+            """\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d[\d_]*)?[fF]?)\s*\.\s*dp\b""",
+    )

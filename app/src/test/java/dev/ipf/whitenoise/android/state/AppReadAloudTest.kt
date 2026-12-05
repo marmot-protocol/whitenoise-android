@@ -74,6 +74,29 @@ class AppReadAloudTest {
         host.close()
     }
 
+    /** Concurrent first demand shares the initial resolution and keeps the same live handle. */
+    @Test
+    fun firstDemandDiscoversOnce() =
+        runBlocking {
+            val playback = CountingVoiceTextToSpeech(Voice("Offline", Locale.US, 300, 100, false, emptySet()))
+            readAloud = AppReadAloud(context, host, ttsEngineResolver = speechResolver(playback))
+            host.readAloud = readAloud
+
+            assertFalse(readAloud.ttsDiscoveryComplete)
+            try {
+                val first = async { readAloud.refreshTtsAvailability(onlyIfUnresolved = true) }
+                val second = async { readAloud.refreshTtsAvailability(onlyIfUnresolved = true) }
+                first.await()
+                second.await()
+
+                assertTrue(readAloud.ttsDiscoveryComplete)
+                assertSame(playback, readAloud.attachedTtsHandle?.textToSpeech)
+            } finally {
+                readAloud.ttsController.detachEngine()
+                readAloud.attachedTtsHandle?.release()
+            }
+        }
+
     /** Refresh keeps a live same-package adapter but replaces it once its catalogue call stalls. */
     @Test
     fun refreshReplacesTheStalledVoiceCatalogueWithoutSpeakingTheOldQueue() =
@@ -151,6 +174,34 @@ class AppReadAloudTest {
             } finally {
                 held.countDown()
                 controller.detachEngine()
+                readAloud.attachedTtsHandle?.release()
+            }
+        }
+
+    /** Refresh adopts a same-package candidate whose voice report differs, so no connection takes another's report. */
+    @Test
+    fun refreshAdoptsACandidateWithADifferentVoiceReport() =
+        runBlocking {
+            val device = Locale.getDefault()
+            val withVoice = CountingVoiceTextToSpeech(Voice("Device", device, 300, 100, false, emptySet()))
+            val withoutVoice = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
+            val withVoiceAgain = CountingVoiceTextToSpeech(Voice("Device", device, 300, 100, false, emptySet()))
+            readAloud =
+                AppReadAloud(context, host, ttsEngineResolver = speechResolver(withVoice, withoutVoice, withVoiceAgain))
+            host.readAloud = readAloud
+            try {
+                readAloud.refreshTtsAvailability()
+                assertFalse(readAloud.ttsLacksVoiceFor(device))
+
+                readAloud.refreshTtsAvailability()
+                assertSame(withoutVoice, readAloud.attachedTtsHandle?.textToSpeech)
+                assertTrue(readAloud.ttsLacksVoiceFor(device))
+
+                readAloud.refreshTtsAvailability()
+                assertSame(withVoiceAgain, readAloud.attachedTtsHandle?.textToSpeech)
+                assertFalse(readAloud.ttsLacksVoiceFor(device))
+            } finally {
+                readAloud.ttsController.detachEngine()
                 readAloud.attachedTtsHandle?.release()
             }
         }

@@ -52,7 +52,9 @@ import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityName
+import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
+import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
@@ -368,7 +370,8 @@ private fun PersonProfileIdentity(
         },
     ) {
         val keyShown = person.publicKey.isNotBlank()
-        PersonProfileNames(person, keyShown)
+        val ready = !person.self && LocalReadyPeople.current.contains(person.seed)
+        PersonProfileNames(person, keyShown, ready)
         person.about?.let { about ->
             Surface(
                 Modifier.fillMaxWidth().testTag("person_profile.about"),
@@ -426,6 +429,7 @@ private fun PersonProfileIdentity(
                 onCopy = onCopy,
                 targetTestTag = "person_profile.copy_public_key",
                 textTestTag = "person_profile.full_public_key",
+                readyToChat = ready && person.titleIsPublicKey,
             )
         }
     }
@@ -440,6 +444,7 @@ private fun PersonProfileIdentity(
 private fun PersonProfileNames(
     person: PersonProfilePresentation,
     keyShown: Boolean,
+    ready: Boolean,
 ) {
     if (person.titleIsPublicKey && keyShown) {
         val heading = stringResource(R.string.profile)
@@ -455,7 +460,14 @@ private fun PersonProfileNames(
                 },
         )
     } else {
-        IdentityName(person.title, Modifier.testTag("person_profile.name"), maxLines = Int.MAX_VALUE)
+        NameWithReadyToChat(
+            ready,
+            MaterialTheme.typography.headlineSmall,
+            Modifier.testTag("person_profile.name"),
+            centered = true,
+        ) {
+            IdentityName(person.title, it, maxLines = Int.MAX_VALUE)
+        }
     }
     if (person.title != person.publishedName && !(person.publishedNameIsPublicKey && keyShown)) {
         EmojiLabel(

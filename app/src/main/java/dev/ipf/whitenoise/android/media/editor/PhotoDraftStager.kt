@@ -103,6 +103,7 @@ internal class PhotoDraftStager(
     },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     nameLookupPermits: Semaphore = ProviderDisplayNames.sharedPermits,
+    private val alternateAttachmentId: (String, String, String, Uri) -> String? = { _, _, _, _ -> null },
 ) {
     private val displayNames = ProviderDisplayNames(contentResolver, ioDispatcher, nameLookupPermits)
 
@@ -115,10 +116,16 @@ internal class PhotoDraftStager(
         legacyOccurrenceIndex: Int? = null,
     ): PhotoDraftStageResult {
         val attachmentId = stagedPhotoAttachmentId(accountRef, groupIdHex, attachmentSlotId)
+        val candidateIds =
+            buildSet {
+                add(attachmentId)
+                add(attachmentSlotId)
+                alternateAttachmentId(accountRef, groupIdHex, attachmentSlotId, uri)?.let(::add)
+            }
         // The slot is the pick. Its draft's worker is fixed before the first suspension, so work that resumes after
         // the composer changed still decodes in the pick's own draft.
         val domain = outgoingDomain(attachmentSlotId)
-        findExisting(attachmentId, accountRef, groupIdHex, domain)?.let { return it }
+        findExisting(attachmentId, accountRef, groupIdHex, domain, candidateIds)?.let { return it }
 
         val owned = AtomicReference<String?>(null)
         var handedOff = false
@@ -354,36 +361,23 @@ internal class PhotoDraftStager(
         groupIdHex: String,
         photo: DraftBackedPhoto,
     ) {
-        val result =
-            drafts.removeAttachment(
-                accountRef = accountRef,
-                groupIdHex = groupIdHex,
-                attachmentId = photo.attachment.id,
-                expectedDigest = photo.attachmentDigest,
-            )
-        if (result is MessageDraftMutationResult.Success) {
-            val lease = result.previousEditorSession?.sourceLeaseId ?: photo.sourceLeaseId
-            withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(lease) } }
-        }
+        removeAttachment(accountRef, groupIdHex, photo.attachment.id, photo.attachmentDigest, photo.sourceLeaseId)
     }
 
-    suspend fun removePrepared(
+    /** Removes the exact native attachment and releases the editor lease only after the native commit. */
+    suspend fun removeAttachment(
         accountRef: String,
         groupIdHex: String,
-        photo: DraftPreparedPhoto,
-    ) {
-        val result =
-            drafts.removeAttachment(
-                accountRef = accountRef,
-                groupIdHex = groupIdHex,
-                attachmentId = photo.attachment.id,
-                expectedDigest = photo.attachmentDigest,
-            )
+        attachmentId: String,
+        expectedDigest: String? = null,
+        fallbackLeaseId: String? = null,
+    ): MessageDraftMutationResult {
+        val result = drafts.removeAttachment(accountRef, groupIdHex, attachmentId, expectedDigest)
         if (result is MessageDraftMutationResult.Success) {
-            result.previousEditorSession?.sourceLeaseId?.let { lease ->
-                withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(lease) } }
-            }
+            val lease = result.previousEditorSession?.sourceLeaseId ?: fallbackLeaseId
+            if (lease != null) withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(lease) } }
         }
+        return result
     }
 
     /** Reopens [attachment]'s committed editor session, inspecting its source in its pick's draft's [domain]. */
@@ -418,12 +412,13 @@ internal class PhotoDraftStager(
         )
     }
 
-    /** The draft's existing attachment [attachmentId], recovered in [domain], or null when there is none. */
+    /** The draft's existing attachment matching [candidateIds], recovered in [domain], or null when absent. */
     private suspend fun findExisting(
         attachmentId: String,
         accountRef: String,
         groupIdHex: String,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+        candidateIds: Set<String> = setOf(attachmentId),
     ): PhotoDraftStageResult? {
         val currentResult = drafts.draft(accountRef, groupIdHex)
         if (currentResult.isFailure) return PhotoDraftStageResult.DraftUnavailable
@@ -431,7 +426,7 @@ internal class PhotoDraftStager(
             currentResult
                 .getOrNull()
                 ?.mediaAttachments
-                ?.firstOrNull { it.id == attachmentId }
+                ?.firstOrNull { it.id in candidateIds }
                 ?: return null
         val recovered = recover(existing, accountRef, groupIdHex, domain)
         return recovered?.let { PhotoDraftStageResult.Success(it) }
@@ -528,25 +523,28 @@ internal class ProviderDisplayNames(
 }
 
 private const val FALLBACK_DISPLAY_NAME = "image"
+private const val STAGED_ATTACHMENT_PREFIX = "photo-"
+private const val STAGED_ATTACHMENT_DIGEST_BYTES = 16
+private val STAGED_PHOTO_ATTACHMENT_ID = Regex("^photo-[0-9a-f]{32}$")
 
+/** Stable native draft ID for one photo slot; already-hashed restored/imported IDs return unchanged. */
 internal fun stagedPhotoAttachmentId(
     accountRef: String,
     groupIdHex: String,
     attachmentSlotId: String,
 ): String {
+    if (STAGED_PHOTO_ATTACHMENT_ID.matches(attachmentSlotId)) return attachmentSlotId
     val digest = MessageDigest.getInstance("SHA-256")
     listOf(accountRef, groupIdHex, attachmentSlotId).forEach { value ->
         digest.update(value.toByteArray(Charsets.UTF_8))
         digest.update(0.toByte())
     }
-    return "photo-" +
+    return STAGED_ATTACHMENT_PREFIX +
         digest
             .digest()
             .take(STAGED_ATTACHMENT_DIGEST_BYTES)
             .joinToString("") { "%02x".format(it) }
 }
-
-private const val STAGED_ATTACHMENT_DIGEST_BYTES = 16
 
 private fun editedStageFileName(
     original: String?,

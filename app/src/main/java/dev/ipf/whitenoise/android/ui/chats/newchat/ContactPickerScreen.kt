@@ -364,6 +364,7 @@ internal fun ContactPickerScreen(
                             avatarSeed = resolvedAccountIdHex,
                             avatarUrl = appState.contactAvatarSource(resolvedAccountIdHex),
                             followedAccount = resolvedAccountIdHex,
+                            readyAccount = resolvedAccountIdHex,
                             enabled = !busy && !alreadyMember,
                             onClick = { toggle(candidate) },
                             onLongClick = profileClick,
@@ -432,6 +433,7 @@ internal fun ContactPickerScreen(
                                 appState.contactAvatarSource(candidate.accountIdHex)
                                     ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
                             isFollowed = candidate.isFollowing,
+                            readyAccount = candidate.accountIdHex,
                             selectionState = isSelected,
                             enabled = !busy,
                             onClick = { toggle(candidate) },

@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.state.AccountResidueMatch
+import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,7 +143,24 @@ class NotificationActionRetryStoreTest {
         assertEquals(0, store.operationFailureCount(WORK_KEY))
     }
 
+    @Test
+    fun removeAccountsDropsOnlyTheDepartedAccountsEntriesWhateverWorkManagerStillHolds() {
+        NotificationActionRetryStore(preferences, attachmentIdentityDigest(LEAVING)) { nowMillis }
+            .recordOperationFailureAttempt(WORK_KEY)
+        NotificationActionRetryStore(preferences, attachmentIdentityDigest(STAYING)) { nowMillis }
+            .recordOperationFailureAttempt(OTHER_WORK_KEY)
+
+        store.removeAccounts(AccountResidueMatch.departing(LEAVING, accountId = null))
+
+        assertEquals(0, store.operationFailureCount(WORK_KEY))
+        assertEquals(1, store.operationFailureCount(OTHER_WORK_KEY))
+        val owners = preferences.all.keys.filter { it.startsWith("owner_") }
+        assertEquals(listOf("owner_$OTHER_WORK_KEY"), owners)
+    }
+
     private companion object {
+        const val LEAVING = "account-a"
+        const val STAYING = "account-a2"
         const val WORK_KEY = "worker-a"
         const val OTHER_WORK_KEY = "worker-b"
     }

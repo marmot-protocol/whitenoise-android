@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -69,10 +70,27 @@ internal fun AgentApprovalCard(
                 maxLines = APPROVAL_SUBJECT_MAX_LINES,
             )
         }
+        AgentCutNoteLines(item)
         AgentRequestStatusLabel(actions)
+        actions.approvalHolders?.let { holders ->
+            Text(
+                approvalWaitingText(holders),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (actions.enabled) AgentApprovalChoices(approval.choices, actions)
     }
 }
+
+/** "Waiting for Alice and Bob", or that no one in the chat may approve when the agent lists nobody. */
+@Composable
+private fun approvalWaitingText(holders: List<String>): String =
+    if (holders.isEmpty()) {
+        stringResource(R.string.agent_approval_nobody)
+    } else {
+        pluralStringResource(R.plurals.agent_approval_waiting_for, holders.size, listNames(holders))
+    }
 
 /**
  * Two short choices sit side by side, the safe one first. Longer or more choices stack at full

@@ -149,7 +149,7 @@
       "manual_ids": [
         "SET-016"
       ],
-      "assertions": "AI Agents shows the connector list and opens key review with an empty input and disabled Check key action. Toolbar Back returns through AI Agents and Settings to Chats.",
+      "assertions": "AI Agents shows the Copy setup prompt button and opens key review with an empty input and disabled Check key action. Toolbar Back returns through AI Agents and Settings to Chats.",
       "postcondition": "none"
     },
     "settings-help": {
@@ -385,44 +385,13 @@
       "assertions": "Emoji sets opens from Custom emoji with its search field and Find sets action, and Back returns to Custom emoji.",
       "postcondition": "none"
     },
-    "connectors-hermes": {
+    "connectors-setup-prompt": {
       "suite": "connectors",
       "manual_ids": [
-        "SET-016"
+        "SET-016",
+        "SET-097"
       ],
-      "assertions": "hermes setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-openclaw": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "openclaw setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-opencode": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "opencode setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-codex": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "codex setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
-      "postcondition": "none"
-    },
-    "connectors-claude": {
-      "suite": "connectors",
-      "manual_ids": [
-        "SET-016"
-      ],
-      "assertions": "claude setup sheet displays its prompt and copy action; Back dismisses without installing, copying or opening a browser.",
+      "assertions": "AI Agents shows the enabled Copy setup prompt button above Copy public key, copying the prompt shows its confirmation, and Works with lists the harness names; tapping a harness opens nothing. Back returns to Settings without installing anything or opening a browser.",
       "postcondition": "none"
     },
     "groups-details-return": {
@@ -733,6 +702,14 @@
         "CON-048"
       ],
       "assertions": "Holding Privacy & Security explains it without opening it, and Back closes the explanation. Sharing choices appear. Open the audit age chooser and cancel shortening. Open Choose Audit Files and cancel without exporting.",
+      "postcondition": "none"
+    },
+    "nested-erase-all-app-data-cancel": {
+      "suite": "nested",
+      "manual_ids": [
+        "SET-096"
+      ],
+      "assertions": "Erase all app data in Data & storage opens its explanation sheet; Back closes it without erasing, and the fixture conversation remains.",
       "postcondition": "none"
     },
     "nested-diagnostics-log-confirm-cancel": {
@@ -3651,8 +3628,8 @@
     "presentation-chat-link-choose-select":{"suite":"presentation","manual_ids":["SYS-015"],"assertions":"Actual chat link account chooser selection dispatches the tapped account; no chat opened.","postcondition":"presentation-checked","presentation":"chat-link-choose-select","presentation_actions":["select"],"layer":"production-presentation-ui"},
     "presentation-tts-trust-cancel":{"suite":"presentation","manual_ids":["TTS-003"],"assertions":"Real external engine privacy warning cancel dispatch; no decrypted real data or engine interaction.","postcondition":"presentation-checked","presentation":"tts-trust-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-tts-trust-proceed":{"suite":"presentation","manual_ids":["TTS-003"],"assertions":"Real external engine privacy warning proceed dispatch; no decrypted real data or engine interaction.","postcondition":"presentation-checked","presentation":"tts-trust-proceed","presentation_actions":["proceed"],"layer":"production-presentation-ui"},
-    "presentation-tts-custom-cancel":{"suite":"presentation","manual_ids":["TTS-001","TTS-004"],"assertions":"Legacy custom speed dialog cancel uses actual locale editor and verifies exact1.1 callback when applied.","postcondition":"presentation-checked","presentation":"tts-custom-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
-    "presentation-tts-custom-apply":{"suite":"presentation","manual_ids":["TTS-001","TTS-004"],"assertions":"Legacy custom speed dialog apply uses actual locale editor and verifies exact1.1 callback when applied.","postcondition":"presentation-checked","presentation":"tts-custom-apply","presentation_actions":["rate-applied"],"layer":"production-presentation-ui"},
+    "presentation-tts-custom-cancel":{"suite":"presentation","manual_ids":["TTS-001","TTS-004"],"assertions":"Custom speech rate editor cancel uses actual locale editor and verifies exact1.1 callback when applied.","postcondition":"presentation-checked","presentation":"tts-custom-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
+    "presentation-tts-custom-apply":{"suite":"presentation","manual_ids":["TTS-001","TTS-004"],"assertions":"Custom speech rate editor apply uses actual locale editor and verifies exact1.1 callback when applied.","postcondition":"presentation-checked","presentation":"tts-custom-apply","presentation_actions":["rate-applied"],"layer":"production-presentation-ui"},
     "presentation-tts-return":{"suite":"presentation","manual_ids":["TTS-001","TTS-004"],"assertions":"Production UI observation only; no host Back or synthetic dismissal counts as production dispatch. Real TTS return surface renders the production transition","postcondition":"presentation-observed","presentation":"tts-return","presentation_actions":[],"layer":"production-presentation-ui"},
     "presentation-group-large-cancel":{"suite":"presentation","manual_ids":["GRP-005"],"assertions":"Actual single member review with the large-group warning cancel dispatch without sending invitations.","postcondition":"presentation-checked","presentation":"group-large-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-group-large-continue":{"suite":"presentation","manual_ids":["GRP-005"],"assertions":"Actual single member review with the large-group warning confirm dispatch without sending invitations.","postcondition":"presentation-checked","presentation":"group-large-continue","presentation_actions":["continue"],"layer":"production-presentation-ui"},
@@ -3730,15 +3707,15 @@
     "presentation-surface-onboarding-signup":{"suite":"presentation","manual_ids":["ONB-002","ONB-003","ONB-025","PRO-010","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Observe production content only; no fixture Back or dismissal is production action proof. Native route/action cases retain their separate qualification.","postcondition":"presentation-observed","presentation":"surface-onboarding-signup","presentation_actions":[],"layer":"production-presentation-ui"},
     "presentation-surface-addprofile-welcome":{"suite":"presentation","manual_ids":["PRO-001"],"assertions":"Actual secure Add Profile wrapper and shared welcome/sign-in content cancel without creating or importing an account.","postcondition":"presentation-checked","presentation":"surface-addprofile-welcome","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-surface-addprofile-signin":{"suite":"presentation","manual_ids":["PRO-001"],"assertions":"Actual secure Add Profile wrapper and shared welcome/sign-in content cancel without creating or importing an account.","postcondition":"presentation-checked","presentation":"surface-addprofile-signin","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
-    "presentation-surface-profile-qr-cancel":{"suite":"presentation","manual_ids":["ACC-019","MSG-037","PRO-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual generated-account profile QR sheet; Copy validates the platform clipboard against that native account public identity. No share launch or camera.","postcondition":"presentation-checked","presentation":"surface-profile-qr-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
-    "presentation-surface-profile-qr-copy":{"suite":"presentation","manual_ids":["ACC-019","MSG-037","PRO-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual generated-account profile QR sheet; Copy validates the platform clipboard against that native account public identity. No share launch or camera.","postcondition":"presentation-checked","presentation":"surface-profile-qr-copy","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
+    "presentation-surface-profile-qr-cancel":{"suite":"presentation","manual_ids":["ACC-019","MSG-037","PRO-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Share & Connect shows the generated account and dismisses without copying its public key.","postcondition":"presentation-checked","presentation":"surface-profile-qr-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
+    "presentation-surface-profile-qr-copy":{"suite":"presentation","manual_ids":["ACC-019","MSG-037","PRO-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Share & Connect for the generated account; Copy validates the platform clipboard against that native account public identity. No share launch or camera.","postcondition":"presentation-checked","presentation":"surface-profile-qr-copy","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-surface-contact-empty":{"suite":"presentation","manual_ids":["GRP-005","NCH-001","NCH-003","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual recipient picker guards empty submission or verifies the exact selected generated native identity; no membership mutation.","postcondition":"presentation-checked","presentation":"surface-contact-empty","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-surface-contact-selected":{"suite":"presentation","manual_ids":["GRP-005","NCH-001","NCH-003","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual recipient picker guards empty submission or verifies the exact selected generated native identity; no membership mutation.","postcondition":"presentation-checked","presentation":"surface-contact-selected","presentation_actions":["contacts-confirmed"],"layer":"production-presentation-ui"},
     "presentation-surface-review-cancel":{"suite":"presentation","manual_ids":["MSG-037","NCH-002","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual selected-member review renders a generated native identity and verifies cancel, confirm or exact removal dispatch.","postcondition":"presentation-checked","presentation":"surface-review-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-surface-review-confirm":{"suite":"presentation","manual_ids":["MSG-037","NCH-002","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Selected-member review toggles the exact synthetic candidate Admin switch on, off and on again before verifying the confirmed callback.","postcondition":"presentation-checked","presentation":"surface-review-confirm","presentation_actions":["review-confirmed"],"layer":"production-presentation-ui"},
     "presentation-surface-review-remove":{"suite":"presentation","manual_ids":["MSG-037","NCH-002","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual selected-member review renders a generated native identity and verifies cancel, confirm or exact removal dispatch.","postcondition":"presentation-checked","presentation":"surface-review-remove","presentation_actions":["member-removed"],"layer":"production-presentation-ui"},
-    "presentation-surface-keyboard-menu-cancel":{"suite":"presentation","manual_ids":["INT-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual keyboard-preserving popup receives Back or its action callback without editing a draft.","postcondition":"presentation-checked","presentation":"surface-keyboard-menu-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
-    "presentation-surface-keyboard-menu-select":{"suite":"presentation","manual_ids":["INT-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual keyboard-preserving popup receives Back or its action callback without editing a draft.","postcondition":"presentation-checked","presentation":"surface-keyboard-menu-select","presentation_actions":["menu-selected"],"layer":"production-presentation-ui"},
+    "presentation-surface-keyboard-menu-cancel":{"suite":"presentation","manual_ids":["INT-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"The keyboard-preserving popup handles Back or dispatches its selected action.","postcondition":"presentation-checked","presentation":"surface-keyboard-menu-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
+    "presentation-surface-keyboard-menu-select":{"suite":"presentation","manual_ids":["INT-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"The keyboard-preserving popup handles Back or dispatches its selected action.","postcondition":"presentation-checked","presentation":"surface-keyboard-menu-select","presentation_actions":["menu-selected"],"layer":"production-presentation-ui"},
     "presentation-surface-rejoin-cancel":{"suite":"presentation","manual_ids":["GRP-021","GRP-024","MSG-037"],"assertions":"The actual invitation dialog dismisses and reopens through the production recovery card; native observation requires no rejoin or decline callback.","postcondition":"presentation-observed","presentation":"surface-rejoin-cancel","presentation_actions":[],"layer":"production-presentation-ui"},
     "presentation-surface-rejoin-confirm":{"suite":"presentation","manual_ids":["GRP-021","GRP-024","MSG-037"],"assertions":"Actual invitation dialog is opened through the production recovery card; validates the exact reviewed invitation callback without native rejoin/decline.","postcondition":"presentation-checked","presentation":"surface-rejoin-confirm","presentation_actions":["rejoin-confirmed"],"layer":"production-presentation-ui"},
     "presentation-surface-rejoin-decline":{"suite":"presentation","manual_ids":["GRP-021","GRP-024","MSG-037"],"assertions":"Actual invitation dialog is opened through the production recovery card; validates the exact reviewed invitation callback without native rejoin/decline.","postcondition":"presentation-checked","presentation":"surface-rejoin-decline","presentation_actions":["rejoin-declined"],"layer":"production-presentation-ui"},
@@ -3799,6 +3776,8 @@
     "presentation-extra-message-pending-retry":{"suite":"presentation","manual_ids":["MED-001","MED-007"],"assertions":"Actual pending-media overlay renders loading/failure and retry dispatch from deterministic UI state; no attachment upload occurs.","postcondition":"presentation-checked","presentation":"extra-message-pending-retry","presentation_actions":["retry-handoff"],"layer":"production-presentation-ui"},
     "presentation-extra-message-footer":{"suite":"presentation","manual_ids":["MED-003","MED-007","MSG-001"],"assertions":"Production UI observation only; no host Back or synthetic dismissal counts as production dispatch. Actual media footer overlays the provided timestamp and outgoing status in its production Box layout.","postcondition":"presentation-observed","presentation":"extra-message-footer","presentation_actions":[],"layer":"production-presentation-ui"},
     "presentation-extra-seed-cancel":{"suite":"presentation","manual_ids":["CON-003","SCR-001","SCR-002","SCR-003","SCR-004","SET-020"],"assertions":"Actual developer seeding dialog mounts the generated native account chat targets and guards Start before selecting a target; Close sends no fixture messages.","postcondition":"presentation-checked","presentation":"extra-seed-cancel","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
+    "presentation-extra-erase-all-kept-retry":{"suite":"presentation","manual_ids":["SET-096"],"assertions":"Actual Erase all app data kept-account sheet names the account that was not erased and dispatches Retry; no wipe or data clear runs.","postcondition":"presentation-checked","presentation":"extra-erase-all-kept-retry","presentation_actions":["retry"],"layer":"production-presentation-ui"},
+    "presentation-extra-erase-all-cleanup-finish":{"suite":"presentation","manual_ids":["SET-096"],"assertions":"Actual Erase all app data cleanup sheet names the erased account with its failed relay stage and dispatches Finish erasing; no wipe or data clear runs.","postcondition":"presentation-checked","presentation":"extra-erase-all-cleanup-finish","presentation_actions":["finish"],"layer":"production-presentation-ui"},
     "presentation-extra-wipe-outcome-close":{"suite":"presentation","manual_ids":["ACC-009","ACC-010","ACC-011","ACC-013","ACC-014","ACC-020","ONB-009","SCR-001","SCR-002","SCR-003","SCR-004","SET-001"],"assertions":"Actual wipe partial-failure result displays all reported stages and a failure snapshot; no sign-out, key deletion or account wipe runs.","postcondition":"presentation-checked","presentation":"extra-wipe-outcome-close","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-extra-notification-scope-cancel":{"suite":"presentation","manual_ids":["GRP-001","NTF-026","NTF-031"],"assertions":"The production notification-category controls are visible and Back dismisses the fixture without a delivery change or Android-settings callback.","postcondition":"presentation-observed","presentation":"extra-notification-scope-cancel","presentation_actions":[],"layer":"production-presentation-ui"},
     "presentation-extra-notification-scope-select": {"suite": "presentation", "manual_ids": ["GRP-001", "NTF-026", "NTF-031"], "assertions": "The production delivery switch enables only the selected category without opening Android settings.", "postcondition": "presentation-checked", "presentation": "extra-notification-scope-select", "presentation_actions": ["delivery-enabled"], "layer": "production-presentation-ui"},
@@ -3952,6 +3931,7 @@
     "presentation-modal-key-feedback-expired":{"suite":"modals","manual_ids":["ACC-013","ACC-014"],"assertions":"Actual expired key-export feedback title/consequence, OK/Close/Back/reopen and exact clearing callback. No secret/export/SAF/external delivery proof.","postcondition":"presentation-checked","presentation":"modal-key-feedback-expired","presentation_actions":["key-expired-dismiss","key-expired-dismiss","done"],"layer":"production-presentation-ui"},
     "presentation-modal-share-connect-url":{"suite":"modals","manual_ids":["ACC-003","PRO-008"],"assertions":"Actual connect Share menu, both advertised options, Back/reopen and exact url public-profile handoff. No external application delivery.","postcondition":"presentation-checked","presentation":"modal-share-connect-url","presentation_actions":["share-url"],"layer":"production-presentation-ui"},
     "presentation-modal-share-connect-picture":{"suite":"modals","manual_ids":["ACC-003","PRO-008"],"assertions":"Actual connect Share menu, both advertised options, Back/reopen and exact picture public-profile handoff. No external application delivery.","postcondition":"presentation-checked","presentation":"modal-share-connect-picture","presentation_actions":["share-picture"],"layer":"production-presentation-ui"},
+    "presentation-modal-share-connect-flip":{"suite":"modals","manual_ids":["CHL-044","CHL-045"],"assertions":"Production flip QR dialog shows the active profile QR and dismisses on Back. The fixture opens the dialog directly and physical gesture recognition remains a device check.","postcondition":"presentation-checked","presentation":"modal-share-connect-flip","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-modal-share-qr-url":{"suite":"modals","manual_ids":["ACC-003","PRO-008"],"assertions":"Actual qr Share menu, both advertised options, Back/reopen and exact url public-profile handoff. No external application delivery.","postcondition":"presentation-checked","presentation":"modal-share-qr-url","presentation_actions":["qr-url-handoff"],"layer":"production-presentation-ui"},
     "presentation-modal-share-qr-picture":{"suite":"modals","manual_ids":["ACC-003","PRO-008"],"assertions":"Actual qr Share menu, both advertised options, Back/reopen and exact picture public-profile handoff. No external application delivery.","postcondition":"presentation-checked","presentation":"modal-share-qr-picture","presentation_actions":["qr-picture-handoff"],"layer":"production-presentation-ui"},
     "presentation-modal-share-connect-gallery-select":{"suite":"modals","manual_ids":["PRO-011","ACC-003"],"assertions":"Production ShareConnect UI: enabled Save to Gallery reaches its exact callback once; rejects URL, picture, copy and camera callbacks. Controlled export-completion ports; actual PNG decoding, MediaStore persistence, permission and hardware validation remain separate.","postcondition":"presentation-checked","presentation":"modal-share-connect-gallery-select","presentation_actions":["gallery-handoff"],"layer":"production-presentation-ui"},
@@ -3978,6 +3958,7 @@
     "presentation-modal-import-known":{"suite":"modals","manual_ids":["SYS-002"],"assertions":"Actual import-status component renders known-total, unknown-total or absent progress and cancels through its production dialog. Share destination content must remain inaccessible while importing; no file import is performed.","postcondition":"presentation-checked","presentation":"modal-import-known","presentation_actions":["import-cancel"],"layer":"production-presentation-ui"},
     "presentation-modal-import-unknown":{"suite":"modals","manual_ids":["SYS-002"],"assertions":"Actual import-status component renders known-total, unknown-total or absent progress and cancels through its production dialog. Share destination content must remain inaccessible while importing; no file import is performed.","postcondition":"presentation-checked","presentation":"modal-import-unknown","presentation_actions":["import-cancel"],"layer":"production-presentation-ui"},
     "presentation-modal-import-none":{"suite":"modals","manual_ids":["SYS-002"],"assertions":"Actual import-status component renders known-total, unknown-total or absent progress and cancels through its production dialog. Share destination content must remain inaccessible while importing; no file import is performed.","postcondition":"presentation-checked","presentation":"modal-import-none","presentation_actions":["import-cancel"],"layer":"production-presentation-ui"},
+    "presentation-modal-syncdetails-stalled":{"suite":"modals","manual_ids":["GRP-052"],"assertions":"Actual sync details sheet for a stalled chat shows the live sync line and the parked recovery card, and closes through its header. Supplied indicator and parked flag; no native recovery or retry runs.","postcondition":"presentation-checked","presentation":"modal-syncdetails-stalled","presentation_actions":["close"],"layer":"production-presentation-ui"},
     "ballots-copy-open": {
       "suite": "ballots",
       "manual_ids": [

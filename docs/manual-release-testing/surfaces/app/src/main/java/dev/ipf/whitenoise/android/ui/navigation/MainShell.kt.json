@@ -8,6 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
         "anchor": "fun MainShell(",
         "test_ids": [
+          "CHL-044",
+          "CHL-045",
           "NAV-001",
           "NTF-009",
           "SEC-012",
@@ -106,9 +108,10 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"
       },
       {
-        "surface": "Chat-list open of a conversation whose first page waits for its event cards",
-        "anchor": "controller.awaitPreparedConversationOpen()",
+        "surface": "Immediate route selection from the chat list and search results",
+        "anchor": "fun openChatFromList(",
         "test_ids": [
+          "CON-002",
           "STB-002"
         ],
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"

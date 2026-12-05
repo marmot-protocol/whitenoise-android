@@ -1,0 +1,261 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "developerPanels",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "fun developerPanels()",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "surface": "Holding group details controls explains them",
+        "anchor": "R.string.explanation_chat_info_transfer_admin",
+        "test_ids": [
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "GroupDetailsOverviewLifecycle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "fun GroupDetailsOverviewLifecycle(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:archive_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.archive_chat",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:chat_list_action_add_to_folder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.chat_list_action_add_to_folder",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:developer_tools",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.developer_tools",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:epoch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.epoch",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:group_id",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.group_id",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:leave",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.leave",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:leave_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.leave_chat",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:leave_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.leave_group",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:loading_mls_state",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.loading_mls_state",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:mls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.mls",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:mls_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.mls_members",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:mls_state_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.mls_state_unavailable",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "Group relays row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "groupRelaysTitleRes(isDm)",
+        "test_ids": [
+          "GRP-001",
+          "GRP-036"
+        ]
+      },
+      {
+        "surface": "string:required_components",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.required_components",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:step_down_as_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.step_down_as_admin",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:transfer_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.transfer_admin",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:unarchive_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.unarchive_chat",
+        "test_ids": [
+          "GRP-001"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.leave",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.leave",
+        "test_ids": [
+          "GRP-001",
+          "GRP-009",
+          "GRP-010"
+        ]
+      },
+      {
+        "surface": "R.string.loading_mls_state",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.loading_mls_state",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "R.string.mls_state_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.mls_state_unavailable",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "groupRelaysTitleRes(isDm)",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "groupRelaysTitleRes(isDm)",
+        "test_ids": [
+          "GRP-001",
+          "GRP-036"
+        ]
+      },
+      {
+        "surface": "R.string.required_components",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.required_components",
+        "test_ids": [
+          "GRP-001",
+          "GRP-004",
+          "GRP-007"
+        ]
+      },
+      {
+        "surface": "R.string.step_down_as_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.step_down_as_admin",
+        "test_ids": [
+          "GRP-001",
+          "GRP-008"
+        ]
+      },
+      {
+        "surface": "R.string.transfer_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.transfer_admin",
+        "test_ids": [
+          "GRP-001",
+          "GRP-008",
+          "GRP-010"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_chat_info_relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.explanation_chat_info_relays",
+        "test_ids": [
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_chat_info_step_down",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "R.string.explanation_chat_info_step_down",
+        "test_ids": [
+          "GRP-042"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "surface": "Disband blockers use the viewing account's names",
+        "anchor": "GroupDisbandOverviewStatus(controller, appState, actions)",
+        "test_ids": [
+          "GRP-001"
+        ]
+      }
+    ]
+  }
+}

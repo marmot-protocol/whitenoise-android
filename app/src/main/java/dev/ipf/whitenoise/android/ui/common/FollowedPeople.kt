@@ -10,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -111,13 +110,6 @@ internal fun isFollowedPerson(
     known: Boolean,
     accountIdHex: String?,
 ): Boolean = known || LocalFollowedPeople.current.contains(accountIdHex)
-
-/** Supplies [LocalFollowedPeople] for the whole app from [rememberFollowedPeople]. */
-@Composable
-internal fun followedPeopleFor(appState: WhiteNoiseAppState): ProvidedValue<FollowedPeople> {
-    val followed = rememberFollowedPeople(appState)
-    return LocalFollowedPeople provides followed
-}
 
 /**
  * Reads the active account's follow list from MDK's local cache whenever the account changes, the app returns to the

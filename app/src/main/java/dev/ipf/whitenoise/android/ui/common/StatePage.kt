@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -96,15 +97,15 @@ internal fun StatePage(
 /**
  * Full-screen progress (app and startup loaders): the same centred parts as [StatePage] without its scroll
  * container, so it costs nothing on cold start and stays safe inside a lazy list item measured with unbounded
- * height. Progress pages hold only an [icon], the indicator and a short [progressLabel], so they never need to
+ * height. Progress pages hold optional [branding], the indicator and a short [progressLabel], so they never need to
  * scroll.
  */
 @Composable
 internal fun StateProgressPage(
     modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
     progressLabel: String? = null,
     progressLabelModifier: Modifier = Modifier,
+    branding: @Composable ColumnScope.() -> Unit = {},
 ) {
     Box(
         modifier = modifier.fillMaxSize().padding(WhiteNoiseSpacing.CompactScreenMargin),
@@ -112,10 +113,10 @@ internal fun StateProgressPage(
     ) {
         StateContent(
             modifier = Modifier.widthIn(max = WhiteNoiseSizes.StatePageMaxWidth).fillMaxWidth(),
-            icon = icon,
             progress = true,
             progressLabel = progressLabel,
             progressLabelModifier = progressLabelModifier,
+            extra = branding,
         )
     }
 }
@@ -161,7 +162,7 @@ internal fun StateContent(
                     modifier = Modifier.fillMaxWidth().then(messageModifier),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                 )
             }
             if (selectableMessage) SelectionContainer { text() } else text()

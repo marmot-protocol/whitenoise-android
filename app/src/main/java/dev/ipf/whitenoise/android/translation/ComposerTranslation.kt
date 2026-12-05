@@ -485,10 +485,11 @@ private fun ComposerTranslationContent(
     }
 }
 
-/** No source picker exists here, so detection failure asks for more text instead of a source language. */
+/** Composer status identifies the problem beside the relevant recovery action. */
 private fun composerFailureResource(failure: TranslationFailure): Int =
     when (failure) {
         TranslationFailure.DETECTION -> R.string.translation_composer_detection_failed
+        TranslationFailure.MISSING_ENGINE -> R.string.translation_composer_missing_engine
         else -> translationFailureResource(failure)
     }
 

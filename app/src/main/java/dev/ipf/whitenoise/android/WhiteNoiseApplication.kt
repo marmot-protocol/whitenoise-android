@@ -54,6 +54,12 @@ open class WhiteNoiseApplication :
     }
     private val backgroundWorkSchedulingGate = BackgroundWorkSchedulingGate()
 
+    // The scheduler reaches WorkManager only for a durable, non-exhausted wake marker.
+    private val pushWakeRecoveryStart =
+        PushWakeRecoveryStart {
+            applicationScope.launch(Dispatchers.IO) { PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication) }
+        }
+
     /**
      * Process-wide app state. Open so worker tests can substitute a fixture
      * state behind the same `applicationContext as WhiteNoiseApplication`
@@ -62,9 +68,15 @@ open class WhiteNoiseApplication :
     private val appStateDelegate =
         lazy {
             prewarmNativeLibraryOnce()
-            WhiteNoiseAppState(this).also {
+            WhiteNoiseAppState(this).also { state ->
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
-                    .observe(this, it)
+                    .observe(this, state)
+                applicationScope.launch(Dispatchers.IO) {
+                    DisappearingMessageSweepWorker.observeAccountInventory(
+                        this@WhiteNoiseApplication,
+                        state.authoritativeAccounts,
+                    )
+                }
             }
         }
     open val appState: WhiteNoiseAppState by appStateDelegate
@@ -153,7 +165,7 @@ open class WhiteNoiseApplication :
                 Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
             }
         }
-        applicationScope.launch { PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication) }
+        pushWakeRecoveryStart.attach(this)
     }
 
     /** Handles Android's supported visibility/pressure signals without bootstrapping a cold runtime. */
@@ -172,18 +184,19 @@ open class WhiteNoiseApplication :
         initializedAppState()?.trimPresentationMemory(trim)
     }
 
-    /** Enqueues periodic startup work once and allows retries after scheduling failure. */
+    /** Starts the work held back for the first frame: the push-wake check, and periodic work with retry on failure. */
     @Suppress("TooGenericExceptionCaught")
     internal fun ensurePeriodicWorkScheduled(
         scope: CoroutineScope = applicationScope,
         schedule: () -> List<Operation> = {
             buildList {
-                add(DisappearingMessageSweepWorker.schedule(this@WhiteNoiseApplication))
                 add(HistoryBackupWorker.schedule(this@WhiteNoiseApplication))
                 AppUpdateWorker.schedule(this@WhiteNoiseApplication)?.let(::add)
             }
         },
     ) {
+        // The main screen has drawn, so the interrupted-wake check no longer competes with its first frame.
+        pushWakeRecoveryStart.recover()
         backgroundWorkSchedulingGate.start {
             scope.launch {
                 try {

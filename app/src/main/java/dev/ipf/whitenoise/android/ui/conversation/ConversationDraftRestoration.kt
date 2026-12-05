@@ -165,11 +165,22 @@ internal fun planDraftRestoration(
     removedAttachmentIds: Set<String>,
 ): DraftRestorationPlan {
     val nativeIds = attachments.mapTo(mutableSetOf()) { it.id } - removedAttachmentIds
-    val removedPhotos = restoredPhotosMissingFrom(inputs.slots, inputs.preparedPhotos, inputs.backedPhotos, nativeIds)
+    // A replacement composer may still have the saved picker slot for a pending native removal.
+    val fencedSlots =
+        if (removedAttachmentIds.isEmpty()) {
+            emptyList()
+        } else {
+            inputs.slots
+                .filter { slot ->
+                    visualDraftAttachmentIds(accountRef, groupIdHex, slot).any(removedAttachmentIds::contains)
+                }.map(PendingMediaSlot::id)
+        }
+    val removedPhotos =
+        restoredPhotosMissingFrom(inputs.slots, inputs.preparedPhotos, inputs.backedPhotos, nativeIds) + fencedSlots
     val removedDocuments = restoredDocumentsMissingFrom(inputs.documents, inputs.preparedDocuments, nativeIds)
     val retainedSlots = inputs.slots.filterNot { it.id in removedPhotos }
     val retainedDocuments = inputs.documents.filterNot { it in removedDocuments }
-    val reconciliation =
+    val baseReconciliation =
         reconcilePersistedDraftAttachments(
             accountRef = accountRef,
             groupIdHex = groupIdHex,
@@ -181,6 +192,8 @@ internal fun planDraftRestoration(
             attachments = attachments,
             removedAttachmentIds = removedAttachmentIds,
         )
+    val reconciliation =
+        reconcileCrossShelfImportedDrafts(accountRef, groupIdHex, retainedSlots, retainedDocuments, baseReconciliation)
     return DraftRestorationPlan(removedPhotos, removedDocuments, retainedSlots, retainedDocuments, reconciliation)
 }
 

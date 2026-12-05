@@ -94,11 +94,7 @@
     ],
     "AiAgents": [
       "settings-connectors",
-      "connectors-hermes",
-      "connectors-claude",
-      "connectors-codex",
-      "connectors-opencode",
-      "connectors-openclaw"
+      "connectors-setup-prompt"
     ],
     "Donate": [
       "nested-donate"

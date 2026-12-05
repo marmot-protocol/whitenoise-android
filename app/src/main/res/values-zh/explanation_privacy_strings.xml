@@ -66,4 +66,5 @@
     <string name="explanation_privacy_profile_system">打开 Android 中来自此人的通知设置，你可以在那里设置自定义声音和行为。自定义设置适用于此账户的所有对话。</string>
     <string name="explanation_privacy_profile_vibration">选择来自此人的通知的振动模式。</string>
     <string name="explanation_privacy_storage_attachment_open">打开此附件，以便在移除前查看。点按勾选标记或长按此行可将其选中，与其他附件一起移除。在你选择“移除”之前，不会移除任何内容。</string>
+    <string name="explanation_privacy_erase_all_app_data">删除此设备上的每个账号及其聊天、媒体和密钥，从中继移除它们的邀请密钥，然后清除 White Noise 的设置、通知和快捷方式。你需要输入一个词来确认；如果开启了设备身份验证，还需要先解锁。下次打开时，White Noise 会显示欢迎界面。</string>
 </resources>

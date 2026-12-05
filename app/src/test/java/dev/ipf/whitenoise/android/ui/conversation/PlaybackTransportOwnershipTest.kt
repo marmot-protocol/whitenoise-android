@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.state.AccountInventory
 import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -561,18 +562,16 @@ class PlaybackTransportOwnershipTest {
             preferences = context.getSharedPreferences("playback-ownership", Context.MODE_PRIVATE),
         )
 
-    /** Publishes account removal through the real observable state without invoking native account teardown. */
-    @Suppress("UNCHECKED_CAST")
+    /** Publishes account removal through the inventory that owns the list, without native account teardown. */
     private fun setAccounts(
         appState: WhiteNoiseAppState,
         accounts: List<AccountSummaryFfi>,
     ) {
         val field =
             WhiteNoiseAppState::class.java
-                .getDeclaredField("accounts\u0024delegate")
+                .getDeclaredField("accountInventory")
                 .apply { isAccessible = true }
-        val state = field.get(appState) as androidx.compose.runtime.MutableState<List<AccountSummaryFfi>>
-        state.value = accounts
+        (field.get(appState) as AccountInventory).accounts = accounts
     }
 
     /** Admits the platform service request synchronously so replacement occurs at the actual Preparing boundary. */

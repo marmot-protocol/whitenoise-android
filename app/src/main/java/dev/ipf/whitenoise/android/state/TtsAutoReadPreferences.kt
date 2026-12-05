@@ -13,12 +13,19 @@ import kotlinx.coroutines.flow.asStateFlow
 @Suppress("TooManyFunctions") // Cohesive preference store + migration.
 class TtsAutoReadPreferences(
     context: Context,
-    private val preferences: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+    providedPreferences: SharedPreferences? = null,
 ) {
+    // Opened on first use as well: opening a file starts its load, and app state is built before the first frame.
+    private val preferences by lazy {
+        providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
+
     private val mutationLock = Any()
-    private val _state = MutableStateFlow(loadStateLocked())
-    val state: StateFlow<TtsAutoReadPreferenceState> = _state.asStateFlow()
+
+    // Read on first use: app state is built on the main thread before the first frame, which never shows this. The
+    // load takes the mutation lock, so it shares that lock rather than a second one a writer could invert.
+    private val _state by lazy(mutationLock) { MutableStateFlow(loadStateLocked()) }
+    val state: StateFlow<TtsAutoReadPreferenceState> by lazy { _state.asStateFlow() }
 
     fun isConversationAutoRead(
         accountRef: String,
@@ -72,6 +79,17 @@ class TtsAutoReadPreferences(
             val overrides = current.overrides - key
             publishLocked(current.copy(overrides = overrides))
             persistOverridesLocked(overrides)
+        }
+    }
+
+    /** Drops the overrides of every trimmed account label [removeAccount] accepts, publishing only once saved. */
+    internal fun removeAccounts(removeAccount: (String) -> Boolean) {
+        synchronized(mutationLock) {
+            val current = _state.value
+            val overrides = current.overrides.filterKeys { key -> !removeAccount(key.substringBeforeLast('|')) }
+            if (overrides.size == current.overrides.size) return
+            persistOverridesLocked(overrides, durable = true)
+            publishLocked(current.copy(overrides = overrides))
         }
     }
 
@@ -134,14 +152,18 @@ class TtsAutoReadPreferences(
         _state.value = state
     }
 
-    private fun persistOverridesLocked(overrides: Map<String, TtsAutoReadOverride>) {
+    private fun persistOverridesLocked(
+        overrides: Map<String, TtsAutoReadOverride>,
+        durable: Boolean = false,
+    ) {
         val onKeys = overrides.filterValues { it == TtsAutoReadOverride.ON }.keys
         val offKeys = overrides.filterValues { it == TtsAutoReadOverride.OFF }.keys
-        preferences
-            .edit()
-            .putStringSet(KEY_OVERRIDE_ON, onKeys)
-            .putStringSet(KEY_OVERRIDE_OFF, offKeys)
-            .apply()
+        val editor =
+            preferences
+                .edit()
+                .putStringSet(KEY_OVERRIDE_ON, onKeys)
+                .putStringSet(KEY_OVERRIDE_OFF, offKeys)
+        if (durable) check(editor.commit()) { "auto-read cleanup not saved" } else editor.apply()
     }
 
     private fun normalizeStoredKeyOrNull(encoded: String): String? {
