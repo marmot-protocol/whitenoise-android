@@ -305,11 +305,12 @@ class InboundLinkCoverageTest {
                 val app = fixture.appState
                 awaitOrReport(state) { app.phase == AppPhase.Ready && app.accounts.isNotEmpty() }
                 composeRule.runOnIdle { pending.value = LINKED_CHAT }
-                awaitOrReport(state) { outcomes.isNotEmpty() }
+                awaitOrReport(state) { outcomes.isNotEmpty() && opened.isNotEmpty() }
 
                 val choice = ChatLinkAccountChoice(LINKED_GROUP, listOf("second"))
                 assertEquals(listOf<ChatLinkOutcome>(ChatLinkOutcome.Choose(choice)), outcomes.toList())
-                assertEquals(emptyList<NotificationTarget?>(), opened.toList())
+                // The link is consumed with no chat to open: the chooser owns any switch.
+                assertEquals(listOf<NotificationTarget?>(null), opened.toList())
                 assertEquals(FIXTURE_ACCOUNT, app.activeAccountRef)
             }
         } finally {
