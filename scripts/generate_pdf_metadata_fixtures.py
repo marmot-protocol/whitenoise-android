@@ -17,7 +17,7 @@ date). No real document or person is involved. The fixtures cover what the scrub
 
 Usage: scripts/generate_pdf_metadata_fixtures.py
 Needs Ghostscript (gs), and Python with pikepdf and Pillow. Tool versions change the bytes, so the tests assert the
-private values and structure rather than fixed digests. The script writes Base64 text to the JVM test resources.
+private values and structure rather than fixed digests. The script writes Base64 text to the JVM test resources and copies the two rendering fixtures to Android test assets.
 """
 
 import base64
@@ -35,6 +35,7 @@ from pikepdf import Array, Dictionary, Name, String
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "app/src/test/resources/pdf-metadata"
+ANDROID_OUT = ROOT / "app/src/androidTest/assets/pdf-preparation"
 SOURCE_DATE_EPOCH = "1714979289"  # 2024-05-06T07:08:09Z
 
 POSTSCRIPT = b"""%!PS
@@ -106,6 +107,7 @@ def form_photo(target):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    ANDROID_OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as work_dir:
         work = pathlib.Path(work_dir)
         base = work / "ghostscript.pdf"
@@ -161,7 +163,10 @@ def main():
         for name in ["ghostscript", "object-streams", "flate-xmp", "incremental", "form-photo", "pdfa", "signed",
                      "encrypted", "hex-xmp", "thumbnail-xmp"]:
             data = (work / f"{name}.pdf").read_bytes()
-            (OUT / f"{name}.pdf.b64").write_bytes(base64.encodebytes(data))
+            encoded = base64.encodebytes(data)
+            (OUT / f"{name}.pdf.b64").write_bytes(encoded)
+            if name in ("ghostscript", "form-photo"):
+                (ANDROID_OUT / f"{name}.pdf.b64").write_bytes(encoded)
             print(f"{name}.pdf: {len(data)} bytes")
 
 
