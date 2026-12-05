@@ -108,7 +108,8 @@ class ManageStorageConcurrentLoadTest {
             access.usageGates[0].complete(access.base.usage.copy(attachmentBytes = 99))
             runCurrent()
 
-            assertEquals(7L, controller.state.value.usage?.attachmentBytes)
+            val state = controller.state.value
+            assertEquals(7L, state.usage?.attachmentBytes)
             controller.close()
         }
 
@@ -124,11 +125,9 @@ class ManageStorageConcurrentLoadTest {
         val keepStarts get() = keepGates.size
         val chatStarts get() = chatGates.size
 
-        override suspend fun usage(): StorageUsage =
-            CompletableDeferred<StorageUsage>().also { usageGates += it }.await()
+        override suspend fun usage(): StorageUsage = CompletableDeferred<StorageUsage>().also { usageGates += it }.await()
 
-        override suspend fun keepMedia(): KeepMediaPeriod =
-            CompletableDeferred<KeepMediaPeriod>().also { keepGates += it }.await()
+        override suspend fun keepMedia(): KeepMediaPeriod = CompletableDeferred<KeepMediaPeriod>().also { keepGates += it }.await()
 
         override suspend fun chats(cursor: StorageCursor?): StoragePage<ChatStorageEntry> {
             val items = CompletableDeferred<List<ChatStorageEntry>>().also { chatGates += it }.await()
