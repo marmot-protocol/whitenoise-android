@@ -72,6 +72,29 @@ class ProfileSanitizerTest {
     }
 
     @Test
+    fun displayNamesMadeOnlyOfInvisibleFillersAreNull() {
+        listOf("\u115F", "\u1160", "\u3164", "\uFFA0", "\u2800").forEach {
+            assertNull(ProfileSanitizer.displayName(it))
+            assertNull(ProfileSanitizer.displayName(it.repeat(5)))
+        }
+        assertNull(ProfileSanitizer.displayName(" \u3164\u2800 \uFFA0\u115F\u1160 "))
+    }
+
+    @Test
+    fun displayNamesDropInvisibleFillersFromMixedNames() {
+        assertEquals("Alice", ProfileSanitizer.displayName("Al\u3164ice\u2800"))
+        assertEquals("Alice Bob", ProfileSanitizer.displayName("Alice \u3164 \u2800Bob\uFFA0"))
+        assertEquals("Ab", ProfileSanitizer.displayName("A\u115F\u1160b"))
+    }
+
+    @Test
+    fun messageTextKeepsBrailleAndJamo() {
+        val text = "\u2800 \u115F\u1160 \u3164\uFFA0 \u2801 \u1100\u1161"
+        assertEquals(text, ProfileSanitizer.stripUnsafe(text))
+        assertEquals(text, ProfileSanitizer.messageBody(text))
+    }
+
+    @Test
     fun androidOwnedImageUrlsOnlyAllowPublicHttpsUrlsWithHosts() {
         assertEquals(
             "https://example.com/avatar.png",

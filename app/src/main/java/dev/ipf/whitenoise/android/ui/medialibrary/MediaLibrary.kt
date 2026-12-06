@@ -237,7 +237,7 @@ private fun buildTiles(
     // Messages are newest first for grids/lists while each album retains its authored attachment slots.
     // URLs are sorted newest-first to match the lists; the inventory keeps
     // them in timeline order (oldest first).
-    val urls = MediaInventory.urls(messages.map { it.record }).asReversed()
+    val urls = openableLibraryUrls(MediaInventory.urls(messages.map { it.record })).asReversed()
     // Bare image-URL links aren't rendered in any grid/list yet, so they don't
     // count toward `hasOther` — otherwise a links-only conversation would show
     // the "View shared media" entry into a library with every tab empty.
