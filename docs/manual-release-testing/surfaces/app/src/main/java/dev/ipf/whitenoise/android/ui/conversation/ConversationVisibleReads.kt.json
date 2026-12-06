@@ -9,6 +9,14 @@
         "test_ids": [
           "CON-003"
         ]
+      },
+      {
+        "surface": "A read remembers whether its row was the newest when seen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVisibleReads.kt",
+        "anchor": "newest = it == controller.newestRetainedMessageId(),",
+        "test_ids": [
+          "CON-077"
+        ]
       }
     ]
   },

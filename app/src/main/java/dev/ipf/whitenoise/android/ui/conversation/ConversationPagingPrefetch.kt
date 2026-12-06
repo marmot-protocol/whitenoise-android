@@ -9,6 +9,8 @@ import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.markPagingEvent
+import dev.ipf.whitenoise.android.state.parkFollowingWindowAt
+import dev.ipf.whitenoise.android.state.returnParkedWindowToLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -41,41 +43,37 @@ internal suspend fun collectPagingEdgeStops(
 }
 
 /**
- * Restores the newest part of the window after an unread jump shifts it toward older history.
- * Reads the initial anchor and the reading viewport together when deciding whether to page.
+ * Restores the newest part of the window after an unread jump shifts it toward older history, keeps MDK's window
+ * following the latest while the reader sits on the newest message, and parks it at the reader's row once they settle
+ * in history, so live arrivals never trim the rows they are reading (#4805). The decision is [newestEdgeRequest].
  */
 internal suspend fun collectNewerPagingRequests(
     timelineViewport: ConversationTimelineViewport,
     controller: ConversationController,
-    initialTimelineAnchored: State<Boolean>,
+    seededTailState: ConversationSeededTailState,
+    scrollCoordinator: ConversationScrollCoordinator,
 ) {
     snapshotFlow {
-        val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
-        val liveTrailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize)
-        val liveNewestEdgeIndex =
-            conversationTimelineTailListIndex(liveRenderedSize, liveTrailingRowCount)
-                // An edit-only page has no message-backed tail yet; retain
-                // forward paging from the rows below the newest edge.
-                ?: liveTrailingRowCount
-        shouldPrefetchNewer(
-            anchored = initialTimelineAnchored.value,
-            hasMoreAfter = controller.hasMoreAfterTimeline,
-            pageInFlight = controller.isLoadingPage,
-            // A send leaves the viewport on this edge, so a forward page the engine could not
-            // answer must not be re-issued on every layout pass (#2764). Any page that
-            // advances, including a live-window update, releases the block.
-            newerPrefetchBlocked = controller.automaticNewerPagingBlocked,
-            newestVisibleIndex =
-                timelineViewport
-                    .readingLayoutInfo()
-                    .visibleItemsInfo
-                    .firstOrNull()
-                    ?.index ?: Int.MAX_VALUE,
-            newestEdgeIndex = liveNewestEdgeIndex,
-        )
+        val anchored = seededTailState.initialTimelineAnchored.value
+        newestEdgeRequest(timelineViewport, controller, anchored, scrollCoordinator)
     }.distinctUntilChanged()
-        .filter { it }
-        .collect { controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) }
+        .collect { request ->
+            when (request) {
+                NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
+                // Both wait for the window's lock, so each asks again under it whether the reader still wants it.
+                is NewestEdgeRequest.ReturnToLatest ->
+                    controller.returnParkedWindowToLatest(request.revision) {
+                        newestMessageOnScreen(timelineViewport, controller)
+                    }
+                // Parks at the row it was asked for, and only if that is still the reader's newest row under the lock.
+                is NewestEdgeRequest.Park ->
+                    controller.parkFollowingWindowAt(request.target, request.revision) {
+                        settledInHistory(scrollCoordinator, timelineViewport) &&
+                            parkTarget(timelineViewport, controller) == request.target
+                    }
+                NewestEdgeRequest.None -> Unit
+            }
+        }
 }
 
 /**

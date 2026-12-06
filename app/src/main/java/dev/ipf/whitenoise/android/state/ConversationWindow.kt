@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ConversationCapabilitiesFfi
 import dev.ipf.marmotkit.ConversationHeaderFfi
@@ -23,10 +24,8 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Unchanged
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 /** Rows requested per conversation page and at opening; MDK accepts 1–200 and retains at most 200. */
 internal const val CONVERSATION_WINDOW_MAX_ROWS: UInt = 200u
@@ -57,7 +56,19 @@ internal data class ConversationWindowFrame(
 internal data class InstalledConversationWindow(
     val page: TimelinePageFfi,
     val frame: ConversationWindowFrame,
-)
+) {
+    /**
+     * Whether this window follows the latest with nothing after it and keeps [messageIdHex] in view as its newest
+     * message. [newestWhenSeen] covers a report the reader made of the newest row just before a newer one arrived.
+     */
+    fun keepsNewestInView(
+        messageIdHex: String,
+        newestWhenSeen: Boolean,
+    ): Boolean =
+        frame.anchor.kind == ConversationAnchorKindFfi.LATEST &&
+            !page.hasMoreAfter &&
+            (newestWhenSeen || page.messages.lastOrNull()?.messageIdHex == messageIdHex)
+}
 
 /** Observable owner of the newest installed frame for one conversation controller. */
 internal class ConversationWindowState {
@@ -76,6 +87,17 @@ internal class ConversationWindowState {
 
     /** Whether MDK lets the viewer send here; true while no window frame exists. */
     val allowsSend: Boolean get() = capabilities?.canSend != false
+
+    /**
+     * Whether MDK's window follows the newest message, so new rows join it live. A window opened at the first
+     * unread message or moved by paging holds new rows back, reporting more after, until it returns to the latest
+     * (#4805). True before any frame, and on seams without a window, so nothing asks them to return.
+     */
+    val followsLatest: Boolean
+        get() =
+            frame?.anchor?.kind.let { kind ->
+                kind == null || kind == ConversationAnchorKindFfi.LATEST || kind == ConversationAnchorKindFfi.EMPTY
+            }
 
     /** The revision-safe selected draft that opened with, or last replaced in, this window. */
     val selectedDraft: SelectedMessageDraftFfi? get() = frame?.draft
@@ -469,42 +491,33 @@ internal fun ConversationController.publishReadyTimelineSubscription(handle: Con
 /**
  * Reports the message the reader settled on so replacements keep it in view; a no-op without a window.
  * Optimistic rows carry local ids MDK never issued, so only a retained authoritative row is reported.
+ * The newest message of a window that follows the latest is already kept in view, and anchoring it would park
+ * the window and hold back every later row until it returned (#4805), so that report succeeds without a command.
+ * [newestWhenSeen] says the reader saw [messageIdHex] as the newest row, which still holds if a newer one arrived
+ * while the report waited.
  */
 internal suspend fun ConversationController.reportVisibleMessage(
     messageIdHex: String,
     expectedSubscription: ConversationTimelineSubscriptionHandle? = window.readySubscription,
+    newestWhenSeen: Boolean = false,
 ): Boolean =
     timelineSubscriptionActiveCallMutex.withLock {
         val handle = expectedSubscription ?: return@withLock false
-
-        fun ownsHandle(): Boolean =
-            synchronized(liveSubscriptionLock) {
-                !accountTeardownRequested && timelineSubscription === handle && window.readySubscription === handle
-            }
-        if (!ownsHandle() || !retainsTimelineRecord(messageIdHex)) return@withLock false
-        val anchored = withContext(Dispatchers.IO) { handle.setVisibleAnchor(messageIdHex) } ?: return@withLock false
-        if (!ownsHandle()) return@withLock false
-        // Inside the lock, like the report itself: the re-centred window's card rows are read before it shows
-        // (#2238), only when it brings ones not on screen, typically 23–36 ms and at most the card budget.
-        val page = warmLaterPageEventCards(anchored, anchorMessageId = messageIdHex)
-        if (!ownsHandle()) return@withLock false
-        withContext(Dispatchers.Main.immediate) {
-            // The native call is IO; installing its page is a main-thread commit.
-            // Dispatch may suspend, so a retired owner must be rejected here too.
-            if (!ownsHandle()) return@withContext false
-            applyTimelinePage(page, replaceWindow = false, updatePagination = true, reconcileNewExtendedRecords = true)
-            true
+        if (!ownsTimelineHandle(handle) || !retainsTimelineRecord(messageIdHex)) return@withLock false
+        val installed = handle.latestInstalledWindow()
+        if (installed?.keepsNewestInView(messageIdHex, newestWhenSeen) == true) {
+            return@withLock true
         }
+        anchorWindowAt(handle, messageIdHex)
     }
 
-/** Replaces a bounded history window with its newest page, reporting whether the newest edge is ready. */
+/**
+ * Replaces a bounded history window with its newest page, reporting whether the newest edge is ready. Runs under the
+ * active-call guard like every other window move, so a park admitted against the window it saw can never anchor the
+ * window this return installs, and a handle torn down while this waited is never called (#4805).
+ */
 suspend fun ConversationController.returnToLatestWindow(): Boolean {
     val subscription = timelineSubscription ?: return false
-    tracedPagingSection(ConversationPagingTraceSection.WINDOW) { subscription.returnToLatest() }?.let { latest ->
-        val page = warmLaterPageEventCards(latest)
-        tracedPagingSection(ConversationPagingTraceSection.APPLY) {
-            applyTimelinePage(page, replaceWindow = false, updatePagination = true, reconcileNewExtendedRecords = true)
-        }
-    }
+    timelineSubscriptionActiveCallMutex.withLock { returnToLatestOn(subscription) }
     return !hasMoreAfterTimeline
 }
