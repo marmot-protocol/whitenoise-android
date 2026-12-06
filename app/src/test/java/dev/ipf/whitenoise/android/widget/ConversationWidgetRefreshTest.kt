@@ -126,6 +126,45 @@ class ConversationWidgetRefreshTest {
         assertEquals(context.getString(R.string.widget_unavailable), rowTitle(id))
     }
 
+    /** A current refresh whose saved choice lost its account still blanks the rows, even without blanking first. */
+    @Test fun aCurrentRefreshBlanksAChoiceWhoseAccountLeft() {
+        val id = placeWidget(ConversationWidgetChoice("departed-account"))
+        val state = state()
+
+        application.awaitApplicationWork {
+            application.applicationScope.launch { ConversationWidgets.refresh(context, state, redactFirst = false) }
+        }
+
+        assertEquals(context.getString(R.string.widget_unavailable), rowTitle(id))
+    }
+
+    /**
+     * A refresh superseded while it forgets a choice whose account left must not blank the rows the newer refresh
+     * drew. The newer refresh is stood in for by a redaction and its rows, since a real one would wait on the store
+     * lock the held forget owns.
+     */
+    @Test fun aRefreshSupersededWhileItForgetsNeverBlanksTheNewerRows() {
+        val id = placeWidget(ConversationWidgetChoice("departed-account"))
+        val readRelease = CountDownLatch(1)
+        val forgetRelease = CountDownLatch(1)
+        hold = readRelease
+        val refresh = startRefresh(state())
+        idleMainUntil { held.count == 0L }
+        // The read has taken its key, so the next store access is the forget's.
+        hold = forgetRelease
+        readRelease.countDown()
+        idleMainUntil { hold == null }
+
+        ConversationWidgets.redact(context)
+        val newer = ConversationWidgetChoice(ACCOUNT)
+        val row = ConversationWidgetRow(ACCOUNT, "group", "Newer conversation", true)
+        manager.updateAppWidget(id, conversationWidgetViews(context, id, listOf(row), newer))
+        forgetRelease.countDown()
+        idleMainUntil { refresh.isCompleted }
+
+        assertEquals("Newer conversation", rowTitle(id))
+    }
+
     /**
      * Places a widget whose saved choice names an account that has left, holds the refresh's read of it, applies
      * [change] once that read has finished but before the refresh acts on it, then lets the refresh finish.

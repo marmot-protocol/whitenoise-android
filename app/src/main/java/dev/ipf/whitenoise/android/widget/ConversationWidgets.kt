@@ -134,7 +134,10 @@ internal object ConversationWidgets {
             null
         }
 
-    /** Shows widget [id]'s current rows, or blanks it when its saved choice can no longer be shown. */
+    /**
+     * Shows widget [id]'s current rows, or blanks it when its saved choice can no longer be shown and no newer refresh
+     * owns it.
+     */
     @VisibleForTesting
     internal suspend fun refreshWidget(
         context: Context,
@@ -146,7 +149,8 @@ internal object ConversationWidgets {
         // durable choice cleanup.
         if (!refreshContextCurrent(refresh)) return
         if (choice == null || !canRefresh(id, choice, refresh)) {
-            redactWidgets(context, refresh.manager, intArrayOf(id))
+            // Forgetting a departed choice suspends, and a newer refresh may have drawn this widget meanwhile.
+            if (refreshContextCurrent(refresh)) redactWidgets(context, refresh.manager, intArrayOf(id))
             return
         }
         val accounts = refresh.accounts
