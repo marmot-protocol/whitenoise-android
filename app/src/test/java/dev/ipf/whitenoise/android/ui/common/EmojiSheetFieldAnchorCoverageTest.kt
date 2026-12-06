@@ -35,8 +35,7 @@ class EmojiSheetFieldAnchorCoverageTest {
 
     /**
      * The shared fields with no behavior test of their own anchor their emoji action.
-     * `EmojiSheetBelowFieldScreenshotTest` owns `WhiteNoiseTextField`, `GroupNameEmojiField` and the action's
-     * sheet anchor.
+     * `EmojiSheetBelowFieldScreenshotTest` owns `WhiteNoiseTextField` and `GroupNameEmojiField`.
      */
     @Test
     fun sharedTextFieldsAnchorTheirEmojiAction() {
@@ -46,6 +45,7 @@ class EmojiSheetFieldAnchorCoverageTest {
 
         val action = appModuleSource("$COMMON/TextEntryEmojiField.kt").functionBody("TextEntryEmojiFieldAction")
         assertTrue("openBelowField(open)" in action)
+        assertTrue("fieldAnchor = anchor" in action)
 
         val newGroup = appModuleSource("$NEW_CHAT/NewGroupSetupContent.kt")
         val setup = newGroup.functionBody("NewGroupSetupContent")

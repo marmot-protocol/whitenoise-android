@@ -526,7 +526,7 @@ class PublicKeyCopyPresentationCoverageTest {
     /**
      * Supplement: each route call site without a behavior test of its own still hands its canonical key to the shared
      * presentation. The other routes are owned by this class's row tests, `PersonProfileRouteTest`,
-     * `SettingsHomeBehaviorTest`, `GroupMemberKeyCopyTest` and `SelectedMembersReviewScreenTest`.
+     * `SettingsHomeBehaviorTest` and `GroupMemberKeyCopyTest`.
      */
     @Test
     fun routeCallSitesPassTheirCanonicalKey() {
@@ -658,9 +658,12 @@ class PublicKeyCopyPresentationCoverageTest {
         val CALL_SITES =
             listOf(
                 "ui/group/GroupDetailsHeader.kt" to """CopyablePublicKey\(\s*npub = copyValue,""",
+                "ui/conversation/share/UserShare.kt" to
+                    """UserShareIdentity\(title, shortened, resolvedName, user\.npub\)""",
                 "ui/group/GroupMemberRoster.kt" to """publicKey = profileNpub\.takeIf \{ titleIsKey \}""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
                     """enabled = !busy && !alreadyMember,[\s\S]*?publicKeyCopyEnabled = !busy,""",
+                "ui/chats/newchat/SelectedMembersComponents.kt" to """publicKey = memberNpub,""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
                     """candidateKeyPlacement\(candidate\.displayName, candidateNpub, subtitleIsKey\)""",
             )
