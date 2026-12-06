@@ -238,3 +238,8 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedAttachmentPlayerDeviceTest#quar
 
 # Unchanged-corpus production startup, unpaced throughput and separate memory observations.
 dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measureProductionCostsOnUnchangedCorpus
+
+# #4802: an unsigned notification tap opens a chat only for the account its token was issued for.
+dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapOpensTheChatOfTheAccountThatIssuedTheToken
+dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapNamingAnotherAccountResolvesToNoTarget
+dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapWithAnUnknownTokenResolvesToNoTarget
