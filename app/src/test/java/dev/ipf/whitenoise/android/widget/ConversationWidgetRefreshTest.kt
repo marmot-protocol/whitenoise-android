@@ -1,0 +1,189 @@
+package dev.ipf.whitenoise.android.widget
+
+import android.app.KeyguardManager
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.widget.TextView
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.share.testAccount
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Widget refreshes: what they skip, when they blank rows, and which saved choice a late read may act on. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ConversationWidgetRefreshTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val application: WhiteNoiseApplication get() = context as WhiteNoiseApplication
+    private val manager: AppWidgetManager get() = AppWidgetManager.getInstance(context)
+
+    /** Every widget store read or write asks for the key, so this counts Keystore round trips. */
+    private val keyReads = AtomicInteger()
+    private val accountLookups = AtomicInteger()
+
+    /** When set, the next store access waits here, holding the store, until the test releases it. */
+    @Volatile private var hold: CountDownLatch? = null
+    private val held = CountDownLatch(1)
+
+    /** Counts store accesses and lookups against a fake runtime listing [ACCOUNT], with the device unlocked. */
+    @Before fun setUp() {
+        context.installWidgetTestKey {
+            keyReads.incrementAndGet()
+            hold?.let { latch ->
+                hold = null
+                held.countDown()
+                check(latch.await(5, TimeUnit.SECONDS)) { "the held read was never released" }
+            }
+        }
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).setIsDeviceLocked(false)
+    }
+
+    /** Puts the production Keystore provider back for later tests. */
+    @After fun restoreKeystore() {
+        ConversationWidgetConfiguration.installKeyProvider(null)
+    }
+
+    /** With no widget placed, a refresh neither asks native code for accounts nor opens the widget store. */
+    @Test fun refreshWithNoPlacedWidgetSkipsTheAccountLookupAndTheStore() {
+        refreshNow()
+
+        assertEquals("no listAccounts call", 0, accountLookups.get())
+        assertEquals("no widget store read", 0, keyReads.get())
+    }
+
+    /** A running app with no widget still refreshes the first widget placed later, so the guard never sticks. */
+    @Test fun theFirstWidgetPlacedInARunningAppIsRefreshed() {
+        val state = state()
+        refreshNow(state)
+        assertEquals(0, accountLookups.get())
+        val id = placeWidget(ConversationWidgetChoice(ACCOUNT))
+        keyReads.set(0)
+
+        refreshNow(state)
+
+        assertEquals("the placed widget's refresh looks up accounts", 1, accountLookups.get())
+        assertTrue("the placed widget's refresh reads its saved choice", keyReads.get() > 0)
+        assertEquals(context.getString(R.string.widget_unavailable), rowTitle(id))
+    }
+
+    /** The cold periodic update still blanks rows a dead process left on the launcher, without a Keystore read. */
+    @Test fun coldPeriodicUpdateRedactsStaleRowsWithoutReadingTheStore() {
+        assertNull("the process must be cold", application.initializedAppState())
+        val id = placeWidget(ConversationWidgetChoice(ACCOUNT))
+        keyReads.set(0)
+
+        application.awaitApplicationWork { ConversationWidgetProvider().onUpdate(context, manager, intArrayOf(id)) }
+
+        assertEquals(context.getString(R.string.widget_unavailable), rowTitle(id))
+        assertEquals("the cold update must not open the widget store", 0, keyReads.get())
+    }
+
+    /** A privacy refresh blanks stale rows before its off-Main store read returns, so a slow read shows nothing. */
+    @Test fun privacyRefreshBlanksStaleRowsWhileTheStoreReadIsPending() {
+        val id = placeWidget(ConversationWidgetChoice(ACCOUNT))
+        val release = CountDownLatch(1)
+        hold = release
+
+        val refresh = startRefresh(state())
+        idleMainUntil { held.count == 0L }
+
+        assertEquals("rows blank before the read returns", context.getString(R.string.widget_unavailable), rowTitle(id))
+        release.countDown()
+        idleMainUntil { refresh.isCompleted }
+    }
+
+    /** A choice saved while a refresh's read is pending survives the refresh, whose read choice lost its account. */
+    @Test fun aLateReadNeverErasesANewerChoice() {
+        val newer = ConversationWidgetChoice(ACCOUNT, unreadOnly = true)
+
+        val id = refreshWhileTheReadIsPending { id, store -> check(store.save(id, newer)) }
+
+        assertEquals(newer, runBlocking { ConversationWidgetConfiguration(context).read(id) })
+    }
+
+    /** A widget removed while a refresh's read is pending stays removed and shows no rows. */
+    @Test fun aLateReadNeverRestoresARemovedWidget() {
+        val id = refreshWhileTheReadIsPending { id, store -> store.remove(id) }
+
+        assertNull(runBlocking { ConversationWidgetConfiguration(context).read(id) })
+        assertEquals(context.getString(R.string.widget_unavailable), rowTitle(id))
+    }
+
+    /**
+     * Places a widget whose saved choice names an account that has left, holds the refresh's read of it, applies
+     * [change] once that read has finished but before the refresh acts on it, then lets the refresh finish.
+     */
+    private fun refreshWhileTheReadIsPending(change: suspend (Int, ConversationWidgetConfiguration) -> Unit): Int {
+        val id = placeWidget(ConversationWidgetChoice("departed-account"))
+        val release = CountDownLatch(1)
+        hold = release
+        val refresh = startRefresh(state())
+        idleMainUntil { held.count == 0L }
+        release.countDown()
+        // The refresh resumes on the main looper, which this thread does not run until the change has landed.
+        runBlocking { change(id, ConversationWidgetConfiguration(context)) }
+        idleMainUntil { refresh.isCompleted }
+        return id
+    }
+
+    /** Places a widget with [choice] saved and a stale row drawn, after its cold first update has finished. */
+    private fun placeWidget(choice: ConversationWidgetChoice): Int {
+        val host = shadowOf(manager)
+        val provider = ConversationWidgetProvider::class.java
+        val id = application.awaitApplicationWork { host.createWidget(provider, R.layout.conversation_widget) }
+        runBlocking { assertTrue(ConversationWidgetConfiguration(context).save(id, choice)) }
+        val row = ConversationWidgetRow(choice.account, "group", "Stale conversation", true)
+        manager.updateAppWidget(id, conversationWidgetViews(context, id, listOf(row), choice))
+        return id
+    }
+
+    /** A running app with [ACCOUNT] signed in, whose account lookups this test counts. */
+    private fun state() =
+        context.widgetTestState(
+            accounts = {
+                accountLookups.incrementAndGet()
+                listOf(testAccount(ACCOUNT, "d".repeat(64)))
+            },
+        )
+
+    /** Starts a privacy refresh for [state] on the application scope without running it. */
+    private fun startRefresh(state: WhiteNoiseAppState): Job {
+        val scope = application.applicationScope
+        return scope.launch { ConversationWidgets.refresh(context, state) }
+    }
+
+    /** Runs one refresh for [state], built here unless given, to completion. */
+    private fun refreshNow(state: WhiteNoiseAppState = state()) {
+        accountLookups.set(0)
+        application.awaitApplicationWork { startRefresh(state) }
+    }
+
+    /** The first row title widget [id] shows. */
+    private fun rowTitle(id: Int): String =
+        shadowOf(manager)
+            .getViewFor(id)
+            .findViewById<TextView>(R.id.widget_row_title)
+            .text
+            .toString()
+
+    private companion object {
+        const val ACCOUNT = "account"
+    }
+}

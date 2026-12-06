@@ -45,7 +45,8 @@ class ConversationWidgetTapActivity : ComponentActivity() {
         }
     }
 
-    private fun tapRequest(): WidgetTapRequest? {
+    /** The tapped row's account and chat with its widget's saved choice, or null when either is missing. */
+    private suspend fun tapRequest(): WidgetTapRequest? {
         val account = intent.getStringExtra("account").orEmpty()
         val group = intent.getStringExtra("group").orEmpty()
         val widget = intent.getIntExtra("widget", 0)
@@ -81,15 +82,17 @@ class ConversationWidgetTapActivity : ComponentActivity() {
             false
         }
 
-    private fun targetStillCurrent(
+    /** True when the runtime, the lock state and the widget's saved choice are all unchanged since the check. */
+    private suspend fun targetStillCurrent(
         request: WidgetTapRequest,
         state: WhiteNoiseAppState,
         keyguard: KeyguardManager?,
         generation: Int,
-    ): Boolean =
-        state.runtimeGeneration == generation &&
-            canOpenWidget(request, state, keyguard) &&
-            ConversationWidgetConfiguration(this).read(request.widget) == request.choice
+    ): Boolean {
+        // Read first, so the runtime and lock checks run after the read's suspension, right before the hand-off.
+        val sameChoice = ConversationWidgetConfiguration(this).read(request.widget) == request.choice
+        return sameChoice && state.runtimeGeneration == generation && canOpenWidget(request, state, keyguard)
+    }
 
     private data class WidgetTapRequest(
         val account: String,

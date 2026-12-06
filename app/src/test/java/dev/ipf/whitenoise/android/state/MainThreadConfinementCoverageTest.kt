@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.functionBody
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -175,6 +178,50 @@ class MainThreadConfinementCoverageTest {
         assertTrue("profile refresh publication must resume on Main", "withContext(Dispatchers.Main.immediate)" in refresh)
     }
 
+    /** Each widget store access hops to IO, except the blocking account cleanup that already runs there. */
+    @Test
+    fun widgetStoreAccessRunsOnIo() {
+        val store = widgetSource("ConversationWidgetConfiguration.kt")
+        assertTrue(
+            "the store's one access gate must run on IO under the shared lock",
+            "private suspend fun <T> offMain(op: () -> T): T = " +
+                "withContext(Dispatchers.IO) { synchronized(mutationLock, op) }" in store,
+        )
+        listOf("read", "save", "remove").forEach { name ->
+            assertTrue("$name must suspend so no caller can block on it", "suspend fun $name(" in store)
+        }
+        assertEquals(emptyList<String>(), widgetStoreAccessesOnCallerThread(store))
+
+        val companion = "    companion object {"
+        val bypass = store.replace(companion, "    fun peek() = store.readAll()\n\n$companion")
+        assertEquals("a direct store read must be caught", listOf("peek"), widgetStoreAccessesOnCallerThread(bypass))
+    }
+
+    /** A refresh with no placed widget reads nothing, and one with no usable account never opens the widget store. */
+    @Test
+    fun widgetRefreshReadsNothingWithoutAPlacedWidgetOrAnAccount() {
+        val refresh = widgetSource("ConversationWidgets.kt").functionBody("refresh")
+        val noWidget = refresh.indexOf("if (ids.isEmpty()) return@withContext")
+        val lookup = refresh.indexOf("availableAccounts(")
+        val noAccount = refresh.indexOf("return@withContext", lookup)
+        val store = refresh.indexOf("ConversationWidgetConfiguration(")
+        assertTrue("an unplaced refresh must return before the account lookup", noWidget in 0 until lookup)
+        assertTrue("a cold or locked refresh must return before opening the store", noAccount in lookup until store)
+    }
+
+    /** Functions that touch the encrypted widget map outside the IO gate and without a worker-thread contract. */
+    private fun widgetStoreAccessesOnCallerThread(source: String): List<String> {
+        listOf("read", "save", "remove", "removeAccounts").forEach { source.functionSection(it) }
+        val declarations = Regex("""\bfun\s+(?:<[^>]+>\s*)?(\w+)\s*\(""").findAll(source).toList()
+        return declarations
+            .filterIndexed { index, declaration ->
+                val end = declarations.getOrNull(index + 1)?.range?.first ?: source.length
+                val section = source.substring(declaration.range.first, end)
+                val annotations = source.substring(0, declaration.range.first).replace(MODIFIERS_AT_END, "")
+                "store." in section && "offMain {" !in section && !annotations.endsWith("@WorkerThread")
+            }.map { it.groupValues[1] }
+    }
+
     private fun assertGuardPrecedesMutation(
         body: String,
         functionName: String,
@@ -238,6 +285,9 @@ class MainThreadConfinementCoverageTest {
 
     private fun appStateSource(): File = sourceFile("AppState.kt")
 
+    /** Reads a widget package source file. */
+    private fun widgetSource(name: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/$name")
+
     private fun profilePresentationsSource(): File = sourceFile("AppProfilePresentations.kt")
 
     /** Reads every source file that contributes attachment-cache behavior to conversation controllers. */
@@ -255,4 +305,10 @@ class MainThreadConfinementCoverageTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/state/$name"),
         ).firstOrNull(File::exists)
             ?: error("Missing $name source file")
+
+    private companion object {
+        /** Visibility and suspend modifiers between a function's annotations and its `fun` keyword. */
+        val MODIFIERS_AT_END =
+            Regex("""(?:\s*\b(?:private|internal|public|protected|suspend|inline|override)\b)*\s*$""")
+    }
 }

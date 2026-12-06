@@ -2,9 +2,12 @@ package dev.ipf.whitenoise.android.widget
 
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import androidx.annotation.WorkerThread
 import dev.ipf.whitenoise.android.state.AndroidKeystoreSecretKeyProvider
 import dev.ipf.whitenoise.android.state.KeystoreSecureStore
 import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 internal data class ConversationWidgetChoice(
@@ -14,13 +17,14 @@ internal data class ConversationWidgetChoice(
     val unreadOnly: Boolean = false,
 )
 
-/** Only launcher/UI configuration is durable. Rows are rebuilt from current native projections. */
+/**
+ * Only launcher/UI configuration is durable. Rows are rebuilt from current native projections. Every read and write
+ * opens the encrypted map through the Keystore, so each one runs on IO and building a configuration does no disk work.
+ */
 internal class ConversationWidgetConfiguration(
-    context: Context,
+    private val context: Context,
 ) {
-    private val store = KeystoreSecureStore(context, STORE_NAME, keyProvider)
-
-    init {
+    private val store by lazy {
         // This unreleased configuration had no encrypted migration source. Reconfigure safely
         // rather than retain account selectors or revive a legacy preview preference in plaintext.
         context
@@ -28,23 +32,14 @@ internal class ConversationWidgetConfiguration(
             .edit()
             .clear()
             .apply()
+        KeystoreSecureStore(context, STORE_NAME, keyProvider)
     }
 
-    fun read(id: Int): ConversationWidgetChoice? =
-        synchronized(mutationLock) {
-            runCatching {
-                val choice = store.readAll()[id.toString()]?.let(::JSONObject) ?: return null
-                val account = choice.getString("account").takeIf { it.isNotBlank() } ?: return null
-                ConversationWidgetChoice(
-                    account,
-                    choice.optBoolean("all", false),
-                    false,
-                    choice.optBoolean("unread", false),
-                )
-            }.getOrNull()
-        }
+    /** Widget [id]'s saved choice, or null when it has none or the store cannot be opened. */
+    suspend fun read(id: Int): ConversationWidgetChoice? = offMain { storedChoice(id) }
 
-    fun save(
+    /** Durably saves [choice] for widget [id], returning whether the write landed. */
+    suspend fun save(
         id: Int,
         choice: ConversationWidgetChoice,
     ): Boolean {
@@ -55,14 +50,27 @@ internal class ConversationWidgetConfiguration(
                 .put("all", choice.allAccounts)
                 .put("unread", choice.unreadOnly)
                 .toString()
-        return synchronized(mutationLock) { store.putAllDurably(mapOf(id.toString() to value)) }
+        return offMain { store.putAllDurably(mapOf(id.toString() to value)) }
     }
 
-    fun remove(id: Int) {
-        synchronized(mutationLock) { store.write(id.toString(), null) }
+    /** Forgets widget [id]'s choice. */
+    suspend fun remove(id: Int) {
+        offMain { store.write(id.toString(), null) }
     }
 
-    /** Forgets each widget choice whose account label [removeAccount] accepts; that widget asks to be set up again. */
+    /** Forgets widget [id]'s choice only while it is still [choice], so a newer saved choice survives. */
+    suspend fun forget(
+        id: Int,
+        choice: ConversationWidgetChoice,
+    ) {
+        offMain { if (storedChoice(id) == choice) store.write(id.toString(), null) }
+    }
+
+    /**
+     * Forgets each widget choice whose account label [removeAccount] accepts, and that widget asks to be set up again.
+     * Blocking, because account cleanup calls it from inside its own IO work.
+     */
+    @WorkerThread
     fun removeAccounts(removeAccount: (String) -> Boolean) {
         synchronized(mutationLock) {
             val current = store.readAll()
@@ -73,6 +81,23 @@ internal class ConversationWidgetConfiguration(
             if (kept.size != current.size) check(store.replaceAllDurably(kept)) { "widget cleanup not saved" }
         }
     }
+
+    /** Parses widget [id]'s saved choice. Callers hold [mutationLock] on IO through [offMain]. */
+    @WorkerThread
+    private fun storedChoice(id: Int): ConversationWidgetChoice? =
+        runCatching {
+            val choice = store.readAll()[id.toString()]?.let(::JSONObject) ?: return@runCatching null
+            val account = choice.getString("account").takeIf { it.isNotBlank() } ?: return@runCatching null
+            ConversationWidgetChoice(
+                account,
+                choice.optBoolean("all", false),
+                false,
+                choice.optBoolean("unread", false),
+            )
+        }.getOrNull()
+
+    /** Runs one store access on IO under the shared lock, so no caller waits on the Keystore from the main thread. */
+    private suspend fun <T> offMain(op: () -> T): T = withContext(Dispatchers.IO) { synchronized(mutationLock, op) }
 
     companion object {
         // Each configuration instance wraps its own store; all updates share one encrypted map.
