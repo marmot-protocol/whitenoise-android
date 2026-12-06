@@ -57,7 +57,12 @@ internal fun pickerMapStyleJson(
             .put("layers", JSONArray().put(background))
             .toString()
     }
-    val vectorSource = JSONObject().put("type", "vector").put("url", TILEJSON_URL)
+    // The style cap overrides the TileJSON, so server metadata cannot raise the requested zoom.
+    val vectorSource =
+        JSONObject()
+            .put("type", "vector")
+            .put("url", TILEJSON_URL)
+            .put("maxzoom", PICKER_MAX_TILE_ZOOM)
     return style
         .put("glyphs", GLYPHS_URL)
         .put("sources", JSONObject().put(PICKER_MAP_SOURCE, vectorSource))

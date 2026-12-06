@@ -19,8 +19,8 @@ locations keep their local card and open the Maps link only when tapped.
 
 | Control | Where | Effect |
 | --- | --- | --- |
-| Zoom cap | `PICKER_MAX_TILE_ZOOM` in [PickerMapStyle.kt](../../app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMapStyle.kt), enforced by `PickerMapRequestPolicy` in [PickerMapNetwork.kt](../../app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMapNetwork.kt) | No tile above zoom 14 is requested. A zoom-14 tile spans about 2.4 km at the equator and 1.5 km at 50° latitude; the renderer overzooms it for street views. |
-| Endpoint allowlist | `isAllowedPickerMapRequest` | Only HTTPS on port 443 to `tiles.openfreemap.org` leaves the app. Any other request gets a local 403. |
+| Zoom cap | `PICKER_MAX_TILE_ZOOM` in [PickerMapStyle.kt](../../app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMapStyle.kt), set as the style source's `maxzoom` and enforced by `PickerMapRequestPolicy` in [PickerMapNetwork.kt](../../app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMapNetwork.kt) | No tile above zoom 14 is requested, whatever the TileJSON declares. A zoom-14 tile spans about 2.4 km at the equator and 1.5 km at 50° latitude; the renderer overzooms it for street views. |
+| Endpoint allowlist | `isAllowedPickerMapRequest` | Only HTTPS on port 443 to `tiles.openfreemap.org` leaves the app, with no query or fragment that could carry finer tile coordinates. Any other request gets a local 403. |
 | Fixed style | `pickerMapStyleJson` | The style is built in the app: one vector source and one font source, no sprite, raster or remote style URL. |
 | Request headers | `PickerMapRequestPolicy` | A generic `MapLibre` User-Agent, no Referer and no Cookie. |
 | No redirects | `pickerMapHttpClient` in PickerMapNetwork.kt | A redirect fails instead of reaching a URL the policy never checked. |

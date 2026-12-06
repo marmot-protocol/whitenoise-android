@@ -34,6 +34,16 @@ class PickerMapPrivacyTest {
         assertFalse(allowed("https://$PICKER_MAP_HOST/"))
     }
 
+    /** A TileJSON template could move finer tile coordinates into the query, so any query is refused. */
+    @Test
+    fun queryOrFragmentCannotCarryFinerTiles() {
+        assertFalse(allowed("https://$PICKER_MAP_HOST/planet/v/14/0/0.pbf?z=18&x=140821&y=85975"))
+        assertFalse(allowed("https://$PICKER_MAP_HOST/planet/v/14/0/0.pbf?"))
+        assertFalse(allowed("https://$PICKER_MAP_HOST/planet?z=18"))
+        assertFalse(allowed("https://$PICKER_MAP_HOST/fonts/Noto%20Sans%20Regular/0-255.pbf?x=1"))
+        assertFalse(allowed("https://$PICKER_MAP_HOST/planet/v/14/0/0.pbf#18/140821/85975"))
+    }
+
     /** A blocked request is answered locally, and an allowed one carries no identifying headers. */
     @Test
     fun policyAnswersBlockedRequestsLocallyAndStripsIdentifyingHeaders() {
@@ -76,6 +86,7 @@ class PickerMapPrivacyTest {
         val source = sources.getJSONObject(sources.keys().next())
         assertEquals("vector", source.getString("type"))
         assertTrue(source.getString("url").toHttpUrl().let(::isAllowedPickerMapRequest))
+        assertEquals("the style caps the source zoom", PICKER_MAX_TILE_ZOOM, source.getInt("maxzoom"))
     }
 
     /** Without a data connection the style has no sources, so the map makes no requests. */

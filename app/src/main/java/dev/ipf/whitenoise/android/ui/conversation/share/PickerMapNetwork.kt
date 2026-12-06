@@ -25,10 +25,12 @@ private val GLYPH_PATH = Regex("""^/fonts/[^/]+/\d+-\d+\.pbf$""")
 /**
  * Whether the picker may send [url]. Only HTTPS requests to [PICKER_MAP_HOST] for the TileJSON, a
  * font range or a vector tile pass, and a tile passes only at or below [PICKER_MAX_TILE_ZOOM], so
- * no request can narrow the area the server sees.
+ * no request can narrow the area the server sees. A query or fragment is refused because it could
+ * carry finer tile coordinates than the path shows.
  */
 internal fun isAllowedPickerMapRequest(url: HttpUrl): Boolean {
     if (!url.isHttps || url.host != PICKER_MAP_HOST || url.port != HTTPS_PORT) return false
+    if (url.encodedQuery != null || url.encodedFragment != null) return false
     val path = url.encodedPath
     val tileZoom =
         TILE_PATH
