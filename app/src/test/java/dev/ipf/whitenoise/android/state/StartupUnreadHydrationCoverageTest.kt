@@ -19,7 +19,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class StartupUnreadHydrationCoverageTest {
-    /** Bootstrap reaches Ready before the unread roster fold, and the first local frame publishes its counts. */
+    /** Bootstrap reaches Ready without the unread summary, and the first local frame publishes folded counts. */
     @Test
     fun unreadFoldPublishesAfterTheFirstLocalFrame() =
         runBlocking {
@@ -43,6 +43,7 @@ class StartupUnreadHydrationCoverageTest {
             try {
                 fixture.bootstrap()
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
+                assertEquals("bootstrap must not read the unread summary", 0, fixture.accountUnreadSummaryCalls.get())
                 assertEquals(0uL, fixture.appState.confirmedUnreadCountForAccount("other"))
 
                 fixture.runOnMainLooperPumping { fixture.appState.recordAccountSwitchLocalSnapshotRendered("self", 0) }
