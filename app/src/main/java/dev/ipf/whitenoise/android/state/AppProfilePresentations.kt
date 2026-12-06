@@ -83,7 +83,7 @@ internal class AppProfilePresentations(
 
     private fun beginHostPerformance(operation: HostPerformanceOperationFfi) = host.beginHostPerformance(operation)
 
-    internal val lock = Any()
+    private val lock = Any()
 
     internal val npubs =
         BoundedNpubCache(
@@ -93,11 +93,76 @@ internal class AppProfilePresentations(
 
     // staleness-exempt: observable profile versions invalidate narrowly keyed Compose projections.
     internal var profileRevision by mutableIntStateOf(0)
-    internal val profileAccountRevisions = ProfileAccountRevisions(MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
+        private set
+    private val profileAccountRevisions = ProfileAccountRevisions(MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
     internal fun profileAccountRevisionForCompose(accountIdHex: String) = profileAccountRevisions.revision(accountIdHex)
 
-    internal val profilePresentations =
+    internal fun bumpProfileAccountRevision(accountIdHex: String) = profileAccountRevisions.bump(accountIdHex)
+
+    /** Invalidates every profile-keyed Compose projection after a cache or nickname reset. */
+    internal fun resetProfileAccountRevisions() = profileAccountRevisions.reset()
+
+    /** Advances the global revision so every profile-reading Compose projection recomposes. */
+    internal fun bumpProfileRevision() {
+        profileRevision += 1
+    }
+
+    /** Bumps the global revision and drops per-account revisions after cross-account cache invalidation. */
+    internal fun invalidateProfileRevisions() {
+        profileRevision += 1
+        profileAccountRevisions.reset()
+    }
+
+    /** Test hook: seeds a cached presentation without a profile fetch or revision bump. */
+    internal fun seedPresentationForTest(
+        accountIdHex: String,
+        presentation: ProfilePresentation,
+    ) {
+        synchronized(lock) { profilePresentations.put(accountIdHex, presentation) }
+    }
+
+    internal fun cachedAvatarUrl(accountIdHex: String): String? = synchronized(lock) { profilePresentations[accountIdHex]?.avatarUrl }
+
+    internal fun cachedDisplayName(accountIdHex: String): String? = synchronized(lock) { profilePresentations[accountIdHex]?.displayName }
+
+    internal fun hasCachedPresentation(accountIdHex: String): Boolean = synchronized(lock) { profilePresentations.containsKey(accountIdHex) }
+
+    internal fun notificationDisplayNameHint(accountIdHex: String): String? = notificationDisplayNameHints[accountIdHex]
+
+    /** Cached name for composition: the presentation name, else the notification hint, read under one lock. */
+    internal fun cachedChatMemberName(accountIdHex: String): String? =
+        synchronized(lock) {
+            resolvedProfileDisplayName(
+                profileDisplayName = profilePresentations[accountIdHex]?.displayName,
+                notificationDisplayNameHint = notificationDisplayNameHints[accountIdHex],
+            )
+        }
+
+    /**
+     * Remembers a notification-provided name for a sender with no hydrated presentation name.
+     * Returns whether the hint changed; the caller's revision bump follows on this owner.
+     */
+    internal fun recordNotificationDisplayNameHint(
+        senderIdHex: String,
+        hint: String,
+    ): Boolean {
+        val changed =
+            synchronized(lock) {
+                if (profilePresentations[senderIdHex]?.displayName != null) {
+                    false
+                } else {
+                    notificationDisplayNameHints.put(senderIdHex, hint) != hint
+                }
+            }
+        if (changed) {
+            profileRevision += 1
+            profileAccountRevisions.bump(senderIdHex)
+        }
+        return changed
+    }
+
+    private val profilePresentations =
         ScopedCache<String, ProfilePresentation>(
             registry = registry,
             name = "profile-presentations",
@@ -105,7 +170,7 @@ internal class AppProfilePresentations(
             lock = lock,
         )
 
-    internal val notificationDisplayNameHints =
+    private val notificationDisplayNameHints =
         ScopedCache<String, String>(
             registry = registry,
             name = "notification-display-name-hints",

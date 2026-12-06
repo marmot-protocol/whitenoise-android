@@ -33,12 +33,7 @@ internal fun AppProfilePresentations.networkDisplayNameOrNull(accountIdHex: Stri
 // from a LaunchedEffect (e.g. requestProfiles over the roster).
 internal fun AppProfilePresentations.chatMemberNameCached(accountIdHex: String): String? {
     profileRevision
-    return synchronized(lock) {
-        resolvedProfileDisplayName(
-            profileDisplayName = profilePresentations[accountIdHex]?.displayName,
-            notificationDisplayNameHint = notificationDisplayNameHints[accountIdHex],
-        )
-    }
+    return cachedChatMemberName(accountIdHex)
 }
 
 internal fun AppProfilePresentations.chatMemberTitleCached(accountIdHex: String): String {
@@ -60,7 +55,7 @@ internal fun AppProfilePresentations.accountDisplayNameCached(accountIdHex: Stri
 internal fun AppProfilePresentations.profileDisplayName(accountIdHex: String): String? =
     resolvedProfileDisplayName(
         profileDisplayName = profilePresentation(accountIdHex).displayName,
-        notificationDisplayNameHint = notificationDisplayNameHints[accountIdHex],
+        notificationDisplayNameHint = notificationDisplayNameHint(accountIdHex),
     )
 
 internal fun AppProfilePresentations.shortNpub(accountIdHex: String): String {
@@ -146,7 +141,7 @@ internal fun AppProfilePresentations.avatarUrl(accountIdHex: String): String? {
 
 /** Distinguishes a pending local profile read from a resolved profile without a picture. */
 internal fun AppProfilePresentations.isProfilePresentationUnresolved(accountIdHex: String): Boolean =
-    synchronized(lock) { !profilePresentations.containsKey(accountIdHex) }
+    !hasCachedPresentation(accountIdHex)
 
 /** Mention (npub/nprofile) display name or null; reads only that account's revision. A miss defers a fetch. */
 internal fun AppProfilePresentations.mentionDisplayName(bech32: String): String? {

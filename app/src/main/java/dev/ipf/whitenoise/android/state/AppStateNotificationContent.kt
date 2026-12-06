@@ -67,18 +67,7 @@ private fun WhiteNoiseAppState.applyNotificationDisplayNameHint(update: Notifica
             .takeIf { it.isNotEmpty() }
     val hint = notificationDisplayNameHint(update.sender.displayName)
     if (senderIdHex == null || hint == null) return
-    val changed =
-        synchronized(profilePresentationLock) {
-            if (profilePresentations[senderIdHex]?.displayName != null) {
-                false
-            } else {
-                notificationDisplayNameHints.put(senderIdHex, hint) != hint
-            }
-        }
-    if (changed) {
-        profileRevision += 1
-        bumpProfileAccountRevision(senderIdHex)
-    }
+    profiles.recordNotificationDisplayNameHint(senderIdHex, hint)
 }
 
 internal suspend fun WhiteNoiseAppState.notificationMessageRecord(update: NotificationUpdateFfi) =
@@ -1386,9 +1375,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
 internal fun WhiteNoiseAppState.readyNotificationAvatars(update: NotificationUpdateFfi): PreWarmedNotificationAvatars {
     if (appLock.screenVisible) return PreWarmedNotificationAvatars(null, null)
     val senderUrl =
-        synchronized(profilePresentationLock) {
-            profilePresentations[update.sender.accountIdHex]?.avatarUrl
-        } ?: update.sender.pictureUrl
+        profiles.cachedAvatarUrl(update.sender.accountIdHex) ?: update.sender.pictureUrl
     val item = notificationChatListItem(update)
     val group = item?.group
     val ready = readyNotificationAvatarSnapshot(senderUrl, group?.avatarUrl)

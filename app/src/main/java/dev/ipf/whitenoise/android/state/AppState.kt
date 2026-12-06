@@ -1066,23 +1066,10 @@ class WhiteNoiseAppState private constructor(
                 },
         )
 
-    internal val profilePresentationLock: Any get() = profiles.lock
-
-    // staleness-exempt: observable profile versions invalidate narrowly keyed Compose projections.
-    internal var profileRevision: Int
-        get() = profiles.profileRevision
-        set(value) {
-            profiles.profileRevision = value
-        }
-    private val profileAccountRevisions: ProfileAccountRevisions get() = profiles.profileAccountRevisions
+    internal val profileRevision: Int get() = profiles.profileRevision
 
     @Suppress("MaxLineLength")
     internal fun profileAccountRevisionForCompose(accountIdHex: String): ProfileAccountRevision = profiles.profileAccountRevisionForCompose(accountIdHex)
-
-    internal fun bumpProfileAccountRevision(accountIdHex: String) = profileAccountRevisions.bump(accountIdHex)
-
-    internal val profilePresentations: ScopedCache<String, ProfilePresentation> get() = profiles.profilePresentations
-    internal val notificationDisplayNameHints: ScopedCache<String, String> get() = profiles.notificationDisplayNameHints
 
     internal val globalBubbleColors =
         ScopedCache<AccountBubbleColorSlot, MutableState<Long?>>(
@@ -1377,7 +1364,7 @@ class WhiteNoiseAppState private constructor(
                     override fun isContactRefBeingCleared(accountRef: String): Boolean = this@WhiteNoiseAppState.isContactRefBeingCleared(accountRef)
 
                     override fun profileAvatarUrl(accountIdHex: String): String? =
-                        synchronized(profilePresentationLock) { profilePresentations[accountIdHex]?.avatarUrl }
+                        profiles.cachedAvatarUrl(accountIdHex)
 
                     override fun contactPictureOverride(
                         account: String,
@@ -1658,12 +1645,12 @@ class WhiteNoiseAppState private constructor(
                 MarmotTraceSection.DISPLAY_NAME_READ,
             ) { displayName(accountIdHex) }
 
-        override fun displayNameHint(accountIdHex: String): String? = notificationDisplayNameHints[accountIdHex]
+        override fun displayNameHint(accountIdHex: String): String? = profiles.notificationDisplayNameHint(accountIdHex)
 
         override fun cachedShortNpub(accountIdHex: String): String = cachedShortNpubOrUnknown(accountIdHex)
 
         override fun hydratedDisplayName(accountIdHex: String): String? =
-            synchronized(profilePresentationLock) { profilePresentations[accountIdHex]?.displayName }
+            profiles.cachedDisplayName(accountIdHex)
 
         override fun requestProfile(accountIdHex: String) = this@WhiteNoiseAppState.requestProfile(accountIdHex)
 
@@ -3569,7 +3556,7 @@ class WhiteNoiseAppState private constructor(
             }
         if (nicknamesCleared) {
             contactDetails.bumpContactNicknameRevision()
-            profileAccountRevisions.reset()
+            profiles.resetProfileAccountRevisions()
         }
     }
 
@@ -3622,8 +3609,7 @@ class WhiteNoiseAppState private constructor(
         AvatarImageLoader.clearStoredAvatars()
         GroupAvatarImageLoader.clear()
         pruneIdleGroupCommitLocks()
-        profileRevision += 1
-        profileAccountRevisions.reset()
+        profiles.invalidateProfileRevisions()
     }
 
     /** Exercises the production account-cache invalidation boundary without starting an account switch. */
