@@ -1,9 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -24,31 +21,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-
-/** App-state inputs the profile presentation cache reads at call time. */
-internal interface AppProfilePresentationHost {
-    val accounts: List<AccountSummaryFfi>
-    val activeAccountRef: String?
-    val profileScope: CoroutineScope
-    val profileCacheLifetime: StalenessGuard
-
-    fun marmot(): MarmotInterface
-
-    suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
-
-    suspend fun <T> marmotIo(
-        traceSection: String,
-        block: suspend MarmotInterface.() -> T,
-    ): T
-
-    fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt
-
-    /** A changed presentation refreshes notification identities and private contact overrides. */
-    fun onProfilePresentationChanged(
-        accountIdHex: String,
-        presentation: ProfilePresentation,
-    )
-}
 
 /**
  * Profile names, avatars and npubs for presentation. Reads serve from account-scoped
@@ -91,28 +63,11 @@ internal class AppProfilePresentations(
             maxEntries = BoundedNpubCache.DEFAULT_MAX_ENTRIES,
         )
 
-    // staleness-exempt: observable profile versions invalidate narrowly keyed Compose projections.
-    internal var profileRevision by mutableIntStateOf(0)
-        private set
-    private val profileAccountRevisions = ProfileAccountRevisions(MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
+    internal val revisions = ProfileRevisions(MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
-    internal fun profileAccountRevisionForCompose(accountIdHex: String) = profileAccountRevisions.revision(accountIdHex)
+    internal val profileRevision: Int get() = revisions.global
 
-    internal fun bumpProfileAccountRevision(accountIdHex: String) = profileAccountRevisions.bump(accountIdHex)
-
-    /** Invalidates every profile-keyed Compose projection after a cache or nickname reset. */
-    internal fun resetProfileAccountRevisions() = profileAccountRevisions.reset()
-
-    /** Advances the global revision so every profile-reading Compose projection recomposes. */
-    internal fun bumpProfileRevision() {
-        profileRevision += 1
-    }
-
-    /** Bumps the global revision and drops per-account revisions after cross-account cache invalidation. */
-    internal fun invalidateProfileRevisions() {
-        profileRevision += 1
-        profileAccountRevisions.reset()
-    }
+    internal fun profileAccountRevisionForCompose(accountIdHex: String) = revisions.forAccount(accountIdHex)
 
     /** Test hook: seeds a cached presentation without a profile fetch or revision bump. */
     internal fun seedPresentationForTest(
@@ -122,11 +77,14 @@ internal class AppProfilePresentations(
         synchronized(lock) { profilePresentations.put(accountIdHex, presentation) }
     }
 
-    internal fun cachedAvatarUrl(accountIdHex: String): String? = synchronized(lock) { profilePresentations[accountIdHex]?.avatarUrl }
+    internal fun cachedAvatarUrl(accountIdHex: String): String? =
+        synchronized(lock) { profilePresentations[accountIdHex]?.avatarUrl }
 
-    internal fun cachedDisplayName(accountIdHex: String): String? = synchronized(lock) { profilePresentations[accountIdHex]?.displayName }
+    internal fun cachedDisplayName(accountIdHex: String): String? =
+        synchronized(lock) { profilePresentations[accountIdHex]?.displayName }
 
-    internal fun hasCachedPresentation(accountIdHex: String): Boolean = synchronized(lock) { profilePresentations.containsKey(accountIdHex) }
+    internal fun hasCachedPresentation(accountIdHex: String): Boolean =
+        synchronized(lock) { profilePresentations.containsKey(accountIdHex) }
 
     internal fun notificationDisplayNameHint(accountIdHex: String): String? = notificationDisplayNameHints[accountIdHex]
 
@@ -139,14 +97,11 @@ internal class AppProfilePresentations(
             )
         }
 
-    /**
-     * Remembers a notification-provided name for a sender with no hydrated presentation name.
-     * Returns whether the hint changed; the caller's revision bump follows on this owner.
-     */
+    /** Remembers a notification-provided name for a sender with no hydrated presentation name. */
     internal fun recordNotificationDisplayNameHint(
         senderIdHex: String,
         hint: String,
-    ): Boolean {
+    ) {
         val changed =
             synchronized(lock) {
                 if (profilePresentations[senderIdHex]?.displayName != null) {
@@ -156,10 +111,8 @@ internal class AppProfilePresentations(
                 }
             }
         if (changed) {
-            profileRevision += 1
-            profileAccountRevisions.bump(senderIdHex)
+            revisions.bump(senderIdHex)
         }
-        return changed
     }
 
     private val profilePresentations =
@@ -244,7 +197,7 @@ internal class AppProfilePresentations(
     }
 
     /** Profile publication or account-cache reset invalidates last-drawn top-bar pixels. */
-    internal val profilePresentationEpochForCompose: Int get() = profileAccountRevisions.epoch
+    internal val profilePresentationEpochForCompose: Int get() = revisions.epoch
 
     /**
      * Start local profile materialization and image decoding without waiting for
@@ -300,31 +253,14 @@ internal class AppProfilePresentations(
         }
     }
 
-    fun requestProfiles(accountIdHexes: Iterable<String>) {
-        accountIdHexes.forEach { requestProfile(it) }
-    }
-
     /**
-     * Eagerly materialize the *local* profile presentation (display name +
-     * avatar URL) for each id from on-device storage, ahead of any row asking
-     * for it. The lazy path ([profilePresentation] → [ensureProfileMaterialized])
-     * only fires when a composable first reads `displayName`/`avatarUrl` during
-     * its initial paint, so for a chat whose history is already on device the
-     * sender name + avatar slot render empty for a few frames and then pop in
-     * once the off-main local read lands and bumps [profileRevision] (#609).
-     * This suspends until every sender's presentation is materialized into the
-     * caches, so a caller that awaits it before publishing a timeline page
-     * guarantees the first composition observes a populated presentation rather
-     * than [ProfilePresentation.Empty] — closing the per-row hydration flicker
-     * entirely (rather than just narrowing it, as a fire-and-forget warm would:
-     * a launch-and-return warm races the synchronous publish and can still lose,
-     * leaving rows blank on the first frame).
-     *
-     * The reads run off the main thread via [marmotIo]; only cache writes touch
-     * the main thread. This is *not* a new Android-owned data cache: it reuses
-     * the existing in-memory presentation materialization, just scheduled
-     * proactively and awaited. The gated relay refresh for freshness stays the
-     * job of [requestProfile]/[requestProfiles].
+     * Materializes the local presentation (display name and avatar URL) for each id before a caller
+     * publishes a timeline page. The lazy path ([profilePresentation] -> [ensureProfileMaterialized])
+     * only starts on first read, so rows already on device would paint blank and then pop in (#609).
+     * This suspends until every presentation is cached, so the first composition sees populated
+     * names; a fire-and-forget warm would still race the publish. Reads run off-main via [marmotIo]
+     * and reuse the existing materialization. It adds no new data cache, and relay freshness stays
+     * with [requestProfile] and [requestProfiles].
      */
     suspend fun warmProfilePresentationsBlocking(accountIdHexes: Iterable<String>) {
         val ids =
@@ -446,11 +382,6 @@ internal class AppProfilePresentations(
      * same way, or their projection ids differ and the highlight is dropped.
      */
     val unknownMentionSpeech: String by lazy { appContext.getString(R.string.group_system_someone) }
-
-    internal fun warmProfile(accountIdHex: String) {
-        userProfile(accountIdHex)
-        requestProfile(accountIdHex)
-    }
 
     @Suppress("MaxLineLength")
     internal fun cachedUserProfile(accountIdHex: String): UserProfileMetadataFfi? = synchronized(lock) { userProfiles[accountIdHex] }
@@ -578,8 +509,7 @@ internal class AppProfilePresentations(
     ) {
         if (canonicalNpub == null || npubs.get(accountIdHex) == canonicalNpub) return
         npubs.put(accountIdHex, canonicalNpub)
-        profileRevision += 1
-        profileAccountRevisions.bump(accountIdHex)
+        revisions.bump(accountIdHex)
     }
 
     /** Read one persisted profile without mutating the active account caches. */
@@ -630,8 +560,7 @@ internal class AppProfilePresentations(
             AvatarImageLoader.preWarm(presentation.avatarUrl, AvatarImageLoader.publicProfiles())
         }
         if (changed) {
-            profileRevision += 1
-            profileAccountRevisions.bump(accountIdHex)
+            revisions.bump(accountIdHex)
             host.onProfilePresentationChanged(accountIdHex, presentation)
         }
     }
@@ -645,8 +574,7 @@ internal class AppProfilePresentations(
             pendingAvatarPreWarmAccountIds.clear()
             profileMaterializations.clear()
         }
-        profileRevision += 1
-        profileAccountRevisions.reset()
+        revisions.invalidateAll()
     }
 }
 

@@ -71,7 +71,7 @@ internal class AppContactDetails(
         if (host.isContactRefBeingCleared(account)) return
         if (ContactNicknamePreferences.writeNickname(preferences, account, accountIdHex, nickname)) {
             contactNicknameRevision += 1
-            host.profiles.bumpProfileAccountRevision(accountIdHex)
+            host.profiles.revisions.bumpAccount(accountIdHex)
             host.refreshNotificationNickname(account, accountIdHex)
         }
     }
@@ -263,7 +263,7 @@ internal class AppContactDetails(
                 }
                 warmPrivateContactAvatar(account, contact)
                 contactNicknameRevision += 1
-                host.profiles.bumpProfileAccountRevision(contact)
+                host.profiles.revisions.bumpAccount(contact)
                 host.mutationsScope.launch { refreshPrivateContactPresentation(account, contact, adoptLegacy = true) }
             }
         }

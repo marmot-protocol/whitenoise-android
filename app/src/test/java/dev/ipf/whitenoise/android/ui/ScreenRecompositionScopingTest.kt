@@ -206,7 +206,7 @@ class ScreenRecompositionScopingTest {
             val screenRuns =
                 countComposableRuns("ChatsScreen", counts) {
                     repeat(PROFILE_UPDATES) {
-                        composeRule.runOnIdle { appState.profiles.bumpProfileRevision() }
+                        composeRule.runOnIdle { appState.profiles.revisions.bumpGlobal() }
                         composeRule.waitForIdle()
                     }
                 }

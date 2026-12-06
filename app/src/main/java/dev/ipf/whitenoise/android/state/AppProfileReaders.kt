@@ -194,3 +194,12 @@ internal fun AppProfilePresentations.isRosterMember(
     val hex = nostrEntityAccountIdHex(bech32)?.trim()?.takeIf { it.isNotEmpty() } ?: return false
     return members.any { it.memberIdHex.equals(hex, ignoreCase = true) }
 }
+
+internal fun AppProfilePresentations.requestProfiles(accountIdHexes: Iterable<String>) {
+    accountIdHexes.forEach { requestProfile(it) }
+}
+
+internal fun AppProfilePresentations.warmProfile(accountIdHex: String) {
+    userProfile(accountIdHex)
+    requestProfile(accountIdHex)
+}

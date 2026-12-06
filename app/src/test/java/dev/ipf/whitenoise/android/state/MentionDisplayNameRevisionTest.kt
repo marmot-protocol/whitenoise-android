@@ -59,11 +59,11 @@ class MentionDisplayNameRevisionTest {
                     appState.mentionDisplayName(MENTION)
                 }
 
-                appState.profiles.bumpProfileRevision()
+                appState.profiles.revisions.bumpGlobal()
                 Snapshot.sendApplyNotifications()
                 assertEquals("the global profile revision must not invalidate the mention", 0, invalidations.get())
                 val before = appState.profileAccountRevisionForCompose(PEER_ID)
-                appState.profiles.bumpProfileAccountRevision(OTHER_ID)
+                appState.profiles.revisions.bumpAccount(OTHER_ID)
                 assertEquals(
                     "another account's bump must not change this account's revision",
                     before,

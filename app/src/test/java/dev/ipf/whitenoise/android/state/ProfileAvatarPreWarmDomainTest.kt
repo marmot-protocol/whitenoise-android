@@ -31,7 +31,10 @@ class ProfileAvatarPreWarmDomainTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val app = WhiteNoiseAppState(context, DraftStore(NoPreWarmDrafts), { null }, emptyList(), ACTIVE_ACCOUNT)
 
-        app.profiles.seedPresentationForTest(PROFILE_ID, ProfilePresentation(displayName = null, avatarUrl = PICTURE_URL))
+        app.profiles.seedPresentationForTest(
+            PROFILE_ID,
+            ProfilePresentation(displayName = null, avatarUrl = PICTURE_URL),
+        )
         val decoded = CopyOnWriteArrayList<MediaTrustDomain>()
         IsolatedMediaDecoder.installTestTransport(
             object : MediaDecodeTransport by TestMediaDecodeTransport {

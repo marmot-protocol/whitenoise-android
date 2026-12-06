@@ -3556,7 +3556,7 @@ class WhiteNoiseAppState private constructor(
             }
         if (nicknamesCleared) {
             contactDetails.bumpContactNicknameRevision()
-            profiles.resetProfileAccountRevisions()
+            profiles.revisions.resetAccounts()
         }
     }
 
@@ -3609,7 +3609,7 @@ class WhiteNoiseAppState private constructor(
         AvatarImageLoader.clearStoredAvatars()
         GroupAvatarImageLoader.clear()
         pruneIdleGroupCommitLocks()
-        profiles.invalidateProfileRevisions()
+        profiles.revisions.invalidateAll()
     }
 
     /** Exercises the production account-cache invalidation boundary without starting an account switch. */
