@@ -75,7 +75,10 @@ class StoredAttachmentsSecureFlagAndroidTest {
         }
     }
 
-    private fun secure(): Boolean = rule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+    private fun secure(): Boolean {
+        val flags = rule.activity.window.attributes.flags
+        return flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+    }
 
     private fun appState(): WhiteNoiseAppState {
         val preferences = context.getSharedPreferences("stored-attachments-secure-device", Context.MODE_PRIVATE)
