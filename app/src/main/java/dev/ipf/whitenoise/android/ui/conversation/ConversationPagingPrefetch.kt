@@ -3,13 +3,13 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
-import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.markPagingEvent
+import dev.ipf.whitenoise.android.state.reportVisibleMessage
 import dev.ipf.whitenoise.android.state.returnParkedWindowToLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -43,77 +43,34 @@ internal suspend fun collectPagingEdgeStops(
 }
 
 /**
- * Restores the newest part of the window after an unread jump shifts it toward older history, and returns a parked
- * window to the latest once the reader sits on the newest message, so later sends and arrivals join it live (#4805).
- * Reads the initial anchor and the reading viewport together when deciding.
+ * Restores the newest part of the window after an unread jump shifts it toward older history, keeps MDK's window
+ * following the latest while the reader sits on the newest message, and parks it at the reader's row once they settle
+ * in history, so live arrivals never trim the rows they are reading (#4805). The decision is [newestEdgeRequest].
  */
 internal suspend fun collectNewerPagingRequests(
     timelineViewport: ConversationTimelineViewport,
     controller: ConversationController,
-    initialTimelineAnchored: State<Boolean>,
+    seededTailState: ConversationSeededTailState,
+    scrollCoordinator: ConversationScrollCoordinator,
 ) {
     snapshotFlow {
-        val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
-        val liveTrailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize)
-        val liveNewestEdgeIndex =
-            conversationTimelineTailListIndex(liveRenderedSize, liveTrailingRowCount)
-                // An edit-only page has no message-backed tail yet; retain
-                // forward paging from the rows below the newest edge.
-                ?: liveTrailingRowCount
-        val newestVisibleIndex =
-            timelineViewport
-                .readingLayoutInfo()
-                .visibleItemsInfo
-                .firstOrNull()
-                ?.index ?: Int.MAX_VALUE
-        val anchored = initialTimelineAnchored.value
-        val pageInFlight = controller.isLoadingPage
-        when {
-            shouldPrefetchNewer(
-                anchored = anchored,
-                hasMoreAfter = controller.hasMoreAfterTimeline,
-                pageInFlight = pageInFlight,
-                // A send leaves the viewport on this edge, so a forward page the engine could not
-                // answer must not be re-issued on every layout pass (#2764). Any page that
-                // advances, including a live-window update, releases the block.
-                newerPrefetchBlocked = controller.automaticNewerPagingBlocked,
-                newestVisibleIndex = newestVisibleIndex,
-                newestEdgeIndex = liveNewestEdgeIndex,
-            ) -> NewestEdgeRequest.NewerPage
-            shouldReturnToLatestWindow(
-                anchored = anchored,
-                hasMoreAfter = controller.hasMoreAfterTimeline,
-                pageInFlight = pageInFlight,
-                windowFollowsLatest = controller.window.followsLatest,
-                newestMessageVisible = newestVisibleIndex <= liveNewestEdgeIndex,
-            ) ->
-                // Keyed by revision: a return that did not happen is asked again once a newer window
-                // arrives, never per frame.
-                NewestEdgeRequest.ReturnToLatest(controller.window.frame?.revision)
-            else -> NewestEdgeRequest.None
-        }
+        val anchored = seededTailState.initialTimelineAnchored.value
+        newestEdgeRequest(timelineViewport, controller, anchored, scrollCoordinator)
     }.distinctUntilChanged()
         .collect { request ->
             when (request) {
                 NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
                 is NewestEdgeRequest.ReturnToLatest -> controller.returnParkedWindowToLatest(request.revision)
+                // Parks at the reader's newest visible row, read when the park runs rather than when it was asked.
+                is NewestEdgeRequest.Park ->
+                    timelineViewport
+                        .readingLayoutInfo()
+                        .visibleItemsInfo
+                        .firstNotNullOfOrNull { conversationAnchorMessageId(it.key) }
+                        ?.let { controller.reportVisibleMessage(it) }
                 NewestEdgeRequest.None -> Unit
             }
         }
-}
-
-/** What the newest edge of the transcript asks of the window. */
-private sealed interface NewestEdgeRequest {
-    /** Nothing to fetch or move. */
-    data object None : NewestEdgeRequest
-
-    /** Fetch the page of newer rows ahead of the reader. */
-    data object NewerPage : NewestEdgeRequest
-
-    /** Return the parked window at [revision] to the latest, so new rows join it live. */
-    data class ReturnToLatest(
-        val revision: ConversationWindowRevisionFfi?,
-    ) : NewestEdgeRequest
 }
 
 /**

@@ -92,6 +92,25 @@ class ConversationPagingPrefetchTest {
         assertFalse(returnToLatest(anchored = false))
     }
 
+    /** A window that follows the latest parks once the reader settles in history away from the newest message. */
+    @Test
+    fun aFollowingWindowParksWhenTheReaderSettlesInHistory() {
+        assertTrue(park())
+    }
+
+    /**
+     * Nothing parks a window already parked, a reader still on the newest message, a tail follower whose newest row
+     * is briefly off screen, a page in flight, or a transcript before its first placement.
+     */
+    @Test
+    fun parkingWaitsForEveryCondition() {
+        assertFalse(park(windowFollowsLatest = false))
+        assertFalse(park(newestMessageVisible = true))
+        assertFalse(park(readingHistory = false))
+        assertFalse(park(pageInFlight = true))
+        assertFalse(park(anchored = false))
+    }
+
     /** An ordinary message row yields its id, so MDK can place the page against the reader's row. */
     @Test
     fun messageRowKeyYieldsItsAnchorId() {
@@ -160,6 +179,21 @@ class ConversationPagingPrefetchTest {
         hasMoreAfter = hasMoreAfter,
         pageInFlight = pageInFlight,
         windowFollowsLatest = windowFollowsLatest,
+        newestMessageVisible = newestMessageVisible,
+    )
+
+    /** Evaluates the parking predicate with one field varied from a ready baseline. */
+    private fun park(
+        anchored: Boolean = true,
+        pageInFlight: Boolean = false,
+        windowFollowsLatest: Boolean = true,
+        readingHistory: Boolean = true,
+        newestMessageVisible: Boolean = false,
+    ) = shouldParkFollowingWindow(
+        anchored = anchored,
+        pageInFlight = pageInFlight,
+        windowFollowsLatest = windowFollowsLatest,
+        readingHistory = readingHistory,
         newestMessageVisible = newestMessageVisible,
     )
 

@@ -1,5 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.marmotkit.ConversationAnchorKindFfi
+import dev.ipf.marmotkit.ConversationWindowRevisionFfi
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.isLoadingPage
+
 /**
  * Whether a window that already holds the newest message should return to the latest.
  *
@@ -17,3 +22,96 @@ internal fun shouldReturnToLatestWindow(
     windowFollowsLatest: Boolean,
     newestMessageVisible: Boolean,
 ): Boolean = anchored && !hasMoreAfter && !pageInFlight && !windowFollowsLatest && newestMessageVisible
+
+/**
+ * Whether a window that follows the latest should park at the reader's row. The read observer only ever advances, so
+ * leaving the newest message reports nothing, and a live window trims its oldest rows as new ones arrive, which can
+ * take the rows the reader is in (#4805). Only a reader settled in history parks it: a new row's first frame, before
+ * the tail follower catches up, also hides the newest message for a moment.
+ */
+internal fun shouldParkFollowingWindow(
+    anchored: Boolean,
+    pageInFlight: Boolean,
+    windowFollowsLatest: Boolean,
+    readingHistory: Boolean,
+    newestMessageVisible: Boolean,
+): Boolean = anchored && !pageInFlight && windowFollowsLatest && readingHistory && !newestMessageVisible
+
+/** What the newest edge of the transcript asks of MDK's window. */
+internal sealed interface NewestEdgeRequest {
+    /** Nothing to fetch or move. */
+    data object None : NewestEdgeRequest
+
+    /** Fetch the page of newer rows ahead of the reader. */
+    data object NewerPage : NewestEdgeRequest
+
+    /** Return the parked window at [revision] to the latest, so new rows join it live. */
+    data class ReturnToLatest(
+        val revision: ConversationWindowRevisionFfi?,
+    ) : NewestEdgeRequest
+
+    /**
+     * Park the window at [revision], which follows the latest, on the reader's newest visible row. Keyed by revision
+     * alone, so scrolling on through history asks once per window rather than once per row that passes.
+     */
+    data class Park(
+        val revision: ConversationWindowRevisionFfi?,
+    ) : NewestEdgeRequest
+}
+
+/**
+ * Reads the newest edge's geometry, the window's state and the reader's scroll intent together and says what they ask
+ * of the window. Paging newer comes first. Returning and parking wait until the list has measured the current rows: a
+ * layout still showing the previous window can put that window's newest row where this one's is not.
+ */
+internal fun newestEdgeRequest(
+    timelineViewport: ConversationTimelineViewport,
+    controller: ConversationController,
+    anchored: Boolean,
+    scrollCoordinator: ConversationScrollCoordinator,
+): NewestEdgeRequest {
+    val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
+    val liveTrailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize)
+    // An edit-only page has no message-backed tail yet; retain forward paging from the rows below the newest edge.
+    val newestEdgeIndex =
+        conversationTimelineTailListIndex(liveRenderedSize, liveTrailingRowCount) ?: liveTrailingRowCount
+    val newestVisibleIndex =
+        timelineViewport
+            .readingLayoutInfo()
+            .visibleItemsInfo
+            .firstOrNull()
+            ?.index ?: Int.MAX_VALUE
+    val newestMessageVisible = newestVisibleIndex <= newestEdgeIndex
+    val pageInFlight = controller.isLoadingPage
+    val frame = controller.window.frame
+    return when {
+        shouldPrefetchNewer(
+            anchored = anchored,
+            hasMoreAfter = controller.hasMoreAfterTimeline,
+            pageInFlight = pageInFlight,
+            // A send leaves the viewport on this edge, so a forward page the engine could not answer must not be
+            // re-issued on every layout pass (#2764). Any page that advances, including a live window, releases it.
+            newerPrefetchBlocked = controller.automaticNewerPagingBlocked,
+            newestVisibleIndex = newestVisibleIndex,
+            newestEdgeIndex = newestEdgeIndex,
+        ) -> NewestEdgeRequest.NewerPage
+        !timelineViewport.hasMeasuredTimeline(controller.timeline) -> NewestEdgeRequest.None
+        shouldReturnToLatestWindow(
+            anchored = anchored,
+            hasMoreAfter = controller.hasMoreAfterTimeline,
+            pageInFlight = pageInFlight,
+            windowFollowsLatest = controller.window.followsLatest,
+            newestMessageVisible = newestMessageVisible,
+        ) ->
+            // Keyed by revision: a return that did not happen is asked again once a newer window arrives.
+            NewestEdgeRequest.ReturnToLatest(frame?.revision)
+        shouldParkFollowingWindow(
+            anchored = anchored,
+            pageInFlight = pageInFlight,
+            windowFollowsLatest = frame?.anchor?.kind == ConversationAnchorKindFfi.LATEST,
+            readingHistory = scrollCoordinator.mode is ConversationScrollMode.ReadingHistory,
+            newestMessageVisible = newestMessageVisible,
+        ) -> NewestEdgeRequest.Park(frame?.revision)
+        else -> NewestEdgeRequest.None
+    }
+}

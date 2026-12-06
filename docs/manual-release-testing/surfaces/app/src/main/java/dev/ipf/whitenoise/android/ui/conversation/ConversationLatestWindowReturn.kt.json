@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-077"
         ]
+      },
+      {
+        "surface": "A following window parks at the reader's row once they settle in history",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLatestWindowReturn.kt",
+        "anchor": "internal fun shouldParkFollowingWindow(",
+        "test_ids": [
+          "CON-077"
+        ]
       }
     ]
   },
