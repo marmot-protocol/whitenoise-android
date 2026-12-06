@@ -266,12 +266,18 @@ private class GroupDetailsFrameProbe(
         ended: Long,
     ): List<Frame> = frames.filter { it.vsyncNs in started..<ended }
 
-    /** Marks the end of the measurement, requests a new draw and waits for its delivery. */
+    /** Waits for a post-measurement draw, retrying invalidations that may merge into an older traversal. */
     fun flush(): Long {
         val ended = System.nanoTime()
         endMarker.set(ended)
-        window.decorView.postInvalidateOnAnimation()
-        check(drained.await(DRAIN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) { "No frame callback after the scroll ended" }
+        val timeout = TimeUnit.SECONDS.toNanos(DRAIN_TIMEOUT_SECONDS)
+        val retryInterval = TimeUnit.MILLISECONDS.toNanos(DRAIN_RETRY_MILLIS)
+        while (drained.count > 0L) {
+            val remaining = timeout - (System.nanoTime() - ended)
+            check(remaining > 0L) { "No frame callback after the scroll ended" }
+            window.decorView.postInvalidateOnAnimation()
+            drained.await(minOf(retryInterval, remaining), TimeUnit.NANOSECONDS)
+        }
         return ended
     }
 
@@ -284,6 +290,7 @@ private class GroupDetailsFrameProbe(
 
     private companion object {
         const val DRAIN_TIMEOUT_SECONDS = 5L
+        const val DRAIN_RETRY_MILLIS = 100L
     }
 
     data class Frame(
