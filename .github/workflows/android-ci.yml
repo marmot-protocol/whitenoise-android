@@ -635,7 +635,8 @@ jobs:
       # budgets below do.
       - name: Check benchmark DEX method budget
         id: dex_budget_benchmark
-        if: matrix.phase == 'baseline'
+        # Runs even when the drift check above failed the job, so a drifting nightly still reports budgets.
+        if: ${{ !cancelled() && matrix.phase == 'baseline' && steps.baseline_apk.outcome == 'success' }}
         continue-on-error: true
         env:
           DEX_BUDGET_APK_PATH: ${{ steps.baseline_apk.outputs.apk }}
