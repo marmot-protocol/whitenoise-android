@@ -33,19 +33,15 @@ class EmojiSheetFieldAnchorCoverageTest {
         assertEquals(NO_TEXT_FIELD, unanchored)
     }
 
+    /**
+     * The shared fields with no behavior test of their own anchor their emoji action.
+     * `EmojiSheetBelowFieldScreenshotTest` owns `WhiteNoiseTextField` and `GroupNameEmojiField`.
+     */
     @Test
     fun sharedTextFieldsAnchorTheirEmojiAction() {
-        val textField = appModuleSource("$COMMON/WhiteNoiseTextField.kt").functionBody("WhiteNoiseTextField")
-        assertTrue("Modifier.emojiSheetFieldAnchor(emojiAnchor)" in textField)
-        assertTrue("anchor = emojiAnchor" in textField)
-
         val prose = appModuleSource("$COMMON/ProseTextField.kt").functionBody("ProseTextField")
         assertTrue("containerModifier.emojiSheetFieldAnchor(emojiAnchor)" in prose)
         assertTrue("anchor = emojiAnchor" in prose)
-
-        val groupName = appModuleSource("$COMMON/GroupNameEmojiField.kt").functionBody("GroupNameEmojiField")
-        assertTrue("openBelowField(onEmojiPickerClick)" in groupName)
-        assertTrue("emojiSheetFieldAnchor(it)" in groupName)
 
         val action = appModuleSource("$COMMON/TextEntryEmojiField.kt").functionBody("TextEntryEmojiFieldAction")
         assertTrue("openBelowField(open)" in action)
