@@ -22,6 +22,18 @@ class ReactionDetailsPopupPlacementTest {
     fun aTallerCardStartsAtTheTopOfTheBand() = assertEquals(40, y(anchorTop = 100, popupHeight = 900))
 
     @Test
+    fun aShortBandStillEndsAboveTheComposer() {
+        // An 80 px band between the status bar margin (40) and the composer (120): the capped card ends at 120.
+        val height = reactionDetailsBandHeight(top = 40, bottomEdge = 120, windowBottom = 760)
+        assertEquals(80, height)
+        assertEquals(120, y(anchorTop = 100, popupHeight = height, maxBottom = 120) + height)
+    }
+
+    @Test
+    fun theBandUsesTheWindowBottomWithoutAComposer() =
+        assertEquals(720, reactionDetailsBandHeight(top = 40, bottomEdge = null, windowBottom = 760))
+
+    @Test
     fun flipsAboveRatherThanCoverTheComposer() {
         // Below the reactions the card would end at 650, past a composer that starts at 600.
         assertEquals(IntOffset(80, 214), position(composerTop = 600))
@@ -44,16 +56,17 @@ class ReactionDetailsPopupPlacementTest {
             popupContentSize = IntSize(200, 200),
         )
 
-    /** A 36 px summary above the anchor in a window whose usable band runs from 40 to 740. */
+    /** A 36 px summary above the anchor in a window whose usable band runs from 40 to [maxBottom]. */
     private fun y(
         anchorTop: Int,
         popupHeight: Int,
+        maxBottom: Int = 740,
     ): Int =
         reactionDetailsPopupY(
             anchorTop = anchorTop,
             anchorBottom = anchorTop + 36,
             popupHeight = popupHeight,
             minY = 40,
-            maxBottom = 740,
+            maxBottom = maxBottom,
         )
 }

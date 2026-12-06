@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
 
 /**
@@ -94,11 +93,17 @@ internal fun rememberReactionDetailsPlacement(
                 summaryClearancePx = with(density) { summaryClearance.roundToPx() },
                 bottomEdgePx = bottomEdge,
             )
-        val bottom = bottomEdge?.coerceAtMost(windowHeight - bottomInset) ?: (windowHeight - bottomInset)
-        val maxHeight = with(density) { (bottom - top).coerceAtLeast(0).toDp() }
-        ReactionDetailsPlacement(provider, maxHeight.coerceAtLeast(ReactionDetailsMinHeight))
+        val maxHeight = with(density) { reactionDetailsBandHeight(top, bottomEdge, windowHeight - bottomInset).toDp() }
+        ReactionDetailsPlacement(provider, maxHeight)
     }
 }
 
-/** The card is never squeezed below this, so its header stays usable in a very short window. */
-private val ReactionDetailsMinHeight = 120.dp
+/**
+ * The height between [top] and the safe bottom: [bottomEdge] when the conversation reports one, capped at
+ * [windowBottom]. The card is held to it even when it is short, so it never covers the composer.
+ */
+internal fun reactionDetailsBandHeight(
+    top: Int,
+    bottomEdge: Int?,
+    windowBottom: Int,
+): Int = ((bottomEdge?.coerceAtMost(windowBottom) ?: windowBottom) - top).coerceAtLeast(0)
