@@ -37,6 +37,7 @@ class ConversationLiveAutoReadDeviceTest {
 
     /** An arrival is read aloud by the real engine after consent, and a reader Stop keeps the next one quiet. */
     @Test
+    @Suppress("LongMethod") // One real-engine sequence spans consent, speech, reader Stop and the quiet window.
     fun anArrivalInAnOpenReadChatIsSpokenUntilTheReaderStops() {
         val engine = InstrumentationRegistry.getArguments().getString("ttsEngine").orEmpty()
         assumeTrue("This case requires an explicitly selected installed speech engine", engine.isNotEmpty())
