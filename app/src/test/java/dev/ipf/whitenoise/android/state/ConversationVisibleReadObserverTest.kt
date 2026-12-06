@@ -12,6 +12,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.ConversationAnchorKindFfi
+import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptPhase
@@ -19,6 +21,8 @@ import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
 import dev.ipf.whitenoise.android.ui.conversation.observeConversationVisibleReads
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -75,6 +79,45 @@ class ConversationVisibleReadObserverTest {
             state.publishConversationChatListRow(account, removed)
             assertEquals(afterDeparture + 1, cache.groupEpoch(account, row.groupIdHex))
         } finally {
+            fixture.close()
+        }
+    }
+
+    /**
+     * A window MDK reports following the latest already keeps its newest message in view, so reporting that message
+     * leaves the window alone: anchoring it there would park the window and hold back every later row, including the
+     * reader's own sends (#4805). A message below the newest is still reported.
+     */
+    @Test
+    fun theNewestMessageOfAWindowFollowingTheLatestIsNotAnchored() {
+        val row = reminderRow()
+        val fixture = fixture(row)
+        runBlocking { fixture.bootstrap() }
+        val state = fixture.appState
+        val page =
+            timelinePage(
+                timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 1uL),
+                timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 2uL),
+            )
+        val subscription = ScriptedConversationTimelineSubscription(page, anchorPage = page)
+        subscription.installedWindow =
+            InstalledConversationWindow(
+                page,
+                MarmotWindowTestFakes.conversationFrame("Following").copy(
+                    anchor = ConversationAnchorOutcomeFfi(ConversationAnchorKindFfi.LATEST, 1u),
+                ),
+            )
+        state.liveSubscriptionOverrides.conversation =
+            ScriptedConversationLiveSubscriptions(listOf(subscription), conversationTimelineTestGroup()).subscriptions
+        val controller = controller(state, row)
+        awaitTimeline(controller, subscription)
+        try {
+            assertTrue(report(controller, ConversationTimelineTestIds.MESSAGE_B, subscription))
+            assertEquals(emptyList<String>(), subscription.anchorReports)
+            assertTrue(report(controller, ConversationTimelineTestIds.MESSAGE_A, subscription))
+            assertEquals(listOf(ConversationTimelineTestIds.MESSAGE_A), subscription.anchorReports)
+        } finally {
+            controller.onCleared()
             fixture.close()
         }
     }
@@ -389,6 +432,21 @@ class ConversationVisibleReadObserverTest {
                 controller.window.readySubscription === subscription &&
                 controller.retainsTimelineRecord(ConversationTimelineTestIds.MESSAGE_B)
         }
+    }
+
+    /** Reports [messageId] off the main thread, which its page apply needs, and returns the report's result. */
+    private fun report(
+        controller: ConversationController,
+        messageId: String,
+        subscription: ScriptedConversationTimelineSubscription,
+    ): Boolean {
+        val reply =
+            CoroutineScope(Dispatchers.Default).async { controller.reportVisibleMessage(messageId, subscription) }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            advanceAndroidWork()
+            reply.isCompleted
+        }
+        return runBlocking { reply.await() }
     }
 
     /** Waits for the anchor reply to be applied before exercising the next observer transition. */

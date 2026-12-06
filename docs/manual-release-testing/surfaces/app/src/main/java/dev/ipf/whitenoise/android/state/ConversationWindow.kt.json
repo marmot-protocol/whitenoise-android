@@ -52,6 +52,14 @@
         "test_ids": [
           "CON-077"
         ]
+      },
+      {
+        "surface": "The newest message of a following window is not anchored",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationWindow.kt",
+        "anchor": "fun keepsNewestInView(",
+        "test_ids": [
+          "CON-077"
+        ]
       }
     ]
   },
