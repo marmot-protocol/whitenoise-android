@@ -247,12 +247,14 @@ internal class PinnedConversationShortcuts(
     ) = synchronized(UserEventNotificationGroup.mutationLock) {
         val old = platform.groupShortcuts(accountRef, groupIdHex)
         if (old.isEmpty() && conversationShortcutId(accountRef, groupIdHex) == null) return@synchronized
-        val ids = old.map { it.id }
-        try {
-            if (old.isNotEmpty()) platform.update(old.map { genericNotificationShortcut(context, it) })
-        } finally {
-            platform.disable(ids)
-        }
+        val redacted =
+            old.isEmpty() ||
+                runCatching {
+                    platform.update(old.map { genericNotificationShortcut(context, it) })
+                }.getOrDefault(false)
+        // A pinned shortcut keeps its label on the launcher after disablement, so it is disabled only once redacted.
+        platform.disable(old.filter { redacted || !it.isPinned }.map { it.id })
+        check(redacted) { "Pinned shortcut labels were not replaced" }
     }
 
     /** Builds privacy-checked labels and cached pixels only; it never acquires media or includes message text. */
