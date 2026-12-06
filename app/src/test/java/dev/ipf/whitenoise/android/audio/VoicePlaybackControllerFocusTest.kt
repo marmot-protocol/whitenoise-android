@@ -56,43 +56,6 @@ class VoicePlaybackControllerFocusTest {
         assertEquals(1, mediaPlayer.startCount)
     }
 
-    /** Dictation restarts only its own paused clip on the retained player, and rejects every other interruption. */
-    @Test
-    fun dictationResumeRestartsOnlyTheSamePausedClipOnItsRetainedPlayer() {
-        VoicePlaybackController.attach(RuntimeEnvironment.getApplication())
-        val mediaPlayer = TrackingVoicePlayer()
-        primeActivePlayer(mediaPlayer)
-        var preparations = 0
-        setControllerField(
-            "playerFactory",
-            VoicePlaybackPlayer.Factory { _, _ ->
-                preparations += 1
-                TrackingVoicePlayer()
-            },
-        )
-        val interruption = checkNotNull(VoicePlaybackController.pauseForInterruption())
-        val paused = VoicePlaybackController.state.value
-
-        val replacedPlayer = interruption.copy(playerToken = TrackingVoicePlayer())
-        assertFalse("another player's token", VoicePlaybackController.resumeInterrupted(replacedPlayer))
-        setPlaybackState(paused.copy(key = "other-key"))
-        assertFalse("another clip in the paused state", VoicePlaybackController.resumeInterrupted(interruption))
-        setPlaybackState(paused)
-        setControllerField("currentKey", "other-key")
-        assertFalse("another clip owns the player", VoicePlaybackController.resumeInterrupted(interruption))
-        setControllerField("currentKey", "voice-key")
-        setPlaybackState(paused.copy(isPlaying = true))
-        assertFalse("playback already resumed", VoicePlaybackController.resumeInterrupted(interruption))
-        setPlaybackState(paused)
-        assertEquals(0, mediaPlayer.startCount)
-
-        assertTrue("its own interruption", VoicePlaybackController.resumeInterrupted(interruption))
-        assertEquals(1, mediaPlayer.startCount)
-        assertSame(mediaPlayer, controllerField("player"))
-        assertEquals("resume must not prepare the clip again", 0, preparations)
-        assertTrue(VoicePlaybackController.state.value.isPlaying)
-    }
-
     /** Persistent controls resume the retained player and keep exact source ownership across pause. */
     @Test fun shellPauseResumeRetainsPlayerAndSource() {
         VoicePlaybackController.attach(RuntimeEnvironment.getApplication())

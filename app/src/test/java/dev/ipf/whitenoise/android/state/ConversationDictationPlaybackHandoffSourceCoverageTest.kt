@@ -8,7 +8,7 @@ class ConversationDictationPlaybackHandoffSourceCoverageTest {
     /**
      * Verifies AppState wires the paired capture hooks, the app-lock draft gate and foreground resume into dictation.
      * The handoff's own pause, focus and resume order is owned by ConversationDictationPlaybackHandoffTest, and the
-     * voice resume guard by VoicePlaybackControllerFocusTest.
+     * voice resume guard by VoicePlaybackDictationResumeTest.
      */
     @Test
     fun appStateUsesPairedPauseAndResumeCallbacksForDictationCapture() {

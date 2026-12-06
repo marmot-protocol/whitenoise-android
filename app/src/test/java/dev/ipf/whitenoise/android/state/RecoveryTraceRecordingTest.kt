@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -11,11 +10,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,7 +20,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
 import java.lang.reflect.Proxy
@@ -112,11 +108,10 @@ class RecoveryTraceRecordingTest {
     /** Runs [block] off runBlocking's children and idles the main looper until it completes. */
     private suspend fun completeWithMainLooper(block: suspend () -> Unit) {
         val work = CoroutineScope(Job()).async(start = CoroutineStart.UNDISPATCHED) { block() }
-        withTimeout(TIMEOUT_MILLIS) {
-            while (!work.isCompleted) {
-                shadowOf(Looper.getMainLooper()).idle()
-                delay(POLL_MILLIS)
-            }
+        try {
+            awaitConversationCondition { work.isCompleted }
+        } finally {
+            work.cancel()
         }
         work.await()
     }
@@ -155,9 +150,4 @@ class RecoveryTraceRecordingTest {
                     } as MarmotInterface,
                 ),
         )
-
-    private companion object {
-        const val TIMEOUT_MILLIS = 5_000L
-        const val POLL_MILLIS = 10L
-    }
 }
