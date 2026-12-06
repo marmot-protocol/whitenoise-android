@@ -1,10 +1,10 @@
 name: Gradle dependency submission
 
-# develop is the default branch, so its graph backs Dependabot alerts; master
-# keeps the graph of the stable pins.
+# GitHub builds the dependency graph and Dependabot alerts only from snapshots of
+# the default branch, develop; a snapshot for any other branch is discarded.
 on:
   push:
-    branches: [develop, master]
+    branches: [develop]
 
 concurrency:
   group: dependency-submission-${{ github.ref }}
