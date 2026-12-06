@@ -592,6 +592,14 @@
           "SET-077",
           "SET-078"
         ]
+      },
+      {
+        "surface": "Android notification settings link fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "private fun openAppNotificationSettings(",
+        "test_ids": [
+          "NTF-047"
+        ]
       }
     ]
   },
