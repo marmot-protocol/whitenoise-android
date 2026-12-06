@@ -20,13 +20,17 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -53,12 +57,17 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
     @Volatile
     private var markReadReturnsRow = true
 
+    /** Runs inside the next background chat-list read, then is cleared, so a test can hold that read open. */
+    @Volatile
+    private var holdBackgroundChatList: (() -> Unit)? = null
+
     private val backgroundChatListCalls = AtomicInteger(0)
     private val activeChatListCalls = AtomicInteger(0)
 
-    private fun fixture() =
+    private fun fixture(emitStartupNotification: Boolean = true) =
         NotificationBootstrapTestFixture(
             context = appContext,
+            emitStartupNotification = emitStartupNotification,
             accounts =
                 listOf(
                     account(ACTIVE_ACCOUNT, ACTIVE_ACCOUNT_ID),
@@ -68,6 +77,7 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
                 when (accountRef) {
                     BACKGROUND_ACCOUNT -> {
                         backgroundChatListCalls.incrementAndGet()
+                        holdBackgroundChatList?.also { holdBackgroundChatList = null }?.invoke()
                         backgroundChatListFailure?.let { throw it }
                         backgroundRows
                     }
@@ -281,9 +291,89 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
             }
         }
 
+    /**
+     * A bulk refresh first stops presenting counts the summary could not confirm, then drops its slower exact fold
+     * when the account list it started from is no longer current.
+     */
+    @Test
+    fun bulkRefreshPublishesFreshnessFirstAndDropsAnExactFoldFromAStaleList() =
+        runTest {
+            withFixture { fixture ->
+                val appState = fixture.appState
+                fixture.bootstrapAndRefresh()
+                awaitCondition("background dot lights from its own unread") {
+                    appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT)
+                }
+                backgroundRows = listOf(readRow())
+                val entered = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                holdBackgroundChatList = {
+                    entered.countDown()
+                    release.await()
+                }
+                val listCurrent = AtomicBoolean(true)
+
+                coroutineScope {
+                    val refresh =
+                        async(Dispatchers.Default) {
+                            appState.refreshAccountUnreadCounts(stillCurrent = listCurrent::get)
+                        }
+                    try {
+                        awaitCondition("the exact fold reads the background rows") { entered.count == 0L }
+                        // The summary query is unavailable, so its interim pass leaves the count unconfirmed.
+                        assertFalse(
+                            "interim freshness must land before the exact fold",
+                            appState.accountShowsUnreadDot(BACKGROUND_ACCOUNT),
+                        )
+                        assertEquals(2uL, appState.unreadCountForAccount(BACKGROUND_ACCOUNT))
+                        listCurrent.set(false)
+                    } finally {
+                        // A failed assertion must not leave the refresh parked on the held read.
+                        release.countDown()
+                    }
+                    refresh.await()
+                }
+
+                assertEquals(
+                    "an exact fold from a stale account list must not publish",
+                    AccountUnreadFreshness.UNKNOWN,
+                    appState.accountUnreadStore.values
+                        .getValue(BACKGROUND_ACCOUNT)
+                        .freshness,
+                )
+                assertEquals(2uL, appState.unreadCountForAccount(BACKGROUND_ACCOUNT))
+            }
+        }
+
+    /** Failed unread reads log a fixed line, without the failure, its text or the account. */
+    @Test
+    fun failedUnreadReadsLogNoFailureDetailOrAccount() =
+        runTest {
+            // No startup notification, so every app-state line below comes from the refresh.
+            withFixture(emitStartupNotification = false) { fixture ->
+                val appState = fixture.appState
+                fixture.bootstrapAndRefresh()
+                backgroundChatListFailure = RuntimeException("private detail")
+                ShadowLog.reset()
+
+                pumpingMainLooper { appState.refreshAccountUnreadCounts() }
+
+                // The refresh logs exactly the two fixed failure lines, with no throwable, so no other line can leak.
+                val logs = ShadowLog.getLogsForTag("DMAppState")
+                assertEquals(
+                    listOf("account unread refresh failed", "account unread summary refresh failed"),
+                    logs.map { it.msg }.sorted(),
+                )
+                logs.forEach { assertNull(it.msg, it.throwable) }
+            }
+        }
+
     /** Closes each fixture even when an assertion or awaited production callback fails. */
-    private suspend fun withFixture(block: suspend (NotificationBootstrapTestFixture) -> Unit) {
-        val fixture = fixture()
+    private suspend fun withFixture(
+        emitStartupNotification: Boolean = true,
+        block: suspend (NotificationBootstrapTestFixture) -> Unit,
+    ) {
+        val fixture = fixture(emitStartupNotification)
         try {
             block(fixture)
         } finally {
