@@ -40,13 +40,12 @@ internal fun jpegWithPrivateMetadata(folder: TemporaryFolder): ByteArray {
     assertTrue(source.latLong != null)
     val payload = (XMP_NAMESPACE + "<x:xmpmeta>$PRIVATE_XMP_MARKER</x:xmpmeta>").toByteArray(Charsets.ISO_8859_1)
     val segmentLength = payload.size + 2
-    val withXmp =
-        ByteArrayOutputStream().apply {
-            write(exifBytes, 0, 2)
-            write(byteArrayOf(0xff.toByte(), 0xe1.toByte(), (segmentLength shr 8).toByte(), segmentLength.toByte()))
-            write(payload)
-            write(exifBytes, 2, exifBytes.size - 2)
-        }.toByteArray()
+    val out = ByteArrayOutputStream()
+    out.write(exifBytes, 0, 2)
+    out.write(byteArrayOf(0xff.toByte(), 0xe1.toByte(), (segmentLength shr 8).toByte(), segmentLength.toByte()))
+    out.write(payload)
+    out.write(exifBytes, 2, exifBytes.size - 2)
+    val withXmp = out.toByteArray()
     assertTrue(withXmp.carriesXmpMarker())
     return withXmp
 }
@@ -72,11 +71,11 @@ private fun pngChunk(
 ): ByteArray {
     val typeAndData = type.toByteArray(Charsets.ISO_8859_1) + data
     val crc = CRC32().apply { update(typeAndData) }.value
-    return ByteArrayOutputStream().apply {
-        write(u32(data.size.toLong()))
-        write(typeAndData)
-        write(u32(crc))
-    }.toByteArray()
+    val out = ByteArrayOutputStream()
+    out.write(u32(data.size.toLong()))
+    out.write(typeAndData)
+    out.write(u32(crc))
+    return out.toByteArray()
 }
 
 private fun u32(value: Long): ByteArray = ByteArray(4) { (value shr (24 - 8 * it)).toByte() }

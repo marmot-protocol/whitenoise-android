@@ -203,7 +203,8 @@ class CustomEmojiStoreTest {
             val directory = folder.newFolder("emoji")
             val saved = CustomEmojiStore(directory).save("flat", image(Bitmap.CompressFormat.PNG))
             assertEquals(CustomEmojiSaveResult.Saved, saved)
-            assertTrue(CustomEmojiStore(directory).apply { load() }.emoji[":flat:"]!!.image.width > 0)
+            val reloaded = CustomEmojiStore(directory).apply { load() }
+            assertTrue(reloaded.emoji.getValue(":flat:").image.width > 0)
         }
 
     /** A GIF animation loses its comment block but keeps both frames. */
