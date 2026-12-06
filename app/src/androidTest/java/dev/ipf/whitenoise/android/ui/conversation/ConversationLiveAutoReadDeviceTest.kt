@@ -95,8 +95,7 @@ class ConversationLiveAutoReadDeviceTest {
     private fun InstrumentedConversationFixture.arrival(
         index: Int,
         text: String,
-    ): TimelineMessageRecordFfi =
-        instrumentedTimelineRecord(index = index, idOffset = idOffset, plaintext = text, media = null)
+    ): TimelineMessageRecordFfi = instrumentedTimelineRecord(index = index, idOffset = idOffset, plaintext = text, media = null)
 
     private fun InstrumentedConversationFixture.publish(vararg arrivals: TimelineMessageRecordFfi) {
         subscription.emit(TimelinePageFfi(messages = records + arrivals, hasMoreBefore = false, hasMoreAfter = false))
