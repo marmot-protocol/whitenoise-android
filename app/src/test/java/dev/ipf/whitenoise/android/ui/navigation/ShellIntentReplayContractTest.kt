@@ -78,6 +78,33 @@ class ShellIntentReplayContractTest {
     private val liveActivities = mutableListOf<ActivityController<MainActivity>>()
 
     /**
+     * A profile link opened during onboarding waits for Ready, survives an Activity recreation in between, and is
+     * presented once (#4186).
+     */
+    @Test
+    fun aProfileLinkOpenedDuringOnboardingSurvivesRecreationAndIsPresentedOnce() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val uri = Uri.parse("whitenoise://profile/$INVITER_NPUB")
+        val link = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java)
+
+        withLaunchedActivity(link, initialPhase = AppPhase.Onboarding) { activity, fixture ->
+            val app = fixture.appState
+            assertNull(activity.get().intent.data)
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertNull("onboarding holds the link", app.pendingProfileNpub)
+
+            relaunchWithCurrentIntent(activity)
+            composeRule.runOnIdle { setPhase(app, AppPhase.Ready) }
+            awaitCondition { app.pendingProfileNpub == INVITER_NPUB }
+            val presentationId = app.pendingProfilePresentationId
+
+            relaunchWithCurrentIntent(activity)
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertEquals("recreation must not present it again", presentationId, app.pendingProfilePresentationId)
+        }
+    }
+
+    /**
      * A handled profile link is one-shot: recreating the Activity does not present the profile again, so it cannot
      * advance the route generation and close an account chooser restored since (#4186).
      */
