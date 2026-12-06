@@ -1056,6 +1056,7 @@
         <item quantity="other">%1$d Nachrichten löschen?</item>
     </plurals>
     <string name="batch_delete_scope_choice">Blende diese Nachrichten in der Chatansicht dieses Profils auf diesem Gerät aus oder lösche sie für alle im Chat. Das Löschen für alle kann nicht rückgängig gemacht werden.</string>
+    <string name="batch_delete_mixed_scope">„Für mich löschen“ blendet alle ausgewählten Nachrichten in der Chatansicht dieses Profils auf diesem Gerät aus. „Für alle löschen“ löscht %1$d für alle und blendet %2$d in dieser Ansicht aus. Das Löschen für alle kann nicht rückgängig gemacht werden.</string>
     <plurals name="batch_delete_local_only">
         <item quantity="one">Dadurch wird %1$d Nachricht in der Chatansicht dieses Profils auf diesem Gerät ausgeblendet. Andere können sie weiterhin sehen.</item>
         <item quantity="other">Dadurch werden %1$d Nachrichten in der Chatansicht dieses Profils auf diesem Gerät ausgeblendet. Andere können sie weiterhin sehen.</item>

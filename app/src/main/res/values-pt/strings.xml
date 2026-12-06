@@ -1058,6 +1058,7 @@
         <item quantity="other">Excluir %1$d mensagens?</item>
     </plurals>
     <string name="batch_delete_scope_choice">Oculte estas mensagens da conversa para este perfil neste dispositivo ou exclua-as para todos na conversa. A exclusão para todos não pode ser desfeita.</string>
+    <string name="batch_delete_mixed_scope">“Excluir para mim” oculta todas as mensagens selecionadas da conversa para este perfil neste dispositivo. “Excluir para todos” exclui %1$d para todos e oculta %2$d nesta conversa. A exclusão para todos não pode ser desfeita.</string>
     <plurals name="batch_delete_local_only">
         <item quantity="one">Isso oculta %1$d mensagem da conversa para este perfil neste dispositivo. As outras pessoas ainda podem vê-la.</item>
         <item quantity="other">Isso oculta %1$d mensagens da conversa para este perfil neste dispositivo. As outras pessoas ainda podem vê-las.</item>

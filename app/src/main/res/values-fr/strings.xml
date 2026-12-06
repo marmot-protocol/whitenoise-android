@@ -1058,6 +1058,7 @@
         <item quantity="other">Supprimer %1$d messages ?</item>
     </plurals>
     <string name="batch_delete_scope_choice">Masquez ces messages dans la discussion pour ce profil sur cet appareil ou supprimez-les pour tout le monde. La suppression pour tout le monde est irréversible.</string>
+    <string name="batch_delete_mixed_scope">« Supprimer pour moi » masque tous les messages sélectionnés dans la discussion pour ce profil sur cet appareil. « Supprimer pour tout le monde » en supprime %1$d pour tout le monde et en masque %2$d dans cette discussion. La suppression pour tout le monde est irréversible.</string>
     <plurals name="batch_delete_local_only">
         <item quantity="one">Cela masque %1$d message dans la discussion pour ce profil sur cet appareil. Les autres peuvent toujours le voir.</item>
         <item quantity="other">Cela masque %1$d messages dans la discussion pour ce profil sur cet appareil. Les autres peuvent toujours les voir.</item>

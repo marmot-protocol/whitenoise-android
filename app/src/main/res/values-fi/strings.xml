@@ -1371,6 +1371,7 @@
         <item quantity="other">Poistetaanko %1$d viestiä?</item>
     </plurals>
     <string name="batch_delete_scope_choice">Piilota nämä viestit tämän profiilin keskustelunäkymästä tällä laitteella tai poista ne kaikilta keskustelussa. Poistoa kaikilta ei voi kumota.</string>
+    <string name="batch_delete_mixed_scope">Poista minulta -toiminto piilottaa kaikki valitut viestit tämän profiilin keskustelunäkymästä tällä laitteella. Poista kaikilta -toiminto poistaa %1$d kaikilta ja piilottaa %2$d tästä näkymästä. Poistoa kaikilta ei voi kumota.</string>
     <plurals name="batch_delete_local_only">
         <item quantity="one">Tämä piilottaa %1$d viestin tämän profiilin keskustelunäkymästä tällä laitteella. Muut voivat edelleen nähdä sen.</item>
         <item quantity="other">Tämä piilottaa %1$d viestiä tämän profiilin keskustelunäkymästä tällä laitteella. Muut voivat edelleen nähdä ne.</item>

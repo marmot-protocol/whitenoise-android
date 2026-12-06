@@ -1058,6 +1058,7 @@
         <item quantity="other">¿Eliminar %1$d mensajes?</item>
     </plurals>
     <string name="batch_delete_scope_choice">Oculta estos mensajes en la vista del chat de este perfil en este dispositivo o elimínalos para todos en el chat. Eliminarlos para todos no se puede deshacer.</string>
+    <string name="batch_delete_mixed_scope">«Eliminar para mí» oculta todos los mensajes seleccionados en la vista del chat de este perfil en este dispositivo. «Eliminar para todos» elimina %1$d para todos y oculta %2$d en esta vista. Eliminar mensajes para todos no se puede deshacer.</string>
     <plurals name="batch_delete_local_only">
         <item quantity="one">Esto oculta %1$d mensaje en la vista del chat de este perfil en este dispositivo. Las demás personas aún pueden verlo.</item>
         <item quantity="other">Esto oculta %1$d mensajes en la vista del chat de este perfil en este dispositivo. Las demás personas aún pueden verlos.</item>

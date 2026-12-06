@@ -1056,6 +1056,7 @@
         <item quantity="other">%1$d mesaj silinsin mi?</item>
     </plurals>
     <string name="batch_delete_scope_choice">Bu mesajları bu cihazda bu profilin sohbet akışından gizleyin veya sohbetteki herkes için silin. Herkes için silme geri alınamaz.</string>
+    <string name="batch_delete_mixed_scope">“Benim için sil” seçili tüm mesajları bu cihazda bu profilin sohbet akışından gizler. “Herkes için sil” %1$d mesajı herkes için siler ve %2$d mesajı bu akıştan gizler. Herkes için silme geri alınamaz.</string>
     <plurals name="batch_delete_local_only">
         <item quantity="one">Bu, %1$d mesajı bu cihazda bu profilin sohbet akışından gizler. Diğer kişiler mesajı görmeye devam edebilir.</item>
         <item quantity="other">Bu, %1$d mesajı bu cihazda bu profilin sohbet akışından gizler. Diğer kişiler mesajları görmeye devam edebilir.</item>

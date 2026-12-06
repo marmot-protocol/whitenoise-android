@@ -1040,6 +1040,7 @@
         <item quantity="other">删除 %1$d 条消息？</item>
     </plurals>
     <string name="batch_delete_scope_choice">在此设备上当前个人资料的聊天界面中隐藏这些消息，或为聊天中的所有人删除它们。为所有人删除后无法撤销。</string>
+    <string name="batch_delete_mixed_scope">“仅为我删除”会在此设备上当前个人资料的聊天界面中隐藏所有选中的消息。“为所有人删除”会为所有人删除 %1$d 条消息，并在此聊天界面中隐藏 %2$d 条。为所有人删除后无法撤销。</string>
     <plurals name="batch_delete_local_only">
         <item quantity="other">这会在此设备上当前个人资料的聊天界面中隐藏 %1$d 条消息。其他人仍可看到。</item>
     </plurals>

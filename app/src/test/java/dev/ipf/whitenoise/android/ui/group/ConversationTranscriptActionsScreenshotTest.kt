@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,19 +43,15 @@ class ConversationTranscriptActionsScreenshotTest {
         var shares = 0
         var saves = 0
         showActions(onShare = { shares++ }, onSave = { saves++ })
-        composeRule
-            .onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.conversation_transcript_scope))
-            .assertIsDisplayed()
-        composeRule
-            .onNodeWithTag("chat_info.share_transcript")
-            .assertIsDisplayed()
-            .assertIsEnabled()
-            .performClick()
-        composeRule
-            .onNodeWithTag("chat_info.save_transcript")
-            .assertIsDisplayed()
-            .assertIsEnabled()
-            .performClick()
+        val disclosure = RuntimeEnvironment.getApplication().getString(R.string.conversation_transcript_scope)
+        val scope = composeRule.onNodeWithText(disclosure).assertIsDisplayed()
+        val share = composeRule.onNodeWithTag("chat_info.share_transcript").assertIsDisplayed().assertIsEnabled()
+        val save = composeRule.onNodeWithTag("chat_info.save_transcript").assertIsDisplayed().assertIsEnabled()
+        val scopeBottom = scope.fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue(scopeBottom <= share.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(scopeBottom <= save.fetchSemanticsNode().boundsInRoot.top)
+        share.performClick()
+        save.performClick()
         assertEquals(1, shares)
         assertEquals(1, saves)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_transcript_actions_available_light.png")
