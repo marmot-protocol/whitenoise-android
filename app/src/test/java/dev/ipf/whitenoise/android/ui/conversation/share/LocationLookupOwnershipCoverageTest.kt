@@ -27,15 +27,14 @@ class LocationLookupOwnershipCoverageTest {
     }
 
     /**
-     * A drag or pinch retires the lookup from MapLibre's synchronous gesture callbacks, so a lookup
-     * finishing before the first camera callback cannot move the map away from the user's pan.
+     * Any touch on the map retires the lookup before MapLibre sees it, so a lookup finishing before
+     * the first camera callback cannot move the map away from a drag, pinch or double-tap.
      */
     @Test
     fun gestureStartRetiresTheLookupBeforeCameraCallbacks() {
         assertTrue("gesture start retires the lookup", "lookups.retire()" in picker.functionBody("onGestureStart"))
         val map = appModuleSource("$SHARE/PickerMap.kt").functionBody("PickerMap")
-        assertTrue("drags report their start", "addOnMoveListener(" in map)
-        assertTrue("pinches report their start", "addOnScaleListener(" in map)
+        assertTrue("every touch reports its start", "onTouchStart { currentOnGestureStart() }" in map)
     }
 
     /** A locate moves the camera instantly, so a tap cannot stop it short of the shown location. */

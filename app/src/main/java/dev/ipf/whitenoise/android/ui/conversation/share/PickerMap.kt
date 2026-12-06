@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.conversation.share
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,6 +17,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -23,8 +27,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.gestures.MoveGestureDetector
-import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
@@ -76,23 +78,17 @@ internal class PickerMapController {
     }
 }
 
-/** Reports only the start of a drag or pinch. */
-private class PickerGestureStart(
-    private val onStart: () -> Unit,
-) : MapLibreMap.OnMoveListener,
-    MapLibreMap.OnScaleListener {
-    override fun onMoveBegin(detector: MoveGestureDetector) = onStart()
-
-    override fun onMove(detector: MoveGestureDetector) = Unit
-
-    override fun onMoveEnd(detector: MoveGestureDetector) = Unit
-
-    override fun onScaleBegin(detector: StandardScaleGestureDetector) = onStart()
-
-    override fun onScale(detector: StandardScaleGestureDetector) = Unit
-
-    override fun onScaleEnd(detector: StandardScaleGestureDetector) = Unit
-}
+/**
+ * Calls [onTouch] when a finger first touches this element, before any child view receives the
+ * event. Every map gesture, including double-tap zoom, starts with that touch.
+ */
+internal fun Modifier.onTouchStart(onTouch: () -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            onTouch()
+        }
+    }
 
 private fun LatLng.toSharedLocation() = SharedLocation(latitude, longitude, null)
 
@@ -158,8 +154,8 @@ private class PickerMapLifecycle(
 /**
  * The picker's map. It requests only the tiles and fonts allowed by [PickerMapRequestPolicy], keeps
  * no tile cache on disk, and makes no request at all when [online] is false or the disk cache
- * could not be turned off. [onGestureStart] runs as soon as a drag or pinch begins, before the
- * camera reports any movement. [onUserPan] receives the new center while the user moves the map;
+ * could not be turned off. [onGestureStart] runs when a finger touches the map, before MapLibre
+ * sees the touch or the camera reports any movement. [onUserPan] receives the new center while the user moves the map;
  * camera moves made by the app do not count.
  */
 @Suppress("FunctionNaming")
@@ -187,9 +183,6 @@ internal fun PickerMap(
         var userGesture = false
         mapView.getMapAsync { ready ->
             if (disposed) return@getMapAsync
-            // Gesture listeners run synchronously from the touch handler; camera callbacks arrive later.
-            ready.addOnMoveListener(PickerGestureStart { currentOnGestureStart() })
-            ready.addOnScaleListener(PickerGestureStart { currentOnGestureStart() })
             ready.addOnCameraMoveStartedListener { reason ->
                 userGesture = reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
             }
@@ -224,5 +217,5 @@ internal fun PickerMap(
     }
     LaunchedEffect(map, styleJson) { map?.setStyle(Style.Builder().fromJson(styleJson)) }
 
-    AndroidView(factory = { mapView }, modifier = modifier)
+    AndroidView(factory = { mapView }, modifier = modifier.onTouchStart { currentOnGestureStart() })
 }

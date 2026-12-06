@@ -79,12 +79,12 @@ internal fun LocationPickerScreen(
         val camera = remember { PickerMapController() }
 
         fun onGestureStart() {
-            // A manual selection wins over any lookup still in flight, from the first touch movement.
+            // A manual selection wins over any lookup still in flight, from the first touch.
             lookups.retire()
         }
 
         fun onUserPan(center: SharedLocation) {
-            // Double-tap zoom has no gesture-start callback, so a reported pan retires the lookup too.
+            // Mouse-wheel zoom moves the camera without a touch, so a reported pan retires the lookup too.
             lookups.retire()
             selectedCenter = center
         }
