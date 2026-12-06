@@ -329,6 +329,7 @@ class TtsAutoReadWiringCoverageTest {
         assertEquals(3, Regex("""readAloudFollow\.suspendForDirectDrag\(\)""").findAll(screen + rows).count())
     }
 
+    /** Speak-from-here builds its bounded entries through the shared helper and never takes the manual speech path. */
     @Test
     fun speakFromHereClaimsAutoReadOwnershipThroughAppState() {
         val source = source("ui/conversation/messages/MessageBubbleReadAloud.kt")
@@ -385,6 +386,7 @@ class TtsAutoReadWiringCoverageTest {
         )
     }
 
+    /** Literal-code mode applies only to the first, selected speak-from-here entry. */
     @Test
     fun literalCodeModeAppliesOnlyToTheSelectedSpeakFromHereEntry() {
         val source = source("ui/conversation/messages/MessageBubbleReadAloud.kt")

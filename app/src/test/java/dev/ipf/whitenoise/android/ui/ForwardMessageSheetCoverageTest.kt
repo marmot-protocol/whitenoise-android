@@ -38,6 +38,7 @@ class ForwardMessageSheetCoverageTest {
         assertFalse(dismissed)
     }
 
+    /** The forward picker lays out full height with a sticky action and never uses a draggable sheet. */
     @Test
     fun forwardingUsesAFullScreenPickerWithAStickyAction() {
         val source = forwardPickerSource().readText()

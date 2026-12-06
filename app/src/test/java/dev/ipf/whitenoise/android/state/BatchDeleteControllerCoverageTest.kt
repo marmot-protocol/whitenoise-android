@@ -26,6 +26,9 @@ class BatchDeleteControllerCoverageTest {
         )
     }
 
+    /**
+     * Batch-delete state resets with its conversation owner, admits one attempt at a time and survives cancellation.
+     */
     @Test
     fun batchDeleteRetryStateIsScopedToConversationOwnerAndGuardsRecomposition() {
         val conversation = source.conversationScreenSource().readText().replace(Regex("\\s+"), " ")

@@ -19,6 +19,9 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         ).firstOrNull(File::isFile)?.readText() ?: error("Missing WhiteNoiseApp.kt source file")
     }
 
+    /**
+     * The unlock prompt is attached in onCreate before Compose, and a request reuses it instead of building a new one.
+     */
     @Test
     fun biometricPromptIsInstalledBeforeComposeAndNotConstructedByTheLaunchFunction() {
         val installIndex = source.indexOf("installAppUnlockPrompt()")
@@ -78,6 +81,7 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         assertTrue(requestBody.contains("replaceExistingHost = false"))
     }
 
+    /** Every terminal prompt callback acts only for its own session and host, and ignores stale results. */
     @Test
     fun everyTerminalCallbackIsBoundToTheCurrentSession() {
         val callbackBody = functionBody("createAppUnlockPrompt")
