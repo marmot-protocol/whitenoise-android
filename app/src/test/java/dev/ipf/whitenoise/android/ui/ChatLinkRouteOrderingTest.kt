@@ -153,7 +153,8 @@ class ChatLinkRouteOrderingTest {
 
     /**
      * A delivered link stays saved, through process death, until it settles or a newer route or in-app link supersedes
-     * it. Settling another link leaves it pending. Only that saved link is routed again by a recreated Activity (#4186).
+     * it. Settling another link leaves it pending. Only that saved link is routed again by a recreated Activity
+     * (#4186).
      */
     @Test
     fun aLinkStaysPendingOnlyUntilItSettlesOrIsSuperseded() {
