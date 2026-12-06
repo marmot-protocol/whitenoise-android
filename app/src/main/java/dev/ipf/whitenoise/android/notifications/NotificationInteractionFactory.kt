@@ -91,6 +91,7 @@ internal class NotificationInteractionFactory(
             ).setContextual(true)
             .setAllowGeneratedReplies(false)
             .setShowsUserInterface(false)
+            .setAuthenticationRequired(true)
             .build()
 
     fun replyNotificationAction(
@@ -151,6 +152,8 @@ internal class NotificationInteractionFactory(
                 actionPendingIntent(actionTarget, NotificationActionKind.MARK_READ),
             ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
             .setShowsUserInterface(false)
+            // On Android 12 and later a locked device must unlock before the action runs.
+            .setAuthenticationRequired(true)
             .build()
 
     private fun actionPendingIntent(
