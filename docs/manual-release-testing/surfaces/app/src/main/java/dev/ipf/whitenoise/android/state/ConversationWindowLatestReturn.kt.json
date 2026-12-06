@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-077"
         ]
+      },
+      {
+        "surface": "A following window parks only while the reader is still settled in history",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationWindowLatestReturn.kt",
+        "anchor": "internal suspend fun ConversationController.parkFollowingWindowAt(",
+        "test_ids": [
+          "CON-077"
+        ]
       }
     ]
   },

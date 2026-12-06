@@ -9,7 +9,7 @@ import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.markPagingEvent
-import dev.ipf.whitenoise.android.state.reportVisibleMessage
+import dev.ipf.whitenoise.android.state.parkFollowingWindowAt
 import dev.ipf.whitenoise.android.state.returnParkedWindowToLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -67,7 +67,11 @@ internal suspend fun collectNewerPagingRequests(
                         .readingLayoutInfo()
                         .visibleItemsInfo
                         .firstNotNullOfOrNull { conversationAnchorMessageId(it.key) }
-                        ?.let { controller.reportVisibleMessage(it) }
+                        ?.let { messageId ->
+                            controller.parkFollowingWindowAt(messageId, request.revision) {
+                                settledInHistory(scrollCoordinator, timelineViewport)
+                            }
+                        }
                 NewestEdgeRequest.None -> Unit
             }
         }

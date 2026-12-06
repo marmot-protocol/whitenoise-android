@@ -50,6 +50,9 @@ internal class ConversationTimelineViewport(
     private var measuredNativeLayout: LazyListLayoutInfo? = null
     val senderGapMeasurements = ConversationSenderGapMeasurements()
 
+    /** Whether a drag, fling or programmatic scroll is still moving the transcript. */
+    val scrollInProgress: Boolean get() = listState.isScrollInProgress
+
     /** A committed controller page is presentable only after its matching composition has measured. */
     fun hasMeasuredTimeline(publication: List<TimelineMessage>): Boolean = measuredTimelinePublication === publication
 

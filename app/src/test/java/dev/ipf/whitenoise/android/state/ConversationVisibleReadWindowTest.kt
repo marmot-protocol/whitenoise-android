@@ -132,6 +132,35 @@ class ConversationVisibleReadWindowTest {
             assertTrue(controller.window.followsLatest)
         }
 
+    /**
+     * A park that waited for the window's lock must not act on a newer window, such as one a Jump to newest installed
+     * meanwhile, nor once the reader has left history; only the following window it was asked for parks.
+     */
+    @Test
+    fun aParkActsOnlyOnTheFollowingWindowItWasAskedFor() =
+        withWindow(ConversationAnchorKindFfi.LATEST) { _, controller, subscription ->
+            val seen = checkNotNull(subscription.installedWindow).frame.revision
+            val older = seen.copy(sequence = seen.sequence - 1uL)
+            assertFalse(offMain { controller.parkFollowingWindowAt(MESSAGE_A, older) { true } })
+            assertFalse(offMain { controller.parkFollowingWindowAt(MESSAGE_A, seen) { false } })
+            assertEquals(emptyList<String>(), subscription.anchorReports)
+            assertTrue(offMain { controller.parkFollowingWindowAt(MESSAGE_A, seen) { true } })
+            assertEquals(listOf(MESSAGE_A), subscription.anchorReports)
+        }
+
+    /**
+     * A row kept on screen from earlier paging can lie older than MDK's window, which cannot anchor on it; the window
+     * then parks at its own oldest row, so arrivals stop sliding it toward the reader's row.
+     */
+    @Test
+    fun aParkFromARowOlderThanTheWindowAnchorsItsOldestRow() =
+        withWindow(ConversationAnchorKindFfi.LATEST) { _, controller, subscription ->
+            val seen = checkNotNull(subscription.installedWindow).frame.revision
+            val olderThanWindow = "d0".repeat(32)
+            assertTrue(offMain { controller.parkFollowingWindowAt(olderThanWindow, seen) { true } })
+            assertEquals(listOf(MESSAGE_A), subscription.anchorReports)
+        }
+
     /** Reports [messageId] off the main thread, which its page apply needs, and returns the report's result. */
     private fun report(
         controller: ConversationController,

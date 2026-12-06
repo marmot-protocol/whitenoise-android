@@ -24,10 +24,8 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Unchanged
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 /** Rows requested per conversation page and at opening; MDK accepts 1–200 and retains at most 200. */
 internal const val CONVERSATION_WINDOW_MAX_ROWS: UInt = 200u
@@ -505,29 +503,12 @@ internal suspend fun ConversationController.reportVisibleMessage(
 ): Boolean =
     timelineSubscriptionActiveCallMutex.withLock {
         val handle = expectedSubscription ?: return@withLock false
-
-        fun ownsHandle(): Boolean =
-            synchronized(liveSubscriptionLock) {
-                !accountTeardownRequested && timelineSubscription === handle && window.readySubscription === handle
-            }
-        if (!ownsHandle() || !retainsTimelineRecord(messageIdHex)) return@withLock false
+        if (!ownsTimelineHandle(handle) || !retainsTimelineRecord(messageIdHex)) return@withLock false
         val installed = handle.latestInstalledWindow()
         if (installed?.keepsNewestInView(messageIdHex, newestWhenSeen) == true) {
             return@withLock true
         }
-        val anchored = withContext(Dispatchers.IO) { handle.setVisibleAnchor(messageIdHex) } ?: return@withLock false
-        if (!ownsHandle()) return@withLock false
-        // Inside the lock, like the report itself: the re-centred window's card rows are read before it shows
-        // (#2238), only when it brings ones not on screen, typically 23–36 ms and at most the card budget.
-        val page = warmLaterPageEventCards(anchored, anchorMessageId = messageIdHex)
-        if (!ownsHandle()) return@withLock false
-        withContext(Dispatchers.Main.immediate) {
-            // The native call is IO; installing its page is a main-thread commit.
-            // Dispatch may suspend, so a retired owner must be rejected here too.
-            if (!ownsHandle()) return@withContext false
-            applyTimelinePage(page, replaceWindow = false, updatePagination = true, reconcileNewExtendedRecords = true)
-            true
-        }
+        anchorWindowAt(handle, messageIdHex)
     }
 
 /** Replaces a bounded history window with its newest page, reporting whether the newest edge is ready. */

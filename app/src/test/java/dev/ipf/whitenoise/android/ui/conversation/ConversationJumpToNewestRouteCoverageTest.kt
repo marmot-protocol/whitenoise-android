@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -10,11 +12,11 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
@@ -42,9 +44,11 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -151,19 +155,34 @@ class ConversationJumpToNewestRouteCoverageTest {
     /**
      * A window that follows the latest trims its oldest rows as new ones arrive, and the read observer never reports a
      * reader moving back up. Settling in history therefore parks the window at a row the reader can see, so arrivals
-     * are held back instead of trimming the rows they are reading (#4805).
+     * are held back instead of trimming the rows they are reading (#4805). A finger still on the glass has not settled.
      */
     @Test
     fun settlingInHistoryParksAFollowingWindowAtAVisibleRow() {
         mountAtLiveTail(opening = ConversationAnchorKindFfi.LATEST)
         val scripted = checkNotNull(timeline)
-        composeRule.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown(startY = top + 40f, endY = bottom) }
+        val installed = checkNotNull(scripted.installedWindow)
+        scripted.anchorReplies += installed.page
+        scripted.beforeAnchorReply = {
+            val revision = installed.frame.revision.let { it.copy(sequence = it.sequence + 1uL) }
+            val retained = windowFrame(ConversationAnchorKindFfi.RETAINED).copy(revision = revision)
+            scripted.installedWindow = InstalledConversationWindow(installed.page, retained)
+        }
+        val list = composeRule.onNode(hasScrollToIndexAction())
+        list.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, height * 0.8f))
+        }
+        settle(30)
+        assertEquals("a drag still under the finger must not park", emptyList<String>(), scripted.anchorReports)
+        list.performTouchInput { up() }
         settle(90)
         assertTrue(evidence.viewport?.mode is ConversationScrollMode.ReadingHistory)
         assertEquals("the window must park once", 1, scripted.anchorReports.size)
         val parkedAt = scripted.anchorReports.single()
-        assertTrue(parkedAt in history.map { it.messageIdHex })
         assertNotEquals("parked away from the newest message", history.last().messageIdHex, parkedAt)
+        composeRule.onNodeWithTag(messageBubbleRowTestTag(parkedAt), useUnmergedTree = true).assertIsDisplayed()
+        assertFalse(checkNotNull(controller).window.followsLatest)
     }
 
     /** A message arriving while the reader follows the newest one never parks a window that follows the latest. */

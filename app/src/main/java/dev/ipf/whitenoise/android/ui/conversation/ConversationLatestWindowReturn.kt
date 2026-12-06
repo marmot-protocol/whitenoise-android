@@ -109,9 +109,18 @@ internal fun newestEdgeRequest(
             anchored = anchored,
             pageInFlight = pageInFlight,
             windowFollowsLatest = frame?.anchor?.kind == ConversationAnchorKindFfi.LATEST,
-            readingHistory = scrollCoordinator.mode is ConversationScrollMode.ReadingHistory,
+            readingHistory = settledInHistory(scrollCoordinator, timelineViewport),
             newestMessageVisible = newestMessageVisible,
         ) -> NewestEdgeRequest.Park(frame?.revision)
         else -> NewestEdgeRequest.None
     }
 }
+
+/**
+ * Whether the reader has settled in history: a gesture enters reading mode as the finger lands, so a drag or fling
+ * still moving the transcript does not count yet.
+ */
+internal fun settledInHistory(
+    scrollCoordinator: ConversationScrollCoordinator,
+    timelineViewport: ConversationTimelineViewport,
+): Boolean = scrollCoordinator.mode is ConversationScrollMode.ReadingHistory && !timelineViewport.scrollInProgress

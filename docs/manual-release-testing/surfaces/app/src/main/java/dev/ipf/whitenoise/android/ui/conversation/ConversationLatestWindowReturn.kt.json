@@ -18,6 +18,14 @@
         "test_ids": [
           "CON-077"
         ]
+      },
+      {
+        "surface": "A drag or fling in progress has not settled in history",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLatestWindowReturn.kt",
+        "anchor": "internal fun settledInHistory(",
+        "test_ids": [
+          "CON-077"
+        ]
       }
     ]
   },
