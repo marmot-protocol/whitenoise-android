@@ -132,7 +132,7 @@ def main(argv=None):
         identities, names = read_apk_methods(args.apk)
         counts, stale_by_class, examples = classify(args.profile.read_text().splitlines(), identities, names,
                                                     args.prefix)
-    except BudgetInputError as error:
+    except (BudgetInputError, OSError, UnicodeDecodeError) as error:
         print(f'Baseline Profile drift: {error}', file=sys.stderr)
         return EXIT_INPUT
     if not counts['current']:
@@ -150,4 +150,10 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    # CI reads exit 1 as measured drift and only warns on it outside nightly runs, so any other
+    # failure must exit with the input-error status that fails every event.
+    try:
+        sys.exit(main())
+    except Exception as error:  # noqa: BLE001
+        print(f'Baseline Profile drift: {error!r}', file=sys.stderr)
+        sys.exit(EXIT_INPUT)

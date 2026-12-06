@@ -113,6 +113,15 @@ class DriftTest(unittest.TestCase):
         self.assertEqual(fixture.run()[0], EXIT_INPUT)
         self.assertFalse(fixture.summary.exists())
 
+    def test_an_unreadable_profile_is_an_input_error_without_a_report(self):
+        fixture = self.fixture(CURRENT)
+        fixture.profile.write_bytes(b'\xff\xfeHLa;->a()V\n')
+        code, out, err = fixture.run()
+        self.assertEqual(code, EXIT_INPUT)
+        self.assertIn('Baseline Profile drift:', err)
+        self.assertEqual(out, '')
+        self.assertFalse(fixture.summary.exists())
+
 
 if __name__ == '__main__':
     unittest.main()
