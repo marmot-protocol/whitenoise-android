@@ -11,8 +11,9 @@ import org.junit.Test
 /**
  * Invariant gate: a reply never names a client token. MDK writes any non-empty reply target into the `e` and `q`
  * tags, while the user's own message keeps its send's client token until MDK accepts it. Every hop from the composer
- * to an MDK call that carries a reply target is pinned here, and each entry takes its target from the reply resolver,
- * which maps the token to the accepted event id or refuses the send.
+ * to an MDK call that carries a reply target is pinned here. The text, retry, poll and sticker entries are owned by
+ * `ReplyTargetForSendTest`, `ReplyTaggedSendsTest` and `ConversationSendRetryIntegrationTest`; the media retry copy
+ * and the detached dictation send have no behavior test yet, so they stay pinned here.
  */
 class ReplyTargetPublicationCoverageTest {
     /** Each hop toward an MDK call that carries a reply target is called only from its pinned function. */
@@ -31,29 +32,6 @@ class ReplyTargetPublicationCoverageTest {
         assertEquals(PINNED_CALLS.sorted(), calls)
     }
 
-    /** A text reply, plain or carrying the user's own emoji, resolves its target before its bubble is shown. */
-    @Test
-    fun textRepliesResolveTheirTarget() {
-        val controller = appModuleSource(CONTROLLER)
-        val send = controller.functionBody("send")
-        val resolution =
-            "val replyTarget = replyTargetForSend(" +
-                "replyingTo?.messageIdHex?.takeIf { consumeReply })"
-        val resolved = send.indexOf(resolution)
-        assertTrue("send must resolve the reply target", resolved >= 0)
-        assertTrue("the target is resolved before the bubble exists", resolved < send.indexOf("UUID.randomUUID()"))
-        assertTrue("ordinary text sends keep reply resolution enabled", "consumeReply: Boolean = true" in controller)
-        assertTrue("only a send carrying the draft's reply may clear it", "if (consumeReply) replyingTo = null" in send)
-    }
-
-    /** A retry republishes the target its failed bubble was built with, which the first send already resolved. */
-    @Test
-    fun retriesReuseTheResolvedTarget() {
-        val retry = appModuleSource(CONTROLLER).functionBody("retryFailedSend")
-        assertTrue("val replyTarget = MessageProjector.replyTargetMessageId(current.record)" in retry)
-        assertFalse("a retry never reads the current selection", "replyingTo" in retry)
-    }
-
     /** A media reply resolves its target first; only the resolved one is shown, staged as a draft or kept for retry. */
     @Test
     fun mediaRepliesResolveTheirTarget() {
@@ -63,15 +41,6 @@ class ReplyTargetPublicationCoverageTest {
         assertTrue("queueAttachments must resolve the reply target", resolved >= 0)
         val afterResolution = queue.substring(resolved + resolution.length).replace("replyTarget = target", "")
         assertFalse("the unresolved target is never read after resolution", "replyTarget" in afterResolution)
-    }
-
-    /** Polls and stickers resolve the reply captured at submit through the same resolver, never the live selection. */
-    @Test
-    fun pollAndStickerRepliesResolveTheirTarget() {
-        mapOf(POLL to "createPoll", STICKER to "sendSticker").forEach { (file, function) ->
-            val body = appModuleSource(file).functionBody(function)
-            assertTrue("$function must resolve the reply", "replyTagsForSend(reply).getOrNull()" in body)
-        }
     }
 
     /** The only detached text send carries no reply, since no mounted composer is left to resolve one. */
@@ -101,8 +70,6 @@ class ReplyTargetPublicationCoverageTest {
     private companion object {
         const val PACKAGE_PATH = "dev/ipf/whitenoise/android/"
         const val CONTROLLER = "src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt"
-        const val POLL = "src/main/java/dev/ipf/whitenoise/android/state/PollConversationActions.kt"
-        const val STICKER = "src/main/java/dev/ipf/whitenoise/android/state/StickerConversationActions.kt"
         const val DRAFT_SEND = "src/main/java/dev/ipf/whitenoise/android/state/DraftSend.kt"
         const val DECLARATION_WINDOW = 64
 

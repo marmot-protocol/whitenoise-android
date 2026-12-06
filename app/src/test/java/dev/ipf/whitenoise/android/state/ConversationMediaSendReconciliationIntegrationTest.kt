@@ -1924,7 +1924,8 @@ class ConversationFileBackedMediaSendTest {
                     preparedImageAttachments = mapOf("photo" to draftPhoto()),
                 )
 
-                assertEquals(listOf("clip.mp4"), uploaded.first.await())
+                val videoName = uploaded.first.await().single()
+                assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
                 val photoState = awaitPhotoQueuedOrSettled(state)
                 assertTrue("the photo is not left out", photoState != CollectionItemState.SKIPPED)
                 assertNull("no pick is refused or left out", state.toast)
@@ -1979,7 +1980,8 @@ class ConversationFileBackedMediaSendTest {
                     preparedImageAttachments = mapOf("photo" to draftPhoto()),
                 )
 
-                assertEquals(listOf("clip.mp4"), uploaded.first.await())
+                val videoName = uploaded.first.await().single()
+                assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
                 val photoState = awaitPhotoQueuedOrSettled(state)
                 assertTrue("the photo is not left out", photoState != CollectionItemState.SKIPPED)
                 assertNull("no pick is refused or left out", state.toast)
@@ -2030,7 +2032,8 @@ class ConversationFileBackedMediaSendTest {
                     caption = "",
                 )
 
-                assertEquals(listOf("clip.mp4"), uploaded.first.await())
+                val videoName = uploaded.first.await().single()
+                assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
                 assertEquals(1, uploaded.second.await().size)
                 assertNull("no pick is refused or left out", state.toast)
             } finally {

@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentOpenIntent
 import java.io.DataInputStream
 import java.io.File
@@ -13,6 +14,9 @@ import java.nio.charset.CodingErrorAction
 
 /** Largest vCard the app reads or parses, so a contact file is never copied past this onto the heap. */
 internal const val MAX_VCARD_BYTES = 1_048_576
+
+/** Longest contact name, phone or email shown, in code points, so a card cannot force huge text layouts. */
+internal const val MAX_VCARD_FIELD_LENGTH = 256
 
 /** Rejects oversized, malformed or multi-contact files before handing decrypted bytes to another app. */
 @Suppress("ReturnCount") // Size and read failures stop before any parse.
@@ -66,6 +70,7 @@ internal fun parseSingleVCard(bytes: ByteArray): SharedContact? {
             ?.substringAfter(':', "")
             ?.let(::decodeVCardEscapes)
             ?.trim()
+            ?.let { ProfileSanitizer.safeTake(it, MAX_VCARD_FIELD_LENGTH) }
             ?.takeIf(String::isNotEmpty)
     val contact = SharedContact(name = field("FN"), phone = field("TEL"), email = field("EMAIL"))
     return contact.takeUnless { it.isEmpty }

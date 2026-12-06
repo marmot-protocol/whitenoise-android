@@ -287,7 +287,7 @@ internal object NotificationRouteHarness {
         val notificationKey = "$accountRef-card"
         NotificationNavigation.applyToIntent(intent, target, notificationKey, TAP_TOKEN)
         val parsed =
-            NotificationNavigation.parse(intent) { parsedNotificationKey, tapToken ->
+            NotificationNavigation.parse(intent) { parsedNotificationKey, tapToken, _ ->
                 parsedNotificationKey == notificationKey && tapToken == TAP_TOKEN
             }
         return routeInboundIntent(

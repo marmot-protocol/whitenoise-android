@@ -179,7 +179,7 @@ object MediaPipeline {
     const val ANIMATED_IMAGE_MAX_EDGE_PX: Int = 1080
 
     /** Bounded prefix used to prove whether a picked image is static or animated. */
-    private const val ANIMATED_SNIFF_MAX_BYTES: Int = 4096
+    internal const val ANIMATED_SNIFF_MAX_BYTES: Int = 4096
     private const val WEBP_ANIMATION_FLAG: Int = 0x02
     private const val WEBP_FIRST_CHUNK_OFFSET: Int = 12
     private const val WEBP_CHUNK_TYPE_BYTES: Int = 4
@@ -407,7 +407,7 @@ object MediaPipeline {
     }
 
     /** Classify only complete ISO BMFF `ftyp` boxes; unknown brands fail closed. */
-    private fun isoBmffAnimationStatus(header: ByteArray): ImageAnimationStatus {
+    internal fun isoBmffAnimationStatus(header: ByteArray): ImageAnimationStatus {
         val boxSize =
             if (header.size >= ISO_BMFF_FILE_TYPE_MIN_BYTES) {
                 u32be(header, 0)
@@ -436,7 +436,7 @@ object MediaPipeline {
         }
     }
 
-    private fun isIsoBmff(header: ByteArray): Boolean =
+    internal fun isIsoBmff(header: ByteArray): Boolean =
         header.size >= ISO_BMFF_BOX_TYPE_OFFSET + ISO_BMFF_BRAND_BYTES &&
             ascii(header, ISO_BMFF_BOX_TYPE_OFFSET, ISO_BMFF_BRAND_BYTES) == "ftyp"
 
@@ -689,7 +689,7 @@ object MediaPipeline {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
-    private fun readPrefixBytes(
+    internal fun readPrefixBytes(
         stream: java.io.InputStream,
         cap: Int,
     ): ByteArray {
@@ -808,6 +808,7 @@ object MediaPipeline {
         uri: Uri,
         maxBytes: Int,
         domain: MediaTrustDomain = MediaTrustScope.current(),
+        keepProviderName: Boolean = false,
     ): OriginalImageReadResult {
         if (maxBytes <= 0) return OriginalImageReadResult.TooLarge
         val sourceBytes =
@@ -821,7 +822,7 @@ object MediaPipeline {
             }
         return prepareOriginalImageForUpload(
             sourceBytes = sourceBytes,
-            sourceFileName = queryDisplayNameFromResolver(contentResolver, uri),
+            sourceFileName = if (keepProviderName) queryDisplayNameFromResolver(contentResolver, uri) else null,
             domain = domain,
         )
     }
@@ -832,6 +833,7 @@ object MediaPipeline {
      * URI would both waste work and introduce generation loss. Keep the
      * encoded pixels intact while applying the exact same metadata policy as
      * a normal Original-quality send. Its worker generations serve only [domain].
+     * A null [sourceFileName] gets a random neutral name; a given one is kept after sanitizing.
      */
     internal fun prepareOriginalImageForUpload(
         sourceBytes: ByteArray,
@@ -871,7 +873,7 @@ object MediaPipeline {
             OriginalImage(
                 bytes = stripped,
                 mediaType = mediaType,
-                fileName = sourceFileName?.let(::safeDisplayName) ?: defaultOriginalImageFileName(mediaType),
+                fileName = sourceFileName?.let(::safeDisplayName) ?: OutgoingMediaNames.defaultImageFileName(mediaType),
                 dim = dim,
                 thumbhash = thumbhash,
             ),
@@ -1055,14 +1057,6 @@ object MediaPipeline {
             ImageContainerKind.Webp -> "image/webp"
             ImageContainerKind.Gif -> "image/gif"
             null -> null
-        }
-
-    private fun defaultOriginalImageFileName(mediaType: String): String =
-        when (mediaType) {
-            "image/png" -> "image.png"
-            "image/webp" -> "image.webp"
-            "image/gif" -> "image.gif"
-            else -> "image.jpg"
         }
 
     /** Retains the existing MediaPipeline test and animation-sniff boundary. */
@@ -1253,7 +1247,7 @@ object MediaPipeline {
         val mime =
             (resolvedMime ?: resolver.getType(uri))?.takeIf { it.startsWith("video/", ignoreCase = true) }
                 ?: return VideoReadResult.Failed
-        val displayName = queryDisplayNameFromResolver(resolver, uri) ?: "video.mp4"
+        val displayName = OutgoingMediaNames.defaultVideoFileName(mime)
 
         val perFileCap = minOf(VIDEO_MAX_BYTES, remainingBytes.coerceAtLeast(0L))
         if (perFileCap <= 0L) return VideoReadResult.TooLarge

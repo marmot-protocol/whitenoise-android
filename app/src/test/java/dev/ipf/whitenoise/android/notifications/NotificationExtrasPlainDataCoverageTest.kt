@@ -57,6 +57,10 @@ class NotificationExtrasPlainDataCoverageTest {
         val live = manager.activeNotifications.single().notification
 
         assertEquals("every reaction is a chip", CHOICES.size, live.actions.count { it.isContextual })
+        assertTrue(
+            "a locked device must unlock before a chip reacts (#4790)",
+            live.actions.filter { it.isContextual }.all { it.isAuthenticationRequired },
+        )
         assertEquals(emptyList<String>(), remoteViewsKeys(live.extras))
     }
 

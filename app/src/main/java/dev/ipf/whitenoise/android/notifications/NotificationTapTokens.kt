@@ -86,6 +86,23 @@ class NotificationTapTokens internal constructor(
         }
     }
 
+    /** Legacy (unsigned) taps: the token must also have been issued for the account the intent names. */
+    internal fun isValidForTarget(
+        notificationKey: String,
+        token: String?,
+        target: NotificationTarget,
+    ): Boolean {
+        val owner =
+            preferences
+                .getString(ownerKeyFor(storageKey(notificationKey)), null)
+                ?.takeIf { isValid(notificationKey, token) }
+        return owner != null &&
+            MessageDigest.isEqual(
+                owner.toByteArray(Charsets.UTF_8),
+                attachmentIdentityDigest(target.accountRef).toByteArray(Charsets.UTF_8),
+            )
+    }
+
     fun isValid(
         notificationKey: String,
         token: String?,

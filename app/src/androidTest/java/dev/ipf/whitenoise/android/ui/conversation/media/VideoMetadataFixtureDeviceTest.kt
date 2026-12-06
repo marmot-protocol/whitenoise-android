@@ -292,7 +292,21 @@ internal data class VideoRoute(
     val fileName: String,
     val source: VideoSource,
     val expect: VideoExpectation,
-)
+) {
+    /**
+     * Whether a published [name] is this route's send. A Files pick keeps its provider name; a gallery or share-in
+     * video is published under a random neutral `capture_<digits>.<ext>` name instead (#4792).
+     */
+    fun isPublishedAs(name: String): Boolean {
+        val extension = Regex.escape(fileName.substringAfterLast('.'))
+        val renamed = entry !in KEEPS_NAME && Regex("capture_\\d+\\.$extension").matches(name)
+        return name == fileName || renamed
+    }
+
+    private companion object {
+        val KEEPS_NAME = setOf(VideoRouteEntry.FILES, VideoRouteEntry.FILES_DRAFT)
+    }
+}
 
 /** One generated session's sender, receiver and working directory, and the steps every route takes. */
 private class VideoMetadataRun(
@@ -305,6 +319,9 @@ private class VideoMetadataRun(
     private val testPackage = InstrumentationRegistry.getInstrumentation().context.packageName
     private val sender = ConversationMediaSender(harness.state, harness.controller, context) {}
 
+    /** The name each accepted route was published under, by route name. */
+    private val publishedAs = mutableMapOf<String, String>()
+
     /**
      * Sends one route, waits for the sender's genuine publication, downloads it as the receiver and reports what the
      * received plaintext carries against its source and the expected scrubbed bytes.
@@ -314,7 +331,7 @@ private class VideoMetadataRun(
         val expected = scrubbedCopy(original, route)
         val sent = send(route, original)
         check(sent.accepted) { "${route.name} was not accepted" }
-        val reference = awaitPublished(route.fileName)
+        val reference = awaitPublished(route)
         val received = receive(route, reference)
         val facts = VideoRouteFacts.accepted(route, original, expected, received)
         facts.put("published_sha256", reference.plaintextSha256)
@@ -349,7 +366,7 @@ private class VideoMetadataRun(
         refusedRoutes: List<VideoRoute>,
     ) {
         delay(REFUSAL_SETTLE_MILLIS)
-        val accepted = acceptedRoutes.map { it.fileName }
+        val accepted = acceptedRoutes.map { requireNotNull(publishedAs[it.name]) { "${it.name} was never published" } }
         val refused = refusedRoutes.map { it.fileName }
         val sent = publishedNames(peers.sender.label)
         val received = publishedNames(peers.receiver.label)
@@ -513,15 +530,22 @@ private class VideoMetadataRun(
         )
     }
 
-    /** Waits for the sender's genuine publication of [fileName] and returns its reference. */
-    private suspend fun awaitPublished(fileName: String): MediaAttachmentReferenceFfi =
+    /** Waits for the sender's genuine publication of [route], not yet claimed by another route, and returns it. */
+    private suspend fun awaitPublished(route: VideoRoute): MediaAttachmentReferenceFfi =
         withTimeout(PUBLISH_TIMEOUT_MILLIS) {
-            var reference = historyReferences(peers.sender.label)?.firstOrNull { it.fileName == fileName }
+            var reference = unclaimedReference(route)
             while (reference == null) {
                 delay(POLL_MILLIS)
-                reference = historyReferences(peers.sender.label)?.firstOrNull { it.fileName == fileName }
+                reference = unclaimedReference(route)
             }
+            publishedAs[route.name] = requireNotNull(reference.fileName)
             reference
+        }
+
+    private suspend fun unclaimedReference(route: VideoRoute): MediaAttachmentReferenceFfi? =
+        historyReferences(peers.sender.label)?.firstOrNull {
+            val name = it.fileName
+            name != null && route.isPublishedAs(name) && name !in publishedAs.values
         }
 
     /** Downloads the receiver's copy of [reference] through the shipping resolver into the working directory. */

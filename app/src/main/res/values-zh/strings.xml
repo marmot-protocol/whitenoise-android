@@ -533,8 +533,8 @@
     <string name="delete_for_me">仅为我删除</string>
     <string name="delete_for_everyone">为所有人删除</string>
     <string name="delete_message_title">删除消息？</string>
-    <string name="delete_message_scope_choice">仅从此设备移除这条消息，或为此聊天中的所有人删除它。为所有人删除后无法撤销。</string>
-    <string name="delete_message_local_only">「为我删除」会从此设备上移除所选内容。</string>
+    <string name="delete_message_scope_choice">在此设备上当前个人资料的聊天界面中隐藏这条消息，或为聊天中的所有人删除它。为所有人删除后无法撤销。</string>
+    <string name="delete_message_local_only">“仅为我删除”会在此设备上当前个人资料的聊天界面中隐藏此条内容。</string>
     <string name="confirm_delete_member_message_title">删除 %1$s 的消息？</string>
     <string name="confirm_delete_member_message_message">此操作会为群组中的所有人删除该消息，且无法撤销。</string>
     <string name="sent">已发送</string>
@@ -1039,9 +1039,10 @@
     <plurals name="batch_delete_title">
         <item quantity="other">删除 %1$d 条消息？</item>
     </plurals>
-    <string name="batch_delete_scope_choice">仅从此设备移除这些消息，或为此聊天中的所有人删除它们。为所有人删除后无法撤销。</string>
+    <string name="batch_delete_scope_choice">在此设备上当前个人资料的聊天界面中隐藏这些消息，或为聊天中的所有人删除它们。为所有人删除后无法撤销。</string>
+    <string name="batch_delete_mixed_scope">“仅为我删除”会在此设备上当前个人资料的聊天界面中隐藏所有选中的消息。“为所有人删除”会为所有人删除 %1$d 条消息，并在此聊天界面中隐藏 %2$d 条。为所有人删除后无法撤销。</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="other">这只会从此设备移除 %1$d 条消息。其他人仍然可以看到它们。</item>
+        <item quantity="other">这会在此设备上当前个人资料的聊天界面中隐藏 %1$d 条消息。其他人仍可看到。</item>
     </plurals>
     <string name="batch_delete_complete">已移除所选消息</string>
     <string name="batch_delete_failure_progress">已移除 %2$d 条所选消息中的 %1$d 条</string>

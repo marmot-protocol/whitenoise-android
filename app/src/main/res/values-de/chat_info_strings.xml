@@ -3,4 +3,5 @@
     <string name="disappearing">Selbstlöschend</string>
     <string name="advanced">Erweitert</string>
     <string name="save_conversation_transcript">Transkript speichern</string>
+    <string name="conversation_transcript_scope">Das Transkript enthält den gespeicherten Chatverlauf und kann Nachrichten enthalten, die mit „Für mich löschen“ ausgeblendet wurden.</string>
 </resources>

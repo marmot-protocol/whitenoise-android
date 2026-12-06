@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.historyBackupsAccess
 import dev.ipf.whitenoise.android.state.signedInAccountEligible
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
+import dev.ipf.whitenoise.android.ui.common.SecretSurfaceProtection
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
@@ -114,6 +115,7 @@ internal fun HistoryBackupsContent(
     actions: HistoryBackupsActions,
     onBack: () -> Unit,
 ) {
+    SecretSurfaceProtection()
     val setup = state.setup
     if (setup != null) {
         RecoveryWordsSetupContent(setup, state, actions)
@@ -316,7 +318,6 @@ private fun HistoryRestoreGroup(
                         null
                     },
                 enabled = state.running == null,
-                multiLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("history_backups.restore_words"),
             )
             val starting = state.running == HistoryBackupAction.BeginRestore

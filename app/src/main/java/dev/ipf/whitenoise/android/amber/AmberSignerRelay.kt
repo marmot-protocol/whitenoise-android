@@ -56,6 +56,9 @@ object AmberSignerRelay {
         val explicitPackage = signerIntent.component?.packageName ?: signerIntent.`package`
         if (!explicitPackage.isNullOrBlank()) {
             if (!Nip55.isSignerPackageAvailable(context, explicitPackage)) return null
+            // A request can wait for approval; recheck the signer's certificate when it finally launches.
+            val signingIn = signerIntent.getStringExtra(Nip55.EXTRA_TYPE) == SignerOp.GetPublicKey.intentType
+            if (!Nip55.launchMatchesPinnedSigner(context, explicitPackage, signingIn)) return null
             recordHandledSignerPackage(requestId, explicitPackage)
             return signerIntent
         }

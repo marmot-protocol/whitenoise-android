@@ -11,6 +11,10 @@
 # manual-only suites, the opt-in real-relay and provider matrices, and legacy-API
 # coverage gated by @SdkSuppress(maxSdkVersion) below the runner's API level.
 
+# #4795: the largest-attachments screen holds FLAG_SECURE on the real activity window while Screen security is on.
+dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsSecureFlagAndroidTest#windowIsSecureWhileScreenSecurityIsOnAndClearsWhenTheScreenLeaves
+dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsSecureFlagAndroidTest#windowStaysUnsecuredWhileScreenshotsAreAllowedAndFollowsTheSetting
+
 # #3415: policy timeout diagnostics retain closed evidence without changing the fixture outcome.
 dev.ipf.whitenoise.android.media.BackgroundReceiptPolicyDiagnosticsAndroidTest#timeoutReportsEachStageAndRethrowsTheOriginalFailure
 dev.ipf.whitenoise.android.media.BackgroundReceiptPolicyDiagnosticsAndroidTest#successfulWaitDoesNotCollectDiagnostics
@@ -23,22 +27,43 @@ dev.ipf.whitenoise.android.media.BackgroundReceiptPolicyDiagnosticsAndroidTest#p
 dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePreparationAndroidTest#recipientRemainsActionableWhileProfilePrewarmAndLookupAreDelayed
 dev.ipf.whitenoise.android.state.ChatListColdStartDirectPeerPresentationFfiIntegrationTest#processRecreation_unnamedDirectChat_rendersDurablePeerPresentationOnFirstFrame
 
+# #4796: recovery words stay out of autofill and non-accessibility services in the real window, then release.
+dev.ipf.whitenoise.android.ui.settings.HistoryBackupsRecoveryWordsHostAndroidTest#recoveryWordsHostIsHiddenFromAutofillAndSensitiveWhileShownThenRestored
+
 # #3310: a DM abandoned after a refused handover stays forgotten through real old-group delivery and restart.
 dev.ipf.whitenoise.android.state.DmAbandonmentAndroidTest#newlyStartedDm_abandonedAfterHandoverAttempt_staysForgottenThroughDeliveryAndRestart
+
+# #4790: Mark read asks Android to unlock and the receiver refuses it while the device is locked.
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#markReadActionOnThePlatformNotificationRequiresUnlock
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#lockedDeviceRefusesMarkReadBroadcast
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#unlockedDeviceQueuesMarkReadBroadcast
 
 # #3312: banners land in the top row above a real keyboard and never move the composer.
 dev.ipf.whitenoise.android.ui.TopNoticeComposerBoundsAndroidTest#invitationResultLandsBelowTheHeaderWithoutMovingTheComposer
 dev.ipf.whitenoise.android.ui.TopNoticeComposerBoundsAndroidTest#transcriptionFailureLandsBelowTheHeaderWithoutMovingTheComposer
 
+# Outgoing gallery photos get a neutral capture name; Files picks keep theirs; opaque still HEIC is sanitized (#4792).
+dev.ipf.whitenoise.android.media.OutgoingMediaNamesDeviceTest#galleryPhotoIsSentUnderANeutralCaptureName
+dev.ipf.whitenoise.android.media.OutgoingMediaNamesDeviceTest#documentPickKeepsTheProviderDisplayName
+dev.ipf.whitenoise.android.media.OutgoingMediaNamesDeviceTest#opaqueDocumentHoldingStillHeicRoutesToTheImageSanitizer
+
 # Attachment progress and cancellation-before-external-dispatch regressions.
 dev.ipf.whitenoise.android.media.AttachmentProgressDeviceTest#phaseAndCancellationSemanticsRemainAccessibleAtLargeFontRtl
 dev.ipf.whitenoise.android.media.AttachmentOpenDispatchDeviceTest#cancelledOpenCannotLaunchBeforeDiskCleanup
+
+dev.ipf.whitenoise.android.notifications.PinnedConversationShortcutsDeviceTest#updateTheLauncherDidNotAcceptIsReportedWhileDynamicShortcutIsStillRemoved
+dev.ipf.whitenoise.android.notifications.PinnedConversationShortcutsDeviceTest#acceptedUpdateCarriesGenericLabelAndRemovesShortcutFromRealInventory
 
 # Compose alignment-only placement must survive pooled lazy-item reuse (#2647).
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#baselineQueryDuringReusedItemMeasurementDoesNotPlaceChildrenForReal
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#lookaheadBaselineQueryDuringReuseKeepsRectListConsistent
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#rowAlignmentDuringFarSnapKeepsRectListConsistent
 dev.ipf.whitenoise.android.ui.conversation.messages.ReportMessageImeTest#sendsFromPinnedFooterAboveRealIme
+
+# #4802: an unsigned notification tap opens a chat only for the account its token was issued for.
+dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapOpensTheChatOfTheAccountThatIssuedTheToken
+dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapNamingAnotherAccountResolvesToNoTarget
+dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapWithAnUnknownTokenResolvesToNoTarget
 
 # Added masks must leave real keyboard forms unlayered and preserve their viewport/actions.
 dev.ipf.whitenoise.android.ui.common.ScrollEdgeFadeImeAndroidTest#activityFormRemovesMaskForRealKeyboardAndRestoresItAfterHide
@@ -238,3 +263,8 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedAttachmentPlayerDeviceTest#quar
 
 # Unchanged-corpus production startup, unpaced throughput and separate memory observations.
 dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measureProductionCostsOnUnchangedCorpus
+
+# NIP-55 signer pin reads real PackageManager signing certificates and fails closed.
+dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#savedPinMatchesIndependentPackageManagerDigestAndIsStable
+dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#bindingRecordedForAnotherPackagesCertificateIsRefused
+dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#missingPackageFailsClosed

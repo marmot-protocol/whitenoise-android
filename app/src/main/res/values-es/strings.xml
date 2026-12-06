@@ -550,8 +550,8 @@
     <string name="delete_for_me">Eliminar para mí</string>
     <string name="delete_for_everyone">Eliminar para todos</string>
     <string name="delete_message_title">¿Eliminar mensaje?</string>
-    <string name="delete_message_scope_choice">Quita este mensaje solo de este dispositivo o elimínalo para todos en este chat. Eliminarlo para todos no se puede deshacer.</string>
-    <string name="delete_message_local_only">«Eliminar para mí» quita el contenido seleccionado de este dispositivo.</string>
+    <string name="delete_message_scope_choice">Oculta este mensaje en la vista del chat de este perfil en este dispositivo o elimínalo para todos en el chat. Eliminarlo para todos no se puede deshacer.</string>
+    <string name="delete_message_local_only">«Eliminar para mí» oculta este elemento en la vista del chat de este perfil en este dispositivo.</string>
     <string name="confirm_delete_member_message_title">¿Eliminar el mensaje de %1$s?</string>
     <string name="confirm_delete_member_message_message">Esto eliminará el mensaje para todos en el grupo. Esta acción no se puede deshacer.</string>
     <string name="sent">Enviado</string>
@@ -1057,10 +1057,11 @@
         <item quantity="one">¿Eliminar %1$d mensaje?</item>
         <item quantity="other">¿Eliminar %1$d mensajes?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Quita estos mensajes solo de este dispositivo o elimínalos para todos en este chat. Eliminarlos para todos no se puede deshacer.</string>
+    <string name="batch_delete_scope_choice">Oculta estos mensajes en la vista del chat de este perfil en este dispositivo o elimínalos para todos en el chat. Eliminarlos para todos no se puede deshacer.</string>
+    <string name="batch_delete_mixed_scope">«Eliminar para mí» oculta todos los mensajes seleccionados en la vista del chat de este perfil en este dispositivo. «Eliminar para todos» elimina %1$d para todos y oculta %2$d en esta vista. Eliminar mensajes para todos no se puede deshacer.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Esto quita %1$d mensaje solo de este dispositivo. Las demás personas aún pueden verlo.</item>
-        <item quantity="other">Esto quita %1$d mensajes solo de este dispositivo. Las demás personas aún pueden verlos.</item>
+        <item quantity="one">Esto oculta %1$d mensaje en la vista del chat de este perfil en este dispositivo. Las demás personas aún pueden verlo.</item>
+        <item quantity="other">Esto oculta %1$d mensajes en la vista del chat de este perfil en este dispositivo. Las demás personas aún pueden verlos.</item>
     </plurals>
     <string name="batch_delete_complete">Mensajes seleccionados retirados</string>
     <string name="batch_delete_failure_progress">Se quitaron %1$d de %2$d mensajes seleccionados</string>

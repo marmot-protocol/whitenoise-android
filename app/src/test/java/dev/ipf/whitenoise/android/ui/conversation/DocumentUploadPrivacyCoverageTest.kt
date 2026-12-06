@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
@@ -207,6 +208,35 @@ class DocumentUploadPrivacyCoverageTest {
                     }
                     assertArrayEquals("the native $name draft's own array is never rewritten", source, draft.plaintext)
                 }
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    /**
+     * A photo picked through Files keeps its name, and a HEIC the provider reports as an opaque binary is never
+     * uploaded as a raw document.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun filesPhotosKeepTheirNamesAndOpaqueHeicIsNeverSentRaw() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val gif = twoFrameGif()
+                val named = send(listOf(pick("holiday.gif", "image/gif", gif, gif.size.toLong())), expectedUploads = 1)
+                assertTrue(named.accepted)
+                named.upload("holiday.gif")
+
+                val heic =
+                    byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
+                        "mif1heic".encodeToByteArray() + ByteArray(64)
+                val opaque = pick("IMG_0001.heic", "application/octet-stream", heic, heic.size.toLong())
+                val sent = send(listOf(opaque), expectedUploads = 1)
+                assertTrue(
+                    "only a re-encoded image reaches MDK: ${sent.uploads.keys}",
+                    sent.uploads.none { (name, bytes) -> name.endsWith(".heic") || bytes.contentEquals(heic) },
+                )
             } finally {
                 Dispatchers.resetMain()
             }

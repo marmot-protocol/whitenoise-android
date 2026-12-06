@@ -349,6 +349,7 @@ class AmberActivityCoordinatorTest {
     @Test
     fun publicKeyLoginPersistsTheResolvedPackageNotOnlyTheSignerEcho() {
         val signerPackage = "com.example.signer"
+        context.installSigner(signerPackage, AMBER_CERT)
         val signerIntent = Nip55.buildGetPublicKeyIntent("probe")
         registerSignerHandler(signerIntent, signerPackage, "$signerPackage.SignerActivity")
         val result = AtomicReference<String>()
@@ -1574,6 +1575,7 @@ class AmberActivityCoordinatorTest {
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
                 packageName = Nip55.AMBER_PACKAGE
+                signingInfo = testSigningInfo(AMBER_CERT)
                 this.versionName = versionName
                 applicationInfo =
                     ApplicationInfo().apply {

@@ -143,20 +143,17 @@ class ConversationAnchoringSourceCoverageTest {
         )
     }
 
-    /** Physical top means older history only in the reversed transcript, and endpoint reads follow layout. */
+    /**
+     * An edge-hold frame reads the selection endpoint only after its scroll, from the post-scroll viewport. The edge
+     * direction and the frame loop are owned by `ConversationReverseDragSelectionTest`.
+     */
     @Test
-    fun reversedDragSelectionMapsEdgesBeforeReadingThePostScrollEndpoint() {
-        val source = conversationScreenSource().motionOwnerSource()
-        val loop = source.functionBody("messageDragSelectionEffects")
-        val scroll = loop.indexOf("listState.scrollBy(-scrollDelta)")
+    fun reversedDragSelectionReadsTheEndpointAfterTheScroll() {
+        val loop = conversationScreenSource().motionOwnerSource().functionBody("messageDragSelectionEffects")
+        val scroll = loop.indexOf("listState.scrollBy(")
         val endpoint = loop.indexOf("updateMessageDragSelection(pointerWindowY)")
-        assertTrue("reversed list must invert the shared physical edge delta", scroll >= 0)
+        assertTrue("expected the edge scroll", scroll >= 0)
         assertTrue("endpoint must use the post-scroll native viewport", endpoint > scroll)
-        assertTrue(loop.contains("while (dragAnchorTimelineId != null)"))
-        assertTrue(loop.contains("withFrameNanos"))
-        assertTrue(loop.contains("dragSelectionAutoScrollDelta("))
-        assertTrue(source.contains("latest.value = inputs"))
-        assertTrue(source.functionBody("updateMessageDragSelection").contains("with(latest.value)"))
     }
 
     /** A reset drag state stays isolated: late row moves find no anchor and old instances keep their own inputs. */

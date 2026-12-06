@@ -659,8 +659,8 @@
     <string name="delete_for_me">Poista minulta</string>
     <string name="delete_for_everyone">Poista kaikilta</string>
     <string name="delete_message_title">Poistetaanko viesti?</string>
-    <string name="delete_message_scope_choice">Poista tämä viesti vain tältä laitteelta tai poista se kaikilta tämän keskustelun osallistujilta. Kaikilta poistamista ei voi perua.</string>
-    <string name="delete_message_local_only">”Poista minulta” poistaa valitun sisällön tältä laitteelta.</string>
+    <string name="delete_message_scope_choice">Piilota tämä viesti tämän profiilin keskustelunäkymästä tällä laitteella tai poista se kaikilta keskustelussa. Poistoa kaikilta ei voi kumota.</string>
+    <string name="delete_message_local_only">Poista minulta piilottaa tämän kohteen tämän profiilin keskustelunäkymästä tällä laitteella.</string>
     <string name="confirm_delete_member_message_title">Poistetaanko käyttäjän %1$s viesti?</string>
     <string name="confirm_delete_member_message_message">Tämä poistaa viestin kaikilta ryhmän jäseniltä. Toimintoa ei voi perua.</string>
     <string name="sent">Lähetetty</string>
@@ -1370,10 +1370,11 @@
         <item quantity="one">Poistetaanko %1$d viesti?</item>
         <item quantity="other">Poistetaanko %1$d viestiä?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Poista nämä viestit vain tältä laitteelta tai kaikilta tämän keskustelun osallistujilta. Poistoa kaikilta ei voi kumota.</string>
+    <string name="batch_delete_scope_choice">Piilota nämä viestit tämän profiilin keskustelunäkymästä tällä laitteella tai poista ne kaikilta keskustelussa. Poistoa kaikilta ei voi kumota.</string>
+    <string name="batch_delete_mixed_scope">Poista minulta -toiminto piilottaa kaikki valitut viestit tämän profiilin keskustelunäkymästä tällä laitteella. Poista kaikilta -toiminto poistaa %1$d kaikilta ja piilottaa %2$d tästä näkymästä. Poistoa kaikilta ei voi kumota.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Tämä poistaa %1$d viestin vain tältä laitteelta. Muut näkevät sen edelleen.</item>
-        <item quantity="other">Tämä poistaa %1$d viestiä vain tältä laitteelta. Muut näkevät ne edelleen.</item>
+        <item quantity="one">Tämä piilottaa %1$d viestin tämän profiilin keskustelunäkymästä tällä laitteella. Muut voivat edelleen nähdä sen.</item>
+        <item quantity="other">Tämä piilottaa %1$d viestiä tämän profiilin keskustelunäkymästä tällä laitteella. Muut voivat edelleen nähdä ne.</item>
     </plurals>
     <string name="batch_delete_complete">Valitut viestit poistettu</string>
     <string name="batch_delete_failure_progress">%1$d/%2$d valitusta viestistä poistettu</string>
