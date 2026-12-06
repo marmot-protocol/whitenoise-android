@@ -189,6 +189,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/medialibrary/AccountAttachmentLibraryFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsImeTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysAccessibilityAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentsSecureFlagAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/ProfileKeyWipeConfirmationAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteCloseAndroidTest.kt'
       # The wipe confirmation's 200% RTL keyboard geometry depends on its own layout, its action labels and the
