@@ -357,7 +357,11 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
                 pumpingMainLooper { appState.refreshAccountUnreadCounts() }
 
                 // The refresh logs exactly the two fixed failure lines, with no throwable, so no other line can leak.
-                val logs = ShadowLog.getLogsForTag("DMAppState")
+                // The bootstrap's own startup notification may still log its candidate and timing lines.
+                val logs =
+                    ShadowLog.getLogsForTag("DMAppState").filterNot { entry ->
+                        STARTUP_NOTIFICATION_LOGS.any { entry.msg.startsWith(it) }
+                    }
                 assertEquals(
                     listOf("account unread refresh failed", "account unread summary refresh failed"),
                     logs.map { it.msg }.sorted(),
@@ -499,5 +503,8 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
         val BACKGROUND_ACCOUNT_ID = "bb".repeat(32)
         val GROUP_ID = "cd".repeat(32)
         val MESSAGE_ID = "ef".repeat(32)
+
+        /** Prefixes of the lines the fixture's startup notification logs, unrelated to the unread refresh. */
+        val STARTUP_NOTIFICATION_LOGS = listOf("notification candidate ", "notification timing ")
     }
 }
