@@ -3,12 +3,14 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
+import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.markPagingEvent
+import dev.ipf.whitenoise.android.state.returnParkedWindowToLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -41,8 +43,9 @@ internal suspend fun collectPagingEdgeStops(
 }
 
 /**
- * Restores the newest part of the window after an unread jump shifts it toward older history.
- * Reads the initial anchor and the reading viewport together when deciding whether to page.
+ * Restores the newest part of the window after an unread jump shifts it toward older history, and returns a parked
+ * window to the latest once the reader sits on the newest message, so later sends and arrivals join it live (#4805).
+ * Reads the initial anchor and the reading viewport together when deciding.
  */
 internal suspend fun collectNewerPagingRequests(
     timelineViewport: ConversationTimelineViewport,
@@ -57,25 +60,60 @@ internal suspend fun collectNewerPagingRequests(
                 // An edit-only page has no message-backed tail yet; retain
                 // forward paging from the rows below the newest edge.
                 ?: liveTrailingRowCount
-        shouldPrefetchNewer(
-            anchored = initialTimelineAnchored.value,
-            hasMoreAfter = controller.hasMoreAfterTimeline,
-            pageInFlight = controller.isLoadingPage,
-            // A send leaves the viewport on this edge, so a forward page the engine could not
-            // answer must not be re-issued on every layout pass (#2764). Any page that
-            // advances, including a live-window update, releases the block.
-            newerPrefetchBlocked = controller.automaticNewerPagingBlocked,
-            newestVisibleIndex =
-                timelineViewport
-                    .readingLayoutInfo()
-                    .visibleItemsInfo
-                    .firstOrNull()
-                    ?.index ?: Int.MAX_VALUE,
-            newestEdgeIndex = liveNewestEdgeIndex,
-        )
+        val newestVisibleIndex =
+            timelineViewport
+                .readingLayoutInfo()
+                .visibleItemsInfo
+                .firstOrNull()
+                ?.index ?: Int.MAX_VALUE
+        val anchored = initialTimelineAnchored.value
+        val pageInFlight = controller.isLoadingPage
+        when {
+            shouldPrefetchNewer(
+                anchored = anchored,
+                hasMoreAfter = controller.hasMoreAfterTimeline,
+                pageInFlight = pageInFlight,
+                // A send leaves the viewport on this edge, so a forward page the engine could not
+                // answer must not be re-issued on every layout pass (#2764). Any page that
+                // advances, including a live-window update, releases the block.
+                newerPrefetchBlocked = controller.automaticNewerPagingBlocked,
+                newestVisibleIndex = newestVisibleIndex,
+                newestEdgeIndex = liveNewestEdgeIndex,
+            ) -> NewestEdgeRequest.NewerPage
+            shouldReturnToLatestWindow(
+                anchored = anchored,
+                hasMoreAfter = controller.hasMoreAfterTimeline,
+                pageInFlight = pageInFlight,
+                windowFollowsLatest = controller.window.followsLatest,
+                newestMessageVisible = newestVisibleIndex <= liveNewestEdgeIndex,
+            ) ->
+                // Keyed by revision: a return that did not happen is asked again once a newer window
+                // arrives, never per frame.
+                NewestEdgeRequest.ReturnToLatest(controller.window.frame?.revision)
+            else -> NewestEdgeRequest.None
+        }
     }.distinctUntilChanged()
-        .filter { it }
-        .collect { controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) }
+        .collect { request ->
+            when (request) {
+                NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
+                is NewestEdgeRequest.ReturnToLatest -> controller.returnParkedWindowToLatest(request.revision)
+                NewestEdgeRequest.None -> Unit
+            }
+        }
+}
+
+/** What the newest edge of the transcript asks of the window. */
+private sealed interface NewestEdgeRequest {
+    /** Nothing to fetch or move. */
+    data object None : NewestEdgeRequest
+
+    /** Fetch the page of newer rows ahead of the reader. */
+    data object NewerPage : NewestEdgeRequest
+
+    /** Return the parked window at [revision] to the latest, so new rows join it live. */
+    data class ReturnToLatest(
+        val revision: ConversationWindowRevisionFfi?,
+    ) : NewestEdgeRequest
 }
 
 /**

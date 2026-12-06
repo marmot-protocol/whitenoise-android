@@ -70,6 +70,28 @@ class ConversationPagingPrefetchTest {
         assertFalse(prefetch(olderPageBlocked = true))
     }
 
+    /**
+     * A window parked at the first unread message, or by paging, already ending at the newest message returns to the
+     * latest once the reader sees that message, so later sends and arrivals join it live (#4805).
+     */
+    @Test
+    fun aParkedWindowReturnsToTheLatestOnceTheNewestMessageIsOnScreen() {
+        assertTrue(returnToLatest())
+    }
+
+    /**
+     * Nothing returns a window that already follows the latest, one still missing newer rows, one the reader left for
+     * history, one mid-page, or one before the transcript's first placement.
+     */
+    @Test
+    fun returnToTheLatestWaitsForEveryCondition() {
+        assertFalse(returnToLatest(windowFollowsLatest = true))
+        assertFalse(returnToLatest(hasMoreAfter = true))
+        assertFalse(returnToLatest(newestMessageVisible = false))
+        assertFalse(returnToLatest(pageInFlight = true))
+        assertFalse(returnToLatest(anchored = false))
+    }
+
     /** An ordinary message row yields its id, so MDK can place the page against the reader's row. */
     @Test
     fun messageRowKeyYieldsItsAnchorId() {
@@ -124,6 +146,21 @@ class ConversationPagingPrefetchTest {
         olderPageBlocked = olderPageBlocked,
         oldestVisibleIndex = oldestVisibleIndex,
         oldestMessageListIndex = OLDEST_ROW,
+    )
+
+    /** Evaluates the return-to-latest predicate with one field varied from a ready baseline. */
+    private fun returnToLatest(
+        anchored: Boolean = true,
+        hasMoreAfter: Boolean = false,
+        pageInFlight: Boolean = false,
+        windowFollowsLatest: Boolean = false,
+        newestMessageVisible: Boolean = true,
+    ) = shouldReturnToLatestWindow(
+        anchored = anchored,
+        hasMoreAfter = hasMoreAfter,
+        pageInFlight = pageInFlight,
+        windowFollowsLatest = windowFollowsLatest,
+        newestMessageVisible = newestMessageVisible,
     )
 
     private companion object {
