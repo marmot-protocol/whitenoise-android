@@ -1224,6 +1224,32 @@ physical device, pass the leave-APKs-installed property shown above; prefer the
 state-preserving script for a local fixture because it also restores the debug
 APK in place.
 
+### AMOLED Group Details scroll comparison
+
+`GroupDetailsScrollTimingDeviceTest` feeds a 200-member synthetic roster to
+Group Details and scrolls the overview in the real activity. It reports the
+window's frame durations and missed deadlines. The benchmark app is
+non-debuggable and unminified. Report the numbers as a matched benchmark-build
+comparison.
+
+In hosted build jobs, assemble the app and test pair with
+`./gradlew -I scripts/group-details-scroll-timing.init.gradle :app:assembleDevZapstoreBenchmarkRelease :app:assembleDevZapstoreBenchmarkReleaseAndroidTest`.
+For the comparison, use an empty install on a disposable emulator, with system
+animations enabled. Install each verified pair in place with `adb -s SERIAL install -r APK`.
+Use `adb -s SERIAL shell cmd package compile -m speed -f dev.ipf.whitenoise.android.dev`
+after each install. Test baseline, candidate, candidate, baseline on the same
+emulator. The test rejects populated installs and runs its own warmup swipes.
+
+```sh
+adb -s SERIAL shell am instrument -w -r \
+  -e class dev.ipf.whitenoise.android.ui.group.GroupDetailsScrollTimingDeviceTest \
+  dev.ipf.whitenoise.android.dev.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Retain the `group_details_timing` and `group_details_frame_samples_*` status rows
+for each revision. Direct instrumentation retains the dev test install.
+
+
 ## Generate and package the Baseline Profile
 
 `BaselineProfileGenerator` collects on the

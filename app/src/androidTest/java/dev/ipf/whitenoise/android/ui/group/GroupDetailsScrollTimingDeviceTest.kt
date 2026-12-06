@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import android.animation.ValueAnimator
 import android.content.pm.ApplicationInfo
 import android.graphics.Rect
 import android.os.Build
@@ -23,8 +24,11 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.AppRevision
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -62,6 +66,9 @@ class GroupDetailsScrollTimingDeviceTest {
         check(app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
             "Use the non-debuggable benchmarkRelease app for frame timing."
         }
+        check(BuildConfig.BUILD_TYPE == "benchmarkRelease")
+        check(ValueAnimator.areAnimatorsEnabled()) { "AMOLED contour motion requires system animations." }
+        prepareEmptyApp(app.applicationContext as WhiteNoiseApplication)
         val (state, controller) = loadGroup()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var window: Window
@@ -95,6 +102,7 @@ class GroupDetailsScrollTimingDeviceTest {
         val ended =
             probe.use {
                 repeat(MEASURED_PAIRS) { scrollPair(bounds) }
+                instrumentation.uiAutomation.waitForIdle(ACCESSIBILITY_IDLE_MS, UI_TIMEOUT_MS)
                 probe.flush()
             }
         val frames = probe.framesBetween(started, ended)
@@ -113,7 +121,8 @@ class GroupDetailsScrollTimingDeviceTest {
             Bundle().apply {
                 putString(
                     "group_details_timing",
-                    "revision=${AppRevision.SHORT_SHA} members=$MEMBERS pairs=$MEASURED_PAIRS " +
+                    "revision=${AppRevision.SHORT_SHA} build=${BuildConfig.BUILD_TYPE} minified=false " +
+                        "accounts=0 members=$MEMBERS pairs=$MEASURED_PAIRS " +
                         "frames=${frames.size} missed_deadline=$missed " +
                         "p50_ns=${percentile(0.50)} p95_ns=${percentile(0.95)}",
                 )
@@ -125,6 +134,15 @@ class GroupDetailsScrollTimingDeviceTest {
                 }
             },
         )
+    }
+
+    /** Settles native bootstrap before the measured Activity runs and rejects a populated dev install. */
+    private fun prepareEmptyApp(app: WhiteNoiseApplication) {
+        val state = app.appState
+        runBlocking { state.bootstrap() }
+        check(state.phase == AppPhase.Onboarding && state.accountListLoaded && state.accounts.isEmpty()) {
+            "Run this measurement on a disposable device with an empty install."
+        }
     }
 
     /** Supplies the offline roster at the existing native reader boundary. */
@@ -150,7 +168,7 @@ class GroupDetailsScrollTimingDeviceTest {
             }
         val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
         val state = conversationTimelineTestAppState(subscriptions)
-        check(state.allowChatScreenshotsInChats) { "This fixture needs an unprotected window for AMOLED capture." }
+        check(state.allowChatScreenshotsInChats) { "Group Details must allow the AMOLED morph to record its page." }
         val controller =
             ConversationController(
                 appState = state,

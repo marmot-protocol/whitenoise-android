@@ -5,6 +5,10 @@ gradle.beforeProject { project ->
         project.pluginManager.withPlugin('com.android.application') {
             project.extensions.getByName('androidComponents').finalizeDsl { android ->
                 android.testBuildType = 'benchmarkRelease'
+                def benchmark = android.buildTypes.getByName('benchmarkRelease')
+                if (benchmark.debuggable || benchmark.minifyEnabled) {
+                    throw new GradleException('Use a non-debuggable, unminified benchmarkRelease app')
+                }
                 def instrumented = android.sourceSets.getByName('androidTest')
                 def fixtureSources = [
                     'dev/ipf/whitenoise/android/ManualDeviceFixture.kt',
