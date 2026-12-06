@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
@@ -33,6 +35,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +50,19 @@ import org.junit.runner.RunWith
 class ConversationMenuImeHandoffAndroidTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    /**
+     * Uses the app's resized edge-to-edge window. Without it, older Android versions never deliver the keyboard inset
+     * to Compose, so the screen would not know the keyboard is open.
+     */
+    @Before
+    @Suppress("DEPRECATION")
+    fun configureWindow() {
+        composeRule.runOnUiThread {
+            composeRule.activity.enableEdgeToEdge()
+            composeRule.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+    }
 
     @Test
     fun closingTheMessageMenuReturnsTheKeyboardToTheComposer() {
