@@ -1363,8 +1363,7 @@ class WhiteNoiseAppState private constructor(
 
                     override fun isContactRefBeingCleared(accountRef: String): Boolean = this@WhiteNoiseAppState.isContactRefBeingCleared(accountRef)
 
-                    override fun profileAvatarUrl(accountIdHex: String): String? =
-                        profiles.cachedAvatarUrl(accountIdHex)
+                    override fun profileAvatarUrl(accountIdHex: String) = profiles.cachedAvatarUrl(accountIdHex)
 
                     override fun contactPictureOverride(
                         account: String,
@@ -1649,8 +1648,7 @@ class WhiteNoiseAppState private constructor(
 
         override fun cachedShortNpub(accountIdHex: String): String = cachedShortNpubOrUnknown(accountIdHex)
 
-        override fun hydratedDisplayName(accountIdHex: String): String? =
-            profiles.cachedDisplayName(accountIdHex)
+        override fun hydratedDisplayName(accountIdHex: String): String? = profiles.cachedDisplayName(accountIdHex)
 
         override fun requestProfile(accountIdHex: String) = this@WhiteNoiseAppState.requestProfile(accountIdHex)
 

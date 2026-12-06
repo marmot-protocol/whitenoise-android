@@ -77,14 +77,13 @@ internal class AppProfilePresentations(
         synchronized(lock) { profilePresentations.put(accountIdHex, presentation) }
     }
 
-    internal fun cachedAvatarUrl(accountIdHex: String): String? =
-        synchronized(lock) { profilePresentations[accountIdHex]?.avatarUrl }
+    private fun cached(id: String): ProfilePresentation? = synchronized(lock) { profilePresentations[id] }
 
-    internal fun cachedDisplayName(accountIdHex: String): String? =
-        synchronized(lock) { profilePresentations[accountIdHex]?.displayName }
+    internal fun cachedAvatarUrl(accountIdHex: String): String? = cached(accountIdHex)?.avatarUrl
 
-    internal fun hasCachedPresentation(accountIdHex: String): Boolean =
-        synchronized(lock) { profilePresentations.containsKey(accountIdHex) }
+    internal fun cachedDisplayName(accountIdHex: String): String? = cached(accountIdHex)?.displayName
+
+    internal fun hasCachedPresentation(accountIdHex: String): Boolean = cached(accountIdHex) != null
 
     internal fun notificationDisplayNameHint(accountIdHex: String): String? = notificationDisplayNameHints[accountIdHex]
 

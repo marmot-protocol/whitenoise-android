@@ -140,8 +140,7 @@ internal fun AppProfilePresentations.avatarUrl(accountIdHex: String): String? {
 }
 
 /** Distinguishes a pending local profile read from a resolved profile without a picture. */
-internal fun AppProfilePresentations.isProfilePresentationUnresolved(accountIdHex: String): Boolean =
-    !hasCachedPresentation(accountIdHex)
+internal fun AppProfilePresentations.isProfilePresentationUnresolved(id: String): Boolean = !hasCachedPresentation(id)
 
 /** Mention (npub/nprofile) display name or null; reads only that account's revision. A miss defers a fetch. */
 internal fun AppProfilePresentations.mentionDisplayName(bech32: String): String? {
