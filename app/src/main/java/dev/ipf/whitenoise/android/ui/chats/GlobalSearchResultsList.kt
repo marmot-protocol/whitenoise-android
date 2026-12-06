@@ -29,8 +29,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
+import dev.ipf.whitenoise.android.diagnostics.PerformancePerceivedLoading
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
+import dev.ipf.whitenoise.android.ui.common.interactionUsefulDraw
+import dev.ipf.whitenoise.android.ui.common.perceivedLoading
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val GLOBAL_SEARCH_RESULTS_FOOTER_TAG = "global.search.results.footer"
@@ -74,7 +78,13 @@ internal fun LazyListScope.globalSearchResultItems(
         item(key = CHAT_LIST_SEARCH_MESSAGES_HEADER_KEY, contentType = CHAT_LIST_SEARCH_MESSAGES_HEADER_KEY) {
             SectionHeader(
                 text = stringResource(R.string.notification_channel_messages),
-                modifier = Modifier.testTag(CHAT_LIST_SEARCH_MESSAGES_HEADER_TAG),
+                modifier =
+                    Modifier
+                        .testTag(CHAT_LIST_SEARCH_MESSAGES_HEADER_TAG)
+                        .interactionUsefulDraw(
+                            PerformanceInteraction.SEARCH_RESULTS,
+                            enabled = content.state.batches > 0,
+                        ),
             )
         }
     }
@@ -114,7 +124,8 @@ internal fun GlobalSearchResultsFooter(content: GlobalSearchResultsContent) {
             Modifier
                 .fillMaxWidth()
                 .padding(WhiteNoiseSpacing.CompactScreenMargin)
-                .testTag(GLOBAL_SEARCH_RESULTS_FOOTER_TAG),
+                .testTag(GLOBAL_SEARCH_RESULTS_FOOTER_TAG)
+                .interactionUsefulDraw(PerformanceInteraction.SEARCH_RESULTS, enabled = state.batches > 0),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
@@ -170,7 +181,10 @@ private fun GlobalSearchResultsBoundary(
 @Composable
 private fun BoundaryProgress(announce: Boolean) {
     Row(
-        modifier = Modifier.testTag(GLOBAL_SEARCH_RESULTS_LOADING_TAG),
+        modifier =
+            Modifier
+                .testTag(GLOBAL_SEARCH_RESULTS_LOADING_TAG)
+                .perceivedLoading(PerformancePerceivedLoading.GLOBAL_SEARCH_RESULTS),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {

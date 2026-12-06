@@ -142,7 +142,7 @@ class PerformanceDiagnosticSchemaTest {
         val emitter = emitter(lines = lines)
         emitter.start()
         val trace = emitter.begin(PerformanceOperation.PUSH_RECOVERY)
-        repeat(300) {
+        repeat(PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT + 44) {
             emitter.record(trace, PerformancePhase.PUSH_RECEIVED_NORMAL, 0L, count = Int.MAX_VALUE)
         }
         emitter.stop()
@@ -150,6 +150,53 @@ class PerformanceDiagnosticSchemaTest {
         assertTrue(lines.all { " recovery=r#1 " in it })
         assertTrue(lines.all { it.length < 256 })
         assertTrue(lines.none { "token=" in it || "account=" in it || "payload=" in it })
+    }
+
+    /** Interaction probes add only a closed interaction name and loading kind, and share the larger event cap. */
+    @Test
+    fun interactionTraceSerializesOnlyClosedInteractionAndLoadingNames() {
+        val lines = mutableListOf<String>()
+        val emitter = emitter(lines = lines)
+        emitter.start()
+        val trace = emitter.begin(PerformanceOperation.INTERACTION, interaction = PerformanceInteraction.CHAT_OPEN)
+        emitter.record(trace, PerformancePhase.JANK_SUMMARY, 402L, 31L, PerformanceResult.DROPPED, count = 2)
+        emitter.record(
+            trace = trace,
+            phase = PerformancePhase.LOADING_VISIBLE,
+            elapsedMs = 240L,
+            durationMs = 240L,
+            count = 1,
+            perceivedLoading = PerformancePerceivedLoading.CONVERSATION_INITIAL,
+        )
+
+        val prefix = "schema=2 app_rev=app1234 mdk_rev=mdk5678 session=p#1 op=interaction interaction=chat_open "
+        assertEquals(
+            listOf(
+                prefix + "phase=jank_summary elapsed_ms=402 duration_ms=31 result=dropped layer=android count=2",
+                prefix +
+                    "phase=loading_visible elapsed_ms=240 duration_ms=240 result=success layer=android " +
+                    "count=1 loading=conversation_initial",
+            ),
+            lines,
+        )
+        assertEquals(
+            listOf(
+                "chat_open",
+                "back_to_list",
+                "text_send_bubble",
+                "message_menu_open",
+                "search_results",
+                "account_switch",
+                "chat_list_fling",
+                "conversation_fling",
+            ),
+            PerformanceInteraction.entries.map { it.wireName },
+        )
+        assertEquals(
+            listOf("full_screen", "startup", "conversation_initial", "global_search_results"),
+            PerformancePerceivedLoading.entries.map { it.wireName },
+        )
+        assertEquals(4_096, PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT)
     }
 
     private fun assertSchemaAllowlists(line: String) {
@@ -221,6 +268,7 @@ class PerformanceDiagnosticSchemaTest {
                 "account_switch",
                 "unread_filter",
                 "unread_prepare",
+                "interaction",
             ),
             PerformanceOperation.entries.mapTo(mutableSetOf()) { it.wireName },
         )
@@ -278,7 +326,7 @@ class PerformanceDiagnosticSchemaTest {
         emitter.start()
         val trace = assertNotNullTrace(emitter.begin(PerformanceOperation.TEXT_SEND))
 
-        repeat(300) {
+        repeat(PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT + 44) {
             emitter.record(trace, PerformancePhase.ACCEPTED, elapsedMs = it.toLong())
         }
         val stopped = emitter.stop()
@@ -298,7 +346,7 @@ class PerformanceDiagnosticSchemaTest {
         val emitter = emitter()
         emitter.start()
         val trace = assertNotNullTrace(emitter.begin(PerformanceOperation.PUSH_RECOVERY))
-        repeat(300) {
+        repeat(PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT + 44) {
             emitter.record(trace, PerformancePhase.PUSH_CANDIDATE, elapsedMs = it.toLong(), count = it)
         }
         emitter.stop()

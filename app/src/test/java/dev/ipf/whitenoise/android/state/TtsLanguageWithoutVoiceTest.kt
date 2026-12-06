@@ -52,13 +52,12 @@ class TtsLanguageWithoutVoiceTest {
     private val playback = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
     private lateinit var appState: WhiteNoiseAppState
 
-    /** Forgets saved consent and engine choices, then attaches the engine through the real resolver. */
+    /** Forgets saved engine choices, then attaches the engine through the real resolver. */
     @Before
     fun setUp() {
         listOf(
             preferences.edit(),
             prefs(TtsEnginePreferences.PREFERENCES_NAME),
-            prefs(TtsWarningPreferences.PREFERENCES_NAME),
         ).forEach { it.clear().commit() }
         appState = testAppState()
         val resolver =

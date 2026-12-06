@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -97,14 +99,20 @@ internal class GlobalSearchResultsController(
 
     /**
      * Starts a generation for [next] unless it is already the current query. [debounceMillis] delays only the
-     * first read, so typing does not read a page per keystroke. When only the text changed, the rows on screen stay
-     * listed until the first batch lands ([keepsShownRows]).
+     * first read, and not the first one after a blank needle, so typing does not read a page per keystroke.
+     * When only the text changed, the rows on screen stay listed until the first batch lands ([keepsShownRows]).
      */
     fun search(
         next: GlobalSearchResultsQuery,
         debounceMillis: Long = 0L,
     ) {
         if (closed || (next == query && state.generation > 0)) return
+        // Typed text reaches the field through the IME, not a recorded key event, so the probe starts here. Later
+        // keystrokes join the open probe, which then times the first keystroke of a burst to its results.
+        InteractionPerformance.begin(PerformanceInteraction.SEARCH_RESULTS, fromInput = false)
+        // Leading edge: the first character after a blank needle (or the first query) reads at once; only later
+        // keystrokes wait, so a fast typist still does not read a page per keystroke.
+        val leadingEdge = query?.needle.isNullOrBlank()
         val keepRows = !stale && !recheckFailed && keepsShownRows(query, next)
         job?.cancel()
         refreshPending = false
@@ -120,7 +128,7 @@ internal class GlobalSearchResultsController(
         // Withdrawn keys and changes still queued carry over, so a removal the store has not caught up with never
         // lists for this query.
         state = applyQueued(opened)
-        loadMore(debounceMillis)
+        loadMore(if (leadingEdge) 0L else debounceMillis)
     }
 
     /**

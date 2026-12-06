@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.core.DiagnosticIdentityPresentation
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticStatus
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.performanceClipboardText
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bootstrapRelayCount
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
@@ -219,10 +220,9 @@ internal fun DiagnosticsScreen(
     )
 }
 
-/** Copies only the bounded, closed-schema records retained by the current process session. */
+/** Copies the newest closed-schema records of the current process session that fit one clip; Export has them all. */
 private fun copyPerformanceLogs(clipboard: ClipboardCopier) {
-    val lines = PerformanceDiagnostics.exportLines()
-    if (lines.isNotEmpty()) clipboard.copy(lines.joinToString("\n"))
+    performanceClipboardText(PerformanceDiagnostics.exportLines())?.let { clipboard.copy(it) }
 }
 
 /** Presents real diagnostic events in the prototype's card, split by [AppDivider]; operational data stays in Health. */

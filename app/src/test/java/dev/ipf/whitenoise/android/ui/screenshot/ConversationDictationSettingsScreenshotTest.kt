@@ -78,7 +78,7 @@ class ConversationDictationSettingsScreenshotTest {
             ) {
                 WhiteNoiseTheme(darkTheme = dark) {
                     Surface(modifier = Modifier.fillMaxSize()) {
-                        DictationSettingsScreen(appState, onBack = {}, resolveProviderPackage = { _, _ -> null })
+                        DictationSettingsScreen(appState, onBack = {}, resolveOfflineProvider = { _, _ -> null })
                     }
                 }
             }

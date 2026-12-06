@@ -1,0 +1,30 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientUserSearch.kt",
+  "legacy_sha256": "a3de88800e6d83e4ebb850d539ca97e24364fd0876710ff97e3359102e3d51a2",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "UserSearchStatusRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientUserSearch.kt",
+        "anchor": "fun UserSearchStatusRow(",
+        "test_ids": [
+          "NCH-001",
+          "NCH-002",
+          "ACC-003",
+          "ACC-017"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Recipient search starts at once and reads follows once.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientUserSearch.kt",
+        "anchor": "fun rememberRecipientUserSearchState(",
+        "test_ids": [
+          "NCH-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
+
 internal enum class MessageMenuKeyboardOwner { Composer, Search }
 
 /** One transient restore intent, owned by a single conversation/controller lifetime. */
@@ -12,7 +15,10 @@ internal class MessageMenuKeyboardPolicy {
     private var replyAtOpen: String? = null
     private var editAtOpen: String? = null
 
-    /** Captures the keyboard owner and targets; returns whether this menu owns a pending restore. */
+    /**
+     * Captures the keyboard owner and targets; returns whether this menu owns a pending restore. A menu opens
+     * when its long press fires, so a `message_menu_open` interaction starts here rather than at the touch.
+     */
     fun open(
         imeOpen: Boolean,
         replyTarget: String?,
@@ -20,6 +26,7 @@ internal class MessageMenuKeyboardPolicy {
         focusOwner: MessageMenuKeyboardOwner = MessageMenuKeyboardOwner.Composer,
         restoreInFlight: Boolean = false,
     ): Boolean {
+        InteractionPerformance.begin(PerformanceInteraction.MESSAGE_MENU_OPEN, fromInput = false)
         pendingRestore = imeOpen || restoreInFlight
         owner = focusOwner
         replyAtOpen = replyTarget

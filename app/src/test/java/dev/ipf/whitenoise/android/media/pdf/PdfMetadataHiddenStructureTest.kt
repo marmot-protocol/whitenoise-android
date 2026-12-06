@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
 import java.util.zip.DeflaterOutputStream
 
@@ -13,6 +15,7 @@ import java.util.zip.DeflaterOutputStream
  * photos and XMP streams, and document-information values that are not plain strings. Each is either cleaned and
  * re-inspects clean, or refused with its bytes unchanged.
  */
+@RunWith(RobolectricTestRunner::class)
 class PdfMetadataHiddenStructureTest {
     @Test
     fun aTrailerThatDoesNotReadIsRefused() {

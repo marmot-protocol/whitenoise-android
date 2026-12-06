@@ -145,6 +145,9 @@ internal interface ConversationDictationPlatform {
      */
     fun speechProviderPackage(): String? = null
 
+    /** Whether the pinned speech provider is a verified offline distribution. */
+    fun isVerifiedOfflineSpeechProvider(): Boolean = false
+
     /** Whether an in-process recognition service can be created. */
     fun recognitionAvailable(): Boolean
 

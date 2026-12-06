@@ -37,9 +37,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Pins how a send of stored draft files uploads from the draft by id and admits without overwriting a newer draft. */
+@RunWith(RobolectricTestRunner::class)
 class DraftFilesUploadTest {
     @get:Rule val verificationFiles = TemporaryFolder()
 
@@ -381,7 +381,6 @@ class DraftFilesUploadTest {
 
 /** Exercises admission and the shelf refresh through the same real controller that owns an in-flight send. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class StoredDraftAcceptanceTest {
     /** Even after expiry, recovery settles the original native ID that MDK accepted before process death. */
     @Test

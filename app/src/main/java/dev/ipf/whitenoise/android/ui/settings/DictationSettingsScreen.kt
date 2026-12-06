@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,9 +22,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
-import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.VOICE_RECOGNITION_SERVICE_SETTING
 import dev.ipf.whitenoise.android.audio.conversationDictationRecognitionServiceComponent
+import dev.ipf.whitenoise.android.audio.hasVerifiedOfflineSpeechProvider
 import dev.ipf.whitenoise.android.audio.resolveConversationDictationProvider
 import dev.ipf.whitenoise.android.core.openExternalStoreListing
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
@@ -51,7 +50,8 @@ internal fun DictationSettingsScreen(
     onBack: () -> Unit,
     isOfflineSpeechToTextInstalled: (Context) -> Boolean = ::offlineSpeechToTextInstalled,
     openOfflineSpeechToTextListing: (Context) -> Boolean = ::openOfflineSpeechToTextListing,
-    resolveProviderPackage: suspend (Context, WhiteNoiseAppState) -> String? = ::resolveDictationProviderPackage,
+    resolveOfflineProvider: suspend (Context, WhiteNoiseAppState) -> Boolean? =
+        ::resolveVerifiedOfflineDictationProvider,
 ) {
     val context = LocalContext.current
     val preferences by appState.conversationDictationPreferences.state.collectAsState()
@@ -61,7 +61,7 @@ internal fun DictationSettingsScreen(
     var providerSheetOpen by remember { mutableStateOf(false) }
     var settingsFailed by remember { mutableStateOf(false) }
     var osttOpenFailed by remember { mutableStateOf(false) }
-    var selectedProviderPackage by remember { mutableStateOf<String?>(null) }
+    var verifiedOfflineProvider by remember { mutableStateOf<Boolean?>(null) }
     var providerResolved by remember { mutableStateOf(false) }
     val osttInstalled =
         remember(context, refreshToken, isOfflineSpeechToTextInstalled) {
@@ -78,14 +78,14 @@ internal fun DictationSettingsScreen(
     }
     LaunchedEffect(appState, refreshToken, preferences.providerSelection) {
         providerResolved = false
-        selectedProviderPackage = runCatchingCancellable { resolveProviderPackage(context, appState) }.getOrNull()
+        verifiedOfflineProvider = runCatchingCancellable { resolveOfflineProvider(context, appState) }.getOrNull()
         providerResolved = true
     }
 
     SettingsScaffold(title = stringResource(R.string.dictation_settings_title), onBack = onBack) {
         SettingsList {
             item(key = "search.DictationSettings.1") {
-                DictationProviderExplainer(providerResolved, selectedProviderPackage)
+                DictationProviderExplainer(providerResolved, verifiedOfflineProvider)
             }
             if (!osttInstalled) {
                 item(key = "search.DictationSettings.2") {
@@ -261,11 +261,11 @@ internal fun DictationSettingsScreen(
 @Composable
 private fun DictationProviderExplainer(
     providerResolved: Boolean,
-    selectedProviderPackage: String?,
+    verifiedOfflineProvider: Boolean?,
 ) {
     if (!providerResolved) return
     val message =
-        if (selectedProviderPackage == OFFLINE_SPEECH_TO_TEXT_PACKAGE) {
+        if (verifiedOfflineProvider == true) {
             R.string.dictation_settings_explainer_offline
         } else {
             R.string.dictation_settings_explainer
@@ -303,30 +303,20 @@ private fun openVoiceInputSettings(context: Context): Boolean =
         .isSuccess
 
 /** Package visibility is declared in the manifest so this is deterministic on Android 11+. */
-@Suppress("DEPRECATION")
-internal fun offlineSpeechToTextInstalled(context: Context): Boolean =
-    try {
-        context.packageManager.getApplicationInfo(
-            OFFLINE_SPEECH_TO_TEXT_PACKAGE,
-            PackageManager.MATCH_DISABLED_COMPONENTS,
-        )
-        true
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
-    }
+internal fun offlineSpeechToTextInstalled(ctx: Context): Boolean = ctx.packageManager.hasVerifiedOfflineSpeechProvider()
 
 /** Mirrors the provider precedence used when a new dictation session starts. */
-private suspend fun resolveDictationProviderPackage(
+private suspend fun resolveVerifiedOfflineDictationProvider(
     context: Context,
     appState: WhiteNoiseAppState,
-): String? {
+): Boolean? {
     val choices = appState.discoverDictationProviders().flatMap { it.choices }
     val androidSelected =
         conversationDictationRecognitionServiceComponent(
             Settings.Secure.getString(context.contentResolver, VOICE_RECOGNITION_SERVICE_SETTING),
         )
     val saved = appState.conversationDictationPreferences.current().providerSelection
-    return resolveConversationDictationProvider(androidSelected, saved, choices)?.packageName
+    return resolveConversationDictationProvider(androidSelected, saved, choices)?.verifiedOffline
 }
 
 /** Prefer the Zapstore app, then let Android open the same listing in a browser, always in a new task. */

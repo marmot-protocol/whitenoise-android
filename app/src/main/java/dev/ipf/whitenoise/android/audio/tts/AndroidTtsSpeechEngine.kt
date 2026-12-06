@@ -41,6 +41,7 @@ internal class AndroidTtsSpeechEngine(
     private val voiceCatalogue: TtsVoiceCatalogue? = null,
     handOff: Executor = newHandOffWorker(),
     private val connectionHealth: TtsConnectionHealth = TtsConnectionHealth(),
+    private val providerRouteIsCurrent: () -> Boolean = { true },
 ) : TtsSpeechEngine {
     private val retired = AtomicBoolean()
 
@@ -295,26 +296,17 @@ internal class AndroidTtsSpeechEngine(
                     handOffs.whenVoiceSettled(current) { voiceChanges.get() to appliedVoice } ?: return@submit null
                 // The lookup runs outside the gate, so a stop or a language change never waits for it. Null means the
                 // queue was stopped while the check waited for the playback connection to fall silent.
-                val allowed =
-                    if (languageRefused) {
-                        false
-                    } else if (enforceOfflineVoice || selectedVoice() != null) {
-                        stillListsOffline(
-                            applied = voice,
-                            awaitPlaybackSilent = { playback.awaitSilent(current) },
-                            playbackVoice = { connectionHealth.voiceRead.measure(::currentFrameworkVoice) },
-                            readCatalogue = { connectionHealth.voiceRead.measure { voiceCatalogue?.read() } },
-                        )
-                    } else {
-                        true
-                    }
+                val allowed = voiceAllowed(voice, current)
+                val providerChanged = current() && !providerRouteIsCurrent()
                 outcome =
                     handOffs.exclusive {
                         when {
                             // A stopped queue's sentence never leaves the app.
                             allowed == null || !current() -> null
                             checkedVoice != voiceChanges.get() -> RECHECK_VOICE
-                            retired.get() || !allowed -> TextToSpeech.ERROR
+                            retired.get() -> TextToSpeech.ERROR
+                            providerChanged -> retire(TextToSpeech.ERROR)
+                            !allowed -> TextToSpeech.ERROR
                             else -> {
                                 playback.started(utteranceId)
                                 val status = textToSpeech.speak(text, TextToSpeech.QUEUE_ADD, params, utteranceId)
@@ -333,6 +325,23 @@ internal class AndroidTtsSpeechEngine(
         return TextToSpeech.SUCCESS
     }
 
+    /** Checks the language's voice policy, waiting for silence if the playback connection must be read. */
+    private fun voiceAllowed(
+        voice: Voice?,
+        current: () -> Boolean,
+    ): Boolean? =
+        when {
+            languageRefused -> false
+            enforceOfflineVoice || selectedVoice() != null ->
+                stillListsOffline(
+                    applied = voice,
+                    awaitPlaybackSilent = { playback.awaitSilent(current) },
+                    playbackVoice = { connectionHealth.voiceRead.measure(::currentFrameworkVoice) },
+                    readCatalogue = { connectionHealth.voiceRead.measure { voiceCatalogue?.read() } },
+                )
+            else -> true
+        }
+
     /**
      * Drops sentences not yet handed off, including one whose check is in flight, then stops framework synthesis at
      * once. It waits only for a speak call in flight, never for a voice lookup, so audio stops when the queue reports
@@ -343,8 +352,8 @@ internal class AndroidTtsSpeechEngine(
         handOffs.stop {
             // Playback stays marked audible until the framework stop returns, so a language change waiting for silence
             // cannot take the connection first while speech still plays.
-            val audible = playback.mayBeAudible()
-            if (audible && !retired.get() && textToSpeech.stop() != TextToSpeech.SUCCESS) retire(TextToSpeech.ERROR)
+            // Retirement forbids new speech, not stopping speech the connection already accepted.
+            if (playback.mayBeAudible() && textToSpeech.stop() != TextToSpeech.SUCCESS) retire(TextToSpeech.ERROR)
             playback.clear()
         }
     }

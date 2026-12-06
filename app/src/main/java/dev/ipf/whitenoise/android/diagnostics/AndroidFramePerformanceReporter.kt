@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.diagnostics
 
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.FrameMetrics
@@ -100,6 +101,7 @@ internal class AndroidFramePerformanceReporter(
     private var attached = false
     private val listener =
         Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+            if (InteractionPerformance.collecting) addInteractionFrame(metrics)
             val index = frameCount.getAndIncrement()
             if (index % sampleEveryFrames != 0) return@OnFrameMetricsAvailableListener
             val sample = metrics.toHostPerformanceSample()
@@ -129,7 +131,25 @@ internal class AndroidFramePerformanceReporter(
         thread.quitSafely()
     }
 
+    /** Feeds every frame to the open interaction window; DEADLINE needs API 31, so API 30 uses the refresh interval. */
+    private fun addInteractionFrame(metrics: FrameMetrics) {
+        val deadline =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                metrics.getMetric(FrameMetrics.DEADLINE)
+            } else {
+                (NANOS_PER_SECOND / (window.decorView.display?.refreshRate ?: DEFAULT_REFRESH_RATE)).toLong()
+            }
+        InteractionSession.onFrame(
+            intendedVsync = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP),
+            vsyncNanos = metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP),
+            totalNanos = metrics.getMetric(FrameMetrics.TOTAL_DURATION),
+            deadline = deadline,
+        )
+    }
+
     private companion object {
         const val DEFAULT_SAMPLE_EVERY_FRAMES = 60
+        const val NANOS_PER_SECOND = 1_000_000_000f
+        const val DEFAULT_REFRESH_RATE = 60f
     }
 }

@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
  * Invariant: a posted card's `Notification.extras` holds plain data only, never a `RemoteViews`. When Android removes
  * a card (a tap, a swipe, a cancel), `system_server` reads every extras value on its own while it lightens the payload;
  * a nested `RemoteViews` read that way crashed `system_server` on a Pixel 9a (#4253). A custom layout travels only in
- * the content views.
+ * the content views, and a message card has none: its quick reactions are actions Android draws.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -50,19 +50,19 @@ class NotificationExtrasPlainDataCoverageTest {
         manager.cancelAll()
     }
 
-    /** A card with custom-emoji quick reactions keeps its reaction rows while its extras hold no RemoteViews. */
+    /** A card with custom-emoji quick reactions draws them as chips while its extras hold no RemoteViews. */
     @Test
-    fun customEmojiReactionCardKeepsRowsWithoutRemoteViewsInExtras() {
+    fun customEmojiReactionCardKeepsChipsWithoutRemoteViewsInExtras() {
         postConversationCard(presenter(), "message-a")
         val live = manager.activeNotifications.single().notification
 
-        assertNotNull("the reaction rows are drawn", live.bigContentView)
+        assertEquals("every reaction is a chip", CHOICES.size, live.actions.count { it.isContextual })
         assertEquals(emptyList<String>(), remoteViewsKeys(live.extras))
     }
 
-    /** A rewrite of the posted card, here a handled reaction, keeps the rows and keeps RemoteViews out of extras. */
+    /** A rewrite of the posted card, here a handled reaction, keeps the chips and keeps RemoteViews out of extras. */
     @Test
-    fun rewriteKeepsTheRowsAndPlainExtras() {
+    fun rewriteKeepsTheChipsAndPlainExtras() {
         val presenter = presenter()
         postConversationCard(presenter, "message-a")
         val posted = manager.activeNotifications.single()
@@ -73,7 +73,7 @@ class NotificationExtrasPlainDataCoverageTest {
         )
 
         val live = manager.activeNotifications.single().notification
-        assertNotNull("the rewrite keeps the reaction rows", live.bigContentView)
+        assertEquals("the rewrite keeps the chips", CHOICES.size, live.actions.count { it.isContextual })
         assertEquals(emptyList<String>(), remoteViewsKeys(live.extras))
     }
 
@@ -85,11 +85,9 @@ class NotificationExtrasPlainDataCoverageTest {
         val posted = manager.activeNotifications.single()
         val earlier =
             posted.notification.clone().apply {
-                // That build never wrote the plain chips extra, only the drawn rows.
-                extras.remove(EXTRA_QUICK_REACTION_CHIPS)
                 extras.putParcelable(
                     LEGACY_EXTRA_QUICK_REACTION_ROWS,
-                    RemoteViews(context.packageName, R.layout.notification_quick_reaction_row),
+                    RemoteViews(context.packageName, R.layout.notification_reaction_inline),
                 )
             }
         manager.notify(posted.tag, posted.id, earlier)
@@ -126,11 +124,12 @@ class NotificationExtrasPlainDataCoverageTest {
         key: String,
     ): Any? = extras.get(key)
 
+    /** A presenter whose quick reactions include custom emoji, so its cards carry picture chips. */
     private fun presenter() =
         LocalNotificationPresenter(
             context,
             groupReconciliation = {},
-            quickReactionChoices = { listOf(":marmot:", ":wn:", "👍") },
+            quickReactionChoices = { CHOICES },
         ).also(LocalNotificationPresenter::ensureChannels)
 
     private fun postConversationCard(
@@ -165,4 +164,8 @@ class NotificationExtrasPlainDataCoverageTest {
             isFromSelf = false,
             sticker = null,
         )
+
+    private companion object {
+        val CHOICES = listOf(":marmot:", ":wn:", "👍")
+    }
 }

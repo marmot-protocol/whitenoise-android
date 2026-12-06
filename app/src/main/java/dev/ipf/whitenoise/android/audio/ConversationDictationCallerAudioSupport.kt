@@ -12,6 +12,7 @@ import android.speech.SpeechRecognizer
 internal data class ConversationDictationCallerAudioProvider(
     val component: ComponentName,
     val versionCode: Long,
+    val verifiedOffline: Boolean = false,
 ) {
     val packageName: String
         get() = component.packageName
@@ -49,8 +50,8 @@ internal fun conversationDictationKnownCallerAudioRequirement(
 ): ConversationDictationCallerAudioRequirement {
     val integratedCallerAudio =
         provider != null &&
-            provider.component ==
-            ComponentName(OFFLINE_SPEECH_TO_TEXT_PACKAGE, "dev.notune.transcribe.VoiceRecognitionService") &&
+            provider.verifiedOffline &&
+            provider.component == offlineSpeechRecognitionService &&
             provider.versionCode >= 61L
     return when {
         provider != null &&

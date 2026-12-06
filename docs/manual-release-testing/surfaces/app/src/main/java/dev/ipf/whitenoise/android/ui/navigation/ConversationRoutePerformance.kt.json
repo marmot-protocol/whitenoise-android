@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ConversationRoutePerformance.kt",
+  "legacy_sha256": "268b87217c611a9bf666f090f497af974bc4fd2907729176615582be472e951a",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationControllerReleasedPerformanceMarker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ConversationRoutePerformance.kt",
+        "anchor": "fun ConversationControllerReleasedPerformanceMarker(",
+        "test_ids": [
+          "NAV-008"
+        ]
+      },
+      {
+        "surface": "ConversationRouteSettledPerformanceMarker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ConversationRoutePerformance.kt",
+        "anchor": "fun ConversationRouteSettledPerformanceMarker(",
+        "test_ids": [
+          "NAV-008"
+        ]
+      },
+      {
+        "surface": "InteractionRouteSettledProbe",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ConversationRoutePerformance.kt",
+        "anchor": "fun InteractionRouteSettledProbe(",
+        "test_ids": [
+          "SET-098"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

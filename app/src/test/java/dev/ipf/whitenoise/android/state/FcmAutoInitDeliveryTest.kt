@@ -183,7 +183,7 @@ class FcmAutoInitDeliveryTest {
             }
         }
 
-    /** A failed Push reselection for accounts that already use Push never turns auto-init off. */
+    /** A failed Push reselection for existing Push accounts keeps auto-init on and leaves a sync pending. */
     @Test
     fun failedReselectionKeepsAutoInitForExistingPushAccounts() =
         runBlocking {
@@ -200,6 +200,8 @@ class FcmAutoInitDeliveryTest {
                 fixture.replaceNotificationSettings(settings(ACCOUNT_B, nativeEnabled = true))
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
+                val store = PushTokenStore.create(context)
+                store.clearPendingNativePushRegistrationSync()
                 // A rotated token forces a fresh registration, which now fails.
                 token = "rotated-token"
                 failUpserts = true
@@ -213,6 +215,7 @@ class FcmAutoInitDeliveryTest {
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue(fixture.notificationSettings(ACCOUNT_B).nativePushEnabled)
                 assertFalse("existing Push accounts must keep auto-init", false in platform.autoInitWrites)
+                assertTrue("Push accounts left after it keep a sync pending", store.nativePushRegistrationSyncPending())
             } finally {
                 failUpserts = false
                 fixture.close()

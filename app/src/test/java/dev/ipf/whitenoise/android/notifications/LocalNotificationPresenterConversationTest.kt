@@ -1643,6 +1643,7 @@ class LocalNotificationPresenterConversationTest {
         assertEquals(notification.`when`, messages.last().timestamp)
     }
 
+    /** A rejected rich post drops carried history and retries once with a clean, stamped entry. */
     @Test
     fun failedMessagingPostDropsCarriedHistoryAndRetriesOnce() {
         presenter.ensureChannels()
@@ -1679,8 +1680,13 @@ class LocalNotificationPresenterConversationTest {
             NotificationCompat.MessagingStyle
                 .extractMessagingStyleFromNotification(manager.activeNotifications.single().notification)
                 ?.messages
-                ?.map { it.text.toString() }
-        assertEquals(listOf("safe new line"), messages)
+                .orEmpty()
+        assertEquals(listOf("safe new line"), messages.map { it.text.toString() })
+        assertEquals(
+            "the clean retry still stamps its entry, so a deletion can retract it",
+            listOf("message"),
+            messages.map { it.extras.getString(LocalNotificationFormatter.EXTRA_ENTRY_MESSAGE_ID_HEX) },
+        )
     }
 
     /**
