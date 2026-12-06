@@ -1,15 +1,20 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class BootstrapFailureAttributionTest {
     @Test
     fun runtimeStartFailureKeepsItsCategoryAndAddsOnlyTheStableStage() {
@@ -49,19 +54,24 @@ class BootstrapFailureAttributionTest {
         assertSame(cancellation, thrown)
     }
 
+    /** A failed native start fails bootstrap with the runtime-start stage and without the native detail. */
     @Test
-    fun productionRuntimeStartWaitUsesBoundedStageAttribution() {
-        val source = appStateSource().readText().functionBody("startMarmotWithNotificationListener")
+    fun failedNativeStartFailsBootstrapAtTheRuntimeStartStage() =
+        runBlocking {
+            val nativeDetail = "private native start detail"
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = ApplicationProvider.getApplicationContext(),
+                    onRuntimeStart = { error(nativeDetail) },
+                )
+            try {
+                fixture.bootstrap()
 
-        assertTrue(
-            "native start failures must identify the runtime-start boundary",
-            "runtimeStartResult.await().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)" in source,
-        )
-    }
-
-    private fun appStateSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing AppState.kt source file")
+                val report = (fixture.appState.phase as AppPhase.Failed).error.report
+                assertTrue(report, report.contains("detail=stage=RUNTIME_START"))
+                assertFalse(report.contains(nativeDetail))
+            } finally {
+                fixture.close()
+            }
+        }
 }

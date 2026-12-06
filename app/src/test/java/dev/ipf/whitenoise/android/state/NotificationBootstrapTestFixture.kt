@@ -250,6 +250,9 @@ internal class NotificationBootstrapTestFixture(
     private val attachmentHistoryRestartsLeft = AtomicInteger(attachmentHistoryRestarts)
     val listMediaCalls = AtomicInteger(0)
 
+    /** How many times the app read the native unread summary, which this fixture never scripts. */
+    val accountUnreadSummaryCalls = AtomicInteger(0)
+
     private val runtimeEventLock = Any()
     private val runtimeEventSubscribers = mutableSetOf<Channel<MarmotEventFfi>>()
     private var runtimeEventSourceClosed = false
@@ -570,6 +573,11 @@ internal class NotificationBootstrapTestFixture(
                     emptyChatListWindow(view)
                 }
                 "subscribeAccountAttention" -> emptyAccountAttentionSubscription()
+                "accountUnreadSummary" -> {
+                    // Counted, then refused like any unscripted call, so existing scenarios keep their behavior.
+                    accountUnreadSummaryCalls.incrementAndGet()
+                    throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                }
                 "subscribeChats" -> {
                     localSnapshotGroupSubscriptionCalls.incrementAndGet()
                     emptyChatsSubscription()

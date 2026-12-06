@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -436,6 +437,28 @@ class AppReadAloudTest {
         assertNull(readAloud.ttsHistorySession.conversationSource.value)
         assertNull(readAloud.attachmentSpeechDestination.value)
         assertFalse(readAloud.ownsCurrentAccountSpeech())
+    }
+
+    /** Publishing the attached handle again keeps the voice its engine resolved at runtime. */
+    @Test
+    fun republishingTheAttachedHandleKeepsItsRuntimeVoice() {
+        val playback =
+            CountingVoiceTextToSpeech(Voice("Offline", Locale.US, 300, 100, false, emptySet()), expectedSpeaks = 1)
+        val discovered = TtsVoiceResolution("fr-FR", emptyList(), null, null)
+        val handle = TtsEngineHandle(playback, ENGINE, EngineTrust.Local, discovered)
+        try {
+            readAloud.publishTtsResolution(resolution(handle))
+            assertTrue(readAloud.ttsController.speak("Hello.", Locale.US))
+            assertTrue(playback.allSpoken.await(2, TimeUnit.SECONDS))
+            val runtime = readAloud.ttsVoiceResolution
+            assertNotEquals(discovered, runtime)
+
+            readAloud.publishTtsResolution(resolution(handle))
+
+            assertEquals(runtime, readAloud.ttsVoiceResolution)
+        } finally {
+            readAloud.publishTtsResolution(null)
+        }
     }
 
     /** A discovery result whose only engine is [handle]. */
