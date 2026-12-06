@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
  * Invariant: every notification tap route checks that its token was issued for the account it opens. A signed tap
  * proves account, chat, message and kind; an unsigned one (conversation shortcut, widget, card fallback, or a shortcut
  * pinned before this rule) opens its chat only when the stored owner of the token is the account the intent names, and
- * otherwise falls back to a plain launch.
+ * otherwise falls back to a plain launch. A widget tap judges the saved choice the running app sees, even when cold.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -54,6 +54,23 @@ class NotificationTapBindingCoverageTest {
 
         val tokens = source("notifications/NotificationTapTokens.kt")
         assertTrue("attachmentIdentityDigest(target.accountRef)" in tokens.functionBody("isValidForTarget"))
+    }
+
+    /** A widget tap reads its saved choice only once the app runs, then binds its token to the account it opens. */
+    @Test
+    fun aWidgetTapJudgesTheRunningAppsChoiceAndBindsItsToken() {
+        val tap = source("widget/ConversationWidgetTapTarget.kt").functionBody("widgetTapIntent")
+        val running = tap.indexOf("runningState()")
+        val choice = tap.indexOf("tapRequest(context, row)")
+        val handOff = tap.indexOf("NotificationNavigation.applyToIntent(")
+        assertTrue("the saved choice is read after the app state is obtained", running in 0 until choice)
+        assertTrue("the chat is handed off only after the choice is read", choice in 0 until handOff)
+        assertTrue("the token is bound to the opened account", "tokenFor(key, request.account)" in tap)
+
+        val activity = source("widget/ConversationWidgetTapActivity.kt")
+        assertTrue("every tap goes through the shared check", "widgetTapIntent(" in activity)
+        val coldStart = "initializedAppState() ?: appState.also { state -> withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {"
+        assertTrue("a cold tap starts the app and waits for it", coldStart in activity)
     }
 
     private fun source(path: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")
