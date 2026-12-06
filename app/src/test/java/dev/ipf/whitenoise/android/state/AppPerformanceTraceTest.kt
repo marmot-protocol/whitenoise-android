@@ -62,10 +62,11 @@ class AppPerformanceTraceTest {
         logs.forEach { line -> assertTrue(line, privacySafe.matches(line)) }
     }
 
-    /** The account-switch lines this trace logged, in order. */
+    /** Every app-state line this trace logged, in order; none may carry a throwable. */
     private fun switchLogs(): List<String> {
-        val messages = ShadowLog.getLogsForTag("DMAppState").map { it.msg }
-        return messages.filter { it.startsWith("account-switch ") }
+        val entries = ShadowLog.getLogsForTag("DMAppState")
+        entries.forEach { assertEquals(it.msg, null, it.throwable) }
+        return entries.map { it.msg }
     }
 
     /** Supplies the active account and counts first-frame releases. */
