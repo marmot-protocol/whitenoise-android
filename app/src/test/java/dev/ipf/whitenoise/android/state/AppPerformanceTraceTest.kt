@@ -3,12 +3,14 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.diagnostics.StartupPerformanceDiagnostics
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
-/** The startup first-frame boundary [AppPerformanceTrace] publishes to the deferred unread fold. */
+/** The startup first-frame boundary and account-switch stages [AppPerformanceTrace] records. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class AppPerformanceTraceTest {
@@ -25,9 +27,51 @@ class AppPerformanceTraceTest {
         assertEquals(1, host.firstFrameReleases)
     }
 
+    /**
+     * A switch trace records only its own target's stages, finishes on that target's first local frame, and logs
+     * timing and row counts without naming the account.
+     */
+    @Test
+    fun switchTraceRecordsOnlyItsTargetsStagesWithoutNamingTheAccount() {
+        ShadowLog.reset()
+        val host = RecordingHost(activeAccountRef = "alice-account")
+        val trace = AppPerformanceTrace(StartupPerformanceDiagnostics(nowMs = { 0L }), host)
+        trace.updatePendingAccountSwitchTrace(label = "bob-account", switchingAccounts = true)
+
+        // The outgoing account's controller is still active and draws before the switch publishes.
+        trace.recordAccountSwitchLocalRowsReady(accountRef = "alice-account", rowCount = 1)
+        trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "alice-account", rowCount = 1)
+        // The target's own stages are dropped until it is the active account.
+        trace.recordAccountSwitchLocalRowsReady(accountRef = "bob-account", rowCount = 2)
+        trace.recordAccountSwitchMemberDerivedLocalReady(accountRef = "bob-account", rowCount = 2)
+        assertEquals(emptyList<String>(), switchLogs())
+
+        host.activeAccountRef = "bob-account"
+        trace.recordAccountSwitchLocalRowsReady(accountRef = "bob-account", rowCount = 3)
+        trace.recordAccountSwitchMemberDerivedLocalReady(accountRef = "bob-account", rowCount = 3)
+        trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "bob-account", rowCount = 3)
+        trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "bob-account", rowCount = 3)
+
+        val logs = switchLogs()
+        assertEquals(
+            listOf("cached-chat-rows-ready", "member-derived-local-ready", "first-local-frame"),
+            logs.map { it.removePrefix("account-switch ").substringBefore(' ') },
+        )
+        // Only the stage, elapsed time and row count, so no account label, id or group id can appear.
+        val privacySafe = Regex("""account-switch [a-z-]+ \+\d+ms rows=3""")
+        logs.forEach { line -> assertTrue(line, privacySafe.matches(line)) }
+    }
+
+    /** Every app-state line this trace logged, in order; none may carry a throwable. */
+    private fun switchLogs(): List<String> {
+        val entries = ShadowLog.getLogsForTag("DMAppState")
+        entries.forEach { assertEquals(it.msg, null, it.throwable) }
+        return entries.map { it.msg }
+    }
+
     /** Supplies the active account and counts first-frame releases. */
     private class RecordingHost(
-        override val activeAccountRef: String?,
+        override var activeAccountRef: String?,
     ) : AppPerformanceTraceHost {
         override val accounts: List<AccountSummaryFfi> = emptyList()
         var firstFrameReleases = 0

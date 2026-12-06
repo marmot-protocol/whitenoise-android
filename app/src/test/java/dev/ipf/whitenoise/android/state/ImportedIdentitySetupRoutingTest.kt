@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingSubscription
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -84,6 +85,29 @@ class ImportedIdentitySetupRoutingTest {
             } finally {
                 fixture.accountsReply = null
                 read.release(fixture.accountList)
+                runWithMainLooperPumping { fixture.state.accountSetup.close() }
+            }
+        }
+
+    /** An import whose setup already finished activates the account and announces it. */
+    @Test
+    fun finishedSetupImportActivatesAndAnnouncesTheAccount() =
+        runBlocking {
+            val fixture = Fixture(amber = false, recoveryRequired = false)
+            fixture.pending = fixture.pending.copy(ready = true)
+            // Ready is published by this activation, not inherited from the existing account.
+            fixture.setPhase(AppPhase.Onboarding)
+            try {
+                assertEquals(
+                    IdentityImportOutcome.Success,
+                    runWithMainLooperPumping { fixture.state.importIdentity("nsec1" + "q".repeat(58)) },
+                )
+                shadowOf(Looper.getMainLooper()).idle()
+
+                assertEquals(fixture.imported.label, fixture.state.activeAccountRef)
+                assertEquals(AppPhase.Ready, fixture.state.phase)
+                assertEquals(AppText.Resource(R.string.toast_identity_imported), fixture.state.transientNotice?.title)
+            } finally {
                 runWithMainLooperPumping { fixture.state.accountSetup.close() }
             }
         }
@@ -334,10 +358,15 @@ class ImportedIdentitySetupRoutingTest {
                     notificationReceiverTimeoutMillis = { RECEIVER_TIMEOUT_MILLIS },
                 )
             state.amberPublicKeyRequest = { imported.accountIdHex }
+            setPhase(AppPhase.Ready)
+        }
+
+        /** Sets the app phase through its private setter, as the shell would have left it. */
+        fun setPhase(phase: AppPhase) {
             WhiteNoiseAppState::class.java
                 .getDeclaredMethod("setPhase", AppPhase::class.java)
                 .apply { isAccessible = true }
-                .invoke(state, AppPhase.Ready)
+                .invoke(state, phase)
         }
 
         /** Returns an import receipt only after the legacy identity-only path declines setup ownership. */
