@@ -550,8 +550,8 @@
     <string name="delete_for_me">Supprimer pour moi</string>
     <string name="delete_for_everyone">Supprimer pour tout le monde</string>
     <string name="delete_message_title">Supprimer le message ?</string>
-    <string name="delete_message_scope_choice">Retirez ce message uniquement de cet appareil, ou supprimez-le pour tout le monde dans cette discussion. La suppression pour tout le monde est irréversible.</string>
-    <string name="delete_message_local_only">« Supprimer pour moi » retire le contenu sélectionné de cet appareil.</string>
+    <string name="delete_message_scope_choice">Masquez ce message dans la discussion pour ce profil sur cet appareil ou supprimez-le pour tout le monde. La suppression pour tout le monde est irréversible.</string>
+    <string name="delete_message_local_only">« Supprimer pour moi » masque cet élément dans la discussion pour ce profil sur cet appareil.</string>
     <string name="confirm_delete_member_message_title">Supprimer le message de %1$s ?</string>
     <string name="confirm_delete_member_message_message">Ce message sera supprimé pour tous les membres du groupe. Cette action est irréversible.</string>
     <string name="sent">Envoyé</string>
@@ -1057,10 +1057,11 @@
         <item quantity="one">Supprimer %1$d message ?</item>
         <item quantity="other">Supprimer %1$d messages ?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Retirez ces messages uniquement de cet appareil, ou supprimez-les pour tout le monde dans cette discussion. La suppression pour tout le monde est irréversible.</string>
+    <string name="batch_delete_scope_choice">Masquez ces messages dans la discussion pour ce profil sur cet appareil ou supprimez-les pour tout le monde. La suppression pour tout le monde est irréversible.</string>
+    <string name="batch_delete_mixed_scope">« Supprimer pour moi » masque tous les messages sélectionnés dans la discussion pour ce profil sur cet appareil. « Supprimer pour tout le monde » en supprime %1$d pour tout le monde et en masque %2$d dans cette discussion. La suppression pour tout le monde est irréversible.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Cela retire %1$d message uniquement de cet appareil. Les autres peuvent toujours le voir.</item>
-        <item quantity="other">Cela retire %1$d messages uniquement de cet appareil. Les autres peuvent toujours les voir.</item>
+        <item quantity="one">Cela masque %1$d message dans la discussion pour ce profil sur cet appareil. Les autres peuvent toujours le voir.</item>
+        <item quantity="other">Cela masque %1$d messages dans la discussion pour ce profil sur cet appareil. Les autres peuvent toujours les voir.</item>
     </plurals>
     <string name="batch_delete_complete">Messages sélectionnés retirés</string>
     <string name="batch_delete_failure_progress">%1$d messages sélectionnés sur %2$d ont été retirés</string>

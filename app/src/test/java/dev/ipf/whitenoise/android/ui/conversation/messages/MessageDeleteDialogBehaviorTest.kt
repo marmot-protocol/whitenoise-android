@@ -91,8 +91,9 @@ class MessageDeleteDialogBehaviorTest {
         composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertDoesNotExist()
     }
 
+    /** A moderator with both actions sees the local and everyone scope beneath the sender's title. */
     @Test
-    fun moderatorRemovalShowsSenderScopedCopyWithoutAdminBranding() {
+    fun moderatorConfirmationExplainsBothScopes() {
         renderDialog(
             capability = MessageDeleteCapability(canDeleteForMe = true, canDeleteForEveryone = true),
             mine = false,
@@ -101,8 +102,8 @@ class MessageDeleteDialogBehaviorTest {
         composeRule
             .onNodeWithText(string(R.string.confirm_delete_member_message_title, "Maple Bat"))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(string(R.string.confirm_delete_member_message_message)).assertIsDisplayed()
-        // Moderation is just "Delete for everyone" — there is no admin action.
+        composeRule.onNodeWithText(string(R.string.delete_message_scope_choice)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.delete_for_me)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertIsDisplayed()
     }
 

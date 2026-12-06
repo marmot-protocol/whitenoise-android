@@ -3,4 +3,5 @@
     <string name="disappearing">消失消息</string>
     <string name="advanced">高级</string>
     <string name="save_conversation_transcript">保存聊天记录</string>
+    <string name="conversation_transcript_scope">聊天记录导出包含已保存的聊天历史，也可能包含通过“仅为我删除”隐藏的消息。</string>
 </resources>

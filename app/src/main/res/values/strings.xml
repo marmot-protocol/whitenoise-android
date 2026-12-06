@@ -684,8 +684,8 @@
     <string name="delete_for_me">Delete for me</string>
     <string name="delete_for_everyone">Delete for everyone</string>
     <string name="delete_message_title">Delete message?</string>
-    <string name="delete_message_scope_choice">Remove this message from this device only, or delete it for everyone in this chat. Deleting for everyone can\'t be undone.</string>
-    <string name="delete_message_local_only">Delete for Me removes the selected content from this device.</string>
+    <string name="delete_message_scope_choice">Hide this message from this profile\'s chat timeline on this device, or delete it for everyone in the chat. Deleting for everyone can\'t be undone.</string>
+    <string name="delete_message_local_only">Delete for me hides this item from this profile\'s chat timeline on this device.</string>
     <string name="confirm_delete_member_message_title">Delete message from %1$s?</string>
     <string name="confirm_delete_member_message_message">This removes the message for everyone in the group. It can\'t be undone.</string>
     <string name="sent">Sent</string>
@@ -1449,10 +1449,11 @@
         <item quantity="one">Delete %1$d message?</item>
         <item quantity="other">Delete %1$d messages?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Remove these messages from this device only, or delete them for everyone in this chat. Deleting for everyone can\'t be undone.</string>
+    <string name="batch_delete_scope_choice">Hide these messages from this profile\'s chat timeline on this device, or delete them for everyone in the chat. Deleting for everyone can\'t be undone.</string>
+    <string name="batch_delete_mixed_scope">Delete for me hides all selected messages from this profile\'s chat timeline on this device. Delete for everyone removes %1$d for everyone and hides %2$d from this timeline. Deleting for everyone can\'t be undone.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">This removes %1$d message from this device only. Other people can still see it.</item>
-        <item quantity="other">This removes %1$d messages from this device only. Other people can still see them.</item>
+        <item quantity="one">This hides %1$d message from this profile\'s chat timeline on this device. Other people can still see it.</item>
+        <item quantity="other">This hides %1$d messages from this profile\'s chat timeline on this device. Other people can still see them.</item>
     </plurals>
     <string name="batch_delete_complete">Selected messages removed</string>
     <string name="batch_delete_failure_progress">%1$d of %2$d selected messages removed</string>

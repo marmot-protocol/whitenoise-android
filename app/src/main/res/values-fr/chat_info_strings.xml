@@ -3,4 +3,5 @@
     <string name="disappearing">Éphémères</string>
     <string name="advanced">Avancé</string>
     <string name="save_conversation_transcript">Enregistrer la transcription</string>
+    <string name="conversation_transcript_scope">La transcription contient l’historique enregistré de la discussion et peut inclure des messages masqués avec « Supprimer pour moi ».</string>
 </resources>
