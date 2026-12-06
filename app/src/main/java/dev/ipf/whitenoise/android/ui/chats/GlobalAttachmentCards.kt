@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,11 +43,11 @@ import dev.ipf.whitenoise.android.core.GlobalAttachmentItem
 import dev.ipf.whitenoise.android.core.GlobalAttachmentPresentation
 import dev.ipf.whitenoise.android.core.globalAttachmentIsVideo
 import dev.ipf.whitenoise.android.core.globalAttachmentPresentation
-import dev.ipf.whitenoise.android.media.Thumbhash
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberThumbhashImage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
@@ -122,8 +121,8 @@ private fun GlobalAttachmentTile(
     modifier: Modifier,
 ) {
     val video = globalAttachmentIsVideo(item.mediaType)
-    val hash = item.reference?.thumbhash
-    val placeholder = remember(hash) { hash?.let { Thumbhash.decodeToBitmap(it)?.asImageBitmap() } }
+    // Decoded off Main: a grid of tiles entering composition must not each run the decode on the UI thread.
+    val placeholder = rememberThumbhashImage(item.reference?.thumbhash)
     Surface(
         modifier = modifier.aspectRatio(1f),
         shape = MaterialTheme.shapes.small,

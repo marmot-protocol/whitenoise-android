@@ -1,8 +1,17 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -23,7 +32,8 @@ internal enum class VoiceNoteActivity { None, Recording, Paused, Draft }
 /**
  * Process-level owner of voice-note capture and unsent drafts, keyed by account and chat. A locked take keeps its
  * recorder when its chat closes; a finished take waits as that chat's draft until it is sent or discarded. Screens
- * bind to present a chat's recorder and draft and never own either.
+ * bind to present a chat's recorder and draft and never own either. Its state is confined to [scope]'s main thread;
+ * the index of drafts left by an earlier process loads on [io] and is published into that state.
  */
 @Stable
 @Suppress("TooManyFunctions") // Chat, account and foreground events share this recorder owner.
@@ -34,6 +44,8 @@ internal class VoiceNoteSessionOwner(
     private val presentElsewhere: () -> Unit,
     private val hasMicrophonePermission: () -> Boolean = { false },
     private val startForeground: (String) -> Boolean = { false },
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val controllers = mutableStateMapOf<VoiceNoteKey, VoiceRecordingController>()
     private val drafts = mutableStateMapOf<VoiceNoteKey, VoiceDraft>()
@@ -41,10 +53,17 @@ internal class VoiceNoteSessionOwner(
     private val recovered = mutableSetOf<VoiceNoteKey>()
     private val permissionRequests = mutableMapOf<VoiceNoteKey, () -> Boolean>()
     private val bindingVersions = mutableStateMapOf<VoiceNoteKey, Int>()
-    private var persisted: Set<String>? = null
+
+    /** Chat directories holding an earlier process's draft; null until the current index load publishes. */
+    private var persisted by mutableStateOf<Set<String>?>(null)
+    private var indexLoad: Job? = null
     private var foregroundRequest: Pair<VoiceNoteKey, String>? = null
     private val sendOnArrival = mutableMapOf<VoiceNoteKey, File>()
     private val chatNames = mutableMapOf<VoiceNoteKey, String>()
+
+    init {
+        reloadDraftIndex()
+    }
 
     /**
      * Presents [key]'s recorder to a visible chat: the live one if this chat is recording, otherwise a fresh idle one.
@@ -111,15 +130,18 @@ internal class VoiceNoteSessionOwner(
         return when {
             controller?.isRecording == true && controller.isPaused -> VoiceNoteActivity.Paused
             controller?.isRecording == true -> VoiceNoteActivity.Recording
-            draft(key) != null || persistedDraft(key) -> VoiceNoteActivity.Draft
+            draft(key) != null || persistedDraft(key) == true -> VoiceNoteActivity.Draft
             else -> VoiceNoteActivity.None
         }
     }
 
-    /** Whether eviction readback could close capture or clear a saved take for the exact chat. */
+    /**
+     * Whether eviction readback could close capture or clear a saved take for the exact chat. Until the draft index
+     * loads, an earlier process's draft is unknown rather than absent, so the readback still runs.
+     */
     fun hasCaptureOrDraft(key: VoiceNoteKey): Boolean {
         val recorder = controllers[key]
-        return recorder?.isFinalizing == true || activity(key) != VoiceNoteActivity.None
+        return recorder?.isFinalizing == true || activity(key) != VoiceNoteActivity.None || persistedDraft(key) == null
     }
 
     /** Captures the current recorder, start request and saved take so a delayed eviction cannot retire a newer one. */
@@ -169,8 +191,7 @@ internal class VoiceNoteSessionOwner(
     fun purgeAccountDrafts(accountRef: String): Boolean {
         drafts.keys.removeAll { it.accountRef == accountRef }
         lost.removeAll { it.accountRef == accountRef }
-        persisted = null
-        return store.purgeAccount(accountRef)
+        return store.purgeAccount(accountRef).also { reloadDraftIndex() }
     }
 
     /** Revokes capture immediately and lets confirmed removal journal its work before deleting files. */
@@ -185,9 +206,8 @@ internal class VoiceNoteSessionOwner(
         drafts.remove(key)
         lost.remove(key)
         recovered.add(key)
-        persisted = null
         beforePurge()
-        return store.purge(key)
+        return store.purge(key).also { reloadDraftIndex() }
     }
 
     fun foregroundRecorder(token: String): VoiceRecordingController? {
@@ -208,11 +228,38 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
-    /** A draft left by an earlier process for a chat not opened since; the chat restores it when it binds. */
-    private fun persistedDraft(key: VoiceNoteKey): Boolean {
-        if (key in recovered) return false
-        val names = persisted ?: store.persistedDrafts().also { persisted = it }
-        return chatNames.getOrPut(key) { store.chatName(key) } in names
+    /**
+     * A draft left by an earlier process for a chat not opened since; the chat restores it when it binds. Null while
+     * the index loads: callers never read the store for it.
+     */
+    private fun persistedDraft(key: VoiceNoteKey): Boolean? {
+        val names = persisted
+        return when {
+            key in recovered -> false
+            names == null -> null
+            else -> chatNames.getOrPut(key) { store.chatName(key) } in names
+        }
+    }
+
+    /**
+     * Forgets the index and walks the store again off the main thread. A purge cancels the walk it may have
+     * overtaken, and a cancelled `withContext` never returns its result, so only a walk started after the latest
+     * purge publishes. A restored eviction isolates its directory and lifts its fence without telling this owner, so
+     * a walk that overlapped an isolation is run again. The eviction fence is main-thread state, so it filters the
+     * walked chats back on the main thread, as it stands when the index publishes.
+     */
+    private fun reloadDraftIndex() {
+        persisted = null
+        indexLoad?.cancel()
+        indexLoad =
+            scope.launch {
+                var walked: Set<String>
+                do {
+                    val isolations = store.isolations
+                    walked = withContext(io) { store.draftDirectories() }
+                } while (store.isolations != isolations)
+                persisted = store.withoutFenced(walked)
+            }
     }
 
     private fun forget(key: VoiceNoteKey) {

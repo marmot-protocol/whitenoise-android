@@ -143,17 +143,23 @@ private suspend fun decodeStoredThumbnail(
         if (video) {
             // Only a video the app already holds as a file has a poster here; copying a large video out just for a
             // thumbnail would cost more than the row is worth.
-            cachedVideoAttachmentFile(context, attachment.messageIdHex, attachment.attachmentIndex, reference)
-                ?.let { decodeStoredVideoPoster(it) }
+            decodeStoredVideoPoster {
+                cachedVideoAttachmentFile(context, attachment.messageIdHex, attachment.attachmentIndex, reference)
+            }
         } else {
             decodeStoredPhoto(appState, account, attachment)
         }
     }
 }
 
-/** The video's poster frame from the app's cached file, held against cache trimming while it is read. */
-private suspend fun decodeStoredVideoPoster(file: File): Bitmap? =
+/**
+ * The video's poster frame from the app's cached file, held against cache trimming while it is read. [probe] checks
+ * the file and touches the cache under its trim lock, so it runs on IO with the decode, never on the row's Main
+ * producer.
+ */
+internal suspend fun decodeStoredVideoPoster(probe: () -> File?): Bitmap? =
     withContext(Dispatchers.IO) {
+        val file = probe() ?: return@withContext null
         holdCacheFileInUse(file)
         try {
             IsolatedMediaDecoder.probe(file, STORED_THUMBNAIL_EDGE_PX, poster = true)?.poster

@@ -53,6 +53,14 @@
         "test_ids": [
           "TTS-004"
         ]
+      },
+      {
+        "surface": "Failed message Retry and Discard touch targets",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt",
+        "anchor": "controller.discardFailedSend(item)",
+        "test_ids": [
+          "AXY-022"
+        ]
       }
     ],
     "settings_controls": [

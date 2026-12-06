@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
+import dev.ipf.whitenoise.android.GatedPreferenceCommits
+import dev.ipf.whitenoise.android.readWithoutWaiting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -10,6 +12,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Persisted routing survives adapter recreation without storing profile data or crossing local accounts. */
 @RunWith(RobolectricTestRunner::class)
@@ -194,6 +198,48 @@ class ProfileNotificationOverridePreferencesTest {
         }
         assertFalse(store.set("personal", alice, mute) { false })
         assertEquals(ProfileNotificationOverride(), store.get("personal", alice))
+    }
+
+    /** A read never waits on a commit in flight, and sees the new choice only once that commit succeeds. */
+    @Test fun readsSkipABlockedCommitAndSeeItOnlyAfterItSucceeds() {
+        val (during, after) = readAroundBlockedSave("blocked-profile-policy-saved", succeeds = true)
+        assertEquals(ProfileNotificationMode.MUTED, during.mode)
+        assertEquals(ProfileNotificationMode.CUSTOM, after.mode)
+    }
+
+    /** A commit that fails after blocking leaves every read on the old choice throughout. */
+    @Test fun readsKeepTheOldChoiceWhenABlockedCommitFails() {
+        val (during, after) = readAroundBlockedSave("blocked-profile-policy-failed", succeeds = false)
+        assertEquals(ProfileNotificationMode.MUTED, during.mode)
+        assertEquals(ProfileNotificationMode.MUTED, after.mode)
+    }
+
+    /**
+     * Mutes [alice], then saves a custom choice through a commit that waits after Android's memory-first write.
+     * Returns what a second adapter reads while that commit waits and after it reports [succeeds].
+     */
+    private fun readAroundBlockedSave(
+        name: String,
+        succeeds: Boolean,
+    ): Pair<ProfileNotificationOverride, ProfileNotificationOverride> {
+        val delegate = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        ProfileNotificationOverridePreferences(context, delegate)
+            .set("personal", alice, ProfileNotificationOverride(ProfileNotificationMode.MUTED))
+        val gate = GatedPreferenceCommits(delegate)
+        val writer = ProfileNotificationOverridePreferences(context, gate.preferences)
+        val reader = ProfileNotificationOverridePreferences(context, gate.preferences)
+        val custom = ProfileNotificationOverride(ProfileNotificationMode.CUSTOM, ConversationVibrationPattern.DOUBLE)
+        val save = thread { writer.set("personal", alice, custom) }
+        try {
+            assertTrue(gate.entered.await(5, TimeUnit.SECONDS))
+            val during = readWithoutWaiting { reader.get("personal", alice) }
+            gate.finish(succeeds)
+            save.join(5_000)
+            return during to reader.get("personal", alice)
+        } finally {
+            gate.finish(succeeds)
+            save.join(5_000)
+        }
     }
 
     /** The persisted routing index contains no raw account label or author key. */

@@ -10,7 +10,7 @@ import java.util.Locale
  * profile directory remains the source of truth when no nickname is set.
  */
 internal object ContactNicknamePreferences {
-    private const val KeyPrefix = "contact_nickname:"
+    const val KeyPrefix = "contact_nickname:"
 
     /** Rejects incomplete ownership and combines a length-prefixed account scope with a normalized contact key. */
     fun preferenceKey(
