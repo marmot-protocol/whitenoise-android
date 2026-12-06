@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLiveAutoRead.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Open conversation reads arrivals once playback is idle and the chat is visible",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLiveAutoRead.kt",
+        "anchor": "internal class ConversationLiveAutoRead(",
+        "test_ids": [
+          "TTS-001"
+        ]
+      },
+      {
+        "surface": "Stop, paged history and disabled auto-read keep arrivals silent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLiveAutoRead.kt",
+        "anchor": "internal class ConversationLiveAutoReadCursor(",
+        "test_ids": [
+          "TTS-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

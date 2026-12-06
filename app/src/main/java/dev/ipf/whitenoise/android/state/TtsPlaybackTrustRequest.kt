@@ -13,6 +13,10 @@ internal class TtsPlaybackTrustRequest(
     private val answer = CompletableDeferred<Boolean>()
     private var dismissed = false
 
+    /** True when the reader dismissed the question, not when the app retired it. */
+    var declined = false
+        private set
+
     /** Rejects dismissed questions and questions whose playback owner has retired. */
     fun isCurrent(): Boolean = !dismissed && ownerIsCurrent()
 
@@ -20,6 +24,12 @@ internal class TtsPlaybackTrustRequest(
     fun respond(proceed: Boolean) {
         if (!proceed) dismissed = true
         answer.complete(proceed && isCurrent())
+    }
+
+    /** The reader's own refusal; it counts as a Stop, so auto-read does not ask again for every arrival. */
+    fun decline() {
+        if (!answer.isCompleted) declined = true
+        respond(false)
     }
 
     /** Checks that an affirmative answer still belongs to the current playback owner. */
@@ -84,6 +94,7 @@ internal class TtsPlaybackTrustConsent(
         pending = question
         return try {
             if (!question.awaitApproval()) {
+                if (question.declined) readAloud.ttsReaderStops++
                 false
             } else {
                 approvedHandle = handle
