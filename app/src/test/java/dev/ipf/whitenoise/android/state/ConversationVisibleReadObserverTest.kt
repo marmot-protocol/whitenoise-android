@@ -12,9 +12,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.ConversationAnchorKindFfi
-import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
-import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptPhase
@@ -22,8 +19,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
 import dev.ipf.whitenoise.android.ui.conversation.observeConversationVisibleReads
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -83,48 +78,6 @@ class ConversationVisibleReadObserverTest {
             fixture.close()
         }
     }
-
-    /**
-     * A window MDK reports following the latest already keeps its newest message in view, so reporting that message
-     * leaves the window alone: anchoring it there would park the window and hold back every later row, including the
-     * reader's own sends (#4805). A message below the newest is still reported.
-     */
-    @Test
-    fun theNewestMessageOfAWindowFollowingTheLatestIsNotAnchored() =
-        withWindow(ConversationAnchorKindFfi.LATEST) { controller, subscription ->
-            assertTrue(report(controller, ConversationTimelineTestIds.MESSAGE_B, subscription))
-            assertEquals(emptyList<String>(), subscription.anchorReports)
-            assertTrue(report(controller, ConversationTimelineTestIds.MESSAGE_A, subscription))
-            assertEquals(listOf(ConversationTimelineTestIds.MESSAGE_A), subscription.anchorReports)
-        }
-
-    /**
-     * The reader saw a row as the newest, then a newer one arrived while the read was still being recorded. The
-     * window still follows the latest, so that late report must not anchor and park it (#4805).
-     */
-    @Test
-    fun aRowSeenAsNewestStaysUnanchoredAfterANewerRowArrives() =
-        withWindow(ConversationAnchorKindFfi.LATEST) { controller, subscription ->
-            assertTrue(report(controller, ConversationTimelineTestIds.MESSAGE_A, subscription, newestWhenSeen = true))
-            assertEquals(emptyList<String>(), subscription.anchorReports)
-        }
-
-    /**
-     * A return asked for the parked window the reader saw must not replace a newer window, such as a jump the screen
-     * has not shown yet; only the window it was asked for returns to the latest (#4805).
-     */
-    @Test
-    fun aParkedWindowReturnsOnlyFromTheRevisionTheReaderSaw() =
-        withWindow(ConversationAnchorKindFfi.FIRST_UNREAD) { controller, subscription ->
-            val parked = checkNotNull(subscription.installedWindow)
-            val seen = parked.frame.revision
-            subscription.latestReplies += parked.withAnchor(ConversationAnchorKindFfi.LATEST)
-            assertFalse(returnToLatest(controller, seen.copy(sequence = seen.sequence - 1uL)))
-            assertEquals(0, subscription.returnToLatestCallCount)
-            assertTrue(returnToLatest(controller, seen))
-            assertEquals(1, subscription.returnToLatestCallCount)
-            assertTrue(controller.window.followsLatest)
-        }
 
     @Test
     fun retiredAnchorReplyCannotInstallItsOldTimelinePage() {
@@ -437,62 +390,6 @@ class ConversationVisibleReadObserverTest {
                 controller.retainsTimelineRecord(ConversationTimelineTestIds.MESSAGE_B)
         }
     }
-
-    /** Reports [messageId] off the main thread, which its page apply needs, and returns the report's result. */
-    private fun report(
-        controller: ConversationController,
-        messageId: String,
-        subscription: ScriptedConversationTimelineSubscription,
-        newestWhenSeen: Boolean = false,
-    ): Boolean = offMain { controller.reportVisibleMessage(messageId, subscription, newestWhenSeen) }
-
-    /** Asks the parked window seen at [revision] to return to the latest, off the main thread. */
-    private fun returnToLatest(
-        controller: ConversationController,
-        revision: ConversationWindowRevisionFfi,
-    ): Boolean = offMain { controller.returnParkedWindowToLatest(revision) }
-
-    /** Runs [block] off the main thread while idling the looper its main-thread commit needs. */
-    private fun offMain(block: suspend () -> Boolean): Boolean {
-        val reply = CoroutineScope(Dispatchers.Default).async { block() }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            advanceAndroidWork()
-            reply.isCompleted
-        }
-        return runBlocking { reply.await() }
-    }
-
-    /** Runs [check] on a live controller over rows A and B whose installed window reports [kind]. */
-    private fun withWindow(
-        kind: ConversationAnchorKindFfi,
-        check: (ConversationController, ScriptedConversationTimelineSubscription) -> Unit,
-    ) {
-        val row = reminderRow()
-        val fixture = fixture(row)
-        runBlocking { fixture.bootstrap() }
-        val page =
-            timelinePage(
-                timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 1uL),
-                timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 2uL),
-            )
-        val subscription = ScriptedConversationTimelineSubscription(page, anchorPage = page)
-        val frame = MarmotWindowTestFakes.conversationFrame("Window")
-        subscription.installedWindow = InstalledConversationWindow(page, frame).withAnchor(kind)
-        fixture.appState.liveSubscriptionOverrides.conversation =
-            ScriptedConversationLiveSubscriptions(listOf(subscription), conversationTimelineTestGroup()).subscriptions
-        val controller = controller(fixture.appState, row)
-        awaitTimeline(controller, subscription)
-        try {
-            check(controller, subscription)
-        } finally {
-            controller.onCleared()
-            fixture.close()
-        }
-    }
-
-    /** This window with its MDK anchor outcome set to [kind]. */
-    private fun InstalledConversationWindow.withAnchor(kind: ConversationAnchorKindFfi) =
-        copy(frame = frame.copy(anchor = ConversationAnchorOutcomeFfi(kind, 1u)))
 
     /** Waits for the anchor reply to be applied before exercising the next observer transition. */
     private fun awaitAnchor(

@@ -39,6 +39,8 @@ internal fun observeConversationVisibleReads(
     LaunchedEffect(controller, lifecycleOwner) {
         var lastReportedMessageId: String? = null
         var lastReportedSubscription: ConversationTimelineSubscriptionHandle? = null
+        // Whether the row is still the newest travels with a read but never starts another. Nulls stay in the
+        // comparison, so hiding and showing the conversation still retries the same read.
         snapshotFlow {
             val visible =
                 appState.isConversationReadVisible(controller.boundAccountRef.orEmpty(), controller.group.groupIdHex)
@@ -53,9 +55,8 @@ internal fun observeConversationVisibleReads(
             } else {
                 null
             }
-        }.filterNotNull()
-            // Whether the row is still the newest is carried with the read, never a reason to read again.
-            .distinctUntilChanged { old, new -> old.key == new.key }
+        }.distinctUntilChanged { old, new -> old?.key == new?.key }
+            .filterNotNull()
             .collect { read ->
                 val (messageId, _, subscription) = read.key
                 if (messageId.isNotBlank()) {
