@@ -1,13 +1,14 @@
 ---
 name: pr-review
-description: Review a White Noise Android pull request at its exact head and post one verdict, either a first review or a follow-up that covers only commits since an earlier review. Use for anyone's PR, including your own. To answer findings on your own PR, use review-feedback.
+description: Independently review an exact White Noise Android PR revision, either a first review or a follow-up on uncovered commits. Publish a verdict when authorized. Use review-feedback to address findings on your own PR.
 ---
 
 # Review a pull request
 
 Help the author ship a sound change. An approval with no findings is a complete
 review. [AGENTS.md](../../../AGENTS.md#reviews-and-agent-disclosure) sets the
-disclosure, coverage and prevention rules this skill applies.
+disclosure, coverage and prevention rules this skill applies. The source owner repairs findings. The reviewer
+reads independently and records evidence. The authorized publisher is responsible for external review actions.
 
 ## Before the diff
 
@@ -38,6 +39,9 @@ CodeRabbit's, still count for their findings.
 
 - Trace the real entry points and callers of changed code, beyond the diff.
   Read [Android checks](references/android-checks.md) for each area the diff touches.
+- Add an independent reviewer for a separate consequential boundary, such as lifecycle ordering, native ABI,
+  CI trust or rendering. Ask another reviewer to verify a disputed finding with a concrete trigger. Keep any
+  disagreement visible until the source or recorded behavior settles it.
 - Separate pure moves from logic changes and trace every deleted guard.
 - Settle each uncertainty with the smallest check: read the caller, run one
   focused test, or read the exact-head CI job that exercised the behavior.
@@ -87,6 +91,8 @@ earlier findings visible until they are resolved.
 
 ## Post
 
+- For read-only reviews, return the verdict and evidence to the requester. Confirm publication authority before
+  posting or resolving external comments.
 - Use the [review format](references/review-format.md): metadata table,
   verdict, what you verified, findings, earlier finding statuses on a
   follow-up and, on someone else's PR, a prevention prompt.
@@ -97,3 +103,19 @@ earlier findings visible until they are resolved.
   by this review or a covering review.
 - Post one review per head. Put line findings inline and keep the body short.
   On your own PR, post a comment review.
+
+## Integration handoff
+
+Source review and PR checks cover head `H`. Verify the deployed queue mode from live rules and check evidence
+before admission. Use the protected PR checks on targets without a merge queue. If queue integration fails, hand
+it back to the existing source owner with the exact `H`, base `B`, integration `G`, failed check, open findings
+and next action. The source owner updates against the current base, fixes the change, obtains follow-up review
+of the affected work and requeues.
+
+On resume, reread the current head, base, integration identity and recorded findings. Resolve findings with
+evidence from the repair. Require fresh full integration for the reviewed `H` and current `B`. If live rules
+require the Android aggregate alone, the native queue applies that check to `G`. Source review covers `H`.
+If separate authorization rules are active, hand matching evidence to the trusted publisher for authorization
+of that exact integration. Only the publisher designated by those rules can issue the receipt. The queue acts
+once it exists and the required checks pass. See the [maintainer queue guide](../../../docs/android-serial-merge-queue.md)
+for integration and recovery.

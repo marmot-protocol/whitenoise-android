@@ -211,6 +211,11 @@ jobs:
           "$RUNNER_TEMP/ci-permissions/bin/python" scripts/check_merge_authorization_boundary.py
           "$RUNNER_TEMP/ci-permissions/bin/python" -m unittest scripts/test_merge_authorization_boundary.py
 
+      - name: Validate portable agent guidance
+        run: |
+          "$RUNNER_TEMP/ci-permissions/bin/python" scripts/check_agent_guidance.py
+          "$RUNNER_TEMP/ci-permissions/bin/python" -m unittest scripts/test_check_agent_guidance.py
+
       # These suites mostly wait on local servers and timers, so one process per
       # module cuts the step from about two minutes to the slowest module.
       - name: Test attachment fixture HTTP ledger and cancellation contracts
