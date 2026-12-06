@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -32,11 +33,13 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,25 +70,36 @@ class ComposerSendingIdentityDismissCoverageTest {
     private val backCallbacks = mutableListOf<OnBackInvokedCallback>()
     private lateinit var hostView: View
 
-    /** The confirmation goes through the shared keyboard-safe owner, not a raw popup with its own dismissal. */
+    /**
+     * The popup owns Back alone: no BackHandler or pre-IME handler of the confirmation's own competes with it. An extra
+     * handler leaves every Back test here passing, so this reads the composable.
+     */
     @Test
-    fun confirmationUsesTheKeyboardSafePopupAsItsOnlyDismissalAndBackOwner() {
+    fun confirmationRegistersNoBackOwnerOfItsOwn() {
         val body = sendingIdentitySource().functionBody("ComposerSendingIdentity")
 
-        assertTrue("the confirmation must use the shared consuming scrim", "KeyboardSafePopup(" in body)
-        val competingOwners =
-            listOf("\\bPopup\\(", "dismissOnClickOutside", "\\bBackHandler\\(", "ComposerPlatformPreImeBackHandler\\(")
-        competingOwners.forEach { owner ->
+        listOf("\\bBackHandler\\(", "ComposerPlatformPreImeBackHandler\\(").forEach { owner ->
             assertFalse(
-                "the shared popup must be the only dismissal/Back owner, found $owner",
+                "the shared popup must be the only Back owner, found $owner",
                 Regex(owner).containsMatchIn(body),
             )
         }
-        assertTrue(
-            "the test/host registrar must reach the popup's single Back registration",
-            "backRegistration = backRegistration" in body,
-        )
-        assertTrue("the popup must anchor to the avatar slot", "modifier = Modifier.matchParentSize()" in body)
+    }
+
+    /** The open confirmation is anchored to the avatar slot: start-aligned, its bottom lifted above the slot's. */
+    @Test
+    fun confirmationOpensAboveTheAvatarSlot() {
+        render()
+        val slot = boundsOf(composeRule.onNodeWithTag("composer-sending-identity"))
+
+        tapAt(slot.center)
+        val content = boundsOf(popup())
+
+        with(composeRule.density) {
+            val padding = WhiteNoiseSpacing.Section.toPx()
+            assertEquals(slot.left + padding, content.left, 1f)
+            assertEquals(slot.bottom - composerSendingIdentityTargetSize.toPx() - padding, content.bottom, 1f)
+        }
     }
 
     /** A second physical tap on the avatar closes the confirmation for good; a third, separate tap reopens it. */
@@ -306,6 +320,12 @@ class ComposerSendingIdentityDismissCoverageTest {
         }
         composeRule.waitForIdle()
         return consumed
+    }
+
+    /** Screen-space bounds of [node]. */
+    private fun boundsOf(node: SemanticsNodeInteraction): Rect {
+        val semantics = node.fetchSemanticsNode()
+        return Rect(semantics.positionOnScreen, semantics.size.toSize())
     }
 
     /** The confirmation popup's content node. */
