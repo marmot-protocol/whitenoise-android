@@ -117,10 +117,14 @@ internal fun newestEdgeRequest(
 }
 
 /**
- * Whether the reader has settled in history: a gesture enters reading mode as the finger lands, so a drag or fling
- * still moving the transcript does not count yet.
+ * Whether the reader has settled in history. A gesture enters reading mode as the finger lands and settles only once
+ * its fling comes to rest, so neither a drag nor the frame between release and fling counts; any other scroll still
+ * moving the transcript does not count either.
  */
 internal fun settledInHistory(
     scrollCoordinator: ConversationScrollCoordinator,
     timelineViewport: ConversationTimelineViewport,
-): Boolean = scrollCoordinator.mode is ConversationScrollMode.ReadingHistory && !timelineViewport.scrollInProgress
+): Boolean =
+    scrollCoordinator.mode is ConversationScrollMode.ReadingHistory &&
+        !scrollCoordinator.userGestureInProgress &&
+        !timelineViewport.scrollInProgress

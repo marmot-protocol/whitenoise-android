@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.ui.conversation.observeConversationVisibleReads
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -159,6 +160,36 @@ class ConversationVisibleReadWindowTest {
             val olderThanWindow = "d0".repeat(32)
             assertTrue(offMain { controller.parkFollowingWindowAt(olderThanWindow, seen) { true } })
             assertEquals(listOf(MESSAGE_A), subscription.anchorReports)
+        }
+
+    /**
+     * A return to the latest, as Jump to newest asks, waits for a park already inside its anchor command rather than
+     * moving the window underneath it, so the reader's return is the last word and the window ends up following.
+     */
+    @Test
+    fun aReturnToTheLatestWaitsForAParkInFlight() =
+        withWindow(ConversationAnchorKindFfi.LATEST) { _, controller, subscription ->
+            val installed = checkNotNull(subscription.installedWindow)
+            val anchorStarted = CompletableDeferred<Unit>()
+            val releaseAnchor = CompletableDeferred<Unit>()
+            subscription.beforeAnchorReply = {
+                anchorStarted.complete(Unit)
+                releaseAnchor.await()
+            }
+            subscription.latestReplies += installed.copy(frame = frame(ConversationAnchorKindFfi.LATEST))
+            val scope = CoroutineScope(Dispatchers.Default)
+            val park = scope.async { controller.parkFollowingWindowAt(MESSAGE_A, installed.frame.revision) { true } }
+            awaitCondition { anchorStarted.isCompleted }
+            val returned = scope.async { controller.returnToLatestWindow() }
+            repeat(SETTLED_POLLS) { awaitCondition { true } }
+            assertEquals("the return must wait for the park in flight", 0, subscription.returnToLatestCallCount)
+            releaseAnchor.complete(Unit)
+            awaitCondition { park.isCompleted && returned.isCompleted }
+            assertEquals(
+                listOf("setVisibleAnchor", "returnToLatest"),
+                subscription.lifecycleEventOrder.filter { it == "setVisibleAnchor" || it == "returnToLatest" },
+            )
+            assertTrue(controller.window.followsLatest)
         }
 
     /** Reports [messageId] off the main thread, which its page apply needs, and returns the report's result. */

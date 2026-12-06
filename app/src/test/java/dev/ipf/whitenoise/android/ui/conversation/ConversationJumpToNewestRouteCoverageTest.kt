@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
@@ -183,6 +184,25 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertNotEquals("parked away from the newest message", history.last().messageIdHex, parkedAt)
         composeRule.onNodeWithTag(messageBubbleRowTestTag(parkedAt), useUnmergedTree = true).assertIsDisplayed()
         assertFalse(checkNotNull(controller).window.followsLatest)
+    }
+
+    /**
+     * A fling into history keeps moving after the finger lifts, so the window parks only once it has come to rest, at
+     * a row still on screen, never at a row the fling carried past.
+     */
+    @Test
+    fun aFlingIntoHistoryParksOnlyWhereItComesToRest() {
+        mountAtLiveTail(opening = ConversationAnchorKindFfi.LATEST)
+        val scripted = checkNotNull(timeline)
+        val installed = checkNotNull(scripted.installedWindow)
+        scripted.anchorReplies += installed.page
+        composeRule.onNode(hasScrollToIndexAction()).performTouchInput {
+            swipeDown(startY = top + 40f, endY = bottom, durationMillis = 40L)
+        }
+        settle(150)
+        assertEquals("the window must park once", 1, scripted.anchorReports.size)
+        val parkedAt = scripted.anchorReports.single()
+        composeRule.onNodeWithTag(messageBubbleRowTestTag(parkedAt), useUnmergedTree = true).assertIsDisplayed()
     }
 
     /** A message arriving while the reader follows the newest one never parks a window that follows the latest. */
