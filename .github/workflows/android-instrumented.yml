@@ -158,13 +158,18 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/PrivateContactAvatarLoader.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/audio/AttachmentPcmDecoderDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/ProfileImageDialSafetyIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentOpenDispatchDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentProgressDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/OutgoingMediaNamesDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/TranscriptSaveStagingDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationActionDeviceLockDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ExternalShareFixtureContentsDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/PinnedConversationShortcutsDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/PrivateSharePlatformPersistenceDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationTapAccountBindingDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HostTimingConsentDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/NostrEventPreviewProcessRecreationFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupSelfProfilePresentationFfiIntegrationTest.kt'
@@ -188,7 +193,9 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/medialibrary/AccountAttachmentLibraryFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsImeTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysAccessibilityAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentsSecureFlagAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/ProfileKeyWipeConfirmationAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsRecoveryWordsHostAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteCloseAndroidTest.kt'
       # The wipe confirmation's 200% RTL keyboard geometry depends on its own layout, its action labels and the
       # shared dialog width and renderers; Robolectric gives dialog windows the full screen, so only the emulator

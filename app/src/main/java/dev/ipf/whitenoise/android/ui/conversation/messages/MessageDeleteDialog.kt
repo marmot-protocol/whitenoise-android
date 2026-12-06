@@ -30,11 +30,7 @@ import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteBreakdown
  * copy-selection policy is unit-testable next to the capability matrix.
  */
 internal enum class MessageDeleteSupportingCopy {
-    /**
-     * A moderator is removing another member's group message: the copy says
-     * the message disappears for everyone. Deliberately not an admin-branded
-     * action — moderation is just "Delete for everyone" being available.
-     */
+    /** Names the other group member in the title and explains the offered scopes. */
     MODERATOR_REMOVAL,
 
     /** Both scopes offered; the copy explains the device/everyone split. */
@@ -81,7 +77,11 @@ internal fun MessageDeleteDialog(
         message =
             when (supportingCopy) {
                 MessageDeleteSupportingCopy.MODERATOR_REMOVAL ->
-                    stringResource(R.string.confirm_delete_member_message_message)
+                    if (capability.canDeleteForMe) {
+                        stringResource(R.string.delete_message_scope_choice)
+                    } else {
+                        stringResource(R.string.confirm_delete_member_message_message)
+                    }
                 MessageDeleteSupportingCopy.SCOPE_CHOICE ->
                     stringResource(R.string.delete_message_scope_choice)
                 MessageDeleteSupportingCopy.LOCAL_ONLY ->
@@ -94,7 +94,7 @@ internal fun MessageDeleteDialog(
     )
 }
 
-/** Bulk deletion shares the message scopes but blocks dismissal during a submitted delete. */
+/** Describes the actual scopes in a bulk selection and blocks dismissal while a delete is submitted. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun BatchMessageDeleteDialog(
@@ -108,10 +108,16 @@ internal fun BatchMessageDeleteDialog(
     MessageDeleteConfirmationDialog(
         title = pluralStringResource(R.plurals.batch_delete_title, selectedCount, selectedCount),
         message =
-            if (breakdown.canOfferDeleteForEveryone) {
-                stringResource(R.string.batch_delete_scope_choice)
-            } else {
-                pluralStringResource(R.plurals.batch_delete_local_only, selectedCount, selectedCount)
+            when {
+                !breakdown.canOfferDeleteForEveryone ->
+                    pluralStringResource(R.plurals.batch_delete_local_only, selectedCount, selectedCount)
+                breakdown.hideLocally > 0 ->
+                    stringResource(
+                        R.string.batch_delete_mixed_scope,
+                        breakdown.deleteForEveryone,
+                        breakdown.hideLocally,
+                    )
+                else -> stringResource(R.string.batch_delete_scope_choice)
             },
         deleteInFlight = deleteInFlight,
         onDeleteForEveryone = onDeleteForEveryone.takeIf { breakdown.canOfferDeleteForEveryone },

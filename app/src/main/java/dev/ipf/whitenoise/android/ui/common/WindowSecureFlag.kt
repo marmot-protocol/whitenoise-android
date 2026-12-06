@@ -3,12 +3,15 @@ package dev.ipf.whitenoise.android.ui.common
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.LifecycleOwner
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 
@@ -84,6 +87,35 @@ internal fun WindowSecureFlag(enabled: Boolean = true) {
             // chat surface leaves composition.
             if (enabled) {
                 window?.releaseSecureFlag()
+            }
+        }
+    }
+}
+
+/**
+ * Keeps secret text on this surface away from services that do not need it. On API 34 and up the host view is marked
+ * accessibility-data-sensitive, so only accessibility tools such as TalkBack read it (clearing semantics would silence
+ * them too), and the view and its descendants are excluded from autofill so password managers never offer to save it.
+ * Earlier versions have no accessibility switch and keep their behavior. Autofill returns to its previous value and
+ * the accessibility mode to AUTO when this leaves composition. Both are set on the Compose host's parent: the host
+ * view resets its own autofill importance when it attaches, and both settings apply to every descendant.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun SecretSurfaceProtection() {
+    val composeView = LocalView.current
+    DisposableEffect(composeView) {
+        val view = composeView.parent as? View ?: composeView
+        val previousAutofill = view.importantForAutofill
+        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        // Android has no getter for the mode; nothing else in the app sets it, so AUTO is the value to restore.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+        }
+        onDispose {
+            view.importantForAutofill = previousAutofill
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_AUTO)
             }
         }
     }

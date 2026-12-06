@@ -10,6 +10,14 @@
         "test_ids": [
           "MSG-023"
         ]
+      },
+      {
+        "surface": "Photo metadata removed from imported emoji",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/CustomEmojiStore.kt",
+        "anchor": "internal fun sanitizedEmojiBytes(",
+        "test_ids": [
+          "SET-030"
+        ]
       }
     ]
   },

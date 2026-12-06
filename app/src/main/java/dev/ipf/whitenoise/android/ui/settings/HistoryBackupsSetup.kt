@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Icon
@@ -42,7 +41,7 @@ import dev.ipf.whitenoise.android.state.RecoveryWordsSetup
 import dev.ipf.whitenoise.android.ui.common.COPIED_FEEDBACK_MILLIS
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureTextField
 import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -291,7 +290,6 @@ internal fun RecoveryWordsInput(
     modifier: Modifier = Modifier,
     supporting: String? = null,
     error: String? = null,
-    multiLine: Boolean = false,
     answerMatch: Boolean? = null,
 ) {
     val answerLabel =
@@ -300,7 +298,7 @@ internal fun RecoveryWordsInput(
             false -> stringResource(R.string.history_backups_word_incorrect)
             null -> null
         }
-    WhiteNoiseTextField(
+    WhiteNoiseSecureTextField(
         state = state,
         enabled = enabled,
         modifier = modifier,
@@ -327,9 +325,7 @@ internal fun RecoveryWordsInput(
                 capitalization = KeyboardCapitalization.None,
                 autoCorrectEnabled = false,
                 keyboardType = KeyboardType.Password,
-                imeAction = if (multiLine) ImeAction.Default else ImeAction.Next,
+                imeAction = ImeAction.Next,
             ),
-        lineLimits =
-            if (multiLine) TextFieldLineLimits.MultiLine(minHeightInLines = 3) else TextFieldLineLimits.SingleLine,
     )
 }

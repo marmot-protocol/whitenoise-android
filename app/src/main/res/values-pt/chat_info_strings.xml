@@ -3,4 +3,5 @@
     <string name="disappearing">Temporárias</string>
     <string name="advanced">Avançado</string>
     <string name="save_conversation_transcript">Salvar transcrição</string>
+    <string name="conversation_transcript_scope">A transcrição contém o histórico salvo da conversa e pode incluir mensagens ocultas com «Excluir para mim».</string>
 </resources>

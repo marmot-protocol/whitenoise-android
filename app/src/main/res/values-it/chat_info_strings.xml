@@ -3,4 +3,5 @@
     <string name="disappearing">A scomparsa</string>
     <string name="advanced">Avanzate</string>
     <string name="save_conversation_transcript">Salva trascrizione</string>
+    <string name="conversation_transcript_scope">La trascrizione contiene la cronologia salvata della chat e può includere messaggi nascosti con «Elimina per me».</string>
 </resources>

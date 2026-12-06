@@ -3,4 +3,5 @@
     <string name="disappearing">Katoavat</string>
     <string name="advanced">Lisäasetukset</string>
     <string name="save_conversation_transcript">Tallenna keskusteluhistoria</string>
+    <string name="conversation_transcript_scope">Keskustelutallenne sisältää tallennetun keskusteluhistorian ja voi sisältää Poista minulta -toiminnolla piilotettuja viestejä.</string>
 </resources>

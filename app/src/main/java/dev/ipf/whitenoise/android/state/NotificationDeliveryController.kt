@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.notifications.ForegroundStartTrigger
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
+import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicyRefresh
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
@@ -233,9 +234,18 @@ internal class NotificationDeliveryController(
         )
 
     /** Refreshes Android's live battery policy only on an explicit lifecycle or UI edge. */
-    fun refreshNotificationBatteryPolicy() {
-        notificationBatteryPolicy = readNotificationBatteryPolicy(appContext)
-    }
+    private val batteryPolicyRefresh =
+        NotificationBatteryPolicyRefresh(
+            scope = notificationScope,
+            readDispatcher = Dispatchers.IO,
+            read = { readNotificationBatteryPolicy(appContext) },
+            publish = { notificationBatteryPolicy = it },
+        )
+
+    fun refreshNotificationBatteryPolicy() = batteryPolicyRefresh.refreshNow()
+
+    /** App resume needs no synchronous answer: only the settings screen renders it, and it refreshes on resume. */
+    fun refreshNotificationBatteryPolicyInBackground() = batteryPolicyRefresh.refreshInBackground()
 
     /**
      * Applies one latest-wins delivery choice. Replacement delivery is confirmed before the prior

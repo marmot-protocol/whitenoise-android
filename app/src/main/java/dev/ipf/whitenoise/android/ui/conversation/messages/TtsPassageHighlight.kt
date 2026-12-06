@@ -11,6 +11,8 @@ import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjectionSpan
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlight
+import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
+import java.util.Collections
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -38,10 +40,9 @@ internal class TtsHighlightProjectionResolver(
     private val preparedSpeech: PreparedSpeechMessage,
 ) {
     private val sentenceChunks = projectionSentenceChunks(projection, preparedSpeech)
-    private val leafSpanCache = HashMap<Pair<String, String>, List<RenderedProjectionSpan>?>()
-
+    private val spanCache = Collections.synchronizedMap(HashMap<Pair<String, String>, List<RenderedProjectionSpan>?>())
     internal val cachedLeafCount: Int
-        get() = leafSpanCache.size
+        get() = spanCache.size
 
     /** Inverts the highlight projection for an exact rendered-leaf hit. */
     @Suppress("ReturnCount")
@@ -50,7 +51,7 @@ internal class TtsHighlightProjectionResolver(
         allowOmittedLinkNeighbor: Boolean = false,
     ): Int? {
         val (leafId, nativeOffset) =
-            sourceOffsetAtRenderedHit(projection, hit, allowOmittedLinkNeighbor, leafSpanCache) ?: return null
+            sourceOffsetAtRenderedHit(projection, hit, allowOmittedLinkNeighbor, spanCache) ?: return null
         val owner = preparedSpeech.canonicalSentenceIdForSource(leafId, nativeOffset)
         return preparedSpeech.sentences.firstOrNull { it.sentenceId == owner }?.ordinal
     }
@@ -58,7 +59,7 @@ internal class TtsHighlightProjectionResolver(
     internal fun sentenceChoices(
         leafId: String,
         original: String,
-    ): List<dev.ipf.whitenoise.android.ui.TtsSentenceChoice> =
+    ): List<TtsSentenceChoice> =
         preparedSpeech.sentences
             .asSequence()
             .mapNotNull { sentence ->
@@ -80,8 +81,7 @@ internal class TtsHighlightProjectionResolver(
                                 (range.last + 1).coerceIn(0, original.length),
                             )
                         }.take(TTS_SENTENCE_EXCERPT_LENGTH)
-                dev.ipf.whitenoise.android.ui
-                    .TtsSentenceChoice(projection.projectionId, sentence.sentenceId, sentence.ordinal, excerpt)
+                TtsSentenceChoice(projection.projectionId, sentence.sentenceId, sentence.ordinal, excerpt)
             }.take(TTS_SENTENCE_CHOICE_LIMIT)
             .toList()
 
@@ -97,7 +97,7 @@ internal class TtsHighlightProjectionResolver(
                 renderedLeafId = renderedLeafId,
                 renderedText = renderedText,
                 sentenceChunks = sentenceChunks,
-                leafSpanCache = leafSpanCache,
+                leafSpanCache = spanCache,
                 prepared = preparedSpeech,
             )
         }
@@ -116,7 +116,7 @@ internal class TtsHighlightProjectionResolver(
                 projection = projection,
                 renderedLeafId = renderedLeafId,
                 renderedText = renderedText,
-                leafSpanCache = leafSpanCache,
+                leafSpanCache = spanCache,
             ) ?: return null
         val expectedCoverage = intervals.flatMap { projection.sentenceCoverage(it) }.toSet()
         val coverage = intervals.flatMap { mappedSpans.sentenceCoverage(it) }.toSet()

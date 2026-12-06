@@ -3,4 +3,5 @@
     <string name="disappearing">Исчезающие</string>
     <string name="advanced">Дополнительно</string>
     <string name="save_conversation_transcript">Сохранить переписку</string>
+    <string name="conversation_transcript_scope">Расшифровка содержит сохранённую историю чата и может включать сообщения, скрытые с помощью «Удалить у меня».</string>
 </resources>

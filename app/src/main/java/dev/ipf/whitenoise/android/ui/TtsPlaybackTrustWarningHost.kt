@@ -37,7 +37,7 @@ internal fun TtsPlaybackTrustWarningHost(appState: WhiteNoiseAppState) {
             onProceed = {
                 request.respond(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
             },
-            onDismiss = { request.respond(false) },
+            onDismiss = { request.decline() },
         )
     }
 }

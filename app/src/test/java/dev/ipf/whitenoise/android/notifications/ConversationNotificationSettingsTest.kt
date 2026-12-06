@@ -283,8 +283,8 @@ class ConversationNotificationSettingsTest {
         assertEquals(NotificationNavigation.ACTION_OPEN, refreshedIntent.action)
         assertEquals(
             NotificationTarget("account-a", "group-a", null, NotificationTargetKind.MESSAGE),
-            NotificationNavigation.parse(refreshedIntent) { key, token ->
-                NotificationTapTokens.create(context).isValid(key, token)
+            NotificationNavigation.parse(refreshedIntent) { key, token, target ->
+                NotificationTapTokens.create(context).isValidForTarget(key, token, target)
             },
         )
     }
