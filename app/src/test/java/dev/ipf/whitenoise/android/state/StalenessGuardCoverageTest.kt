@@ -459,11 +459,10 @@ class StalenessGuardCoverageTest {
                         "draftHydrationRevision",
                         "notificationDrainSequence",
                     ),
-                "AppProfilePresentations.kt" to listOf("profileRevision"),
                 "AppContactDetails.kt" to listOf("contactNicknameRevision"),
                 "TransientNotices.kt" to listOf("transientNoticeSequence"),
                 "ProfilePresentationNames.kt" to
-                    listOf("profileAccountRevisionEpoch", "profileAccountRevisionSequence"),
+                    listOf("global", "profileAccountRevisionEpoch", "profileAccountRevisionSequence"),
                 "ChatsController.kt" to
                     listOf(
                         "retryGeneration",

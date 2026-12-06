@@ -71,7 +71,7 @@ internal class AppContactDetails(
         if (host.isContactRefBeingCleared(account)) return
         if (ContactNicknamePreferences.writeNickname(preferences, account, accountIdHex, nickname)) {
             contactNicknameRevision += 1
-            host.profiles.profileAccountRevisions.bump(accountIdHex)
+            host.profiles.revisions.bumpAccount(accountIdHex)
             host.refreshNotificationNickname(account, accountIdHex)
         }
     }
@@ -157,7 +157,7 @@ internal class AppContactDetails(
         }
         if (host.appLockScreenVisible) return true to null
         val private = contactPictureStore.reference(account, contact)?.cacheKey?.let(AvatarImageLoader::cachedImage)
-        val published = synchronized(host.profiles.lock) { host.profiles.profilePresentations[contact]?.avatarUrl }
+        val published = host.profiles.cachedAvatarUrl(contact)
         return true to
             (
                 private?.asAndroidBitmap()
@@ -263,7 +263,7 @@ internal class AppContactDetails(
                 }
                 warmPrivateContactAvatar(account, contact)
                 contactNicknameRevision += 1
-                host.profiles.profileAccountRevisions.bump(contact)
+                host.profiles.revisions.bumpAccount(contact)
                 host.mutationsScope.launch { refreshPrivateContactPresentation(account, contact, adoptLegacy = true) }
             }
         }

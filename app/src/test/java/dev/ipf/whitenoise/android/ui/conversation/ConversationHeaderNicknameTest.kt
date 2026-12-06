@@ -61,7 +61,7 @@ class ConversationHeaderNicknameTest {
     fun exportedTitleUsesThePublicNameForAnUnnamedChat() {
         val appState = appState()
         appState.setContactNickname(PEER_ID, "Alex Cousin")
-        appState.profilePresentations.put(PEER_ID, ProfilePresentation(NETWORK_NAME, avatarUrl = null))
+        appState.profiles.seedPresentationForTest(PEER_ID, ProfilePresentation(NETWORK_NAME, avatarUrl = null))
         val controller = directMessageController(appState)
 
         assertEquals("Alex Cousin", controller.title())
