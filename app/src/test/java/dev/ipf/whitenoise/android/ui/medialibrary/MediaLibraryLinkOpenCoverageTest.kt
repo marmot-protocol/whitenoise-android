@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.UUID
 
 /**
  * The production Links tab lists only links the chat's link check accepts, and opens them only after the chat's
@@ -52,7 +53,9 @@ class MediaLibraryLinkOpenCoverageTest {
     }
 
     private fun showTab(vararg urls: String) {
-        val messages = urls.mapIndexed { index, url -> linkMessage("m$index", url, index.toULong() + 1uL) }
+        // MediaInventory caches URLs by message id and timestamps for the whole JVM, so ids must be unique per mount.
+        val run = UUID.randomUUID()
+        val messages = urls.mapIndexed { index, url -> linkMessage("link-$run-$index", url, index.toULong() + 1uL) }
         val tiles = buildVisibleSharedMediaTiles(messages, null, emptySet(), emptySet(), 100uL)
         composeRule.setContent {
             WhiteNoiseTheme {

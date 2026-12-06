@@ -30,6 +30,14 @@
     ],
     "settings_controls": [
       {
+        "surface": "string:media_couldnt_open",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt",
+        "anchor": "R.string.media_couldnt_open",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
         "surface": "string:shared_media_empty_urls",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt",
         "anchor": "R.string.shared_media_empty_urls",

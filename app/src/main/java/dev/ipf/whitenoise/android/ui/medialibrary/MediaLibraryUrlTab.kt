@@ -34,9 +34,11 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
+import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaLaunchFailure
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
 import dev.ipf.whitenoise.android.ui.openMarkdownLink
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
@@ -58,7 +60,12 @@ internal fun UrlLibraryTab(
 ) {
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
-    val openLink = rememberLibraryLinkOpener { url -> openMarkdownLink(context, url) }
+    val openLink =
+        rememberLibraryLinkOpener { url ->
+            runCatchingCancellable { openMarkdownLink(context, url) }.onFailure { error ->
+                appState.presentMediaLaunchFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_URL_OPEN", error)
+            }
+        }
     MonthSectionedColumn(
         sections = tiles.urlSections,
         listState = listState,
