@@ -91,6 +91,7 @@ class ConversationLiveAutoReadDeviceTest {
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
                 state.ttsController.state.value is TtsState.Idle
             }
+            val stoppedSession = state.ttsController.state.value.sessionId
             val second = fixture.arrival(fixture.records.size + 1, "A message after the reader pressed Stop.")
             fixture.publish(first, second)
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
@@ -98,11 +99,11 @@ class ConversationLiveAutoReadDeviceTest {
             }
             val quietUntil = SystemClock.uptimeMillis() + QUIET_WINDOW_MS
             while (SystemClock.uptimeMillis() < quietUntil) {
-                fixture.assertQuiet()
+                fixture.assertQuiet(stoppedSession)
                 Thread.sleep(QUIET_POLL_MS)
             }
             composeRule.waitForIdle()
-            fixture.assertQuiet()
+            fixture.assertQuiet(stoppedSession)
         } finally {
             composeRule.runOnUiThread { state.stopSpeaking() }
             state.setConversationAutoReadOverride(group, null)
@@ -112,8 +113,11 @@ class ConversationLiveAutoReadDeviceTest {
         }
     }
 
-    private fun InstrumentedConversationFixture.assertQuiet() {
-        assertTrue("a reader Stop keeps the open chat quiet", appState.ttsController.state.value is TtsState.Idle)
+    /** A start that finished between polls still leaves a newer session id behind. */
+    private fun InstrumentedConversationFixture.assertQuiet(stoppedSession: Long) {
+        val playback = appState.ttsController.state.value
+        assertTrue("a reader Stop keeps the open chat quiet", playback is TtsState.Idle)
+        assertEquals("no speech started after the reader Stop", stoppedSession, playback.sessionId)
         assertTrue("nothing is queued after a reader Stop", appState.ttsController.queuedMessagesSnapshot().isEmpty())
     }
 
