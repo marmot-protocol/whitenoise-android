@@ -19,29 +19,40 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class StartupUnreadHydrationCoverageTest {
-    /** Bootstrap reaches Ready without the unread roster refresh, and the first local frame starts it. */
+    /** Bootstrap reaches Ready before the unread roster fold, and the first local frame publishes its counts. */
     @Test
-    fun unreadRefreshWaitsForTheFirstLocalFrame() =
+    fun unreadFoldPublishesAfterTheFirstLocalFrame() =
         runBlocking {
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = ApplicationProvider.getApplicationContext(),
-                    accounts = listOf(AccountSummaryFfi("self", "11".repeat(32), true, false, false, true, false)),
+                    accounts =
+                        listOf(
+                            AccountSummaryFfi("self", "11".repeat(32), true, false, false, true, false),
+                            AccountSummaryFfi("other", "22".repeat(32), true, false, false, true, false),
+                        ),
                     emitStartupNotification = false,
                     localDisplayName = null,
                     onUserProfile = { null },
+                    // Only the background account has an unread row, so only the roster fold can count it.
+                    onChatList = { ref ->
+                        val unread = chatRow("aa".repeat(32)).copy(unreadCount = 3uL, hasUnread = true)
+                        if (ref == "other") listOf(unread) else emptyList()
+                    },
                 )
             try {
                 fixture.bootstrap()
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
-                assertEquals(0, fixture.accountUnreadSummaryCalls.get())
+                assertEquals(0uL, fixture.appState.confirmedUnreadCountForAccount("other"))
 
                 fixture.runOnMainLooperPumping { fixture.appState.recordAccountSwitchLocalSnapshotRendered("self", 0) }
                 fixture.runWithMainLooperPumping {
-                    withTimeoutOrNull(5_000) { while (fixture.accountUnreadSummaryCalls.get() == 0) delay(1) }
+                    withTimeoutOrNull(5_000) {
+                        while (fixture.appState.confirmedUnreadCountForAccount("other") == 0uL) delay(1)
+                    }
                 }
 
-                assertEquals(1, fixture.accountUnreadSummaryCalls.get())
+                assertEquals(3uL, fixture.appState.confirmedUnreadCountForAccount("other"))
             } finally {
                 fixture.close()
             }

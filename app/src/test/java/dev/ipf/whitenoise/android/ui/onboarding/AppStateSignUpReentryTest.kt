@@ -185,6 +185,23 @@ class AppStateSignUpReentryTest {
         assertEquals(0, f.publications.get())
     }
 
+    /** A profile that differs from the one created with the account is published only once relay setup is ready. */
+    @Test
+    fun changedProfileIsPublishedOnlyAfterSetupIsReady() {
+        var ready = false
+        val f =
+            SetupWaitFixture {
+                if (ready) AccountSetupReadinessFfi.NETWORK_READY else AccountSetupReadinessFfi.PUBLISHING
+            }
+        val photo = ImageUploadDraft(byteArrayOf(1, 2), "image/jpeg", null, null, null)
+        f.controller.submit(SignUpProfileDraft("Alice", "About", photo))
+        idleUntil { f.readinessReads.get() > 0 }
+        assertEquals(0, f.publications.get())
+        ready = true
+        idleUntil { f.controller.stage == SignUpStage.Complete }
+        assertEquals(1, f.publications.get())
+    }
+
     /** A teardown that lands while the final readiness read is suspended still blocks the profile save. */
     @Test
     fun teardownDuringTheReadyReadBlocksTheProfileSave() {
@@ -366,6 +383,7 @@ class AppStateSignUpReentryTest {
                         }
                         "accountSetupReadiness" -> readinessReads.incrementAndGet().let { readiness() }
                         "start" -> starts.incrementAndGet().let { Unit }
+                        "uploadProfileImage" -> "https://images.example/profile.jpg"
                         "publishUserProfile" -> publications.incrementAndGet().let { Unit }
                         "accountRelayLists" ->
                             AccountRelayListsFfi(
