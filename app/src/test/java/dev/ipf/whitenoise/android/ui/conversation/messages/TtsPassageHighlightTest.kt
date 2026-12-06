@@ -91,6 +91,23 @@ class TtsPassageHighlightTest {
     }
 
     @Test
+    fun leafMappingCacheSurvivesConcurrentSentenceLayouts() {
+        val projection = legacyTextToSpeakableProjection("Hello bright world.")
+        val resolver = TtsHighlightProjectionResolver(projection, preparedHighlightSpeech(projection))
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val jobs =
+                (0 until 400).map { i ->
+                    pool.submit<Any?> { resolver.sentenceLayoutFor(0, "plain", projection.text.take(5 + i % 14)) }
+                }
+            jobs.forEach { it.get() }
+        } finally {
+            pool.shutdown()
+        }
+        assertEquals(14, resolver.cachedLeafCount)
+    }
+
+    @Test
     fun projectionResolverReusesRenderedLeafMappingAcrossWordUpdates() {
         val projection = legacyTextToSpeakableProjection("Hello bright world.")
         val projectionResolver = TtsHighlightProjectionResolver(projection, preparedHighlightSpeech(projection))

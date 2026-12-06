@@ -214,8 +214,8 @@ private fun rememberPreparedPlainText(
                 PreparedPlainText(text, leafId, sentenceActions, annotated, choices)
             }
     }
-    // produceState keeps the previous value while a new one is prepared, so use it only for matching inputs.
-    return prepared?.takeIf { it.text == text && it.leafId == leafId && it.sentenceActions === sentenceActions }
+    // produceState keeps the previous value while a new one is prepared, so use it only for the same text.
+    return prepared?.takeIf { it.text == text }
 }
 
 /** Reports a plain-text layout so native selection can seed the pressed word. */
@@ -236,7 +236,9 @@ internal fun ReaderSelectablePlainText(
     val prepared = rememberPreparedPlainText(text, leafId, sentenceActions)
     val rendered = prepared?.annotated ?: AnnotatedString(text)
     val highlight = prepared?.let { highlightResolver?.invoke(leafId.orEmpty(), rendered.text) }
-    val actions = ttsSentenceAccessibilityActions(prepared?.choices.orEmpty(), sentenceActions)
+    // Annotation depends only on the text, so toggling speech actions (selection start) never re-renders it.
+    val choices = prepared?.takeIf { it.leafId == leafId && it.sentenceActions === sentenceActions }?.choices
+    val actions = ttsSentenceAccessibilityActions(choices.orEmpty(), sentenceActions)
 
     /** Publishes only after both text layout and window coordinates are available. */
     fun reportIfReady() {

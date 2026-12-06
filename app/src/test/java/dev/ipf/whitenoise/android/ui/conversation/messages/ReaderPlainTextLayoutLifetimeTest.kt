@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
+import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineDispatcher
@@ -105,6 +106,40 @@ class ReaderPlainTextLayoutLifetimeTest {
             assertTrue(selectionTexts.all { it == "Replacement sentence." })
             assertTrue(speechTexts.isNotEmpty())
             assertTrue(speechTexts.all { it == "Replacement sentence.|Replacement sentence." })
+        }
+    }
+
+    /** Starting selection drops speech actions; the already prepared text must not fall back to raw shortcodes. */
+    @Test
+    fun droppingSentenceActionsKeepsThePreparedRenderedText() {
+        val dispatcher = QueuedDispatcher()
+        val speech = TtsSentenceActions(choices = { _, _ -> emptyList() }, select = { true })
+        val actions = mutableStateOf<TtsSentenceActions?>(speech)
+        val annotated = mutableListOf<Boolean>()
+        val selectionReporter: (Any, TextLayoutResult?, LayoutCoordinates?) -> Unit = { _, layout, _ ->
+            layout?.layoutInput?.text?.let { annotated += it.getStringAnnotations(0, it.length).isNotEmpty() }
+        }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReaderPreparationDispatcher provides dispatcher) {
+                WhiteNoiseTheme {
+                    ReaderSelectablePlainText(
+                        text = "Hello :smile: there",
+                        onSelectableTextLayoutChanged = selectionReporter,
+                        leafId = "plain",
+                        sentenceActions = actions.value,
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { dispatcher.runAll() }
+        composeRule.runOnIdle {
+            assertTrue(annotated.isNotEmpty() && annotated.last())
+            annotated.clear()
+            actions.value = null
+        }
+        composeRule.runOnIdle {
+            assertTrue(annotated.all { it })
+            dispatcher.runAll()
         }
     }
 

@@ -9,6 +9,7 @@ import android.provider.ContactsContract
 import android.util.Log
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.saveable.listSaver
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.PendingAttachment
 
 private const val TAG = "WNContactShare"
@@ -84,7 +85,13 @@ internal fun isContactShareCaption(
     text: String,
     contact: SharedContact,
 ): Boolean {
-    val lines = text.lines().map(String::trim).filter(String::isNotEmpty)
+    // The parsed contact is capped, so cap the sender's caption lines the same way before comparing.
+    val lines =
+        text
+            .lines()
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .map { ProfileSanitizer.safeTake(it, MAX_VCARD_FIELD_LENGTH) }
     // A picked contact without a name ships its number as the vCard's FN, while its caption omits the name.
     val unnamed = contact.copy(name = contact.name.takeUnless { it == contact.phone || it == contact.email })
     return lines == formatContactShareText(contact).lines() || lines == formatContactShareText(unnamed).lines()
