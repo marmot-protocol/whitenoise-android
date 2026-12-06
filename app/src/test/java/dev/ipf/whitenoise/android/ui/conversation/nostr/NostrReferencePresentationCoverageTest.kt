@@ -27,6 +27,7 @@ import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.hexString
 import dev.ipf.whitenoise.android.core.nip19
@@ -252,9 +253,17 @@ class NostrReferencePresentationCoverageTest {
         resolver.close()
     }
 
-    /** Only the bubble passes hidden references to the Markdown renderer; no other surface hides any. */
+    /**
+     * The bubble keys its hide set to its references and hands the cards the same references, and no other surface
+     * hides any. An edited message and a short card list fail no assertion in the behavior test, so this reads them.
+     */
     @Test
-    fun noOtherSurfaceHidesReferences() {
+    fun theBubbleKeysItsHideSetAndNoOtherSurfaceHidesReferences() {
+        val bubble = appModuleSource("$MESSAGES/BubbleContentBlocks.kt")
+        // An unkeyed remember keeps an edited message's old hide set; a first render cannot show that.
+        assertTrue(Regex("""representedEventIds\s*=\s*remember\(eventReferences\)""").containsMatchIn(bubble))
+        // Cards given too few references fail the behavior test only by its wait timing out.
+        assertTrue("references = eventReferences" in bubble)
         val hidingCallers =
             mainSources()
                 .filter { it.name != "MarkdownRenderer.kt" && "hiddenEventIds = " in it.readText() }
@@ -392,6 +401,7 @@ class NostrReferencePresentationCoverageTest {
     }
 
     private companion object {
+        const val MESSAGES = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages"
         const val WAIT_MILLIS = 10_000L
         const val SUMMARY = "The represented note"
         const val WEB_LINK = "https://example.com/docs"

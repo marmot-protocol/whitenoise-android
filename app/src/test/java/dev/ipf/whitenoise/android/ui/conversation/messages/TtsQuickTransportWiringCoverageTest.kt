@@ -140,11 +140,12 @@ class TtsQuickTransportWiringCoverageTest {
     }
 
     /**
-     * Batch selection turns the detector off. Its selection layer already keeps a swipe from pausing playback, so
-     * `aTextSelectingOrDeletedRowLeavesPlaybackAlone` cannot show it, and this reads it.
+     * The detector is off in batch selection, text selection and on deleted rows, and its swipe reaches the resolver's
+     * start route. Batch selection's own layer already stops the swipe, and the resolver and start hops fail the swipe
+     * test only by a timeout, so this reads them.
      */
     @Test
-    fun theRowDisablesTheGestureWhileBatchSelecting() {
+    fun theRowGatesTheGestureAndRoutesItToTheResolver() {
         val detector = source("ui/conversation/messages/MessageBubble.kt").substringAfter(".twoFingerSwipeDown(")
         val enabled =
             Regex("enabled\\s*=([^,]*),")
@@ -153,7 +154,14 @@ class TtsQuickTransportWiringCoverageTest {
                 ?.get(1)
                 .orEmpty()
 
-        assertTrue("batch selection must own the row, found enabled =$enabled", "!selectionMode" in enabled)
+        listOf("!selectionMode", "!textSelectionMode", "!deleted").forEach { term ->
+            assertTrue("the detector must be off without $term, found enabled =$enabled", term in enabled)
+        }
+        // Dropping the resolver or the start route fails the swipe test only by its wait for speech timing out.
+        assertTrue("onSwipe = ::quickTransportFromTwoFingerSwipe" in detector)
+        val resolver =
+            source("ui/conversation/messages/MessageBubble.kt").functionBody("quickTransportFromTwoFingerSwipe")
+        assertTrue("TtsQuickTransportAction.StartReadingMessage -> readAloud.startSpeakAloud()" in resolver)
     }
 
     /** The detector sits ahead of the reply swipe and long press in the row's modifier chain. */

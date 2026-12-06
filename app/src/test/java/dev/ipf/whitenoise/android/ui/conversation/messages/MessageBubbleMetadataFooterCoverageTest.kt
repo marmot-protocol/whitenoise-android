@@ -48,6 +48,8 @@ class MessageBubbleMetadataFooterCoverageTest {
     @Test
     fun warningFooterPublishesBothBaselinesWithinItsBounds() {
         val footer = source("MessageBubbleMetadataFooter.kt").functionBody("MessageBubbleMetadataFooter")
+        // Reply previews measure intrinsically with an unbounded width, which no rendered test drives.
+        assertTrue(footer.contains("constraints.hasBoundedWidth"))
         assertTrue(footer.contains("FirstBaseline to firstBaseline"))
         assertTrue(footer.contains("LastBaseline to baseline"))
         assertTrue(footer.contains(".coerceIn(constraints.minHeight, constraints.maxHeight)"))

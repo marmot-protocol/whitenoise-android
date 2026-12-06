@@ -281,7 +281,7 @@ class ScreenReaderMessageRowStopCoverageTest {
     }
 
     /**
-     * The quote card and the GIPHY bubble's edited label yield to the row. No production-row test renders a reply
+     * The quote card, the sender name's spoken label and the GIPHY bubble's edited label yield to the row. No production-row test renders a reply
      * quote or an edited GIPHY bubble, so this reads them; `productionRowReadsItsChromeAsTextAndOffersItsActions`
      * owns the avatar, sender name, reaction summary and text edited label.
      */
@@ -289,6 +289,8 @@ class ScreenReaderMessageRowStopCoverageTest {
     fun quoteAndGiphyEditedLabelYieldToTheRow() {
         val bubble = appModuleSource("$MESSAGES/MessageBubble.kt")
         assertTrue(bubble.contains("replyQuoteAccessibilityText(preview, appState)"))
+        // The production row test has no sender name to read, so the label argument stays checked here.
+        assertTrue(bubble.contains(".messageRowChrome(rowMerged, appState.displayName(record.sender))"))
         val giphy = appModuleSource("$CONVERSATION/media/RemoteGiphyMediaBubble.kt")
         assertTrue(giphy.contains("editedLabelTarget(label, footer.onEditedClick)"))
     }
@@ -303,6 +305,13 @@ class ScreenReaderMessageRowStopCoverageTest {
         val compactMarkdown =
             appModuleSource("$UI/MarkdownRenderer.kt").replace(Regex("""\s+"""), "")
         assertTrue(compactMarkdown.contains("destinations.take(linkActions.size).map{\"\$COPY_LINK_KEY_PREFIX\$it\"}"))
+        // Without the keys argument the row falls back to labels, which one link per paragraph cannot show.
+        assertTrue(
+            compactMarkdown.contains(
+                "ForwardTextActionsToMessageRow(speech.row+linkActions," +
+                    "rowActionKeys(speech.row,linkDestinations,linkActions))",
+            ),
+        )
         val compactBubble = appModuleSource("$MESSAGES/MessageBubble.kt").replace(Regex("""\s+"""), "")
         assertTrue(compactBubble.contains("rowTextActions?.forwarded.orEmpty(),readAloudLabels,"))
         val plain = appModuleSource("$MESSAGES/BubbleContentBlocks.kt")
