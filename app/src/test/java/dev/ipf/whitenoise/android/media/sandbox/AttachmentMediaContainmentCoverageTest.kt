@@ -11,6 +11,17 @@ import java.io.File
 
 /** Guards attachment and referenced-media routes; debug experiments are separate. */
 class AttachmentMediaContainmentCoverageTest {
+    @Test
+    fun attachmentPcmWaitsForItsVerifiedRecognizerToBeReady() {
+        val transcriber = source("audio/AttachmentTranscriber.kt").readText()
+        val recognition = transcriber.functionBody("recognizeAttachment")
+        val readiness = recognition.indexOf("listener.awaitReady()")
+        assertTrue(readiness >= 0)
+        assertTrue(recognition.indexOf("requireCurrentAttachmentProvider", startIndex = readiness) > readiness)
+        val feed = transcriber.functionBody("feedAttachment")
+        assertTrue(feed.indexOf("awaitTrustedProvider()") in 0 until feed.indexOf("feed.write(chunk.bytes)"))
+    }
+
     /** Shipping app dependencies keep Media3 UI and PCM helpers without adding compressed playback modules. */
     @Test
     fun appBuildDoesNotLinkUnusedMedia3Extractors() {

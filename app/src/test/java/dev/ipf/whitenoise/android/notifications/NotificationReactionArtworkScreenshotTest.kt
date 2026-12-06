@@ -4,20 +4,17 @@ import android.Manifest
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import androidx.core.app.NotificationCompat
-import androidx.core.app.Person
-import androidx.core.app.RemoteInput
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -162,50 +159,24 @@ class NotificationReactionArtworkScreenshotTest {
             capture(card, "notification_reaction_native_conversation")
         }
 
+    /** The pictures Android draws as quick-reaction chips: custom emoji first, text emoji on the same tile. */
     @Test
-    @Config(qualifiers = "w411dp-h800dp-mdpi")
-    fun compactQuickReactionChipsLight() {
-        capture(compactQuickReactionCard(), "notification_quick_reaction_chips", width = 411)
-    }
-
-    @Test
-    @Config(qualifiers = "ldrtl-w360dp-h800dp-night-mdpi")
-    fun compactQuickReactionChipsDarkRtl() {
-        RuntimeEnvironment.setFontScale(2f)
-        capture(compactQuickReactionCard(), "notification_quick_reaction_chips_dark_rtl")
-    }
-
-    private fun compactQuickReactionCard(): Notification {
-        val values = listOf("👍", "😂", "❤️", ":marmot:", ":wn:")
-        val pending =
-            PendingIntent.getBroadcast(
-                context,
-                1,
-                Intent(context, NotificationActionReceiver::class.java),
-                PendingIntent.FLAG_IMMUTABLE,
-            )
-        val images =
-            values.mapNotNull { value -> notificationBuiltinEmojiBitmap(context, value)?.let { value to it } }.toMap()
-        val chips = quickReactionChipsExtra(values, images) { pending }
-        val user = Person.Builder().setName("Me").build()
-        val sender = Person.Builder().setName("Alex").build()
-        val source =
-            NotificationCompat
-                .Builder(context, "messages")
-                .setSmallIcon(R.drawable.ic_stat_whitenoise)
-                .setWhen(0L)
-                .setShowWhen(false)
-                .setStyle(NotificationCompat.MessagingStyle(user).addMessage("Thanks for coming along.", 0L, sender))
-                .addAction(
-                    NotificationCompat.Action
-                        .Builder(0, "Reply", pending)
-                        .addRemoteInput(RemoteInput.Builder("reply").setChoices(values.toTypedArray()).build())
-                        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
-                        .build(),
-                ).addAction(0, "Mark as read", pending)
-        source.extras.putBundle(EXTRA_QUICK_REACTION_CHIPS, chips)
-        return withQuickReactionRows(context, source.build())
-    }
+    fun quickReactionChipPictures() =
+        runBlocking {
+            val pictures = notificationReactionChipArtwork(context, listOf("👍", ":marmot:", "❤️", ":wn:", "😂", "😮"))
+            assertEquals(listOf(":marmot:", ":wn:", "👍", "❤️", "😂", "😮"), pictures.keys.toList())
+            val tile = pictures.values.first().width
+            val strip = Bitmap.createBitmap(tile * pictures.size, tile * 2, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(strip)
+            // The same pictures on a light and on a dark chip surface.
+            canvas.drawColor(Color.WHITE)
+            canvas.drawRect(0f, tile.toFloat(), strip.width.toFloat(), strip.height.toFloat(), Paint())
+            pictures.values.forEachIndexed { index, picture ->
+                canvas.drawBitmap(picture, (index * tile).toFloat(), 0f, null)
+                canvas.drawBitmap(picture, (index * tile).toFloat(), tile.toFloat(), null)
+            }
+            strip.captureRoboImage("src/test/snapshots/notification_quick_reaction_chip_pictures.png")
+        }
 
     /** Capture real platform RemoteViews, showing collapsed then expanded forms. */
     @Suppress("DEPRECATION")

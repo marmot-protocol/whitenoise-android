@@ -10,6 +10,14 @@
         "test_ids": [
           "TTS-002"
         ]
+      },
+      {
+        "surface": "Read Aloud retires approval on a provider package change",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/AndroidTtsSpeechEngine.kt",
+        "anchor": "providerChanged -> retire(TextToSpeech.ERROR)",
+        "test_ids": [
+          "TTS-003"
+        ]
       }
     ]
   },

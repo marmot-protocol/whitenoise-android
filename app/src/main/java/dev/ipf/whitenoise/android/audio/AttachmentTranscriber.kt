@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.audio
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
@@ -59,16 +58,16 @@ internal suspend fun transcribeAttachment(
         throw AttachmentSpeechException(AttachmentSpeechFailure.ANDROID_VERSION)
     }
     return withTimeoutOrNull(RECOGNITION_TIMEOUT_MS) {
-        val service = withContext(Dispatchers.IO) { findAttachmentService(context) }
+        val provider = withContext(Dispatchers.IO) { findAttachmentProvider(context) }
         // The whole lifetime, including finally after cancellation, belongs to the main looper.
         withContext(Dispatchers.Main.immediate) {
-            recognizeAttachment(context.applicationContext, service, file)
+            recognizeAttachment(context.applicationContext, provider, file)
         }
     } ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
 }
 
 @Suppress("ThrowsCount") // Distinguish missing, outdated and unusable providers before decoding.
-private fun findAttachmentService(context: Context): ComponentName {
+private fun findAttachmentProvider(context: Context): SpeechProviderInstallation {
     val providers =
         try {
             discoverConversationDictationProviders(context)
@@ -78,20 +77,19 @@ private fun findAttachmentService(context: Context): ComponentName {
     val provider =
         providers.singleOrNull { it.packageName == OFFLINE_SPEECH_TO_TEXT_PACKAGE }
             ?: throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_MISSING)
-    if (provider.choices.any { it.versionCode < MIN_FILE_AUDIO_VERSION }) {
+    val choice =
+        provider.choices.singleOrNull { it.service == offlineSpeechRecognitionService && it.verifiedOffline }
+            ?: throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
+    if (choice.versionCode < MIN_FILE_AUDIO_VERSION) {
         throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_OUTDATED)
     }
-    return provider.choices
-        .mapNotNull { it.service }
-        .distinct()
-        .singleOrNull()
-        ?: throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
+    return checkNotNull(choice.offlineInstallation)
 }
 
 @Suppress("ThrowsCount") // Every preparation or Binder failure terminates the complete descriptor lifetime.
 private suspend fun recognizeAttachment(
     context: Context,
-    service: ComponentName,
+    provider: SpeechProviderInstallation,
     file: File,
 ): String {
     val pipe =
@@ -109,17 +107,19 @@ private suspend fun recognizeAttachment(
         return coroutineScope {
             val writer =
                 launch(Dispatchers.IO) {
-                    feedAttachment(file, feed, format, terminal)
+                    feedAttachment(file, feed, format, terminal) {
+                        withTimeoutOrNull(PIPE_STALL_TIMEOUT_MS) { listener.awaitReady() }
+                            ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
+                        // The framework queues the bind. Release PCM only after readiness from this session.
+                        requireCurrentAttachmentProvider(context, provider)
+                    }
                 }
             try {
                 val pcmFormat = format.await()
-                val currentService = withContext(Dispatchers.IO) { findAttachmentService(context) }
-                if (currentService != service) {
-                    throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
-                }
+                withContext(Dispatchers.IO) { requireCurrentAttachmentProvider(context, provider) }
                 val created =
                     try {
-                        SpeechRecognizer.createSpeechRecognizer(context, service)
+                        SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService)
                     } catch (_: SecurityException) {
                         throw AttachmentSpeechException(AttachmentSpeechFailure.PERMISSION_DENIED)
                     } catch (_: RuntimeException) {
@@ -150,6 +150,15 @@ private suspend fun recognizeAttachment(
     }
 }
 
+private fun requireCurrentAttachmentProvider(
+    context: Context,
+    expected: SpeechProviderInstallation,
+) {
+    if (findAttachmentProvider(context) != expected) {
+        throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
+    }
+}
+
 private data class AttachmentPcmFormat(
     val sampleRateHz: Int,
     val channelCount: Int,
@@ -161,6 +170,7 @@ private suspend fun feedAttachment(
     feed: AttachmentPcmFeed,
     format: CompletableDeferred<AttachmentPcmFormat>,
     terminal: CompletableDeferred<String>,
+    awaitTrustedProvider: suspend () -> Unit,
 ) {
     try {
         var firstFormat: AttachmentPcmFormat? = null
@@ -178,6 +188,7 @@ private suspend fun feedAttachment(
                 val currentFormat = AttachmentPcmFormat(chunk.sampleRateHz, chunk.channelCount)
                 firstFormat = currentFormat
                 format.complete(currentFormat)
+                awaitTrustedProvider()
             } else if (expected.sampleRateHz != chunk.sampleRateHz || expected.channelCount != chunk.channelCount) {
                 throw IOException("Attachment PCM format changed during decoding")
             }
@@ -300,13 +311,18 @@ private class AttachmentResultListener(
     private val feed: AttachmentPcmFeed,
     private val terminal: CompletableDeferred<String>,
 ) : RecognitionListener {
+    private val ready = CompletableDeferred<Unit>()
     private var retired = false
 
     fun retire() {
         retired = true
     }
 
-    override fun onReadyForSpeech(params: Bundle?) = Unit
+    suspend fun awaitReady() = ready.await()
+
+    override fun onReadyForSpeech(params: Bundle?) {
+        if (!retired) ready.complete(Unit)
+    }
 
     override fun onBeginningOfSpeech() = Unit
 

@@ -124,23 +124,6 @@ class TtsEngineResolverTest {
         }
 
     @Test
-    fun classifiesKnownLocalEngines() {
-        val resolver = TtsEngineResolver(context)
-
-        assertEquals(EngineTrust.Local, resolver.classify("app.grapheneos.speechservices"))
-        assertEquals(EngineTrust.Local, resolver.classify("com.github.olga_yakovleva.rhvoice.android"))
-        assertEquals(EngineTrust.Local, resolver.classify("com.reecedunn.espeak"))
-    }
-
-    @Test
-    fun classifiesUnknownEngines() {
-        val resolver = TtsEngineResolver(context)
-
-        assertEquals(EngineTrust.Unknown, resolver.classify("com.google.android.tts"))
-        assertEquals(EngineTrust.Unknown, resolver.classify("com.example.tts"))
-    }
-
-    @Test
     fun successWithEnginesReturnsConfiguredHandle() =
         runBlocking {
             val factory = ControllableTtsFactory()
@@ -160,7 +143,7 @@ class TtsEngineResolverTest {
             val result = deferred.await()
 
             assertTrue(result.hasUsableEngine)
-            assertEquals(EngineTrust.Local, result.handle?.trust)
+            assertEquals(EngineTrust.Unknown, result.handle?.trust)
             assertEquals("com.github.olga_yakovleva.rhvoice.android", result.handle?.enginePackage)
             assertNotNull(result.handle?.textToSpeech)
             result.handle?.release()
@@ -168,7 +151,7 @@ class TtsEngineResolverTest {
         }
 
     @Test
-    fun preferredEnginePackageUsesLocalDefaultWithoutOverride() {
+    fun preferredEnginePackageUsesInstalledDefaultWithoutOverride() {
         val resolver = TtsEngineResolver(context)
         val engines =
             listOf(
@@ -187,7 +170,7 @@ class TtsEngineResolverTest {
     }
 
     @Test
-    fun preferredEnginePackageRequiresExplicitChoiceWhenDefaultIsUnknown() {
+    fun preferredEnginePackageUsesInstalledDefaultUnlessOverridden() {
         val resolver = TtsEngineResolver(context)
         val engines =
             listOf(
@@ -195,7 +178,8 @@ class TtsEngineResolverTest {
                 TtsEngineInfo("com.github.olga_yakovleva.rhvoice.android", "RHVoice", EngineTrust.Local),
             )
 
-        assertNull(
+        assertEquals(
+            "com.google.android.tts",
             resolver.preferredEnginePackage(
                 engines = engines,
                 defaultPackage = "com.google.android.tts",
@@ -210,11 +194,19 @@ class TtsEngineResolverTest {
                 selectedOverride = "com.github.olga_yakovleva.rhvoice.android",
             ),
         )
-        assertNull(
+        assertEquals(
+            "com.google.android.tts",
             resolver.preferredEnginePackage(
                 engines = engines,
                 defaultPackage = "com.google.android.tts",
                 selectedOverride = "com.example.uninstalled",
+            ),
+        )
+        assertNull(
+            resolver.preferredEnginePackage(
+                engines = engines,
+                defaultPackage = "com.example.uninstalled",
+                selectedOverride = null,
             ),
         )
     }
@@ -394,7 +386,7 @@ class TtsEngineResolverTest {
     }
 
     @Test
-    fun requestedLocalEngineFallbackToUnknownActivePackageMarksHandleUnverified() =
+    fun verifiedFallbackReportsActualPackageWithUnknownTrust() =
         runBlocking {
             val factory = ControllableTtsFactory()
             val resolver =
@@ -433,9 +425,9 @@ class TtsEngineResolverTest {
             Unit
         }
 
-    /** A verified package matching the requested local engine retains local trust. */
+    /** A verified connection to a previously allowlisted package still has unknown trust. */
     @Test
-    fun explicitLocalEngineRequestUsesLocalTrustWhenConnectedMatches() =
+    fun explicitEngineRequestHasUnknownTrustWhenConnectedPackageMatches() =
         runBlocking {
             val factory = ControllableTtsFactory()
             val resolver =
@@ -460,7 +452,7 @@ class TtsEngineResolverTest {
             val result = deferred.await()
 
             assertNotNull(result.handle)
-            assertEquals(EngineTrust.Local, result.handle?.trust)
+            assertEquals(EngineTrust.Unknown, result.handle?.trust)
             assertEquals(true, result.handle?.connectedPackageVerified)
             assertEquals("app.grapheneos.speechservices", result.handle?.enginePackage)
             result.handle?.release()
@@ -479,35 +471,32 @@ class TtsEngineResolverTest {
     }
 
     @Test
-    fun defaultBootstrapRequiresEveryFallbackToBeKnownLocal() =
+    fun defaultBootstrapTreatsPreviouslyAllowlistedEnginesAsUnknown() =
         runBlocking {
             val localDefault = "com.github.olga_yakovleva.rhvoice.android"
-            val fallbackTrust =
-                mapOf(
-                    "com.google.android.tts" to EngineTrust.Unknown,
-                    "app.grapheneos.speechservices" to EngineTrust.Local,
+            val engines =
+                listOf(
+                    engineInfo(localDefault, "RHVoice"),
+                    engineInfo("app.grapheneos.speechservices", "GrapheneOS"),
+                    engineInfo("com.reecedunn.espeak", "eSpeak"),
                 )
-            for ((fallback, trust) in fallbackTrust) {
-                val factory = ControllableTtsFactory()
-                val resolver =
-                    TtsEngineResolver(
-                        context,
-                        ttsFactory = factory,
-                        engineCatalog =
-                            FakeTtsEngineCatalog(
-                                engines = listOf(engineInfo(localDefault, "RHVoice"), engineInfo(fallback, "Fallback")),
-                                defaultEngine = localDefault,
-                                connectedEngineForRequest = { null },
-                            ),
-                    )
-                val deferred = async(start = CoroutineStart.UNDISPATCHED) { resolver.resolve(null) }
-                factory.completeInit(TextToSpeech.SUCCESS)
-                val handle = requireNotNull(deferred.await().handle)
-                assertEquals(localDefault, handle.enginePackage)
-                assertEquals(trust, handle.trust)
-                assertFalse(handle.connectedPackageVerified)
-                handle.release()
-            }
+            val factory = ControllableTtsFactory()
+            val resolver =
+                TtsEngineResolver(
+                    context,
+                    ttsFactory = factory,
+                    engineCatalog = FakeTtsEngineCatalog(engines, localDefault) { null },
+                    bindableEngines = { engines.map { it.name }.toSet() },
+                )
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { resolver.resolve(null) }
+            factory.completeInit(TextToSpeech.SUCCESS)
+            val resolution = deferred.await()
+            val handle = requireNotNull(resolution.handle)
+            assertEquals(localDefault, handle.enginePackage)
+            assertEquals(EngineTrust.Unknown, handle.trust)
+            assertFalse(handle.connectedPackageVerified)
+            assertEquals(List(engines.size) { EngineTrust.Unknown }, resolution.engines.map { it.trust })
+            handle.release()
         }
 
     /** The resolver's own deadline during construction releases its candidate and returns quietly. */
@@ -698,8 +687,7 @@ class TtsEngineResolverTest {
     private class FakeTtsEngineCatalog(
         private val engines: List<TextToSpeech.EngineInfo>,
         private val defaultEngine: String? = null,
-        // The fake reports a verified connection so trust classification (RHVoice -> Local) can be exercised;
-        // the real Android catalog returns null (see the AndroidTtsEngineCatalog test), i.e. unverified.
+        // The fake can name the connected package. The real Android catalog returns null.
         private val connectedEngineForRequest: (String?) -> String? = { requested ->
             if (requested == null) defaultEngine else null
         },

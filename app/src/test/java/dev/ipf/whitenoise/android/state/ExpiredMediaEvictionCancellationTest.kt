@@ -341,17 +341,18 @@ class ExpiredMediaEvictionCancellationTest {
     }
 
     /**
-     * The sweep captured its boundary from the wall clock while the chat was open. Waiting for the next millisecond
-     * keeps the new card's write strictly after it, as a later message's would be.
+     * The sweep captured its boundary from a millisecond clock while the chat was open. The card's platform
+     * `postTime` reads Robolectric's paused uptime clock and the app's registry write reads whichever clock its call
+     * site resolves to, so no wait can order them against the boundary. Move the Robolectric clock a full minute past
+     * both clocks and record the write at that time, so the card is later than the boundary under either clock.
      */
     private fun postCardAfterTheSweepBoundary(notifications: NotificationManager) {
-        val closedAtMillis = System.currentTimeMillis()
-        while (System.currentTimeMillis() <= closedAtMillis) Thread.sleep(1)
-        // Android stamps a card with the wall-clock time it was posted, and notification repair re-records a card at
-        // that time. Robolectric's clock starts near zero, so bring it to the wall clock for this later post.
-        ShadowSystemClock.advanceBy(Duration.ofMillis(System.currentTimeMillis() - ShadowSystem.currentTimeMillis()))
+        val shadowNow = ShadowSystem.currentTimeMillis()
+        val postedAtMillis = maxOf(System.currentTimeMillis(), shadowNow) + LATER_MESSAGE_MARGIN_MS
+        ShadowSystemClock.advanceBy(Duration.ofMillis(postedAtMillis - shadowNow))
         postConversationCard(notifications)
-        ConversationCardPostedRegistry.markPosted(card.tag, card.id) // As the app's publisher records it.
+        // As the app's publisher records it.
+        ConversationCardPostedRegistry.markPosted(card.tag, card.id, recordedAtMs = postedAtMillis)
     }
 
     private fun postConversationCard(notifications: NotificationManager) {
@@ -435,6 +436,7 @@ class ExpiredMediaEvictionCancellationTest {
         val OTHER_HASH = "dd".repeat(32)
         val HASH = "aa".repeat(32)
         const val NOW_MILLIS = 1_700_000_000_000L
+        const val LATER_MESSAGE_MARGIN_MS = 60_000L
         const val TEST_CHANNEL = "expiry-test"
     }
 }

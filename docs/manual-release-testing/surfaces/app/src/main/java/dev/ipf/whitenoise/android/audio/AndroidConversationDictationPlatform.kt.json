@@ -13,14 +13,6 @@
         ]
       },
       {
-        "surface": "Dictation platform-error cause mapping",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt",
-        "anchor": "val mapped = error.toConversationDictationFailure()",
-        "test_ids": [
-          "DIC-003"
-        ]
-      },
-      {
         "surface": "Native capture and pipe failures queue to the owning recognition generation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt",
         "anchor": "internal fun mainThreadDictationCallerAudioFailure(",
@@ -42,6 +34,15 @@
         "anchor": "override fun requestMicrophoneUnblock(onChanged: () -> Unit)",
         "test_ids": [
           "DIC-015"
+        ]
+      },
+      {
+        "surface": "Selected dictation provider installation remains current through capture setup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt",
+        "anchor": "private fun providerInstallationIsCurrent(",
+        "test_ids": [
+          "DIC-001",
+          "DIC-014"
         ]
       }
     ]

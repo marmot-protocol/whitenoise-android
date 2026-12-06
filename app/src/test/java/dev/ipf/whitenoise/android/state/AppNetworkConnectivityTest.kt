@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.RelayHealthFfi
 import kotlinx.coroutines.runBlocking
@@ -9,7 +12,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetwork
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /** The usable-internet recovery edge and relay sampling that [AppNetworkConnectivity] owns. */
 @RunWith(RobolectricTestRunner::class)
@@ -73,6 +79,40 @@ class AppNetworkConnectivityTest {
             assertTrue(connectivity.connectivitySignals.value.relaysConnected)
         }
 
+    /** Registering while already online drains an armed push catch-up without inventing a recovery edge. */
+    @Test
+    fun onlineRegistrationDrainsArmedCatchUpWithoutARecoveryEdge() {
+        connectivity.registerActiveNetworkListener()
+
+        assertEquals(1, host.drainSchedules)
+        assertEquals(emptyList<String>(), host.edges)
+    }
+
+    /** A new default network starts with no transport types, so auto-download waits for its capabilities. */
+    @Test
+    fun newDefaultNetworkClearsTheOldNetworksTransportTypes() {
+        val manager =
+            ApplicationProvider.getApplicationContext<Context>().getSystemService(ConnectivityManager::class.java)
+        connectivity.registerActiveNetworkListener()
+        // The default-network and validated-internet callbacks both see every change, as on a device.
+        val callbacks = shadowOf(manager).networkCallbacks.toList()
+        val wifi = ShadowNetwork.newInstance(WIFI_NET_ID)
+        val wifiCapabilities =
+            ShadowNetworkCapabilities.newInstance().also { capabilities ->
+                shadowOf(capabilities).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+            }
+        callbacks.forEach { it.onAvailable(wifi) }
+        callbacks.forEach { it.onCapabilitiesChanged(wifi, wifiCapabilities) }
+        assertTrue(connectivity.activeNetworkTypes().isNotEmpty())
+
+        val other = ShadowNetwork.newInstance(OTHER_NET_ID)
+        callbacks.forEach { it.onAvailable(other) }
+
+        assertEquals(emptySet<MediaAutoDownloadNetwork>(), connectivity.activeNetworkTypes())
+    }
+
     /** Records recovery callbacks with the generation visible at each one and serves a fully disconnected pool. */
     private inner class RecordingHost : AppNetworkConnectivityHost {
         override var appInForeground = true
@@ -87,8 +127,12 @@ class AppNetworkConnectivityTest {
             return disconnectedPool()
         }
 
-        /** Push-wake drains are outside these cases. */
-        override fun schedulePendingPushWakeCatchUpDrain() = Unit
+        var drainSchedules = 0
+
+        /** Counts push-wake drain requests. */
+        override fun schedulePendingPushWakeCatchUpDrain() {
+            drainSchedules++
+        }
 
         /** Permission refreshes are outside these cases. */
         override fun requestNetworkPermissionRefresh() = Unit
@@ -106,6 +150,8 @@ class AppNetworkConnectivityTest {
 
     private companion object {
         const val WIFI = 101L
+        const val WIFI_NET_ID = 7
+        const val OTHER_NET_ID = 8
 
         /** A relay pool of three relays with none connected. */
         fun disconnectedPool() =

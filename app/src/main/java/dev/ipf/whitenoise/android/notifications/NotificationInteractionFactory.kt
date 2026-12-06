@@ -3,8 +3,10 @@ package dev.ipf.whitenoise.android.notifications
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import androidx.core.graphics.drawable.IconCompat
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.MainActivity
@@ -32,30 +34,64 @@ internal class NotificationInteractionFactory(
             }
         }
 
+    /**
+     * Adds the card's Reply and Mark read with its quick reactions, on Android's own conversation template. Without
+     * a custom emoji the reactions ride on Reply as text choices. With one, every reaction is a chip Android draws
+     * from a picture, custom emoji first, and Reply takes typed text only, so no choice is offered twice. Returns
+     * the step that puts the reactions back on Reply as text, for the retry after Android refuses a first post, or
+     * null when the card has no picture chips.
+     */
     suspend fun addMessageActions(
         builder: NotificationCompat.Builder,
         actionTarget: NotificationActionTarget,
         actions: List<NotificationActionKind>,
         quickReactions: List<String>,
+    ): (() -> Unit)? {
+        val chips = notificationReactionChipArtwork(context, quickReactions)
+        addReplyAndMarkRead(builder, actionTarget, actions, quickReactions.takeIf { chips.isEmpty() }.orEmpty())
+        if (chips.isEmpty()) return null
+        chips.forEach { (reaction, image) -> builder.addAction(reactionChipAction(actionTarget, reaction, image)) }
+        return {
+            builder.clearActions()
+            addReplyAndMarkRead(builder, actionTarget, actions, quickReactions)
+        }
+    }
+
+    /** Adds Reply, offering [textChoices] as its reactions, and Mark read, in the decided order. */
+    private fun addReplyAndMarkRead(
+        builder: NotificationCompat.Builder,
+        actionTarget: NotificationActionTarget,
+        actions: List<NotificationActionKind>,
+        textChoices: List<String>,
     ) {
         actions.forEach { action ->
             when (action) {
-                NotificationActionKind.REPLY -> builder.addAction(replyNotificationAction(actionTarget, quickReactions))
-                // Native reaction choices ride on Reply's RemoteInput.
+                NotificationActionKind.REPLY -> builder.addAction(replyNotificationAction(actionTarget, textChoices))
+                // Reactions ride on Reply as text choices, or follow as picture chips.
                 NotificationActionKind.REACT -> Unit
                 NotificationActionKind.MARK_READ -> builder.addAction(markReadNotificationAction(actionTarget))
             }
         }
-        val artwork = notificationReactionChipArtwork(context, quickReactions)
-        if (artwork.isEmpty()) return
-        builder.extras.apply {
-            putString(EXTRA_QUICK_REACTION_TARGET, actionTarget.target.messageIdHex)
-            putBundle(
-                EXTRA_QUICK_REACTION_CHIPS,
-                quickReactionChipsExtra(quickReactions, artwork) { reactionPendingIntent(actionTarget, it) },
-            )
-        }
     }
+
+    /**
+     * One reaction as a contextual action, which Android draws as a chip above Reply with [image] in full colour.
+     * It reacts to the message the card was built for and never opens the app.
+     */
+    private fun reactionChipAction(
+        actionTarget: NotificationActionTarget,
+        reaction: String,
+        image: Bitmap,
+    ): NotificationCompat.Action =
+        NotificationCompat.Action
+            .Builder(
+                IconCompat.createWithBitmap(image),
+                reactionChipLabel(reaction, context.resources),
+                reactionPendingIntent(actionTarget, reaction),
+            ).setContextual(true)
+            .setAllowGeneratedReplies(false)
+            .setShowsUserInterface(false)
+            .build()
 
     fun replyNotificationAction(
         actionTarget: NotificationActionTarget,
