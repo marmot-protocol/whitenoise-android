@@ -38,11 +38,12 @@ internal fun GroupDetailsAddMembersRoute(
     val adding = activeMutation?.action == GroupMutationAction.InviteMember
     val inviteProjection = addMembersInviteProjection(inputs)
 
-    // When auto-opened from the conversation, leaving returns there (via the details onBack)
-    // rather than exposing the details body the user never intended to see.
-    fun leaveAddMembers() {
+    // Back returns to where the picker was opened from. An accepted invitation always returns to the chat (via the
+    // details onBack) so the user can keep talking while it commits. Details then leave composition with the picker
+    // still showing, so its body never flashes and the picker cannot reopen by itself.
+    fun leaveAddMembers(toChat: Boolean = addMemberAutoOpened) {
         addReviewOpen.value = false
-        if (addMemberAutoOpened) onBack() else showAddMember = false
+        if (toChat) onBack() else showAddMember = false
     }
 
     val reviewGroup = rememberAddMembersReviewGroup(inputs)
@@ -59,7 +60,9 @@ internal fun GroupDetailsAddMembersRoute(
                 leaveAddMembers()
             },
             onConfirm = {
-                if (canAdministerMembers && rosterReady) actions.submitSelectedInvites(inputs, ::leaveAddMembers)
+                if (canAdministerMembers && rosterReady) {
+                    actions.submitSelectedInvites(inputs) { leaveAddMembers(toChat = true) }
+                }
             },
             reviewDescription =
                 stringResource(R.string.large_group_invite_confirm_message)

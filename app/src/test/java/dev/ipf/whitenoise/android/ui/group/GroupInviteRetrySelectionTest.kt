@@ -56,9 +56,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 class GroupInviteRetrySelectionTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Leaves the picker as soon as the invitation is accepted and keeps the selection for a retry after failure. */
+    /**
+     * A picker opened from Group details also returns to the chat as soon as the invitation is accepted, and the
+     * conversation's draft keeps the selection for a retry after failure.
+     */
     @Test
-    fun acceptedInvitationLeavesThePickerAndAFailureKeepsTheSelectionForRetry() {
+    fun detailsOpenedPickerReturnsToTheChatAndAFailureKeepsTheSelectionForRetry() {
         val fixture = Fixture()
         val peerName =
             dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -66,10 +69,20 @@ class GroupInviteRetrySelectionTest {
         val controller = fixture.controller
         val reply = fixture.reply
         val calls = fixture.calls
+        val detailsOpen = mutableStateOf(true)
         try {
             composeRule.setContent {
                 WhiteNoiseTheme {
-                    GroupDetailsScreen(fixture.state, controller, onBack = {}, onLeft = {})
+                    val draft = rememberGroupAddMemberDraft(controller, fixture.state.activeAccountRef)
+                    if (detailsOpen.value) {
+                        GroupDetailsScreen(
+                            fixture.state,
+                            controller,
+                            onBack = { detailsOpen.value = false },
+                            onLeft = {},
+                            addMemberDraft = draft,
+                        )
+                    }
                 }
             }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
@@ -78,9 +91,14 @@ class GroupInviteRetrySelectionTest {
             composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
             awaitController { calls.size == 1 }
             // The native commit is still running, but the picker has already handed it to the background.
+            composeRule.runOnIdle {
+                assertEquals(false, detailsOpen.value)
+                assertEquals(true, controller.mutationInFlight)
+            }
             composeRule.onNodeWithTag("group.members.review.dialog").assertDoesNotExist()
+            // Reopening details lands on the details body, not on the picker left behind at acceptance.
+            composeRule.runOnIdle { detailsOpen.value = true }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsDisplayed()
-            composeRule.runOnIdle { assertEquals(true, controller.mutationInFlight) }
 
             composeRule.runOnIdle { reply.complete(Unit) }
             awaitController { !controller.mutationInFlight }
@@ -204,7 +222,7 @@ class GroupInviteRetrySelectionTest {
         }
     }
 
-    /** A picker closed at acceptance stays closed through restoration, and success clears the retained selection. */
+    /** Details reopened after restoration show their body, and success clears the retained selection. */
     @Test
     fun restoredDetailsClearTheSelectionAfterThePendingNativeInvitationSucceeds() {
         val fixture = Fixture(succeed = true)
@@ -212,18 +230,29 @@ class GroupInviteRetrySelectionTest {
             dev.ipf.whitenoise.android.core.IdentityFormatter
                 .short(REVIEW_FIRST_MEMBER_NPUB, prefix = 10, suffix = 8)
         val restoration = StateRestorationTester(composeRule)
+        val detailsOpen = mutableStateOf(true)
         try {
             restoration.setContent {
                 WhiteNoiseTheme {
-                    GroupDetailsScreen(fixture.state, fixture.controller, onBack = {}, onLeft = {})
+                    val draft = rememberGroupAddMemberDraft(fixture.controller, fixture.state.activeAccountRef)
+                    if (detailsOpen.value) {
+                        GroupDetailsScreen(
+                            fixture.state,
+                            fixture.controller,
+                            onBack = { detailsOpen.value = false },
+                            onLeft = {},
+                            addMemberDraft = draft,
+                        )
+                    }
                 }
             }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
             selectAdmin(peerName)
             composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
             awaitController { fixture.calls.size == 1 }
-            composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsDisplayed()
+            composeRule.runOnIdle { assertEquals(false, detailsOpen.value) }
             restoration.emulateSavedInstanceStateRestore()
+            composeRule.runOnIdle { detailsOpen.value = true }
             composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsDisplayed()
             composeRule.runOnIdle { fixture.reply.complete(Unit) }
             awaitController { !fixture.controller.mutationInFlight }
