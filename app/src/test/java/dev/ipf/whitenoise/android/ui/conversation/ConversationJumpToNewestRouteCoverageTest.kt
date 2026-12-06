@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -203,6 +204,47 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertEquals("the window must park once", 1, scripted.anchorReports.size)
         val parkedAt = scripted.anchorReports.single()
         composeRule.onNodeWithTag(messageBubbleRowTestTag(parkedAt), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /**
+     * Sending from a window parked in history, even one with nothing after it, returns the window to the latest as
+     * part of the send's reveal. A parked engine would otherwise hold the send back and the control would show over
+     * it, here modelled by a held-back window that arrives before the slow return answers.
+     */
+    @Test
+    fun sendingFromAParkedWindowNeverShowsJumpToNewest() {
+        val context = mountAtLiveTail(opening = ConversationAnchorKindFfi.LATEST)
+        val scripted = checkNotNull(timeline)
+        val opened = checkNotNull(scripted.installedWindow)
+        scripted.anchorReplies += opened.page
+        scripted.beforeAnchorReply = {
+            scripted.installedWindow = opened.copy(frame = opened.frame.next(ConversationAnchorKindFfi.RETAINED))
+        }
+        val list = composeRule.onNode(hasScrollToIndexAction())
+        list.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, height * 0.8f))
+            up()
+        }
+        settle(90)
+        assertFalse("the window must have parked", checkNotNull(controller).window.followsLatest)
+        val parked = checkNotNull(scripted.installedWindow)
+        val releaseReturn = CompletableDeferred<Unit>()
+        scripted.beforeLatestReply = { releaseReturn.await() }
+        scripted.latestReplies += parked.copy(frame = parked.frame.next(ConversationAnchorKindFfi.LATEST, by = 2uL))
+        // The control was rightly shown while the reader sat in history; let its exit finish once the send begins.
+        sendDraft(context, "From history", settleFrames = 30)
+        val shown =
+            framesShowingJump {
+                val held = parked.page.copy(hasMoreAfter = true)
+                val heldFrame = parked.frame.next(parked.frame.anchor.kind)
+                scripted.installedWindow = InstalledConversationWindow(held, heldFrame)
+                scripted.emitWindow(held)
+                settle(30)
+                releaseReturn.complete(Unit)
+            }
+        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+        assertTrue(checkNotNull(controller).window.followsLatest)
     }
 
     /** A message arriving while the reader follows the newest one never parks a window that follows the latest. */
@@ -397,6 +439,15 @@ class ConversationJumpToNewestRouteCoverageTest {
         }
     }
 }
+
+/** This frame advanced [by] revisions with its MDK anchor outcome set to [kind]. */
+private fun dev.ipf.whitenoise.android.state.ConversationWindowFrame.next(
+    kind: ConversationAnchorKindFfi,
+    by: ULong = 1uL,
+) = copy(
+    revision = revision.copy(sequence = revision.sequence + by),
+    anchor = ConversationAnchorOutcomeFfi(kind, 0u),
+)
 
 /** A window sidecar whose MDK anchor outcome is [kind]. */
 private fun windowFrame(kind: ConversationAnchorKindFfi) =

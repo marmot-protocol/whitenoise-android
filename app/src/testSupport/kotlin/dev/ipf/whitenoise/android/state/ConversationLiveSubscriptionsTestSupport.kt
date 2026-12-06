@@ -157,9 +157,13 @@ internal class ScriptedConversationTimelineSubscription(
     val returnToLatestCallCount: Int
         get() = lifecycleEvents.count { it == "returnToLatest" }
 
+    /** Holds a return to the latest, as a slow engine answer does, while the screen keeps drawing. */
+    var beforeLatestReply: suspend () -> Unit = {}
+
     /** Installs the next scripted latest window, as a real handle does before its reply, and returns its page. */
     override suspend fun returnToLatest(): TimelinePageFfi? {
         lifecycleEvents += "returnToLatest"
+        beforeLatestReply()
         val latest = latestReplies.removeFirstOrNull() ?: return null
         installedWindow = latest
         return latest.page

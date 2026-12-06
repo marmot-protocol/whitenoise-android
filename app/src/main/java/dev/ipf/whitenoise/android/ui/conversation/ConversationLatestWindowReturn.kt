@@ -128,3 +128,12 @@ internal fun settledInHistory(
     scrollCoordinator.mode is ConversationScrollMode.ReadingHistory &&
         !scrollCoordinator.userGestureInProgress &&
         !timelineViewport.scrollInProgress
+
+/**
+ * The MDK message id of the newest visible row the window can anchor on. A confirmed send keeps its local list key,
+ * so each key resolves through [retainedIdFor] to its row's retained message id; rows without one are skipped.
+ */
+internal fun newestVisibleRetainedMessageId(
+    keys: List<Any?>,
+    retainedIdFor: (String) -> String?,
+): String? = keys.firstNotNullOfOrNull { key -> (key as? String)?.let(retainedIdFor) }

@@ -111,6 +111,20 @@ class ConversationPagingPrefetchTest {
         assertFalse(park(anchored = false))
     }
 
+    /**
+     * A confirmed send keeps its local list key, so the park resolves keys through their rows: the newest visible row
+     * that maps to a retained message id wins, and rows that map to none, such as day headers, are skipped.
+     */
+    @Test
+    fun theParkAnchorResolvesListKeysThroughTheirRows() {
+        val retained = mapOf("local-send" to MESSAGE_ID, "msg:$OTHER_ID" to OTHER_ID)
+        val confirmedSendFirst = listOf("day:today", "local-send", "msg:$OTHER_ID")
+        assertEquals(MESSAGE_ID, newestVisibleRetainedMessageId(confirmedSendFirst, retained::get))
+        val pendingFirst = listOf(null, "pending-local", "msg:$OTHER_ID")
+        assertEquals(OTHER_ID, newestVisibleRetainedMessageId(pendingFirst, retained::get))
+        assertNull(newestVisibleRetainedMessageId(listOf("day:today"), retained::get))
+    }
+
     /** An ordinary message row yields its id, so MDK can place the page against the reader's row. */
     @Test
     fun messageRowKeyYieldsItsAnchorId() {
@@ -200,5 +214,6 @@ class ConversationPagingPrefetchTest {
     private companion object {
         const val OLDEST_ROW = 40
         val MESSAGE_ID = "ab".repeat(32)
+        val OTHER_ID = "cd".repeat(32)
     }
 }

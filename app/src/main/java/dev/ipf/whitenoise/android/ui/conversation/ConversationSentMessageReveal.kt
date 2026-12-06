@@ -64,7 +64,8 @@ internal suspend fun ConversationScrollCoordinator.revealSentAtLiveTail(
 ): Boolean =
     revealSentAtLiveTail(
         prepareLatest = {
-            !controller.hasMoreAfterTimeline ||
+            // A window parked in history holds the send back even with nothing after it (#4805), so it returns too.
+            (controller.window.followsLatest && !controller.hasMoreAfterTimeline) ||
                 loadConversationTimelineToNewest(
                     hasMoreAfter = { controller.hasMoreAfterTimeline },
                     // The reveal follows a send rather than a request for newer pages, so a window the
