@@ -53,6 +53,7 @@ class AutomaticAvLaneTimingDeviceTest {
         val folder = File(instrumentation.targetContext.cacheDir, "av-timing-${SystemClock.elapsedRealtimeNanos()}")
         check(folder.mkdirs())
         val workers = CopyOnWriteArrayList<WorkerTimes>()
+        val requestStart = ThreadLocal<Long>()
         val executor = Executors.newFixedThreadPool(FILES)
         try {
             val bytes =
@@ -62,13 +63,18 @@ class AutomaticAvLaneTimingDeviceTest {
             val files = List(FILES) { index -> File(folder, "$index-$asset").also { it.writeBytes(bytes) } }
             return IsolatedAutomaticAvTransport(
                 instrumentation.targetContext,
-                processWitnessFactory = { WorkerTimes().also(workers::add).witness() },
+                processWitnessFactory = { WorkerTimes(requestStart.get()).also(workers::add).witness() },
             ).use { decoder ->
                 val started = SystemClock.elapsedRealtimeNanos()
                 val pending =
                     files.map { file ->
                         executor.submit<Long?> {
-                            if (request(decoder, file)) SystemClock.elapsedRealtimeNanos() - started else null
+                            requestStart.set(SystemClock.elapsedRealtimeNanos())
+                            try {
+                                if (request(decoder, file)) SystemClock.elapsedRealtimeNanos() - started else null
+                            } finally {
+                                requestStart.remove()
+                            }
                         }
                     }
                 val finished = pending.map { it.get(BATCH_TIMEOUT_S, TimeUnit.SECONDS) }
@@ -99,6 +105,7 @@ class AutomaticAvLaneTimingDeviceTest {
                 "workers=${workers.size}",
                 "wall_ms=${millis(batch.finished.maxOrNull() ?: 0L)}",
                 "item_p50_ms=${median(batch.finished)}",
+                "request_to_reserve_p50_ms=${median(workers.mapNotNull { it.timeToReserve })}",
                 "bind_identity_p50_ms=${median(workers.map { it.admitted - it.created })}",
                 "decode_p50_ms=${median(workers.map { it.retiring - it.admitted })}",
                 "retire_to_gone_p50_ms=${median(workers.map { it.gone - it.retiring })}",
@@ -128,8 +135,9 @@ class AutomaticAvLaneTimingDeviceTest {
      * One worker's phase boundaries, read from the host's own process observations. The host observes the worker
      * once when it accepts its identity, again when retirement begins, and then until the process is gone.
      */
-    private class WorkerTimes {
+    private class WorkerTimes(requestStarted: Long?) {
         val created = SystemClock.elapsedRealtimeNanos()
+        val timeToReserve = requestStarted?.let { created - it }
 
         @Volatile var admitted = 0L
 

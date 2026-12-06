@@ -1,0 +1,16 @@
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.extensions.getByName('androidComponents').finalizeDsl { android ->
+                android.testBuildType = 'benchmarkRelease'
+                def deviceSources = [
+                    'dev/ipf/whitenoise/android/ManualDeviceFixture.kt',
+                    'dev/ipf/whitenoise/android/media/sandbox/AutomaticAvLaneTimingDeviceTest.kt',
+                ]
+                def instrumented = android.sourceSets.getByName('androidTest')
+                instrumented.java.setIncludes(deviceSources)
+                instrumented.kotlin.setIncludes(deviceSources)
+            }
+        }
+    }
+}
