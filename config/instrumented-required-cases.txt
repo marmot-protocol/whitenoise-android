@@ -30,14 +30,14 @@ dev.ipf.whitenoise.android.state.DmAbandonmentAndroidTest#newlyStartedDm_abandon
 dev.ipf.whitenoise.android.ui.TopNoticeComposerBoundsAndroidTest#invitationResultLandsBelowTheHeaderWithoutMovingTheComposer
 dev.ipf.whitenoise.android.ui.TopNoticeComposerBoundsAndroidTest#transcriptionFailureLandsBelowTheHeaderWithoutMovingTheComposer
 
-# Attachment progress and cancellation-before-external-dispatch regressions.
-dev.ipf.whitenoise.android.media.AttachmentProgressDeviceTest#phaseAndCancellationSemanticsRemainAccessibleAtLargeFontRtl
-dev.ipf.whitenoise.android.media.AttachmentOpenDispatchDeviceTest#cancelledOpenCannotLaunchBeforeDiskCleanup
-
 # Outgoing gallery photos get a neutral capture name; Files picks keep theirs; opaque still HEIC is sanitized (#4792).
 dev.ipf.whitenoise.android.media.OutgoingMediaNamesDeviceTest#galleryPhotoIsSentUnderANeutralCaptureName
 dev.ipf.whitenoise.android.media.OutgoingMediaNamesDeviceTest#documentPickKeepsTheProviderDisplayName
 dev.ipf.whitenoise.android.media.OutgoingMediaNamesDeviceTest#opaqueDocumentHoldingStillHeicRoutesToTheImageSanitizer
+
+# Attachment progress and cancellation-before-external-dispatch regressions.
+dev.ipf.whitenoise.android.media.AttachmentProgressDeviceTest#phaseAndCancellationSemanticsRemainAccessibleAtLargeFontRtl
+dev.ipf.whitenoise.android.media.AttachmentOpenDispatchDeviceTest#cancelledOpenCannotLaunchBeforeDiskCleanup
 
 # Compose alignment-only placement must survive pooled lazy-item reuse (#2647).
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#baselineQueryDuringReusedItemMeasurementDoesNotPlaceChildrenForReal
