@@ -82,6 +82,14 @@
             <sha256 value="d49203733aa6fae046c3a3de4e796eed347595755486a64273989844759750b4" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="androidx.annotation" name="annotation-jvm" version="1.8.2">
+         <artifact name="annotation-jvm-1.8.2.module">
+            <sha256 value="d004657cf28982ae8da8317c0c1fec663c627d0d0c54330f0baa92cbc360cdc1" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="annotation-jvm-1.8.2.pom">
+            <sha256 value="7d3b2860ea36511153a9713559dab60d77f72167fadc9c1c3198c23035fbc480" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="androidx.annotation" name="annotation" version="1.10.0">
          <artifact name="annotation-1.10.0.module">
             <sha256 value="5b2d4387f384e5913a4aec979a20ece13bb5ce992bc90a962dea1feea7fa89e9" origin="Independent official supplier audit" />
@@ -112,6 +120,14 @@
          </artifact>
          <artifact name="annotation-1.8.1.pom">
             <sha256 value="b71225974ec087eb96c25ef6819f55b1c22f530e85ca446ba735fb66ed04ff5c" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="androidx.annotation" name="annotation" version="1.8.2">
+         <artifact name="annotation-1.8.2.module">
+            <sha256 value="22a3d4f17d35ddd8b4761b477288ec199096199d69f77bb76e792fd6045db35e" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="annotation-1.8.2.pom">
+            <sha256 value="79db4699a8499afea1c05bdde152fdf22c12f10a3e42e95c06931cb3e237c7d2" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="androidx.appcompat" name="appcompat-resources" version="1.8.0">
@@ -7357,6 +7373,11 @@
             <sha256 value="19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="com.google.code.gson" name="gson-parent" version="2.10.1">
+         <artifact name="gson-parent-2.10.1.pom">
+            <sha256 value="4248e0882426c615182385d6086c3ef3262e769957189e29306280b85482b833" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="com.google.code.gson" name="gson-parent" version="2.11.0">
          <artifact name="gson-parent-2.11.0.pom">
             <sha256 value="8acb1f3b72a6f026916ac0735bad9aab0293d527edb7b365327def13a9367b7a" origin="Independent official supplier audit" />
@@ -7365,6 +7386,14 @@
       <component group="com.google.code.gson" name="gson-parent" version="2.8.9">
          <artifact name="gson-parent-2.8.9.pom">
             <sha256 value="b16e026e63427c1972ad0fc68703ec379b1576e411ba49c32fa9a31ab0bbcffb" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.google.code.gson" name="gson" version="2.10.1">
+         <artifact name="gson-2.10.1.jar">
+            <sha256 value="4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="gson-2.10.1.pom">
+            <sha256 value="d2b115634f5c085db4b9c9ffc2658e89e231fdbfbe2242121a1cd95d4d948dd7" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.google.code.gson" name="gson" version="2.11.0">
@@ -7994,6 +8023,17 @@
          </artifact>
          <artifact name="icu4j-79.1.pom">
             <sha256 value="8586d64603f6d4bc62df87ef919a3c52d9c9f373d24e3abe3b727375d3d26178" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.jakewharton.timber" name="timber" version="5.0.1">
+         <artifact name="timber-5.0.1.aar">
+            <sha256 value="c6edddfcc8eff42a1604c8577fcfa4b4ffd9f252122c52ea36cfe7967f512f71" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="timber-5.0.1.module">
+            <sha256 value="6125c15bfd7a3585bf70f44b7176995f19764647dd86fb3c3631e66d2196ef0b" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="timber-5.0.1.pom">
+            <sha256 value="47caeb2d78b331edf9eebff21de4599cec469ec75f9c9cf118e42455412ce917" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.pinterest.ktlint" name="ktlint-cli-reporter-baseline" version="1.5.0">
@@ -10320,6 +10360,11 @@
             <sha256 value="be86020cd5b93b8a68ca43185a049b9b0baa345fd1be1fdaa014fdaef92d6e7c" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="org.jetbrains.kotlinx" name="kotlinx-coroutines-bom" version="1.10.2">
+         <artifact name="kotlinx-coroutines-bom-1.10.2.pom">
+            <sha256 value="faf0c6538e53ddc0499a63664d8e763c216580b2e18e722ccbdf1b431a6afe26" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="org.jetbrains.kotlinx" name="kotlinx-coroutines-bom" version="1.11.0">
          <artifact name="kotlinx-coroutines-bom-1.11.0.pom">
             <sha256 value="f65860bce58a2bfadf05fdc516d38333421f0e387fef87e24449c0394c80d254" origin="Independent official supplier audit" />
@@ -10403,6 +10448,14 @@
          </artifact>
          <artifact name="kotlinx-coroutines-core-jvm-1.9.0.pom">
             <sha256 value="19c4889941b3aa098bd57cc64f02f9adacc654d571a12a956de4b5bb148c6499" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlinx" name="kotlinx-coroutines-core" version="1.10.2">
+         <artifact name="kotlinx-coroutines-core-1.10.2.module">
+            <sha256 value="8fe254177e711a7cd18a3c06d8242fce945f41c2cca13dc19b33ae42a5435016" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="kotlinx-coroutines-core-1.10.2.pom">
+            <sha256 value="519da5400096f3462a4dae80783ad050413d4bc81ec7ae53fae76aef0ccbed4c" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.jetbrains.kotlinx" name="kotlinx-coroutines-core" version="1.11.0">
@@ -10759,6 +10812,11 @@
             <sha256 value="965aeb2bedff369819bdde1bf7a0b3b89b8247dd69c88b86375d76163bb8c397" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="org.jetbrains" name="annotations" version="20.1.0">
+         <artifact name="annotations-20.1.0.pom">
+            <sha256 value="44aa0cd24578eca07c76031d42c42ffbcae61cec3130575e2319696ab0548104" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="org.jetbrains" name="annotations" version="23.0.0">
          <artifact name="annotations-23.0.0.jar">
             <sha256 value="7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05" origin="Independent official supplier audit" />
@@ -11012,6 +11070,50 @@
          </artifact>
          <artifact name="stax-ex-1.8.1.pom">
             <sha256 value="8fc84f36ce6da6ce8c893b6538199a7f69a69a0706d9b17a3ee6a3a09452eed6" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.maplibre.gl" name="android-sdk-geojson" version="6.0.1">
+         <artifact name="android-sdk-geojson-6.0.1.jar">
+            <sha256 value="0c4e4258ce258da9740c17c76f3ae90f89fcfa5822a797f5d466b35410571363" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-geojson-6.0.1.module">
+            <sha256 value="27df402a9eef70bb45ea077ba63084b6da62e97831dda124f466bedce68f81f3" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-geojson-6.0.1.pom">
+            <sha256 value="c4c5d3ca85dc344e0fbdf2c40a22eb2e55bdc5892b44e94377e54fa7bd0c28e2" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.maplibre.gl" name="android-sdk-opengl" version="13.8.0">
+         <artifact name="android-sdk-opengl-13.8.0.aar">
+            <sha256 value="847e0bc7149254965064440f617c5a9c317dbd899870c8a77fb628ef3190d041" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-opengl-13.8.0.module">
+            <sha256 value="093de3dbf7d98c83fcae72e0a75e3f1a2b79869f92f26e327f0c9f55e28e21a4" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-opengl-13.8.0.pom">
+            <sha256 value="d385aefb11bd875efadd0323390e9d7277934d12607ea936ede443217441c8eb" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.maplibre.gl" name="android-sdk-turf" version="6.0.1">
+         <artifact name="android-sdk-turf-6.0.1.jar">
+            <sha256 value="c0fd543d17fbd3b7c2e946515caf2d53b602f0eac1438ad4dca731d9a508af79" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-turf-6.0.1.module">
+            <sha256 value="e36383ee48cfb210c4c6b3743fffb00aa119a5666ddf5ba2650e6b62e5b5e23c" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-turf-6.0.1.pom">
+            <sha256 value="d1412707b1caac09be5bc25338189b9d89250806f7eb6be90655c0ff54b3f6f9" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.maplibre.gl" name="maplibre-android-gestures" version="0.0.4">
+         <artifact name="maplibre-android-gestures-0.0.4.aar">
+            <sha256 value="44ff4fc2dd8bfbcf54a06f219e7ab40a2062eb6b4a10dcbf1f4e02b4a30c61af" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="maplibre-android-gestures-0.0.4.module">
+            <sha256 value="4cf75cda22d02ffb6ac43bc2f5bc54282bac1576df8cd9abbc0ead27b2fd80fc" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="maplibre-android-gestures-0.0.4.pom">
+            <sha256 value="4f7f178c649295c89a4b5fa3927bc714ffb9e29866d66ca635c5f0415ea83f2e" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.opentest4j" name="opentest4j" version="1.3.0">
