@@ -192,6 +192,80 @@ class ConversationVisibleReadWindowTest {
             assertTrue(controller.window.followsLatest)
         }
 
+    /**
+     * A return that captured the timeline handle, then waited behind its teardown, must not call into the closed
+     * handle: teardown closes it under the same guard, so the return checks ownership again once it holds the guard.
+     */
+    @Test
+    fun aReturnQueuedBehindTeardownNeverCallsTheClosedHandle() =
+        withWindow(ConversationAnchorKindFfi.LATEST, spare = true) { _, controller, subscription ->
+            val (anchorStarted, releaseAnchor) = holdAnchor(subscription)
+            val scope = CoroutineScope(Dispatchers.Default)
+            val seen = checkNotNull(subscription.installedWindow).frame.revision
+            val park = scope.async { controller.parkFollowingWindowAt(MESSAGE_A, seen) { true } }
+            awaitCondition { anchorStarted.isCompleted }
+            subscription.endWindows()
+            repeat(SETTLED_POLLS) { awaitCondition { true } }
+            val returned = scope.async { controller.returnToLatestWindow() }
+            repeat(SETTLED_POLLS) { awaitCondition { true } }
+            releaseAnchor.complete(Unit)
+            awaitCondition { park.isCompleted && returned.isCompleted && subscription.closeCallCount == 1 }
+            assertEquals("the closed handle must not be asked to return", 0, subscription.returnToLatestCallCount)
+        }
+
+    /**
+     * A send prepared while a park is still in flight waits for it, then returns the window the park left behind, so
+     * the send is never held back by a window that parked underneath its reveal.
+     */
+    @Test
+    fun aSendWaitsForAParkInFlightThenReturnsTheWindow() =
+        withWindow(ConversationAnchorKindFfi.LATEST) { _, controller, subscription ->
+            val opened = checkNotNull(subscription.installedWindow)
+            val (anchorStarted, releaseAnchor) =
+                holdAnchor(subscription) {
+                    subscription.installedWindow = opened.copy(frame = frame(ConversationAnchorKindFfi.RETAINED, 2uL))
+                }
+            subscription.latestReplies += opened.copy(frame = frame(ConversationAnchorKindFfi.LATEST, 3uL))
+            val scope = CoroutineScope(Dispatchers.Default)
+            val park = scope.async { controller.parkFollowingWindowAt(MESSAGE_A, opened.frame.revision) { true } }
+            awaitCondition { anchorStarted.isCompleted }
+            val prepared = scope.async { controller.followLatestForSend() }
+            repeat(SETTLED_POLLS) { awaitCondition { true } }
+            assertFalse("the send must wait for the park in flight", prepared.isCompleted)
+            releaseAnchor.complete(Unit)
+            awaitCondition { park.isCompleted && prepared.isCompleted }
+            assertTrue(runBlocking { prepared.await() })
+            assertEquals(1, subscription.returnToLatestCallCount)
+            assertTrue(controller.window.followsLatest)
+        }
+
+    /** A parked window whose return MDK does not answer is not ready for a send's reveal. */
+    @Test
+    fun aSendWhoseReturnFailsIsNotPrepared() =
+        withWindow(ConversationAnchorKindFfi.FIRST_UNREAD) { _, controller, subscription ->
+            assertFalse(offMain { controller.followLatestForSend() })
+            assertEquals(1, subscription.returnToLatestCallCount)
+            assertFalse(controller.window.followsLatest)
+        }
+
+    /**
+     * Holds [subscription]'s next anchor command until the returned release completes, running [onAnchor] first, as
+     * MDK installs the anchored window before it answers. Returns the started signal and the release.
+     */
+    private fun holdAnchor(
+        subscription: ScriptedConversationTimelineSubscription,
+        onAnchor: () -> Unit = {},
+    ): Pair<CompletableDeferred<Unit>, CompletableDeferred<Unit>> {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        subscription.beforeAnchorReply = {
+            started.complete(Unit)
+            release.await()
+            onAnchor()
+        }
+        return started to release
+    }
+
     /** Reports [messageId] off the main thread, which its page apply needs, and returns the report's result. */
     private fun report(
         controller: ConversationController,
@@ -208,10 +282,11 @@ class ConversationVisibleReadWindowTest {
 
     /**
      * Runs [check] on a live controller over rows A and B whose installed window reports [kind]. [onRead] runs inside
-     * each native mark-read before it answers.
+     * each native mark-read before it answers; [spare] scripts a second subscription for a reopen.
      */
     private fun withWindow(
         kind: ConversationAnchorKindFfi,
+        spare: Boolean = false,
         onRead: () -> Unit = {},
         check: (WhiteNoiseAppState, ConversationController, ScriptedConversationTimelineSubscription) -> Unit,
     ) {
@@ -233,8 +308,10 @@ class ConversationVisibleReadWindowTest {
         val opening = page(MESSAGE_A, MESSAGE_B)
         val subscription = ScriptedConversationTimelineSubscription(opening, anchorPage = opening)
         subscription.installedWindow = InstalledConversationWindow(opening, frame(kind))
+        // A spare subscription answers the reopen that follows a torn-down stream.
+        val scripts = listOfNotNull(subscription, ScriptedConversationTimelineSubscription(opening).takeIf { spare })
         state.liveSubscriptionOverrides.conversation =
-            ScriptedConversationLiveSubscriptions(listOf(subscription), conversationTimelineTestGroup()).subscriptions
+            ScriptedConversationLiveSubscriptions(scripts, conversationTimelineTestGroup()).subscriptions
         val controller = controller(state, row)
         try {
             awaitCondition {
@@ -308,12 +385,14 @@ class ConversationVisibleReadWindowTest {
             return timelinePage(*rows.toTypedArray())
         }
 
-        /** A window sidecar whose MDK anchor outcome is [kind]. */
-        fun frame(kind: ConversationAnchorKindFfi) =
-            MarmotWindowTestFakes.conversationFrame("Window").copy(
-                revision = ConversationWindowRevisionFfi("test", 1uL),
-                anchor = ConversationAnchorOutcomeFfi(kind, 1u),
-            )
+        /** A window sidecar at revision [sequence] whose MDK anchor outcome is [kind]. */
+        fun frame(
+            kind: ConversationAnchorKindFfi,
+            sequence: ULong = 1uL,
+        ) = MarmotWindowTestFakes.conversationFrame("Window").copy(
+            revision = ConversationWindowRevisionFfi("test", sequence),
+            anchor = ConversationAnchorOutcomeFfi(kind, 1u),
+        )
 
         /** The unread reminder row the fixture serves; its read clears the manual flag. */
         fun reminderRow(): ChatListRowFfi =

@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.followLatestForSend
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CancellationException
@@ -64,14 +65,18 @@ internal suspend fun ConversationScrollCoordinator.revealSentAtLiveTail(
 ): Boolean =
     revealSentAtLiveTail(
         prepareLatest = {
-            // A window parked in history holds the send back even with nothing after it (#4805), so it returns too.
-            (controller.window.followsLatest && !controller.hasMoreAfterTimeline) ||
-                loadConversationTimelineToNewest(
-                    hasMoreAfter = { controller.hasMoreAfterTimeline },
-                    // The reveal follows a send rather than a request for newer pages, so a window the
-                    // engine cannot answer recovers quietly instead of reporting a paging failure (#2764).
-                    loadNewer = { controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) },
-                    returnToLatest = controller::returnToLatestWindow,
+            // A window parked in history holds the send back even with nothing after it, so it returns first, after
+            // any park already in flight (#4805).
+            controller.followLatestForSend() &&
+                (
+                    !controller.hasMoreAfterTimeline ||
+                        loadConversationTimelineToNewest(
+                            hasMoreAfter = { controller.hasMoreAfterTimeline },
+                            // The reveal follows a send rather than a request for newer pages, so a window the
+                            // engine cannot answer recovers quietly instead of reporting a paging failure (#2764).
+                            loadNewer = { controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) },
+                            returnToLatest = controller::returnToLatestWindow,
+                        )
                 )
         },
         resolveTailIndex = {

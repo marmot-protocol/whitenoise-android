@@ -17,16 +17,55 @@ internal suspend fun ConversationController.returnParkedWindowToLatest(seen: Con
     timelineSubscriptionActiveCallMutex.withLock {
         val handle = window.readySubscription ?: return@withLock false
         val stillSeen = seen != null && handle.latestInstalledWindow()?.frame?.revision == seen
-        if (!stillSeen || !ownsTimelineHandle(handle)) return@withLock false
-        val latest = withContext(Dispatchers.IO) { handle.returnToLatest() } ?: return@withLock false
-        val page = warmLaterPageEventCards(latest)
-        withContext(Dispatchers.Main.immediate) {
-            // Installing the returned page is a main-thread commit, and its owner may have retired meanwhile.
-            if (!ownsTimelineHandle(handle)) return@withContext false
-            applyTimelinePage(page, replaceWindow = false, updatePagination = true, reconcileNewExtendedRecords = true)
-            true
+        stillSeen && ownsTimelineHandle(handle) && returnToLatestOn(handle)
+    }
+
+/**
+ * Prepares the newest edge for a send's reveal (#4805). Under the active-call guard, so a park already in flight
+ * finishes first; a window that then does not follow the latest returns to it, and a return MDK did not answer is not
+ * success. True when the window follows the latest, or when there is no window to prepare.
+ */
+internal suspend fun ConversationController.followLatestForSend(): Boolean {
+    val subscription = timelineSubscription ?: return true
+    return timelineSubscriptionActiveCallMutex.withLock {
+        window.followsLatest || (returnToLatestOn(subscription) && window.followsLatest)
+    }
+}
+
+/**
+ * Returns [handle]'s window to the latest and installs the page; callers hold the active-call guard. Teardown
+ * closes a handle under that same guard, so a caller that captured it before waiting checks here that it is still
+ * this controller's, before the native call and again before installing the page. True when the page was installed.
+ */
+internal suspend fun ConversationController.returnToLatestOn(handle: ConversationTimelineSubscriptionHandle): Boolean {
+    val latest =
+        if (ownsTimelineSeam(handle)) {
+            tracedPagingSection(ConversationPagingTraceSection.WINDOW) {
+                withContext(Dispatchers.IO) { handle.returnToLatest() }
+            }
+        } else {
+            null
+        }
+    val page = latest?.let { warmLaterPageEventCards(it) } ?: return false
+    return withContext(Dispatchers.Main.immediate) {
+        ownsTimelineSeam(handle).also { owned ->
+            if (owned) {
+                tracedPagingSection(ConversationPagingTraceSection.APPLY) {
+                    applyTimelinePage(
+                        page,
+                        replaceWindow = false,
+                        updatePagination = true,
+                        reconcileNewExtendedRecords = true,
+                    )
+                }
+            }
         }
     }
+}
+
+/** Whether [subscription] is still this controller's live timeline seam, ready for a window or not. */
+private fun ConversationController.ownsTimelineSeam(subscription: ConversationTimelineSubscriptionHandle): Boolean =
+    synchronized(liveSubscriptionLock) { !accountTeardownRequested && timelineSubscription === subscription }
 
 /**
  * Parks a window that follows the latest on [messageIdHex], the reader's newest visible row, once they settle in
