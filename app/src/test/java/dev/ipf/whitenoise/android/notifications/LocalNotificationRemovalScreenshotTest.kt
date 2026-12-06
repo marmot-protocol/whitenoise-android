@@ -109,7 +109,7 @@ class LocalNotificationRemovalScreenshotTest {
         val target =
             NotificationNavigation.parse(
                 shadowOf(notification.contentIntent).savedIntent,
-                isTrustedTapToken = NotificationTapTokens.create(context)::isValid,
+                isTrustedTapToken = NotificationTapTokens.create(context)::isValidForTarget,
             )
         assertEquals("removal-account", target?.accountRef)
         assertEquals("removal-group", target?.groupIdHex)

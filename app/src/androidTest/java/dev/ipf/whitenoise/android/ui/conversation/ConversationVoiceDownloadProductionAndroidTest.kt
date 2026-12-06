@@ -576,7 +576,7 @@ class ConversationVoiceDownloadProductionAndroidTest {
 }
 
 /** A production-screen fixture with a controllable authoritative timeline subscription. */
-private data class InstrumentedConversationFixture(
+internal data class InstrumentedConversationFixture(
     val appState: WhiteNoiseAppState,
     val controller: ConversationController,
     val subscription: InstrumentedTimelineSubscription,
@@ -609,7 +609,7 @@ private data class InstrumentedConversationFixture(
 
 /** Builds the same controller/subscription path used by production ConversationScreen. */
 @Suppress("LongMethod") // Account, controller, roster, and authoritative timeline must remain one coherent fixture.
-private fun instrumentedConversationFixture(
+internal fun instrumentedConversationFixture(
     voiceIndices: Set<Int>,
     idOffset: Int,
     clearVoiceCacheOnCreate: Boolean = true,
@@ -871,7 +871,7 @@ private fun voiceActionMatcher(
         hasAnyAncestor(hasTestTag(messageBubbleColumnTestTag(messageId)))
 
 /** Scriptable full-window source consumed by the real ConversationController pump. */
-private class InstrumentedTimelineSubscription(
+internal class InstrumentedTimelineSubscription(
     private val initial: TimelinePageFfi,
 ) : ConversationTimelineSubscriptionHandle {
     private val windows = Channel<TimelinePageFfi>(Channel.UNLIMITED)
@@ -901,8 +901,11 @@ private class InstrumentedTimelineSubscription(
 
     /** Publishes one complete authoritative window to the real controller. */
     fun emit(page: TimelinePageFfi) {
-        check(windows.trySend(page).isSuccess)
+        check(tryEmit(page))
     }
+
+    /** Publishes [page] unless the consumer already closed this stream. */
+    fun tryEmit(page: TimelinePageFfi): Boolean = windows.trySend(page).isSuccess
 }
 
 /** Stable group state that remains suspended until the controller disposes it. */
@@ -1250,7 +1253,7 @@ private fun accepted(
 ): MediaAttachmentOutcomeFfi = MediaAttachmentOutcomeFfi.Accepted(slot.toUInt(), reference)
 
 /** One deterministic authoritative message with optional voice attachment metadata. */
-private fun instrumentedTimelineRecord(
+internal fun instrumentedTimelineRecord(
     index: Int,
     idOffset: Int,
     plaintext: String,

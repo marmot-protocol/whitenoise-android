@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
         "anchor": "R.string.notification_action_unlock_required",
         "test_ids": [
-          "SEC-002"
+          "SEC-002",
+          "NTF-030"
         ]
       }
     ]

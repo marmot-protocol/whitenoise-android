@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.manageStorageAccess
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -116,6 +117,8 @@ internal fun StoredAttachmentsContent(
     onBack: () -> Unit,
     actions: StoredAttachmentsActions,
 ) {
+    // Thumbnails, names and the full-screen viewer stay out of captures, as in chats, unless the user allows them.
+    WindowSecureFlag(enabled = !appState.allowChatScreenshotsInChats)
     val dialogs = rememberStorageDialogs(actions.ownerKey)
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     // Back clears a selection before it leaves the list, as Android's selection modes do.

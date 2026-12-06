@@ -509,7 +509,7 @@ abstract class NotificationDelayedRosterFixture {
         val notificationKey = "$TARGET_ACCOUNT-card"
         NotificationNavigation.applyToIntent(intent, target, notificationKey, TAP_TOKEN)
         val parsed =
-            NotificationNavigation.parse(intent) { parsedKey, tapToken ->
+            NotificationNavigation.parse(intent) { parsedKey, tapToken, _ ->
                 parsedKey == notificationKey && tapToken == TAP_TOKEN
             }
         return routeInboundIntent(

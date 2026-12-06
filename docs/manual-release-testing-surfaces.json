@@ -4386,6 +4386,14 @@
         ]
       },
       {
+        "surface": "SecretSurfaceProtection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WindowSecureFlag.kt",
+        "anchor": "fun SecretSurfaceProtection(",
+        "test_ids": [
+          "SET-074"
+        ]
+      },
+      {
         "surface": "AgentOperationChip",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationRow.kt",
         "anchor": "fun AgentOperationChip(",

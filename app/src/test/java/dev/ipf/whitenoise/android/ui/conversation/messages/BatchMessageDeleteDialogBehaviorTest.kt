@@ -70,7 +70,10 @@ class BatchMessageDeleteDialogBehaviorTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    private fun string(resId: Int): String = app.getString(resId)
+    private fun string(
+        resId: Int,
+        vararg args: Any,
+    ): String = app.getString(resId, *args)
 
     private fun renderDialog(
         selectedCount: Int,
@@ -91,12 +94,14 @@ class BatchMessageDeleteDialogBehaviorTest {
         }
     }
 
+    /** A mixed selection states the count for each outcome before the user chooses either action. */
     @Test
-    fun bothChoicesRenderWhenSelectionHasForEveryoneCapableMessages() {
+    fun mixedSelectionExplainsBothScopesWithTheirCounts() {
         renderDialog(
             selectedCount = 3,
             breakdown = BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 1),
         )
+        composeRule.onNodeWithText(string(R.string.batch_delete_mixed_scope, 2, 1)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.delete_for_me)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.cancel)).assertIsDisplayed()

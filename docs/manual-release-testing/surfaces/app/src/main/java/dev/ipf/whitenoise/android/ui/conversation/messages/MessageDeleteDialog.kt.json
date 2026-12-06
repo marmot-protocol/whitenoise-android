@@ -65,6 +65,14 @@
         ]
       },
       {
+        "surface": "R.string.batch_delete_mixed_scope",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDeleteDialog.kt",
+        "anchor": "R.string.batch_delete_mixed_scope",
+        "test_ids": [
+          "MSG-008"
+        ]
+      },
+      {
         "surface": "R.string.batch_delete_scope_choice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDeleteDialog.kt",
         "anchor": "R.string.batch_delete_scope_choice",

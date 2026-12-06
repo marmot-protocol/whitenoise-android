@@ -172,3 +172,43 @@ object Nip55Pure {
         return contentSize <= MAX_INTENT_FALLBACK_CONTENT_UTF8_BYTES
     }
 }
+
+/** SHA-256 digests of a package's signing certificates; [lineage] holds the rotation history of a single signer. */
+internal data class SignerCertificates(
+    val current: List<String>,
+    val lineage: List<String>,
+    val multipleSigners: Boolean,
+)
+
+internal sealed interface SignerCertificateDecision {
+    data object Trusted : SignerCertificateDecision
+
+    data class Pin(
+        val pin: String,
+    ) : SignerCertificateDecision
+
+    data object Refuse : SignerCertificateDecision
+}
+
+/** The stored form of the certificates a package is signed with. */
+internal fun signerCertificatePin(signer: SignerCertificates): String = signer.current.sorted().joinToString(",")
+
+/**
+ * Compares the stored pin with the installed certificates. A pin from before
+ * rotation stays valid when it is in the installed signing lineage, and is then
+ * moved to the current certificate.
+ */
+internal fun decideSignerCertificate(
+    stored: String?,
+    installed: SignerCertificates?,
+): SignerCertificateDecision {
+    if (installed == null || installed.current.isEmpty()) return SignerCertificateDecision.Refuse
+    val installedPin = signerCertificatePin(installed)
+    return when {
+        stored.isNullOrEmpty() -> SignerCertificateDecision.Pin(installedPin)
+        stored == installedPin -> SignerCertificateDecision.Trusted
+        !installed.multipleSigners && installed.current.size == 1 && stored in installed.lineage ->
+            SignerCertificateDecision.Pin(installedPin)
+        else -> SignerCertificateDecision.Refuse
+    }
+}

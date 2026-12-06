@@ -16,8 +16,9 @@ import kotlinx.coroutines.delay
  * Projection changes republish Direct Share and pins together; decoded pixels only touch the pins, so a chat
  * list decoding its avatars cannot re-issue the whole Direct Share inventory once per image.
  *
- * [targetRevision] is read here rather than by the caller. It advances with every chat-list projection, several
- * times per sent message, so a caller reading it would recompose its whole body each time instead of this effect.
+ * [targetRevision] and [profileRevision] are read here rather than by the caller. The first advances with every
+ * chat-list projection, several times per sent message, and the second with every profile or nickname update, so a
+ * caller reading either would recompose its whole body each time instead of this effect.
  */
 @Composable
 internal fun ConversationShortcutRefreshEffect(
@@ -25,14 +26,15 @@ internal fun ConversationShortcutRefreshEffect(
     accountRef: String?,
     ready: Boolean,
     targetRevision: () -> Long,
-    profileRevision: Any,
+    profileRevision: () -> Any,
     publish: () -> Unit,
     refreshPins: () -> Unit,
 ) {
     val latestPublish by rememberUpdatedState(publish)
     val latestRefreshPins by rememberUpdatedState(refreshPins)
     val revision = targetRevision()
-    LaunchedEffect(owner, accountRef, ready, revision, profileRevision) {
+    val profiles = profileRevision()
+    LaunchedEffect(owner, accountRef, ready, revision, profiles) {
         if (ready && accountRef != null) {
             delay(SHORTCUT_REFRESH_COALESCE_MILLIS)
             latestPublish()

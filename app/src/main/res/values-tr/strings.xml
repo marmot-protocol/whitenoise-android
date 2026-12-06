@@ -548,8 +548,8 @@
     <string name="delete_for_me">Benim için sil</string>
     <string name="delete_for_everyone">Herkes için sil</string>
     <string name="delete_message_title">Mesaj silinsin mi?</string>
-    <string name="delete_message_scope_choice">Bu mesajı yalnızca bu cihazdan kaldırın veya bu sohbetteki herkes için silin. Herkes için silme geri alınamaz.</string>
-    <string name="delete_message_local_only">Benim İçin Sil, seçilen içeriği bu cihazdan kaldırır.</string>
+    <string name="delete_message_scope_choice">Bu mesajı bu cihazda bu profilin sohbet akışından gizleyin veya sohbetteki herkes için silin. Herkes için silme geri alınamaz.</string>
+    <string name="delete_message_local_only">Benim için sil, bu öğeyi bu cihazda bu profilin sohbet akışından gizler.</string>
     <string name="confirm_delete_member_message_title">%1$s adlı üyenin mesajı silinsin mi?</string>
     <string name="confirm_delete_member_message_message">Bu işlem mesajı gruptaki herkes için siler ve geri alınamaz.</string>
     <string name="sent">Gönderildi</string>
@@ -1055,10 +1055,11 @@
         <item quantity="one">%1$d mesaj silinsin mi?</item>
         <item quantity="other">%1$d mesaj silinsin mi?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Bu mesajları yalnızca bu cihazdan kaldırın veya bu sohbetteki herkes için silin. Herkes için silme geri alınamaz.</string>
+    <string name="batch_delete_scope_choice">Bu mesajları bu cihazda bu profilin sohbet akışından gizleyin veya sohbetteki herkes için silin. Herkes için silme geri alınamaz.</string>
+    <string name="batch_delete_mixed_scope">“Benim için sil” seçili tüm mesajları bu cihazda bu profilin sohbet akışından gizler. “Herkes için sil” %1$d mesajı herkes için siler ve %2$d mesajı bu akıştan gizler. Herkes için silme geri alınamaz.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Bu, %1$d mesajı yalnızca bu cihazdan kaldırır. Diğer kişiler mesajı görmeye devam edebilir.</item>
-        <item quantity="other">Bu, %1$d mesajı yalnızca bu cihazdan kaldırır. Diğer kişiler mesajları görmeye devam edebilir.</item>
+        <item quantity="one">Bu, %1$d mesajı bu cihazda bu profilin sohbet akışından gizler. Diğer kişiler mesajı görmeye devam edebilir.</item>
+        <item quantity="other">Bu, %1$d mesajı bu cihazda bu profilin sohbet akışından gizler. Diğer kişiler mesajları görmeye devam edebilir.</item>
     </plurals>
     <string name="batch_delete_complete">Seçili mesajlar kaldırıldı</string>
     <string name="batch_delete_failure_progress">Seçilen %2$d mesajdan %1$d tanesi kaldırıldı</string>

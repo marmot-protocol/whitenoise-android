@@ -4,24 +4,18 @@ package dev.ipf.whitenoise.android.media.editor
 
 import android.content.ContentResolver
 import android.net.Uri
-import android.os.CancellationSignal
-import android.provider.OpenableColumns
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.OutgoingMediaNames
 import dev.ipf.whitenoise.android.state.DraftStoredFile
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
-import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicReference
 
 internal data class DraftBackedPhoto(
@@ -102,11 +96,8 @@ internal class PhotoDraftStager(
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique
     },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    nameLookupPermits: Semaphore = ProviderDisplayNames.sharedPermits,
     private val alternateAttachmentId: (String, String, String, Uri) -> String? = { _, _, _, _ -> null },
 ) {
-    private val displayNames = ProviderDisplayNames(contentResolver, ioDispatcher, nameLookupPermits)
-
     suspend fun stage(
         uri: Uri,
         attachmentSlotId: String,
@@ -145,11 +136,9 @@ internal class PhotoDraftStager(
                 // The restored draft keeps its own lease; this pick's reference is released below.
                 if (restored != null) return PhotoDraftStageResult.Success(restored)
             }
-            val displayName = displayNames.query(uri)
             handedOff = true
             return stageLease(
                 leaseId = staged.lease.id,
-                displayName = displayName,
                 attachmentId = attachmentId,
                 accountRef = accountRef,
                 groupIdHex = groupIdHex,
@@ -169,7 +158,6 @@ internal class PhotoDraftStager(
     @Suppress("LongParameterList") // The draft identity, its source, its quality and the pick that keys its worker.
     suspend fun stageBytes(
         sourceBytes: ByteArray,
-        displayName: String,
         attachmentId: String,
         accountRef: String,
         groupIdHex: String,
@@ -187,7 +175,6 @@ internal class PhotoDraftStager(
             handedOff = true
             return stageLease(
                 leaseId = staged.lease.id,
-                displayName = displayName,
                 attachmentId = attachmentId,
                 accountRef = accountRef,
                 groupIdHex = groupIdHex,
@@ -230,7 +217,6 @@ internal class PhotoDraftStager(
     @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
     private suspend fun stageLease(
         leaseId: String,
-        displayName: String?,
         attachmentId: String,
         accountRef: String,
         groupIdHex: String,
@@ -253,7 +239,7 @@ internal class PhotoDraftStager(
             }
             val sourceInfo = (inspected as PhotoEditorInspectResult.Success).source
             val attachment =
-                originalAttachment(sourceBytes, displayName, attachmentId, quality, domain)
+                originalAttachment(sourceBytes, attachmentId, quality, domain)
                     ?: run {
                         val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain)
                         if (rendered !is PhotoEditorRenderResult.Success) {
@@ -261,7 +247,7 @@ internal class PhotoDraftStager(
                         }
                         MessageDraftAttachmentFfi(
                             id = attachmentId,
-                            fileName = editedStageFileName(displayName, rendered.image.fileExtension),
+                            fileName = OutgoingMediaNames.randomFileName(rendered.image.fileExtension),
                             mediaType = rendered.image.mediaType,
                             plaintext = rendered.image.bytes,
                             dim = "${rendered.image.width}x${rendered.image.height}",
@@ -334,14 +320,13 @@ internal class PhotoDraftStager(
     /** The Original-quality attachment for the user's own pick, inspected in its draft's outgoing [domain]. */
     private fun originalAttachment(
         sourceBytes: ByteArray,
-        displayName: String?,
         attachmentId: String,
         quality: MediaQuality,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
     ): MessageDraftAttachmentFfi? {
         if (!quality.preservesOriginalImageBytes) return null
         val original =
-            MediaPipeline.prepareOriginalImageForUpload(sourceBytes, displayName, domain)
+            MediaPipeline.prepareOriginalImageForUpload(sourceBytes, null, domain)
                 as? MediaPipeline.OriginalImageReadResult.Success
                 ?: return null
         return MessageDraftAttachmentFfi(
@@ -474,55 +459,6 @@ internal class PhotoDraftStager(
     }
 }
 
-/**
- * Reads a provider's display name without blocking the pick: the query runs on the IO dispatcher under a deadline,
- * and a provider that misses it is cancelled and abandoned so its late answer is dropped. Every stager shares
- * [sharedPermits], so at most [MAX_NAME_LOOKUPS] stalled queries hold IO threads in the whole process; further picks
- * go unnamed instead of queueing. A missing name stays null so Original photos keep their format's default name.
- */
-internal class ProviderDisplayNames(
-    private val contentResolver: ContentResolver,
-    ioDispatcher: CoroutineDispatcher,
-    private val permits: Semaphore,
-) {
-    // Outlives one pick's cancellation: the abandoned query still owns its lookup permit until the provider returns.
-    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
-
-    suspend fun query(uri: Uri): String? {
-        if (!permits.tryAcquire()) return null
-        val signal = CancellationSignal()
-        val lookup =
-            scope.async {
-                try {
-                    runCatching {
-                        contentResolver
-                            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null, signal)
-                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-                    }.getOrNull()
-                } finally {
-                    permits.release()
-                }
-            }
-        val name =
-            try {
-                withTimeoutOrNull(NAME_LOOKUP_DEADLINE_MS) { lookup.await() }
-            } finally {
-                // The lookup job is never cancelled, so its permit is always returned; only the provider is told.
-                if (!lookup.isCompleted) signal.cancel()
-            }
-        return name?.let(MediaPipeline::safeDisplayName)
-    }
-
-    companion object {
-        const val MAX_NAME_LOOKUPS = 2
-        private const val NAME_LOOKUP_DEADLINE_MS = 2_000L
-
-        /** Lookup slots for the process: abandoned queries from a conversation the user left still hold theirs. */
-        val sharedPermits = Semaphore(MAX_NAME_LOOKUPS)
-    }
-}
-
-private const val FALLBACK_DISPLAY_NAME = "image"
 private const val STAGED_ATTACHMENT_PREFIX = "photo-"
 private const val STAGED_ATTACHMENT_DIGEST_BYTES = 16
 private val STAGED_PHOTO_ATTACHMENT_ID = Regex("^photo-[0-9a-f]{32}$")
@@ -544,14 +480,4 @@ internal fun stagedPhotoAttachmentId(
             .digest()
             .take(STAGED_ATTACHMENT_DIGEST_BYTES)
             .joinToString("") { "%02x".format(it) }
-}
-
-private fun editedStageFileName(
-    original: String?,
-    extension: String,
-): String {
-    val safe = MediaPipeline.safeDisplayName(original ?: FALLBACK_DISPLAY_NAME)
-    val dot = safe.lastIndexOf('.')
-    val stem = (if (dot > 0) safe.substring(0, dot) else safe).take(96).ifBlank { FALLBACK_DISPLAY_NAME }
-    return "$stem.$extension"
 }

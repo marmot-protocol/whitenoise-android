@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -48,11 +49,19 @@ class NotificationActionReceiver : BroadcastReceiver() {
         intent: Intent,
         finish: () -> Unit,
         budgetMs: Long = GO_ASYNC_BUDGET_MS,
+        deviceLocked: () -> Boolean = { isNotificationDeviceLocked(appContext) },
         dispatchAction: suspend () -> Unit = {
-            when (action.kind) {
-                NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
-                NotificationActionKind.REACT -> enqueueReactionAction(appContext, action, intent)
-                NotificationActionKind.MARK_READ -> enqueueMarkReadAction(appContext, action)
+            when {
+                action.kind != NotificationActionKind.REPLY && deviceLocked() -> {
+                    withContext(Dispatchers.Main.immediate) {
+                        Toast
+                            .makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG)
+                            .show()
+                    }
+                }
+                action.kind == NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
+                action.kind == NotificationActionKind.REACT -> enqueueReactionAction(appContext, action, intent)
+                else -> enqueueMarkReadAction(appContext, action)
             }
         },
     ) {
@@ -191,6 +200,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/** True while the device requires the user to unlock it (PIN, pattern, password or biometric). */
+internal fun isNotificationDeviceLocked(context: Context): Boolean =
+    (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceLocked == true
 
 internal fun notificationReplyActionHandled(sent: Boolean): Boolean = sent
 

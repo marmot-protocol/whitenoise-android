@@ -3,4 +3,5 @@
     <string name="disappearing">Kaybolan</string>
     <string name="advanced">Gelişmiş</string>
     <string name="save_conversation_transcript">Dökümü kaydet</string>
+    <string name="conversation_transcript_scope">Sohbet dökümü, kayıtlı sohbet geçmişini içerir ve Benim için sil ile gizlenen mesajları da içerebilir.</string>
 </resources>
