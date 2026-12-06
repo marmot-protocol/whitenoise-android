@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.diagnostics.StartupPerformanceDiagnostics
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,14 +57,16 @@ class AppPerformanceTraceTest {
             listOf("cached-chat-rows-ready", "member-derived-local-ready", "first-local-frame"),
             logs.map { it.removePrefix("account-switch ").substringBefore(' ') },
         )
-        logs.forEach { line ->
-            assertTrue(line, line.endsWith("rows=3"))
-            assertFalse(line, "alice" in line || "bob" in line)
-        }
+        // Only the stage, elapsed time and row count, so no account label, id or group id can appear.
+        val privacySafe = Regex("""account-switch [a-z-]+ \+\d+ms rows=3""")
+        logs.forEach { line -> assertTrue(line, privacySafe.matches(line)) }
     }
 
     /** The account-switch lines this trace logged, in order. */
-    private fun switchLogs(): List<String> = ShadowLog.getLogsForTag("DMAppState").map { it.msg }.filter { it.startsWith("account-switch ") }
+    private fun switchLogs(): List<String> {
+        val messages = ShadowLog.getLogsForTag("DMAppState").map { it.msg }
+        return messages.filter { it.startsWith("account-switch ") }
+    }
 
     /** Supplies the active account and counts first-frame releases. */
     private class RecordingHost(

@@ -9,18 +9,26 @@ import java.io.File
 
 class AccountUnreadRefreshLifecycleTest {
     /**
-     * The interim publication rechecks the captured account list after the summary read, and every publication
-     * carries its refresh generation, so a refresh begun on another thread wins. Staging either needs a held summary
-     * read or a timed race. `NotificationMarkReadAccountUnreadReconciliationTest` owns the rest of the bulk refresh.
+     * The interim publication rechecks the captured account list after the summary read and carries its refresh
+     * generation, so a refresh begun on another thread wins, and a failed roster read logs a fixed line. Staging
+     * these needs a held summary read, a timed race or a failing roster read.
+     * `NotificationMarkReadAccountUnreadReconciliationTest` owns the rest of the bulk refresh.
      */
     @Test
-    fun interimPublicationIsFencedByTheListAndItsGeneration() {
+    fun interimPublicationIsFencedAndRosterFailuresLogNoDetail() {
         val body = accountUnreadRefreshSource().functionBody("refreshAccountUnreadCounts")
-        val firstGuard = body.indexOf("if (!refreshIsCurrent()) return")
-        val interim = body.indexOf("val interimPublication")
+        val summary = body.indexOf("accountAttentionCounts()")
+        val guard = body.indexOf("if (!refreshIsCurrent()) return", startIndex = summary)
+        val interim = body.indexOf("val interimPublication", startIndex = summary)
+        val interimWrite = body.substring(interim).substringBefore("if (!loadMemberRosters) return")
 
-        assertTrue(firstGuard in 0 until interim)
-        assertTrue("atomic publisher must receive the generation fence", "generation = refreshGeneration" in body)
+        assertTrue("the list must be rechecked after the summary read", summary >= 0 && guard in summary until interim)
+        assertTrue("the interim write carries its generation", "generation = refreshGeneration" in interimWrite)
+        assertTrue(
+            "roster failures log a fixed line without the group or failure",
+            "onFailure = { _, _ -> appStateDebug { \"account unread member refresh failed\" } }" in
+                accountUnreadRefreshSource(),
+        )
     }
 
     @Test

@@ -36,14 +36,14 @@ class AccountUnreadStoreTest {
         assertEquals(2uL, store.values.getValue(ACCOUNT_REF).unreadCount)
     }
 
-    /** A direct count written after a bulk refresh took its snapshot survives that refresh. */
+    /** A direct count written after a bulk refresh took its snapshot survives it, even when the count is unchanged. */
     @Test
     fun directUpdateAfterABulkSnapshotSurvivesThatRefresh() {
         val store = AccountUnreadStore()
         store.updateCount(ACCOUNT_REF, 1uL)
         val previous = store.snapshot()
         val generation = store.beginRefresh()
-        store.updateCount(ACCOUNT_REF, 5uL)
+        store.updateCount(ACCOUNT_REF, 1uL)
 
         val publication =
             store.publishRefresh(
@@ -53,7 +53,7 @@ class AccountUnreadStoreTest {
             )
 
         assertTrue(publication.writtenRefs.isEmpty())
-        assertEquals(5uL, store.values.getValue(ACCOUNT_REF).unreadCount)
+        assertEquals(1uL, store.values.getValue(ACCOUNT_REF).unreadCount)
     }
 
     /**

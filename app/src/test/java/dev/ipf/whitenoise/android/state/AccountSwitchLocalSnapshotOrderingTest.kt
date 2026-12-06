@@ -170,26 +170,35 @@ class AccountSwitchLocalSnapshotOrderingTest {
         val publish = body.indexOf("applyInitialMemberIdProjections", startIndex = secondStaleCheck)
 
         assertTrue("the current cache generation must be captured before suspension", capturedEpoch >= 0)
+        assertTrue("the batch FFI read must follow the generation snapshot", ffiRead > capturedEpoch)
         assertTrue("live invalidation must be checked after the FFI read", staleCheck > ffiRead)
         assertTrue("DM local profiles must be awaited before cache publication", profileWarm > staleCheck)
         assertTrue("profile warming must be followed by another generation check", secondStaleCheck > profileWarm)
         assertTrue("stale batch results must be rejected before cache publication", publish > secondStaleCheck)
         assertTrue("the loader must use the batched local projection", "loadGroupMemberIdsPages" in loader)
         assertTrue(
-            "the guard must compare the captured cache generation",
-            "currentCacheEpoch = memberCacheEpoch" in currentCheck,
+            "the guard must compare the captured account, bind and cache generation",
+            "initialMemberFallbackGenerationIsCurrent" in currentCheck &&
+                "currentCacheEpoch = memberCacheEpoch" in currentCheck,
         )
     }
 
-    /** Catch-up settles only while its account, runtime and network generation are still current. */
+    /**
+     * Catch-up settles, including the durable push-wake budget, only while its account, runtime and network generation
+     * are current, and each recovery entry names its trigger, which decides admission when push storage is
+     * unreadable. No behavior test fails when the settlement predicate or either trigger changes.
+     */
     @Test
-    fun admittedCatchUpSettlesOnlyForItsCurrentKey() {
-        val admitted = pushWakeRecoverySource().readText().kotlinFunctionBody("performAdmittedAccountCatchUp")
+    fun catchUpSettlesForItsCurrentKeyAndEntriesNameTheirTrigger() {
+        val recovery = pushWakeRecoverySource().readText()
+        val admitted = recovery.kotlinFunctionBody("performAdmittedAccountCatchUp")
+        val foreground = recovery.kotlinFunctionBody("catchUpAfterForegroundActivation")
+        val drain = recovery.kotlinFunctionBody("drainPendingPushWakeCatchUpIfNeeded")
 
-        assertTrue(
-            "completion must be fenced by account, runtime, and network generation",
-            "isCatchUpKeyCurrent(key)" in admitted,
-        )
+        assertTrue("isCatchUpKeyCurrent(key)" in admitted.substringBefore("if (claim != null)"))
+        assertTrue("settle(nativeSucceeded) { isCatchUpKeyCurrent(key) }" in admitted)
+        assertTrue("trigger = PerformanceTrigger.FOREGROUND," in foreground)
+        assertTrue("trigger = PerformanceTrigger.PUSH_WAKE," in drain)
     }
 
     /** Interactive selectors load only authoritative rows before activation. */

@@ -350,19 +350,23 @@ class AccountResidueCoverageTest {
         val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
         assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
         val delete = sources.getValue("share/PrivateShareFiles.kt").functionBody("delete")
-        assertTrue("val id = shareId(uri) ?: return true" in delete)
+        assertTrue("val id = shareId(uri) ?: return true" in delete && "resolve(" !in delete)
     }
 
     /**
-     * Ordinary attachment transfers carry their account tag. `NotificationActionAccountWorkTest` owns the
-     * notification-action tags and `AccountResidueCleanupTest` the inert replacement spec.
+     * Ordinary attachment transfers carry their account tag, wherever a request is built. `AccountResidueCleanupTest`
+     * owns the inert replacement spec and `NotificationActionAccountWorkTest` the notification-action tags.
      */
     @Test
     fun attachmentTransfersCarryTheirAccountTag() {
-        val worker = sources.getValue("state/AttachmentDownloadWorker.kt")
-        val builders = Regex("""OneTimeWorkRequestBuilder<AttachmentDownloadWorker>""").findAll(worker).count()
-        val tagged = Regex("""\.addTag\(attachmentAccountTag\(request\.accountRef\)\)""").findAll(worker).count()
-        assertEquals(builders, tagged)
+        val attachments = sources.filterValues { "OneTimeWorkRequestBuilder<AttachmentDownloadWorker>" in it }
+        assertEquals(setOf("state/AttachmentAccountResidue.kt", "state/AttachmentDownloadWorker.kt"), attachments.keys)
+        attachments.filterKeys { it.endsWith("Worker.kt") }.values.forEach { source ->
+            val builders = Regex("""OneTimeWorkRequestBuilder<AttachmentDownloadWorker>""").findAll(source).count()
+            val tagged = Regex("""\.addTag\(attachmentAccountTag\(request\.accountRef\)\)""").findAll(source).count()
+            assertTrue(builders > 0)
+            assertEquals(builders, tagged)
+        }
     }
 
     private fun assertEvidence(ledger: Map<String, Decision>) {
