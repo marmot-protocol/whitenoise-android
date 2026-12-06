@@ -29,8 +29,8 @@ private val GLYPH_PATH = Regex("""^/fonts/[^/]+/\d+-\d+\.pbf$""")
  * carry finer tile coordinates than the path shows.
  */
 internal fun isAllowedPickerMapRequest(url: HttpUrl): Boolean {
-    if (!url.isHttps || url.host != PICKER_MAP_HOST || url.port != HTTPS_PORT) return false
-    if (url.encodedQuery != null || url.encodedFragment != null) return false
+    val plainHttps = url.isHttps && url.host == PICKER_MAP_HOST && url.port == HTTPS_PORT
+    if (!plainHttps || url.encodedQuery != null || url.encodedFragment != null) return false
     val path = url.encodedPath
     val tileZoom =
         TILE_PATH
