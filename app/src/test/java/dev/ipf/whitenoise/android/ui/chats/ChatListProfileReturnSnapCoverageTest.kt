@@ -54,7 +54,10 @@ class ChatListProfileReturnSnapCoverageTest {
         )
     }
 
-    /** Every list-origin open captures the pinned head and the first unpinned row (#3280). */
+    /**
+     * Every list-origin open captures the pinned head and the first unpinned row (#3280). A direct row open handing
+     * its visible head to the shell is owned by `ChatListReturnSnapContractTest`.
+     */
     @Test
     fun listOpensCaptureThePinnedAwareHead() {
         val chatsScreen = chatsScreenSource().motionOwnerSource()
@@ -67,10 +70,6 @@ class ChatListProfileReturnSnapCoverageTest {
         assertFalse(
             "list opens must not fall back to the absolute first row alone",
             "visibleItems.firstOrNull()?.id" in headBody,
-        )
-        assertTrue(
-            "direct list opens must capture through the shared visible head",
-            "visibleReturnHead()" in chatsScreen.kotlinFunctionBody("openGroupFromVisibleList"),
         )
         val sharedHeadRead = "chatListVisibleReturnHead(visibleItems, showArchived, advancedFolder)"
         val openHolder =
@@ -93,7 +92,10 @@ class ChatListProfileReturnSnapCoverageTest {
         )
     }
 
-    /** A send promoting a chat beneath unchanged pins still snaps the visible viewport (#3280). */
+    /**
+     * A send promoting a chat beneath unchanged pins still snaps the visible viewport (#3280). The return request
+     * reaching the effect and the snap to the absolute top are owned by `ChatListReturnSnapContractTest`.
+     */
     @Test
     fun listReturnEffectComparesTheVisiblePinnedAwareHead() {
         val screenFile = chatsScreenSource()
@@ -104,9 +106,8 @@ class ChatListProfileReturnSnapCoverageTest {
                 end = "\n    )",
             )
         assertTrue(
-            "the visible list must pass its return request, pinned-aware head and viewport state",
-            "conversationReturnHead = conversationReturnHead," in call &&
-                "activeReturnHead = activeReturnHead," in call &&
+            "the visible list must pass its pinned-aware head and viewport state",
+            "activeReturnHead = activeReturnHead," in call &&
                 "ordinaryActiveList = ordinaryActiveList," in call &&
                 "programmaticViewportGeneration = programmaticViewportGenerationState," in call &&
                 "onConversationReturnHeadHandled = onConversationReturnHeadHandled," in call,
@@ -124,10 +125,6 @@ class ChatListProfileReturnSnapCoverageTest {
             "the return effect must compare the captured head with the current pinned-aware head",
             "currentHead = activeReturnHead" in returnEffect &&
                 "headAtConversationOpen = headAtConversationOpen" in returnEffect,
-        )
-        assertTrue(
-            "a snap must reach the absolute top above the pinned block",
-            "listState.scrollToItem(0)" in returnEffect,
         )
     }
 
@@ -202,7 +199,10 @@ class ChatListProfileReturnSnapCoverageTest {
         )
     }
 
-    /** Dismissal and unrelated navigation clear the captured profile head. */
+    /**
+     * Dismissal and unrelated navigation clear the captured profile head. Direct list opens carrying the visible head
+     * to the conversation route are owned by `ChatListReturnSnapContractTest`.
+     */
     @Test
     fun profileSnapshotClearsOnDismissAndUnrelatedNavigation() {
         val mainShell = mainShellSource().readText()
@@ -232,18 +232,6 @@ class ChatListProfileReturnSnapCoverageTest {
         assertTrue(
             "unrelated chat-list navigation must reset return-head provenance",
             Regex("""resetChatListReturnHeadSnap\(""").containsMatchIn(onOpenSettingsBlock),
-        )
-
-        val onOpenGroupBlock =
-            mainShell.requiredSection(
-                start = "onOpenGroup = {",
-                end = "onPresentProfile = {",
-            )
-        assertTrue(
-            "direct list opens must carry visible-head provenance to the conversation route",
-            "openChatFromList(" in onOpenGroupBlock &&
-                "visibleActiveListHead = visibleHead" in onOpenGroupBlock &&
-                "openGroupFromChatList(chatListReturnHeadSnap, visibleActiveListHead)" in mainShell,
         )
     }
 
@@ -294,15 +282,13 @@ class ChatListProfileReturnSnapCoverageTest {
         )
     }
 
-    /** The published return head lives only in the shell's single return state machine, not a separate nullable. */
+    /**
+     * The published return head lives only in the shell's single return state machine. Its publication when the list
+     * becomes visible and its delivery to the chat screen are owned by `ChatListReturnSnapContractTest`.
+     */
     @Test
     fun returnHeadPublishWiringUsesSingleStateMachine() {
         val mainShell = mainShellSource().readText()
-
-        assertFalse(
-            "published return head must not live in a separate pending nullable",
-            "pendingConversationReturnHeadId" in mainShell,
-        )
 
         val visibilityEffect =
             mainShell.requiredSection(
@@ -328,10 +314,6 @@ class ChatListProfileReturnSnapCoverageTest {
                 start = "ChatsScreen(",
                 end = "is ShellRoute.Settings ->",
             )
-        assertTrue(
-            "ChatsScreen must receive the published head from the state machine",
-            Regex("""publishedConversationReturnHead\(""").containsMatchIn(chatsScreenWiring),
-        )
         assertTrue(
             "return-head consumption must clear Published via reducer",
             Regex("""onConversationReturnHeadHandled\(chatListReturnHeadSnap\)""").containsMatchIn(chatsScreenWiring),

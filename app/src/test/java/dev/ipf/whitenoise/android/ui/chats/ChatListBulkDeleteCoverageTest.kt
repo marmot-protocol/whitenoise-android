@@ -68,55 +68,28 @@ class ChatListBulkDeleteCoverageTest {
         )
     }
 
+    /**
+     * The local wipe's captured binding keeps the fences no behavior test reaches yet. Delegation, the recovering
+     * cleanup, never leaving or reading membership, the optimistic row and its restore, and the runtime and
+     * reactivation fences are owned by `LocalGroupDeleteControllerTest` and `LocalGroupDeleteAbandonmentTest`.
+     */
     @Test
-    fun deleteGroupLocalFromChatList_neverLeavesGroup() {
-        val controller = controllersSource()
-        val entry =
-            controller.readText().requiredSection(
-                "internal suspend fun deleteGroupLocalFromChatList(",
-                "suspend fun transferAdminThenDeleteFromChatList(",
-            )
-        val departure = File(controller.parentFile, "ChatsControllerDeparture.kt").readText()
-        val removal =
-            departure.requiredSection(
-                "internal suspend fun ChatsController.runLocalChatListRemoval(",
-                "internal suspend fun ChatsController.prepareChatListDeparture(",
-            )
-        val body = removal.kotlinFunctionBody("runLocalChatListRemoval")
+    fun localWipeBindingKeepsItsEpochSessionAndFailureFences() {
+        val departure = File(controllersSource().parentFile, "ChatsControllerDeparture.kt").readText()
+        val body = departure.kotlinFunctionBody("runLocalChatListRemoval")
         val binding = departure.kotlinFunctionBody("captureDepartureBinding")
         val session = departure.kotlinFunctionBody("departureSessionAvailable")
-        assertTrue("the local wipe entry must delegate to the departure owner", "runLocalChatListRemoval(" in entry)
-
         assertTrue(
-            "local chat-list wipe must use the bounded, reconciled local cleanup",
-            "deleteChatGroupLocalWithRecovery" in body,
-        )
-        assertFalse(
-            "local chat-list wipe must not consult membership or leave the group",
-            "leaveGroup" in body || "groupMembers" in body,
+            "the captured binding must fence the controller bind epoch",
+            "accountRef == account && isActiveBindEpoch(epoch)" in binding,
         )
         assertTrue(
-            "local chat-list wipe must optimistically hide and restore the row",
-            "removeChatRow" in body && "restoreRemovedChatRow" in body,
-        )
-        assertTrue(
-            "local wipe must use its captured binding and reject retained-account reactivation",
-            "captureDepartureBinding()?.let" in removal &&
-                "binding.isCurrent() && appState.retainedAccountReactivationRef == null" in body,
-        )
-        assertTrue(
-            "the captured binding must fence the controller account and bind epoch",
-            "accountRef == account && isActiveBindEpoch(epoch)" in binding &&
-                "departureSessionAvailable(account, runtime)" in binding,
-        )
-        assertTrue(
-            "the captured session must fence account, runtime, sign-out and wipe changes",
-            "appState.activeAccountRef == account && appState.runtimeGeneration == runtime" in session &&
-                "!appState.signOutInProgress && !appState.wipeInProgress" in session,
+            "the captured session must fence sign-out and wipe",
+            "!appState.signOutInProgress && !appState.wipeInProgress" in session,
         )
         assertTrue(
             "local wipe must report only a current terminal failure",
-            "if (isCurrent() && observer.presentsFailure)" in body && "appState.presentLocalDeleteFailure(" in body,
+            "if (isCurrent() && observer.presentsFailure)" in body,
         )
     }
 
