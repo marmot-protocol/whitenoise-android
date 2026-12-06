@@ -99,15 +99,21 @@ class SelectInstrumentedLanesTest(unittest.TestCase):
 
     def test_received_attachment_viewer_inputs_run_connected_smoke(self):
         """Production edits to either viewer must run its Android rendering and action checks."""
-        conversation = 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/'
+        ui = 'app/src/main/java/dev/ipf/whitenoise/android/ui/'
         for path in [
-            'media/TextAttachmentReader.kt',
-            'messages/TtsPassageHighlight.kt',
-            'share/ContactBubble.kt',
-            'share/ReceivedContactIntents.kt',
+            'TtsSentenceAccessibility.kt',
+            'conversation/media/TextAttachmentReader.kt',
+            'conversation/media/TextAttachmentReaderState.kt',
+            'conversation/media/TextAttachmentTtsFollow.kt',
+            'conversation/media/TextAttachmentTtsPresentation.kt',
+            'conversation/messages/ReaderTextSelection.kt',
+            'conversation/messages/SentenceSourceInterval.kt',
+            'conversation/messages/TtsPassageHighlight.kt',
+            'conversation/share/ContactBubble.kt',
+            'conversation/share/ReceivedContactIntents.kt',
         ]:
             with self.subTest(path=path):
-                source = conversation + path
+                source = ui + path
                 self.assertTrue(matches(source, TRIGGERS))
                 self.assertEqual(select('pull_request', [source], TRIGGERS),
                                  {'attachment_fixture': False, 'attachment_fixture_scope': '', 'connected': True})
