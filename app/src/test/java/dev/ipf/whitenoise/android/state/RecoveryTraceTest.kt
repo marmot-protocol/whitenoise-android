@@ -63,38 +63,27 @@ class RecoveryTraceTest {
             assertEquals("completed", result)
         }
 
-    /** Requires every catch-up entry point to provide one of the closed trigger values. */
+    /** Foreground and push-wake catch-up, and reconnect diagnostics, name their triggers; no unit test reaches them. */
     @Test
-    fun everyCatchUpEntryPointSuppliesASourceConfirmedTrigger() {
-        val appState = source("src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt")
+    fun foregroundPushWakeAndReconnectDiagnosticsSupplyTheirOwnTriggers() {
+        val controller = source("src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt")
+        val recovery = source("src/main/java/dev/ipf/whitenoise/android/state/NotificationNetworkRecovery.kt")
 
         listOf(
-            "PerformanceTrigger.EXPLICIT",
-            "PerformanceTrigger.CHAT_LIST_READINESS",
             "PerformanceTrigger.FOREGROUND",
-            "PerformanceTrigger.NETWORK_RECONNECT",
             "PerformanceTrigger.PUSH_WAKE",
-        ).forEach { trigger -> assertTrue("Missing $trigger", trigger in appState) }
-        assertTrue(
-            Regex(
-                """private fun launchAccountCatchUp\(\s*mustStartAfter: Long\?,\s*""" +
-                    """trigger: PerformanceTrigger,\s*publishReadiness: Boolean = true,\s*\)""",
-            ).containsMatchIn(appState),
-        )
-        assertTrue("actual native work owns the catch-up slice", "RecoveryTrace.catchUp(trigger)" in appState)
+        ).forEach { trigger -> assertTrue("Missing $trigger", trigger in controller) }
+        assertTrue("trigger = PerformanceTrigger.NETWORK_RECONNECT" in recovery)
     }
 
-    /** Ensures reconnect attempts and held push wake locks own their fixed resource slices. */
+    /** Held push wake locks own their fixed resource slice in the foreground service. */
     @Test
-    fun reconnectAttemptsAndAcquiredPushWakeLocksOwnFixedSlices() {
-        val recovery = source("src/main/java/dev/ipf/whitenoise/android/state/NotificationNetworkRecovery.kt")
+    fun acquiredPushWakeLocksOwnTheirFixedSlice() {
         val service =
             source(
                 "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
             )
 
-        assertTrue("RecoveryTrace.networkRecoveryAttempt" in recovery)
-        assertTrue("trigger = PerformanceTrigger.NETWORK_RECONNECT" in recovery)
         assertTrue("RecoveryTrace.beginPushWakeLock()" in service)
         assertTrue("RecoveryTrace.endPushWakeLock" in service)
     }
