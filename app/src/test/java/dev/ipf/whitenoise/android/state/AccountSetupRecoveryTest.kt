@@ -63,6 +63,22 @@ class AccountSetupRecoveryTest {
         )
     }
 
+    /**
+     * The imported identity's activation request carries the import's runtime-ownership predicate, so a runtime
+     * replaced between the selection check and activation cannot activate the stale import. No test replaces the
+     * runtime at that point.
+     */
+    @Test
+    fun importedIdentityActivationChecksItsRuntime() {
+        val import =
+            listOf(
+                File("src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt"),
+                File("app/src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt"),
+            ).first(File::exists).readText()
+
+        assertTrue("AccountSessionActivationRequest(summary.label, shouldActivate = ownsRuntime)" in import)
+    }
+
     @Test
     fun standaloneResetApiIsNotWired() {
         val offenders =
