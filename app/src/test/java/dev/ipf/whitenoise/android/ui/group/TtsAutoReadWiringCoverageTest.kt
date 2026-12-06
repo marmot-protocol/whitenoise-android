@@ -205,28 +205,12 @@ class TtsAutoReadWiringCoverageTest {
         )
     }
 
-    /** Only the reader's own Stop or decline, or a language without a voice, keeps the live lane quiet. */
+    /** Notification, media-session and transport-bar Stops count as the reader's; app cleanup never does. */
     @Test
-    fun liveLaneGoesQuietOnlyForTheReaderOrAMissingVoice() {
-        val live = ownSource("ui/conversation/ConversationLiveAutoRead.kt")
-        val flat = live.replace(Regex("\\s+"), " ")
-        val speak = live.functionBody("speak").replace(Regex("\\s+"), " ")
+    fun onlyReaderControlsCountAsAReaderStop() {
+        val flat = ownSource("ui/conversation/ConversationLiveAutoRead.kt").replace(Regex("\\s+"), " ")
         val service = ownSource("audio/tts/TtsPlaybackForegroundService.kt").replace(Regex("\\s+"), " ")
 
-        assertTrue(
-            "speech that began before the claim must hand the rows back rather than drop them",
-            speak.indexOf("if (!playbackIsCurrent()) return LiveStart.Superseded") in 0 until
-                speak.indexOf("appState.speakAloudAutoRead(") &&
-                "result == LiveStart.Superseded ||" in live.functionBody("afterFailedStart") &&
-                "result == LiveStart.Superseded && appState.ttsController.state.value is TtsState.Idle" in
-                live.functionBody("start"),
-        )
-        assertTrue(
-            "only a start refused for its language right now may keep the lane quiet, not an older refusal",
-            "confirmed && appState.readAloud.ttsLacksVoiceFor(locale) -> LiveStart.Refused" in speak &&
-                "ttsRefusedLanguageWithoutVoice" !in live &&
-                "ttsEngineNeedsAcknowledgment" !in live,
-        )
         // Reader stops: declaration, override and the two reader controls. Other callers are automatic cleanup.
         assertTrue(
             "only the reader's own Stop may silence the lane, not stops the app makes itself",
@@ -241,6 +225,28 @@ class TtsAutoReadWiringCoverageTest {
                 "cursor.observe(appState.readAloud.ttsReaderStops, visible)" in flat &&
                 "if (byReader && ttsController.state.value !is TtsState.Error) ttsReaderStops++" in
                 ownSource("state/AppReadAloud.kt"),
+        )
+    }
+
+    /** Only the reader's own Stop or decline, or a language without a voice, keeps the live lane quiet. */
+    @Test
+    fun liveLaneGoesQuietOnlyForTheReaderOrAMissingVoice() {
+        val live = ownSource("ui/conversation/ConversationLiveAutoRead.kt")
+        val speak = live.functionBody("speak").replace(Regex("\\s+"), " ")
+
+        assertTrue(
+            "speech that began before the claim must hand the rows back rather than drop them",
+            speak.indexOf("if (!playbackIsCurrent()) return LiveStart.Superseded") in 0 until
+                speak.indexOf("appState.speakAloudAutoRead(") &&
+                "result == LiveStart.Superseded ||" in live.functionBody("afterFailedStart") &&
+                "result == LiveStart.Superseded && appState.ttsController.state.value is TtsState.Idle" in
+                live.functionBody("start"),
+        )
+        assertTrue(
+            "only a start refused for its language right now may keep the lane quiet, not an older refusal",
+            "confirmed && appState.readAloud.ttsLacksVoiceFor(locale) -> LiveStart.Refused" in speak &&
+                "ttsRefusedLanguageWithoutVoice" !in live &&
+                "ttsEngineNeedsAcknowledgment" !in live,
         )
         assertTrue(
             "only the reader's own dismissal of the warning counts as a Stop",
