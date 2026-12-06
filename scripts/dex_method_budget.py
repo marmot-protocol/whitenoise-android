@@ -175,8 +175,11 @@ class DexFile:
             raise self.error(f'code_item at {offset} runs past the end of the file')
         return insns, self.u2(offset)
 
-    def methods(self):
-        """Yield every defined method with code as a dict of identity and code_item sizes."""
+    def methods(self, include_abstract=False):
+        """Yield every defined method with code as a dict of identity and code_item sizes.
+
+        With include_abstract, also yield abstract and native methods, which have no code_item, with None sizes.
+        """
         for class_index in range(self.class_count):
             base = self.class_offset + class_index * 32
             class_data = self.u4(base + 24)
@@ -198,9 +201,12 @@ class DexFile:
                     method_index += diff
                     if method_index >= self.method_count:
                         raise self.error(f'method index {method_index} is out of range')
-                    if not code_offset:
+                    if code_offset:
+                        insns, registers = self.code_item_sizes(code_offset)
+                    elif include_abstract:
+                        insns = registers = None
+                    else:
                         continue
-                    insns, registers = self.code_item_sizes(code_offset)
                     method_base = self.method_offset + method_index * 8
                     yield {
                         'dex': self.name,

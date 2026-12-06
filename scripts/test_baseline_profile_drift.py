@@ -63,6 +63,8 @@ class DriftTest(unittest.TestCase):
         code, out, _err = self.fixture(CURRENT).run()
         self.assertEqual(code, 0)
         self.assertIn('0 of 4 app method rules (0.0%)', out)
+        self.assertIn('Checked the method rules for classes under `Ldev/ipf/whitenoise/` in `', out)
+        self.assertIn('baseline-prof.txt`.', out)
 
     def test_a_composable_renamed_by_its_parameter_hash_counts_as_gone(self):
         fixture = self.fixture(CURRENT + [f'HSP{APP}ui/ComposerBarKt;->ComposerBar-vpYp9cc(I)V'])
@@ -92,19 +94,24 @@ class DriftTest(unittest.TestCase):
         self.assertIn('0 of 4 app method rules', out)
         self.assertIn('Skipped: 1 `$$ExternalSynthetic` rules, 1 wildcard rules.', out)
 
-    def test_an_apk_where_no_rule_matches_is_an_input_error(self):
+    def test_an_apk_where_no_rule_matches_is_an_input_error_without_a_report(self):
         classes = [('La;', [('a', [], 'V', 4, 1, False)])]
-        code, _out, err = self.fixture(CURRENT, classes).run()
+        fixture = self.fixture(CURRENT, classes)
+        code, out, err = fixture.run()
         self.assertEqual(code, EXIT_INPUT)
         self.assertIn('is it minified or the wrong APK?', err)
+        self.assertEqual(out, '')
+        self.assertFalse(fixture.summary.exists())
 
-    def test_missing_inputs_are_input_errors(self):
+    def test_missing_inputs_are_input_errors_without_a_report(self):
         fixture = self.fixture(CURRENT)
         fixture.profile.unlink()
         self.assertEqual(fixture.run()[0], EXIT_INPUT)
+        self.assertFalse(fixture.summary.exists())
         fixture = self.fixture(CURRENT)
         fixture.apk.write_bytes(b'not a zip')
         self.assertEqual(fixture.run()[0], EXIT_INPUT)
+        self.assertFalse(fixture.summary.exists())
 
 
 if __name__ == '__main__':

@@ -18,8 +18,7 @@ import zipfile
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.dex_method_budget import (BudgetInputError, DexFile, MAX_DEX_BYTES,  # noqa: E402
-                                       dex_entry_order, read_uleb128)
+from scripts.dex_method_budget import BudgetInputError, DexFile, MAX_DEX_BYTES, dex_entry_order  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PROFILE = REPO_ROOT / 'app/src/main/generated/baselineProfiles/baseline-prof.txt'
@@ -29,34 +28,6 @@ RULE = re.compile(r'^([HSP]*)(L[^;]+;)(?:->([^(]+)(\(.*))?$')
 SYNTHETIC_MARKER = '$$ExternalSynthetic'
 EXIT_DRIFT = 1
 EXIT_INPUT = 2
-
-
-def defined_methods(dex):
-    """Yield (class, name, descriptor) for every method a DEX file defines, abstract and native included."""
-    for class_index in range(dex.class_count):
-        base = dex.class_offset + class_index * 32
-        owner = dex.type_descriptor(dex.u4(base))
-        class_data = dex.u4(base + 24)
-        if not class_data:
-            continue
-        offset = class_data
-        counts = []
-        for _ in range(4):
-            value, offset = read_uleb128(dex.data, offset)
-            counts.append(value)
-        for _ in range(2 * (counts[0] + counts[1])):
-            _value, offset = read_uleb128(dex.data, offset)
-        for method_total in counts[2:]:
-            method_index = 0
-            for _ in range(method_total):
-                diff, offset = read_uleb128(dex.data, offset)
-                _flags, offset = read_uleb128(dex.data, offset)
-                _code, offset = read_uleb128(dex.data, offset)
-                method_index += diff
-                if method_index >= dex.method_count:
-                    raise dex.error(f'method index {method_index} is out of range')
-                method_base = dex.method_offset + method_index * 8
-                yield owner, dex.string(dex.u4(method_base + 4)), dex.proto_descriptor(dex.u2(method_base + 2))
 
 
 def read_apk_methods(apk):
@@ -74,9 +45,9 @@ def read_apk_methods(apk):
             raise BudgetInputError(f'{apk}: a DEX entry exceeds {MAX_DEX_BYTES} bytes')
         identities, names = set(), set()
         for info in entries:
-            for owner, name, descriptor in defined_methods(DexFile(archive.read(info.filename), info.filename)):
-                identities.add(f'{owner}->{name}{descriptor}')
-                names.add(f'{owner}->{name}')
+            for method in DexFile(archive.read(info.filename), info.filename).methods(include_abstract=True):
+                identities.add(f'{method["class"]}->{method["name"]}{method["proto"]}')
+                names.add(f'{method["class"]}->{method["name"]}')
     return identities, names
 
 
@@ -113,11 +84,21 @@ def stale_percent(counts):
     return 100.0 * stale / checked if checked else 0.0
 
 
-def markdown_report(counts, stale_by_class, examples, percent, limit):
+def display_path(path):
+    """Show a path relative to the repository when it lies inside it."""
+    try:
+        return str(path.resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def markdown_report(counts, stale_by_class, examples, percent, limit, profile, prefix):
     """Render the drift summary for the step summary and the console."""
     stale = counts['gone'] + counts['signature_changed']
     lines = [
         '### Baseline Profile drift',
+        '',
+        f'Checked the method rules for classes under `{prefix}` in `{display_path(profile)}`.',
         '',
         f'{stale} of {stale + counts["current"]} app method rules ({percent:.1f}%) name no method in this APK '
         f'(limit {limit:g}%): {counts["gone"]} gone, {counts["signature_changed"]} with a changed signature.',
@@ -159,7 +140,8 @@ def main(argv=None):
               'is it minified or the wrong APK?', file=sys.stderr)
         return EXIT_INPUT
     percent = stale_percent(counts)
-    report = markdown_report(counts, stale_by_class, examples, percent, args.max_stale_percent)
+    report = markdown_report(counts, stale_by_class, examples, percent, args.max_stale_percent, args.profile,
+                             args.prefix)
     print(report, end='')
     if args.summary:
         with args.summary.open('a') as stream:

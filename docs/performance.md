@@ -1390,8 +1390,13 @@ composable that takes inline-class parameters (`ComposerBar-uw92nbY`), so a
 parameter change renames the method and its rule stops matching. ART ignores
 such rules and runs that code interpreted. CI's `Check Baseline Profile drift`
 step runs `scripts/baseline_profile_drift.py` on `devZapstoreBenchmarkRelease`
-and warns when more than 10% of the app's method rules (excluding
-`$$ExternalSynthetic` lambdas) name no method in it:
+and reports how many of the app's method rules (excluding `$$ExternalSynthetic`
+lambdas) name no method in it. Above 10% the nightly and dispatched runs fail
+and pull requests, merge groups and pushes warn: once develop crosses the limit,
+failing every pull request would block unrelated work until someone regenerates
+on a prepared device. A failed nightly drift check means the profiles need
+regenerating. When the check cannot read the APK or the profile, it fails on
+every event and writes no summary:
 
 ```bash
 python3 scripts/baseline_profile_drift.py \
