@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.os.SystemClock
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -19,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -49,11 +49,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ConversationMenuImeHandoffAndroidTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createAndroidComposeRule<BackOptInFixtureActivity>()
 
     /**
-     * Uses the app's resized edge-to-edge window. Without it, older Android versions never deliver the keyboard inset
-     * to Compose, so the screen would not know the keyboard is open.
+     * Uses the app's resized edge-to-edge window and its Back callback opt-in. Without them, older Android versions
+     * never deliver the keyboard inset to Compose or Back to the menu's callback.
      */
     @Before
     @Suppress("DEPRECATION")
