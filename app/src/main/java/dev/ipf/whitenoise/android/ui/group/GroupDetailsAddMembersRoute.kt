@@ -25,28 +25,18 @@ internal fun GroupDetailsAddMembersRoute(
     inputs: GroupDetailsSheetInputs,
     actions: GroupDetailsActions,
 ) {
-    val appState = inputs.appState
     val controller = inputs.controller
-    val conversationTitle = inputs.conversationTitle
     val activeMutation by inputs.activeMutationState
     val onBack = inputs.onBack
     val canAdministerMembers = inputs.addMember.canAdministerMembers
     val rosterReady = inputs.addMember.rosterReady
-    val activeAccountIdHex = inputs.addMember.activeAccountIdHex
     var showAddMember by inputs.addMember.showAddMemberState
     val addMemberAutoOpened by inputs.addMember.addMemberAutoOpenedState
     val addReviewOpen = inputs.addMember.addReviewOpen
     val addSelection = inputs.addMember.addSelection
     val addAdminSelection = inputs.addMember.addAdminSelection
     val adding = activeMutation?.action == GroupMutationAction.InviteMember
-    val inviteProjection =
-        largeGroupInviteProjection(
-            rosterReady = rosterReady,
-            authoritativeMemberIds = controller.members.map { it.memberIdHex },
-            activeAccountIdHex = activeAccountIdHex,
-            pendingInviteMemberIds = controller.pendingInviteMemberRefs,
-            stagedRecipientIds = addSelection.map { it.accountIdHex },
-        )
+    val inviteProjection = addMembersInviteProjection(inputs)
 
     // When auto-opened from the conversation, leaving returns there (via the details onBack)
     // rather than exposing the details body the user never intended to see.
@@ -55,38 +45,11 @@ internal fun GroupDetailsAddMembersRoute(
         if (addMemberAutoOpened) onBack() else showAddMember = false
     }
 
-    /**
-     * Submits the currently staged, normalized recipients and leaves the picker as soon as the invitation is
-     * accepted. The commit continues in the background behind the group's commit lock while the conversation
-     * shows it as pending, so the user can keep chatting. The staged selection stays until the roster shows
-     * it, so a failed invitation can be retried from the picker.
-     */
-    fun submitSelectedInvites(
-        selected: List<RecipientSearch.Candidate> = addSelection.toList(),
-        selectedAdmins: Set<String> = addAdminSelection.toSet(),
-    ) {
-        if (!canAdministerMembers || !rosterReady) return
-        val refs = selected.map { it.accountIdHex }
-        val admins = refs.filter { id -> selectedAdmins.any { it.equals(id, ignoreCase = true) } }
-        actions.runMutation(
-            action = GroupMutationAction.InviteMember,
-            mutation = { controller.inviteMembers(refs, initialAdminRefs = admins) },
-            onAccepted = ::leaveAddMembers,
-        )
-    }
-
-    val reviewAvatar = rememberConversationGroupAvatar(appState, controller)
+    val reviewGroup = rememberAddMembersReviewGroup(inputs)
     inputs.detailsRoute {
         ContactPickerScreen(
-            reviewGroup =
-                MemberReviewGroup(
-                    controller.group.groupIdHex,
-                    conversationTitle,
-                    reviewAvatar.pictureUrl,
-                    reviewAvatar.image,
-                    groupAnimation = reviewAvatar.groupAnimation,
-                ),
-            appState = appState,
+            reviewGroup = reviewGroup,
+            appState = inputs.appState,
             title = stringResource(R.string.add_member),
             selected = addSelection,
             reviewOpen = addReviewOpen,
@@ -95,26 +58,16 @@ internal fun GroupDetailsAddMembersRoute(
                 addAdminSelection.clear()
                 leaveAddMembers()
             },
-            onConfirm = { submitSelectedInvites() },
+            onConfirm = {
+                if (canAdministerMembers && rosterReady) actions.submitSelectedInvites(inputs, ::leaveAddMembers)
+            },
             reviewDescription =
-                if (inviteProjection?.shouldWarn == true) {
-                    stringResource(R.string.large_group_invite_confirm_message)
-                } else {
-                    null
-                },
+                stringResource(R.string.large_group_invite_confirm_message)
+                    .takeIf { inviteProjection?.shouldWarn == true },
             confirmIcon = ImageVector.vectorResource(R.drawable.ic_check),
             initialAdminIds = addAdminSelection.toSet(),
             onInitialAdminChange = { member, admin ->
-                if (!adding && canAdministerMembers) {
-                    addAdminSelection.removeAll { it.equals(member.accountIdHex, ignoreCase = true) }
-                    val selected =
-                        addSelection.any {
-                            it.accountIdHex.equals(member.accountIdHex, ignoreCase = true)
-                        }
-                    if (admin && selected) {
-                        addAdminSelection.add(member.accountIdHex)
-                    }
-                }
+                if (!adding && canAdministerMembers) addAdminSelection.setInitialAdmin(addSelection, member, admin)
             },
             confirmLabel = stringResource(R.string.add_member),
             // The picker opens optimistically from the seed, but the commit
@@ -123,14 +76,63 @@ internal fun GroupDetailsAddMembersRoute(
             busy = adding || controller.mutationInFlight || !rosterReady,
             autoSelectResolvedIdentifier = true,
             excludeAccountIdHexes =
-                (
-                    controller.presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs
-                ).toSet(),
-            footer = {
-                if (inviteProjection?.shouldWarn == true) {
-                    LargeGroupInviteWarningBanner()
-                }
-            },
+                (controller.presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs).toSet(),
+            footer = { if (inviteProjection?.shouldWarn == true) LargeGroupInviteWarningBanner() },
         )
+    }
+}
+
+/**
+ * Submits the currently staged, normalized recipients and calls [onAccepted] to leave the picker as soon as the
+ * invitation is accepted. The commit continues in the background behind the group's commit lock while the
+ * conversation shows it as pending, so the user can keep chatting. The staged selection stays until the roster
+ * shows it, so a failed invitation can be retried from the picker.
+ */
+private fun GroupDetailsActions.submitSelectedInvites(
+    inputs: GroupDetailsSheetInputs,
+    onAccepted: () -> Unit,
+) {
+    val refs = inputs.addMember.addSelection.map { it.accountIdHex }
+    val selectedAdmins = inputs.addMember.addAdminSelection.toList()
+    val admins = refs.filter { id -> selectedAdmins.any { it.equals(id, ignoreCase = true) } }
+    runMutation(
+        action = GroupMutationAction.InviteMember,
+        mutation = { inputs.controller.inviteMembers(refs, initialAdminRefs = admins) },
+        onAccepted = onAccepted,
+    )
+}
+
+/** Projects whether inviting the staged recipients makes the group large enough to warn. */
+private fun addMembersInviteProjection(inputs: GroupDetailsSheetInputs) =
+    largeGroupInviteProjection(
+        rosterReady = inputs.addMember.rosterReady,
+        authoritativeMemberIds = inputs.controller.members.map { it.memberIdHex },
+        activeAccountIdHex = inputs.addMember.activeAccountIdHex,
+        pendingInviteMemberIds = inputs.controller.pendingInviteMemberRefs,
+        stagedRecipientIds = inputs.addMember.addSelection.map { it.accountIdHex },
+    )
+
+/** The group header shown in the Add members review dialog. */
+@Composable
+private fun rememberAddMembersReviewGroup(inputs: GroupDetailsSheetInputs): MemberReviewGroup {
+    val reviewAvatar = rememberConversationGroupAvatar(inputs.appState, inputs.controller)
+    return MemberReviewGroup(
+        inputs.controller.group.groupIdHex,
+        inputs.conversationTitle,
+        reviewAvatar.pictureUrl,
+        reviewAvatar.image,
+        groupAnimation = reviewAvatar.groupAnimation,
+    )
+}
+
+/** Marks [member] as an initial admin when [admin] is set and they are still staged; otherwise clears the role. */
+private fun MutableList<String>.setInitialAdmin(
+    staged: List<RecipientSearch.Candidate>,
+    member: RecipientSearch.Candidate,
+    admin: Boolean,
+) {
+    removeAll { it.equals(member.accountIdHex, ignoreCase = true) }
+    if (admin && staged.any { it.accountIdHex.equals(member.accountIdHex, ignoreCase = true) }) {
+        add(member.accountIdHex)
     }
 }
