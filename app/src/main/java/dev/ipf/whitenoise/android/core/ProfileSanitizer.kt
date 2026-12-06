@@ -10,6 +10,14 @@ object ProfileSanitizer {
 
     /** Max consecutive Unicode mark code points after one base character (Zalgo guard). */
     private const val MAX_COMBINING_MARKS_PER_BASE = 4
+
+    /**
+     * Characters that render blank but are not whitespace or format characters:
+     * Hangul fillers (including the halfwidth and compatibility forms) and the
+     * blank braille pattern. Dropped from single-line names only; message text
+     * keeps them because they are legitimate in Korean and braille content.
+     */
+    private val BLANK_NAME_CODE_UNITS = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
     private val blankLineRun = Regex("\n{3,}")
     private val whitespaceRun = Regex("\\s+")
 
@@ -65,6 +73,7 @@ object ProfileSanitizer {
     ): String? {
         val collapsed =
             stripUnsafe(normalizeCompatibilityForms(raw ?: ""))
+                .filterNot { it.code in BLANK_NAME_CODE_UNITS }
                 .split(whitespaceRun)
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
