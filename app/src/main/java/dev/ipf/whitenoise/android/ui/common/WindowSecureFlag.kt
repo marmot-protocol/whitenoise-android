@@ -97,13 +97,15 @@ internal fun WindowSecureFlag(enabled: Boolean = true) {
  * accessibility-data-sensitive, so only accessibility tools such as TalkBack read it (clearing semantics would silence
  * them too), and the view and its descendants are excluded from autofill so password managers never offer to save it.
  * Earlier versions have no accessibility switch and keep their behavior. Autofill returns to its previous value and
- * the accessibility mode to AUTO when this leaves composition.
+ * the accessibility mode to AUTO when this leaves composition. Both are set on the Compose host's parent: the host
+ * view resets its own autofill importance when it attaches, and both settings apply to every descendant.
  */
 @Suppress("FunctionNaming")
 @Composable
 internal fun SecretSurfaceProtection() {
-    val view = LocalView.current
-    DisposableEffect(view) {
+    val composeView = LocalView.current
+    DisposableEffect(composeView) {
+        val view = composeView.parent as? View ?: composeView
         val previousAutofill = view.importantForAutofill
         view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         // Android has no getter for the mode; nothing else in the app sets it, so AUTO is the value to restore.

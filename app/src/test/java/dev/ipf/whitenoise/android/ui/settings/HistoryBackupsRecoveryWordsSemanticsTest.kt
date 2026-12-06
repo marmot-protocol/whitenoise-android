@@ -13,7 +13,7 @@ import dev.ipf.whitenoise.android.state.HistoryBackupStatus
 import dev.ipf.whitenoise.android.state.HistoryBackupsState
 import dev.ipf.whitenoise.android.state.RecoveryWordsSetup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,15 +57,16 @@ class HistoryBackupsRecoveryWordsSemanticsTest {
         assertSensitive(host())
     }
 
-    @Test @Config(sdk = [33])
+    @Test
+    @Config(sdk = [33])
     fun olderVersionsOnlyOptOutOfAutofill() {
         val host = show(HistoryBackupsState(status = HistoryBackupStatus.Off))
         compose.waitForIdle()
-        assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, host().importantForAutofill)
+        assertFalse("host is excluded from autofill", host().isImportantForAutofill)
     }
 
     private fun assertSensitive(view: View) {
-        assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, view.importantForAutofill)
+        assertFalse("host is excluded from autofill", view.isImportantForAutofill)
         assertTrue("host is accessibility-data-sensitive", view.isAccessibilityDataSensitive)
     }
 }
