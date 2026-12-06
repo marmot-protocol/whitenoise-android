@@ -52,9 +52,9 @@ class NotificationActionDeviceLockDeviceTest {
         try {
             deliver(action, deviceLocked = true)
 
-            assertEquals(0, WorkManager.getInstance(context).getWorkInfosForUniqueWork(workName).get().size)
+            assertEquals(0, queuedWorkCount(workName))
         } finally {
-            WorkManager.getInstance(context).cancelUniqueWork(workName).result.get(10, TimeUnit.SECONDS)
+            cancelWork(workName)
         }
     }
 
@@ -68,9 +68,9 @@ class NotificationActionDeviceLockDeviceTest {
         try {
             deliver(action, deviceLocked = false)
 
-            assertEquals(1, WorkManager.getInstance(context).getWorkInfosForUniqueWork(workName).get().size)
+            assertEquals(1, queuedWorkCount(workName))
         } finally {
-            WorkManager.getInstance(context).cancelUniqueWork(workName).result.get(10, TimeUnit.SECONDS)
+            cancelWork(workName)
         }
     }
 
@@ -105,7 +105,23 @@ class NotificationActionDeviceLockDeviceTest {
         assertTrue(finished.await(10, TimeUnit.SECONDS))
     }
 
+    private fun queuedWorkCount(workName: String): Int =
+        WorkManager
+            .getInstance(context)
+            .getWorkInfosForUniqueWork(workName)
+            .get()
+            .size
+
+    private fun cancelWork(workName: String) {
+        WorkManager
+            .getInstance(context)
+            .cancelUniqueWork(workName)
+            .result
+            .get(CANCEL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    }
+
     private companion object {
         const val HEX_ID_LENGTH = 64
+        const val CANCEL_TIMEOUT_SECONDS = 10L
     }
 }
