@@ -97,6 +97,15 @@ class SelectInstrumentedLanesTest(unittest.TestCase):
                 self.assertTrue(matches(path, TRIGGERS))
                 self.assertTrue(select('pull_request', [path], TRIGGERS)['connected'])
 
+    def test_received_attachment_viewer_inputs_run_connected_smoke(self):
+        """Production edits to either viewer must run its Android rendering and action checks."""
+        conversation = 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/'
+        for path in ['media/TextAttachmentReader.kt', 'share/ContactBubble.kt', 'share/ReceivedContactIntents.kt']:
+            with self.subTest(path=path):
+                source = conversation + path
+                self.assertTrue(matches(source, TRIGGERS))
+                self.assertTrue(select('pull_request', [source], TRIGGERS)['connected'])
+
     def test_shared_build_inputs_run_both(self):
         """Build and workflow inputs run both lanes and the whole fixture campaign."""
         for path in ['app/build.gradle.kts', 'gradle/libs.versions.toml', WORKFLOW,

@@ -279,10 +279,13 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ComposeRectListRegressionAndroidTest.kt'
       - 'app/src/testSupport/kotlin/dev/ipf/whitenoise/android/ui/conversation/messages/ComposeRectListReuseFixture.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/TtsReadAloudHighlight.kt'
-      # Reader preparation and layout are exercised with a real near-limit text attachment.
+      # Received attachment rendering and contact actions run on Android with near-limit fixtures.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/TtsSentenceAccessibility.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReaderState.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ContactBubble.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ReceivedContactIntents.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/MediaReferenceSupportFuzzIntegrationTest.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/media/MediaReferenceSupport.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/media/AnimationSource*.kt'
