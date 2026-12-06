@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.animation.ValueAnimator
+import android.app.Instrumentation
 import android.content.pm.ApplicationInfo
 import android.graphics.Rect
 import android.os.Build
@@ -9,7 +10,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.FrameMetrics
 import android.view.Window
-import android.view.accessibility.AccessibilityEvent
 import androidx.activity.compose.setContent
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
@@ -84,6 +84,7 @@ class GroupDetailsScrollTimingDeviceTest {
             }
             try {
                 val bounds = checkNotNull(device.wait(Until.findObject(By.res(OVERVIEW)), UI_TIMEOUT_MS)).visibleBounds
+                checkNotNull(device.wait(Until.findObject(By.res(GROUP_TITLE)), UI_TIMEOUT_MS))
                 repeat(WARMUP_PAIRS) { scrollPair(bounds) }
                 measureScroll(window, bounds)
             } finally {
@@ -97,7 +98,7 @@ class GroupDetailsScrollTimingDeviceTest {
         window: Window,
         bounds: Rect,
     ) {
-        val probe = GroupDetailsFrameProbe(window)
+        val probe = GroupDetailsFrameProbe(window, instrumentation)
         val started = System.nanoTime()
         val ended =
             probe.use {
@@ -193,26 +194,27 @@ class GroupDetailsScrollTimingDeviceTest {
         swipe(centerX, centerY - halfTravel, centerY + halfTravel)
     }
 
-    /** Requires a real accessibility scroll event from the activity to confirm that the overview moved. */
+    /** Checks that the production overview's group title moved in the direction of the finger. */
     private fun swipe(
         x: Int,
         start: Int,
         end: Int,
     ) {
         val automation = instrumentation.uiAutomation
+        val before = titleY()
+        check(device.swipe(x, start, x, end, SWIPE_STEPS)) { "Android rejected the scroll gesture" }
         automation.waitForIdle(ACCESSIBILITY_IDLE_MS, UI_TIMEOUT_MS)
-        val event =
-            automation.executeAndWaitForEvent(
-                { check(device.swipe(x, start, x, end, SWIPE_STEPS)) },
-                { it.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && it.scrollDeltaY != 0 },
-                UI_TIMEOUT_MS,
-            )
-        @Suppress("DEPRECATION") // Required on older Android releases in the measurement range.
-        event.recycle()
+        val after = titleY()
+        val moved = if (end < start) after < before else after > before
+        assertTrue("Group Details title stayed at $before or moved in the wrong direction to $after", moved)
     }
+
+    /** An offscreen title has scrolled above the viewport. The fixed top bar uses a separate selector. */
+    private fun titleY(): Int = device.findObject(By.res(GROUP_TITLE))?.visibleBounds?.centerY() ?: Int.MIN_VALUE
 
     private companion object {
         const val OVERVIEW = "chat_info.list"
+        const val GROUP_TITLE = "chat_info.name"
         const val MEMBERS = 200
         const val PUBLIC_KEY_HEX_LENGTH = 64
         const val SWIPE_HALF_FRACTION = 0.12f
@@ -230,6 +232,7 @@ class GroupDetailsScrollTimingDeviceTest {
 @RequiresApi(Build.VERSION_CODES.S)
 private class GroupDetailsFrameProbe(
     private val window: Window,
+    private val instrumentation: Instrumentation,
 ) : AutoCloseable {
     private val thread = HandlerThread("details-frame-metrics").apply { start() }
     private val frames = ConcurrentLinkedQueue<Frame>()
@@ -249,7 +252,9 @@ private class GroupDetailsFrameProbe(
         }
 
     init {
-        window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
+        instrumentation.runOnMainSync {
+            window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
+        }
     }
 
     /** Returns draws whose intended vsync falls within the measurement window. */
@@ -266,7 +271,7 @@ private class GroupDetailsFrameProbe(
 
     /** Detaches the listener and drains its callback thread. */
     override fun close() {
-        window.removeOnFrameMetricsAvailableListener(listener)
+        instrumentation.runOnMainSync { window.removeOnFrameMetricsAvailableListener(listener) }
         thread.quitSafely()
         thread.join()
     }
