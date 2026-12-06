@@ -27,6 +27,9 @@ dev.ipf.whitenoise.android.media.BackgroundReceiptPolicyDiagnosticsAndroidTest#p
 dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePreparationAndroidTest#recipientRemainsActionableWhileProfilePrewarmAndLookupAreDelayed
 dev.ipf.whitenoise.android.state.ChatListColdStartDirectPeerPresentationFfiIntegrationTest#processRecreation_unnamedDirectChat_rendersDurablePeerPresentationOnFirstFrame
 
+# #4796: recovery words stay out of autofill and non-accessibility services in the real window, then release.
+dev.ipf.whitenoise.android.ui.settings.HistoryBackupsRecoveryWordsHostAndroidTest#recoveryWordsHostIsHiddenFromAutofillAndSensitiveWhileShownThenRestored
+
 # #3310: a DM abandoned after a refused handover stays forgotten through real old-group delivery and restart.
 dev.ipf.whitenoise.android.state.DmAbandonmentAndroidTest#newlyStartedDm_abandonedAfterHandoverAttempt_staysForgottenThroughDeliveryAndRestart
 
