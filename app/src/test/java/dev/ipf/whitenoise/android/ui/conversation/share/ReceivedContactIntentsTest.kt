@@ -48,6 +48,36 @@ class ReceivedContactIntentsTest {
         assertEquals("Backslash \\n and comma, here", validatedReceivedVCard(escaped)?.name)
     }
 
+    /** Each field is capped on a code point boundary so a card cannot force an enormous layout. */
+    @Test fun capsFieldsWithoutSplittingSurrogatePairs() {
+        val emoji = "\uD83D\uDE00"
+        val long = emoji.repeat(MAX_VCARD_FIELD_LENGTH + 50)
+        val card = "BEGIN:VCARD\nVERSION:4.0\nFN:$long\nTEL:${"1".repeat(100_000)}\nEMAIL:a@b.c\nEND:VCARD\n"
+        val contact = parseSingleVCard(card.toByteArray())!!
+        assertEquals(emoji.repeat(MAX_VCARD_FIELD_LENGTH), contact.name)
+        assertEquals(MAX_VCARD_FIELD_LENGTH, contact.phone!!.length)
+        assertEquals("a@b.c", contact.email)
+    }
+
+    /** A capped name cannot prove a caption is generated, so text typed after a full-cap name stays visible. */
+    @Test fun cappedContactNeverHidesCaptionText() {
+        val longName = "N".repeat(MAX_VCARD_FIELD_LENGTH + 44)
+        val card = "BEGIN:VCARD\nVERSION:4.0\nFN:$longName\nTEL:+123456\nEND:VCARD\n"
+        val contact = parseSingleVCard(card.toByteArray())!!
+        assertEquals(MAX_VCARD_FIELD_LENGTH, contact.name!!.length)
+        val capName = longName.take(MAX_VCARD_FIELD_LENGTH)
+        assertFalse(isContactShareCaption("$capName see you at noon\n+123456", contact))
+        assertFalse(isContactShareCaption("$longName\n+123456", contact))
+        assertTrue(isContactShareCaption("$capName\n+123456", contact))
+    }
+
+    /** Padding is trimmed before the cap, so a short value after long whitespace still validates. */
+    @Test fun capsFieldsAfterTrimmingPadding() {
+        val padding = " ".repeat(MAX_VCARD_FIELD_LENGTH * 2)
+        val card = "BEGIN:VCARD\nVERSION:4.0\nFN:${padding}Alice\nEND:VCARD\n"
+        assertEquals("Alice", parseSingleVCard(card.toByteArray())!!.name)
+    }
+
     /** View passes the exact content URI as data and ClipData with a temporary read grant. */
     @Test fun viewIntentGrantsOnlyReadAccess() {
         val uri = Uri.parse("content://test.example/contact.vcf")

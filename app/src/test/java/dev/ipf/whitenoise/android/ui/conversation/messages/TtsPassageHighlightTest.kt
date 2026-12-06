@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class TtsPassageHighlightTest {
     @Test
@@ -88,6 +89,23 @@ class TtsPassageHighlightTest {
         assertEquals(first?.expectedCoverage, second?.expectedCoverage)
         assertEquals(first?.expectedCoverage, first?.coverage.orEmpty() + second?.coverage.orEmpty())
         assertEquals(2, resolver.cachedLeafCount)
+    }
+
+    @Test
+    fun leafMappingCacheSurvivesConcurrentSentenceLayouts() {
+        val projection = legacyTextToSpeakableProjection("Hello bright world.")
+        val resolver = TtsHighlightProjectionResolver(projection, preparedHighlightSpeech(projection))
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val jobs =
+                (0 until 400).map { i ->
+                    pool.submit<Any?> { resolver.sentenceLayoutFor(0, "plain", projection.text.take(5 + i % 14)) }
+                }
+            jobs.forEach { it.get() }
+        } finally {
+            pool.shutdown()
+        }
+        assertEquals(14, resolver.cachedLeafCount)
     }
 
     @Test
