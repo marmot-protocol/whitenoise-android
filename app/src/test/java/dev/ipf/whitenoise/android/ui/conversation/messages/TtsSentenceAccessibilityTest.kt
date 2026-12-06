@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import android.os.Looper
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,12 +17,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
+import dev.ipf.whitenoise.android.ui.legacyTextToSpeakableProjection
+import dev.ipf.whitenoise.android.ui.readerTtsSentenceAccessibilityActions
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
 import dev.ipf.whitenoise.android.ui.ttsSentenceLeafAndRowActions
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -164,5 +170,52 @@ class TtsSentenceAccessibilityTest {
         }
         composeRule.waitForIdle()
         assertEquals(listOf(choice), selected)
+    }
+
+    /** A large reader can choose a sentence off main and still map it to its original highlight. */
+    @Test
+    fun largeReaderChooserPreparesOffMainAndPreservesTheSelectedHighlight() {
+        val text = "First sentence. Second sentence. " + "detail ".repeat(700) + "ends here."
+        val projection = legacyTextToSpeakableProjection(text)
+        val speech = preparedHighlightSpeech(projection, messageIdHex = "reader")
+        val resolver = TtsHighlightProjectionResolver(projection, speech)
+        var selected: TtsSentenceChoice? = null
+        val owner =
+            TtsSentenceActions(
+                choices = { leaf, original ->
+                    assertNotSame(Looper.getMainLooper().thread, Thread.currentThread())
+                    resolver.sentenceChoices(leaf, original)
+                },
+                select = {
+                    selected = it
+                    true
+                },
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                val actions = readerTtsSentenceAccessibilityActions("plain", text, owner)
+                Text("Reader", Modifier.semantics { customActions = actions })
+            }
+        }
+        val reader = composeRule.onNodeWithText("Reader")
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            val config = reader.fetchSemanticsNode().config
+            !config.getOrNull(SemanticsActions.CustomActions).isNullOrEmpty()
+        }
+        val choose = reader.fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
+        composeRule.runOnIdle { choose.action() }
+        composeRule.onNodeWithText("2. Second sentence.", substring = true).performClick()
+        composeRule.runOnIdle {
+            val sentence = requireNotNull(selected)
+            assertEquals(1, sentence.ordinal)
+            val passage =
+                TtsPassage(
+                    messageIdHex = "reader",
+                    sentenceIndex = sentence.ordinal,
+                    projectionId = sentence.revision,
+                )
+            val highlight = resolver.resolverFor(passage, "reader")("plain", text)
+            assertEquals("Second sentence.", text.substring(requireNotNull(highlight?.sentence)).trim())
+        }
     }
 }
