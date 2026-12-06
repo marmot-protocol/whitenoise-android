@@ -19,7 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import dev.ipf.whitenoise.android.BackOptInFixtureActivity
-import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -43,9 +43,10 @@ import org.junit.runner.RunWith
 /**
  * The message menu hides the real keyboard while it is open and hands it back to the composer when it closes. The
  * menu's open state and its blurred backdrop are read outside the conversation's root scope, so this runs the real
- * conversation against the device's input method and renderer.
+ * conversation against the device's input method and renderer. It runs on a physical device: the hosted API 34
+ * emulator intermittently stops responding while the keyboard returns, with or without this change.
  */
-@PullRequestDeviceSmoke
+@ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
 class ConversationMenuImeHandoffAndroidTest {
     @get:Rule
