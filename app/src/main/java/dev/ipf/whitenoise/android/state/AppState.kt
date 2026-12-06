@@ -4385,7 +4385,7 @@ class WhiteNoiseAppState private constructor(
         if (foreground) {
             refreshLocalNotificationPermission()
             localNotificationPresenter.reconcileNotificationGroup()
-            refreshNotificationBatteryPolicy()
+            notificationDelivery.refreshNotificationBatteryPolicyInBackground()
             refillForegroundDisplayAvatars()
             notificationScope.launch { catchUpAfterForegroundActivation() }
             scheduleForegroundDisplayThumbnailReconciliation()

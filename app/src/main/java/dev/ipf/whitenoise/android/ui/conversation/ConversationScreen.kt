@@ -39,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,7 +53,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -122,6 +120,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedRes
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
+import dev.ipf.whitenoise.android.ui.conversation.messages.actionMenuBackdropBlur
 import dev.ipf.whitenoise.android.ui.conversation.messages.dismissTextSelectionOnOutsideTap
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsRecipients
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessagesController
@@ -2680,7 +2679,7 @@ internal fun ConversationScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .blur(if (openActionMenuId != null) 24.dp else 0.dp)
+                    .actionMenuBackdropBlur { openActionMenuIdState.value != null }
                     .then(
                         if (presentedImeBottom != null) {
                             Modifier
