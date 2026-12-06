@@ -234,6 +234,23 @@ class MainThreadConfinementCoverageTest {
         )
         assertEquals(emptyList<String>(), readersTouchingWriterState(overrides, listOf("get", "hasChoice")))
 
+        val appDetails = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppContactDetails.kt")
+        val bypassesSnapshot = { source: String ->
+            listOf("contactNotes", "contactNicknameFor").filter { name ->
+                val section = source.functionSection(name)
+                // A composition reader must never read the live preferences or take the commit lock.
+                listOf("readNickname(", "readNotes(", "synchronized(").any(section::contains)
+            }
+        }
+        assertEquals(emptyList<String>(), bypassesSnapshot(appDetails))
+        mapOf(
+            "contactNotes" to ("records.notes(" to "ContactNotesPreferences.readNotes(host.preferences, "),
+            "contactNicknameFor" to ("records.nickname(" to "synchronized(lock) { records }.nickname("),
+        ).forEach { (reader, change) ->
+            val probe = appDetails.replace(change.first, change.second)
+            assertEquals("a bypass in $reader must be caught", listOf(reader), bypassesSnapshot(probe))
+        }
+
         val recordRead = "records[CONTACT_PICTURE_PREFIX"
         mapOf(
             "a locked read must be caught" to "synchronized(lock) { records }[CONTACT_PICTURE_PREFIX",
