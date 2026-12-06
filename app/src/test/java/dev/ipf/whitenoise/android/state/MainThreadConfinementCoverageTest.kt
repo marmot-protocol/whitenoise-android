@@ -209,6 +209,51 @@ class MainThreadConfinementCoverageTest {
         assertTrue("a cold or locked refresh must return before opening the store", noAccount in lookup until store)
     }
 
+    /**
+     * Composition reads of private contact details and profile alert choices use the committed snapshot, never the
+     * lock their writers hold across `SharedPreferences.commit()` and never the preferences' uncommitted memory.
+     */
+    @Test
+    fun compositionPreferenceReadsNeverTakeTheCommitLock() {
+        val pictures = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ContactPictureStore.kt")
+        val overrides =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/notifications/ProfileNotificationOverridePreferences.kt",
+            )
+        val details = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/CommittedContactDetails.kt")
+        val pictureReaders = listOf("reference", "current", "hasChoice", "read")
+        assertEquals(emptyList<String>(), readersTouchingWriterState(pictures, pictureReaders))
+        val detailReaders = listOf("get", "contains", "nickname", "notes")
+        assertEquals(emptyList<String>(), readersTouchingWriterState(details, detailReaders))
+        val snapshotRead =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/CommittedPreferenceSnapshot.kt")
+                .functionSection("read")
+        assertTrue(
+            "a snapshot read may take the lock only when another preferences instance holds the slot",
+            "slot?.takeIf { it.first === preferences }?.second ?: synchronized(lock)" in snapshotRead,
+        )
+        assertEquals(emptyList<String>(), readersTouchingWriterState(overrides, listOf("get", "hasChoice")))
+
+        val recordRead = "records[CONTACT_PICTURE_PREFIX"
+        mapOf(
+            "a locked read must be caught" to "synchronized(lock) { records }[CONTACT_PICTURE_PREFIX",
+            "a live preference read must be caught" to "preferences.all[CONTACT_PICTURE_PREFIX",
+        ).forEach { (message, bypass) ->
+            val probe = pictures.replace(recordRead, bypass)
+            assertEquals(message, listOf("current"), readersTouchingWriterState(probe, pictureReaders))
+        }
+    }
+
+    /** Reader functions in [source] that take a lock or read the preferences instead of the committed snapshot. */
+    private fun readersTouchingWriterState(
+        source: String,
+        readers: List<String>,
+    ): List<String> =
+        readers.filter { name ->
+            val section = source.functionSection(name)
+            "synchronized(" in section || "preferences." in section
+        }
+
     /** Functions that touch the encrypted widget map outside the IO gate and without a worker-thread contract. */
     private fun widgetStoreAccessesOnCallerThread(source: String): List<String> {
         listOf("read", "save", "remove", "removeAccounts").forEach { source.functionSection(it) }

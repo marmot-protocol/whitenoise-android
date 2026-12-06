@@ -41,8 +41,8 @@ internal sealed interface ContactPictureChange {
  * Account-private image files and the existing nickname/notes keys commit as one preference edit.
  * Immutable files land before their record; failed/stale writes never replace the previous selection.
  * A process dying between those operations leaves only an orphan, removed by the next maintenance pass.
- * Only preference reads and commits run under [lock]: bytes are written, read and deleted outside it,
- * so composition-time readers never wait on a flush.
+ * Only writers' preference reads and commits run under [lock]: bytes are written, read and deleted outside it,
+ * and readers use [records], so composition-time readers never wait on a flush or a commit.
  */
 internal class ContactPictureStore(
     private val preferences: SharedPreferences,
@@ -51,25 +51,25 @@ internal class ContactPictureStore(
 ) {
     private val bytes = ContactPictureBytes(preferences, deleteDirectory)
 
-    /** Memory-backed preference lookup: composition never touches the filesystem. */
+    /** What readers see: the records as last committed, so they never take [lock] a writer holds across a commit. */
+    val records = CommittedContactDetails(preferences)
+
+    /** Memory-backed lookup of the committed record: composition never touches the filesystem or [lock]. */
     fun reference(
         account: String?,
         contact: String,
-    ): ContactPictureReference? =
-        synchronized(lock) {
-            val key = key(account, contact) ?: return@synchronized null
-            val file = preferences.getString(key, null)?.takeIf { FILE_NAME.matches(it) } ?: return@synchronized null
+    ): ContactPictureReference? {
+        val key = key(account, contact) ?: return null
+        return records[key]?.takeIf(FILE_NAME::matches)?.let { file ->
             ContactPictureReference(owner(account!!), digest(contact.trim().lowercase(java.util.Locale.ROOT)), file)
         }
+    }
 
     /** Resolve only the current immutable file for this opaque account/contact, including replaced handles. */
     fun current(reference: ContactPictureReference): ContactPictureReference? =
-        synchronized(lock) {
-            preferences
-                .getString(CONTACT_PICTURE_PREFIX + reference.owner + ":" + reference.contact, null)
-                ?.takeIf(FILE_NAME::matches)
-                ?.let { reference.copy(fileName = it) }
-        }
+        records[CONTACT_PICTURE_PREFIX + reference.owner + ":" + reference.contact]
+            ?.takeIf(FILE_NAME::matches)
+            ?.let { reference.copy(fileName = it) }
 
     /** Hash comparison keeps active display ownership separate from notification reads for signed-in accounts. */
     fun belongsToAccount(
@@ -81,18 +81,12 @@ internal class ContactPictureStore(
     fun hasChoice(
         account: String,
         contact: String,
-    ): Boolean =
-        synchronized(lock) {
-            key(account, contact)?.let(preferences::contains) == true
-        }
+    ): Boolean = key(account, contact)?.let(records::contains) == true
 
     /** Reads only a currently selected, bounded file owned by this exact account/contact record. */
     fun read(reference: ContactPictureReference): ByteArray? {
         val record = CONTACT_PICTURE_PREFIX + reference.owner + ":" + reference.contact
-        val selected =
-            synchronized(lock) {
-                FILE_NAME.matches(reference.fileName) && preferences.getString(record, null) == reference.fileName
-            }
+        val selected = FILE_NAME.matches(reference.fileName) && records[record] == reference.fileName
         // Committed files are immutable, so a removal racing this read only yields the public fallback.
         val file = File(File(root, reference.owner), reference.fileName)
         if (!selected || !file.isFile || file.length() !in 1..MAX_BYTES.toLong()) return null
@@ -144,10 +138,11 @@ internal class ContactPictureStore(
         val prefix = CONTACT_PICTURE_PREFIX + owner(account) + ":"
         val keys = preferences.all.keys.filter { it.startsWith(prefix) }
         val previous = keys.associateWith { preferences.getString(it, null) }
+        records.loadLocked()
         val edit = preferences.edit()
         keys.forEach(edit::remove)
         val committed = edit.commit()
-        if (!committed) restore(previous)
+        if (committed) records.publishLocked() else restore(previous)
         return committed
     }
 
@@ -184,6 +179,7 @@ internal class ContactPictureStore(
         val nicknameKey = requireNotNull(ContactNicknamePreferences.preferenceKey(account, contact))
         val notesKey = requireNotNull(ContactNotesPreferences.preferenceKey(account, contact))
         val previous = listOf(pictureKey, nicknameKey, notesKey).associateWith { preferences.getString(it, null) }
+        records.loadLocked()
         val edit =
             preferences
                 .edit()
@@ -195,7 +191,12 @@ internal class ContactPictureStore(
             is ContactPictureChange.Replace -> edit.putString(pictureKey, checkNotNull(prepared).name)
         }
         val committed = edit.commit()
-        if (committed) prepared?.let(bytes::releaseLocked) else restore(previous)
+        if (committed) {
+            prepared?.let(bytes::releaseLocked)
+            records.publishLocked()
+        } else {
+            restore(previous)
+        }
         return if (committed) bytes.unreferencedLocked(File(root, owner(account))) else null
     }
 
@@ -211,6 +212,8 @@ internal class ContactPictureStore(
         private const val CLEARED = "cleared"
         private const val LOG_TAG = "ContactPictureStore"
         private val FILE_NAME = Regex("[a-f0-9-]{36}\\.png")
+
+        /** Serializes writers' preference reads and commits; readers use [records] instead. */
         internal val lock = Any()
 
         /** Both encoded length and decoded geometry are checked before any image allocation. */
@@ -265,7 +268,7 @@ internal class ContactPictureStore(
     }
 }
 
-private const val CONTACT_PICTURE_PREFIX = "contact_picture:"
+internal const val CONTACT_PICTURE_PREFIX = "contact_picture:"
 
 /** Byte-level file work for one store; only the methods named `Locked` expect [ContactPictureStore.lock]. */
 private class ContactPictureBytes(
@@ -364,9 +367,13 @@ internal fun clearContactPrivateDetails(
 ): Boolean {
     val (nicknamesChanged, revoked) =
         synchronized(ContactPictureStore.lock) {
+            pictures.records.loadLocked()
             val changed = ContactNicknamePreferences.clearAllForAccount(preferences, account)
-            ContactNotesPreferences.clearAllForAccount(preferences, account)
-            changed to pictures.revokeAccountLocked(account)
+            val notesChanged = ContactNotesPreferences.clearAllForAccount(preferences, account)
+            val revoked = pictures.revokeAccountLocked(account)
+            // A revoke publishes on its own, but committed name and notes removals still need publishing.
+            if (changed || notesChanged) pictures.records.publishLocked()
+            changed to revoked
         }
     if (revoked) pictures.removeAccountBytes(account) else ContactPictureStore.logSurvivingRecords()
     return nicknamesChanged
