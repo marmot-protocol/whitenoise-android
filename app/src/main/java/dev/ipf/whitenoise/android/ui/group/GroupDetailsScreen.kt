@@ -325,8 +325,9 @@ internal fun GroupDetailsScreen(
         }
         LaunchedEffect(autoOpenAddMember, canAdministerMembers) {
             if (autoOpenAddMember && canAdministerMembers) {
-                addMemberAutoOpened = true
-                showAddMember = true
+                // While an earlier change is still committing the picker can't be used, so land on details instead.
+                addMemberAutoOpened = !controller.mutationInFlight
+                showAddMember = addMemberAutoOpened
                 onAutoOpenAddMemberConsumed()
             }
         }

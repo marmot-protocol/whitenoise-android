@@ -18,7 +18,7 @@ import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 /**
  * The Add members picker's staged recipients and initial admin roles. The picker closes as soon as an invitation is
  * accepted, so the conversation owns this draft: a failed invitation can be retried with the same choices even after
- * the picker returned to the chat. The draft clears once the authoritative roster shows every staged person and role.
+ * the picker returned to the chat. People leave the draft once the authoritative roster shows them.
  */
 @Stable
 internal class GroupAddMemberDraft(
@@ -49,21 +49,18 @@ internal fun rememberGroupAddMemberDraft(
             selection.none { it.accountIdHex.equals(admin, ignoreCase = true) }
         }
     }
-    // Optimistic pending rows do not establish that the invitation succeeded; only the authoritative roster does.
-    val applied =
-        controller.memberRosterState == GroupRosterLoadState.READY &&
-            selection.isNotEmpty() &&
-            selection.all { selected ->
+    // Only the authoritative roster shows who joined; optimistic pending rows do not. A partial success drops the
+    // people who joined and keeps the rest staged for a retry.
+    val rosterReady = controller.memberRosterState == GroupRosterLoadState.READY
+    LaunchedEffect(rosterReady, controller.members, controller.mutationInFlight) {
+        if (!rosterReady || controller.mutationInFlight) return@LaunchedEffect
+        val joined =
+            selection.filter { selected ->
                 controller.members.any { it.memberIdHex.equals(selected.accountIdHex, ignoreCase = true) }
-            } &&
-            adminSelection.all { admin ->
-                controller.group.admins.any { it.equals(admin, ignoreCase = true) }
             }
-    LaunchedEffect(applied, controller.mutationInFlight) {
-        if (applied && !controller.mutationInFlight) {
-            selection.clear()
-            adminSelection.clear()
-        }
+        if (joined.isEmpty()) return@LaunchedEffect
+        selection.removeAll(joined)
+        adminSelection.removeAll { admin -> joined.any { it.accountIdHex.equals(admin, ignoreCase = true) } }
     }
     return remember(reviewOpen, selection, adminSelection) {
         GroupAddMemberDraft(reviewOpen, selection, adminSelection)

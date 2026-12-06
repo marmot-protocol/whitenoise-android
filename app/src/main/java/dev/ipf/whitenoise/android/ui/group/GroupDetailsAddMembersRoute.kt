@@ -14,7 +14,10 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
 
-/** The Add members child route of the details screen. Recomposes with the screen, so its state reads keep their timing. */
+/**
+ * The Add members child route of the details screen. Recomposes with the screen, so its state reads keep their
+ * timing.
+ */
 @Suppress("FunctionNaming")
 @Composable
 @NonRestartableComposable

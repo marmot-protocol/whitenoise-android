@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -35,6 +36,8 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
+import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_HEX
+import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -130,6 +133,11 @@ class GroupInviteRetrySelectionTest {
                 assertEquals(true, fixture.controller.mutationInFlight)
             }
             composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).assertDoesNotExist()
+            // Asking for Add member again while the commit runs lands on details, not on a picker that can't be left.
+            composeRule.runOnIdle { detailsOpen.value = true }
+            composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsDisplayed()
+            composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+            composeRule.runOnIdle { detailsOpen.value = false }
 
             composeRule.runOnIdle { fixture.reply.complete(Unit) }
             awaitController { !fixture.controller.mutationInFlight }
@@ -142,6 +150,48 @@ class GroupInviteRetrySelectionTest {
             composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
             awaitController { fixture.calls.size == 2 && !fixture.controller.mutationInFlight }
             assertEquals(List(2) { listOf(PEER) to listOf(PEER) }, fixture.calls)
+        } finally {
+            fixture.reply.complete(Unit)
+            fixture.controller.onCleared()
+        }
+    }
+
+    /** A partial success drops the person who joined from the draft and keeps the skipped one staged for a retry. */
+    @Test
+    fun partialSuccessKeepsOnlyTheSkippedRecipientStaged() {
+        val fixture = Fixture(succeed = true)
+        val peerName =
+            dev.ipf.whitenoise.android.core.IdentityFormatter
+                .short(REVIEW_FIRST_MEMBER_NPUB, prefix = 10, suffix = 8)
+        lateinit var draft: GroupAddMemberDraft
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    draft = rememberGroupAddMemberDraft(fixture.controller, fixture.state.activeAccountRef)
+                    GroupDetailsScreen(
+                        fixture.state,
+                        fixture.controller,
+                        onBack = {},
+                        onLeft = {},
+                        addMemberDraft = draft,
+                    )
+                }
+            }
+            composeRule.runOnIdle {
+                draft.selection += RecipientSearch.Candidate(SKIPPED, "", REVIEW_SECOND_MEMBER_NPUB)
+            }
+            composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
+            selectAdmin(peerName)
+            composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
+            awaitController { fixture.calls.size == 1 }
+            composeRule.runOnIdle { fixture.reply.complete(Unit) }
+            // The native writer adds only PEER, as MDK does when a recipient has no usable key package.
+            awaitController { !fixture.controller.mutationInFlight && draft.selection.size == 1 }
+            composeRule.runOnIdle {
+                assertEquals(setOf(SKIPPED, PEER), fixture.calls.single().first.toSet())
+                assertEquals(listOf(SKIPPED), draft.selection.map { it.accountIdHex })
+                assertEquals(emptyList<String>(), draft.adminSelection.toList())
+            }
         } finally {
             fixture.reply.complete(Unit)
             fixture.controller.onCleared()
@@ -293,5 +343,6 @@ class GroupInviteRetrySelectionTest {
     private companion object {
         val context: Context = ApplicationProvider.getApplicationContext()
         const val PEER = REVIEW_FIRST_MEMBER_HEX
+        const val SKIPPED = REVIEW_SECOND_MEMBER_HEX
     }
 }

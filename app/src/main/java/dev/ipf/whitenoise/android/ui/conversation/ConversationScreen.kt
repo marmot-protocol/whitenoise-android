@@ -155,11 +155,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
-// One combined limit for every composer intake path, media and documents together (#2576). Sends are
-// split into bounded chunks, so the count no longer bounds a single message's payload.
-// A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
-internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
-
 /** Renders one account-owned conversation and coordinates its route-stable presentation. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -2234,7 +2229,8 @@ internal fun ConversationScreen(
         )
     // Capture the entry revision so a later accepted dictation transcript rehydrates text/selection
     // without being mistaken for a restored draft and reopening the IME.
-    val composerDictationRevisionOnEntry = rememberComposerDictationRevisionOnEntry(controller.group.groupIdHex, composerDictationRevision)
+    val composerDictationRevisionOnEntry =
+        rememberComposerDictationRevisionOnEntry(controller.group.groupIdHex, composerDictationRevision)
     val composerTextState =
         rememberComposerTextState(
             draftKey = composerDraftOwnerKey(draftAccountRef, controller.group.groupIdHex),
