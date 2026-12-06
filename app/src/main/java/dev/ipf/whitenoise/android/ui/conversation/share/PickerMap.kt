@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ internal class PickerMapController {
     /** Ends any fling or camera animation so its frames cannot count as a manual pan. */
     fun stopMotion() {
         map?.cancelTransitions()
+        map?.cancelAllVelocityAnimations()
     }
 
     /** Moves the camera to [location], or once the map is ready if it is still loading. */
@@ -132,7 +134,8 @@ private class PickerMapLifecycle(
 
 /**
  * The picker's map. It requests only the tiles and fonts allowed by [PickerMapRequestPolicy], keeps
- * no tile cache on disk, and makes no request at all when [online] is false. [onUserPan] receives
+ * no tile cache on disk, and makes no request at all when [online] is false or the disk cache
+ * could not be turned off. [onUserPan] receives
  * the new center while the user drags the map; camera moves made by the app do not count.
  */
 @Suppress("FunctionNaming")
@@ -146,9 +149,11 @@ internal fun PickerMap(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val palette = pickerMapPalette()
-    val styleJson = remember(palette, online) { pickerMapStyleJson(palette, online) }
-    val currentOnUserPan by rememberUpdatedState(onUserPan)
     val mapView = remember { createPickerMapView(context) }
+    val tileCacheDisabled by pickerMapTileCacheDisabled.collectAsState()
+    val loadsMapData = online && tileCacheDisabled
+    val styleJson = remember(palette, loadsMapData) { pickerMapStyleJson(palette, loadsMapData) }
+    val currentOnUserPan by rememberUpdatedState(onUserPan)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
 
     DisposableEffect(mapView, lifecycleOwner) {

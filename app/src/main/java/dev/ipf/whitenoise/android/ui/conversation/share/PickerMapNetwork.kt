@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.share
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -15,17 +18,25 @@ import org.maplibre.android.offline.OfflineManager
 private const val PICKER_MAP_USER_AGENT = "MapLibre"
 private const val HTTP_FORBIDDEN = 403
 
+private const val TILEJSON_PATH = "/planet"
 private val TILE_PATH = Regex("""^/planet/[^/]+/(\d+)/\d+/\d+\.pbf$""")
+private val GLYPH_PATH = Regex("""^/fonts/[^/]+/\d+-\d+\.pbf$""")
 
 /**
- * Whether the picker may send [url]. Only HTTPS requests to [PICKER_MAP_HOST] pass, and a vector
- * tile passes only at or below [PICKER_MAX_TILE_ZOOM], so a deeper zoom can never narrow the area
- * the server sees.
+ * Whether the picker may send [url]. Only HTTPS requests to [PICKER_MAP_HOST] for the TileJSON, a
+ * font range or a vector tile pass, and a tile passes only at or below [PICKER_MAX_TILE_ZOOM], so
+ * no request can narrow the area the server sees.
  */
 internal fun isAllowedPickerMapRequest(url: HttpUrl): Boolean {
     if (!url.isHttps || url.host != PICKER_MAP_HOST || url.port != HTTPS_PORT) return false
-    val tileZoom = TILE_PATH.matchEntire(url.encodedPath)?.groupValues?.get(1)
-    return tileZoom == null || (tileZoom.toIntOrNull() ?: Int.MAX_VALUE) <= PICKER_MAX_TILE_ZOOM
+    val path = url.encodedPath
+    val tileZoom =
+        TILE_PATH
+            .matchEntire(path)
+            ?.groupValues
+            ?.get(1)
+            ?.toIntOrNull()
+    return path == TILEJSON_PATH || GLYPH_PATH.matches(path) || (tileZoom != null && tileZoom <= PICKER_MAX_TILE_ZOOM)
 }
 
 private const val HTTPS_PORT = 443
@@ -56,35 +67,55 @@ internal class PickerMapRequestPolicy : Interceptor {
     }
 }
 
-private object PickerMapRuntime {
-    @Volatile private var initialized = false
+private object PickerMapRuntime : OfflineManager.FileSourceCallback {
+    private var initialized = false
+    private var limitPending = false
+    private val diskCacheOff = MutableStateFlow(false)
+
+    /** True once MapLibre confirmed a zero-size ambient cache, so tiles stay only in memory. */
+    val tileCacheDisabled: StateFlow<Boolean> = diskCacheOff.asStateFlow()
 
     @Synchronized
     fun ensure(context: Context) {
-        if (initialized) return
         val app = context.applicationContext
-        MapLibre.getInstance(app)
-        HttpRequestUtil.setLogEnabled(false)
-        HttpRequestUtil.setPrintRequestUrlOnFailure(false)
-        HttpRequestUtil.setOkHttpClient(
-            OkHttpClient
-                .Builder()
-                .cache(null)
-                .addInterceptor(PickerMapRequestPolicy())
-                .build(),
-        )
-        // No map data is kept on the device: a zero-size ambient cache holds tiles only in memory.
-        OfflineManager.getInstance(app).setMaximumAmbientCacheSize(0, IgnoreFileSourceResult)
-        initialized = true
+        if (!initialized) {
+            MapLibre.getInstance(app)
+            HttpRequestUtil.setLogEnabled(false)
+            HttpRequestUtil.setPrintRequestUrlOnFailure(false)
+            HttpRequestUtil.setOkHttpClient(
+                OkHttpClient
+                    .Builder()
+                    .cache(null)
+                    // A redirect would skip the request policy, so it fails instead.
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .addInterceptor(PickerMapRequestPolicy())
+                    .build(),
+            )
+            initialized = true
+        }
+        if (diskCacheOff.value || limitPending) return
+        // The map stays offline until this succeeds; a failure is retried the next time the picker opens.
+        limitPending = true
+        OfflineManager.getInstance(app).setMaximumAmbientCacheSize(0, this)
+    }
+
+    @Synchronized
+    override fun onSuccess() {
+        limitPending = false
+        diskCacheOff.value = true
+    }
+
+    @Synchronized
+    override fun onError(message: String) {
+        limitPending = false
     }
 }
 
-private object IgnoreFileSourceResult : OfflineManager.FileSourceCallback {
-    override fun onSuccess() = Unit
-
-    // The cache limit is best effort: a failure leaves at most MapLibre's default cache in place.
-    override fun onError(message: String) = Unit
-}
-
-/** Prepares the map renderer once per process with the picker's network policy and no tile cache. */
+/**
+ * Prepares the map renderer with the picker's network policy and requests a zero-size tile cache.
+ * Until [pickerMapTileCacheDisabled] is true the picker must not load map data.
+ */
 internal fun ensurePickerMapRuntime(context: Context) = PickerMapRuntime.ensure(context)
+
+internal val pickerMapTileCacheDisabled: StateFlow<Boolean> get() = PickerMapRuntime.tileCacheDisabled

@@ -28,6 +28,10 @@ class PickerMapPrivacyTest {
         assertFalse(allowed("https://$PICKER_MAP_HOST:8443/planet"))
         assertFalse(allowed("https://tile.openstreetmap.org/14/8800/5373.png"))
         assertFalse(allowed("https://evil.$PICKER_MAP_HOST.example/planet"))
+        assertFalse(allowed("https://$PICKER_MAP_HOST/custom/15/17600/10746.pbf"))
+        assertFalse(allowed("https://$PICKER_MAP_HOST/planet/20261201_001001_pt/15/17600/10746.mvt"))
+        assertFalse(allowed("https://$PICKER_MAP_HOST/styles/liberty"))
+        assertFalse(allowed("https://$PICKER_MAP_HOST/"))
     }
 
     /** A blocked request is answered locally, and an allowed one carries no identifying headers. */
