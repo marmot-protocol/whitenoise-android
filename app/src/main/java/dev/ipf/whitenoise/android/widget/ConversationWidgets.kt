@@ -30,6 +30,10 @@ import java.util.concurrent.atomic.AtomicLong
 internal object ConversationWidgets {
     private val refreshEpoch = AtomicLong()
 
+    /**
+     * Keeps the placed widgets in step with [state] for the life of the process: screen-off and unlock broadcasts
+     * blank them, a privacy change blanks them at once and refreshes, and settled row changes redraw them.
+     */
     fun observe(
         application: WhiteNoiseApplication,
         state: WhiteNoiseAppState,
@@ -58,6 +62,7 @@ internal object ConversationWidgets {
         application.applicationScope.launch(Dispatchers.Main) {
             collectWidgetRefreshes(
                 widgetRefreshSignals(state),
+                redact = { redact(application) },
             ) { redactFirst -> refresh(application, state, redactFirst) }
         }
     }
