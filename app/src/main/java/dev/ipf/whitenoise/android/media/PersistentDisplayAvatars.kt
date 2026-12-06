@@ -288,12 +288,14 @@ internal class PersistentDisplayAvatars(
     /** Runs after publication. Point reads never scan the cache directory. */
     fun prune() {
         synchronized(lock) {
-            val files = cacheFiles()
-            var total = files.sumOf(File::length)
-            files.sortedBy(File::lastModified).forEach { file ->
+            val sizes = cacheFiles().associateWith(File::length)
+            var total = sizes.values.sum()
+            if (total <= MAX_BYTES) return
+            // Read each modification time once. A comparator that reads it per comparison stats
+            // files O(n log n) times and can see a time change in the middle of the sort.
+            sizes.keys.associateWith(File::lastModified).entries.sortedBy { it.value }.forEach { (file, _) ->
                 if (total <= MAX_BYTES) return
-                val size = file.length()
-                if (file.delete()) total -= size
+                if (file.delete()) total -= sizes.getValue(file)
             }
         }
     }
