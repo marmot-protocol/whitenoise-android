@@ -40,6 +40,11 @@ dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAnd
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#rowAlignmentDuringFarSnapKeepsRectListConsistent
 dev.ipf.whitenoise.android.ui.conversation.messages.ReportMessageImeTest#sendsFromPinnedFooterAboveRealIme
 
+# #4802: an unsigned notification tap opens a chat only for the account its token was issued for.
+dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapOpensTheChatOfTheAccountThatIssuedTheToken
+dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapNamingAnotherAccountResolvesToNoTarget
+dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapWithAnUnknownTokenResolvesToNoTarget
+
 # Added masks must leave real keyboard forms unlayered and preserve their viewport/actions.
 dev.ipf.whitenoise.android.ui.common.ScrollEdgeFadeImeAndroidTest#activityFormRemovesMaskForRealKeyboardAndRestoresItAfterHide
 dev.ipf.whitenoise.android.ui.common.ScrollEdgeFadeImeAndroidTest#sheetFormUsesItsOwnKeyboardWindowWithoutMovingTheFooterIntoIme
@@ -238,8 +243,3 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedAttachmentPlayerDeviceTest#quar
 
 # Unchanged-corpus production startup, unpaced throughput and separate memory observations.
 dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measureProductionCostsOnUnchangedCorpus
-
-# #4802: an unsigned notification tap opens a chat only for the account its token was issued for.
-dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapOpensTheChatOfTheAccountThatIssuedTheToken
-dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapNamingAnotherAccountResolvesToNoTarget
-dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest#deliveredTapWithAnUnknownTokenResolvesToNoTarget
