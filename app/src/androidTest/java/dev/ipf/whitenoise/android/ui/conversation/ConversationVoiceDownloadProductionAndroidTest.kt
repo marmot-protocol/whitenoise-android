@@ -901,8 +901,11 @@ internal class InstrumentedTimelineSubscription(
 
     /** Publishes one complete authoritative window to the real controller. */
     fun emit(page: TimelinePageFfi) {
-        check(windows.trySend(page).isSuccess)
+        check(tryEmit(page))
     }
+
+    /** Publishes [page] unless the consumer already closed this stream. */
+    fun tryEmit(page: TimelinePageFfi): Boolean = windows.trySend(page).isSuccess
 }
 
 /** Stable group state that remains suspended until the controller disposes it. */

@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -15,6 +16,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Real-engine check for the live auto-read lane (#4813) on the production ConversationScreen.
@@ -27,6 +29,12 @@ class ConversationLiveAutoReadDeviceTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    /** Streams speech opened for itself; each closes on Stop without touching the visible chat's stream. */
+    private val speechStreams = CopyOnWriteArrayList<InstrumentedTimelineSubscription>()
+
+    /** Arrivals in the latest published window, after the fixture's history. */
+    private var published: List<TimelineMessageRecordFfi> = emptyList()
+
     /** An arrival is read aloud by the real engine after consent, and a reader Stop keeps the next one quiet. */
     @Test
     fun anArrivalInAnOpenReadChatIsSpokenUntilTheReaderStops() {
@@ -37,6 +45,12 @@ class ConversationLiveAutoReadDeviceTest {
         val group = fixture.controller.group.groupIdHex
         val enginePreferences = state.readAloud.ttsEnginePreferences
         val previousEngine = enginePreferences.selectedEngine()
+        val visibleStreams = checkNotNull(state.liveSubscriptionOverrides.conversation)
+        state.liveSubscriptionOverrides.conversation =
+            ConversationLiveSubscriptions(
+                openTimeline = { _, _, _ -> InstrumentedTimelineSubscription(fixture.page()).also(speechStreams::add) },
+                openGroupState = visibleStreams.openGroupState,
+            )
         try {
             fixture.awaitLoaded()
             enginePreferences.setSelectedEngine(engine)
@@ -97,8 +111,13 @@ class ConversationLiveAutoReadDeviceTest {
         text: String,
     ): TimelineMessageRecordFfi = instrumentedTimelineRecord(index, idOffset, plaintext = text, media = null)
 
+    private fun InstrumentedConversationFixture.page(arrivals: List<TimelineMessageRecordFfi> = published) =
+        TimelinePageFfi(messages = records + arrivals, hasMoreBefore = false, hasMoreAfter = false)
+
     private fun InstrumentedConversationFixture.publish(vararg arrivals: TimelineMessageRecordFfi) {
-        subscription.emit(TimelinePageFfi(messages = records + arrivals, hasMoreBefore = false, hasMoreAfter = false))
+        published = arrivals.toList()
+        subscription.emit(page())
+        speechStreams.forEach { it.tryEmit(page()) }
     }
 }
 
