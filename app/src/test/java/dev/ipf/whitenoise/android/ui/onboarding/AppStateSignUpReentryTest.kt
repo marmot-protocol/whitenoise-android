@@ -47,6 +47,7 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Real AppState native adapters and app-root bootstrap re-entry preserve the accepted Sign Up owner. */
@@ -188,16 +189,17 @@ class AppStateSignUpReentryTest {
     /** A profile that differs from the one created with the account is published only once relay setup is ready. */
     @Test
     fun changedProfileIsPublishedOnlyAfterSetupIsReady() {
-        var ready = false
+        // The readiness read runs on an IO thread, so the flag needs a visible write.
+        val ready = AtomicBoolean(false)
         val f =
             SetupWaitFixture {
-                if (ready) AccountSetupReadinessFfi.NETWORK_READY else AccountSetupReadinessFfi.PUBLISHING
+                if (ready.get()) AccountSetupReadinessFfi.NETWORK_READY else AccountSetupReadinessFfi.PUBLISHING
             }
         val photo = ImageUploadDraft(byteArrayOf(1, 2), "image/jpeg", null, null, null)
         f.controller.submit(SignUpProfileDraft("Alice", "About", photo))
         idleUntil { f.readinessReads.get() > 0 }
         assertEquals(0, f.publications.get())
-        ready = true
+        ready.set(true)
         idleUntil { f.controller.stage == SignUpStage.Complete }
         assertEquals(1, f.publications.get())
     }
