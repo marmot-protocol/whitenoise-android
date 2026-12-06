@@ -304,7 +304,7 @@
     <string name="start_chat_not_on_white_noise">Tämä henkilö ei ole vielä White Noisessa</string>
     <string name="start_chat_not_on_white_noise_detail">Lähetä hänelle kutsu. Kun hän on asentanut ja avannut White Noisen, yritä uudelleen.</string>
     <string name="send_invite">Lähetä kutsu</string>
-    <string name="invite_message_personal">Olen %1$s White Noisessa, yksityisessä viestisovelluksessa, joka ei tarvitse puhelinnumeroa. Avaa kutsuni, niin voit lähettää minulle viestin: %3$s\nJulkinen avaimeni: %2$s</string>
+    <string name="invite_message_personal">Olen %1$s White Noisessa, yksityisessä viestisovelluksessa, joka ei tarvitse puhelinnumeroa. Asenna se, napauta Uusi keskustelu ja liitä avaimeni, niin voit lähettää minulle viestin: %2$s\nLataa: https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">Vastaanottaja ei ole kelvollinen Nostr-julkinen avain. Käytä npubia, profiililinkkiä tai hex-muotoista julkista avainta.</string>
     <string name="error_group_create_failed_retry">Salatun keskustelun käyttöönotossa tapahtui virhe. Tarkista yhteytesi ja yritä uudelleen.</string>
     <string name="error_no_group_members_selected">Yhtäkään valituista henkilöistä ei voitu lisätä. Pyydä heitä tarkistamaan keskusteluasetuksensa tai muokkaa valintaasi.</string>

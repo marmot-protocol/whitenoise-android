@@ -212,22 +212,6 @@
         "test_ids": [
           "NTF-058"
         ]
-      },
-      {
-        "surface": "intent:http",
-        "source": "app/src/main/AndroidManifest.xml",
-        "anchor": "http",
-        "test_ids": [
-          "SYS-006"
-        ]
-      },
-      {
-        "surface": "intent:https",
-        "source": "app/src/main/AndroidManifest.xml",
-        "anchor": "https",
-        "test_ids": [
-          "SYS-006"
-        ]
       }
     ],
     "manifest_permissions": [

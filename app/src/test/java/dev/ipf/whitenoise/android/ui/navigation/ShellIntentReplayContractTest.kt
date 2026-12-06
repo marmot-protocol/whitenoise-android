@@ -77,17 +77,21 @@ class ShellIntentReplayContractTest {
 
     private val liveActivities = mutableListOf<ActivityController<MainActivity>>()
 
+    /**
+     * A profile link opened during onboarding waits for Ready, survives an Activity recreation in between, and is
+     * presented once (#4186).
+     */
     @Test
-    fun personalBrowserInviteSurvivesOnboardingRecreationAndIsConsumedOnce() {
+    fun aProfileLinkOpenedDuringOnboardingSurvivesRecreationAndIsPresentedOnce() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val url = "whitenoise://profile/$INVITER_NPUB?from=invite"
-        val invite = Intent(Intent.ACTION_VIEW, Uri.parse(url), context, MainActivity::class.java)
+        val uri = Uri.parse("whitenoise://profile/$INVITER_NPUB")
+        val link = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java)
 
-        withLaunchedActivity(invite, initialPhase = AppPhase.Onboarding) { activity, fixture ->
+        withLaunchedActivity(link, initialPhase = AppPhase.Onboarding) { activity, fixture ->
             val app = fixture.appState
             assertNull(activity.get().intent.data)
             repeat(SETTLE_ROUNDS) { settle() }
-            assertNull(app.pendingProfileNpub)
+            assertNull("onboarding holds the link", app.pendingProfileNpub)
 
             relaunchWithCurrentIntent(activity)
             composeRule.runOnIdle { setPhase(app, AppPhase.Ready) }
@@ -96,11 +100,7 @@ class ShellIntentReplayContractTest {
 
             relaunchWithCurrentIntent(activity)
             repeat(SETTLE_ROUNDS) { settle() }
-            assertEquals(
-                "recreation must not queue the inviter again",
-                presentationId,
-                app.pendingProfilePresentationId,
-            )
+            assertEquals("recreation must not present it again", presentationId, app.pendingProfilePresentationId)
         }
     }
 
