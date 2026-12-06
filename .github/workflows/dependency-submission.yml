@@ -1,8 +1,10 @@
 name: Gradle dependency submission
 
+# develop is the default branch, so its graph backs Dependabot alerts; master
+# keeps the graph of the stable pins.
 on:
   push:
-    branches: [master]
+    branches: [develop, master]
 
 concurrency:
   group: dependency-submission-${{ github.ref }}
