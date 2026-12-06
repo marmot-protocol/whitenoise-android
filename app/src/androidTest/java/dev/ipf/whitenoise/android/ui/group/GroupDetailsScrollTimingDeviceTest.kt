@@ -116,7 +116,9 @@ class GroupDetailsScrollTimingDeviceTest {
     private fun report(frames: List<GroupDetailsFrameProbe.Frame>) {
         val missed = frames.count { it.durationNs > it.deadlineNs }
         val durations = frames.map { it.durationNs }.sorted()
+
         fun percentile(fraction: Double): Long = durations[ceil(durations.size * fraction).toInt() - 1]
+
         instrumentation.sendStatus(
             0,
             Bundle().apply {
@@ -156,17 +158,18 @@ class GroupDetailsScrollTimingDeviceTest {
         val baseRoster = conversationTimelineGroupRoster()
         val self = baseRoster.members.single()
         val members =
-            listOf(self) + (1 until MEMBERS).map { index ->
-                self.copy(
-                    memberIdHex = index.toString(16).padStart(PUBLIC_KEY_HEX_LENGTH, '0'),
-                    account = null,
-                    local = false,
-                    isAdmin = false,
-                    isSelf = false,
-                    npub = "npub-fixture-$index",
-                    displayName = "Member $index",
-                )
-            }
+            listOf(self) +
+                (1 until MEMBERS).map { index ->
+                    self.copy(
+                        memberIdHex = index.toString(16).padStart(PUBLIC_KEY_HEX_LENGTH, '0'),
+                        account = null,
+                        local = false,
+                        isAdmin = false,
+                        isSelf = false,
+                        npub = "npub-fixture-$index",
+                        displayName = "Member $index",
+                    )
+                }
         val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
         val state = conversationTimelineTestAppState(subscriptions)
         check(state.allowChatScreenshotsInChats) { "Group Details must allow the AMOLED morph to record its page." }
@@ -258,7 +261,10 @@ private class GroupDetailsFrameProbe(
     }
 
     /** Returns draws whose intended vsync falls within the measurement window. */
-    fun framesBetween(started: Long, ended: Long): List<Frame> = frames.filter { it.vsyncNs in started..<ended }
+    fun framesBetween(
+        started: Long,
+        ended: Long,
+    ): List<Frame> = frames.filter { it.vsyncNs in started..<ended }
 
     /** Marks the end of the measurement, requests a new draw and waits for its delivery. */
     fun flush(): Long {
