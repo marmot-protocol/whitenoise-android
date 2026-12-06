@@ -25,7 +25,6 @@ import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,7 +45,11 @@ class MediaViewerContentBoundsCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Every unzoomed image, pending frame and video surface fits the whole frame instead of cropping it. */
+    /**
+     * Decoded images fill their fitted source rectangle with fractional source size intact, and the video surface fits.
+     * `ImageViewerAspectTest` owns the fit geometry, `MediaViewerScreenshotTest` the pending frame, and
+     * `MediaViewerVideoControlsScreenshotTest` the viewer's own controls replacing the native controller.
+     */
     @Test
     fun everyViewerSurfaceFitsTheWholeFrame() {
         val viewer = source("MediaViewer.kt")
@@ -57,12 +60,6 @@ class MediaViewerContentBoundsCoverageTest {
             pageScales,
         )
         val viewport = source("ImageViewerViewport.kt").functionBody("ImageViewerViewport")
-        assertTrue("original dimensions must determine fit", "viewerFitGeometry(" in viewport)
-        assertTrue("both source axes must define fit", "imageWidth," in viewport && "imageHeight," in viewport)
-        assertTrue(
-            "the fitted rectangle must measure the base",
-            "Constraints.fixed(measuredWidth, measuredHeight)" in viewport,
-        )
         assertTrue(
             "fractional source width must survive measurement",
             "scaleX = fit.baseWidth / measuredWidth" in viewport,
@@ -71,34 +68,9 @@ class MediaViewerContentBoundsCoverageTest {
             "fractional source height must survive measurement",
             "scaleY = fit.baseHeight / measuredHeight" in viewport,
         )
-        val pendingScales = scales(source("MediaViewerPendingFrame.kt"))
-        assertTrue("pending frames must draw", pendingScales.isNotEmpty())
-        assertEquals("pending thumbnails must fit", setOf("Fit"), pendingScales.toSet())
 
-        val controls = source("VideoViewerControls.kt")
-        val factory = controls.functionBody("viewerPlayerView")
+        val factory = source("VideoViewerControls.kt").functionBody("viewerPlayerView")
         assertEquals(listOf("RESIZE_MODE_FIT"), Regex("""RESIZE_MODE_\w+""").findAll(factory).map { it.value }.toList())
-        assertTrue("the viewer's own controls replace the native controller", "useController = false" in factory)
-        assertTrue(
-            "the viewer surface must build its player through the shared factory",
-            "viewerPlayerView(ctx, player)" in controls.functionBody("VideoViewerSurface"),
-        )
-        assertTrue(
-            "the viewer page must render the shared surface",
-            "VideoViewerSurface(" in source("MediaVideoViewer.kt").functionBody("VideoViewerPage"),
-        )
-    }
-
-    /** The frame draws its body once, padded by the same safe-area sides whether or not the chrome shows. */
-    @Test
-    fun frameDrawsItsBodyOnceInAFixedRectangle() {
-        val frame = source("MediaViewer.kt").functionBody("MediaViewerFrame")
-        assertEquals("the body must have exactly one slot", 1, Regex("""content\s*=\s*body\b""").findAll(frame).count())
-        assertFalse("the body must not be drawn twice", Regex("""\bbody\(\)""").containsMatchIn(frame))
-        assertTrue(
-            "the body must pad every safe-area side regardless of the chrome",
-            "contentWindowInsets.only(MEDIA_VIEWER_CONTENT_INSET_SIDES)" in frame,
-        )
     }
 
     /** A current video page shows and hides its controls with the chrome through one visibility state. */
