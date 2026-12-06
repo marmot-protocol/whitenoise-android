@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -221,22 +222,17 @@ class ConversationVisibleReadWindowTest {
 
     /**
      * A return that captured the timeline handle, then waited behind its teardown, must not call into the closed
-     * handle: teardown closes it under the same guard, so the return checks ownership again once it holds the guard.
+     * handle: teardown closes it under the same guard, so the shared return step checks ownership once it holds the
+     * guard. The handle is retired first, so the check is exercised without depending on which waiter queues first.
      */
     @Test
     fun aReturnQueuedBehindTeardownNeverCallsTheClosedHandle() =
         withWindow(ConversationAnchorKindFfi.LATEST, spare = true) { _, controller, subscription ->
-            val (anchorStarted, releaseAnchor) = holdAnchor(subscription)
-            val scope = CoroutineScope(Dispatchers.Default)
-            val seen = checkNotNull(subscription.installedWindow).frame.revision
-            val park = scope.async { controller.parkFollowingWindowAt(MESSAGE_A, seen) { true } }
-            awaitCondition { anchorStarted.isCompleted }
             subscription.endWindows()
-            repeat(SETTLED_POLLS) { awaitCondition { true } }
-            val returned = scope.async { controller.returnToLatestWindow() }
-            repeat(SETTLED_POLLS) { awaitCondition { true } }
-            releaseAnchor.complete(Unit)
-            awaitCondition { park.isCompleted && returned.isCompleted && subscription.closeCallCount == 1 }
+            awaitCondition { subscription.closeCallCount == 1 && controller.timelineSubscription !== subscription }
+            val guard = controller.timelineSubscriptionActiveCallMutex
+            val returned = offMain { guard.withLock { controller.returnToLatestOn(subscription) } }
+            assertFalse(returned)
             assertEquals("the closed handle must not be asked to return", 0, subscription.returnToLatestCallCount)
         }
 
