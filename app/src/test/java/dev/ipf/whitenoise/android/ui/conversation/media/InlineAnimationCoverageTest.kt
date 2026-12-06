@@ -14,6 +14,14 @@ import java.io.File
  * platform image parser outside the isolated worker).
  */
 class InlineAnimationCoverageTest {
+    /** The image load holder binds its animation source to the row's account and reads only local bytes. */
+    @Test
+    fun imageLoadHolderAnimatesOnlyFromLocalBytes() {
+        val holder = source("MediaImageBubbles.kt").functionBody("rememberImageLoadState")
+        assertTrue("The image load holder must bind account/runtime", "rememberInlineAnimationSource(" in holder)
+        assertTrue("The image load holder promotion must only read local bytes", "localAttachmentBytes(" in holder)
+    }
+
     /** The GIPHY row hands its card an animation source that reads only the shared local byte cache. */
     @Test
     fun giphyRowAnimatesOnlyFromItsLocalByteCache() {
@@ -22,7 +30,7 @@ class InlineAnimationCoverageTest {
         assertTrue("imageRequest?.url?.let(giphyByteCache::get)" in giphy)
     }
 
-    /** Promotion asks for decorative, thumbnail-sized admission, fetches nothing and fences publication on cancel. */
+    /** Promotion decodes decoratively at thumbnail size, only while resumed, fetches nothing and fences cancel. */
     @Test
     fun sharedOwnerKeepsCodecAndLifetimeBoundaries() {
         val source = source("InlineAttachmentImage.kt")
@@ -30,6 +38,7 @@ class InlineAnimationCoverageTest {
             "MediaPipeline.decodeAnimatedDrawable(bytes, INLINE_ANIMATION_MAX_EDGE_PX, decorative = true)" in source,
         )
         assertTrue("currentCoroutineContext().ensureActive()" in source)
+        assertTrue("Lifecycle.State.RESUMED" in source)
         assertFalse("SafeHttpsGet" in source)
     }
 

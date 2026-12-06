@@ -154,6 +154,12 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue("attachmentPresentation.requestAttachmentTransfer(" in controller)
         assertTrue("attachmentPresentation.downloadAttachment(" in controller)
         assertTrue("appState.enqueueAttachmentDownload(request, priority)" in presentation)
+        val resolver = projectSource("state/AttachmentPlaintextResolver.kt").normalized()
+        val byteDownload =
+            resolver
+                .substringAfter("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(")
+                .substringBefore("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(")
+        assertFalse("Byte reads must not bypass the native-aware source resolver", "downloadMedia(" in byteDownload)
         val sourceDownload =
             projectSource("state/AttachmentControllerCache.kt").substringAfter(
                 "internal suspend fun ConversationController.downloadAttachmentSource(",
@@ -161,7 +167,20 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue(
             "File-backed consumers share the native-aware acquisition owner",
             "appState.downloadAttachmentPlaintextSource(" in sourceDownload &&
-                "memoizedAttachmentAcquisition(" in projectSource("state/AttachmentPlaintextResolver.kt"),
+                "memoizedAttachmentAcquisition(" in resolver,
+        )
+        val durableDownload =
+            projectSource("state/AppState.kt")
+                .normalized()
+                .substringAfter("internal suspend fun downloadAttachmentForDurableWork(")
+                .substringBefore("suspend fun bootstrap()")
+        assertTrue(
+            "Durable cache hits must close a source lease instead of materializing large byte arrays",
+            "downloadAttachmentPlaintextSource(" in durableDownload && ").use { }" in durableDownload,
+        )
+        assertFalse(
+            "File-backed consumers must receive the whole lease, never a budgeted refusal",
+            "nativeReadBudget" in sourceDownload || "nativeReadBudget" in durableDownload,
         )
         val retryDecision = worker.indexOf("if (shouldRetryAttachmentDownloadWork(")
         val terminalCleanup = worker.indexOf("intentStore.setInteractive(request, interactive = false)", retryDecision)
@@ -184,6 +203,19 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue(
             "Retained outgoing documents must preserve transfer state and encrypted-cache seeding",
             "requestAttachmentTransfer(" in retainedBranch && "retainedPlaintext = retained" in retainedBranch,
+        )
+    }
+
+    /** The native draft, not a screen-owned URI list, owns unsent attachment bytes. */
+    @Test
+    fun conversationAttachmentDraftSurvivesScreenDisposal() {
+        val disposal =
+            projectSource("ui/conversation/ConversationMediaDraft.kt")
+                .substringAfter("fun dispose()")
+                .substringBefore("private suspend fun preparePhoto")
+        assertFalse(
+            "screen disposal must not delete the authoritative native draft",
+            disposal.contains("stager.remove"),
         )
     }
 
