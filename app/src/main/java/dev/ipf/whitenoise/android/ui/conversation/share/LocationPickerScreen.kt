@@ -78,8 +78,13 @@ internal fun LocationPickerScreen(
         var selectedCenter by remember { mutableStateOf<SharedLocation?>(null) }
         val camera = remember { PickerMapController() }
 
+        fun onGestureStart() {
+            // A manual selection wins over any lookup still in flight, from the first touch movement.
+            lookups.retire()
+        }
+
         fun onUserPan(center: SharedLocation) {
-            // A manual selection wins over any lookup still in flight.
+            // Double-tap zoom has no gesture-start callback, so a reported pan retires the lookup too.
             lookups.retire()
             selectedCenter = center
         }
@@ -89,7 +94,7 @@ internal fun LocationPickerScreen(
             camera.stopMotion()
             lookups.start(lookup = { locationLookup(context, hasFineGrant) }) { current ->
                 selectedCenter = current
-                camera.animateTo(current)
+                camera.moveTo(current)
             }
         }
         LaunchedEffect(Unit) { centerOnCurrent() }
@@ -98,6 +103,7 @@ internal fun LocationPickerScreen(
             PickerMap(
                 controller = camera,
                 online = useDataConnection,
+                onGestureStart = ::onGestureStart,
                 onUserPan = ::onUserPan,
                 modifier = Modifier.fillMaxSize(),
             )

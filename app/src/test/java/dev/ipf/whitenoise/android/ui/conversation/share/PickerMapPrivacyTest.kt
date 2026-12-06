@@ -94,6 +94,16 @@ class PickerMapPrivacyTest {
         assertEquals("rgba(255, 255, 255, 1.000)", cssColor(-1))
     }
 
+    /** The client handed to MapLibre keeps no HTTP cache, follows no redirect and applies the policy. */
+    @Test
+    fun mapClientCachesNothingAndRefusesRedirects() {
+        val client = pickerMapHttpClient()
+        assertNull(client.cache)
+        assertFalse(client.followRedirects)
+        assertFalse(client.followSslRedirects)
+        assertTrue(client.interceptors.any { it is PickerMapRequestPolicy })
+    }
+
     private fun allowed(url: String) = isAllowedPickerMapRequest(url.toHttpUrl())
 
     private fun request(url: String) =

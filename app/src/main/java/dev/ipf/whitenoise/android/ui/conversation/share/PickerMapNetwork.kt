@@ -67,6 +67,17 @@ internal class PickerMapRequestPolicy : Interceptor {
     }
 }
 
+/** The client MapLibre uses for every map request: no HTTP cache, no redirects, the picker's policy. */
+internal fun pickerMapHttpClient(): OkHttpClient =
+    OkHttpClient
+        .Builder()
+        .cache(null)
+        // A redirect would skip the request policy, so it fails instead.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .addInterceptor(PickerMapRequestPolicy())
+        .build()
+
 private object PickerMapRuntime : OfflineManager.FileSourceCallback {
     private var initialized = false
     private var limitPending = false
@@ -82,16 +93,7 @@ private object PickerMapRuntime : OfflineManager.FileSourceCallback {
             MapLibre.getInstance(app)
             HttpRequestUtil.setLogEnabled(false)
             HttpRequestUtil.setPrintRequestUrlOnFailure(false)
-            HttpRequestUtil.setOkHttpClient(
-                OkHttpClient
-                    .Builder()
-                    .cache(null)
-                    // A redirect would skip the request policy, so it fails instead.
-                    .followRedirects(false)
-                    .followSslRedirects(false)
-                    .addInterceptor(PickerMapRequestPolicy())
-                    .build(),
-            )
+            HttpRequestUtil.setOkHttpClient(pickerMapHttpClient())
             initialized = true
         }
         if (diskCacheOff.value || limitPending) return

@@ -10,7 +10,8 @@ internal const val PICKER_MAP_HOST = "tiles.openfreemap.org"
 /**
  * The highest tile zoom the picker ever requests. One zoom-14 tile spans about 2.4 km at the
  * equator and 1.5 km at 50° latitude; the renderer overzooms these tiles for street-level views, so
- * the tile server learns only which squares of that size are on screen, never the picked point.
+ * the tile server learns which of these tiles are on screen, never the picked point. A view across a
+ * tile edge fetches two or four tiles, which narrows the viewed area to about one screen.
  */
 internal const val PICKER_MAX_TILE_ZOOM = 14
 

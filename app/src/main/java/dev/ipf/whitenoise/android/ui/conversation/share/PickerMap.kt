@@ -23,6 +23,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.gestures.MoveGestureDetector
+import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
@@ -48,14 +50,17 @@ internal class PickerMapController {
         map?.cancelAllVelocityAnimations()
     }
 
-    /** Moves the camera to [location], or once the map is ready if it is still loading. */
-    fun animateTo(location: SharedLocation) {
+    /**
+     * Moves the camera to [location] at once, or once the map is ready if it is still loading. The
+     * move is instant so no animation can stop partway and leave the pin away from [location].
+     */
+    fun moveTo(location: SharedLocation) {
         val target = LatLng(location.latitude, location.longitude)
         val ready = map
         if (ready == null) {
             pending = target
         } else {
-            ready.animateCamera(CameraUpdateFactory.newLatLngZoom(target, PICKER_ZOOM))
+            ready.moveCamera(CameraUpdateFactory.newLatLngZoom(target, PICKER_ZOOM))
         }
     }
 
@@ -69,6 +74,24 @@ internal class PickerMapController {
         map = null
         pending = null
     }
+}
+
+/** Reports only the start of a drag or pinch. */
+private class PickerGestureStart(
+    private val onStart: () -> Unit,
+) : MapLibreMap.OnMoveListener,
+    MapLibreMap.OnScaleListener {
+    override fun onMoveBegin(detector: MoveGestureDetector) = onStart()
+
+    override fun onMove(detector: MoveGestureDetector) = Unit
+
+    override fun onMoveEnd(detector: MoveGestureDetector) = Unit
+
+    override fun onScaleBegin(detector: StandardScaleGestureDetector) = onStart()
+
+    override fun onScale(detector: StandardScaleGestureDetector) = Unit
+
+    override fun onScaleEnd(detector: StandardScaleGestureDetector) = Unit
 }
 
 private fun LatLng.toSharedLocation() = SharedLocation(latitude, longitude, null)
@@ -135,14 +158,16 @@ private class PickerMapLifecycle(
 /**
  * The picker's map. It requests only the tiles and fonts allowed by [PickerMapRequestPolicy], keeps
  * no tile cache on disk, and makes no request at all when [online] is false or the disk cache
- * could not be turned off. [onUserPan] receives
- * the new center while the user drags the map; camera moves made by the app do not count.
+ * could not be turned off. [onGestureStart] runs as soon as a drag or pinch begins, before the
+ * camera reports any movement. [onUserPan] receives the new center while the user moves the map;
+ * camera moves made by the app do not count.
  */
 @Suppress("FunctionNaming")
 @Composable
 internal fun PickerMap(
     controller: PickerMapController,
     online: Boolean,
+    onGestureStart: () -> Unit,
     onUserPan: (SharedLocation) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -153,6 +178,7 @@ internal fun PickerMap(
     val tileCacheDisabled by pickerMapTileCacheDisabled.collectAsState()
     val loadsMapData = online && tileCacheDisabled
     val styleJson = remember(palette, loadsMapData) { pickerMapStyleJson(palette, loadsMapData) }
+    val currentOnGestureStart by rememberUpdatedState(onGestureStart)
     val currentOnUserPan by rememberUpdatedState(onUserPan)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
 
@@ -161,6 +187,9 @@ internal fun PickerMap(
         var userGesture = false
         mapView.getMapAsync { ready ->
             if (disposed) return@getMapAsync
+            // Gesture listeners run synchronously from the touch handler; camera callbacks arrive later.
+            ready.addOnMoveListener(PickerGestureStart { currentOnGestureStart() })
+            ready.addOnScaleListener(PickerGestureStart { currentOnGestureStart() })
             ready.addOnCameraMoveStartedListener { reason ->
                 userGesture = reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
             }

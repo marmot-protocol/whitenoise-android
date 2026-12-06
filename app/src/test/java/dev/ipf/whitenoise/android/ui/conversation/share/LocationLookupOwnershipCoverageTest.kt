@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The location picker moves the map only through [LocationLookupOwner]: a manual pan retires the
- * outstanding lookup, and an explicit locate stops earlier motion before it starts (#3719).
+ * The location picker moves the map only through [LocationLookupOwner]: a manual drag, pinch or pan
+ * retires the outstanding lookup, and an explicit locate stops earlier motion before it starts (#3719).
  */
 class LocationLookupOwnershipCoverageTest {
     private val picker = appModuleSource("$SHARE/LocationPickerScreen.kt")
@@ -24,6 +24,26 @@ class LocationLookupOwnershipCoverageTest {
         )
         val map = appModuleSource("$SHARE/PickerMap.kt").functionBody("PickerMap")
         assertTrue("only a user gesture counts as a manual pan", "REASON_API_GESTURE" in map)
+    }
+
+    /**
+     * A drag or pinch retires the lookup from MapLibre's synchronous gesture callbacks, so a lookup
+     * finishing before the first camera callback cannot move the map away from the user's pan.
+     */
+    @Test
+    fun gestureStartRetiresTheLookupBeforeCameraCallbacks() {
+        assertTrue("gesture start retires the lookup", "lookups.retire()" in picker.functionBody("onGestureStart"))
+        val map = appModuleSource("$SHARE/PickerMap.kt").functionBody("PickerMap")
+        assertTrue("drags report their start", "addOnMoveListener(" in map)
+        assertTrue("pinches report their start", "addOnScaleListener(" in map)
+    }
+
+    /** A locate moves the camera instantly, so a tap cannot stop it short of the shown location. */
+    @Test
+    fun locateMovesTheCameraWithoutAnimation() {
+        val controller = appModuleSource("$SHARE/PickerMap.kt")
+        assertTrue("locate uses an instant move", "moveCamera(" in controller.functionBody("moveTo"))
+        assertFalse("no animated camera move remains", "animateCamera(" in controller)
     }
 
     /** An explicit locate ends any fling or animation, then publishes only through the owner. */

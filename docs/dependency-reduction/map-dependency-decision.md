@@ -23,12 +23,15 @@ locations keep their local card and open the Maps link only when tapped.
 | Endpoint allowlist | `isAllowedPickerMapRequest` | Only HTTPS on port 443 to `tiles.openfreemap.org` leaves the app. Any other request gets a local 403. |
 | Fixed style | `pickerMapStyleJson` | The style is built in the app: one vector source and one font source, no sprite, raster or remote style URL. |
 | Request headers | `PickerMapRequestPolicy` | A generic `MapLibre` User-Agent, no Referer and no Cookie. |
-| No disk cache | `PickerMapRuntime` | The OkHttp cache is disabled and MapLibre's ambient cache is set to zero bytes. Tiles live only in renderer memory. |
+| No redirects | `pickerMapHttpClient` in PickerMapNetwork.kt | A redirect fails instead of reaching a URL the policy never checked. |
+| No disk cache | `PickerMapRuntime` | The OkHttp cache is disabled and MapLibre's ambient cache is set to zero bytes. The map loads no data until MapLibre confirms that limit. Tiles live only in renderer memory. |
 | Received cards | [LocationBubble.kt](../../app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationBubble.kt) | Receiving or displaying a location makes no map request. |
 
-The server still sees the device's IP address and which zoom-14 squares are on
-screen, so it learns the viewed area to roughly 1.5–2.5 km, not the picked
-point. OpenFreeMap states that it keeps no IP logs and is served through
+The server still sees the device's IP address and which zoom-14 tiles are on
+screen, but not the picked point. One tile spans roughly 1.5–2.5 km. The
+picker opens at camera zoom 16, so a view inside one tile reveals only that
+tile, while a view across a tile edge fetches two or four tiles and narrows the
+viewed area to about one screen (roughly 0.5–1 km). OpenFreeMap states that it keeps no IP logs and is served through
 Cloudflare. Hiding the IP needs a proxy the project operates; a lower cap
 reduces street detail. Either is a separate decision.
 
