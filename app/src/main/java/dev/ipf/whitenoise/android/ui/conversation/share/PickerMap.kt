@@ -130,6 +130,7 @@ private class PickerMapLifecycle(
  * no tile cache on disk, and makes no request at all when [online] is false. [onUserPan] receives
  * the new center while the user drags the map; camera moves made by the app do not count.
  */
+@Suppress("FunctionNaming")
 @Composable
 internal fun PickerMap(
     controller: PickerMapController,

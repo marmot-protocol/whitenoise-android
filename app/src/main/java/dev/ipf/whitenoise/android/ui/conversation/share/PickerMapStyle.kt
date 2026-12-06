@@ -16,8 +16,14 @@ internal const val PICKER_MAX_TILE_ZOOM = 14
 
 private const val TILEJSON_URL = "https://$PICKER_MAP_HOST/planet"
 private const val GLYPHS_URL = "https://$PICKER_MAP_HOST/fonts/{fontstack}/{range}.pbf"
-private const val SOURCE = "openmaptiles"
-private const val FONT = "Noto Sans Regular"
+internal const val PICKER_MAP_SOURCE = "openmaptiles"
+private const val STYLE_SPEC_VERSION = 8
+
+private const val ALPHA_SHIFT = 24
+private const val RED_SHIFT = 16
+private const val GREEN_SHIFT = 8
+private const val CHANNEL_MASK = 0xFF
+private const val CHANNEL_MAX = 255.0
 
 /** Map colors taken from the app theme, as ARGB integers. */
 internal data class PickerMapPalette(
@@ -42,126 +48,38 @@ internal fun pickerMapStyleJson(
     palette: PickerMapPalette,
     online: Boolean,
 ): String {
-    val background = layer("background", "background").put("paint", paint("background-color", palette.background))
-    val layers = JSONArray().put(background)
+    val background = mapLayer("background", "background").put("paint", mapPaint("background-color", palette.background))
+    val style = JSONObject().put("version", STYLE_SPEC_VERSION)
     if (!online) {
-        return JSONObject()
-            .put("version", 8)
+        return style
             .put("sources", JSONObject())
-            .put("layers", layers)
+            .put("layers", JSONArray().put(background))
             .toString()
     }
-    layers
-        .put(fill("park", "park", palette.park))
-        .put(fill("water", "water", palette.water))
-        .put(fill("building", "building", palette.building).put("minzoom", 14))
-        .put(road("road-minor", MINOR_CLASSES, palette.minorRoad, width = 0.5 to 10.0).put("minzoom", 12))
-        .put(road("road-major", MAJOR_CLASSES, palette.majorRoad, width = 0.8 to 14.0).put("minzoom", 5))
-        .put(boundary(palette.boundary))
-        .put(roadNames(palette))
-        .put(placeNames(palette))
-    return JSONObject()
-        .put("version", 8)
+    val vectorSource = JSONObject().put("type", "vector").put("url", TILEJSON_URL)
+    return style
         .put("glyphs", GLYPHS_URL)
-        .put("sources", JSONObject().put(SOURCE, JSONObject().put("type", "vector").put("url", TILEJSON_URL)))
-        .put("layers", layers)
+        .put("sources", JSONObject().put(PICKER_MAP_SOURCE, vectorSource))
+        .put("layers", addPickerMapDataLayers(JSONArray().put(background), palette))
         .toString()
 }
 
-private val MINOR_CLASSES = listOf("minor", "service", "track", "path")
-private val MAJOR_CLASSES = listOf("motorway", "trunk", "primary", "secondary", "tertiary")
-
-private fun layer(
+/** A style layer with [id] and [type] and no source. */
+internal fun mapLayer(
     id: String,
     type: String,
 ): JSONObject = JSONObject().put("id", id).put("type", type)
 
-private fun sourced(
-    id: String,
-    type: String,
-    sourceLayer: String,
-): JSONObject = layer(id, type).put("source", SOURCE).put("source-layer", sourceLayer)
-
-private fun paint(
+/** A paint object setting one color [property]. */
+internal fun mapPaint(
     property: String,
     color: Int,
 ): JSONObject = JSONObject().put(property, cssColor(color))
 
-private fun fill(
-    id: String,
-    sourceLayer: String,
-    color: Int,
-): JSONObject = sourced(id, "fill", sourceLayer).put("paint", paint("fill-color", color))
-
-private fun classFilter(classes: List<String>): JSONArray =
-    JSONArray()
-        .put("in")
-        .put(JSONArray().put("get").put("class"))
-        .put(JSONArray().put("literal").put(JSONArray(classes)))
-
-/** Interpolates exponentially between [atZoom5] and [atZoom18] as the camera zooms. */
-private fun byZoom(
-    atZoom5: Double,
-    atZoom18: Double,
-): JSONArray =
-    JSONArray()
-        .put("interpolate")
-        .put(JSONArray().put("exponential").put(1.5))
-        .put(JSONArray().put("zoom"))
-        .put(5)
-        .put(atZoom5)
-        .put(18)
-        .put(atZoom18)
-
-private fun road(
-    id: String,
-    classes: List<String>,
-    color: Int,
-    width: Pair<Double, Double>,
-): JSONObject =
-    sourced(id, "line", "transportation")
-        .put("filter", classFilter(classes))
-        .put("layout", JSONObject().put("line-cap", "round").put("line-join", "round"))
-        .put("paint", paint("line-color", color).put("line-width", byZoom(width.first, width.second)))
-
-private fun boundary(color: Int): JSONObject =
-    sourced("boundary", "line", "boundary")
-        .put("filter", JSONArray().put("==").put(JSONArray().put("get").put("admin_level")).put(2))
-        .put("paint", paint("line-color", color).put("line-width", 1).put("line-dasharray", JSONArray(listOf(3, 2))))
-
-private fun labelPaint(palette: PickerMapPalette): JSONObject =
-    paint("text-color", palette.label)
-        .put("text-halo-color", cssColor(palette.labelHalo))
-        .put("text-halo-width", 1.5)
-
-private fun labelLayout(size: Any): JSONObject =
-    JSONObject()
-        .put("text-field", JSONArray().put("get").put("name"))
-        .put("text-font", JSONArray().put(FONT))
-        .put("text-size", size)
-
-private fun roadNames(palette: PickerMapPalette): JSONObject =
-    sourced("road-name", "symbol", "transportation_name")
-        .put("minzoom", 13)
-        .put("layout", labelLayout(12).put("symbol-placement", "line"))
-        .put("paint", labelPaint(palette))
-
-private fun placeNames(palette: PickerMapPalette): JSONObject =
-    sourced("place-name", "symbol", "place")
-        .put(
-            "layout",
-            labelLayout(
-                JSONArray()
-                    .put("match")
-                    .put(JSONArray().put("get").put("class"))
-                    .put(JSONArray().put("city").put("town"))
-                    .put(15)
-                    .put(12),
-            ),
-        ).put("paint", labelPaint(palette))
-
 /** Formats an ARGB color as a CSS `rgba()` value the style specification accepts. */
 internal fun cssColor(argb: Int): String {
-    val alpha = "%.3f".format(Locale.ROOT, (argb ushr 24 and 0xFF) / 255.0)
-    return "rgba(${argb shr 16 and 0xFF}, ${argb shr 8 and 0xFF}, ${argb and 0xFF}, $alpha)"
+    val alpha = "%.3f".format(Locale.ROOT, (argb ushr ALPHA_SHIFT and CHANNEL_MASK) / CHANNEL_MAX)
+    val red = argb shr RED_SHIFT and CHANNEL_MASK
+    val green = argb shr GREEN_SHIFT and CHANNEL_MASK
+    return "rgba($red, $green, ${argb and CHANNEL_MASK}, $alpha)"
 }

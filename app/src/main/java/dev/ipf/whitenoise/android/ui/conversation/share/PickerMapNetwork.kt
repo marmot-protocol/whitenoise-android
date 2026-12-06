@@ -24,8 +24,8 @@ private val TILE_PATH = Regex("""^/planet/[^/]+/(\d+)/\d+/\d+\.pbf$""")
  */
 internal fun isAllowedPickerMapRequest(url: HttpUrl): Boolean {
     if (!url.isHttps || url.host != PICKER_MAP_HOST || url.port != HTTPS_PORT) return false
-    val tileZoom = TILE_PATH.matchEntire(url.encodedPath)?.groupValues?.get(1) ?: return true
-    return tileZoom.toIntOrNull()?.let { it <= PICKER_MAX_TILE_ZOOM } ?: false
+    val tileZoom = TILE_PATH.matchEntire(url.encodedPath)?.groupValues?.get(1)
+    return tileZoom == null || (tileZoom.toIntOrNull() ?: Int.MAX_VALUE) <= PICKER_MAX_TILE_ZOOM
 }
 
 private const val HTTPS_PORT = 443
