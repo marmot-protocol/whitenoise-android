@@ -7,7 +7,9 @@ import java.io.File
 
 /**
  * Invariant gate for #3289: every Android call to an MDK group change that can be refused as catching up or
- * undelivered goes through [runGroupChange], so the user is asked instead of seeing a bare failure.
+ * undelivered goes through [runGroupChange], so the user is asked instead of seeing a bare failure. What
+ * runGroupChange does with an answer is owned by `GroupChangeCommitLockTest` and `GroupDepartureQuestionTest`, and
+ * the chat-list handover's binding by `ChatListAdminHandoverQuestionTest`.
  */
 class GroupChangeAdmissionCoverageTest {
     /** Each guarded binding call sits inside a runGroupChange block opened a few lines above it. */
@@ -71,17 +73,6 @@ class GroupChangeAdmissionCoverageTest {
         }
     }
 
-    /** A chat-list handover can acknowledge a caution only for the binding that started it. */
-    @Test
-    fun chatListHandoverAdmissionRetainsItsBinding() {
-        val lines = source("state/ChatsControllerDeparture.kt").lines()
-        val header =
-            groupChangeBodies(lines)
-                .map { (body, start) -> lines.subList(start, body + 1).joinToString(" ") }
-                .single { "actionLabel = R.string.group_action_transfer_and_leave" in it }
-        assertTrue("the handover retry must use the captured chat-list binding", "stillWanted = isCurrent" in header)
-    }
-
     /** Start the existing distance bound at the callback body, excluding a multiline metadata argument list. */
     private fun groupChangeBodies(lines: List<String>): List<Pair<Int, Int>> =
         lines.indices.filter { "runGroupChange(" in lines[it] && "fun " !in lines[it] }.map { start ->
@@ -115,19 +106,6 @@ class GroupChangeAdmissionCoverageTest {
         assertEquals(listOf(5 to 0), groupChangeBodies(lines))
     }
 
-    /** The admission helper acknowledges exactly the two advisory refusals MDK lets a user override. */
-    @Test
-    fun admissionAcknowledgesBothAdvisoryRefusals() {
-        val helper = source("state/GroupChangeAdmission.kt")
-
-        assertTrue("acknowledgeGroupCatchingUp(" in helper)
-        assertTrue("acknowledgeGroupCommitUndelivered(" in helper)
-        assertTrue(
-            "a declined change must stay quiet",
-            "GroupChangeDeclinedException" in source("state/ErrorPresentation.kt"),
-        )
-    }
-
     /** Production Kotlin sources under the app package. */
     private fun sources(): List<File> =
         listOf(File("src/main/java"), File("app/src/main/java"))
@@ -135,13 +113,6 @@ class GroupChangeAdmissionCoverageTest {
             .walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .toList()
-
-    /** Reads one production source file under the app package. */
-    private fun source(path: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).firstOrNull(File::exists)?.readText() ?: error("Missing $path")
 
     private companion object {
         /** Binding methods whose MDK operation runs the group-change admission check (mdk#2258, mdk#2255). */

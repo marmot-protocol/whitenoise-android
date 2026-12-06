@@ -107,6 +107,14 @@ class ChatContextMenuScreenshotTest {
             composeRule.onNodeWithTag("chat.action.Delete", useUnmergedTree = true).assertExists()
         }
 
+    /** A direct chat this account has confirmed it left has nothing to forget, so it offers only the local delete. */
+    @Test
+    fun confirmedLeftDirectChatOffersOnlyTheLocalDelete() =
+        withOpenMenu(left = true, direct = true) {
+            composeRule.onNodeWithTag("chat.action.Abandon", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("chat.action.Delete", useUnmergedTree = true).assertExists()
+        }
+
     /** Renders the fixture and records its screenshot baseline. */
     @Suppress("LongParameterList")
     private fun capture(

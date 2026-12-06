@@ -206,37 +206,15 @@ class ConversationShortcutLifecycleCoverageTest {
     }
 
     /**
-     * The capture is saved to the owner store before native sign-out or wipe commits, so a process death
-     * before Android cleanup still leaves account-refresh retention a record of the departed channels.
+     * The capture runs before native sign-out or wipe commits, so a process death before Android cleanup still leaves
+     * account-refresh retention a record of the departed channels. What the capture saves, its unowned-channel guard
+     * and the abort when it cannot are owned by `AccountSignOutFailureTest`.
      */
     @Test
     fun signOutCaptureIsSavedBeforeNativeRevocation() {
-        val capture =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/PinnedShortcutLifecycle.kt")
-                .functionBody("captureAccountKnownGroupIds")
         val appState = appStateSource().readText()
-
-        val captureArgs = "appContext, accountRef, groupIds, includeUnscopedLegacy"
-        assertTrue(
-            "captureAccountKnownGroupIds must save the departing account's channel owners",
-            "recordDepartingConversationChannelOwners($captureArgs)" in capture,
-        )
-        assertTrue(
-            "captureAccountKnownGroupIds must guard incomplete multi-account reads against unowned :conv: channels",
-            "hasUnaccountedConversationNotificationChannels(appContext, accountRef, groupIds)" in capture,
-        )
-        val signOutBody = appState.functionBody("revokeAndFinishSignOutLocked")
-        val wipeBody = appState.functionBody("signOutAndWipeActiveAccountLocked")
-        assertCapturedBefore(signOutBody, "withRevokedPinnedTarget(")
-        assertCapturedBefore(wipeBody, "withRevokedPinnedTarget(")
-        assertTrue(
-            "revokeAndFinishSignOutLocked must abort before native work when channel capture fails",
-            "?: return OwnedSignOutCompletion(SignOutCompletion.AccountCleanupIncomplete)" in signOutBody,
-        )
-        assertTrue(
-            "signOutAndWipeActiveAccountLocked must abort before revocation when channel capture fails",
-            "captureAccountKnownGroupIds(wipedRef) ?: return null" in wipeBody,
-        )
+        assertCapturedBefore(appState.functionBody("revokeAndFinishSignOutLocked"), "withRevokedPinnedTarget(")
+        assertCapturedBefore(appState.functionBody("signOutAndWipeActiveAccountLocked"), "withRevokedPinnedTarget(")
     }
 
     /** Asserts [body] captures the departing account's groups before [nativeCall]. */
