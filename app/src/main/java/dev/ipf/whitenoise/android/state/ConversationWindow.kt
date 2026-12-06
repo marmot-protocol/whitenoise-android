@@ -59,14 +59,18 @@ internal data class InstalledConversationWindow(
     val page: TimelinePageFfi,
     val frame: ConversationWindowFrame,
 ) {
-    /** Whether this window follows the latest with nothing after it and [messageIdHex] is its newest message. */
+    /**
+     * Whether this window follows the latest with nothing after it and keeps [messageIdHex] in view as its newest
+     * message. [newestWhenSeen] covers a report the reader made of the newest row just before a newer one arrived.
+     */
     fun keepsNewestInView(
         messageIdHex: String,
         hasMoreAfter: Boolean,
+        newestWhenSeen: Boolean,
     ): Boolean =
         frame.anchor.kind == ConversationAnchorKindFfi.LATEST &&
             !hasMoreAfter &&
-            page.messages.lastOrNull()?.messageIdHex == messageIdHex
+            (newestWhenSeen || page.messages.lastOrNull()?.messageIdHex == messageIdHex)
 }
 
 /** Observable owner of the newest installed frame for one conversation controller. */
@@ -492,10 +496,13 @@ internal fun ConversationController.publishReadyTimelineSubscription(handle: Con
  * Optimistic rows carry local ids MDK never issued, so only a retained authoritative row is reported.
  * The newest message of a window that follows the latest is already kept in view, and anchoring it would park
  * the window and hold back every later row until it returned (#4805), so that report succeeds without a command.
+ * [newestWhenSeen] says the reader saw [messageIdHex] as the newest row, which still holds if a newer one arrived
+ * while the report waited.
  */
 internal suspend fun ConversationController.reportVisibleMessage(
     messageIdHex: String,
     expectedSubscription: ConversationTimelineSubscriptionHandle? = window.readySubscription,
+    newestWhenSeen: Boolean = false,
 ): Boolean =
     timelineSubscriptionActiveCallMutex.withLock {
         val handle = expectedSubscription ?: return@withLock false
@@ -505,7 +512,8 @@ internal suspend fun ConversationController.reportVisibleMessage(
                 !accountTeardownRequested && timelineSubscription === handle && window.readySubscription === handle
             }
         if (!ownsHandle() || !retainsTimelineRecord(messageIdHex)) return@withLock false
-        if (handle.latestInstalledWindow()?.keepsNewestInView(messageIdHex, hasMoreAfterTimeline) == true) {
+        val installed = handle.latestInstalledWindow()
+        if (installed?.keepsNewestInView(messageIdHex, hasMoreAfterTimeline, newestWhenSeen) == true) {
             return@withLock true
         }
         val anchored = withContext(Dispatchers.IO) { handle.setVisibleAnchor(messageIdHex) } ?: return@withLock false

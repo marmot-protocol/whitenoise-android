@@ -47,7 +47,7 @@
       {
         "surface": "A parked window is asked to return to the latest",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationPagingPrefetch.kt",
-        "anchor": "is NewestEdgeRequest.ReturnToLatest -> controller.returnToLatestWindow()",
+        "anchor": "is NewestEdgeRequest.ReturnToLatest -> controller.returnParkedWindowToLatest(request.revision)",
         "test_ids": [
           "CON-077"
         ]

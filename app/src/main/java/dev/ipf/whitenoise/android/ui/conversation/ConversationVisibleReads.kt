@@ -44,19 +44,25 @@ internal fun observeConversationVisibleReads(
                 appState.isConversationReadVisible(controller.boundAccountRef.orEmpty(), controller.group.groupIdHex)
             if (currentResumed && visible) {
                 currentReadAnchor()?.let {
-                    Triple(it, controller.latestChatListRow?.manuallyMarkedUnread, controller.window.readySubscription)
+                    val manuallyUnread = controller.latestChatListRow?.manuallyMarkedUnread
+                    VisibleRead(
+                        key = Triple(it, manuallyUnread, controller.window.readySubscription),
+                        newest = it == controller.newestRetainedMessageId(),
+                    )
                 }
             } else {
                 null
             }
-        }.distinctUntilChanged()
-            .filterNotNull()
-            .collect { (messageId, _, subscription) ->
+        }.filterNotNull()
+            // Whether the row is still the newest is carried with the read, never a reason to read again.
+            .distinctUntilChanged { old, new -> old.key == new.key }
+            .collect { read ->
+                val (messageId, _, subscription) = read.key
                 if (messageId.isNotBlank()) {
                     controller.markReadUpTo(messageId)
                     if (
                         (messageId != lastReportedMessageId || subscription !== lastReportedSubscription) &&
-                        controller.reportVisibleMessage(messageId, subscription)
+                        controller.reportVisibleMessage(messageId, subscription, newestWhenSeen = read.newest)
                     ) {
                         lastReportedMessageId = messageId
                         lastReportedSubscription = subscription
@@ -65,3 +71,13 @@ internal fun observeConversationVisibleReads(
             }
     }
 }
+
+/** One settled read: its dedupe [key] and whether its message was the newest retained row when the reader saw it. */
+private data class VisibleRead(
+    val key: Triple<String, Boolean?, ConversationTimelineSubscriptionHandle?>,
+    val newest: Boolean,
+)
+
+/** The newest row MDK issued, skipping optimistic rows whose local ids MDK never reports. */
+private fun ConversationController.newestRetainedMessageId(): String? =
+    timeline.lastOrNull { retainsTimelineRecord(it.record.messageIdHex) }?.record?.messageIdHex

@@ -10,7 +10,7 @@ import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.markPagingEvent
-import dev.ipf.whitenoise.android.state.returnToLatestWindow
+import dev.ipf.whitenoise.android.state.returnParkedWindowToLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -95,7 +95,7 @@ internal suspend fun collectNewerPagingRequests(
         .collect { request ->
             when (request) {
                 NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
-                is NewestEdgeRequest.ReturnToLatest -> controller.returnToLatestWindow()
+                is NewestEdgeRequest.ReturnToLatest -> controller.returnParkedWindowToLatest(request.revision)
                 NewestEdgeRequest.None -> Unit
             }
         }
