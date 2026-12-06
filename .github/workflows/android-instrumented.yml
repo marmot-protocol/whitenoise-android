@@ -247,6 +247,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationRetainedTranscriptFirstFrameAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchFirstFrameAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationDragSelectionPopupAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMenuImeHandoffAndroidTest.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnchoredDragSelection.kt'
       - 'config/range-selection-required-cases.txt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/DirectionalSwipe.kt'

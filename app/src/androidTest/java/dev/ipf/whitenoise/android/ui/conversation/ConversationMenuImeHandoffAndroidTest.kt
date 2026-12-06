@@ -132,8 +132,10 @@ class ConversationMenuImeHandoffAndroidTest {
         return controller
     }
 
-    private fun menuNodes(): Int =
-        composeRule.onAllNodesWithTag(MESSAGE_ACTION_MENU_TEST_TAG, useUnmergedTree = true).fetchSemanticsNodes().size
+    private fun menuNodes(): Int {
+        val menus = composeRule.onAllNodesWithTag(MESSAGE_ACTION_MENU_TEST_TAG, useUnmergedTree = true)
+        return menus.fetchSemanticsNodes().size
+    }
 
     /** Lets a focus change, and the keyboard hiding it would trigger, reach the window before asserting. */
     private fun settle() {
