@@ -62,6 +62,14 @@ class VoicePlaybackControllerFocusTest {
         VoicePlaybackController.attach(RuntimeEnvironment.getApplication())
         val mediaPlayer = TrackingVoicePlayer()
         primeActivePlayer(mediaPlayer)
+        var preparations = 0
+        setControllerField(
+            "playerFactory",
+            VoicePlaybackPlayer.Factory { _, _ ->
+                preparations += 1
+                TrackingVoicePlayer()
+            },
+        )
         val interruption = checkNotNull(VoicePlaybackController.pauseForInterruption())
         val paused = VoicePlaybackController.state.value
 
@@ -81,6 +89,7 @@ class VoicePlaybackControllerFocusTest {
         assertTrue("its own interruption", VoicePlaybackController.resumeInterrupted(interruption))
         assertEquals(1, mediaPlayer.startCount)
         assertSame(mediaPlayer, controllerField("player"))
+        assertEquals("resume must not prepare the clip again", 0, preparations)
         assertTrue(VoicePlaybackController.state.value.isPlaying)
     }
 

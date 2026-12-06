@@ -106,6 +106,9 @@ class ProfileGroupInviteWaitTest {
     fun adminPromotionConfirmationIsScopedToTheMutatedConversation() =
         runBlocking {
             val state = appState()
+            state.presentTransient("Probe")
+            val probeId = checkNotNull(state.transientNotice).id
+            state.clearTransientNotice()
             val promotion = start { state.promoteProfileInGroup(INVITEE, GROUP_A) }
             awaitWithMainLooper { promotion.isCompleted }
 
@@ -114,6 +117,7 @@ class ProfileGroupInviteWaitTest {
             val account = ConversationTimelineTestIds.ACCOUNT_REF
             assertTrue("the promoting account's group", notice.isForConversation(account, GROUP_A))
             assertFalse("another group", notice.isForConversation(account, GROUP_B))
+            assertEquals("promotion publishes exactly one notice", probeId + 1, notice.id)
             assertSame("the confirmation must not escape to the app-global host", notice, state.transientNotice)
             assertEquals(listOf(GROUP_A), promotions)
             assertNull(state.toast)
