@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import dev.ipf.whitenoise.android.core.PersonalInviteLink
 import dev.ipf.whitenoise.android.share.ShareRequest
 import java.security.MessageDigest
 import java.util.Base64
@@ -90,8 +89,7 @@ class NotificationInboundState(
     /**
      * The link a recreated Activity routes again: the last link accepted, while it is still the newest route and has
      * not settled. It is saved with the generation it was accepted under, so a newer route or in-app link retires it,
-     * and it survives process death, when Android may hand back an older launch intent instead (#4186). A personal
-     * invitation is saved separately by [dev.ipf.whitenoise.android.ActivityProfileLinkState].
+     * and it survives process death, when Android may hand back an older launch intent instead (#4186).
      */
     val pendingLink: String?
         get() =
@@ -164,7 +162,7 @@ class NotificationInboundState(
         if (parsedTarget != null || parsedShare != null || dataString != null) supersede()
         if (parsedTarget == null && parsedShare == null && dataString != null) {
             linkRequestId = routeGeneration
-            savedState[PENDING_LINK_KEY] = dataString.takeUnless(PersonalInviteLink::isInviteUrl)
+            savedState[PENDING_LINK_KEY] = dataString
             savedState[PENDING_LINK_GENERATION_KEY] = routeGeneration
         }
         return routeInboundIntent(parsedTarget, parsedShare, dataString, current).also { routing ->

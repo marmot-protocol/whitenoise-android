@@ -4,12 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -36,7 +34,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
@@ -54,8 +51,6 @@ import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
 import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
-import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
-import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
@@ -548,64 +543,49 @@ internal fun MediaVideoBubble(
                 )
             }
             if (!transferShown) {
-                val discPress = remember { MutableInteractionSource() }
-                // A 48 dp target around the 44 dp disc, which draws the press highlight on its own circle.
-                Box(
-                    modifier =
-                        Modifier
-                            .testTag(videoAttachmentOpenTestTag(messageIdHex, attachmentIndex))
-                            .shapedTouchTarget(
-                                discPress,
-                                role = null,
-                                onLongClick = onLongPress,
-                                onClick = {
-                                    when {
-                                        uploadFailed -> onRetryUpload?.invoke()
-                                        localFile != null -> scope.launch { dispatchReadyVideo() }
-                                        // The reader's own clip still held in memory for its upload is on the device.
-                                        retainedPlaintextOnEntry -> dispatchViewerOpen()
-                                        // Nothing is playable until the staged file is sent, and the ring shows it.
-                                        sendingFromStagedFile -> Unit
-                                        else -> requestDownload()
-                                    }
-                                },
-                            ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = VIDEO_PLAY_DISC_ALPHA),
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                        shape = CircleShape,
-                        modifier = Modifier.size(VIDEO_PLAY_DISC_SIZE),
-                    ) {
-                        Box(Modifier.shapedPressFeedback(discPress, CircleShape), contentAlignment = Alignment.Center) {
-                            when {
-                                uploadFailed -> VideoRetryGlyph(onRetry = { onRetryUpload?.invoke() })
-                                uploading -> VideoUploadIndicator(uploadProgress)
-                                !cacheProbeReady ->
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp).semantics { contentDescription = openingLabel },
-                                        strokeWidth = 2.dp,
-                                        color = LocalContentColor.current,
-                                    )
-                                !startDownload && localFile == null ->
-                                    Icon(
-                                        Icons.Default.ArrowDownward,
-                                        contentDescription = stringResource(R.string.media_tap_to_download),
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                loading -> VideoDownloadingRing()
-                                failed -> VideoRetryGlyph(enabled = !loading, onRetry = ::retryFailedPlayback)
-                                // An accepted download that has not started yet is still a download, never Play.
-                                localFile == null && !sendingFromStagedFile -> VideoDownloadingRing()
-                                else ->
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_play_arrow),
-                                        contentDescription = stringResource(R.string.reply_media_video),
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                            }
+                // A failed send or playback makes Retry the disc's one action, so its glyph takes no tap of its own.
+                val playbackFailed =
+                    failed && !uploading && !loading && cacheProbeReady && (startDownload || localFile != null)
+                val retry = if (uploadFailed) onRetryUpload ?: {} else ::retryFailedPlayback.takeIf { playbackFailed }
+                VideoPlayDisc(
+                    retry = retry,
+                    onLongPress = onLongPress,
+                    onOpen = {
+                        when {
+                            localFile != null -> scope.launch { dispatchReadyVideo() }
+                            // The reader's own clip still held in memory for its upload is on the device.
+                            retainedPlaintextOnEntry -> dispatchViewerOpen()
+                            // Nothing is playable until the staged file is sent, and the ring shows it.
+                            sendingFromStagedFile -> Unit
+                            else -> requestDownload()
                         }
+                    },
+                    modifier = Modifier.testTag(videoAttachmentOpenTestTag(messageIdHex, attachmentIndex)),
+                ) {
+                    when {
+                        retry != null -> VideoRetryGlyph(uploadFailed)
+                        uploading -> VideoUploadIndicator(uploadProgress)
+                        !cacheProbeReady ->
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp).semantics { contentDescription = openingLabel },
+                                strokeWidth = 2.dp,
+                                color = LocalContentColor.current,
+                            )
+                        !startDownload && localFile == null ->
+                            Icon(
+                                Icons.Default.ArrowDownward,
+                                contentDescription = stringResource(R.string.media_tap_to_download),
+                                modifier = Modifier.size(24.dp),
+                            )
+                        loading -> VideoDownloadingRing()
+                        // An accepted download that has not started yet is still a download, never Play.
+                        localFile == null && !sendingFromStagedFile -> VideoDownloadingRing()
+                        else ->
+                            Icon(
+                                painter = painterResource(R.drawable.ic_play_arrow),
+                                contentDescription = stringResource(R.string.reply_media_video),
+                                modifier = Modifier.size(24.dp),
+                            )
                     }
                 }
             }

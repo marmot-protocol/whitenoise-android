@@ -331,6 +331,31 @@ class InlineAttachmentImageTest {
         }
     }
 
+    /** Stopping automatic downloads disables a mounted row's animation source. */
+    @Test
+    fun stoppedAutomaticDownloadsDisableTheCapturedSource() {
+        val fixture =
+            dev.ipf.whitenoise.android.state
+                .MediaDownloadIntegrationFixture()
+        var source: InlineAnimationSource? = null
+        showInlineTestConversation(fixture.state, "group")
+        try {
+            composeRule.setContent {
+                source =
+                    rememberInlineAnimationSource("row", fixture.state, fixture.state.activeAccountRef, "group") {
+                        byteArrayOf(1)
+                    }
+            }
+            composeRule.runOnIdle {
+                assertTrue(requireNotNull(source).enabled)
+                fixture.state.stopAutomaticAttachmentDownloads()
+            }
+            composeRule.runOnIdle { assertFalse(requireNotNull(source).enabled) }
+        } finally {
+            fixture.close()
+        }
+    }
+
     /** Supplies deterministic foreground and focus signals while exercising the real visibility modifier. */
     @Composable
     private fun Harness(content: @Composable () -> Unit) {

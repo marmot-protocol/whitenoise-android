@@ -230,7 +230,8 @@ class AccountResidueCleanupTest {
         assertNull(lengthPrefixedAccount("4:acct", keyPrefix = ""))
     }
 
-    private fun seed(
+    /** Gives [account] one entry in every per-account store. */
+    private suspend fun seed(
         state: WhiteNoiseAppState,
         account: String,
     ) {
@@ -326,7 +327,8 @@ class AccountResidueCleanupTest {
 
     private fun tapKey(account: String) = "conversation:$account:$GROUP"
 
-    private fun assertSeeded(
+    /** Checks that every per-account store holds [account]'s entry exactly when [present]. */
+    private suspend fun assertSeeded(
         state: WhiteNoiseAppState,
         account: String,
         present: Boolean,

@@ -2,12 +2,10 @@ package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -38,56 +36,27 @@ internal const val ONBOARDING_OFFLINE_NOTICE_TAG = "onboarding-offline-notice"
 // stretching full-bleed (per the `adaptive` skill's max-content-width guidance).
 internal val OnboardingMaxContentWidth = 520.dp
 
-/** Shows first-run Chats for a prepared nickname, or Welcome for a personal invite that has not started setup. */
+/** Shows first-run Chats whenever a nickname is prepared, since showing it creates nothing, else Welcome. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun OnboardingRoute(
-    appState: WhiteNoiseAppState,
-    openedFromPersonalInvite: Boolean,
-    onSetupCancelled: () -> Unit,
-) {
-    val firstRun = appState.firstRunChats
-    // Once shown, first-run Chats keeps its own pages, including a Sign In page opened from it.
-    var shownFirstRun by rememberSaveable { mutableStateOf(false) }
-    val nickname =
-        firstRunNicknameForEntry(
-            nickname = firstRun.nickname,
-            setupStarted = firstRun.started || shownFirstRun,
-            openedFromPersonalInvite = openedFromPersonalInvite,
-        )
+internal fun OnboardingRoute(appState: WhiteNoiseAppState) {
+    val nickname = appState.firstRunChats.nickname
     if (nickname == null) {
-        OnboardingScreen(appState, onSetupCancelled = onSetupCancelled)
+        OnboardingScreen(appState)
     } else {
-        SideEffect { shownFirstRun = true }
         FirstRunChatsScreen(appState, nickname)
     }
 }
 
-/**
- * First-run Chats opens whenever a nickname is prepared, since showing it creates nothing. A personal invite that has
- * not started setup opens Welcome instead, which carries the invite through account setup or sign-in.
- */
-internal fun firstRunNicknameForEntry(
-    nickname: String?,
-    setupStarted: Boolean,
-    openedFromPersonalInvite: Boolean,
-): String? = nickname.takeIf { setupStarted || !openedFromPersonalInvite }
-
 /** Shows the app-owned profile sign-up form; Back cancels setup and dismisses an unsubmitted form. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun ForegroundProfileSignUp(
-    appState: WhiteNoiseAppState,
-    onSetupCancelled: () -> Unit,
-) {
+internal fun ForegroundProfileSignUp(appState: WhiteNoiseAppState) {
     SignUpScreen(
         controller = checkNotNull(appState.profileSignUpForPresentation),
         hasActiveNetwork = appState::hasActiveNetwork,
         randomName = appState::randomProfilePseudonym,
-        onBack = {
-            onSetupCancelled()
-            appState.dismissProfileSignUp()
-        },
+        onBack = { appState.dismissProfileSignUp() },
     )
 }
 
@@ -97,7 +66,6 @@ internal fun ForegroundProfileSignUp(
 internal fun OnboardingScreen(
     appState: WhiteNoiseAppState,
     hasActiveNetwork: () -> Boolean = appState::hasActiveNetwork,
-    onSetupCancelled: () -> Unit = {},
     onBackFromSignIn: (() -> Unit)? = null,
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -205,10 +173,7 @@ internal fun OnboardingScreen(
     remoteSigner?.let { entry ->
         RemoteSignerFlow(
             appState,
-            onClose = {
-                remoteSigner = null
-                onSetupCancelled()
-            },
+            onClose = { remoteSigner = null },
             onFinished = {
                 signInField.replaceText("")
                 remoteSigner = null
@@ -223,10 +188,7 @@ internal fun OnboardingScreen(
             signUp,
             hasActiveNetwork,
             randomName = appState::randomProfilePseudonym,
-            onBack = {
-                onSetupCancelled()
-                appState.dismissProfileSignUp()
-            },
+            onBack = { appState.dismissProfileSignUp() },
         )
         return
     }
@@ -235,10 +197,7 @@ internal fun OnboardingScreen(
         identity = identity,
         signInField = signInField,
         signingInState = signingInState,
-        onSignInCancelled = {
-            onSetupCancelled()
-            onBackFromSignIn?.invoke()
-        },
+        onSignInCancelled = { onBackFromSignIn?.invoke() },
         creatingIdentity = false,
         signingInBusy = inFlightAction == OnboardingAction.Importing,
         importErrorRes = importErrorRes,

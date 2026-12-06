@@ -1,9 +1,14 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.state.VoiceDraftEvictionCleanup
+import dev.ipf.whitenoise.android.state.VoiceDraftEvictionJournal
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -21,6 +26,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /** The process-level owner keeps a chat's take beyond its screen and ends it only for account or chat removal. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -28,6 +37,8 @@ import java.io.File
 @Config(sdk = [36])
 class VoiceNoteSessionOwnerTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @get:Rule val journalFolder = TemporaryFolder()
     private val chat = VoiceNoteKey("account", "aa".repeat(32))
     private val otherChat = VoiceNoteKey("account", "bb".repeat(32))
 
@@ -264,9 +275,131 @@ class VoiceNoteSessionOwnerTest {
             fixture.release()
         }
 
+    /**
+     * A chat row reads the published draft index and never walks the store itself; until the walk publishes, eviction
+     * treats a draft as unknown rather than absent.
+     */
+    @Test
+    fun chatRowsNeverWalkTheDraftStoreBeforeTheIndexLoads() =
+        runTest {
+            leaveDraft(chat)
+            var walks = 0
+            // Every walk of the draft store lists its root, so counting root listings counts walks.
+            val root =
+                object : File(folder.root.path) {
+                    override fun listFiles(): Array<File>? = super.listFiles().also { walks++ }
+                }
+            val restarted = Fixture(this, store = VoiceDraftStore(root))
+
+            assertEquals(VoiceNoteActivity.None, restarted.owner.activity(chat))
+            assertEquals("a row read must not walk the store", 0, walks)
+            assertTrue("an unloaded index is unknown to eviction", restarted.owner.hasCaptureOrDraft(otherChat))
+            runCurrent()
+            assertEquals("the index loads with one walk", 1, walks)
+            assertEquals(VoiceNoteActivity.Draft, restarted.owner.activity(chat))
+            assertEquals(VoiceNoteActivity.None, restarted.owner.activity(otherChat))
+            assertEquals("row reads after the load use the published index", 1, walks)
+            assertFalse("a loaded index answers absence", restarted.owner.hasCaptureOrDraft(otherChat))
+            restarted.release()
+        }
+
+    /** A walk that finished before a purge never publishes, so the purged chat stays unknown, not "has a draft". */
+    @Test
+    fun anIndexWalkOvertakenByAPurgeNeverPublishes() =
+        runTest {
+            leaveDraft(chat)
+            val walks = HeldDispatcher()
+            val restarted = Fixture(this, io = walks)
+            runCurrent()
+            walks.runHeld()
+
+            assertTrue(restarted.owner.purgeAccountDrafts(chat.accountRef))
+            runCurrent()
+            val afterOvertakenWalk = restarted.owner.activity(chat)
+            val unknownBeforeReload = restarted.owner.hasCaptureOrDraft(chat)
+            // Finish the reload before asserting, so a failure cannot leave its walk held forever.
+            walks.runHeld()
+            runCurrent()
+            assertEquals("the overtaken walk must not publish", VoiceNoteActivity.None, afterOvertakenWalk)
+            assertTrue("the reload has not published yet", unknownBeforeReload)
+            assertFalse(restarted.owner.hasCaptureOrDraft(chat))
+            restarted.release()
+        }
+
+    /**
+     * The eviction fence is main-thread state, so the index walk on a real background thread never consults it: the
+     * fence filters the walked chats on the main thread once the walk returns.
+     */
+    @Test
+    fun theIndexWalkConsultsTheEvictionFenceOnlyOnTheMainThread() =
+        runTest {
+            leaveDraft(chat)
+            val fenceThreads = Collections.synchronizedList(mutableListOf<Thread>())
+            val fenced =
+                VoiceDraftStore(folder.root) {
+                    fenceThreads += Thread.currentThread()
+                    false
+                }
+            val walker = Executors.newSingleThreadExecutor()
+            try {
+                val restarted = Fixture(this, store = fenced, io = walker.asCoroutineDispatcher())
+                runCurrent()
+                // The walk was queued first, so this returns once it has finished and handed its result back.
+                walker.submit {}.get(5, TimeUnit.SECONDS)
+                runCurrent()
+                assertEquals(VoiceNoteActivity.Draft, restarted.owner.activity(chat))
+                assertTrue("the fence filtered the walked chats", fenceThreads.isNotEmpty())
+                assertEquals(listOf(Looper.getMainLooper().thread), fenceThreads.distinct())
+                restarted.release()
+            } finally {
+                walker.shutdownNow()
+            }
+        }
+
+    /**
+     * A restored confirmed eviction can isolate its chat's directory, and clear its fence, while a startup walk that
+     * already listed that directory is in flight. The walk must not publish the stale chat as an unsent draft.
+     */
+    @Test
+    fun aWalkOverlappingARestoredIsolationNeverPublishesTheIsolatedDraft() =
+        runTest {
+            leaveDraft(chat)
+            val journal = VoiceDraftEvictionJournal(journalFolder.root)
+            assertTrue(journal.stage(chat, confirmed = true))
+            val restored = VoiceDraftEvictionCleanup(journal, folder.root, this, isEvicted = { null }) {}
+            val walks = HeldDispatcher()
+            val restarted = Fixture(this, store = restored.draftStore, io = walks)
+            runCurrent()
+            walks.runHeld()
+
+            assertTrue("the restored backlog isolates the old directory", restored.isolate(chat))
+            runCurrent()
+            walks.runHeld()
+            runCurrent()
+            assertEquals(VoiceNoteActivity.None, restarted.owner.activity(chat))
+            assertFalse("the loaded index has no draft for the chat", restarted.owner.hasCaptureOrDraft(chat))
+            restarted.release()
+        }
+
+    /** Records and stops a take in [key], leaving its finished draft on disk for a later process. */
+    private fun TestScope.leaveDraft(key: VoiceNoteKey) {
+        val fixture = Fixture(this)
+        val recorder = fixture.owner.bind(key) { true }
+        recorder.start()
+        runCurrent()
+        recorder.stop()
+        advanceTimeBy(VoiceRecordingController.RECORDING_TAIL_MS)
+        runCurrent()
+        fixture.owner.unbind(key, recorder)
+        checkNotNull(fixture.owner.draft(key))
+        fixture.release()
+    }
+
     private inner class Fixture(
         scope: TestScope,
         root: File = folder.root,
+        store: VoiceDraftStore = VoiceDraftStore(root),
+        io: CoroutineDispatcher = StandardTestDispatcher(scope.testScheduler, name = "draft-index"),
     ) {
         val coordinator = MicrophoneCaptureCoordinator()
         val errors = mutableListOf<Throwable>()
@@ -275,7 +408,7 @@ class VoiceNoteSessionOwnerTest {
         private val controllers = mutableListOf<VoiceRecordingController>()
         val owner =
             VoiceNoteSessionOwner(
-                store = VoiceDraftStore(root),
+                store = store,
                 newController = { _, hooks ->
                     VoiceRecordingController(
                         context = ApplicationProvider.getApplicationContext<Context>(),
@@ -294,9 +427,29 @@ class VoiceNoteSessionOwnerTest {
                 },
                 presentError = errors::add,
                 presentElsewhere = { elsewhere++ },
+                scope = scope,
+                io = io,
             )
 
         fun release() = controllers.forEach { it.release() }
+    }
+
+    /** Holds dispatched index walks until the test runs them, so a purge can overtake a finished walk. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val held = ArrayDeque<Runnable>()
+
+        /** Queues the walk instead of running it. */
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            held += block
+        }
+
+        /** Runs every walk queued so far on the calling thread. */
+        fun runHeld() {
+            while (held.isNotEmpty()) held.removeFirst().run()
+        }
     }
 
     private class FakeSession(

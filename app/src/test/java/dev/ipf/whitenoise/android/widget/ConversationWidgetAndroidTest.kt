@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.widget.TextView
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
@@ -53,43 +54,55 @@ class ConversationWidgetAndroidTest {
         ConversationWidgetConfiguration.installKeyProvider(null)
     }
 
-    @Test fun configurationRecreationRetainsOnlyPlatformChoices() {
-        val choice = ConversationWidgetChoice("account", unreadOnly = true)
-        assertTrue(ConversationWidgetConfiguration(context).save(7, choice))
-        assertEquals(choice, ConversationWidgetConfiguration(context).read(7))
-        val persisted = context.getSharedPreferences("conversation_widget_choices.keystore", 0).all
-        assertTrue(persisted.isNotEmpty())
-        assertTrue(persisted.values.none { "account" in it.toString() })
-        assertTrue(context.getSharedPreferences("conversation_widget_choices", 0).all.isEmpty())
-    }
+    /** A saved choice survives a new configuration instance, encrypted, and the legacy plaintext file stays empty. */
+    @Test fun configurationRecreationRetainsOnlyPlatformChoices() =
+        runBlocking {
+            val choice = ConversationWidgetChoice("account", unreadOnly = true)
+            assertTrue(ConversationWidgetConfiguration(context).save(7, choice))
+            assertEquals(choice, ConversationWidgetConfiguration(context).read(7))
+            val persisted = context.getSharedPreferences("conversation_widget_choices.keystore", 0).all
+            assertTrue(persisted.isNotEmpty())
+            assertTrue(persisted.values.none { "account" in it.toString() })
+            assertTrue(context.getSharedPreferences("conversation_widget_choices", 0).all.isEmpty())
+        }
 
+    /** Removing a widget from the launcher forgets its saved choice. */
     @Test fun widgetDeletionRemovesAllConfiguration() {
-        ConversationWidgetConfiguration(context).save(7, ConversationWidgetChoice("account", previews = true))
-        ConversationWidgetProvider().onDeleted(context, intArrayOf(7))
-        assertNull(ConversationWidgetConfiguration(context).read(7))
+        runBlocking {
+            ConversationWidgetConfiguration(context).save(7, ConversationWidgetChoice("account", previews = true))
+        }
+        (context as WhiteNoiseApplication).awaitApplicationWork {
+            ConversationWidgetProvider().onDeleted(context, intArrayOf(7))
+        }
+        assertNull(runBlocking { ConversationWidgetConfiguration(context).read(7) })
     }
 
+    /** Saves and removals from separate configuration instances on several threads never lose one another. */
     @Test fun independentInstancesPreserveConcurrentChoicesAndRemovals() {
         val executor = Executors.newFixedThreadPool(4)
         val start = CountDownLatch(1)
         val original = ConversationWidgetConfiguration(context)
-        (1..12).forEach { original.save(it, ConversationWidgetChoice("original-$it")) }
+        runBlocking { (1..12).forEach { original.save(it, ConversationWidgetChoice("original-$it")) } }
         try {
             val futures =
                 (1..12).map { id ->
                     executor.submit {
                         check(start.await(10, TimeUnit.SECONDS))
                         val store = ConversationWidgetConfiguration(context)
-                        check(store.save(id + 100, ConversationWidgetChoice("new-$id")))
-                        store.remove(id)
+                        runBlocking {
+                            check(store.save(id + 100, ConversationWidgetChoice("new-$id")))
+                            store.remove(id)
+                        }
                     }
                 }
             start.countDown()
             futures.forEach { it.get(10, TimeUnit.SECONDS) }
             val fresh = ConversationWidgetConfiguration(context)
-            (1..12).forEach { id ->
-                assertNull(fresh.read(id))
-                assertEquals(ConversationWidgetChoice("new-$id"), fresh.read(id + 100))
+            runBlocking {
+                (1..12).forEach { id ->
+                    assertNull(fresh.read(id))
+                    assertEquals(ConversationWidgetChoice("new-$id"), fresh.read(id + 100))
+                }
             }
         } finally {
             executor.shutdownNow()

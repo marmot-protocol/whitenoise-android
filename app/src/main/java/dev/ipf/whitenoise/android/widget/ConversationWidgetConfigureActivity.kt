@@ -24,9 +24,7 @@ import dev.ipf.whitenoise.android.state.AppFont
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class ConversationWidgetConfigureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,11 +132,14 @@ class ConversationWidgetConfigureActivity : ComponentActivity() {
         val generation = state?.runtimeGeneration
         val valid = ConversationWidgets.availableAccounts(state, keyguard)?.contains(choice.account) == true
         if (valid && widgetUnlocked(state, keyguard) && generation == state?.runtimeGeneration) {
+            // The store saves on IO itself, and a screen torn down mid-save propagates its cancellation.
             val saved =
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        ConversationWidgetConfiguration(this@ConversationWidgetConfigureActivity).save(id, choice)
-                    }.getOrDefault(false)
+                try {
+                    ConversationWidgetConfiguration(this@ConversationWidgetConfigureActivity).save(id, choice)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
                 }
             if (!saved || !widgetUnlocked(state, keyguard) || generation != state?.runtimeGeneration) return
             application.applicationScope.launch { ConversationWidgets.refresh(application, state) }

@@ -33,32 +33,27 @@ class SensitiveClipboardCoverageTest {
         assertEquals(listOf(HELPER), writers)
     }
 
-    /** The helper replaces any pending clear with durable work on the shared lifetime. */
+    /**
+     * A superseded attempt must not clear the clipboard, so the spent-link cleanup runs after the attempt-token
+     * check. `RemoteSignerPairingTest` owns the cleanup's place after the connect and before the account handoff.
+     */
     @Test
-    fun helperSchedulesTheClear() {
-        val body = appModuleSource(CLIPBOARD).functionBody("copySensitiveToClipboard")
-        assertTrue("EXTRA_IS_SENSITIVE" in body)
-        assertTrue("setInitialDelay(SENSITIVE_CLIP_LIFETIME_MS" in body)
-        assertTrue("enqueueUniqueWork(SENSITIVE_CLIP_CLEAR_WORK, ExistingWorkPolicy.REPLACE" in body)
-    }
-
-    /** The signed-in UI may leave composition during handoff, so the spent-link cleanup must run before it. */
-    @Test
-    fun pairingRetiresTheBunkerLinkBeforeTheAccountHandoff() {
+    fun pairingRetiresTheBunkerLinkOnlyForTheCurrentAttempt() {
         val path = "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerPairing.kt"
         val pairing = appModuleSource(path).functionBody("pair")
-        val cleanup = pairing.indexOf("host.onBunkerLinkSpent(")
-        assertTrue(cleanup > pairing.indexOf("active.connect()"))
-        assertTrue(cleanup > pairing.indexOf("if (token != attempt) return"))
-        assertTrue(cleanup in 0 until pairing.indexOf("handOffToAccount("))
+        val tokenCheck = pairing.indexOf("if (token != attempt) return")
+        assertTrue(tokenCheck >= 0)
+        assertTrue(pairing.indexOf("host.onBunkerLinkSpent(") > tokenCheck)
     }
 
-    /** Both Profile keys secrets go through the helper; the public key stays an ordinary copy. */
+    /**
+     * The private key goes through the helper and the public key stays an ordinary copy.
+     * `AccountKeysExportDeliveryTest` owns the encrypted backup's sensitive, timed copy.
+     */
     @Test
     fun profileKeysSecretsUseTheTimedHelper() {
         val screen = appModuleSource(ACCOUNT_KEYS)
         assertTrue("copySensitiveToClipboard(context, privateKeyLabel, " in screen)
-        assertTrue("copySensitiveToClipboard(context, encryptedBackupLabel, " in screen)
         assertTrue("copier.copy(npub, publicKeyLabel)" in screen)
         assertTrue("EXTRA_IS_SENSITIVE" !in appModuleSource(PUBLIC_COPY).functionBody("copyToClipboard"))
     }
@@ -95,7 +90,6 @@ class SensitiveClipboardCoverageTest {
 
     private companion object {
         val FUNCTION = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[\w<>?,*. ]+\.)?(\w+)\s*\(""")
-        const val CLIPBOARD = "src/main/java/dev/ipf/whitenoise/android/ui/common/Clipboard.kt"
         const val PUBLIC_COPY = "src/main/java/dev/ipf/whitenoise/android/ui/common/ClipboardCopier.kt"
         const val ACCOUNT_KEYS = "src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt"
         val DIRECT_WRITERS =

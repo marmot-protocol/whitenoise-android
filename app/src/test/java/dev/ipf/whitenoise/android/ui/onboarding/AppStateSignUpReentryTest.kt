@@ -47,6 +47,7 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Real AppState native adapters and app-root bootstrap re-entry preserve the accepted Sign Up owner. */
@@ -174,12 +175,33 @@ class AppStateSignUpReentryTest {
     @Test
     fun teardownDuringSetupWaitStopsTheFormWithoutPublishing() {
         val f = SetupWaitFixture { AccountSetupReadinessFfi.PUBLISHING }
+        // A wait that ignored the teardown would expire into PublishFailed instead.
+        f.signUp.setupWaitTimeoutMillis = 1_000
         f.controller.submit(SignUpProfileDraft("Alice", "About"))
         idleUntil { f.readinessReads.get() > 0 }
         f.app.wipeInProgress = true
-        idleUntil { f.controller.stage == SignUpStage.OwnerChanged }
+        idleUntil { f.controller.stage == SignUpStage.OwnerChanged || f.controller.stage == SignUpStage.PublishFailed }
+        assertEquals(SignUpStage.OwnerChanged, f.controller.stage)
         assertEquals(1, f.creations.get())
         assertEquals(0, f.publications.get())
+    }
+
+    /** A profile that differs from the one created with the account is published only once relay setup is ready. */
+    @Test
+    fun changedProfileIsPublishedOnlyAfterSetupIsReady() {
+        // The readiness read runs on an IO thread, so the flag needs a visible write.
+        val ready = AtomicBoolean(false)
+        val f =
+            SetupWaitFixture {
+                if (ready.get()) AccountSetupReadinessFfi.NETWORK_READY else AccountSetupReadinessFfi.PUBLISHING
+            }
+        val photo = ImageUploadDraft(byteArrayOf(1, 2), "image/jpeg", null, null, null)
+        f.controller.submit(SignUpProfileDraft("Alice", "About", photo))
+        idleUntil { f.readinessReads.get() > 0 }
+        assertEquals(0, f.publications.get())
+        ready.set(true)
+        idleUntil { f.controller.stage == SignUpStage.Complete }
+        assertEquals(1, f.publications.get())
     }
 
     /** A teardown that lands while the final readiness read is suspended still blocks the profile save. */
@@ -261,23 +283,6 @@ class AppStateSignUpReentryTest {
         assertEquals(0, f.readinessReads.get())
     }
 
-    /** A personal invite shows Welcome, and leaving it opens first-run Chats without creating the suggested account. */
-    @Test
-    fun cancelledPersonalInviteNeverStartsFirstRunSetup() {
-        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
-        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
-        // The fixture opens the sign-up form; close it so the route shows Welcome.
-        f.app.dismissProfileSignUp()
-        val invite = mutableStateOf(true)
-        composeRule.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, invite.value) { invite.value = false } } }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { invite.value = false }
-        settle()
-        assertEquals(0, f.creations.get())
-        assertFalse(f.app.firstRunChats.started)
-        assertEquals("Quiet Otter", f.app.firstRunChats.nickname)
-    }
-
     /** Recreating first-run Chats' Sign in page after a failed setup creates nothing; only Retry would. */
     @Test
     fun restoredSignInPageNeverStartsFirstRunSetup() {
@@ -289,7 +294,7 @@ class AppStateSignUpReentryTest {
         }
         f.app.dismissProfileSignUp()
         val restoration = StateRestorationTester(composeRule)
-        restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, false) {} } }
+        restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app) } }
         composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
         composeRule.waitForIdle()
         restoration.emulateSavedInstanceStateRestore()
@@ -309,7 +314,7 @@ class AppStateSignUpReentryTest {
         var back: OnBackPressedDispatcher? = null
         composeRule.setContent {
             back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-            WhiteNoiseTheme { OnboardingRoute(f.app, false) {} }
+            WhiteNoiseTheme { OnboardingRoute(f.app) }
         }
         composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
         settle()
@@ -363,6 +368,7 @@ class AppStateSignUpReentryTest {
                         }
                         "accountSetupReadiness" -> readinessReads.incrementAndGet().let { readiness() }
                         "start" -> starts.incrementAndGet().let { Unit }
+                        "uploadProfileImage" -> "https://images.example/profile.jpg"
                         "publishUserProfile" -> publications.incrementAndGet().let { Unit }
                         "accountRelayLists" ->
                             AccountRelayListsFfi(

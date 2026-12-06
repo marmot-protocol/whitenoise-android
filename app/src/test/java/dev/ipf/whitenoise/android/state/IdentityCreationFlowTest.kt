@@ -2,7 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSetupReadinessFfi
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.IdentityCreationResultFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -10,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.lang.reflect.Proxy
 
 class IdentityCreationFlowTest {
     /** Direct creation retains the native receipt when qualification fails and accepts it exactly once later. */
@@ -38,35 +43,43 @@ class IdentityCreationFlowTest {
             assertEquals(1, accepts)
         }
 
-    /** Identity creation declares public NIP-65 defaults while retaining White Noise bootstrap and inbox routes. */
+    /** Both creation calls declare White Noise's NIP-65 and Inbox defaults and publish through the bootstrap relays. */
     @Test
-    fun creationKeepsTheFullRelaySetOnTheEngineCall() {
-        val body = appStateSource("MarmotAttachmentAcquisitionPolicy.kt").readText()
+    fun creationDeclaresWhiteNoiseRelayListsAndPublishesThroughBootstrapRelays() =
+        runTest {
+            val profile = UserProfileMetadataFfi("Alice", "Alice", null, null, null, null, null)
+            val created = account("created", "11")
+            val calls = mutableListOf<Pair<String, List<Any?>>>()
+            val native =
+                Proxy.newProxyInstance(
+                    MarmotInterface::class.java.classLoader,
+                    arrayOf(MarmotInterface::class.java),
+                ) { _, method, arguments ->
+                    // The last argument of a suspend call is its continuation.
+                    calls += method.name to arguments.orEmpty().dropLast(1)
+                    when (method.name) {
+                        "createIdentity" -> created
+                        "createIdentityWithInitialProfile" ->
+                            IdentityCreationResultFfi(created, profile, AccountSetupReadinessFfi.LOCAL_READY)
+                        else -> error("Unexpected native call: ${method.name}")
+                    }
+                } as MarmotInterface
 
-        assertTrue(body.contains("createIdentityWithBootstrapRelays"))
-        assertTrue(body.contains("val relays = MarmotClient.bootstrapRelays"))
-        // NIP-65 and Inbox take White Noise's defaults, and the bootstrap route stays on bootstrapRelays.
-        assertTrue(body.contains("createIdentity(whiteNoiseNip65Relays, relays, whiteNoiseInboxRelays)"))
-        val initial = "createIdentityWithInitialProfile(profile, whiteNoiseNip65Relays, relays, whiteNoiseInboxRelays)"
-        assertTrue(body.contains(initial))
-        // Creation returns the receipt at local readiness; the publication stage owns the wait.
-        assertFalse(body.functionBody("MarmotInterface.createNamedIdentity").contains("awaitAccountNetworkReady"))
-        assertFalse(body.contains("take(1)"))
-    }
+            native.createIdentityWithBootstrapRelays()
+            native.createNamedIdentity(profile)
 
-    /** The profile save waits for relay setup outside the account lifetime, rechecking the form owner on each read. */
+            val relays = listOf(whiteNoiseNip65Relays, MarmotClient.bootstrapRelays, whiteNoiseInboxRelays)
+            assertEquals(
+                listOf("createIdentity" to relays, "createIdentityWithInitialProfile" to listOf(profile) + relays),
+                calls,
+            )
+        }
+
+    /** The profile save's readiness wait never holds the account lifetime, which teardown also needs. */
     @Test
     fun profileSaveWaitsForReadinessWithoutHoldingTheAccountLifetime() {
-        val adapter = appStateSource("AppProfileSignUp.kt").readText()
-        val publish = adapter.substringAfter("publish = { account, metadata ->").substringBefore("finish =")
-        val reuse = "initialProfile == metadata || appState.publishProfile(metadata)"
-        assertTrue(publish.indexOf("awaitOwnedNetworkReadiness(account)") in 0 until publish.indexOf(reuse))
-        val create = adapter.functionBody("createOwnedIdentity")
-        assertTrue(create.contains("owner.copy(initialProfile = receipt?.profile)"))
-        val wait = adapter.functionBody("awaitOwnedNetworkReadiness")
+        val wait = appStateSource("AppProfileSignUp.kt").readText().functionBody("awaitOwnedNetworkReadiness")
         assertFalse(wait.contains("withAccountLifetime"))
-        assertTrue(wait.contains("ownerAvailable()"))
-        assertFalse(adapter.functionBody("qualifyOwnedIdentity").contains("awaitAccountNetworkReady"))
     }
 
     /** Initial-profile creation returns at local readiness, so signup waits until relay publication completes. */

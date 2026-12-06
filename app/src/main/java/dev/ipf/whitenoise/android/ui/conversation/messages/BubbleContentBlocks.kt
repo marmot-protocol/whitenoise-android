@@ -524,16 +524,12 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     val discardableSend = failedOwnSend || controller.isDurableFailedSend(item)
     val failedSendActions: @Composable () -> Unit = {
         if (discardableSend) {
-            Row(
-                modifier = Modifier.align(Alignment.End),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            // Each action keeps IconButton's full 48 dp target, side by side, so neither tap lands on the other.
+            Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 if (failedOwnSend) {
                     IconButton(
                         enabled = !textSelectionMode,
                         onClick = { appState.launchMutation { controller.retryFailedSend(item) } },
-                        modifier = Modifier.size(24.dp),
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_refresh),
@@ -546,7 +542,6 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 IconButton(
                     enabled = !textSelectionMode,
                     onClick = { appState.launchMutation { controller.discardFailedSend(item) } },
-                    modifier = Modifier.size(24.dp),
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_close),

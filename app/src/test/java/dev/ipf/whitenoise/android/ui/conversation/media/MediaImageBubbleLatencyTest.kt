@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.graphics.Bitmap
 import android.widget.ImageView
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -361,6 +362,40 @@ class MediaImageBubbleLatencyTest {
             }
         } finally {
             composeRule.runOnIdle { shown = false }
+            dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder.installTestTransport(
+                dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport,
+            )
+        }
+    }
+
+    /** An album tile animates cached GIF bytes inline through the same admission as a bubble, without a download. */
+    @Test
+    fun encryptedCachedGifPlaysInAnAlbumTile() {
+        val transport = InlineAnimationTestTransport()
+        showInlineTestConversation(fixture.state, MediaDownloadIntegrationFixture.GROUP)
+        dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+            .installTestTransport(transport)
+        fixture.disk.put(
+            request(0).cacheKey(),
+            dev.ipf.whitenoise.android.core
+                .twoFrameGif(),
+        )
+        fixture.reopenDisk()
+        val focused =
+            object : androidx.compose.ui.platform.WindowInfo {
+                override val isWindowFocused = true
+            }
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides focused) {
+                        GridTile(0, Modifier.size(240.dp))
+                    }
+                }
+            }
+            awaitInlinePlayback(transport, expectedAnimations = 1)
+            composeRule.runOnIdle { assertEquals(0, fixture.calls.size) }
+        } finally {
             dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder.installTestTransport(
                 dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport,
             )

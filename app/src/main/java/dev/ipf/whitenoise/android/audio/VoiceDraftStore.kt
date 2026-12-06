@@ -145,22 +145,28 @@ internal class VoiceDraftStore(
         return true
     }
 
-    /** The hashed directory name of [key], as listed by [persistedDrafts]. */
+    /** The hashed directory name of [key], as listed by [draftDirectories]. */
     fun chatName(key: VoiceNoteKey): String = voiceReviewRecoveryOwner(key.accountRef, key.groupIdHex)
 
-    /** Chat directories holding a finished draft, read once so chat rows can mark them without per-row disk reads. */
-    fun persistedDrafts(): Set<String> =
+    /**
+     * Chat directories holding a finished draft, read once so chat rows can mark them without per-row disk reads.
+     * The walk reads only the disk, never the eviction fence, so any thread may run it; pass the result through
+     * [withoutFenced] on the fence owner's thread.
+     */
+    fun draftDirectories(): Set<String> =
         root
             .listFiles()
             .orEmpty()
             .flatMap { account ->
                 account.listFiles().orEmpty().filter { dir ->
                     !dir.name.startsWith(EVICTED_PREFIX) &&
-                        !evictionPending(dir.name) &&
                         consumptionMarkers(dir).none(File::isFile) &&
                         (File(dir, METADATA).isFile || readMetadata(dir, PENDING_METADATA) != null)
                 }
             }.mapTo(HashSet()) { it.name }
+
+    /** [chatNames] without the chats a confirmed removal still fences; call on the thread that owns the fence. */
+    fun withoutFenced(chatNames: Set<String>): Set<String> = chatNames.filterNotTo(HashSet(), evictionPending)
 
     /** A confirmed removal fences the old directory until it is removed or moved out of the active path. */
     fun canRecord(key: VoiceNoteKey): Boolean = !evictionPending(chatName(key))
@@ -171,8 +177,16 @@ internal class VoiceDraftStore(
         return dir.deleteRecursively() && Files.notExists(dir.toPath())
     }
 
+    /**
+     * How many times [quarantine] has run, so an index walk that overlapped one knows its listing may name a directory
+     * that has since left the active path. Read and written on the thread that owns the eviction fence.
+     */
+    var isolations = 0
+        private set
+
     /** Atomically moves an evicted directory away from the path a rejoined chat will use. */
     fun quarantine(key: VoiceNoteKey): Boolean {
+        isolations++
         val dir = directory(key)
         val retired = File(dir.parentFile, "$EVICTED_PREFIX${UUID.randomUUID()}")
         return dir.renameTo(retired) || Files.notExists(dir.toPath())

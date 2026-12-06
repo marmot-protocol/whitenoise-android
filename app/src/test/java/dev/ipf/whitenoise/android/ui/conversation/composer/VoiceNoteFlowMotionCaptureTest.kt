@@ -238,6 +238,7 @@ class VoiceNoteFlowMotionCaptureTest {
                     },
                     presentError = {},
                     presentElsewhere = {},
+                    scope = scope,
                 )
             owner = sessionOwner
             show {

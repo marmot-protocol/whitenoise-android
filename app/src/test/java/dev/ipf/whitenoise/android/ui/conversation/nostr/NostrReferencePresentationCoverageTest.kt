@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertCountEquals
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.SpanStyle
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -25,14 +27,21 @@ import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.hexString
 import dev.ipf.whitenoise.android.core.nip19
 import dev.ipf.whitenoise.android.core.nip19Tlv
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.core.nostrEventReferences
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
+import dev.ipf.whitenoise.android.ui.conversation.messages.BubbleBodyFooterAndRetry
 import dev.ipf.whitenoise.android.ui.markdownInlinesToAnnotatedString
+import dev.ipf.whitenoise.android.ui.share.emptyAppState
+import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.shortenedBech32
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
@@ -214,24 +223,113 @@ class NostrReferencePresentationCoverageTest {
         assertTrue(rendered.getLinkAnnotations(0, rendered.length).isNotEmpty())
     }
 
-    /** The bubble hides exactly the events its cards show, and no other surface hides references. */
+    /** The production bubble hides the references its cards show; a reference past the card cap stays in the prose. */
     @Test
-    fun onlyTheBubbleHidesReferencesAndOnlyThoseItsCardsShow() {
-        val bubble = source("ui/conversation/messages/BubbleContentBlocks.kt")
+    fun theBubbleHidesOnlyTheReferencesItsCardsShow() {
+        val notes = (1..4).map { fill -> nip19("note", List(32) { fill }) }
+        val events = (1..4).map { fill -> EVENT.copy(id = List(32) { fill }.hexString(), content = "$SUMMARY $fill") }
+        val inlines = listOf(text("See ")) + notes.flatMap { listOf(uri(it), text(" ")) }
+        val document = document(MarkdownBlockFfi.Paragraph(inlines))
+        val record = bubbleRecord("See " + notes.joinToString(" ") { "nostr:$it" }, document)
+        // Each note's card carries its own summary, so a card shown twice or for the wrong note is visible.
+        val resolver =
+            NostrEventCardResolver(
+                parentScope = scope,
+                readCached = { keys -> keys.map { key -> eventCard(events, key) } },
+                refresh = { key -> eventCard(events, key) },
+            )
+        renderBubbleBody(record, document, resolver)
+        composeRule.waitUntil(WAIT_MILLIS) {
+            val cards = composeRule.onAllNodesWithText(SUMMARY, substring = true).fetchSemanticsNodes()
+            cards.size == MAX_CARDS_PER_MESSAGE
+        }
 
-        assertTrue(
-            "the bubble must hide only the events its cards represent",
-            Regex("""representedEventIds\s*=\s*remember\(eventReferences\)""").containsMatchIn(bubble),
-        )
-        assertTrue("the bubble must pass them to its body", "hiddenEventIds = representedEventIds" in bubble)
-        assertTrue("only the references the cards render", "eventReferences.take(MAX_CARDS_PER_MESSAGE)" in bubble)
-        assertTrue("the cards must render the same references", "references = eventReferences" in bubble)
+        notes.take(MAX_CARDS_PER_MESSAGE).forEachIndexed { index, note ->
+            composeRule.onAllNodesWithText(shortenedBech32(note), substring = true).assertCountEquals(0)
+            composeRule.onAllNodesWithText(events[index].content).assertCountEquals(1)
+        }
+        composeRule.onNodeWithText(shortenedBech32(notes.last()), substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText(events.last().content).assertCountEquals(0)
+        resolver.close()
+    }
+
+    /**
+     * The bubble keys its hide set to its references and hands the cards the same references, and no other surface
+     * hides any. An edited message and a short card list fail no assertion in the behavior test, so this reads them.
+     */
+    @Test
+    fun theBubbleKeysItsHideSetAndNoOtherSurfaceHidesReferences() {
+        val bubble = appModuleSource("$MESSAGES/BubbleContentBlocks.kt")
+        // An unkeyed remember keeps an edited message's old hide set; a first render cannot show that.
+        assertTrue(Regex("""representedEventIds\s*=\s*remember\(eventReferences\)""").containsMatchIn(bubble))
+        // Cards given too few references fail the behavior test only by its wait timing out.
+        assertTrue("references = eventReferences" in bubble)
         val hidingCallers =
             mainSources()
                 .filter { it.name != "MarkdownRenderer.kt" && "hiddenEventIds = " in it.readText() }
                 .map { it.name }
         assertEquals(listOf("BubbleContentBlocks.kt"), hidingCallers)
     }
+
+    /** Composes the production bubble body for [record], rendering [document] with [resolver]'s event cards. */
+    private fun renderBubbleBody(
+        record: AppMessageRecordFfi,
+        document: MarkdownDocumentFfi,
+        resolver: NostrEventCardResolver,
+    ) {
+        val appState = emptyAppState()
+        val controller = ConversationController(appState, group("02".repeat(16)))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    BubbleBodyFooterAndRetry(
+                        item = TimelineMessage("msg:${record.messageIdHex}", record, MessageStatus.Received),
+                        record = record,
+                        controller = controller,
+                        appState = appState,
+                        eventCardResolver = resolver,
+                        bodyText = record.plaintext,
+                        bodyMarkdownDocument = document,
+                        deleted = false,
+                        persistedFailure = false,
+                        textSelectionMode = false,
+                        customBubbleColorActive = false,
+                        selectableTextLayoutReporter = { _, _, _ -> },
+                        markdownLinkLayoutReporter = { _, _, _, _ -> },
+                        onCopyMarkdownLink = {},
+                        plainTextSelectionModifier = Modifier,
+                        onPlainTextLayout = {},
+                        selectionWrapper = { content -> content() },
+                        collapsible = false,
+                        replyPreviewPresent = false,
+                        hasMedia = false,
+                        bubbleBackgroundColor = Color.White,
+                        bubbleContentColor = Color.Black,
+                        timestampColor = Color.Gray,
+                        showStatus = false,
+                        editedLabel = null,
+                        onEditedClick = null,
+                        footerOnVisualMedia = false,
+                        footerOnPendingVisual = false,
+                        invalidationWarning = null,
+                        mine = false,
+                        onExpand = {},
+                    )
+                }
+            }
+        }
+    }
+
+    /** The loaded card of whichever of [events] [key] names, by its id or its bech32 note. */
+    private fun eventCard(
+        events: List<NostrEvent>,
+        key: String,
+    ): NostrEventCardState? =
+        events
+            .firstOrNull { event ->
+                val id = event.id.chunked(2).map { it.toInt(16) }
+                event.id in key || nip19("note", id) in key
+            }?.let { NostrEventCardState.Loaded(it.toCardModel()) }
 
     /** A real resolver that loads [NOTE]'s event from MDK's cached projection. */
     private fun loadedResolver() =
@@ -254,12 +352,27 @@ class NostrReferencePresentationCoverageTest {
     /** A localized string. */
     private fun string(resId: Int): String = ApplicationProvider.getApplicationContext<Context>().getString(resId)
 
-    /** One main source file by its path below the app package. */
-    private fun source(path: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).firstOrNull(File::exists)?.readText() ?: error("Missing $path")
+    /** A received kind-9 message whose plain text is [plaintext], stored with its parsed [tokens]. */
+    private fun bubbleRecord(
+        plaintext: String,
+        tokens: MarkdownDocumentFfi,
+    ) = AppMessageRecordFfi(
+        invalidated = false,
+        messageIdHex = "05".repeat(32),
+        direction = "received",
+        groupIdHex = "02".repeat(16),
+        sender = "06".repeat(32),
+        plaintext = plaintext,
+        contentTokens = tokens,
+        kind = 9uL,
+        tags = emptyList(),
+        sourceEpoch = null,
+        retentionSeconds = null,
+        retentionExpiresAt = null,
+        recordedAt = 1uL,
+        receivedAt = 1uL,
+        sticker = null,
+    )
 
     /** Every Kotlin main source file. */
     private fun mainSources(): List<File> =
@@ -288,6 +401,7 @@ class NostrReferencePresentationCoverageTest {
     }
 
     private companion object {
+        const val MESSAGES = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages"
         const val WAIT_MILLIS = 10_000L
         const val SUMMARY = "The represented note"
         const val WEB_LINK = "https://example.com/docs"

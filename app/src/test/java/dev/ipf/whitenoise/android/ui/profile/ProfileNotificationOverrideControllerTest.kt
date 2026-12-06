@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import android.content.Context
 import android.provider.Settings
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowToast
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -64,6 +66,39 @@ class ProfileNotificationOverrideControllerTest {
             val manager = context.getSystemService(android.app.NotificationManager::class.java)
             assertNotNull(manager.getNotificationChannel(id))
             assertFalse(controller.state.value.busy)
+        }
+
+    /** When Android cannot open the channel page after a saved customization, only the launch is reported. */
+    @Test fun unopenableSettingsAfterASavedCustomizationKeepsTheSave() =
+        runTest {
+            NotificationChannels.ensureChannels(context)
+            val preferences = ProfileNotificationOverridePreferences(context)
+            val controller =
+                ProfileNotificationOverrideController(
+                    context,
+                    preferences,
+                    "personal",
+                    author,
+                    this,
+                    { true },
+                    StandardTestDispatcher(testScheduler),
+                )
+            val android = Shadows.shadowOf(RuntimeEnvironment.getApplication())
+            android.checkActivities(true)
+            try {
+                controller.customize("Alice")
+                advanceUntilIdle()
+            } finally {
+                android.checkActivities(false)
+            }
+            assertEquals(ProfileNotificationMode.CUSTOM, preferences.get("personal", author).mode)
+            assertEquals(ProfileNotificationMode.CUSTOM, controller.state.value.selection.mode)
+            assertFalse(controller.state.value.failed)
+            assertFalse(controller.state.value.busy)
+            assertEquals(
+                context.getString(R.string.toast_notification_settings_unavailable),
+                ShadowToast.getTextOfLatestToast(),
+            )
         }
 
     /**

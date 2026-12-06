@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
+import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import org.junit.Assert.assertEquals
@@ -74,6 +76,44 @@ class ShellFolderFilterContractTest {
             shell.awaitCondition { chosen(folderChip(folder)) != null }
 
             assertEquals("the first account's folder is no longer chosen", false, chosen(folderChip(folder)))
+            assertEquals(true, chosen(ALL_CHIP))
+        }
+    }
+
+    /** A built-in folder every account has, so only the account boundary itself can clear it, is cleared too. */
+    @Test
+    fun anAccountSwitchClearsAChosenFolderBothAccountsHave() {
+        val fixture =
+            ReturnFixture(customizeRow = { _, row -> row.copy(conversationKind = ChatConversationKindFfi.GROUP) })
+        val folder = ChatFolderPreferences.SYSTEM_FOLDER_GROUPS_ID
+        shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), fixture) { _, _ ->
+            chooseFolder(folder)
+            assertEquals(true, chosen(folderChip(folder)))
+
+            composeRule.runOnIdle { fixture.appState.replaceActiveAccount(OTHER_ACCOUNT_REF) }
+            shell.settle()
+            composeRule.runOnIdle { fixture.appState.replaceActiveAccount(ConversationTimelineTestIds.ACCOUNT_REF) }
+            shell.awaitCondition { chosen(ALL_CHIP) != null }
+
+            assertEquals("the shared folder is no longer chosen", true, chosen(ALL_CHIP))
+        }
+    }
+
+    /** Deleting the chosen folder returns the list to All chats. */
+    @Test
+    fun deletingTheChosenFolderClearsTheChoice() {
+        val fixture = ReturnFixture()
+        val folder = folderHoldingTheTarget(fixture)
+        shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), fixture) { _, _ ->
+            chooseFolder(folder)
+            assertEquals(true, chosen(folderChip(folder)))
+
+            composeRule.runOnIdle {
+                fixture.appState.chatFolderPreferences.deleteFolder(ConversationTimelineTestIds.ACCOUNT_REF, folder)
+            }
+            shell.settle()
+
+            assertNull("the deleted folder's chip is gone", chosen(folderChip(folder)))
             assertEquals(true, chosen(ALL_CHIP))
         }
     }

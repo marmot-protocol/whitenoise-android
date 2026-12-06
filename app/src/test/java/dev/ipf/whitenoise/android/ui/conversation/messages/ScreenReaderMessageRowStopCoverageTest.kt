@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import android.content.Context
+import android.os.Looper
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +18,29 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
+import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
+import dev.ipf.whitenoise.android.core.EditState
+import dev.ipf.whitenoise.android.core.EditVersion
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,7 +48,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 /**
  * A message row is one screen-reader stop outside batch and text selection (#3603). Android offers only
@@ -40,6 +62,17 @@ import org.robolectric.annotation.Config
 class ScreenReaderMessageRowStopCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var surface: SwipeTestSurface? = null
+
+    /** Ends any read-aloud a test started, so its auto-read continuation closes with the scripted feed. */
+    @After
+    fun stopReadingAloud() {
+        surface?.appState?.stopSpeaking()
+    }
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val engine = FakeSessionEngine()
 
     /** The row offers its available actions in menu order, then the actions its text forwards. */
     @Test
@@ -247,44 +280,222 @@ class ScreenReaderMessageRowStopCoverageTest {
         )
     }
 
+    /**
+     * The quote card, the sender name's spoken label and the GIPHY bubble's edited label yield to the row. No
+     * production-row test renders a reply quote, a named sender or an edited GIPHY bubble, so this reads them;
+     * `productionRowReadsItsChromeAsTextAndOffersItsActions` owns the avatar, the sender's focus stop, the reaction
+     * summary and the text edited label.
+     */
     @Test
-    fun messageBubbleRoutesNestedControlsThroughItsRow() {
-        // The merged row and its actions are exercised on the production bubble by MessageRowScreenReaderActionsTest.
+    fun quoteAndGiphyEditedLabelYieldToTheRow() {
         val bubble = appModuleSource("$MESSAGES/MessageBubble.kt")
-        // Avatar and reaction pills, sender name and quote card all yield to the row.
-        assertEquals(2, Regex("""rowOwnsSemantics = rowMerged""").findAll(bubble).count())
-        assertTrue(bubble.contains(".messageRowChrome(rowMerged, appState.displayName(record.sender))"))
         assertTrue(bubble.contains("replyQuoteAccessibilityText(preview, appState)"))
-
-        val footer = appModuleSource("$MESSAGES/MessageInlineFooter.kt")
-        assertTrue(footer.contains("editedLabelTarget(it, onEditedClick)"))
+        // The production row test has no sender name to read, so the label argument stays checked here.
+        assertTrue(bubble.contains(".messageRowChrome(rowMerged, appState.displayName(record.sender))"))
         val giphy = appModuleSource("$CONVERSATION/media/RemoteGiphyMediaBubble.kt")
         assertTrue(giphy.contains("editedLabelTarget(label, footer.onEditedClick)"))
     }
 
-    /** Markdown and plain-text bodies forward their read-aloud and link actions to the merged message row. */
+    /**
+     * The plain-text renderer forwards its read-aloud actions, links forward one key per address, and the row ranks
+     * the read-aloud labels ahead of the cap. No production-row test reaches these, so this reads them;
+     * `productionMarkdownRowForwardsReadAloudAndLinkActions` owns the registry and the Markdown forwarding.
+     */
     @Test
-    fun everyTextRendererForwardsItsActionsToTheRow() {
-        val host = appModuleSource("$CONVERSATION/TimelineRowTtsHighlight.kt")
-        assertTrue(host.contains("LocalMessageRowTextActions provides rowTextActions"))
-        val markdown = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt")
-        // Markdown paragraphs forward their links and one chooser over the whole message's sentences.
-        assertTrue(markdown.contains("ttsSentenceLeafAndRowActions(leafId, text.text, sentenceOwner)"))
-        // Links are keyed by address, so the row keeps one action for an address several paragraphs link.
-        val compactMarkdown = markdown.replace(Regex("""\s+"""), "")
+    fun plainTextLinkKeysAndReadAloudRankingReachTheRow() {
+        val compactMarkdown =
+            appModuleSource("$UI/MarkdownRenderer.kt").replace(Regex("""\s+"""), "")
+        assertTrue(compactMarkdown.contains("destinations.take(linkActions.size).map{\"\$COPY_LINK_KEY_PREFIX\$it\"}"))
+        // Without the keys argument the row falls back to labels, which one link per paragraph cannot show.
         assertTrue(
             compactMarkdown.contains(
                 "ForwardTextActionsToMessageRow(speech.row+linkActions," +
                     "rowActionKeys(speech.row,linkDestinations,linkActions))",
             ),
         )
-        assertTrue(compactMarkdown.contains("destinations.take(linkActions.size).map{\"\$COPY_LINK_KEY_PREFIX\$it\"}"))
-        // The row forwards keyed actions and the read-aloud labels, so the chooser ranks first and survives the cap.
         val compactBubble = appModuleSource("$MESSAGES/MessageBubble.kt").replace(Regex("""\s+"""), "")
         assertTrue(compactBubble.contains("rowTextActions?.forwarded.orEmpty(),readAloudLabels,"))
         val plain = appModuleSource("$MESSAGES/BubbleContentBlocks.kt")
         assertTrue(plain.contains("ForwardTextActionsToMessageRow(sentenceActions)"))
     }
+
+    /**
+     * On the production row the avatar, sender name and edited label add no focus stop of their own: the row reads
+     * the edited label and the reaction summary as its text and offers Open profile, View who reacted and Edit history.
+     */
+    @Test
+    fun productionRowReadsItsChromeAsTextAndOffersItsActions() {
+        val surface = productionSurface(edited = true)
+        renderProductionRow(surface, plainDocument())
+
+        val tag = messageBubbleRowTestTag(SWIPE_TEST_MESSAGE_ID)
+        val merged = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config
+        val spoken = merged.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        val described = merged.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue("edited label missing from $spoken", string(R.string.edited) in spoken)
+        assertTrue("reaction summary missing from $described", described.any { "1 reaction" in it })
+        val labels = merged[SemanticsActions.CustomActions].map { it.label }
+        val expected = listOf(R.string.chat_list_search_open_profile, R.string.view_reactors, R.string.edit_history)
+        assertTrue("missing actions in $labels", labels.containsAll(expected.map(::string)))
+        val ownStops =
+            composeRule
+                .onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .filterNot {
+                    it.config
+                        .getOrNull(SemanticsProperties.TestTag)
+                        .orEmpty()
+                        .startsWith(REACTION_PILL_TAG)
+                }
+        assertEquals("nested stops: ${ownStops.map { it.config }}", 0, ownStops.size)
+    }
+
+    /**
+     * While a two-paragraph message is read aloud, its Markdown paragraphs forward the row-wide sentence chooser, not
+     * each paragraph's own read-from-here action, and the link's copy action.
+     */
+    @Test
+    fun productionMarkdownRowForwardsReadAloudAndLinkActions() {
+        val surface = productionSurface(edited = false)
+        renderProductionRow(surface, linkDocument())
+        startReadingAloud(surface, linkDocument())
+
+        val labels = productionRowActions()
+        assertTrue("missing sentence chooser in $labels", string(R.string.tts_choose_sentence) in labels)
+        assertTrue("missing link in $labels", labels.any { LINK in it })
+    }
+
+    /** A received, reacted message on a live, read-aloud-capable conversation, optionally edited. */
+    private fun productionSurface(edited: Boolean): SwipeTestSurface {
+        val surface = swipeTestSurface(context, reacted = true, mine = false, media = false)
+        this.surface = surface
+        surface.appState.forceUsableTtsResolutionForTests()
+        // Auto-read follows the conversation's live feed; a healthy scripted feed keeps the session running.
+        surface.appState.liveSubscriptionOverrides.conversation =
+            ScriptedConversationLiveSubscriptions(
+                timelineScripts = listOf(ScriptedConversationTimelineSubscription(snapshotPage = null)),
+                group = surface.controller.group,
+            ).subscriptions
+        surface.appState.ttsController.attachEngine(engine)
+        if (edited) {
+            val version = EditVersion(SWIPE_TEST_MESSAGE_ID, EDITED_BODY, recordedAt = 2uL)
+            surface.controller.editsByTarget =
+                mapOf(SWIPE_TEST_MESSAGE_ID to EditState(EDITED_BODY, count = 1, versions = listOf(version)))
+        }
+        return surface
+    }
+
+    /** Composes the production timeline row, which owns the row's text-action registry, parsing to [document]. */
+    private fun renderProductionRow(
+        surface: SwipeTestSurface,
+        document: MarkdownDocumentFfi,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                TimelineRowMessageBubble(
+                    messageIdHex = SWIPE_TEST_MESSAGE_ID,
+                    item = surface.item,
+                    controller = surface.controller,
+                    appState = surface.appState,
+                    highlighted = false,
+                    selectionMode = false,
+                    textSelectionMode = false,
+                    onTextSelectionModeChange = {},
+                    onTextSelectionBoundsChange = {},
+                    batchSelectable = true,
+                    selected = false,
+                    onToggleSelection = {},
+                    rangeDragActive = false,
+                    onDragSelectionStart = {},
+                    onDragSelection = { false },
+                    onDragSelectionEnd = {},
+                    onDragSelectionCancel = {},
+                    quickReactionEmojis = emptyList(),
+                    recentEmojis = emptyList(),
+                    onEmojiUsed = {},
+                    isActionMenuOpen = false,
+                    onActionMenuOpenChange = {},
+                    onQuickReactionsSave = {},
+                    onReplyPreviewClick = {},
+                    showSenderName = true,
+                    showSenderAvatar = true,
+                    collapseLongMessages = false,
+                    readOnly = false,
+                    parseMarkdown = { document },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** Starts reading the row's message aloud as this conversation's session, then waits for its first utterance. */
+    private fun startReadingAloud(
+        surface: SwipeTestSurface,
+        document: MarkdownDocumentFfi,
+    ) {
+        val started =
+            runBlocking {
+                val entry =
+                    projectTtsSpeakableEntry(
+                        message = surface.item.record,
+                        editedText = null,
+                        senderDisplayName = "Sender",
+                        parseMarkdown = { document },
+                    )
+                surface.appState.speakAloudAutoRead(
+                    SWIPE_TEST_GROUP_ID,
+                    listOfNotNull(entry),
+                    Locale.US,
+                    backgroundPreparation = true,
+                )
+            }
+        assertTrue("read-aloud did not start", started)
+        composeRule.waitUntil(WAIT_MILLIS) {
+            shadowOf(Looper.getMainLooper()).idle()
+            engine.spoken.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** The custom action labels the production row offers. */
+    private fun productionRowActions(): List<String> =
+        composeRule
+            .onNodeWithTag(messageBubbleRowTestTag(SWIPE_TEST_MESSAGE_ID), useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+            .map { it.label }
+
+    /** The message body as one plain paragraph. */
+    private fun plainDocument(text: String = SWIPE_TEST_MESSAGE_BODY) =
+        MarkdownDocumentFfi(
+            truncated = false,
+            blankLinesBefore = byteArrayOf(),
+            blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text)))),
+        )
+
+    /** The message body as a sentence that links to [LINK], then a second paragraph. */
+    private fun linkDocument() =
+        MarkdownDocumentFfi(
+            truncated = false,
+            blankLinesBefore = byteArrayOf(),
+            blocks =
+                listOf(
+                    MarkdownBlockFfi.Paragraph(
+                        listOf(
+                            MarkdownInlineFfi.Text("$SWIPE_TEST_MESSAGE_BODY "),
+                            MarkdownInlineFfi.Link(
+                                LINK,
+                                null,
+                                listOf(MarkdownInlineFfi.Text("docs")),
+                                MarkdownLinkDestinationKindFfi.WEB,
+                            ),
+                        ),
+                    ),
+                    MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("A second paragraph."))),
+                ),
+        )
+
+    private fun string(resId: Int): String = context.getString(resId)
 
     /** Forwards each action keyed by its own label, as a renderer does for actions that are not links. */
     private fun List<CustomAccessibilityAction>.keyedByLabel() = map { ForwardedTextAction(it, it.label) }
@@ -339,7 +550,12 @@ class ScreenReaderMessageRowStopCoverageTest {
 
     private companion object {
         const val ROW = "row"
-        const val CONVERSATION = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
+        const val WAIT_MILLIS = 5_000L
+        const val REACTION_PILL_TAG = "conversation.reaction.pill"
+        const val EDITED_BODY = "Edited body."
+        const val LINK = "https://example.com/docs"
+        const val UI = "src/main/java/dev/ipf/whitenoise/android/ui"
+        const val CONVERSATION = "$UI/conversation"
         const val MESSAGES = "$CONVERSATION/messages"
     }
 }

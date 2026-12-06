@@ -70,25 +70,33 @@ internal class AppContactDetails(
         // after the clearing commit would resurrect the account's contact data.
         if (host.isContactRefBeingCleared(account)) return
         if (ContactNicknamePreferences.writeNickname(preferences, account, accountIdHex, nickname)) {
+            publishContactDetails()
             contactNicknameRevision += 1
             host.profiles.profileAccountRevisions.bump(accountIdHex)
             host.refreshNotificationNickname(account, accountIdHex)
         }
     }
 
+    /** The active account's committed notes for [accountIdHex], read during composition without the writers' lock. */
     fun contactNotes(accountIdHex: String): String? {
         val account =
             contactNicknameAccountRefForAccess(host.activeAccountRef, host.accounts, accountIdHex) ?: return null
-        return ContactNotesPreferences.readNotes(preferences, account, accountIdHex)
+        return contactPictureStore.records.notes(account, accountIdHex)
     }
 
+    /** Stores the active account's private notes and publishes them to composition readers. */
     fun setContactNotes(
         accountIdHex: String,
         notes: String,
     ) {
         val account = contactNicknameAccountRefForAccess(host.activeAccountRef, host.accounts, accountIdHex) ?: return
         if (host.isContactRefBeingCleared(account)) return
-        ContactNotesPreferences.writeNotes(preferences, account, accountIdHex, notes)
+        if (ContactNotesPreferences.writeNotes(preferences, account, accountIdHex, notes)) publishContactDetails()
+    }
+
+    /** Lets composition readers see a nickname or notes write that bypassed the picture store's own commit. */
+    private fun publishContactDetails() {
+        synchronized(ContactPictureStore.lock) { contactPictureStore.records.publishLocked() }
     }
 
     internal fun displayNameForAccount(
@@ -109,7 +117,7 @@ internal class AppContactDetails(
         // nickname edits.
         contactNicknameRevision
         val account = contactNicknameAccountRefForAccess(accountRef, host.accounts, accountIdHex) ?: return null
-        return ContactNicknamePreferences.readNickname(preferences, account, accountIdHex)
+        return contactPictureStore.records.nickname(account, accountIdHex)
     }
 
     private fun isLocalAccount(accountIdHex: String): Boolean = isLocalContactAccount(host.accounts, accountIdHex)
