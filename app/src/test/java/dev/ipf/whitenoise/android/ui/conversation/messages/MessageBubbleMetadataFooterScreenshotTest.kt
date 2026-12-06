@@ -42,6 +42,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -111,6 +112,15 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         assertUnconfirmedFooter(item, "01:01", rtl = true)
         composeRule.onNodeWithContentDescription("Sending").assertDoesNotExist()
         capture("message_metadata_footer_narrow_large_rtl")
+    }
+
+    /** At large text in RTL, a failed send's Retry and Discard keep separate full touch targets (#4850). */
+    @Test
+    fun failedSendActionsLargeRtlKeepSeparateTargets() {
+        val failed = textMessage(240, "Hi", status = MessageStatus.Failed)
+        render(listOf(failed), dark = false, amoled = false, fontScale = 2f, rtl = true)
+        assertSeparateFullTargets(failedDiscardIndex = 0)
+        capture("message_metadata_footer_failed_large_rtl")
     }
 
     /** A reply's minimum width may widen the bubble but cannot detach metadata from its trailing edge. */
@@ -248,6 +258,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         capture("message_metadata_footer_collapsed_unconfirmed")
     }
 
+    /** Renders every delivery state in one theme; recovery controls precede metadata and keep separate targets. */
     private fun renderStateMatrix(
         dark: Boolean,
         amoled: Boolean,
@@ -285,6 +296,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         }
         val unconfirmedDiscard = discards[0].getUnclippedBoundsInRoot()
         assertTrue("an unconfirmed send's Discard precedes its own time", unconfirmedDiscard.bottom <= time.top)
+        assertSeparateFullTargets(failedDiscardIndex = 1)
         capture(
             "message_metadata_footer_states_${if (amoled) {
                 "amoled"
@@ -294,6 +306,24 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
                 "light"
             }}",
         )
+    }
+
+    /**
+     * The failed row's Retry and Discard each own a full 48 dp touch target, and the two never overlap. The failed
+     * row's Discard is the [failedDiscardIndex]th, after any unconfirmed row's own Discard.
+     */
+    private fun assertSeparateFullTargets(failedDiscardIndex: Int) {
+        val retry = composeRule.onNodeWithContentDescription("Retry").fetchSemanticsNode().touchBoundsInRoot
+        val discard =
+            composeRule
+                .onAllNodesWithContentDescription("Discard failed message")[failedDiscardIndex]
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
+        val minimum = with(composeRule.density) { 48.dp.toPx() }
+        listOf(retry, discard).forEach {
+            assertTrue("a recovery target is at least 48 dp: $it", minOf(it.width, it.height) >= minimum)
+        }
+        assertFalse("Retry and Discard touch targets must not overlap: $retry, $discard", retry.overlaps(discard))
     }
 
     private fun assertUnconfirmedFooter(

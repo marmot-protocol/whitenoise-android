@@ -23,6 +23,14 @@
           "AXY-015",
           "MED-001"
         ]
+      },
+      {
+        "surface": "string:media_upload_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoRetryGlyph.kt",
+        "anchor": "R.string.media_upload_failed",
+        "test_ids": [
+          "AXY-015"
+        ]
       }
     ],
     "source_coverage": [
@@ -32,6 +40,15 @@
         "anchor": "R.string.video_failed",
         "test_ids": [
           "AXY-015"
+        ]
+      },
+      {
+        "surface": "Failed video disc retry target",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoRetryGlyph.kt",
+        "anchor": "internal fun Modifier.videoDiscTarget(",
+        "test_ids": [
+          "AXY-015",
+          "AXY-022"
         ]
       }
     ]

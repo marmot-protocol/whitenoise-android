@@ -58,6 +58,14 @@
         "test_ids": [
           "MED-044"
         ]
+      },
+      {
+        "surface": "Video disc retry label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "AXY-015"
+        ]
       }
     ]
   },

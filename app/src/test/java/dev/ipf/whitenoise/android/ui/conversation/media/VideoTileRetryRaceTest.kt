@@ -1,15 +1,30 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -29,6 +44,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -61,6 +77,7 @@ class VideoTileRetryRaceTest {
     private lateinit var readyFile: File
     private var resolutions = 0
     private var opens = 0
+    private var cacheProbe by mutableStateOf<VideoAttachmentCacheProbe>(::cachedVideoAttachmentFile)
 
     /** Retains a native Failed snapshot while deliberately delaying its old plaintext waiter. */
     @Before
@@ -116,6 +133,61 @@ class VideoTileRetryRaceTest {
     /** Rejected admission has the same no-handoff guarantee for album tiles. */
     @Test
     fun albumRejectedRetryDoesNotRestartOrOpen() = assertRejectedRetry(album = true)
+
+    /**
+     * A failed clip whose file is back on the device shows Retry on its disc: the disc is the one 48 dp Retry button,
+     * and pressing it re-fetches the clip rather than opening it (#4850).
+     */
+    @Test
+    fun bubblePlaybackFailureDiscIsOneRetryButton() {
+        hostAndStart(album = false)
+        composeRule.runOnIdle { oldResult.completeExceptionally(IOException("old local failure")) }
+        // The file reaches the cache without clearing the failure, so the disc, not the transfer control, offers it.
+        cacheProbe = { _, _, _, _ -> readyFile }
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            shows(R.string.video_failed)
+        }
+        assertDiscIsOneRetryButton(request.messageIdHex, text(R.string.video_failed))
+        disc(request.messageIdHex).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            fixture.retryDemands.get() == 1
+        }
+        composeRule.runOnIdle { assertEquals("Retry opened the video", 0, opens) }
+    }
+
+    /** A failed send's disc is the one 48 dp Retry button, and a press or a corner tap retries the upload (#4850). */
+    @Test
+    fun bubbleUploadFailureDiscIsOneRetryButton() {
+        val messageIdHex = MediaDownloadIntegrationFixture.request(1).messageIdHex
+        var uploadRetries = 0
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                MediaVideoBubble(
+                    item = localTimelineMessage(timelineAppMessage(messageIdHex)),
+                    attachmentIndex = 0,
+                    reference = MediaDownloadIntegrationFixture.reference(1).copy(mediaType = "video/mp4"),
+                    controller = controller,
+                    appState = fixture.state,
+                    onOpenConversationMedia = { opens++ },
+                    mine = true,
+                    uploadFailed = true,
+                    onRetryUpload = { uploadRetries++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertDiscIsOneRetryButton(messageIdHex, text(R.string.media_upload_failed))
+        disc(messageIdHex).performSemanticsAction(SemanticsActions.OnClick)
+        // A corner of the 48 dp target lies outside the drawn disc, and still retries.
+        val corner = with(composeRule.density) { 2.dp.toPx() }
+        disc(messageIdHex).performTouchInput { click(Offset(corner, corner)) }
+        composeRule.runOnIdle {
+            assertEquals(2, uploadRetries)
+            assertEquals(0, opens)
+        }
+    }
 
     /**
      * Forces the old result to arrive before or after admission, then checks that the retried download lands in place
@@ -219,6 +291,7 @@ class VideoTileRetryRaceTest {
                         mine = false,
                         onOpenConversationMedia = { opens++ },
                         videoFileResolver = resolver,
+                        cacheFileProbe = cacheProbe,
                     )
                 }
             }
@@ -237,6 +310,25 @@ class VideoTileRetryRaceTest {
         } else {
             composeRule.onNodeWithTag(videoAttachmentOpenTestTag(request.messageIdHex, 0)).performClick()
         }
+    }
+
+    /** The video's play disc, merged with the glyph it labels. */
+    private fun disc(messageIdHex: String) = composeRule.onNodeWithTag(videoAttachmentOpenTestTag(messageIdHex, 0))
+
+    /** The disc is a 48 dp Retry button labelled with [description], and nothing inside it takes a click of its own. */
+    private fun assertDiscIsOneRetryButton(
+        messageIdHex: String,
+        description: String,
+    ) {
+        disc(messageIdHex).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val config = disc(messageIdHex).fetchSemanticsNode().config
+        assertEquals(Role.Button, config.getOrNull(SemanticsProperties.Role))
+        assertEquals(text(R.string.retry), config[SemanticsActions.OnClick].label)
+        assertTrue(description in config[SemanticsProperties.ContentDescription])
+        val discTag = videoAttachmentOpenTestTag(messageIdHex, 0)
+        composeRule
+            .onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(discTag)), useUnmergedTree = true)
+            .assertCountEquals(0)
     }
 
     /** Queries the current accessible tile state without relying on elapsed animation time. */
