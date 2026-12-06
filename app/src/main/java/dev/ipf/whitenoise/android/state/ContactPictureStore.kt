@@ -152,8 +152,13 @@ internal class ContactPictureStore(
      */
     fun removeAccountBytes(account: String) = bytes.removeOwner(File(root, owner(account)))
 
-    /** Removes files left by replacement or interrupted writes without touching another storage domain. */
+    /**
+     * Removes files left by replacement or interrupted writes without touching another storage domain. It seeds the
+     * readers' copy in a short lock of its own first, so a composition read made during the walk below, which holds
+     * [lock] across every directory, never needs the lock.
+     */
     fun cleanOrphans() {
+        synchronized(lock) { records.loadLocked() }
         val directories = root.listFiles().orEmpty().filter(File::isDirectory)
         val leftovers = synchronized(lock) { directories.flatMap(bytes::unreferencedLocked) }
         leftovers.forEach(File::delete)

@@ -323,6 +323,33 @@ class ContactPictureStoreTest {
         val nickname: String?,
     )
 
+    /** The first composition read after startup does not wait behind the orphan walk, which holds the lock. */
+    @Test fun aFirstReadDoesNotWaitBehindTheStartupOrphanWalk() {
+        save("a", "contact", Color.RED)
+        val walking = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val walked =
+            object : SharedPreferences by preferences {
+                /** Holds the walk's record read, made under the lock, until the test releases it. */
+                override fun getAll(): Map<String, *> {
+                    if (Thread.currentThread().stackTrace.any { it.methodName == "unreferencedLocked" }) {
+                        walking.countDown()
+                        check(release.await(5, TimeUnit.SECONDS)) { "the held walk was never released" }
+                    }
+                    return preferences.all
+                }
+            }
+        val cleaning = ContactPictureStore(walked, root)
+        val cleanup = thread { cleaning.cleanOrphans() }
+        try {
+            assertTrue("the walk holds the lock", walking.await(5, TimeUnit.SECONDS))
+            assertEquals("Saved name", readWithoutWaiting { cleaning.records.nickname("a", "contact") })
+        } finally {
+            release.countDown()
+            cleanup.join(5_000)
+        }
+    }
+
     /** A failing durable commit during teardown is reported, not thrown, so sign-out and wipe keep running. */
     @Test fun failedCommitDuringTeardownDoesNotThrow() {
         save("a", "contact", Color.RED)
