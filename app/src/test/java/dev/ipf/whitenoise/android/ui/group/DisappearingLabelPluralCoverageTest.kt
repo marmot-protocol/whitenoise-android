@@ -131,7 +131,9 @@ class DisappearingLabelPluralCoverageTest {
         /** Retention seconds to their Russian label, with the one, few and many forms where the unit has them. */
         val RUSSIAN =
             linkedMapOf(
+                1L to "1 сек.",
                 2L to "2 сек.",
+                60L to "1 мин.",
                 120L to "2 мин.",
                 7_200L to "2 ч.",
                 172_800L to "2 дн.",

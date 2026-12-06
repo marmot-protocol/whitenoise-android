@@ -19,6 +19,11 @@ class GroupEmojiImageWiringTest {
             "the same draft must be captured into the submission",
             "captureNewGroupSubmission(draft, submittedMembers, imageDraft, submittedRetention)" in source,
         )
+        val submission = source("ui/chats/newchat/NewGroupSubmission.kt").readText()
+        assertTrue(
+            "the same draft must reach the existing MDK image contract",
+            "image?.initialGroupImage()" in submission,
+        )
     }
 
     @Test
