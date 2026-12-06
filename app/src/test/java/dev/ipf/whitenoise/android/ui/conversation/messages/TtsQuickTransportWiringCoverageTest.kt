@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.content.Context
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,7 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.audio.tts.TtsSpeechEngine
+import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
@@ -36,12 +35,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.Locale
 
 /**
  * A two-finger swipe down on a production message row drives read-aloud: it starts reading the message, then holds
- * and resumes it. Selection and unspeakable rows leave it alone, the row holds the transcript while two fingers are
- * down, and the swipe never reaches the reply swipe, long press or drag selection.
+ * and resumes it. Text-selecting, deleted and unreadable rows leave it alone, the row holds the transcript while two
+ * fingers are down, and the swipe starts no reply, action menu or drag selection.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
@@ -49,7 +47,7 @@ class TtsQuickTransportWiringCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val engine = RecordingSpeechEngine()
+    private val engine = FakeSessionEngine()
     private val haptics = RecordingHaptics()
     private val rowEvents = mutableListOf<String>()
     private var lock: TtsQuickTransportViewportLock? = null
@@ -59,11 +57,16 @@ class TtsQuickTransportWiringCoverageTest {
     /** Swipes start reading this message, then pause and resume it, each through its own controller call. */
     @Test
     fun swipesStartPauseAndResumeReadingTheMessage() {
-        val surface = render(speakable = true)
+        val surface = render()
 
         swipe()
         awaitSpeech(surface)
-        assertTrue(engine.spoken.single().contains(SWIPE_TEST_MESSAGE_BODY))
+        assertTrue(
+            engine.spoken
+                .single()
+                .text
+                .contains(SWIPE_TEST_MESSAGE_BODY),
+        )
         assertState<TtsState.Speaking>(surface)
 
         swipe()
@@ -75,14 +78,14 @@ class TtsQuickTransportWiringCoverageTest {
         assertEquals(emptyList<String>(), rowEvents)
     }
 
-    /** Batch selection, text selection and deletion each take the row's swipe away, even while it is being read. */
+    /** Text selection and deletion each take the row's swipe away, even while it is being read. */
     @Test
-    fun aRowOwnedBySelectionOrDeletedLeavesPlaybackAlone() {
-        val surface = render(speakable = true)
+    fun aTextSelectingOrDeletedRowLeavesPlaybackAlone() {
+        val surface = render()
         swipe()
         awaitSpeech(surface)
 
-        listOf(RowMode.Selecting, RowMode.TextSelecting, RowMode.Deleted).forEach { owner ->
+        listOf(RowMode.TextSelecting, RowMode.Deleted).forEach { owner ->
             composeRule.runOnIdle {
                 mode.value = owner
                 surface.controller.deletedMessageIds =
@@ -100,7 +103,7 @@ class TtsQuickTransportWiringCoverageTest {
     /** A row with nothing to read, while nothing is playing, has nothing to do, so the swipe gives no feedback. */
     @Test
     fun anIgnoredSwipeGivesNoFeedback() {
-        val surface = render(speakable = true, media = true)
+        val surface = render(media = true)
 
         swipe()
 
@@ -113,7 +116,7 @@ class TtsQuickTransportWiringCoverageTest {
     /** The row hands the transcript's viewport lock to its detector, which holds it while two fingers are down. */
     @Test
     fun twoFingersOnTheRowHoldTheTranscriptViewport() {
-        render(speakable = true)
+        render()
 
         composeRule.onNodeWithTag(ROW).performTouchInput {
             down(0, Offset(LEFT, TOP))
@@ -130,7 +133,7 @@ class TtsQuickTransportWiringCoverageTest {
 
     /**
      * Batch selection turns the detector off. Its selection layer already keeps a swipe from pausing playback, so
-     * `aRowOwnedBySelectionOrDeletedLeavesPlaybackAlone` passes without the term, and this reads it.
+     * `aTextSelectingOrDeletedRowLeavesPlaybackAlone` cannot show it, and this reads it.
      */
     @Test
     fun theRowDisablesTheGestureWhileBatchSelecting() {
@@ -229,10 +232,7 @@ class TtsQuickTransportWiringCoverageTest {
     }
 
     /** Composes one production timeline row inside a transcript that owns a quick-transport viewport lock. */
-    private fun render(
-        speakable: Boolean,
-        media: Boolean = false,
-    ): SwipeTestSurface {
+    private fun render(media: Boolean = false): SwipeTestSurface {
         surface = swipeTestSurface(context, reacted = false, mine = false, media = media)
         // Auto-read follows the conversation's live feed; a healthy scripted feed keeps the session running.
         surface.appState.liveSubscriptionOverrides.conversation =
@@ -241,7 +241,7 @@ class TtsQuickTransportWiringCoverageTest {
                 group = surface.controller.group,
             ).subscriptions
         surface.appState.ttsController.attachEngine(engine)
-        if (speakable) surface.appState.forceUsableTtsResolutionForTests()
+        surface.appState.forceUsableTtsResolutionForTests()
         composeRule.setContent {
             val listState = rememberLazyListState()
             val rowLock = rememberTtsQuickTransportViewportLock(listState)
@@ -257,7 +257,7 @@ class TtsQuickTransportWiringCoverageTest {
                                 controller = surface.controller,
                                 appState = surface.appState,
                                 highlighted = false,
-                                selectionMode = rowMode == RowMode.Selecting,
+                                selectionMode = false,
                                 textSelectionMode = rowMode == RowMode.TextSelecting,
                                 onTextSelectionModeChange = { rowEvents += "text selection" },
                                 onTextSelectionBoundsChange = {},
@@ -336,7 +336,7 @@ class TtsQuickTransportWiringCoverageTest {
         ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing source file: $relativePath")
 
     /** Who owns the row's pointer input besides the message itself. */
-    private enum class RowMode { Normal, Selecting, TextSelecting, Deleted }
+    private enum class RowMode { Normal, TextSelecting, Deleted }
 
     /** Counts the feedback a committed gesture gives. */
     private class RecordingHaptics : HapticFeedback {
@@ -345,35 +345,6 @@ class TtsQuickTransportWiringCoverageTest {
         override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
             performed += 1
         }
-    }
-
-    /** Records each utterance and reports success, standing in for the platform engine. */
-    private class RecordingSpeechEngine : TtsSpeechEngine {
-        val spoken = mutableListOf<String>()
-
-        override fun setLanguage(locale: Locale): Int = TextToSpeech.LANG_AVAILABLE
-
-        override fun setSpeechRate(rate: Float) = Unit
-
-        override fun setCallbacks(
-            onStart: (String?) -> Unit,
-            onDone: (String?) -> Unit,
-            onError: (String?, Int) -> Unit,
-            onRangeStart: (String?, Int, Int, Int) -> Unit,
-            onStop: (String?, Boolean) -> Unit,
-        ) = Unit
-
-        override fun clearCallbacks() = Unit
-
-        override fun speak(
-            text: String,
-            utteranceId: String,
-        ): Int {
-            spoken += text
-            return TextToSpeech.SUCCESS
-        }
-
-        override fun stop() = Unit
     }
 
     private companion object {

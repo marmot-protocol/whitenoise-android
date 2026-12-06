@@ -18,7 +18,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -27,6 +29,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
@@ -295,6 +298,49 @@ class ScreenReaderMessageRowStopCoverageTest {
         assertTrue(compactBubble.contains("rowTextActions?.forwarded.orEmpty(),readAloudLabels,"))
         val plain = appModuleSource("$MESSAGES/BubbleContentBlocks.kt")
         assertTrue(plain.contains("ForwardTextActionsToMessageRow(sentenceActions)"))
+    }
+
+    /**
+     * On the production row the avatar, sender name and edited label add no focus stop of their own: the row reads
+     * the edited label and the reaction summary as its text and offers Open profile, View who reacted and Edit history.
+     */
+    @Test
+    fun productionRowReadsItsChromeAsTextAndOffersItsActions() {
+        val surface = productionSurface(edited = true)
+        renderProductionRow(surface, plainDocument())
+
+        val tag = messageBubbleRowTestTag(SWIPE_TEST_MESSAGE_ID)
+        val merged = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config
+        val spoken = merged.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        val described = merged.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue("edited label missing from $spoken", string(R.string.edited) in spoken)
+        assertTrue("reaction summary missing from $described", described.any { "1 reaction" in it })
+        val labels = merged[SemanticsActions.CustomActions].map { it.label }
+        val expected = listOf(R.string.chat_list_search_open_profile, R.string.view_reactors, R.string.edit_history)
+        assertTrue("missing actions in $labels", labels.containsAll(expected.map(::string)))
+        val ownStops =
+            composeRule
+                .onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .filterNot {
+                    it.config
+                        .getOrNull(SemanticsProperties.TestTag)
+                        .orEmpty()
+                        .startsWith(REACTION_PILL_TAG)
+                }
+        assertEquals("nested stops: ${ownStops.map { it.config }}", 0, ownStops.size)
+    }
+
+    /** While the message is read aloud, its Markdown paragraph forwards its read-aloud and link actions to the row. */
+    @Test
+    fun productionMarkdownRowForwardsReadAloudAndLinkActions() {
+        val surface = productionSurface(edited = false)
+        renderProductionRow(surface, linkDocument())
+        startReadingAloud(surface, linkDocument())
+
+        val labels = productionRowActions()
+        assertTrue("missing read-aloud action in $labels", string(R.string.tts_read_from_sentence) in labels)
+        assertTrue("missing link in $labels", labels.any { LINK in it })
     }
 
     /** A received, reacted message on a live, read-aloud-capable conversation, optionally edited. */

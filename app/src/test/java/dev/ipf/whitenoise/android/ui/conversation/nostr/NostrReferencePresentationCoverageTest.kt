@@ -226,12 +226,50 @@ class NostrReferencePresentationCoverageTest {
     @Test
     fun theBubbleHidesOnlyTheReferencesItsCardsShow() {
         val notes = (1..4).map { fill -> nip19("note", List(32) { fill }) }
+        val events = (1..4).map { fill -> EVENT.copy(id = List(32) { fill }.hexString(), content = "$SUMMARY $fill") }
         val inlines = listOf(text("See ")) + notes.flatMap { listOf(uri(it), text(" ")) }
         val document = document(MarkdownBlockFfi.Paragraph(inlines))
+        val record = bubbleRecord("See " + notes.joinToString(" ") { "nostr:$it" }, document)
+        // Each note's card carries its own summary, so a card shown twice or for the wrong note is visible.
+        val resolver =
+            NostrEventCardResolver(
+                parentScope = scope,
+                readCached = { keys -> keys.map { key -> eventCard(events, key) } },
+                refresh = { key -> eventCard(events, key) },
+            )
+        renderBubbleBody(record, document, resolver)
+        composeRule.waitUntil(WAIT_MILLIS) {
+            val cards = composeRule.onAllNodesWithText(SUMMARY, substring = true).fetchSemanticsNodes()
+            cards.size == MAX_CARDS_PER_MESSAGE
+        }
+
+        notes.take(MAX_CARDS_PER_MESSAGE).forEachIndexed { index, note ->
+            composeRule.onAllNodesWithText(shortenedBech32(note), substring = true).assertCountEquals(0)
+            composeRule.onAllNodesWithText(events[index].content).assertCountEquals(1)
+        }
+        composeRule.onNodeWithText(shortenedBech32(notes.last()), substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText(events.last().content).assertCountEquals(0)
+        resolver.close()
+    }
+
+    /** Only the bubble passes hidden references to the Markdown renderer; no other surface hides any. */
+    @Test
+    fun noOtherSurfaceHidesReferences() {
+        val hidingCallers =
+            mainSources()
+                .filter { it.name != "MarkdownRenderer.kt" && "hiddenEventIds = " in it.readText() }
+                .map { it.name }
+        assertEquals(listOf("BubbleContentBlocks.kt"), hidingCallers)
+    }
+
+    /** Composes the production bubble body for [record], rendering [document] with [resolver]'s event cards. */
+    private fun renderBubbleBody(
+        record: AppMessageRecordFfi,
+        document: MarkdownDocumentFfi,
+        resolver: NostrEventCardResolver,
+    ) {
         val appState = emptyAppState()
         val controller = ConversationController(appState, group("02".repeat(16)))
-        val record = bubbleRecord("See " + notes.joinToString(" ") { "nostr:$it" }, document)
-        val resolver = loadedResolver()
         composeRule.setContent {
             WhiteNoiseTheme {
                 Column {
@@ -271,26 +309,18 @@ class NostrReferencePresentationCoverageTest {
                 }
             }
         }
-        composeRule.waitUntil(WAIT_MILLIS) {
-            composeRule.onAllNodesWithText(SUMMARY).fetchSemanticsNodes().size == MAX_CARDS_PER_MESSAGE
-        }
-
-        notes.take(MAX_CARDS_PER_MESSAGE).forEach { note ->
-            composeRule.onAllNodesWithText(shortenedBech32(note), substring = true).assertCountEquals(0)
-        }
-        composeRule.onNodeWithText(shortenedBech32(notes.last()), substring = true).assertIsDisplayed()
-        resolver.close()
     }
 
-    /** Only the bubble passes hidden references to the Markdown renderer; no other surface hides any. */
-    @Test
-    fun noOtherSurfaceHidesReferences() {
-        val hidingCallers =
-            mainSources()
-                .filter { it.name != "MarkdownRenderer.kt" && "hiddenEventIds = " in it.readText() }
-                .map { it.name }
-        assertEquals(listOf("BubbleContentBlocks.kt"), hidingCallers)
-    }
+    /** The loaded card of whichever of [events] [key] names, by its id or its bech32 note. */
+    private fun eventCard(
+        events: List<NostrEvent>,
+        key: String,
+    ): NostrEventCardState? =
+        events
+            .firstOrNull { event ->
+                val id = event.id.chunked(2).map { it.toInt(16) }
+                event.id in key || nip19("note", id) in key
+            }?.let { NostrEventCardState.Loaded(it.toCardModel()) }
 
     /** A real resolver that loads [NOTE]'s event from MDK's cached projection. */
     private fun loadedResolver() =
