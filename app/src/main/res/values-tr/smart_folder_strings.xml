@@ -2,7 +2,9 @@
     <string name="smart_folder_start">Filtreleri sıfırla</string>
     <string name="smart_folder_all">Tümünü eşleştir</string>
     <string name="smart_folder_any">Herhangi birini eşleştir</string>
-    <string name="smart_folder_not">DEĞİL</string>
+    <string name="smart_folder_condition_summary">%1$s: %2$s</string>
+    <string name="smart_folder_group_summary">%1$s · %2$s</string>
+    <string name="smart_folder_not_summary">DEĞİL · %1$s</string>
     <string name="smart_folder_not_hint">Bu grupla eşleşen sohbetleri hariç tut</string>
     <string name="smart_folder_add">Filtre ekle</string>
     <string name="smart_folder_group">Grup ekle</string>
@@ -28,6 +30,7 @@
     <string name="smart_folder_direct">Doğrudan sohbet</string>
     <string name="smart_folder_chat_group">Grup sohbeti</string>
     <string name="smart_folder_select_people">Kişileri seç</string>
+    <string name="smart_folder_select_people_count">Kişileri seç (%1$d)</string>
     <string name="smart_folder_key">Açık anahtar (npub veya hex)</string>
     <string name="smart_folder_add_key">Açık anahtar ekle</string>
     <string name="smart_folder_invalid_key">Geçerli bir açık anahtar girin.</string>

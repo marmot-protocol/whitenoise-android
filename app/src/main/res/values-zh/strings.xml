@@ -783,6 +783,7 @@
     <string name="notification_channel_mentions">提及</string>
     <string name="chat_list_mention_badge">包含一条提及</string>
     <string name="conversation_jump_to_mention">跳转到提及</string>
+    <string name="conversation_jump_to_mention_label">%1$s，%2$s</string>
     <string name="notification_channel_reactions">回应</string>
     <string name="notification_channel_invites">邀请</string>
     <string name="notification_channel_direct_messages_default">私信 · 所有聊天的默认设置</string>
@@ -1300,7 +1301,7 @@
     <string name="group_system_you_named">你将群组命名为“%1$s”</string>
     <string name="group_system_you_avatar_changed">你更换了群组头像</string>
     <string name="media_attachment_add_more">添加更多</string>
-    <string name="media_attachment_remove">移除附件</string>
+    <string name="media_attachment_remove_named">移除附件：%1$s</string>
     <string name="voice_message_record">按住录制</string>
     <string name="voice_message_too_short">按住更久以录制</string>
     <string name="voice_message_permission_denied">需要麦克风权限才能录制</string>

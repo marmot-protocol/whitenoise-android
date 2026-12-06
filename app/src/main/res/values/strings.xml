@@ -1139,6 +1139,8 @@
     <string name="notification_channel_mentions_default_description">Default Android alert behavior for mentions in chats</string>
     <string name="chat_list_mention_badge">Includes a mention</string>
     <string name="conversation_jump_to_mention">Jump to mention</string>
+    <!-- The jump-to-mention control (%1$s) and how many mentions are unread (%2$s). -->
+    <string name="conversation_jump_to_mention_label">%1$s, %2$s</string>
     <string name="notification_channel_reactions">Reactions</string>
     <string name="notification_channel_reactions_default">Reactions · Default for all chats</string>
     <string name="notification_channel_reactions_default_description">Default Android alert behavior for reactions in chats</string>
@@ -1703,7 +1705,8 @@
     </plurals>
     <string name="relative_time_yesterday">Yesterday</string>
     <string name="media_attachment_add_more">Add more</string>
-    <string name="media_attachment_remove">Remove attachment</string>
+    <!-- Removes the named attachment (%1$s is its file name or kind) from the draft. -->
+    <string name="media_attachment_remove_named">Remove attachment: %1$s</string>
     <string name="voice_message_record">Hold to record voice message</string>
     <string name="voice_message_too_short">Hold longer to record</string>
     <string name="voice_message_permission_denied">Microphone permission needed to record</string>
@@ -2205,6 +2208,8 @@
     <string name="photo_editor_width_large">Large</string>
     <string name="photo_editor_width_extra_large">Extra large</string>
     <string name="photo_editor_quality">Photo quality</string>
+    <!-- The output quality label (%1$s is a level such as Standard). -->
+    <string name="photo_editor_quality_level">Photo quality: %1$s</string>
     <string name="photo_editor_quality_sheet_description">Choose how this photo will be sent.</string>
     <string name="photo_editor_quality_standard">Standard</string>
     <string name="photo_editor_quality_hd" translatable="false">HD</string>

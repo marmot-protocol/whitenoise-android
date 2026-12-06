@@ -2,7 +2,12 @@
   <string name="smart_folder_start">Reset filters</string>
   <string name="smart_folder_all">Match all</string>
   <string name="smart_folder_any">Match any</string>
-  <string name="smart_folder_not">NOT</string>
+  <!-- A folder rule: its field (%1$s, such as Title) and what it matches (%2$s). -->
+  <string name="smart_folder_condition_summary">%1$s: %2$s</string>
+  <!-- A rule group's match mode (%1$s, such as Match all) and its item count (%2$s). -->
+  <string name="smart_folder_group_summary">%1$s · %2$s</string>
+  <!-- A negated folder rule or group (%1$s is its summary), with NOT in capitals like the rule toggle. -->
+  <string name="smart_folder_not_summary">NOT · %1$s</string>
   <string name="smart_folder_not_hint">Exclude chats that match this group</string>
   <string name="smart_folder_add">Add filter</string>
   <string name="smart_folder_group">Add group</string>
@@ -28,6 +33,8 @@
   <string name="smart_folder_direct">Direct chat</string>
   <string name="smart_folder_chat_group">Group chat</string>
   <string name="smart_folder_select_people">Choose people</string>
+  <!-- The people picker heading with how many people are chosen. -->
+  <string name="smart_folder_select_people_count">Choose people (%1$d)</string>
   <string name="smart_folder_key">Public key (npub or hex)</string>
   <string name="smart_folder_add_key">Add public key</string>
   <string name="smart_folder_invalid_key">Enter a valid public key.</string>

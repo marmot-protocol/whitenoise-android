@@ -802,6 +802,7 @@
     <string name="notification_channel_mentions">Mentions</string>
     <string name="chat_list_mention_badge">Contient une mention</string>
     <string name="conversation_jump_to_mention">Aller à la mention</string>
+    <string name="conversation_jump_to_mention_label">%1$s, %2$s</string>
     <string name="notification_channel_reactions">Réactions</string>
     <string name="notification_channel_invites">Invitations</string>
     <string name="notification_channel_direct_messages_default">Messages directs · Valeur par défaut pour toutes les discussions</string>
@@ -1329,7 +1330,7 @@
     <string name="group_system_you_named">Vous avez nommé le groupe « %1$s »</string>
     <string name="group_system_you_avatar_changed">Vous avez changé l\'avatar du groupe</string>
     <string name="media_attachment_add_more">Ajouter plus</string>
-    <string name="media_attachment_remove">Retirer la pièce jointe</string>
+    <string name="media_attachment_remove_named">Retirer la pièce jointe : %1$s</string>
     <string name="voice_message_record">Maintenir pour enregistrer</string>
     <string name="voice_message_too_short">Maintenir plus longtemps</string>
     <string name="voice_message_permission_denied">Autorisation du microphone requise</string>

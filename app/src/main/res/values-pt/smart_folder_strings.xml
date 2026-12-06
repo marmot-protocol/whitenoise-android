@@ -2,7 +2,9 @@
     <string name="smart_folder_start">Redefinir filtros</string>
     <string name="smart_folder_all">Atender a todos</string>
     <string name="smart_folder_any">Atender a qualquer um</string>
-    <string name="smart_folder_not">NÃO</string>
+    <string name="smart_folder_condition_summary">%1$s: %2$s</string>
+    <string name="smart_folder_group_summary">%1$s · %2$s</string>
+    <string name="smart_folder_not_summary">NÃO · %1$s</string>
     <string name="smart_folder_not_hint">Excluir conversas que correspondam a este grupo</string>
     <string name="smart_folder_add">Adicionar filtro</string>
     <string name="smart_folder_group">Adicionar grupo</string>
@@ -28,6 +30,7 @@
     <string name="smart_folder_direct">Conversa direta</string>
     <string name="smart_folder_chat_group">Conversa de grupo</string>
     <string name="smart_folder_select_people">Escolher pessoas</string>
+    <string name="smart_folder_select_people_count">Escolher pessoas (%1$d)</string>
     <string name="smart_folder_key">Chave pública (npub ou hex)</string>
     <string name="smart_folder_add_key">Adicionar chave pública</string>
     <string name="smart_folder_invalid_key">Introduza uma chave pública válida.</string>

@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -14,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -167,6 +170,21 @@ class PendingVideoPreviewTest {
             .captureRoboImage("src/test/snapshots/conversation_pending_video_transition_light.png")
     }
 
+    /** A long video name ends in an ellipsis on its one line instead of being cut mid-letter. */
+    @Test
+    fun longPendingVideoNameEndsInAnEllipsis() {
+        render(listOf(video(LONG_VIDEO_NAME)))
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText(LONG_VIDEO_NAME, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue(layouts.single().isLineEllipsized(0))
+        composeRule
+            .onNodeWithTag(PENDING_VIDEO_FALLBACK_TAG, useUnmergedTree = true)
+            .captureRoboImage("src/test/snapshots/conversation_pending_video_long_name_light.png")
+    }
+
     /** Composes the optimistic placeholder for [attachments]. */
     private fun render(
         attachments: List<PendingAttachment>,
@@ -212,6 +230,7 @@ class PendingVideoPreviewTest {
 
     private companion object {
         const val VIDEO_NAME = "clip.mp4"
+        const val LONG_VIDEO_NAME = "family-reunion-at-the-lake-house-summer-2026-full-length-edit.mp4"
         const val VIDEO_DIMENSIONS = "1280x720"
         const val DOCUMENT_NAME = "notes.pdf"
         const val TRANSITION_TAG = "conversation.pending.video.transition"

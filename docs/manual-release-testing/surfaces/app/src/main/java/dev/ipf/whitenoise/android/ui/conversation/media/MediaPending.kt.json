@@ -1,0 +1,89 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+  "legacy_sha256": "cc3c6a7eb36bb217dfb07ca5a7e8c9dd4278d313e2392980fc71664ce414e6e4",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PendingFilePills",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "fun PendingFilePills(",
+        "test_ids": [
+          "MED-007"
+        ]
+      },
+      {
+        "surface": "PendingVideoBadge",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "fun PendingVideoBadge(",
+        "test_ids": [
+          "MED-007"
+        ]
+      },
+      {
+        "surface": "PendingVideoFallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "fun PendingVideoFallback(",
+        "test_ids": [
+          "MED-007"
+        ]
+      },
+      {
+        "surface": "Pending video fallback file name ellipsizes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "overflow = TextOverflow.Ellipsis",
+        "test_ids": [
+          "MED-007"
+        ]
+      },
+      {
+        "surface": "PendingVisualAlbum",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "fun PendingVisualAlbum(",
+        "test_ids": [
+          "MED-007"
+        ]
+      },
+      {
+        "surface": "PendingVisualBubble",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "fun PendingVisualBubble(",
+        "test_ids": [
+          "MED-007"
+        ]
+      },
+      {
+        "surface": "R.string.reply_media_video",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "R.string.reply_media_video",
+        "test_ids": [
+          "MED-007"
+        ]
+      },
+      {
+        "surface": "MediaPendingPlaceholder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "fun MediaPendingPlaceholder(",
+        "test_ids": [
+          "MED-001"
+        ]
+      },
+      {
+        "surface": "PendingGridTile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "fun PendingGridTile(",
+        "test_ids": [
+          "MED-001"
+        ]
+      },
+      {
+        "surface": "PendingStatusOverlay",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
+        "anchor": "fun PendingStatusOverlay(",
+        "test_ids": [
+          "MED-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
