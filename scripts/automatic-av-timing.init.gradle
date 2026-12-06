@@ -1,10 +1,24 @@
+// The physical device measures an isolated, run-specific application ID.
+def runId = System.getenv('GITHUB_RUN_ID')
+def attempt = System.getenv('GITHUB_RUN_ATTEMPT')
+if (!(runId ==~ /[0-9]+/) || !(attempt ==~ /[0-9]+/)) {
+    throw new GradleException('A/V qualification requires a hosted run and attempt')
+}
 gradle.beforeProject { project ->
     if (project.path == ':app') {
         project.pluginManager.withPlugin('com.android.application') {
             project.extensions.getByName('androidComponents').finalizeDsl { android ->
                 android.testBuildType = 'benchmarkRelease'
+                def benchmark = android.buildTypes.getByName('benchmarkRelease')
+                if (benchmark.debuggable) throw new GradleException('A/V qualification requires a non-debuggable app')
+                android.productFlavors.getByName('dev').applicationIdSuffix = '.avqualification.r' + runId + 'a' + attempt
+                android.productFlavors.getByName('dev').manifestPlaceholders['appName'] = 'A/V Qualification'
                 def deviceSources = [
                     'dev/ipf/whitenoise/android/ManualDeviceFixture.kt',
+                    'dev/ipf/whitenoise/android/PullRequestDeviceSmoke.kt',
+                    'dev/ipf/whitenoise/android/media/sandbox/MediaContainmentAcceptance.kt',
+                    'dev/ipf/whitenoise/android/media/sandbox/MediaAvTraceCase.kt',
+                    'dev/ipf/whitenoise/android/media/sandbox/AutomaticAvPairDeviceTest.kt',
                     'dev/ipf/whitenoise/android/media/sandbox/AutomaticAvLaneTimingDeviceTest.kt',
                 ]
                 def instrumented = android.sourceSets.getByName('androidTest')

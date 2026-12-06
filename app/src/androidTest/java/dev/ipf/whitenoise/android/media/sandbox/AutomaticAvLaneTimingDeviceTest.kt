@@ -30,23 +30,28 @@ class AutomaticAvLaneTimingDeviceTest {
     /** Times each batch three times, so a cold first round can be told apart from the rest. */
     @Test(timeout = 600_000)
     fun timeTwentyPostersAndTwentyWaveforms() {
-        val shared = InstrumentationRegistry.getArguments().getString("automatic_av_domain") != "none"
+        val arguments = InstrumentationRegistry.getArguments()
+        val shared = arguments.getString("automatic_av_domain") != "none"
+        val serial = arguments.getString("automatic_av_serial") == "true"
+        val rounds = arguments.getString("automatic_av_rounds")?.toInt() ?: ROUNDS
+        require(rounds in 1..ROUNDS && !(serial && shared))
         val scope = MediaTrustDomain.Conversation("timing-account", "timing-chat")
         val domain = if (shared) checkNotNull(AutomaticAvDomain.received(scope, "a".repeat(64))) else null
-        repeat(ROUNDS) { round ->
+        repeat(rounds) { round ->
             val posters =
-                batch("red-h264.mp4") { decoder, file ->
+                batch("red-h264.mp4", serial) { decoder, file ->
                     decoder.probe(file, POSTER_EDGE, true, domain)?.poster?.also { it.recycle() } != null
                 }
-            report("poster", shared, round, posters)
-            val waveforms = batch("tone-aac.m4a") { decoder, file -> decoder.waveform(file, domain) != null }
-            report("waveform", shared, round, waveforms)
+            report("poster", shared, serial, round, posters)
+            val waveforms = batch("tone-aac.m4a", serial) { decoder, file -> decoder.waveform(file, domain) != null }
+            report("waveform", shared, serial, round, waveforms)
         }
     }
 
     /** Requests twenty copies of one sample at once and returns what each request and each worker took. */
     private fun batch(
         asset: String,
+        serial: Boolean,
         request: (IsolatedAutomaticAvTransport, File) -> Boolean,
     ): Batch {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -54,7 +59,7 @@ class AutomaticAvLaneTimingDeviceTest {
         check(folder.mkdirs())
         val workers = CopyOnWriteArrayList<WorkerTimes>()
         val requestStart = ThreadLocal<Long>()
-        val executor = Executors.newFixedThreadPool(FILES)
+        val executor = Executors.newFixedThreadPool(if (serial) 1 else FILES)
         try {
             val bytes =
                 instrumentation.context.assets
@@ -68,17 +73,33 @@ class AutomaticAvLaneTimingDeviceTest {
                 val started = SystemClock.elapsedRealtimeNanos()
                 val pending =
                     files.map { file ->
-                        executor.submit<Long?> {
-                            requestStart.set(SystemClock.elapsedRealtimeNanos())
+                        executor.submit<RequestTiming> {
+                            val waits = mutableListOf<Long>()
+                            val itemStart = SystemClock.elapsedRealtimeNanos()
+                            requestStart.set(itemStart)
+                            AutomaticAvLane.qualificationWaits.set(waits)
                             try {
-                                if (request(decoder, file)) SystemClock.elapsedRealtimeNanos() - started else null
+                                val success = request(decoder, file)
+                                val now = SystemClock.elapsedRealtimeNanos()
+                                RequestTiming(
+                                    if (success) now - started else null,
+                                    if (success) now - itemStart else null,
+                                    waits.toList(),
+                                )
                             } finally {
+                                AutomaticAvLane.qualificationWaits.remove()
                                 requestStart.remove()
                             }
                         }
                     }
                 val finished = pending.map { it.get(BATCH_TIMEOUT_S, TimeUnit.SECONDS) }
-                Batch(finished.filterNotNull(), finished.count { it == null }, workers.toList())
+                Batch(
+                    finished.mapNotNull { it.finish },
+                    finished.mapNotNull { it.duration },
+                    finished.map { it.queueWaits },
+                    finished.count { it.finish == null },
+                    workers.toList(),
+                )
             }
         } finally {
             executor.shutdownNow()
@@ -90,6 +111,7 @@ class AutomaticAvLaneTimingDeviceTest {
     private fun report(
         kind: String,
         shared: Boolean,
+        serial: Boolean,
         round: Int,
         batch: Batch,
     ) {
@@ -100,11 +122,16 @@ class AutomaticAvLaneTimingDeviceTest {
                 "kind=$kind",
                 "domain=${if (shared) "shared" else "none"}",
                 "round=$round",
+                "schedule=${if (serial) "serial" else "burst"}",
                 "completed=${batch.finished.size}",
                 "expired=${batch.expired}",
                 "workers=${workers.size}",
                 "wall_ms=${millis(batch.finished.maxOrNull() ?: 0L)}",
                 "item_p50_ms=${median(batch.finished)}",
+                "request_duration_p50_ms=${median(batch.durations)}",
+                "queue_wait_p50_ms=${median(batch.queueWaits.filter { it.isNotEmpty() }.map { it.sum() })}",
+                "queue_samples=${batch.queueWaits.count { it.isNotEmpty() }}",
+                "complete_workers=${workers.count { it.admitted > it.created && it.retiring > it.admitted && it.gone > it.retiring }}",
                 "request_to_reserve_p50_ms=${median(workers.mapNotNull { it.timeToReserve })}",
                 "bind_identity_p50_ms=${median(workers.map { it.admitted - it.created })}",
                 "decode_p50_ms=${median(workers.map { it.retiring - it.admitted })}",
@@ -112,7 +139,20 @@ class AutomaticAvLaneTimingDeviceTest {
                 "turnaround_p50_ms=${median(turnaround)}",
             ).joinToString(" ")
         android.util.Log.i("AutomaticAvTiming", line)
-        val status = Bundle().apply { putString("automatic_av_timing_${kind}_$round", line) }
+        val status =
+            Bundle().apply {
+                putString("automatic_av_timing_${kind}_$round", line)
+                putString(
+                    "automatic_av_queue_samples_${kind}_$round",
+                    batch.queueWaits.joinToString(",") { waits -> waits.joinToString("+") },
+                )
+                putString(
+                    "automatic_av_worker_samples_${kind}_$round",
+                    workers.joinToString(",") { worker ->
+                        listOf(worker.created, worker.admitted, worker.retiring, worker.gone).joinToString(":")
+                    },
+                )
+            }
         InstrumentationRegistry.getInstrumentation().sendStatus(0, status)
     }
 
@@ -125,8 +165,16 @@ class AutomaticAvLaneTimingDeviceTest {
     /** Formats nanoseconds as milliseconds with one decimal. */
     private fun millis(nanos: Long): String = "%.1f".format(nanos / NANOS_PER_MILLI)
 
+    private class RequestTiming(
+        val finish: Long?,
+        val duration: Long?,
+        val queueWaits: List<Long>,
+    )
+
     private class Batch(
         val finished: List<Long>,
+        val durations: List<Long>,
+        val queueWaits: List<List<Long>>,
         val expired: Int,
         val workers: List<WorkerTimes>,
     )

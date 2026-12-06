@@ -22,8 +22,9 @@ internal class AutomaticAvLane {
     fun enter(
         timeoutMs: Long,
         request: Any? = null,
-    ): Turn =
-        lock.withLock {
+    ): Turn {
+        val started = System.nanoTime()
+        return lock.withLock {
             val waiter = Waiter(request, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs))
             line.addLast(waiter)
             changed.signalAll()
@@ -44,7 +45,15 @@ internal class AutomaticAvLane {
                 line.remove(waiter)
                 changed.signalAll()
             }
+        }.also {
+            qualificationWaits.get()?.add(System.nanoTime() - started)
         }
+    }
+
+    /** Populated by the instrumented request that owns this calling thread. */
+    companion object {
+        val qualificationWaits = ThreadLocal<MutableList<Long>>()
+    }
 
     /** A waiter that is still in line moves only when the lane is free and nobody arrived before it. */
     private fun blocked(waiter: Waiter): Boolean = held || line.first() !== waiter
