@@ -395,25 +395,21 @@ class WhiteNoiseAppStateReaderSpeechTest {
             }
         }
 
-    /** Both AppState playback entry points reject an unverified connection until it receives its own consent. */
+    /** Both playback entry points require consent per connection, even with a verified and previously approved name. */
     @Test
-    fun unverifiedReplacementRequiresConsentDespiteSavedPackageApproval() =
+    fun verifiedPackageAndLegacyApprovalDoNotAuthorizePlayback() =
         runBlocking {
             val appState = testAppState()
             val packageName = "test.external.reader"
             val entries = listOf(TtsSpeakableEntry("s", "Sender", "Private speech."))
             val original = ConsentRecordingTts(context)
             val replacement = ConsentRecordingTts(context)
+            val legacyConsent = context.getSharedPreferences("whitenoise.tts_warning", Context.MODE_PRIVATE)
 
-            fun attach(
-                tts: TextToSpeech,
-                trust: EngineTrust = EngineTrust.Unknown,
-                verified: Boolean = false,
-                enginePackage: String = packageName,
-            ) {
-                val handle = TtsEngineHandle(tts, enginePackage, trust, connectedPackageVerified = verified)
+            fun attach(tts: TextToSpeech) {
+                val handle = TtsEngineHandle(tts, packageName, EngineTrust.Unknown, connectedPackageVerified = true)
                 appState.publishTtsResolution(
-                    TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), enginePackage, handle),
+                    TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), packageName, handle),
                 )
             }
 
@@ -425,7 +421,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
             try {
                 shadowOf(context.getSystemService(AudioManager::class.java))
                     .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-                appState.acknowledgeTtsTrustWarning(packageName)
+                assertTrue(legacyConsent.edit().putStringSet("acknowledgedEnginePackages", setOf(packageName)).commit())
                 attach(original)
                 assertFalse(appState.speakAloud(entries, Locale.US))
                 assertFalse(appState.speakAloudPrepared(entries, Locale.US))
@@ -433,19 +429,16 @@ class WhiteNoiseAppStateReaderSpeechTest {
 
                 val accepted = async(start = CoroutineStart.UNDISPATCHED) { startSpeech() }
                 assertEquals(0, original.utterances)
-                val originalRequest = requireNotNull(appState.ttsPlaybackTrust.pending)
-                originalRequest.respond(true)
+                requireNotNull(appState.ttsPlaybackTrust.pending).respond(true)
                 assertTrue(accepted.await())
                 awaitUtterance(original)
-                assertTrue(appState.confirmTtsPlaybackTrust(Locale.US) { true })
-                assertNull(appState.ttsPlaybackTrust.pending)
+                assertFalse(appState.ttsEngineNeedsAcknowledgment())
 
                 val previousStops = original.stops
                 attach(replacement)
                 assertTrue(original.stops > previousStops)
                 assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
                 assertTrue(appState.ttsController.state.value is TtsState.Idle)
-                originalRequest.respond(true)
                 val queueBeforeRefusal = appState.ttsController.playbackCallbackGeneration()
                 val pending = async(start = CoroutineStart.UNDISPATCHED) { startSpeech() }
                 assertEquals(0, replacement.utterances)
@@ -456,12 +449,8 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 assertEquals(queueBeforeRefusal, appState.ttsController.playbackCallbackGeneration())
                 assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
                 assertEquals(0, replacement.utterances)
-
-                attach(replacement, verified = true)
-                assertTrue(appState.confirmTtsPlaybackTrust(Locale.US) { true })
-                attach(replacement, trust = EngineTrust.Local, enginePackage = "test.local.reader")
-                assertTrue(appState.confirmTtsPlaybackTrust(Locale.US) { true })
             } finally {
+                legacyConsent.edit().clear().commit()
                 appState.publishTtsResolution(null)
                 original.shutdown()
                 replacement.shutdown()
@@ -469,11 +458,11 @@ class WhiteNoiseAppStateReaderSpeechTest {
         }
 
     /**
-     * An admitted auto-read session cannot survive a swap to an unverified connection: the swap stops the queue and
+     * An approved auto-read session cannot survive a provider connection swap: the swap stops the queue and
      * revokes ownership, so the continuation (whose host also requires consent) has nothing left to speak.
      */
     @Test
-    fun autoReadSessionDoesNotContinueOntoAnUnverifiedReplacement() =
+    fun autoReadRequiresConsentForLocalLabelAndStopsOnConnectionReplacement() =
         runBlocking {
             val appState = testAppState()
             val original = ConsentRecordingTts(context)
@@ -494,6 +483,11 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 shadowOf(context.getSystemService(AudioManager::class.java))
                     .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
                 attach(original, verified = true)
+                assertFalse(appState.speakAloudAutoRead("group-1", entries, Locale.US))
+                val approval =
+                    async(start = CoroutineStart.UNDISPATCHED) { appState.confirmTtsPlaybackTrust(Locale.US) { true } }
+                requireNotNull(appState.ttsPlaybackTrust.pending).respond(true)
+                assertTrue(approval.await())
                 assertTrue(appState.speakAloudAutoRead("group-1", entries, Locale.US))
                 assertTrue(appState.ownsTtsAutoReadSession("group-1"))
                 awaitUtterance(original)

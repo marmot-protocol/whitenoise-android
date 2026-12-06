@@ -13,6 +13,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
@@ -56,6 +58,7 @@ internal fun ConversationRouteSettledPerformanceMarker(
     routeTransition: ConversationRouteTransition<*>,
     destinationContentReady: Boolean,
 ) {
+    InteractionRouteSettledProbe(conversationId, routeTransition, destinationContentReady)
     if (!BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS) return
 
     val targetKey = conversationId ?: MAIN_SHELL_ROUTE_KEY
@@ -86,6 +89,26 @@ internal fun ConversationRouteSettledPerformanceMarker(
                     },
                 ),
         )
+    }
+}
+
+/** Marks an open chat_open or back_to_list interaction settled at the first frame after the route settles. */
+@Composable
+@Suppress("FunctionNaming")
+private fun InteractionRouteSettledProbe(
+    conversationId: String?,
+    routeTransition: ConversationRouteTransition<*>,
+    destinationContentReady: Boolean,
+) {
+    if (!BuildConfig.ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS) return
+    LaunchedEffect(conversationId, destinationContentReady) {
+        if (!destinationContentReady || !InteractionPerformance.awaitsRouteSettle()) return@LaunchedEffect
+        snapshotFlow { routeTransition.currentState == routeTransition.targetState && !routeTransition.isRunning }
+            .filter { it }
+            .first()
+        val frame = withFrameNanos { it }
+        val kind = if (conversationId == null) PerformanceInteraction.BACK_TO_LIST else PerformanceInteraction.CHAT_OPEN
+        InteractionPerformance.settled(kind, frame)
     }
 }
 

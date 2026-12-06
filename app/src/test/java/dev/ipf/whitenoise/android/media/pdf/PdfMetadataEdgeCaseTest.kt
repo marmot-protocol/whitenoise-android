@@ -5,8 +5,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** Hand-built PDFs for structures the generated fixtures do not reach (#3377). */
+@RunWith(RobolectricTestRunner::class)
 class PdfMetadataEdgeCaseTest {
     /** A string the information dictionary shares with a form field is refused, so the field keeps its value. */
     @Test
@@ -152,7 +155,7 @@ class PdfMetadataEdgeCaseTest {
             """
             <rdf:Description rdf:about="" xmlns:id="$PDFA_NAMESPACE">
                 <id:part>4</id:part>
-                <rev xmlns="$PDFA_NAMESPACE"> 2020 </rev>
+                <rev xmlns="$PDFA_NAMESPACE"> 20<![CDATA[2]]>&#48; </rev>
                 <b:conformance xmlns:b="$PDFA_NAMESPACE">f</b:conformance>
             </rdf:Description>
             """.trimIndent()
@@ -223,6 +226,61 @@ class PdfMetadataEdgeCaseTest {
                 .text()
         assertTrue(bounded.contains("pdfaid:part=\"2\""))
         assertFalse(bounded.contains("pdfaid:conformance"))
+    }
+
+    /** A malformed tag or unresolved text entity keeps only the identification read so far. */
+    @Test
+    fun archivalIdentificationStopsAtMalformedXml() {
+        for (invalid in listOf("<invalid label=unquoted/>", "<invalid>&missing;</invalid>")) {
+            val packet =
+                """
+                <rdf:RDF xmlns:rdf="$RDF_NAMESPACE" xmlns:a="$PDFA_NAMESPACE">
+                  <rdf:Description a:part="2"/>
+                  $invalid
+                  <rdf:Description a:conformance="U"/>
+                </rdf:RDF>
+                """.trimIndent()
+
+            val replacement = PdfXmpPacket.replacing(packet.toByteArray()).head.text()
+
+            assertTrue(replacement.contains("pdfaid:part=\"2\""))
+            assertFalse(replacement.contains("pdfaid:conformance"))
+        }
+    }
+
+    /** Namespace declarations count toward the tag limit, while quoted punctuation stays inside attribute values. */
+    @Test
+    fun archivalIdentificationStopsBeforeATagOverTheAttributeLimit() {
+        val labels = (1..126).joinToString(" ") { "label$it=\"note > = label\"" }
+        val description =
+            """<r:Description xmlns:r="$RDF_NAMESPACE" $labels a:conformance="U"/>"""
+
+        /** Reads the tag after an already complete PDF/A part. */
+        fun identification(tag: String): String {
+            val packet =
+                """<rdf:RDF xmlns:rdf="$RDF_NAMESPACE" xmlns:a="$PDFA_NAMESPACE">""" +
+                    """<rdf:Description a:part="2"/>$tag</rdf:RDF>"""
+            return PdfXmpPacket.replacing(packet.toByteArray()).head.text()
+        }
+
+        assertTrue(identification(description).contains("pdfaid:conformance=\"U\""))
+
+        val overLimit = identification(description.replace("/>", " extra='note'/>"))
+        assertTrue(overLimit.contains("pdfaid:part=\"2\""))
+        assertFalse(overLimit.contains("pdfaid:conformance"))
+    }
+
+    /** A CRLF in CDATA occupies one character of the property text limit after XML normalization. */
+    @Test
+    fun archivalIdentificationNormalizesLineEndingsInsideCdata() {
+        val padding = "\r\n".repeat(32)
+        val packet =
+            """<rdf:RDF xmlns:rdf="$RDF_NAMESPACE" xmlns:a="$PDFA_NAMESPACE">""" +
+                "<rdf:Description><a:part><![CDATA[${padding}2]]></a:part></rdf:Description></rdf:RDF>"
+
+        val replacement = PdfXmpPacket.replacing(packet.toByteArray()).head.text()
+
+        assertTrue(replacement.contains("pdfaid:part=\"2\""))
     }
 
     /** Information dictionaries nobody points to any more, and pdfTeX's copies of included files' ones, are emptied. */

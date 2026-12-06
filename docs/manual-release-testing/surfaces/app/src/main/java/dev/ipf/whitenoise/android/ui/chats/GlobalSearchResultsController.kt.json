@@ -17,6 +17,14 @@
         "test_ids": [
           "FIND-018"
         ]
+      },
+      {
+        "surface": "The first search keystroke reads without a debounce.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsController.kt",
+        "anchor": "fun search(",
+        "test_ids": [
+          "FIND-018"
+        ]
       }
     ]
   },

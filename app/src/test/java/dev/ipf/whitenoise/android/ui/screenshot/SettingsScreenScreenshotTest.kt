@@ -28,7 +28,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
-import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.TransientNotice
@@ -211,7 +210,7 @@ class SettingsScreenScreenshotTest {
                     DictationSettingsScreen(
                         appState = appState,
                         onBack = {},
-                        resolveProviderPackage = { _, _ -> null },
+                        resolveOfflineProvider = { _, _ -> null },
                     )
                 }
             }
@@ -234,7 +233,7 @@ class SettingsScreenScreenshotTest {
                         appState = appState,
                         onBack = {},
                         isOfflineSpeechToTextInstalled = { true },
-                        resolveProviderPackage = { _, _ -> OFFLINE_SPEECH_TO_TEXT_PACKAGE },
+                        resolveOfflineProvider = { _, _ -> true },
                     )
                 }
             }
@@ -283,7 +282,7 @@ class SettingsScreenScreenshotTest {
                             appState = appState,
                             onBack = {},
                             isOfflineSpeechToTextInstalled = { true },
-                            resolveProviderPackage = { _, _ -> null },
+                            resolveOfflineProvider = { _, _ -> null },
                         )
                     }
                 }
@@ -320,7 +319,7 @@ class SettingsScreenScreenshotTest {
                         opened++
                         true
                     },
-                    resolveProviderPackage = { _, _ -> null },
+                    resolveOfflineProvider = { _, _ -> null },
                 )
             }
         }
@@ -349,7 +348,7 @@ class SettingsScreenScreenshotTest {
                 DictationSettingsScreen(
                     appState = appState,
                     onBack = {},
-                    resolveProviderPackage = { _, _ -> null },
+                    resolveOfflineProvider = { _, _ -> null },
                 )
             }
         }

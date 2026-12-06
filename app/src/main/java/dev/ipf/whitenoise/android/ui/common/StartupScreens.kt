@@ -25,13 +25,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.diagnostics.PerformancePerceivedLoading
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 
 /** Literal prototype loading chrome; indeterminate feedback never estimates native bootstrap progress. */
 @Composable
 internal fun StartupProgressContent() {
     StateProgressPage(
-        modifier = Modifier.testTag(STARTUP_LOADING_TEST_TAG),
+        modifier = Modifier.testTag(STARTUP_LOADING_TEST_TAG).perceivedLoading(PerformancePerceivedLoading.STARTUP),
         progressLabel = stringResource(R.string.startup_loading_message),
     ) {
         Icon(

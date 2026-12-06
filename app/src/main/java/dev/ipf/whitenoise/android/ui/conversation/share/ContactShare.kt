@@ -84,6 +84,8 @@ internal fun isContactShareCaption(
     text: String,
     contact: SharedContact,
 ): Boolean {
+    // Lines are compared whole. A field the parser capped no longer matches its full-length caption line, so
+    // that caption stays visible: truncating the caption to match could hide text typed after the field.
     val lines = text.lines().map(String::trim).filter(String::isNotEmpty)
     // A picked contact without a name ships its number as the vCard's FN, while its caption omits the name.
     val unnamed = contact.copy(name = contact.name.takeUnless { it == contact.phone || it == contact.email })

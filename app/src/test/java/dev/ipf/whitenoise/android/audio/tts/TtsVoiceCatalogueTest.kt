@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -301,6 +302,25 @@ class TtsVoiceCatalogueTest {
 
         Settings.Secure.putString(settings, Settings.Secure.TTS_DEFAULT_SYNTH, "engine.removed")
         assertEquals(setOf("engine.top1", "engine.top2"), androidBindableEnginePackages(context))
+    }
+
+    @Test
+    fun routeChangesWhenTheSelectedEngineServiceBecomesUnavailable() {
+        val packages = shadowOf(context.packageManager)
+        val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+        packages.addResolveInfoForIntent(
+            intent,
+            listOf(
+                ttsService("engine.user", system = false, priority = 0),
+                ttsService("engine.system", system = true, priority = 0),
+            ),
+        )
+        val route = TtsProviderRoute(context, { androidBindableEnginePackages(context) }, "engine.user")
+        assertTrue(route.isCurrent())
+
+        packages.removeResolveInfosForIntent(intent, "engine.user")
+
+        assertFalse(route.isCurrent())
     }
 
     /** One installed speech engine service as the package manager lists it. */

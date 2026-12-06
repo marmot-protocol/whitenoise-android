@@ -187,32 +187,32 @@ internal fun rememberRecipientUserSearchState(
             retryKey = retryKey,
             runtimeGeneration = appState.runtimeGeneration,
         )
+    val follows = rememberRecipientSearchFollows(appState)
+    val lastQuery = remember { arrayOf("") }
     val rawState =
         key(requestKey) {
             produceState(
                 initialValue = RecipientUserSearchState(),
                 key1 = requestKey,
             ) {
+                val previousQuery = lastQuery[0]
+                lastQuery[0] = trimmed
                 if (trimmed.isEmpty() || !usesRecipientDirectorySearch(trimmed, appState::accountIdHexForMention)) {
                     value = RecipientUserSearchState()
                     return@produceState
                 }
-                if (activeAccountRef == null || activeAccountIdHex == null) {
+                if (activeAccountRef == null || activeAccountIdHex == null || follows == null) {
                     value = RecipientUserSearchState()
                     return@produceState
                 }
 
                 // Pending before the debounce elapses, not after — otherwise a query with
-                // no local matches reads as a completed empty search for 300 ms.
+                // no local matches reads as a completed empty search while it waits.
                 value = RecipientUserSearchState(isSearching = true)
-                delay(USER_SEARCH_DEBOUNCE_MILLIS)
+                follows.prefetch()
+                delay(recipientSearchDebounceMillis(previousQuery, trimmed))
                 try {
-                    val followedIds =
-                        awaitCurrentRecipientSearchValue {
-                            loadRecipientSearchFollowIds {
-                                appState.marmotIo { accountFollows(activeAccountRef) }
-                            }
-                        }
+                    val followedIds = awaitCurrentRecipientSearchValue { follows.await() }
                     value = value.copy(followedAccountIds = followedIds)
                     consumeRecipientSearch(appState, activeAccountIdHex, trimmed, followedIds) { value = it }
                     currentCoroutineContext().ensureActive()
@@ -267,6 +267,5 @@ private suspend fun consumeRecipientSearch(
     )
 }
 
-private const val USER_SEARCH_DEBOUNCE_MILLIS = 300L
 private const val USER_SEARCH_RADIUS_START: UByte = 1u
 private const val USER_SEARCH_RADIUS_END: UByte = 2u

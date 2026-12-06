@@ -53,7 +53,9 @@ class PerformanceDiagnosticFileStoreTest {
     fun fileHasSameHardEventLimitAsEmitter() {
         val store = PerformanceDiagnosticFileStore(temporaryFolder.newFolder("diagnostics"))
         store.reset()
-        repeat(300) { store.append("schema=2 op=app_start phase=accepted count=$it") }
+        repeat(PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT + 44) {
+            store.append("schema=2 op=app_start phase=accepted count=$it")
+        }
 
         val lines =
             store
@@ -62,7 +64,7 @@ class PerformanceDiagnosticFileStoreTest {
                 .trimEnd()
                 .lines()
         assertEquals(PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT, lines.size)
-        assertTrue(lines.last().endsWith("count=255"))
+        assertTrue(lines.last().endsWith("count=${PerformanceDiagnosticEmitter.SESSION_EVENT_LIMIT - 1}"))
         assertTrue(store.delete())
         assertNull(store.readForExport())
     }

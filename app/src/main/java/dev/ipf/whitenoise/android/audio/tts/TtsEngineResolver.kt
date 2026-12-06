@@ -48,6 +48,7 @@ data class TtsEngineHandle(
     val connectedPackageVerified: Boolean = false,
     private val openVoiceCatalogue: (() -> ConnectedTtsVoiceCatalogue)? = null,
     private val shutdownOn: Executor = playbackShutdownExecutor,
+    internal val providerRouteIsCurrent: () -> Boolean = { true },
 ) {
     private val catalogue = lazy { openVoiceCatalogue?.invoke() }
     internal val connectionHealth = TtsConnectionHealth()
@@ -169,16 +170,8 @@ class TtsEngineResolver(
 
     private val resolutionMutex = Mutex()
 
-    /** Classifies an installed engine without treating unknown packages as trusted. */
-    fun classify(packageName: String): EngineTrust =
-        if (packageName in LOCAL_ENGINE_PACKAGES) {
-            EngineTrust.Local
-        } else {
-            EngineTrust.Unknown
-        }
-
     /**
-     * Initializes one engine and returns its verified package, trust, and offline voices.
+     * Initializes one engine and returns its package information and offline voices.
      * Only the initialization deadline becomes an unusable result; caller cancellation propagates.
      */
     suspend fun resolve(enginePackage: String? = null): TtsResolutionResult =
@@ -192,7 +185,7 @@ class TtsEngineResolver(
                         var callbackHandled = false
                         var cancelled = false
                         // Read before the connection exists: Android picks the engine it binds while connecting.
-                        val bindableBefore = runCatching(bindableEngines).getOrNull()
+                        val providerRoute = TtsProviderRoute(appContext, bindableEngines, enginePackage)
 
                         fun completeInit(
                             tts: TextToSpeech,
@@ -204,7 +197,7 @@ class TtsEngineResolver(
                                         tts.shutdown()
                                         unusableResolution(status)
                                     } else {
-                                        buildResolution(tts, status, enginePackage, bindableBefore)
+                                        buildResolution(tts, status, enginePackage, providerRoute)
                                     }
                                 }.getOrElse {
                                     tts.shutdown()
@@ -278,7 +271,7 @@ class TtsEngineResolver(
             }
         }
 
-    /** Chooses an explicit installed override, safe local default, or sole engine. */
+    /** Chooses an installed override, Android's installed default, or the sole engine. */
     fun preferredEnginePackage(
         engines: List<TtsEngineInfo>,
         defaultPackage: String?,
@@ -288,12 +281,8 @@ class TtsEngineResolver(
         if (selectedOverride != null) {
             selectedOverride.takeIf { selected -> engines.any { it.packageName == selected } }?.let { return it }
         }
-        val defaultInfo = engines.firstOrNull { it.packageName == defaultPackage }
-        return when {
-            defaultInfo?.trust == EngineTrust.Local -> defaultPackage
-            engines.size == 1 -> engines.single().packageName
-            else -> null
-        }
+        return defaultPackage?.takeIf { candidate -> engines.any { it.packageName == candidate } }
+            ?: engines.singleOrNull()?.packageName
     }
 
     /** Represents a failed initialization without exposing a partially initialized handle. */
@@ -306,14 +295,14 @@ class TtsEngineResolver(
         )
 
     /**
-     * Verifies the connected engine and packages its current-locale offline voice catalog. [bindableBefore] holds the
+     * Resolves the engine and packages its current-locale offline voice catalog. [providerRoute] records which
      * engines Android could bind just before the playback connection was created.
      */
     private fun buildResolution(
         tts: TextToSpeech,
         status: Int,
         requestedEnginePackage: String?,
-        bindableBefore: Set<String>?,
+        providerRoute: TtsProviderRoute,
     ): TtsResolutionResult {
         val defaultEnginePackage = engineCatalog.defaultEnginePackage(tts)
         val rawEngines = engineCatalog.installedEngines(tts)
@@ -339,13 +328,9 @@ class TtsEngineResolver(
         // other engine, from just before it connected until now. Otherwise no second connection may vouch for it.
         val playbackIdentified =
             verifiedPackage != null ||
-                listOf(bindableBefore, runCatching(bindableEngines).getOrNull()).all {
+                listOf(providerRoute.bindableBefore, runCatching(bindableEngines).getOrNull()).all {
                     reachesOnly(it, activePackage, requestedEnginePackage)
                 }
-        // If every possible fallback is local, the connection is local even without its package identity.
-        val trust =
-            verifiedPackage?.let(::classify)
-                ?: if (engines.all { it.trust == EngineTrust.Local }) EngineTrust.Local else EngineTrust.Unknown
         return TtsResolutionResult(
             status = status,
             engines = engines,
@@ -357,9 +342,10 @@ class TtsEngineResolver(
                 TtsEngineHandle(
                     textToSpeech = tts,
                     enginePackage = activePackage,
-                    trust = trust,
+                    trust = EngineTrust.Unknown,
                     voiceResolution = voiceResolution,
                     connectedPackageVerified = verifiedPackage != null,
+                    providerRouteIsCurrent = providerRoute::isCurrent,
                     openVoiceCatalogue =
                         if (playbackIdentified) {
                             {
@@ -397,7 +383,7 @@ class TtsEngineResolver(
             TtsEngineInfo(
                 packageName = info.name,
                 label = label,
-                trust = classify(info.name),
+                trust = EngineTrust.Unknown,
             )
         }.sortedBy { it.label.lowercase() }
 
@@ -410,13 +396,6 @@ class TtsEngineResolver(
     }
 
     internal companion object {
-        val LOCAL_ENGINE_PACKAGES =
-            setOf(
-                "app.grapheneos.speechservices",
-                "com.github.olga_yakovleva.rhvoice.android",
-                "com.reecedunn.espeak",
-            )
-
         /** Orders installed offline candidates deterministically for an utterance locale. */
         internal fun offlineVoiceCandidates(
             locale: Locale,

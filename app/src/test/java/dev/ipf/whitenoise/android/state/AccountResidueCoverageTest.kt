@@ -105,7 +105,6 @@ class AccountResidueCoverageTest {
             "whitenoise.tts_media_mix" to Decision.Device("speech mixing setting"),
             "whitenoise.tts_rate" to Decision.Device("speech rate setting"),
             "whitenoise.tts_voice" to Decision.Device("speech voice setting"),
-            "whitenoise.tts_warning" to Decision.Device("speech warning acknowledgement"),
             "whitenoise.wave_dismissals" to
                 Decision.Registry("lengthPrefixedAccountStore(WAVE_DISMISSAL_PREFERENCES_NAME"),
             "whitenoise_ui" to Decision.Device("emoji sets and recent emoji"),

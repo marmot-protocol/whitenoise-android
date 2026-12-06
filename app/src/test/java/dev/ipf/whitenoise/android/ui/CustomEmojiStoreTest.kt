@@ -2,6 +2,14 @@ package dev.ipf.whitenoise.android.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import dev.ipf.whitenoise.android.core.twoFrameGif
+import dev.ipf.whitenoise.android.media.ImageAnimationStatus
+import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.state.assertNoPrivateMetadata
+import dev.ipf.whitenoise.android.state.carriesXmpMarker
+import dev.ipf.whitenoise.android.state.jpegWithPrivateMetadata
+import dev.ipf.whitenoise.android.state.pngWithPrivateMetadata
+import dev.ipf.whitenoise.android.state.readLocalEmojiArtwork
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -154,5 +162,61 @@ class CustomEmojiStoreTest {
             val store = CustomEmojiStore(directory).apply { load() }
             assertEquals(listOf(":ok:"), store.emoji.entries.map { it.shortcode })
             assertNull(store.emoji[":broken:"])
+        }
+
+    /** An imported photo keeps no location or device metadata in the stored file, so every upload is clean. */
+    @Test
+    fun importedPhotoMetadataIsNotStored() =
+        runBlocking {
+            val directory = folder.newFolder("emoji")
+            val store = CustomEmojiStore(directory)
+            assertEquals(CustomEmojiSaveResult.Saved, store.save("photo", jpegWithPrivateMetadata(folder)))
+            assertNoPrivateMetadata(directory.resolve("photo.jpg").readBytes())
+            assertTrue(store.emoji[":photo:"]!!.image.width > 0)
+        }
+
+    /** PNG XMP (iTXt), text and eXIf chunks are dropped on import while the image still decodes. */
+    @Test
+    fun importedPngTextAndXmpChunksAreNotStored() =
+        runBlocking {
+            val directory = folder.newFolder("emoji")
+            val store = CustomEmojiStore(directory)
+            assertEquals(CustomEmojiSaveResult.Saved, store.save("tagged", pngWithPrivateMetadata()))
+            val stored = directory.resolve("tagged.png").readBytes()
+            assertFalse(stored.carriesXmpMarker())
+            val text = String(stored, Charsets.ISO_8859_1)
+            assertFalse(text.contains("iTXt") || text.contains("tEXt") || text.contains("eXIf"))
+            assertTrue(store.emoji[":tagged:"]!!.image.width > 0)
+        }
+
+    /** A file stored before import was sanitized is cleaned when it is read for sending. */
+    @Test
+    fun previouslyStoredPhotoIsCleanedWhenRead() {
+        val directory = folder.newFolder("emoji")
+        directory.resolve("old.jpg").writeBytes(jpegWithPrivateMetadata(folder))
+        assertNoPrivateMetadata(readLocalEmojiArtwork(directory, listOf(":old:")).single().bytes)
+    }
+
+    @Test
+    fun staticPngStillSaves() =
+        runBlocking {
+            val directory = folder.newFolder("emoji")
+            val saved = CustomEmojiStore(directory).save("flat", image(Bitmap.CompressFormat.PNG))
+            assertEquals(CustomEmojiSaveResult.Saved, saved)
+            val reloaded = CustomEmojiStore(directory).apply { load() }
+            val flat = checkNotNull(reloaded.emoji[":flat:"])
+            assertTrue(flat.image.width > 0)
+        }
+
+    /** A GIF animation loses its comment block but keeps both frames. */
+    @Test
+    fun animatedGifStaysAnimatedAndLosesItsComment() =
+        runBlocking {
+            val directory = folder.newFolder("emoji")
+            val store = CustomEmojiStore(directory)
+            assertEquals(CustomEmojiSaveResult.Saved, store.save("spin", twoFrameGif(comment = "private note")))
+            val stored = directory.resolve("spin.gif").readBytes()
+            assertEquals(ImageAnimationStatus.ANIMATED, MediaPipeline.imageAnimationStatus(stored))
+            assertFalse(String(stored, Charsets.ISO_8859_1).contains("private note"))
         }
 }

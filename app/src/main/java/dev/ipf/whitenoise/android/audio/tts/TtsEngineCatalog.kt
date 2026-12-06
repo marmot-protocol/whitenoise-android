@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 
@@ -45,11 +46,7 @@ object AndroidTtsEngineCatalog : TtsEngineCatalog {
  * Android would use, never fewer. It reads only settings and the package list, so it never waits for a speech engine.
  */
 internal fun androidBindableEnginePackages(context: Context): Set<String> {
-    val ttsService = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
-    val services =
-        context.packageManager
-            .queryIntentServices(ttsService, PackageManager.MATCH_DEFAULT_ONLY)
-            .filter { it.serviceInfo != null }
+    val services = androidTtsServices(context)
     val installed = services.map { it.serviceInfo.packageName }.toSet()
     val system = services.filter { (it.serviceInfo.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
     val topPriority = system.maxOfOrNull { it.priority }
@@ -60,6 +57,11 @@ internal fun androidBindableEnginePackages(context: Context): Set<String> {
             ?.takeIf { it in installed }
     return setOfNotNull(default) + firstRanked
 }
+
+internal fun androidTtsServices(context: Context): List<ResolveInfo> =
+    context.packageManager
+        .queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), PackageManager.MATCH_DEFAULT_ONLY)
+        .filter { it.serviceInfo != null }
 
 /**
  * Whether a connection that asked for [requested] can only have reached [enginePackage], given [bindable], the engines

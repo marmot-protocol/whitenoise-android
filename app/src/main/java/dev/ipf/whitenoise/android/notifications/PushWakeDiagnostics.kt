@@ -40,7 +40,7 @@ private data class PushCallbackTrace(
     var reachedPostingOutcome: Boolean = false,
 )
 
-/** Reuses the opt-in, 30-minute/256-event local sink with one anonymous trace per callback. */
+/** Reuses the opt-in, 30-minute/4096-event local sink with one anonymous trace per callback. */
 internal object PushWakeDiagnostics {
     private const val CORRELATION_WINDOW_MS = 30 * 60 * 1_000L
     private const val MAX_ACTIVE_CALLBACKS = 32

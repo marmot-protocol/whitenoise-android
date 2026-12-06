@@ -160,17 +160,17 @@ jobs:
         with:
           cache-disabled: true
 
-      # Only downloaded inputs cross runs. Never restore task outputs or transforms.
+      # Only downloaded inputs cross runs, and only ones that are verified on use:
+      # modules-2 by dependency verification, marmotkit by its pinned archive hash.
+      # Never restore task outputs, transforms or the Gradle wrapper distribution.
       - name: Restore shared build inputs
         id: inputs
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ${{ runner.temp }}/repro-gradle-home/wrapper
             ${{ runner.temp }}/repro-gradle-home/caches/modules-2
             ${{ runner.temp }}/repro-gradle-home/caches/whitenoise/marmotkit
-          key: repro-inputs-v2-${{ runner.os }}-${{ hashFiles('gradle/**', '**/*.gradle.kts', 'gradle.properties', 'app/src/main/marmotkit/MARMOT_VERSION') }}
-          restore-keys: repro-inputs-v2-${{ runner.os }}-
+          key: repro-inputs-v3-${{ runner.os }}-${{ hashFiles('gradle/**', '**/*.gradle.kts', 'gradle.properties', 'app/src/main/marmotkit/MARMOT_VERSION') }}
 
       - name: Build isolated unsigned APK
         shell: bash
@@ -190,7 +190,6 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ${{ runner.temp }}/repro-gradle-home/wrapper
             ${{ runner.temp }}/repro-gradle-home/caches/modules-2
             ${{ runner.temp }}/repro-gradle-home/caches/whitenoise/marmotkit
           key: ${{ steps.inputs.outputs.cache-primary-key }}

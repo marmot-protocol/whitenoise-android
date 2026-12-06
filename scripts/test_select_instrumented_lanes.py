@@ -80,6 +80,23 @@ class SelectInstrumentedLanesTest(unittest.TestCase):
             'app/src/main/java/dev/ipf/whitenoise/android/ui/Unrelated.kt'], TRIGGERS)
         self.assertEqual(lanes, {'attachment_fixture': False, 'attachment_fixture_scope': '', 'connected': True})
 
+    def test_pdf_preparation_inputs_run_connected_smoke(self):
+        """PDF preparation and its real document assets must reach the Android renderer."""
+        production = 'app/src/main/java/dev/ipf/whitenoise/android/'
+        for path in [
+            production + 'media/pdf/PdfMetadataScrubber.kt',
+            production + 'ui/conversation/ConversationAttachmentReader.kt',
+            production + 'ui/conversation/media/DocumentPdfMetadata.kt',
+            production + 'ui/conversation/media/FileBackedPicks.kt',
+            production + 'ui/conversation/media/StagedDocumentRead.kt',
+            production + 'share/PrivateShareFiles.kt',
+            production + 'share/PrivateShareProvider.kt',
+            'app/src/androidTest/assets/pdf-preparation/form-photo.pdf.b64',
+        ]:
+            with self.subTest(path=path):
+                self.assertTrue(matches(path, TRIGGERS))
+                self.assertTrue(select('pull_request', [path], TRIGGERS)['connected'])
+
     def test_shared_build_inputs_run_both(self):
         """Build and workflow inputs run both lanes and the whole fixture campaign."""
         for path in ['app/build.gradle.kts', 'gradle/libs.versions.toml', WORKFLOW,

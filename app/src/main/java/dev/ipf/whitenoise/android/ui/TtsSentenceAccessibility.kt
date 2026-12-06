@@ -72,6 +72,13 @@ internal fun ttsSentenceAccessibilityActions(
     owner: TtsSentenceActions?,
 ): List<CustomAccessibilityAction> = sentenceChooserActions(rememberLeafChoices(owner, leafId, originalText), owner)
 
+/** Same actions for sentence [choices] the caller already resolved, e.g. off the main thread. */
+@Composable
+internal fun ttsSentenceAccessibilityActions(
+    choices: List<TtsSentenceChoice>,
+    owner: TtsSentenceActions?,
+): List<CustomAccessibilityAction> = sentenceChooserActions(choices, owner)
+
 /** A leaf's own read-aloud actions and those it forwards to a merged message row. */
 internal class TtsSentenceLeafActions(
     val own: List<CustomAccessibilityAction>,

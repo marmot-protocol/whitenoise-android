@@ -15,8 +15,9 @@ import org.robolectric.annotation.Config
 class ConversationDictationCallerAudioRoutingCoverageTest {
     private val integrated =
         ConversationDictationCallerAudioProvider(
-            ComponentName(OFFLINE_SPEECH_TO_TEXT_PACKAGE, "dev.notune.transcribe.VoiceRecognitionService"),
+            offlineSpeechRecognitionService,
             61L,
+            verifiedOffline = true,
         )
     private val other =
         ConversationDictationCallerAudioProvider(ComponentName("org.example.speech", "org.example.speech.Service"), 1L)
@@ -59,9 +60,10 @@ class ConversationDictationCallerAudioRoutingCoverageTest {
     }
 
     @Test
-    fun compatibilityContractDoesNotApplyToOlderOrDifferentServices() {
+    fun compatibilityContractRequiresVerifiedServiceAndMinimumVersion() {
         listOf(
             integrated.copy(versionCode = 60L),
+            integrated.copy(verifiedOffline = false),
             integrated.copy(component = ComponentName(OFFLINE_SPEECH_TO_TEXT_PACKAGE, "org.example.OtherService")),
             other,
         ).forEach {

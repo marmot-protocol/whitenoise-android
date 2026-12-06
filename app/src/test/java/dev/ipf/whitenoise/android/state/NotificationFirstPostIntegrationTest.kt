@@ -364,6 +364,33 @@ class NotificationFirstPostIntegrationTest {
                 preview = raw,
                 timeline = timelineRecord(kind = 1210uL, direction = "system", groupSystem = system, plaintext = raw),
                 expected = "Alice changed the group avatar",
+                expectedConversationTitle = "General",
+            )
+        }
+
+    /** A member event about the local account reads in the second person on the first post. */
+    @Test
+    fun firstPostNamesTheLocalAccountAsYouInAMemberEvent() =
+        runBlocking {
+            val raw = "{\"v\":1,\"system_type\":\"member_removed\"}"
+            val system =
+                GroupSystemEventFfi(
+                    provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
+                    actorDisplayName = null,
+                    subjectDisplayName = null,
+                    systemType = "member_removed",
+                    text = "Member removed",
+                    actorAccountIdHex = MENTION_ACCOUNT_ID_HEX,
+                    subjectAccountIdHex = ACCOUNT_REF,
+                    name = null,
+                    oldName = null,
+                    oldRetentionSeconds = null,
+                    newRetentionSeconds = null,
+                )
+            assertFirstBody(
+                preview = raw,
+                timeline = timelineRecord(kind = 1210uL, direction = "system", groupSystem = system, plaintext = raw),
+                expected = "Alice removed you",
             )
         }
 
@@ -621,6 +648,7 @@ class NotificationFirstPostIntegrationTest {
         expected: String,
         markdownDocumentFactory: ((String?) -> MarkdownDocumentFfi)? = null,
         messageRecords: List<AppMessageRecordFfi> = emptyList(),
+        expectedConversationTitle: String? = null,
     ) {
         val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
         val fixture =
@@ -657,6 +685,9 @@ class NotificationFirstPostIntegrationTest {
                     )
                 }
                 assertEquals(expected, fixture.activeNotification().contentText())
+                expectedConversationTitle?.let { title ->
+                    assertEquals(title, fixture.activeMessagingStyle().conversationTitle?.toString())
+                }
                 assertEquals(1, writes.get())
             }
         } finally {

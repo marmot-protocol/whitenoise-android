@@ -2,8 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.medialibrary
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -19,7 +17,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,8 +36,12 @@ import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaLaunchFailure
+import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
+import dev.ipf.whitenoise.android.ui.openMarkdownLink
+import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.Radii
@@ -55,6 +60,12 @@ internal fun UrlLibraryTab(
 ) {
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
+    val openLink =
+        rememberLibraryLinkOpener { url ->
+            runCatchingCancellable { openMarkdownLink(context, url) }.onFailure { error ->
+                appState.presentMediaLaunchFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_URL_OPEN", error)
+            }
+        }
     MonthSectionedColumn(
         sections = tiles.urlSections,
         listState = listState,
@@ -67,25 +78,33 @@ internal fun UrlLibraryTab(
         UrlLibraryRow(
             entry = entry,
             appState = appState,
-            onOpen = {
-                runCatchingCancellable {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(entry.url)).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        },
-                    )
-                }.onFailure { error ->
-                    appState.presentMediaLaunchFailure(
-                        R.string.media_couldnt_open,
-                        "MEDIA_LIBRARY_URL_OPEN",
-                        error,
-                    )
-                }
-            },
+            onOpen = { openLink(entry.url) },
             onCopy = {
                 clipboard.copy(entry.url)
             },
         )
+    }
+}
+
+/**
+ * Opens a library link only when the chat would open it, and only after the chat's
+ * confirmation. Refused links do nothing; [launch] receives the original URL.
+ */
+@Composable
+internal fun rememberLibraryLinkOpener(launch: (String) -> Unit): (String) -> Unit {
+    var pendingUrl by remember { mutableStateOf<String?>(null) }
+    pendingUrl?.let { url ->
+        WebLinkConfirmation(
+            url = url,
+            onDismiss = { pendingUrl = null },
+            onConfirm = {
+                pendingUrl = null
+                launch(url)
+            },
+        )
+    }
+    return remember {
+        { url -> if (parsedOpenableMarkdownLink(url) != null) pendingUrl = url }
     }
 }
 
@@ -104,7 +123,7 @@ private fun UrlLibraryRow(
     // cache lands, render the row immediately and populate title/desc/favicon
     // from it opportunistically; any Android-owned favicon/metadata fetch must
     // use SafeHttpsGet so safety is enforced at the network boundary.
-    val host = remember(entry.url) { hostOf(entry.url) }
+    val host = remember(entry.url) { libraryUrlTitle(entry.url) }
     val recordedAtLabel = rememberRelativeTimestamp(entry.recordedAt)
     Row(
         modifier =
@@ -144,7 +163,7 @@ private fun UrlLibraryRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                entry.url,
+                markdownSafeDisplayText(entry.url),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -161,10 +180,17 @@ private fun UrlLibraryRow(
     }
 }
 
-// Host of an absolute URL for the URL-row title, falling back to the raw URL
-// when it can't be parsed (the inventory already guarantees an http(s) prefix).
-@Suppress("MaxLineLength")
-private fun hostOf(url: String): String = runCatching { URI(url).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotBlank() } ?: url
+/** Links the chat's link check refuses have no row, so the Links tab lists only what it can open. */
+internal fun openableLibraryUrls(entries: List<MediaInventory.UrlEntry>): List<MediaInventory.UrlEntry> =
+    entries.filter { parsedOpenableMarkdownLink(it.url) != null }
+
+// Host of an accepted URL for the URL-row title, in the ASCII form the open
+// confirmation shows. The library only lists links the chat's link check accepts.
+internal fun libraryUrlTitle(url: String): String {
+    val destination = parsedOpenableMarkdownLink(url)?.destination ?: return ""
+    return runCatching { URI(destination).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+        ?: markdownSafeDisplayText(destination)
+}
 
 /** Registers the same measured outline for link and voice rows. */
 @Composable

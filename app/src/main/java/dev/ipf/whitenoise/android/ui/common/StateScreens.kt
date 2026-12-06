@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.diagnostics.PerformancePerceivedLoading
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
@@ -58,7 +59,10 @@ internal fun loadFailurePlacement(
 @Composable
 fun LoadingScreen(message: String? = null) {
     StateProgressPage(
-        modifier = Modifier.testTag(FULL_SCREEN_LOADING_TEST_TAG),
+        modifier =
+            Modifier
+                .testTag(FULL_SCREEN_LOADING_TEST_TAG)
+                .perceivedLoading(PerformancePerceivedLoading.FULL_SCREEN),
         progressLabel = message,
         progressLabelModifier = Modifier.testTag(FULL_SCREEN_LOADING_MESSAGE_TEST_TAG),
     )
