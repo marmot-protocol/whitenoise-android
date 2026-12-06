@@ -1295,7 +1295,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.fragment)
-    implementation(libs.osmdroid.android)
+    implementation(libs.maplibre.android)
     implementation(libs.androidsvg)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.navigation3.runtime)
