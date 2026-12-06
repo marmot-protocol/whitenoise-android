@@ -69,8 +69,11 @@ class NotificationTapBindingCoverageTest {
 
         val activity = source("widget/ConversationWidgetTapActivity.kt")
         assertTrue("every tap goes through the shared check", "widgetTapIntent(" in activity)
-        val coldStart = "initializedAppState() ?: appState.also { state -> withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {"
-        assertTrue("a cold tap starts the app and waits for it", coldStart in activity)
+        val started = activity.functionBody("started")
+        assertFalse("an app state that exists may still be starting", "initializedAppState()" in started)
+        val startingWait = "if (state.phase == AppPhase.Bootstrapping) withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {"
+        assertTrue("a tap made while the app starts waits for that start", startingWait in started)
+        assertTrue("the wait joins the app's own bootstrap", "state.bootstrap()" in started)
     }
 
     private fun source(path: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")

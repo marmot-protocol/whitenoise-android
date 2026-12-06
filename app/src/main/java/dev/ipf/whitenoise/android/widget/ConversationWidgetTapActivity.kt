@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,8 +32,12 @@ class ConversationWidgetTapActivity : ComponentActivity() {
 }
 
 /**
- * The app state a tap validates against. A cold process starts the same bootstrap the main screen would, and the
- * tap waits a bounded time for it, so a tap made before the app was running still reaches its chat.
+ * The app state a tap validates against. While the app is still starting, whether this tap created its state or a
+ * launch already under way did, the tap joins the same bootstrap the main screen runs and waits a bounded time for
+ * it, so a tap made before the app had started still reaches its chat.
  */
-private suspend fun WhiteNoiseApplication.started(): WhiteNoiseAppState =
-    initializedAppState() ?: appState.also { state -> withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) { state.bootstrap() } }
+private suspend fun WhiteNoiseApplication.started(): WhiteNoiseAppState {
+    val state = appState
+    if (state.phase == AppPhase.Bootstrapping) withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) { state.bootstrap() }
+    return state
+}
