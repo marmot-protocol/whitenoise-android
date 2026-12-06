@@ -70,7 +70,10 @@ class BatchMessageDeleteDialogBehaviorTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    private fun string(resId: Int, vararg args: Any): String = app.getString(resId, *args)
+    private fun string(
+        resId: Int,
+        vararg args: Any,
+    ): String = app.getString(resId, *args)
 
     private fun renderDialog(
         selectedCount: Int,
