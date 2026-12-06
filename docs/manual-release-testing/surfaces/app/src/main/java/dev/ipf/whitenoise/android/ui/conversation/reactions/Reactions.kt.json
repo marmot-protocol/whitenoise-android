@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
         "anchor": "fun ReactionDetailsSheet(",
         "test_ids": [
-          "MSG-005"
+          "MSG-005",
+          "MSG-053"
         ]
       },
       {
@@ -24,7 +25,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
         "anchor": "fun ReactionDetailsContent(",
         "test_ids": [
-          "MSG-005"
+          "MSG-005",
+          "MSG-053"
         ]
       },
       {

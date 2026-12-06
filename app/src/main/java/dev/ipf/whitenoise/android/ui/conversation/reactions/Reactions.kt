@@ -1,13 +1,18 @@
 package dev.ipf.whitenoise.android.ui.conversation.reactions
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,6 +20,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,8 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -41,12 +54,10 @@ import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
-import dev.ipf.whitenoise.android.ui.design.BottomAnchoredPopupPositionProvider
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
-import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /** Keeps a reactor-sheet filter while its emoji remains present in the live participant list. */
 internal fun retainedReactionFilter(
@@ -95,7 +106,11 @@ internal data class ReactionDetailsReadState(
     val tallyArtworkIds: Map<String, String?> = emptyMap(),
 )
 
-/** Shows every reactor, starting on [initialEmoji]'s filter when given and on All otherwise. */
+/**
+ * Shows every reactor in a compact card beside the tapped reactions, starting on [initialEmoji]'s filter when given
+ * and on All otherwise. Like the long-press menu it floats over a dimmed chat instead of covering the composer.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReactionDetailsSheet(
     participants: List<ReactionParticipant>,
@@ -106,18 +121,50 @@ internal fun ReactionDetailsSheet(
         ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
     initialEmoji: String? = null,
 ) {
+    val density = LocalDensity.current
+    val topInset = WindowInsets.statusBars.getTop(density)
+    val bottomInset = WindowInsets.navigationBars.getBottom(density)
+    val placement =
+        remember(density, topInset, bottomInset) {
+            with(density) {
+                ReactionDetailsPopupPositionProvider(
+                    topInsetPx = topInset + ReactionDetailsWindowMargin.roundToPx(),
+                    bottomInsetPx = bottomInset + ReactionDetailsWindowMargin.roundToPx(),
+                    summaryClearancePx = ReactionDetailsSummaryClearance.roundToPx(),
+                )
+            }
+        }
+    val dismissLabel = stringResource(R.string.dismiss)
+    val title = stringResource(R.string.reactions)
     KeyboardSafePopup(
         expanded = true,
         onDismissRequest = onDismissRequest,
-        popupPositionProvider = BottomAnchoredPopupPositionProvider,
+        popupPositionProvider = placement,
+        scrimModifier =
+            Modifier
+                .background(BottomSheetDefaults.ScrimColor)
+                .semantics {
+                    contentDescription = dismissLabel
+                    role = Role.Button
+                },
     ) {
-        ReactionDetailsContent(
-            participants = participants,
-            appState = appState,
-            onRemoveOwnReaction = onRemoveOwnReaction,
-            readState = readState,
-            initialEmoji = initialEmoji,
-        )
+        Box(
+            Modifier
+                .padding(horizontal = ReactionDetailsWindowMargin)
+                .widthIn(max = ReactionDetailsMaxWidth)
+                .semantics {
+                    isTraversalGroup = true
+                    paneTitle = title
+                },
+        ) {
+            ReactionDetailsContent(
+                participants = participants,
+                appState = appState,
+                onRemoveOwnReaction = onRemoveOwnReaction,
+                readState = readState,
+                initialEmoji = initialEmoji,
+            )
+        }
     }
 }
 
@@ -144,19 +191,20 @@ internal fun ReactionDetailsContent(
     val visibleParticipants =
         remember(participants, selectedEmoji) { filteredReactionParticipants(participants, selectedEmoji) }
 
+    // The long-press menu's container: rounded on every side, outlined on AMOLED, raised over the dimmed chat.
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = amoledSheetContainerColor(),
-        // Same shape and insets as WhiteNoiseModalBottomSheet; the popup keeps its own non-focus-stealing window.
-        shape = BottomSheetDefaults.ExpandedShape,
+        color = MenuDefaults.groupStandardContainerColor,
+        shape = MaterialTheme.shapes.extraLarge,
+        border = amoledOutlineBorder(),
+        tonalElevation = MenuDefaults.TonalElevation,
+        shadowElevation = MenuDefaults.ShadowElevation,
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = WhiteNoiseSheetInset)
-                .padding(bottom = WhiteNoiseSheetInset),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(ReactionDetailsCardPadding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ReactionDetailsReadStatus(readState.loading, readState.failed, readState.hasSnapshot, readState.onRetry)
             if (readState.hasSnapshot) {
@@ -183,7 +231,7 @@ private fun ReactionParticipantList(
     onRemoveOwnReaction: ((String) -> Unit)?,
 ) {
     WhiteNoiseLazyColumn(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(max = ReactionDetailsListMaxHeight),
     ) {
         items(
             participants,
@@ -306,7 +354,7 @@ private fun ReactionParticipantRow(
         PersonAvatar(
             title = displayName,
             seed = participant.sender,
-            size = 48.dp,
+            size = 40.dp,
             pictureUrl = appState.contactAvatarSource(participant.sender),
             followedAccount = participant.sender,
         )
@@ -362,4 +410,18 @@ private fun ReactionParticipantSupportingText(text: String) {
 }
 
 private val REACTION_BUBBLE_EDGE_INSET = 12.dp
+
+/** Keeps the card off the screen edges and system bars, like the long-press menu. */
+private val ReactionDetailsWindowMargin = 16.dp
+
+/** Compact width on phones; tablets keep a menu-sized card instead of a full-width panel. */
+private val ReactionDetailsMaxWidth = 420.dp
+
+/** The summary sits above the anchor; a card opening upward clears it so the tapped reactions stay visible. */
+private val ReactionDetailsSummaryClearance = 36.dp
+
+private val ReactionDetailsCardPadding = 12.dp
+
+/** About four and a half rows, so a longer list visibly scrolls inside the compact card. */
+private val ReactionDetailsListMaxHeight = 300.dp
 private val REACTION_BUBBLE_OVERLAP = 20.dp

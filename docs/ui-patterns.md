@@ -154,9 +154,10 @@ notification that opens a page directly gets the page's fixed parents instead.
 ### Bottom sheets (#4096)
 
 Use a modal bottom sheet for a secondary task whose meaning comes from what is
-underneath it: who reacted to a message, media for the current draft, the
-current chat's timer. Opening it keeps the originating message, draft or chat
-position, and Back or a swipe dismisses it where the flow allows.
+underneath it: media for the current draft, the current chat's timer. Opening
+it keeps the originating draft or chat position, and Back or a swipe dismisses
+it where the flow allows. Who reacted to a message is a compact popup instead;
+see the item menus below.
 
 | Task | Material API | App component | Apply and dismiss |
 | --- | --- | --- | --- |
@@ -172,7 +173,6 @@ are. A simple destructive decision anywhere else is a confirmation dialog.
 
 | Screenshot | What to look for |
 | --- | --- |
-| <img src="../app/src/test/snapshots/reaction_details_complete_amoled.png" width="195" alt="Reaction details sheet"> | A sheet whose content only makes sense over its message. |
 | <img src="../app/src/test/snapshots/disappearing_messages_sheet_confirm_dark_green.png" width="195" alt="Confirmation before applying a shorter timer"> | The chat timer: a shorter timer confirms inside the sheet. |
 | <img src="../app/src/test/snapshots/profile_keys_wipe_sheet_light.png" width="195" alt="Sign out and wipe sheet"> | The recorded exception: the wipe sheet explains exactly what is destroyed. |
 | <img src="../app/src/test/snapshots/qr_scanner_idle_dark.png" width="195" alt="QR scanner as a full-screen task with Close"> | The camera scanner is a full-screen task with Close, not a sheet with a handle. |
@@ -205,6 +205,7 @@ first.
 | Task | Material API | App component | Apply and dismiss |
 | --- | --- | --- | --- |
 | Hold a message | Custom overlay | `FocusedMessageActions` | Recorded exception: the held message, its reaction rail and its actions stay together, so the content being acted on stays visible. |
+| Tap a reaction pill | `Popup` anchored to the reactions | `ReactionDetailsSheet` | Recorded exception: who reacted opens as a compact card in the long-press menu's container, below the tapped reactions or above them when there is no room, so it never covers the composer. Outside tap or Back dismisses; the keyboard stays open. |
 | Hold a chat row or a search result | `DropdownMenuPopup`, anchored at the touch point | `WhiteNoiseAnchoredMenu` | One touch-anchored item menu near the press, inside the visible window. Its actions affect only that row or result. Chat rows and recent search results share it. |
 | Tap a toolbar or row button | `DropdownMenu` anchored to its button | `WhiteNoiseDropdownMenu` with `WhiteNoiseMenuItem` | Miscellaneous screen actions sit behind the vertical ⋮. A specific action such as Share keeps its own icon when every option is a way to share. Within one menu, every row has an icon or none does. A value menu marks the current value (`selected`), as the read-aloud speed menu does. Destructive rows use the error colour. |
 
