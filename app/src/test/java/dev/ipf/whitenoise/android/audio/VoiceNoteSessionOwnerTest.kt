@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.audio
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.state.VoiceDraftEvictionCleanup
+import dev.ipf.whitenoise.android.state.VoiceDraftEvictionJournal
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,6 +37,8 @@ import kotlin.coroutines.CoroutineContext
 @Config(sdk = [36])
 class VoiceNoteSessionOwnerTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @get:Rule val journalFolder = TemporaryFolder()
     private val chat = VoiceNoteKey("account", "aa".repeat(32))
     private val otherChat = VoiceNoteKey("account", "bb".repeat(32))
 
@@ -348,6 +352,31 @@ class VoiceNoteSessionOwnerTest {
             } finally {
                 walker.shutdownNow()
             }
+        }
+
+    /**
+     * A restored confirmed eviction can isolate its chat's directory, and clear its fence, while a startup walk that
+     * already listed that directory is in flight. The walk must not publish the stale chat as an unsent draft.
+     */
+    @Test
+    fun aWalkOverlappingARestoredIsolationNeverPublishesTheIsolatedDraft() =
+        runTest {
+            leaveDraft(chat)
+            val journal = VoiceDraftEvictionJournal(journalFolder.root)
+            assertTrue(journal.stage(chat, confirmed = true))
+            val restored = VoiceDraftEvictionCleanup(journal, folder.root, this, isEvicted = { null }) {}
+            val walks = HeldDispatcher()
+            val restarted = Fixture(this, store = restored.draftStore, io = walks)
+            runCurrent()
+            walks.runHeld()
+
+            assertTrue("the restored backlog isolates the old directory", restored.isolate(chat))
+            runCurrent()
+            walks.runHeld()
+            runCurrent()
+            assertEquals(VoiceNoteActivity.None, restarted.owner.activity(chat))
+            assertFalse("the loaded index has no draft for the chat", restarted.owner.hasCaptureOrDraft(chat))
+            restarted.release()
         }
 
     /** Records and stops a take in [key], leaving its finished draft on disk for a later process. */

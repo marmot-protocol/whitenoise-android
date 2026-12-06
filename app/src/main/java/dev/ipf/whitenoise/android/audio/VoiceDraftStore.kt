@@ -177,8 +177,16 @@ internal class VoiceDraftStore(
         return dir.deleteRecursively() && Files.notExists(dir.toPath())
     }
 
+    /**
+     * How many times [quarantine] has run, so an index walk that overlapped one knows its listing may name a directory
+     * that has since left the active path. Read and written on the thread that owns the eviction fence.
+     */
+    var isolations = 0
+        private set
+
     /** Atomically moves an evicted directory away from the path a rejoined chat will use. */
     fun quarantine(key: VoiceNoteKey): Boolean {
+        isolations++
         val dir = directory(key)
         val retired = File(dir.parentFile, "$EVICTED_PREFIX${UUID.randomUUID()}")
         return dir.renameTo(retired) || Files.notExists(dir.toPath())

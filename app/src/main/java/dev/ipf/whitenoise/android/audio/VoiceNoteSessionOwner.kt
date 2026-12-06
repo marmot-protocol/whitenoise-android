@@ -244,15 +244,20 @@ internal class VoiceNoteSessionOwner(
     /**
      * Forgets the index and walks the store again off the main thread. A purge cancels the walk it may have
      * overtaken, and a cancelled `withContext` never returns its result, so only a walk started after the latest
-     * purge publishes. The eviction fence is main-thread state, so it filters the walked chats back on the main
-     * thread, as it stands when the index publishes.
+     * purge publishes. A restored eviction isolates its directory and lifts its fence without telling this owner, so
+     * a walk that overlapped an isolation is run again. The eviction fence is main-thread state, so it filters the
+     * walked chats back on the main thread, as it stands when the index publishes.
      */
     private fun reloadDraftIndex() {
         persisted = null
         indexLoad?.cancel()
         indexLoad =
             scope.launch {
-                val walked = withContext(io) { store.draftDirectories() }
+                var walked: Set<String>
+                do {
+                    val isolations = store.isolations
+                    walked = withContext(io) { store.draftDirectories() }
+                } while (store.isolations != isolations)
                 persisted = store.withoutFenced(walked)
             }
     }
