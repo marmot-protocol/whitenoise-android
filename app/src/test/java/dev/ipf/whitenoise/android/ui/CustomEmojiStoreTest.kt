@@ -204,7 +204,8 @@ class CustomEmojiStoreTest {
             val saved = CustomEmojiStore(directory).save("flat", image(Bitmap.CompressFormat.PNG))
             assertEquals(CustomEmojiSaveResult.Saved, saved)
             val reloaded = CustomEmojiStore(directory).apply { load() }
-            assertTrue(reloaded.emoji.getValue(":flat:").image.width > 0)
+            val flat = checkNotNull(reloaded.emoji[":flat:"])
+            assertTrue(flat.image.width > 0)
         }
 
     /** A GIF animation loses its comment block but keeps both frames. */
