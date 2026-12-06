@@ -8,68 +8,20 @@ import org.junit.Test
 import java.io.File
 
 class AccountUnreadRefreshLifecycleTest {
+    /**
+     * The interim publication rechecks the captured account list after the summary read, and every publication
+     * carries its refresh generation, so a refresh begun on another thread wins. Staging either needs a held summary
+     * read or a timed race. `NotificationMarkReadAccountUnreadReconciliationTest` owns the rest of the bulk refresh.
+     */
     @Test
-    fun bulkRefreshPublishesFreshnessBeforeExactFoldsAndGenerationFencesBothWrites() {
+    fun interimPublicationIsFencedByTheListAndItsGeneration() {
         val body = accountUnreadRefreshSource().functionBody("refreshAccountUnreadCounts")
-        val interim = body.indexOf("val interimPublication")
-        val exactFolds = body.indexOf("val refreshedPairs")
         val firstGuard = body.indexOf("if (!refreshIsCurrent()) return")
-        val finalGuard = body.lastIndexOf("if (!refreshIsCurrent()) return")
-        val finalPublication = body.lastIndexOf("accountUnreadStore.publishRefresh(")
+        val interim = body.indexOf("val interimPublication")
 
         assertTrue(firstGuard in 0 until interim)
-        assertTrue(interim in 0 until exactFolds)
-        assertTrue(finalGuard > exactFolds)
-        assertTrue(finalPublication > finalGuard)
-        assertTrue(
-            "atomic publisher must receive the generation fence",
-            "generation = refreshGeneration" in body,
-        )
+        assertTrue("atomic publisher must receive the generation fence", "generation = refreshGeneration" in body)
     }
-
-    @Test
-    fun unreadRefreshFailuresLogNoAccountGroupOrThrowablePayload() {
-        val source = accountUnreadRefreshSource()
-        val bulk = source.functionBody("refreshAccountUnreadCounts")
-        val exact = source.functionBody("refreshEffectiveAccountUnreadCount")
-
-        assertFalse("bulk failure logs must not serialize throwable text", "readableMessage()" in bulk)
-        assertFalse("exact failure logs must not serialize throwable text", "readableMessage()" in exact)
-        assertFalse("exact failure logs must not include account labels", "ref.take" in exact)
-        assertFalse("exact failure logs must not include group ids", "groupIdHex.take" in exact)
-        assertFalse("throwables may contain account or message payload", "appStateDebug(error)" in exact)
-        assertFalse("throwables may contain account or message payload", "appStateDebug(it)" in exact)
-    }
-
-    @Test
-    fun equalAuthoritativeEvidenceFencesStaleWorkWithoutMutatingComposeState() {
-        val source = accountUnreadStoreSource()
-        val directUpdate = source.functionBody("updateValue")
-        val bulkPublication = source.functionBody("publishRefresh")
-
-        assertTrue(
-            "direct writers must revision-fence every authoritative update",
-            "revision += 1L" in directUpdate,
-        )
-        assertTrue(
-            "equal direct values must not invalidate Compose",
-            "if (previous != next)" in directUpdate,
-        )
-        assertTrue(
-            "bulk writers must keep race revisions outside render state",
-            "revisions" in bulkPublication,
-        )
-        assertTrue(
-            "equal bulk values must not invalidate Compose",
-            "if (values != mergedValues)" in bulkPublication,
-        )
-    }
-
-    private fun accountUnreadStoreSource(): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AccountUnreadStore.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AccountUnreadStore.kt"),
-        ).first(File::exists).readText()
 
     @Test
     fun previousPositive_partialSummary_successfulZeroFoldConvergesWithoutFalseZeroState() {

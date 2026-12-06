@@ -36,6 +36,26 @@ class AccountUnreadStoreTest {
         assertEquals(2uL, store.values.getValue(ACCOUNT_REF).unreadCount)
     }
 
+    /** A direct count written after a bulk refresh took its snapshot survives that refresh. */
+    @Test
+    fun directUpdateAfterABulkSnapshotSurvivesThatRefresh() {
+        val store = AccountUnreadStore()
+        store.updateCount(ACCOUNT_REF, 1uL)
+        val previous = store.snapshot()
+        val generation = store.beginRefresh()
+        store.updateCount(ACCOUNT_REF, 5uL)
+
+        val publication =
+            store.publishRefresh(
+                previous = previous,
+                refreshed = mapOf(ACCOUNT_REF to confirmedUnread(9uL)),
+                generation = generation,
+            )
+
+        assertTrue(publication.writtenRefs.isEmpty())
+        assertEquals(5uL, store.values.getValue(ACCOUNT_REF).unreadCount)
+    }
+
     /**
      * A mark-read mutation fences exact folds snapshotted before it: the
      * pre-mutation CONFIRMED value must not be republished over UNKNOWN, so a
