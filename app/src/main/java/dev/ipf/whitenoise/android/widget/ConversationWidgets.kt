@@ -249,7 +249,7 @@ internal object ConversationWidgets {
 }
 
 /** The ids of every conversation widget on the launcher, a Binder call that any thread may make. */
-private fun placedWidgetIds(context: Context): IntArray =
+internal fun placedWidgetIds(context: Context): IntArray =
     AppWidgetManager
         .getInstance(context)
         .getAppWidgetIds(ComponentName(context, ConversationWidgetProvider::class.java))

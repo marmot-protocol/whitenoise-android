@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.widget
 
 import android.app.KeyguardManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import dev.ipf.whitenoise.android.MainActivity
@@ -24,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAppWidgetManager
 
 /**
  * A widget row tapped before the app is running waits for it to start, then checks the account, the chat and the
@@ -34,10 +37,12 @@ import org.robolectric.annotation.Config
 class ConversationWidgetTapTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val store get() = ConversationWidgetConfiguration(context)
+    private val manager: AppWidgetManager get() = AppWidgetManager.getInstance(context)
 
-    /** Saves widget [WIDGET]'s choice for [ACCOUNT] under an in-memory key, with the device unlocked. */
+    /** Places widget [WIDGET] and saves its choice for [ACCOUNT] under an in-memory key, with the device unlocked. */
     @Before fun configureWidget() {
         context.installWidgetTestKey()
+        shadowOf(manager).bindAppWidgetId(WIDGET, ComponentName(context, ConversationWidgetProvider::class.java))
         runBlocking { assertTrue(store.save(WIDGET, ConversationWidgetChoice(ACCOUNT))) }
         shadowOf(context.getSystemService(KeyguardManager::class.java)).setIsDeviceLocked(false)
     }
@@ -79,6 +84,13 @@ class ConversationWidgetTapTest {
         assertNull(handedOff(root))
     }
 
+    /** A widget the launcher removed opens the root, even while its saved choice still waits for cleanup. */
+    @Test fun aWidgetRemovedFromTheLauncherBeforeItsCleanupOpensTheRoot() {
+        val root = tapWhileTheAppStarts { removeFromLauncher(WIDGET) }
+
+        assertNull(handedOff(root))
+    }
+
     /** An account the started app no longer lists opens the root. */
     @Test fun anAccountGoneOnceTheAppStartsOpensTheRoot() {
         val root = tapWhileTheAppStarts(listed = "other-account") {}
@@ -106,6 +118,16 @@ class ConversationWidgetTapTest {
                 startedState(listed)
             }
         }
+    }
+
+    /**
+     * Drops widget [id] from the launcher the way a host removal does, before the provider's cleanup has run.
+     * Robolectric's widget manager shadow has no removal call, so this edits its record of placed widgets.
+     */
+    private fun removeFromLauncher(id: Int) {
+        val placed = ShadowAppWidgetManager::class.java.getDeclaredField("widgetInfos")
+        placed.isAccessible = true
+        checkNotNull((placed.get(shadowOf(manager)) as MutableMap<*, *>).remove(id)) { "widget $id was not placed" }
     }
 
     /** A started app whose runtime lists [listed] and still holds the tapped chat. */

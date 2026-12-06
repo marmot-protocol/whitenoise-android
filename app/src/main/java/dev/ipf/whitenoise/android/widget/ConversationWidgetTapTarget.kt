@@ -88,7 +88,11 @@ private suspend fun validateNativeTarget(
         false
     }
 
-/** True when the runtime, the lock state and the widget's saved choice are all unchanged since the check. */
+/**
+ * True when the runtime, the lock state and the widget's saved choice are all unchanged since the check and the
+ * launcher still shows the widget. A removed widget's choice is cleared only later, off the broadcast thread, so the
+ * choice alone would still match while that cleanup waits.
+ */
 private suspend fun targetStillCurrent(
     context: Context,
     request: WidgetTapRequest,
@@ -96,9 +100,10 @@ private suspend fun targetStillCurrent(
     keyguard: KeyguardManager?,
     generation: Int,
 ): Boolean {
-    // Read first, so the runtime and lock checks run after the read's suspension, right before the hand-off.
+    // Read first, so the placement, runtime and lock checks run after the read's suspension, right before the hand-off.
     val sameChoice = ConversationWidgetConfiguration(context).read(request.widget) == request.choice
-    return sameChoice && state.runtimeGeneration == generation && canOpenWidget(request, state, keyguard)
+    val placed = request.widget in placedWidgetIds(context)
+    return sameChoice && placed && state.runtimeGeneration == generation && canOpenWidget(request, state, keyguard)
 }
 
 private data class WidgetTapRequest(
