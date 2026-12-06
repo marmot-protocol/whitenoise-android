@@ -163,6 +163,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentOpenDispatchDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentProgressDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/TranscriptSaveStagingDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/PinnedConversationShortcutsDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ExternalShareFixtureContentsDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/PrivateSharePlatformPersistenceDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HostTimingConsentDeviceTest.kt'
