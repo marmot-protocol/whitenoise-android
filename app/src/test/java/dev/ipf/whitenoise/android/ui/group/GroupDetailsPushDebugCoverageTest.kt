@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -157,12 +158,12 @@ class GroupDetailsPushDebugCoverageTest {
             composeRule
                 .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
                 .fetchSemanticsNodes()
-        val labelNode = texts.single { it.config[SemanticsProperties.Text].joinToString("") == label }
-        return texts
-            .filter { it.boundsInRoot.top == labelNode.boundsInRoot.top && it.boundsInRoot.left > labelNode.boundsInRoot.left }
-            .single()
-            .config[SemanticsProperties.Text]
-            .joinToString("")
+        val labelNode = texts.firstOrNull { it.config[SemanticsProperties.Text].joinToString("") == label }
+        assertNotNull("no row labelled $label", labelNode)
+        val labelBounds = labelNode!!.boundsInRoot
+        val values = texts.filter { it.boundsInRoot.top == labelBounds.top && it.boundsInRoot.left > labelBounds.left }
+        assertEquals("one value beside $label", 1, values.size)
+        return values.single().config[SemanticsProperties.Text].joinToString("")
     }
 
     private object NoDrafts : DraftPersistence {
