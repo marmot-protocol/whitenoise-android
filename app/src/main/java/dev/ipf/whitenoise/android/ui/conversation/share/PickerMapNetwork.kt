@@ -32,6 +32,7 @@ private const val HTTPS_PORT = 443
 
 /** Refuses requests outside the picker's endpoint set locally and strips identifying headers. */
 internal class PickerMapRequestPolicy : Interceptor {
+    @Suppress("MissingUseCall") // OkHttp hands the returned response, and its body, to the caller to close.
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (!isAllowedPickerMapRequest(request.url)) {
