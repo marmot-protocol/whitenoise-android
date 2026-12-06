@@ -29,5 +29,6 @@ After the APK is built and signed, record the populated upgrade and retained-dat
 with a human tester. Record the feature checks separately.
 
 Batch known fixes. Preserve matching active runs and repeat failed jobs only when there is evidence of a transient
-runner problem. Report what passed at the reviewed revision and any unverified acceptance conditions. Full
-integration requires evidence matching the current base and separate merge authorization.
+runner problem. Report what passed at the reviewed revision and any unverified acceptance conditions. For queued
+PRs, verify full integration of the reviewed head and current base. Verify separate authorization when the live
+rules require it.

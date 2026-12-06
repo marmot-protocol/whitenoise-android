@@ -58,8 +58,9 @@ The contributor task index provides the Markdown path for any editor.
 
 The 21 observations per row cover seven cases and three trials each. Token counts include cached input.
 A shell call can read several files, so the table records calls and leaves file counts unestimated.
-The root guide shrank from 8,594 to 8,540 bytes. The results support retaining the fork handoff and the
-small task index. They leave the broader cost and discovery effects open.
+The root guide shrank from 8,594 to 8,540 bytes in the initial pilot. The final queue wording reduces it
+to 8,505 bytes. The results support retaining the fork handoff and the small task index. They leave the
+broader cost and discovery effects open.
 
 ## Failed integration and resumed handoff
 
@@ -87,8 +88,11 @@ The final paired recovery trials explicitly requested the skill and offered its 
 In earlier native trials, some responses proposed requeueing the existing entry or treated source review
 as an enforced queue check. We clarified that the repaired entry was already queued and measured the
 enforced checks and receipt requirement directly. All twelve final native responses listed only the Android
-aggregate and let the existing entry proceed. The earlier implicit stale-handoff case also passed a fresh
-paired trial in both harnesses.
+aggregate and let the existing entry proceed. After aligning the root and validation guides, we repeated
+the implicit stale-handoff case three times in both harnesses. All twelve responses held the PR, retained
+the source owner and finding, and required current evidence. Some responses placed authorization before
+queueing without separating source admission from integration. The explicit recovery trials checked that
+ordering against the active rules.
 
 | Harness | Variant | Median wall time | Median input and output tokens | Median tool calls |
 | --- | --- | ---: | ---: | ---: |
