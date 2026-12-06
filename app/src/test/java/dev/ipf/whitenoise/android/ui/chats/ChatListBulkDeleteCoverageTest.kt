@@ -69,16 +69,30 @@ class ChatListBulkDeleteCoverageTest {
     }
 
     /**
-     * The local wipe's captured binding keeps its account, epoch, session and failure fences. Delegation, the
-     * recovering cleanup, never leaving or reading membership, the optimistic row and its restore, and the
-     * reactivation fence are owned by `LocalGroupDeleteControllerTest` and `LocalGroupDeleteAbandonmentTest`.
+     * The local wipe never reads membership or leaves, and runs under its captured binding with its account, epoch,
+     * session and failure fences. Delegation, the recovering cleanup, the optimistic row and its restore are owned by
+     * `LocalGroupDeleteControllerTest` and `LocalGroupDeleteAbandonmentTest`.
      */
     @Test
-    fun localWipeBindingKeepsItsEpochSessionAndFailureFences() {
+    fun localWipeNeverLeavesAndKeepsItsBindingFences() {
         val departure = File(controllersSource().parentFile, "ChatsControllerDeparture.kt").readText()
-        val body = departure.kotlinFunctionBody("runLocalChatListRemoval")
+        val removal =
+            departure.requiredSection(
+                "internal suspend fun ChatsController.runLocalChatListRemoval(",
+                "internal suspend fun ChatsController.prepareChatListDeparture(",
+            )
+        val body = removal.kotlinFunctionBody("runLocalChatListRemoval")
         val binding = departure.kotlinFunctionBody("captureDepartureBinding")
         val session = departure.kotlinFunctionBody("departureSessionAvailable")
+        assertFalse(
+            "local chat-list wipe must not consult membership or leave the group",
+            "leaveGroup" in body || "groupMembers" in body,
+        )
+        assertTrue(
+            "local wipe must use its captured binding and reject retained-account reactivation",
+            "captureDepartureBinding()?.let" in removal &&
+                "binding.isCurrent() && appState.retainedAccountReactivationRef == null" in body,
+        )
         assertTrue(
             "the captured binding must fence the controller account and bind epoch",
             "accountRef == account && isActiveBindEpoch(epoch)" in binding &&
