@@ -13,7 +13,6 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/nostr/NostrRelayQueryClient.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/updates/ZapstoreReleaseClient.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/CanonicalNpub.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/core/PersonalInviteLink.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/ProfileLink.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/RecipientReference.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/GroupSystemEventJson.kt'

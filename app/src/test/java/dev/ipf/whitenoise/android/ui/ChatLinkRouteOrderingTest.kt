@@ -153,8 +153,7 @@ class ChatLinkRouteOrderingTest {
 
     /**
      * A delivered link stays saved, through process death, until it settles or a newer route or in-app link supersedes
-     * it. Settling another link leaves it pending, and a personal invitation is saved elsewhere. Only that saved link
-     * is routed again by a recreated Activity (#4186).
+     * it. Settling another link leaves it pending. Only that saved link is routed again by a recreated Activity (#4186).
      */
     @Test
     fun aLinkStaysPendingOnlyUntilItSettlesOrIsSuperseded() {
@@ -170,9 +169,6 @@ class ChatLinkRouteOrderingTest {
         assertEquals("settling an older link keeps this one", PROFILE_LINK, NotificationInboundState(saved).pendingLink)
         profile.settleLink(PROFILE_LINK)
         assertNull(NotificationInboundState(saved).pendingLink)
-
-        NotificationInboundState(saved).route(null, null, INVITE_LINK, null, null)
-        assertNull("invitations are saved by the Activity", NotificationInboundState(saved).pendingLink)
     }
 
     /**
@@ -284,7 +280,5 @@ class ChatLinkRouteOrderingTest {
         const val CHAT_LINK = "marmot://chat/0123456789abcdef0123456789abcdef"
         const val OTHER_CHAT_LINK = "marmot://chat/fedcba9876543210fedcba9876543210"
         const val PROFILE_LINK = "marmot://profile/npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m"
-        const val INVITER = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
-        const val INVITE_LINK = "https://www.whitenoise.chat/invite#$INVITER"
     }
 }

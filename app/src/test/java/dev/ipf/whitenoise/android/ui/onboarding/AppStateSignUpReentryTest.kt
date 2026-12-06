@@ -261,23 +261,6 @@ class AppStateSignUpReentryTest {
         assertEquals(0, f.readinessReads.get())
     }
 
-    /** A personal invite shows Welcome, and leaving it opens first-run Chats without creating the suggested account. */
-    @Test
-    fun cancelledPersonalInviteNeverStartsFirstRunSetup() {
-        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
-        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
-        // The fixture opens the sign-up form; close it so the route shows Welcome.
-        f.app.dismissProfileSignUp()
-        val invite = mutableStateOf(true)
-        composeRule.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, invite.value) { invite.value = false } } }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { invite.value = false }
-        settle()
-        assertEquals(0, f.creations.get())
-        assertFalse(f.app.firstRunChats.started)
-        assertEquals("Quiet Otter", f.app.firstRunChats.nickname)
-    }
-
     /** Recreating first-run Chats' Sign in page after a failed setup creates nothing; only Retry would. */
     @Test
     fun restoredSignInPageNeverStartsFirstRunSetup() {
@@ -289,7 +272,7 @@ class AppStateSignUpReentryTest {
         }
         f.app.dismissProfileSignUp()
         val restoration = StateRestorationTester(composeRule)
-        restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, false) {} } }
+        restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app) } }
         composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
         composeRule.waitForIdle()
         restoration.emulateSavedInstanceStateRestore()
@@ -309,7 +292,7 @@ class AppStateSignUpReentryTest {
         var back: OnBackPressedDispatcher? = null
         composeRule.setContent {
             back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-            WhiteNoiseTheme { OnboardingRoute(f.app, false) {} }
+            WhiteNoiseTheme { OnboardingRoute(f.app) }
         }
         composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
         settle()

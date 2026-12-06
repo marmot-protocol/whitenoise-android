@@ -77,33 +77,6 @@ class ShellIntentReplayContractTest {
 
     private val liveActivities = mutableListOf<ActivityController<MainActivity>>()
 
-    @Test
-    fun personalBrowserInviteSurvivesOnboardingRecreationAndIsConsumedOnce() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val url = "whitenoise://profile/$INVITER_NPUB?from=invite"
-        val invite = Intent(Intent.ACTION_VIEW, Uri.parse(url), context, MainActivity::class.java)
-
-        withLaunchedActivity(invite, initialPhase = AppPhase.Onboarding) { activity, fixture ->
-            val app = fixture.appState
-            assertNull(activity.get().intent.data)
-            repeat(SETTLE_ROUNDS) { settle() }
-            assertNull(app.pendingProfileNpub)
-
-            relaunchWithCurrentIntent(activity)
-            composeRule.runOnIdle { setPhase(app, AppPhase.Ready) }
-            awaitCondition { app.pendingProfileNpub == INVITER_NPUB }
-            val presentationId = app.pendingProfilePresentationId
-
-            relaunchWithCurrentIntent(activity)
-            repeat(SETTLE_ROUNDS) { settle() }
-            assertEquals(
-                "recreation must not queue the inviter again",
-                presentationId,
-                app.pendingProfilePresentationId,
-            )
-        }
-    }
-
     /**
      * A handled profile link is one-shot: recreating the Activity does not present the profile again, so it cannot
      * advance the route generation and close an account chooser restored since (#4186).
