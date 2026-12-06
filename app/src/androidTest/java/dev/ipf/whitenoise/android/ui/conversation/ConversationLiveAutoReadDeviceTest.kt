@@ -1,0 +1,108 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Real-engine check for the live auto-read lane (#4813) on the production ConversationScreen.
+ *
+ * The chat opens with nothing unread, so only the live lane can speak. Pass the installed engine package as the
+ * `ttsEngine` instrumentation argument; without it the case is skipped and proves nothing.
+ */
+@RunWith(AndroidJUnit4::class)
+class ConversationLiveAutoReadDeviceTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    /** An arrival is read aloud by the real engine after consent, and a reader Stop keeps the next one quiet. */
+    @Test
+    fun anArrivalInAnOpenReadChatIsSpokenUntilTheReaderStops() {
+        val engine = InstrumentationRegistry.getArguments().getString("ttsEngine").orEmpty()
+        assumeTrue("This case requires an explicitly selected installed speech engine", engine.isNotEmpty())
+        val fixture = instrumentedConversationFixture(voiceIndices = emptySet(), idOffset = LIVE_ID_OFFSET)
+        val state = fixture.appState
+        val group = fixture.controller.group.groupIdHex
+        val enginePreferences = state.readAloud.ttsEnginePreferences
+        val previousEngine = enginePreferences.selectedEngine()
+        try {
+            fixture.awaitLoaded()
+            enginePreferences.setSelectedEngine(engine)
+            state.setConversationAutoReadOverride(group, TtsAutoReadOverride.ON)
+            composeRule.runOnUiThread {
+                state.setAppInForeground(true)
+                state.setActiveConversationFromUi(fixture.controller.boundAccountRef, group, dismissOpened = false)
+            }
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    ConversationScreen(
+                        appState = state,
+                        chat = fixture.chat,
+                        controller = fixture.controller,
+                        onBack = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertTrue("a chat with nothing unread starts no speech", state.ttsController.state.value is TtsState.Idle)
+
+            val first = fixture.arrival(fixture.records.size, "A message that arrives while the chat is open.")
+            fixture.publish(first)
+            composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
+                // The real engine asks for consent once per connection; the reader approves it.
+                state.ttsPlaybackTrust.pending?.respond(true)
+                state.ttsController.state.value is TtsState.Speaking
+            }
+            assertEquals(
+                "only the arrival is queued",
+                listOf(first.messageIdHex),
+                state.ttsController.queuedMessagesSnapshot().map { it.messageIdHex },
+            )
+
+            composeRule.runOnUiThread { state.stopSpeaking(byReader = true) }
+            composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
+                state.ttsController.state.value is TtsState.Idle
+            }
+            val second = fixture.arrival(fixture.records.size + 1, "A message after the reader pressed Stop.")
+            fixture.publish(first, second)
+            composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
+                fixture.controller.timeline.any { it.record.messageIdHex == second.messageIdHex }
+            }
+            Thread.sleep(QUIET_WINDOW_MS)
+            composeRule.waitForIdle()
+            assertTrue("a reader Stop keeps the open chat quiet", state.ttsController.state.value is TtsState.Idle)
+        } finally {
+            composeRule.runOnUiThread { state.stopSpeaking() }
+            state.setConversationAutoReadOverride(group, null)
+            enginePreferences.setSelectedEngine(previousEngine)
+            composeRule.waitForIdle()
+            fixture.controller.onCleared()
+        }
+    }
+
+    private fun InstrumentedConversationFixture.arrival(
+        index: Int,
+        text: String,
+    ): TimelineMessageRecordFfi =
+        instrumentedTimelineRecord(index = index, idOffset = idOffset, plaintext = text, media = null)
+
+    private fun InstrumentedConversationFixture.publish(vararg arrivals: TimelineMessageRecordFfi) {
+        subscription.emit(TimelinePageFfi(messages = records + arrivals, hasMoreBefore = false, hasMoreAfter = false))
+    }
+}
+
+private const val LIVE_ID_OFFSET = 6_000
+private const val SPEECH_TIMEOUT_MS = 20_000L
+private const val QUIET_WINDOW_MS = 3_000L
