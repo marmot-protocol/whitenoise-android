@@ -101,12 +101,16 @@ class AttachmentDownloadProductionWiringTest {
         assertEquals(1, occurrences(voice, "afterProducerCancellation("))
     }
 
-    /** An image already on the device keeps its accessible viewer action, while a download offers no open. */
+    /** Only an image already on the device keeps its accessible viewer action; a download offers no open. */
     @Test
     fun clickableImageLoadingProgressHasAnAccessibleName() {
         val image = source("MediaImageBubbles.kt").normalized()
 
-        assertTrue(".clickable(onClickLabel = openLabel, onClick = ::dispatchViewerOpen)" in image)
+        assertTrue(
+            "if (load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry) { Modifier " +
+                ".semantics { contentDescription = openingLabel } " +
+                ".clickable(onClickLabel = openLabel, onClick = ::dispatchViewerOpen)" in image,
+        )
         assertTrue("} else { Modifier.semantics { contentDescription = downloadingLabel } }" in image)
     }
 
@@ -140,7 +144,7 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue("appState.present(couldntLoadMessage)" in file)
     }
 
-    /** Interactive controller downloads enqueue durable work, and a terminal worker failure clears its priority. */
+    /** Interactive downloads enqueue durable work through one acquisition owner; terminal failure clears priority. */
     @Test
     fun everyInteractiveControllerDownloadHasDurableTerminalCleanup() {
         val controller = conversationControllerSource().normalized()
@@ -150,6 +154,15 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue("attachmentPresentation.requestAttachmentTransfer(" in controller)
         assertTrue("attachmentPresentation.downloadAttachment(" in controller)
         assertTrue("appState.enqueueAttachmentDownload(request, priority)" in presentation)
+        val sourceDownload =
+            projectSource("state/AttachmentControllerCache.kt").substringAfter(
+                "internal suspend fun ConversationController.downloadAttachmentSource(",
+            )
+        assertTrue(
+            "File-backed consumers share the native-aware acquisition owner",
+            "appState.downloadAttachmentPlaintextSource(" in sourceDownload &&
+                "memoizedAttachmentAcquisition(" in projectSource("state/AttachmentPlaintextResolver.kt"),
+        )
         val retryDecision = worker.indexOf("if (shouldRetryAttachmentDownloadWork(")
         val terminalCleanup = worker.indexOf("intentStore.setInteractive(request, interactive = false)", retryDecision)
         val terminalFailure = worker.indexOf("Result.failure()", terminalCleanup)
@@ -174,7 +187,7 @@ class AttachmentDownloadProductionWiringTest {
         )
     }
 
-    /** A cache-only image render reads host copies before MDK's retention and never starts a transfer. */
+    /** A cache-only render tries host copies first, reads MDK's retention through the guarded helper, never fetches. */
     @Test
     fun cacheOnlyImageRenderFallsBackToMdkRetentionWithoutATransfer() {
         val local = source("MediaImageCacheMaterialization.kt").normalized().substringAfter("if (allowNetwork)")
@@ -187,6 +200,7 @@ class AttachmentDownloadProductionWiringTest {
                 .normalized()
                 .substringAfter("fun ConversationController.retainedNativeAttachmentBytes(")
                 .substringBefore("/** Reconcile presentation state")
+        assertTrue("the read must go through the guarded off-main helper", "readRetainedAttachmentBytes(" in read)
         val transferStarts = listOf("downloadAttachment", "acquireNativeAttachment", "enqueue", "requestAttachment")
         assertFalse("a cache-only read must never start a transfer", transferStarts.any { it in read })
     }
