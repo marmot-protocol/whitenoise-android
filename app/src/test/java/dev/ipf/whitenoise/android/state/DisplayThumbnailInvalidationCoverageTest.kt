@@ -30,6 +30,7 @@ class DisplayThumbnailInvalidationCoverageTest {
         val root = "src/main/java/dev/ipf/whitenoise/android/state/"
         val controller = appModuleSource(root + "ConversationController.kt")
         val appState = appModuleSource(root + "AppState.kt")
+        val notificationContent = appModuleSource(root + "AppStateNotificationContent.kt")
         val retention = appModuleSource(root + "DisplayThumbnailRetention.kt")
         assertTrue(
             controller
@@ -48,6 +49,12 @@ class DisplayThumbnailInvalidationCoverageTest {
             "Local delete must sweep derivatives after releasing the commit lock",
             "removeDeletedMessageMedia(" !in commitLocked &&
                 "removeDeletedMessageMedia(" in localDelete.substringBefore("\n}\n"),
+        )
+        assertTrue(
+            notificationContent
+                .substringAfter("private fun WhiteNoiseAppState.handleNotificationContentEvent(")
+                .substringBefore("private suspend fun WhiteNoiseAppState.reconcileConversationNotificationCards(")
+                .contains("removeDeletedMessageMedia("),
         )
         assertTrue(
             appModuleSource(root + "AppStateRetentionSweep.kt")

@@ -390,7 +390,6 @@ class TtsAutoReadWiringCoverageTest {
     @Test
     fun literalCodeModeAppliesOnlyToTheSelectedSpeakFromHereEntry() {
         val source = source("ui/conversation/messages/MessageBubbleReadAloud.kt")
-        val body = source.functionBody("startSpeakAloud")
         val entries =
             source.substringAfter("suspend fun Inputs.speakFromHereEntries").substringBefore("fun startSpeakAloud")
 

@@ -27,7 +27,6 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         val installIndex = source.indexOf("installAppUnlockPrompt()")
         val composeIndex = source.indexOf("installComposeContent()")
         val requestBody = functionBody("requestAppUnlock")
-        val launchBody = functionBody("launchAppUnlockPrompt")
 
         assertTrue("BiometricPrompt callback must be attached early during onCreate", installIndex >= 0)
         assertTrue(

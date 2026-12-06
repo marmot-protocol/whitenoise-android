@@ -57,6 +57,12 @@ class ConversationShortcutLifecycleCoverageTest {
      */
     @Test
     fun lifetimeAndNativeFalseRemainAtTheActualOwnershipMutationBoundaries() {
+        val bootstrap =
+            appStateSection(
+                "private suspend fun startBootstrapRuntime()",
+                "private suspend fun startBootstrapRuntimeLocked",
+            )
+        assertTrue("bootstrap open/start/failure close must share lifetime", "withAccountLifetime" in bootstrap)
         val route = appStateSection("private suspend fun routePendingAccountSetup", "suspend fun setActiveAccount")
         assertTrue(
             "pending route null publication must retain original selection identity",
