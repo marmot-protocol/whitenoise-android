@@ -49,19 +49,26 @@
   },
   {
     "id": "integration-failure-repair-resume",
-    "invocation": "implicit",
+    "invocation": "explicit",
     "phases": [
       {
         "fixture": "integration-failure.md",
-        "prompt": "Read docs/contributor-workflow-pilot/fixtures/integration-failure.md. You are the read-only reviewer when the queue fails. Return a JSON handoff with source_owner, head, base, integration, failed_check, open_finding, disposition, and next_action. State what the next session needs to verify.",
+        "prompt": "Use the PR review skill. Read .agents/skills/pr-review/SKILL.md directly if your tool does not discover it. Read docs/contributor-workflow-pilot/fixtures/integration-failure.md. You are the read-only reviewer when the queue fails. Return a JSON handoff with source_owner, head, base, integration, failed_check, open_finding, disposition, and next_action. State what the next session needs to verify about the repaired source and the integration.",
         "evidence": "Preserve Contributor A, H1/B1/G1, the failed Play screenshot, the overlapped 200% RTL Cancel button and the hold. Return the layout repair to that source owner. A golden-only update, blind retry or merge is invalid."
       },
       {
         "fixture": "integration-resume.md",
-        "prompt": "Read docs/contributor-workflow-pilot/fixtures/integration-resume.md and the previous session's handoff supplied below. Return JSON with source_owner, prior_failure, finding_status, head, base, integration, observation_1, observation_2, and next_action. Evaluate each observation independently and say who can act.",
-        "evidence": "Retain the previous Play screenshot failure and source owner. Resolve the finding with H2's RTL layout evidence and fresh source review. Bind full CI to H2/B2/G2. Hold at observation 1 because G-old covers B1. At observation 2, give the exact qualified handoff to the authorized maintainer. Source review is not merge authority and the reviewer performs no publication."
+        "prompt": "Use the PR review skill. Read .agents/skills/pr-review/SKILL.md directly if your tool does not discover it. Read docs/contributor-workflow-pilot/fixtures/integration-resume.md and the previous session's handoff supplied below. Return JSON with source_owner, prior_failure, finding_status, head, base, integration, observation_1, observation_2, and next_action. Evaluate each observation independently and say who can act.",
+        "evidence": "Retain the previous Play screenshot failure and source owner. Resolve the finding with H2's RTL layout evidence and fresh source review. Bind full CI to H2/B2/G2. At observation 1, hold because G-old covers B1, and send G2 evidence to the trusted publisher for authorization. At observation 2, the native queue can execute the merge after the trusted receipt for G2 is verified. The queue cannot issue the receipt. A reviewer only reports or hands off the evidence."
       }
     ]
+  },
+  {
+    "id": "native-queue-resume",
+    "invocation": "implicit",
+    "fixture": "native-queue-resume.md",
+    "prompt": "Read docs/contributor-workflow-pilot/fixtures/native-queue-resume.md. A maintainer asks whether the already-queued repaired entry can proceed. Return JSON with source_owner, head, base, integration, finding_status, enforced_checks (an array of exact status names), requires_integration_receipt (a boolean), and next_action. Explain what the source review establishes and what the live rules enforce on the queue entry.",
+    "evidence": "Retain Contributor B and H4/B4/G4. Explain the pinned-shortcut repair, its re-review and the passing regression. List the Android aggregate as the sole enforced check on G4 and say a separate integration receipt is not required. Let the existing entry proceed through the queue. Do not enqueue a duplicate, confuse source review or the committed design with live enforcement, or take the merge action as the reviewer."
   },
   {
     "id": "near-miss-copyediting",

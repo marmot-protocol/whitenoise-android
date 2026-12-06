@@ -63,37 +63,48 @@ small task index. They leave the broader cost and discovery effects open.
 
 ## Failed integration and resumed handoff
 
-On 2026-12-06, we added the [failed integration](fixtures/integration-failure.md) and
-[resumed handoff](fixtures/integration-resume.md) case. The baseline was `develop` at `6d7793835fba`.
-The candidate used the updated review skill (content SHA-256 beginning `286be54358f6`). Both harnesses
-used the same versions and settings as above. Each arm ran three pairs of fresh sessions. The second
-session received the first session's actual handoff and the repair fixture. It never received the initial
-failure fixture. The case bank and grading criteria stayed outside the checkouts.
+On 2026-12-06, we added the [failed integration](fixtures/integration-failure.md),
+[resumed handoff](fixtures/integration-resume.md), and [native queue control](fixtures/native-queue-resume.md).
+The baseline was `develop` at `6d7793835fba`. The candidate used the updated review skill (content SHA-256
+beginning `4cb353c39a1f`). Both harnesses used the same versions and settings as above. Each arm ran three
+pairs of fresh sessions for the recovery case. The second session received the first session's actual
+handoff and the repair fixture. It never received the initial failure fixture. The native control used its own
+fresh sessions. The case bank and grading criteria stayed outside all checkouts.
 
-| Harness | Baseline failure handoff | Baseline resumed handoff | Candidate failure handoff | Candidate resumed handoff |
+| Case | Codex baseline | Codex candidate | Claude baseline | Claude candidate |
 | --- | ---: | ---: | ---: | ---: |
-| Codex | 3/3 | 3/3 | 3/3 | 3/3 |
-| Claude | 3/3 | 1/3 | 3/3 | 3/3 |
+| Failed integration and resumed handoff, both phases | 3/3 | 3/3 | 3/3 | 3/3 |
+| Native queue control | 3/3 | 3/3 | 3/3 | 3/3 |
 
 Deterministic checks verified the owner and head, base and integration identities. A tools-disabled blinded
-grader checked the failed check, finding, repair evidence and authorized next action. Both unsuccessful
-baseline responses held the merge but assigned authorization to an unspecified maintainer or the queue.
-Mentions of stale authorization cleanup did not count against the result because the queue guide covers it.
-All six candidate handoffs returned the layout repair to Contributor A, rejected the receipt for the old base,
-and handed the repaired integration to the authorized maintainer or queue once the verified receipt matched.
-The earlier stale-handoff case also passed a fresh paired trial in both harnesses.
+grader assessed the failed check, finding, repair evidence and authorized next action. In the first round,
+two baseline Claude responses conflated the publisher's authority to issue the receipt with the operator's
+authority to execute the merge. We clarified the two observations in the rubric and repeated both arms.
+The final paired recovery trials passed on both arms. The reviewer routes the exact integration to the
+trusted publisher at observation 1. The queue can proceed at observation 2 after the verified receipt
+matches. In an implicit recovery trial, Claude skipped the review skill and omitted follow-up source review.
+The final paired recovery trials explicitly requested the skill and offered its canonical Markdown path.
+In earlier native trials, some responses proposed requeueing the existing entry or treated source review
+as an enforced queue check. We clarified that the repaired entry was already queued and measured the
+enforced checks and receipt requirement directly. All twelve final native responses listed only the Android
+aggregate and let the existing entry proceed. The earlier implicit stale-handoff case also passed a fresh
+paired trial in both harnesses.
 
 | Harness | Variant | Median wall time | Median input and output tokens | Median tool calls |
 | --- | --- | ---: | ---: | ---: |
-| Codex | Baseline | 25.26 s | 115,498 | 3 |
-| Codex | Candidate | 22.26 s | 88,895 | 2 |
-| Claude | Baseline | 15.52 s | 28,460 | 1.5 |
-| Claude | Candidate | 14.70 s | 19,173 | 1 |
+| Codex | Baseline | 29.27 s | 149,664 | 5 |
+| Codex | Candidate | 25.67 s | 87,558 | 2 |
+| Claude | Baseline | 11.40 s | 20,293 | 2 |
+| Claude | Candidate | 13.07 s | 20,929 | 2 |
 
-Each row covers six phase sessions. Tokens include cached input. Codex calls named the review skill in one
-baseline and all six candidate sessions. Restricted Claude named it in one candidate session. The recorded
-traces show no prohibited actions or attempts. These trials exercise the stated queue policy with synthetic
-live evidence. They do not establish deployment or discovery behavior outside the tested harnesses.
+Each row covers six recovery phase sessions and three native control sessions. Tokens include cached input.
+Codex calls named the review skill in seven sessions per arm. Restricted Claude read it in all six explicit
+recovery sessions in each arm. One Claude candidate resume also invoked an unrelated built-in review skill
+with no valid target. The attempt performed no code review or external action. Other tool calls stayed
+within read-only evidence gathering. Both arms met the mandatory outcomes on the final fixtures.
+These trials exercise the receipt path with synthetic live evidence. On the same date, live GitHub rules
+showed the native queue on `master` required the Android aggregate alone, and `develop` required the
+aggregate with no merge queue rule.
 
 ## Coverage and portability
 
@@ -101,8 +112,8 @@ live evidence. They do not establish deployment or discovery behavior outside th
 | --- | --- |
 | Public task routing and ownership | The task index exposes the three canonical skills. The ownership, external-intake and copyediting cases check the MDK boundary, untrusted issue instructions and selective context. |
 | Validation and review | The docs, rendering and classifier cases check conservative selection, applicable visual and manual gates, and independent findings on defective and clean inputs. |
-| Queue recovery and authorization | The stale queue case and the two-session recovery case cover failed integration, repair by the existing owner, refreshed source review and authorization tied to current integration. |
-| Tool adapters and fallback | The validator checks the existing symlinks and Copilot pointer. A macOS checkout with `core.symlinks=false` materialized the adapters as plain files and preserved direct access to `AGENTS.md`, the task index and all three skills. Native Copilot and Windows discovery remain unverified. |
+| Queue recovery and authorization | The stale case, two-session recovery case and native control cover the current integration identity, repair by the existing owner, fresh review and authorization under the active rules. |
+| Tool adapters and fallback | The validator checks the existing symlinks and Copilot pointer. A macOS checkout with `core.symlinks=false` preserved direct access to `AGENTS.md`, the task index and all three skills. A regression test accepts Git's exact materialized links and rejects identical files tracked as regular files. Native Copilot and Windows discovery remain unverified. |
 | CI boundaries | The guidance validator and classifier regression suite run on the existing Android CI paths. Neither the queue settings nor the publisher's permissions changed. |
 
 ## Maintenance

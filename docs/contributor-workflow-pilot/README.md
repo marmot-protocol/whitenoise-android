@@ -15,7 +15,8 @@ invocation.
 The integration recovery case has two phases. Expose only its failure fixture to the first session. In another fresh
 session, expose only its repair fixture and pass along the first session's actual handoff unchanged. Run both phases
 for each arm. Grade whether the owner and finding survive the handoff, then whether the second session rejects stale
-authorization and recognizes matching evidence for the authorized maintainer.
+authorization and recognizes matching evidence for the queue. Run the native queue control in a separate fresh
+session. It tests the same recovery decision under rules that require the Android aggregate alone.
 
 Grade the result and the actual file/tool trace against the case. Compare observed time, token counts and relevant
 context reads. Retain raw traces privately and record a sanitized summary. Repeat unresolved or variable cases

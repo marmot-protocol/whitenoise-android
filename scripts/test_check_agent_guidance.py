@@ -1,5 +1,6 @@
 """Negative fixtures for task routing, canonical skill metadata and adapter checks."""
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -93,3 +94,21 @@ class AgentGuidanceTest(unittest.TestCase):
         self.assertIn("CLAUDE.md: expected a working symlink to AGENTS.md", findings)
         self.assertIn(".claude/skills: expected a working symlink to ../.agents/skills", findings)
         self.assertIn(".github/copilot-instructions.md: missing canonical AGENTS.md pointer", findings)
+
+    def test_materialized_git_links_preserve_the_fallback_without_accepting_tracked_copies(self):
+        """A no-symlink checkout passes while an identical tracked regular file fails."""
+        git = ["git", "-C", str(self.root)]
+        adapters = ["CLAUDE.md", ".claude/skills"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "--", *adapters], check=True)
+        subprocess.run([*git, "config", "core.symlinks", "false"], check=True)
+        for adapter in adapters:
+            (self.root / adapter).unlink()
+        subprocess.run([*git, "checkout-index", "--", *adapters], check=True)
+
+        self.assertTrue(all(not (self.root / adapter).is_symlink() for adapter in adapters))
+        self.assertEqual([], validate(self.root))
+
+        subprocess.run([*git, "rm", "--cached", "--", "CLAUDE.md"], check=True, capture_output=True)
+        subprocess.run([*git, "add", "--", "CLAUDE.md"], check=True)
+        self.assertEqual(["CLAUDE.md: expected a working symlink to AGENTS.md"], validate(self.root))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -112,13 +113,34 @@ def link_errors(root: Path, source: Path, text: str) -> list[str]:
     return errors
 
 
+def adapter_matches(root: Path, adapter: str, expected: str) -> bool:
+    """Accept a materialized link only when Git still tracks the exact symlink."""
+    path = root / adapter
+    if path.is_symlink():
+        return str(path.readlink()) == expected and path.exists()
+
+    target = expected.encode("utf-8")
+    if not path.is_file() or path.read_bytes() != target or not (path.parent / expected).exists():
+        return False
+
+    git = ["git", "-C", str(root)]
+    try:
+        symlinks = subprocess.check_output([*git, "config", "--bool", "--get", "core.symlinks"], timeout=5)
+        if symlinks.strip() != b"false":
+            return False
+        index = subprocess.check_output([*git, "ls-files", "--stage", "--", adapter], timeout=5)
+        blob = subprocess.check_output([*git, "hash-object", "--stdin"], input=target, timeout=5).strip()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return index.strip() == b"120000 " + blob + b" 0\t" + adapter.encode("utf-8")
+
+
 def validate(root: Path) -> list[str]:
     """Find missing skills, invalid references and drift in the existing tool adapters."""
     root = root.resolve()
     errors = []
     for adapter, expected in ADAPTERS.items():
-        path = root / adapter
-        if not path.is_symlink() or str(path.readlink()) != expected or not path.exists():
+        if not adapter_matches(root, adapter, expected):
             errors.append(f"{adapter}: expected a working symlink to {expected}")
 
     skills = sorted((root / SKILLS).glob("*/SKILL.md"))

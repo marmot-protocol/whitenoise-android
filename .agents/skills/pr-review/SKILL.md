@@ -107,12 +107,15 @@ earlier findings visible until they are resolved.
 ## Integration handoff
 
 Source review and PR checks cover head `H`. Verify the deployed queue mode from live rules and check evidence
-before admission. If integration fails, hand it back to the existing source owner with the exact `H`, base `B`,
-integration `G`, failed check, open findings and next action. The source owner repairs the change and affected
-work needs follow-up review.
+before admission. Use the protected PR checks on targets without a merge queue. If queue integration fails, hand
+it back to the existing source owner with the exact `H`, base `B`, integration `G`, failed check, open findings
+and next action. The source owner updates against the current base, fixes the change, obtains follow-up review
+of the affected work and requeues.
 
 On resume, reread the current head, base, integration identity and recorded findings. Resolve findings with
-evidence from the repair and require fresh full integration for the reviewed `H` and current `B`. Approval or
-authorization for a different identity grants no merge authority. Hand matching integration evidence to the
-trusted maintainer or publisher authorized by the active rules. See the
-[maintainer queue guide](../../../docs/android-serial-merge-queue.md) for integration and recovery.
+evidence from the repair. Require fresh full integration for the reviewed `H` and current `B`. If live rules
+require the Android aggregate alone, the native queue applies that check to `G`. Source review covers `H`.
+If separate authorization rules are active, hand matching evidence to the trusted publisher for authorization
+of that exact integration. Only the publisher designated by those rules can issue the receipt. The queue acts
+once it exists and the required checks pass. See the [maintainer queue guide](../../../docs/android-serial-merge-queue.md)
+for integration and recovery.
