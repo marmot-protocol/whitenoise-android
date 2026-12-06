@@ -69,9 +69,9 @@ class ChatListBulkDeleteCoverageTest {
     }
 
     /**
-     * The local wipe's captured binding keeps the fences no behavior test reaches yet. Delegation, the recovering
-     * cleanup, never leaving or reading membership, the optimistic row and its restore, and the runtime and
-     * reactivation fences are owned by `LocalGroupDeleteControllerTest` and `LocalGroupDeleteAbandonmentTest`.
+     * The local wipe's captured binding keeps its account, epoch, session and failure fences. Delegation, the
+     * recovering cleanup, never leaving or reading membership, the optimistic row and its restore, and the
+     * reactivation fence are owned by `LocalGroupDeleteControllerTest` and `LocalGroupDeleteAbandonmentTest`.
      */
     @Test
     fun localWipeBindingKeepsItsEpochSessionAndFailureFences() {
@@ -80,12 +80,14 @@ class ChatListBulkDeleteCoverageTest {
         val binding = departure.kotlinFunctionBody("captureDepartureBinding")
         val session = departure.kotlinFunctionBody("departureSessionAvailable")
         assertTrue(
-            "the captured binding must fence the controller bind epoch",
-            "accountRef == account && isActiveBindEpoch(epoch)" in binding,
+            "the captured binding must fence the controller account and bind epoch",
+            "accountRef == account && isActiveBindEpoch(epoch)" in binding &&
+                "departureSessionAvailable(account, runtime)" in binding,
         )
         assertTrue(
-            "the captured session must fence sign-out and wipe",
-            "!appState.signOutInProgress && !appState.wipeInProgress" in session,
+            "the captured session must fence account, runtime, sign-out and wipe changes",
+            "appState.activeAccountRef == account && appState.runtimeGeneration == runtime" in session &&
+                "!appState.signOutInProgress && !appState.wipeInProgress" in session,
         )
         assertTrue(
             "local wipe must report only a current terminal failure",

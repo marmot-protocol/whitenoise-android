@@ -94,7 +94,7 @@ class ChatListProfileReturnSnapCoverageTest {
 
     /**
      * A send promoting a chat beneath unchanged pins still snaps the visible viewport (#3280). The return request
-     * reaching the effect and the snap to the absolute top are owned by `ChatListReturnSnapContractTest`.
+     * reaching the effect is owned by `ChatListReturnSnapContractTest`.
      */
     @Test
     fun listReturnEffectComparesTheVisiblePinnedAwareHead() {
@@ -125,6 +125,10 @@ class ChatListProfileReturnSnapCoverageTest {
             "the return effect must compare the captured head with the current pinned-aware head",
             "currentHead = activeReturnHead" in returnEffect &&
                 "headAtConversationOpen = headAtConversationOpen" in returnEffect,
+        )
+        assertTrue(
+            "a snap must reach the absolute top above the pinned block at once",
+            "listState.scrollToItem(0)" in returnEffect,
         )
     }
 
