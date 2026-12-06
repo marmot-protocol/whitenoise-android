@@ -94,7 +94,13 @@ private fun createPickerMapView(context: Context): MapView {
             .createFromAttributes(context)
             // A TextureView composes correctly inside the picker's dialog window.
             .textureMode(true)
-            .camera(CameraPosition.Builder().target(FALLBACK_CENTER).zoom(PICKER_ZOOM).build())
+            .camera(
+                CameraPosition
+                    .Builder()
+                    .target(FALLBACK_CENTER)
+                    .zoom(PICKER_ZOOM)
+                    .build(),
+            )
             .attributionEnabled(false)
             .logoEnabled(false)
             .compassEnabled(false)
