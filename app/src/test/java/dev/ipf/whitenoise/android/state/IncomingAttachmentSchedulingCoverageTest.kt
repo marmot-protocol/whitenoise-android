@@ -67,16 +67,18 @@ class IncomingAttachmentSchedulingCoverageTest {
         ).firstOrNull(File::exists)?.readText() ?: error("Missing $path")
 
     /**
-     * A narrowing and a settings sweep hold the same constraint lock, so a sweep can never find the registry empty
-     * while a narrowing is in flight.
+     * A narrowing records its wait before it updates WorkManager, and a sweep reads the registry under the same
+     * constraint lock, so neither a settings sweep nor a process death between the two writes can leave a narrowed
+     * spec without its record.
      */
     @Test
     fun narrowingAndSweepDiscoveryShareOneLock() {
         val waits = source("state/AutomaticAttachmentNetworkWaits.kt")
-        assertTrue(
-            "the narrowing holds the constraint lock",
-            "synchronized(constraintLock)" in waits.functionBody("narrow"),
-        )
+        val narrow = waits.functionBody("narrow")
+        assertTrue("the narrowing holds the constraint lock", "synchronized(constraintLock)" in narrow)
+        val narrowed = narrow.substringAfter("} else {")
+        val recorded = narrowed.indexOf("record(request, type, target)")
+        assertTrue("the wait is recorded before the update", recorded in 0 until narrowed.indexOf("update()"))
         val sweep = waits.functionBody("widenAll")
         val lock = sweep.indexOf("synchronized(constraintLock)")
         assertTrue("the sweep reads the registry under the lock", lock in 0 until sweep.indexOf("records.readAll()"))
