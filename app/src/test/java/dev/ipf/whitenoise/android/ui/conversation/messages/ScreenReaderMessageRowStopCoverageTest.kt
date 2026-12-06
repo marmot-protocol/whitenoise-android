@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,6 +62,14 @@ import java.util.Locale
 class ScreenReaderMessageRowStopCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var surface: SwipeTestSurface? = null
+
+    /** Ends any read-aloud a test started, so its auto-read continuation closes with the scripted feed. */
+    @After
+    fun stopReadingAloud() {
+        surface?.appState?.stopSpeaking()
+    }
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val engine = FakeSessionEngine()
@@ -331,7 +340,10 @@ class ScreenReaderMessageRowStopCoverageTest {
         assertEquals("nested stops: ${ownStops.map { it.config }}", 0, ownStops.size)
     }
 
-    /** While the message is read aloud, its Markdown paragraph forwards its read-aloud and link actions to the row. */
+    /**
+     * While a two-paragraph message is read aloud, its Markdown paragraphs forward the row-wide sentence chooser, not
+     * each paragraph's own read-from-here action, and the link's copy action.
+     */
     @Test
     fun productionMarkdownRowForwardsReadAloudAndLinkActions() {
         val surface = productionSurface(edited = false)
@@ -339,13 +351,14 @@ class ScreenReaderMessageRowStopCoverageTest {
         startReadingAloud(surface, linkDocument())
 
         val labels = productionRowActions()
-        assertTrue("missing read-aloud action in $labels", string(R.string.tts_read_from_sentence) in labels)
+        assertTrue("missing sentence chooser in $labels", string(R.string.tts_choose_sentence) in labels)
         assertTrue("missing link in $labels", labels.any { LINK in it })
     }
 
     /** A received, reacted message on a live, read-aloud-capable conversation, optionally edited. */
     private fun productionSurface(edited: Boolean): SwipeTestSurface {
         val surface = swipeTestSurface(context, reacted = true, mine = false, media = false)
+        this.surface = surface
         surface.appState.forceUsableTtsResolutionForTests()
         // Auto-read follows the conversation's live feed; a healthy scripted feed keeps the session running.
         surface.appState.liveSubscriptionOverrides.conversation =
@@ -450,7 +463,7 @@ class ScreenReaderMessageRowStopCoverageTest {
             blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text)))),
         )
 
-    /** The message body as one sentence that links to [LINK]. */
+    /** The message body as a sentence that links to [LINK], then a second paragraph. */
     private fun linkDocument() =
         MarkdownDocumentFfi(
             truncated = false,
@@ -468,6 +481,7 @@ class ScreenReaderMessageRowStopCoverageTest {
                             ),
                         ),
                     ),
+                    MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("A second paragraph."))),
                 ),
         )
 

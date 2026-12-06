@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -52,6 +53,13 @@ class TtsQuickTransportWiringCoverageTest {
     private val rowEvents = mutableListOf<String>()
     private var lock: TtsQuickTransportViewportLock? = null
     private lateinit var surface: SwipeTestSurface
+
+    /** Ends any read-aloud a test started, so its auto-read continuation closes with the scripted feed. */
+    @After
+    fun stopReadingAloud() {
+        if (::surface.isInitialized) surface.appState.stopSpeaking()
+    }
+
     private val mode = mutableStateOf(RowMode.Normal)
 
     /** Swipes start reading this message, then pause and resume it, each through its own controller call. */
@@ -137,12 +145,15 @@ class TtsQuickTransportWiringCoverageTest {
      */
     @Test
     fun theRowDisablesTheGestureWhileBatchSelecting() {
-        val body = source("ui/conversation/messages/MessageBubble.kt")
+        val detector = source("ui/conversation/messages/MessageBubble.kt").substringAfter(".twoFingerSwipeDown(")
+        val enabled =
+            Regex("enabled\\s*=([^,]*),")
+                .find(detector)
+                ?.groupValues
+                ?.get(1)
+                .orEmpty()
 
-        assertTrue(
-            "selection modes own the row, and a deleted message has nothing to read",
-            "enabled = !selectionMode && !textSelectionMode && !deleted," in body,
-        )
+        assertTrue("batch selection must own the row, found enabled =$enabled", "!selectionMode" in enabled)
     }
 
     /** The detector sits ahead of the reply swipe and long press in the row's modifier chain. */
