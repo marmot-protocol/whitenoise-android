@@ -49,7 +49,7 @@ grep -Fq 'workflow_dispatch:' "$build"
 reject '  pull_request:' "$build"
 reject '  push:' "$build"
 grep -Fq 'Resolve exact current internal PR head' "$build"
-grep -Fq "github.event_name == 'workflow_dispatch' ||" "$build"
+grep -Fq "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||" "$build"
 grep -Fq 'github.event.pull_request.head.repo.full_name == github.repository' "$build"
 # The PR, head and channels come from the builder's request job, which runs no
 # PR code, and never from provenance files written next to PR code.

@@ -416,9 +416,9 @@ private fun NewMessageAccountScreen(
             }
         }
     val directoryQuery = query.takeIf { resolution.resolvedHex == null }.orEmpty()
-    val userSearch by key(query, searchRetry, appState.relationshipRevision) {
-        rememberRecipientUserSearchState(directoryQuery, appState, retryKey = searchRetry)
-    }
+    // Not keyed on the query: the search state keys each request itself, and keeps its follow read and debounce
+    // across keystrokes.
+    val userSearch by rememberRecipientUserSearchState(directoryQuery, appState, retryKey = searchRetry)
     val discovered = userSearch.candidates
     val followedIds = userSearch.followedAccountIds
     val matches =

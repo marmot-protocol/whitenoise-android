@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.sanitizedEmojiBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -63,7 +64,9 @@ private fun readEmojiFile(
 ): LocalEmojiArtwork? {
     val mediaType = EMOJI_MEDIA_TYPES[file.extension.lowercase(Locale.ROOT)]
     val bytes = if (mediaType == null) null else runCatching { file.readBytes() }.getOrNull()
-    return if (mediaType == null || bytes == null) null else LocalEmojiArtwork(shortcode, file.name, mediaType, bytes)
+    // Files stored before import sanitized them are cleaned here; one that cannot be cleaned is not sent.
+    val clean = bytes?.let(::sanitizedEmojiBytes)
+    return if (mediaType == null || clean == null) null else LocalEmojiArtwork(shortcode, file.name, mediaType, clean)
 }
 
 /** Resolves bundled, device-local and MDK-installed artwork for the captured sending account. */

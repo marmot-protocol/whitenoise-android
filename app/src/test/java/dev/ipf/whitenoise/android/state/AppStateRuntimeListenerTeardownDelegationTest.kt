@@ -161,6 +161,18 @@ class AppStateRuntimeListenerTeardownDelegationTest {
             }
         }
 
+    /** A service retry captured before account teardown is refused while teardown suppresses recovery. */
+    @Test
+    fun suppressedTeardownRefusesACapturedServiceRetry() {
+        val state = state { error("not subscribed") }
+        val generation = state.notificationRuntimeRecoveryGeneration()
+        assertTrue(state.notificationRuntimeRecoveryAllowed(generation))
+
+        state.networkNotificationRecoverySuppressed = true
+
+        assertFalse(state.notificationRuntimeRecoveryAllowed(generation))
+    }
+
     private fun state(subscribe: suspend () -> AppNotificationSubscription) =
         WhiteNoiseAppState(
             context = RuntimeEnvironment.getApplication(),
