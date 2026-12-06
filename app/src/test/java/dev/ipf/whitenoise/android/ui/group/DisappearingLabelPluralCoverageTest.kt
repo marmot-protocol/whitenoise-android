@@ -108,6 +108,7 @@ class DisappearingLabelPluralCoverageTest {
             .filter { spec -> runCatching { spec.getDeclaredConstructor(Long::class.javaPrimitiveType) }.isSuccess }
             .map { it.simpleName }
 
+    /** Composes the label for each retention value and returns them in order. */
     private fun labelsFor(vararg seconds: Long): List<String> {
         val labels = MutableList(seconds.size) { "" }
         composeRule.setContent {
