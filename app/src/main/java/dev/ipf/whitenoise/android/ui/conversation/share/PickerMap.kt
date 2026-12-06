@@ -22,7 +22,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -129,28 +128,6 @@ private fun createPickerMapView(context: Context): MapView {
     return MapView(context, options).apply { onCreate(null) }
 }
 
-/** Forwards lifecycle transitions to [mapView], keeping it in step with the host's current state. */
-private class PickerMapLifecycle(
-    private val mapView: MapView,
-) : LifecycleEventObserver {
-    private var started = false
-    private var resumed = false
-
-    override fun onStateChanged(
-        source: androidx.lifecycle.LifecycleOwner,
-        event: Lifecycle.Event,
-    ) = moveTo(source.lifecycle.currentState)
-
-    fun moveTo(state: Lifecycle.State) {
-        val wantStarted = state.isAtLeast(Lifecycle.State.STARTED)
-        val wantResumed = state.isAtLeast(Lifecycle.State.RESUMED)
-        if (wantStarted && !started) mapView.onStart().also { started = true }
-        if (wantResumed && !resumed) mapView.onResume().also { resumed = true }
-        if (!wantResumed && resumed) mapView.onPause().also { resumed = false }
-        if (!wantStarted && started) mapView.onStop().also { started = false }
-    }
-}
-
 /**
  * The picker's map. It requests only the tiles and fonts allowed by [PickerMapRequestPolicy], keeps
  * no tile cache on disk, and makes no request at all when [online] is false or the disk cache
@@ -192,7 +169,7 @@ internal fun PickerMap(
             controller.attach(ready)
             map = ready
         }
-        val lifecycle = PickerMapLifecycle(mapView)
+        val lifecycle = PickerMapLifecycle(mapView.lifecycleTarget())
         lifecycleOwner.lifecycle.addObserver(lifecycle)
         lifecycle.moveTo(lifecycleOwner.lifecycle.currentState)
         val memory =

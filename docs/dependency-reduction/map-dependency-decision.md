@@ -43,6 +43,12 @@ reduces street detail. Either is a separate decision.
 - [LocationLookupOwnershipCoverageTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationLookupOwnershipCoverageTest.kt)
   keeps manual pans and explicit locates under `LocationLookupOwner`; only user
   gestures count as a pan.
+- [PickerMapLifecycleTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMapLifecycleTest.kt)
+  checks that the map view follows attach, host stop, resume and detach.
+- [LocationPickerDeviceTest](../../app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerDeviceTest.kt)
+  runs the production picker offline on a device: a failed lookup sends nothing,
+  closing cancels a pending lookup, and the located point survives a host stop
+  and is the one sent.
 - [MED-012](../manual-release-testing/cases/MED-012.md) covers rendering,
   themes, attribution and the offline picker on a device.
 
