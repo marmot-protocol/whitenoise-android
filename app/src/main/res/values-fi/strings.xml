@@ -399,7 +399,7 @@
     <string name="profile_add_nickname_and_notes">Lisää lempinimi ja muistiinpanot</string>
     <string name="profile_contact_name_hint">Nimi</string>
     <string name="profile_contact_notes_hint">Muistiinpanot</string>
-    <string name="profile_contact_editor_private_hint">Lempinimet ja muistiinpanot pysyvät tällä laitteella ja näkyvät vain sinulle. Tyhjennä lempinimi, niin profiilinimi näytetään taas. Lempinimessä voi olla enintään 80 merkkiä.</string>
+    <string name="profile_contact_editor_private_hint">Lempinimet tallennetaan tälle profiilille tällä laitteella. Ne voivat näkyä Androidin ilmoituksissa myös silloin, kun ilmoitukset peilataan pariksi liitetyille laitteille. Muistiinpanot pysyvät tällä laitteella ja näkyvät vain sinulle. Tyhjennä lempinimi, niin profiilinimi näytetään taas. Lempinimi voi olla enintään 80 merkkiä pitkä.</string>
     <string name="dismiss">Ohita</string>
     <string name="edit">Muokkaa</string>
     <string name="edit_group_info_title">Muokkaa ryhmää</string>

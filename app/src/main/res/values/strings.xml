@@ -410,7 +410,7 @@
     <string name="profile_add_nickname_and_notes">Add nickname &amp; notes</string>
     <string name="profile_contact_name_hint">Name</string>
     <string name="profile_contact_notes_hint">Notes</string>
-    <string name="profile_contact_editor_private_hint">Nicknames and notes stay on this device and are visible only to you. Clear the nickname to show the profile name again. Nicknames can be up to 80 characters.</string>
+    <string name="profile_contact_editor_private_hint">Nicknames are saved for this profile on this device. They can appear in Android notifications, including those mirrored to paired devices. Notes stay on this device and are visible only to you. Clear the nickname to show the profile name again. Nicknames can be up to 80 characters.</string>
     <string name="dismiss">Dismiss</string>
     <string name="edit">Edit</string>
     <string name="edit_group_info_title">Edit group</string>

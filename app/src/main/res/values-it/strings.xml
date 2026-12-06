@@ -333,7 +333,7 @@
     <string name="profile_add_nickname_and_notes">Aggiungi soprannome e note</string>
     <string name="profile_contact_name_hint">Nome</string>
     <string name="profile_contact_notes_hint">Note</string>
-    <string name="profile_contact_editor_private_hint">I soprannomi e le note restano su questo dispositivo e sono visibili solo a te. Svuota il soprannome per mostrare di nuovo il nome del profilo. I soprannomi possono contenere fino a 80 caratteri.</string>
+    <string name="profile_contact_editor_private_hint">I soprannomi vengono salvati per questo profilo su questo dispositivo. Possono apparire nelle notifiche Android, anche quando le notifiche vengono duplicate sui dispositivi associati. Le note restano su questo dispositivo e sono visibili solo a te. Svuota il soprannome per mostrare di nuovo il nome del profilo. I soprannomi possono contenere fino a 80 caratteri.</string>
     <string name="dismiss">Chiudi</string>
     <string name="edit">Modifica</string>
     <string name="edit_group_info_title">Modifica gruppo</string>

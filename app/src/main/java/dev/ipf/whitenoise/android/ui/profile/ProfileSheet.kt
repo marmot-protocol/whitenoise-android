@@ -1033,6 +1033,10 @@ internal fun ContactPrivateDetailsDialog(
             },
             form = {
                 EmojiLabel(stringResource(R.string.profile_name_from_profile, profileName))
+                Text(
+                    stringResource(R.string.profile_contact_editor_private_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 pictureState?.let { state ->
                     ContactPictureControls(
                         state,
@@ -1063,10 +1067,6 @@ internal fun ContactPrivateDetailsDialog(
                             maxHeightInLines = 8,
                         ),
                     modifier = Modifier.fillMaxWidth().testTag("person_profile.notes"),
-                )
-                Text(
-                    stringResource(R.string.profile_contact_editor_private_hint),
-                    style = MaterialTheme.typography.bodySmall,
                 )
             },
         )

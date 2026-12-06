@@ -333,7 +333,7 @@
     <string name="profile_add_nickname_and_notes">Añadir apodo y notas</string>
     <string name="profile_contact_name_hint">Nombre</string>
     <string name="profile_contact_notes_hint">Notas</string>
-    <string name="profile_contact_editor_private_hint">Los apodos y las notas se quedan en este dispositivo y solo los ves tú. Borra el apodo para volver a mostrar el nombre del perfil. Los apodos pueden tener hasta 80 caracteres.</string>
+    <string name="profile_contact_editor_private_hint">Los apodos se guardan para este perfil en este dispositivo. Pueden aparecer en las notificaciones de Android, también cuando se reflejan en dispositivos vinculados. Las notas se quedan en este dispositivo y solo las ves tú. Borra el apodo para volver a mostrar el nombre del perfil. Los apodos pueden tener hasta 80 caracteres.</string>
     <string name="dismiss">Cerrar</string>
     <string name="edit">Editar</string>
     <string name="edit_group_info_title">Editar grupo</string>

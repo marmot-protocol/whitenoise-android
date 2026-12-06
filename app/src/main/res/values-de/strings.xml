@@ -331,7 +331,7 @@
     <string name="profile_add_nickname_and_notes">Spitznamen &amp; Notizen hinzufügen</string>
     <string name="profile_contact_name_hint">Name</string>
     <string name="profile_contact_notes_hint">Notizen</string>
-    <string name="profile_contact_editor_private_hint">Spitznamen und Notizen bleiben auf diesem Gerät und sind nur für dich sichtbar. Lösche den Spitznamen, um wieder den Profilnamen anzuzeigen. Spitznamen können bis zu 80 Zeichen lang sein.</string>
+    <string name="profile_contact_editor_private_hint">Spitznamen werden für dieses Profil auf diesem Gerät gespeichert. Sie können in Android-Benachrichtigungen erscheinen, auch wenn die Benachrichtigungen auf gekoppelte Geräte gespiegelt werden. Notizen bleiben auf diesem Gerät und sind nur für dich sichtbar. Lösche den Spitznamen, um wieder den Profilnamen anzuzeigen. Spitznamen können bis zu 80 Zeichen lang sein.</string>
     <string name="dismiss">Schließen</string>
     <string name="edit">Bearbeiten</string>
     <string name="edit_group_info_title">Gruppe bearbeiten</string>

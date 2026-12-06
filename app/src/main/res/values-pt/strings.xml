@@ -333,7 +333,7 @@
     <string name="profile_add_nickname_and_notes">Adicionar apelido e notas</string>
     <string name="profile_contact_name_hint">Nome</string>
     <string name="profile_contact_notes_hint">Notas</string>
-    <string name="profile_contact_editor_private_hint">Os apelidos e as notas ficam neste dispositivo e só você os vê. Limpe o apelido para mostrar o nome do perfil novamente. Os apelidos podem ter até 80 caracteres.</string>
+    <string name="profile_contact_editor_private_hint">Os apelidos são salvos para este perfil neste dispositivo. Eles podem aparecer nas notificações do Android, inclusive quando as notificações são espelhadas em dispositivos pareados. As notas ficam neste dispositivo e só você pode vê-las. Limpe o apelido para mostrar o nome do perfil novamente. Os apelidos podem ter até 80 caracteres.</string>
     <string name="dismiss">Fechar</string>
     <string name="edit">Editar</string>
     <string name="edit_group_info_title">Editar grupo</string>

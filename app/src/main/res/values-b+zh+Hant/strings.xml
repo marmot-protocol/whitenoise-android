@@ -318,7 +318,7 @@
     <string name="profile_add_nickname_and_notes">新增暱稱與備註</string>
     <string name="profile_contact_name_hint">名稱</string>
     <string name="profile_contact_notes_hint">備註</string>
-    <string name="profile_contact_editor_private_hint">暱稱與備註只會保留在此裝置上，而且只有你看得到。清除暱稱即可恢復顯示對方的個人檔案名稱。暱稱最多 80 個字元。</string>
+    <string name="profile_contact_editor_private_hint">暱稱會儲存在此裝置上的目前個人檔案中。暱稱可能出現在 Android 通知中，包括鏡像到已配對裝置的通知。備註只會儲存在此裝置上，而且只有你看得到。清除暱稱即可恢復顯示對方的個人檔案名稱。暱稱最多 80 個字元。</string>
     <string name="dismiss">關閉</string>
     <string name="edit">編輯</string>
     <string name="edit_group_info_title">編輯群組</string>

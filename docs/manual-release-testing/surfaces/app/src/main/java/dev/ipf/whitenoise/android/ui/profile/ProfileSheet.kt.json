@@ -127,7 +127,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
         "anchor": "R.string.profile_contact_editor_private_hint",
         "test_ids": [
-          "ACC-007"
+          "ACC-007",
+          "NTF-030"
         ]
       },
       {
