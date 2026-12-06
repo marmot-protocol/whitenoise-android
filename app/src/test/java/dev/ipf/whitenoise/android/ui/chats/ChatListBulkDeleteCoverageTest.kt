@@ -68,15 +68,14 @@ class ChatListBulkDeleteCoverageTest {
         )
     }
 
+    /**
+     * The local wipe never reads membership or leaves, and runs under its captured binding with its account, epoch,
+     * session and failure fences. Delegation, the recovering cleanup, the optimistic row and its restore are owned by
+     * `LocalGroupDeleteControllerTest` and `LocalGroupDeleteAbandonmentTest`.
+     */
     @Test
-    fun deleteGroupLocalFromChatList_neverLeavesGroup() {
-        val controller = controllersSource()
-        val entry =
-            controller.readText().requiredSection(
-                "internal suspend fun deleteGroupLocalFromChatList(",
-                "suspend fun transferAdminThenDeleteFromChatList(",
-            )
-        val departure = File(controller.parentFile, "ChatsControllerDeparture.kt").readText()
+    fun localWipeNeverLeavesAndKeepsItsBindingFences() {
+        val departure = File(controllersSource().parentFile, "ChatsControllerDeparture.kt").readText()
         val removal =
             departure.requiredSection(
                 "internal suspend fun ChatsController.runLocalChatListRemoval(",
@@ -85,19 +84,9 @@ class ChatListBulkDeleteCoverageTest {
         val body = removal.kotlinFunctionBody("runLocalChatListRemoval")
         val binding = departure.kotlinFunctionBody("captureDepartureBinding")
         val session = departure.kotlinFunctionBody("departureSessionAvailable")
-        assertTrue("the local wipe entry must delegate to the departure owner", "runLocalChatListRemoval(" in entry)
-
-        assertTrue(
-            "local chat-list wipe must use the bounded, reconciled local cleanup",
-            "deleteChatGroupLocalWithRecovery" in body,
-        )
         assertFalse(
             "local chat-list wipe must not consult membership or leave the group",
             "leaveGroup" in body || "groupMembers" in body,
-        )
-        assertTrue(
-            "local chat-list wipe must optimistically hide and restore the row",
-            "removeChatRow" in body && "restoreRemovedChatRow" in body,
         )
         assertTrue(
             "local wipe must use its captured binding and reject retained-account reactivation",
@@ -116,7 +105,7 @@ class ChatListBulkDeleteCoverageTest {
         )
         assertTrue(
             "local wipe must report only a current terminal failure",
-            "if (isCurrent() && observer.presentsFailure)" in body && "appState.presentLocalDeleteFailure(" in body,
+            "if (isCurrent() && observer.presentsFailure)" in body,
         )
     }
 
