@@ -26,6 +26,11 @@ dev.ipf.whitenoise.android.state.ChatListColdStartDirectPeerPresentationFfiInteg
 # #3310: a DM abandoned after a refused handover stays forgotten through real old-group delivery and restart.
 dev.ipf.whitenoise.android.state.DmAbandonmentAndroidTest#newlyStartedDm_abandonedAfterHandoverAttempt_staysForgottenThroughDeliveryAndRestart
 
+# #4790: Mark read asks Android to unlock and the receiver refuses it while the device is locked.
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#markReadActionOnThePlatformNotificationRequiresUnlock
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#lockedDeviceRefusesMarkReadBroadcast
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#unlockedDeviceQueuesMarkReadBroadcast
+
 # #3312: banners land in the top row above a real keyboard and never move the composer.
 dev.ipf.whitenoise.android.ui.TopNoticeComposerBoundsAndroidTest#invitationResultLandsBelowTheHeaderWithoutMovingTheComposer
 dev.ipf.whitenoise.android.ui.TopNoticeComposerBoundsAndroidTest#transcriptionFailureLandsBelowTheHeaderWithoutMovingTheComposer
@@ -238,8 +243,3 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedAttachmentPlayerDeviceTest#quar
 
 # Unchanged-corpus production startup, unpaced throughput and separate memory observations.
 dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measureProductionCostsOnUnchangedCorpus
-
-# #4790: Mark read asks Android to unlock and the receiver refuses it while the device is locked.
-dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#markReadActionOnThePlatformNotificationRequiresUnlock
-dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#lockedDeviceRefusesMarkReadBroadcast
-dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#unlockedDeviceQueuesMarkReadBroadcast
