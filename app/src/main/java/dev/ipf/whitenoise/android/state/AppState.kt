@@ -5014,7 +5014,7 @@ class WhiteNoiseAppState private constructor(
                 profiles.notifyProfilesChanged()
                 presentTransient(
                     AppText.Resource(R.string.toast_profile_published),
-                    AppText.Resource(R.string.toast_profile_published_detail, listOf(profileRelayCount)),
+                    AppText.Plural(R.plurals.toast_profile_published_detail, profileRelayCount),
                 )
             }
         result.onFailure {

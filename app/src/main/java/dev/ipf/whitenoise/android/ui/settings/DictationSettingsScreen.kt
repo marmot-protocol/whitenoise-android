@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -277,7 +278,8 @@ private fun DictationProviderExplainer(
 @Composable
 private fun dictationFinishLabel(finishAfterSilenceMillis: Long?): String =
     finishAfterSilenceMillis?.let {
-        stringResource(R.string.dictation_finish_after_silence, it / MILLIS_PER_SECOND)
+        val seconds = (it / MILLIS_PER_SECOND).toInt()
+        pluralStringResource(R.plurals.dictation_finish_after_silence, seconds, seconds)
     } ?: stringResource(R.string.dictation_finish_manual)
 
 /** What automatic completion does with the transcript. */

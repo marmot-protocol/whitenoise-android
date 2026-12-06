@@ -521,14 +521,18 @@
     <string name="share_search_chats">搜尋聊天</string>
     <string name="share_no_chats">沒有可分享的聊天。</string>
     <string name="share_no_matches">沒有符合的聊天。</string>
-    <string name="share_preview_text_and_attachments">%1$s\n+%2$d 個附件</string>
+    <plurals name="share_preview_text_and_attachments">
+        <item quantity="other">%1$s\n+%2$d 個附件</item>
+    </plurals>
     <plurals name="share_to_chats_count">
         <item quantity="other">分享到 %1$d 個聊天</item>
     </plurals>
     <plurals name="share_preview_attachments_count">
         <item quantity="other">%1$d 個附件</item>
     </plurals>
-    <string name="toast_share_staged_other_chats">還在另外 %1$d 個聊天中暫存</string>
+    <plurals name="toast_share_staged_other_chats">
+        <item quantity="other">還在另外 %1$d 個聊天中暫存</item>
+    </plurals>
     <string name="delete">刪除</string>
     <string name="delete_for_me">僅為我刪除</string>
     <string name="delete_for_everyone">為所有人刪除</string>
@@ -856,7 +860,9 @@
     <string name="toast_background_connection_disabled">後台連線已停用</string>
     <string name="toast_couldnt_start_chat">無法開始聊天</string>
     <string name="toast_profile_published">簡介已發布</string>
-    <string name="toast_profile_published_detail">你的個人檔案已發布到 %1$d 個中繼站。</string>
+    <plurals name="toast_profile_published_detail">
+        <item quantity="other">你的個人檔案已發布到 %1$d 個中繼站。</item>
+    </plurals>
     <string name="toast_couldnt_publish_profile">無法發布個人檔案</string>
     <string name="toast_send_failed">發送失敗</string>
     <string name="toast_message_too_long">訊息過長。請縮短後再傳送。</string>
@@ -937,7 +943,9 @@
     <string name="group_title_people_count">%1$d 人群組</string>
     <string name="just_you">只有你</string>
     <string name="one_member">1 位成員</string>
-    <string name="members_count">%1$d 位成員</string>
+    <plurals name="members_count">
+        <item quantity="other">%1$d 位成員</item>
+    </plurals>
     <plurals name="selected_members_count">
         <item quantity="one">已選取 %1$d 位</item>
         <item quantity="other">已選取 %1$d 位</item>
@@ -1435,8 +1443,12 @@
     <plurals name="wipe_finished_with_issues">
         <item quantity="other">清除完成，發現 %1$d 個問題</item>
     </plurals>
-    <string name="wipe_outcome_groups_left">已退出 %1$d 個群組</string>
-    <string name="wipe_outcome_key_packages_deleted">已移除 %1$d 個邀請金鑰</string>
+    <plurals name="wipe_outcome_groups_left">
+        <item quantity="other">已退出 %1$d 個群組</item>
+    </plurals>
+    <plurals name="wipe_outcome_key_packages_deleted">
+        <item quantity="other">已移除 %1$d 個邀請金鑰</item>
+    </plurals>
     <string name="wipe_outcome_local_wipe_done">本機資料已清除</string>
     <string name="wipe_outcome_local_wipe_incomplete">本機資料未完全清除</string>
     <string name="wipe_media_ownership_unknown">部分暫存檔無法確認所屬的個人檔案。此裝置上仍有加密媒體、縮圖，或語音、影片、文件、附件、貼上內容或上傳內容的暫存檔。</string>
@@ -1566,7 +1578,9 @@
     <string name="quick_action_video">視訊</string>
     <string name="quick_action_add">新增</string>
     <string name="quick_action_search">搜尋</string>
-    <string name="group_details_subtitle">群組 · %1$d 位成員</string>
+    <plurals name="group_details_subtitle">
+        <item quantity="other">群組 · %1$d 位成員</item>
+    </plurals>
     <string name="add_group_description">新增群組描述</string>
     <string name="see_all_members">查看全部</string>
     <string name="collapse_long_messages">摺疊長訊息</string>
@@ -2531,8 +2545,11 @@
     <string name="account_keys_session_running">帳戶工作階段執行中</string>
     <string name="account_keys_session_stopped">帳戶工作階段已停止</string>
     <string name="account_keys_session">帳戶工作階段</string>
-    <string name="chat_departure_confirm">從此裝置刪除 %1$d 個聊天。會先退出群組。</string>
+    <plurals name="chat_departure_confirm">
+        <item quantity="other">從此裝置刪除 %1$d 個聊天。會先退出群組。</item>
+    </plurals>
     <string name="chat_departure_forget_dm">私聊將不再傳送到此處。私聊不會傳送任何內容。</string>
+    <string name="chat_departure_confirm_with_forget_dm">%1$s%2$s</string>
     <string name="chat_departure_result">%1$d 個已完成 · %2$d 個未完成 · %3$d 個已略過。重試會檢查成員身分，僅繼續未完成的操作。</string>
     <string name="chat_departure_admin_granted">管理員權限已轉移。退出群組尚未完成。</string>
     <string name="notification_push_storage_unavailable">無法讀取已儲存的推播設定。設定已保留，註冊已暫停。裝置解鎖後請重試。</string>

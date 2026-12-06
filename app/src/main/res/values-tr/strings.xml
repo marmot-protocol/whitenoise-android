@@ -534,7 +534,10 @@
     <string name="share_search_chats">Sohbet ara</string>
     <string name="share_no_chats">Paylaşılacak sohbet yok.</string>
     <string name="share_no_matches">Aramanızla eşleşen sohbet yok.</string>
-    <string name="share_preview_text_and_attachments">%1$s\n+%2$d ek</string>
+    <plurals name="share_preview_text_and_attachments">
+        <item quantity="one">%1$s\n+%2$d ek</item>
+        <item quantity="other">%1$s\n+%2$d ek</item>
+    </plurals>
     <plurals name="share_to_chats_count">
         <item quantity="one">%1$d sohbete paylaş</item>
         <item quantity="other">%1$d sohbete paylaş</item>
@@ -543,7 +546,10 @@
         <item quantity="one">1 ek</item>
         <item quantity="other">%1$d ek</item>
     </plurals>
-    <string name="toast_share_staged_other_chats">%1$d diğer sohbette de hazırlandı</string>
+    <plurals name="toast_share_staged_other_chats">
+        <item quantity="one">%1$d diğer sohbette de hazırlandı</item>
+        <item quantity="other">%1$d diğer sohbette de hazırlandı</item>
+    </plurals>
     <string name="delete">Sil</string>
     <string name="delete_for_me">Benim için sil</string>
     <string name="delete_for_everyone">Herkes için sil</string>
@@ -871,7 +877,10 @@
     <string name="toast_background_connection_disabled">Arka plan bağlantısı devre dışı bırakıldı</string>
     <string name="toast_couldnt_start_chat">Sohbet başlatılamadı</string>
 <string name="toast_profile_published">Profil yayınlandı</string>
-    <string name="toast_profile_published_detail">Profiliniz artık %1$d rölede yayında.</string>
+    <plurals name="toast_profile_published_detail">
+        <item quantity="one">Profiliniz artık %1$d rölede yayında.</item>
+        <item quantity="other">Profiliniz artık %1$d rölede yayında.</item>
+    </plurals>
     <string name="toast_couldnt_publish_profile">Profil yayınlanamadı</string>
     <string name="toast_send_failed">Gönderim başarısız oldu</string>
     <string name="toast_message_too_long">Mesaj çok uzun. Mesajınızı kısaltıp yeniden gönderin.</string>
@@ -952,7 +961,10 @@
     <string name="group_title_people_count">%1$d kişilik grup</string>
     <string name="just_you">Sadece sen</string>
     <string name="one_member">1 üye</string>
-    <string name="members_count">%1$d üye</string>
+    <plurals name="members_count">
+        <item quantity="one">%1$d üye</item>
+        <item quantity="other">%1$d üye</item>
+    </plurals>
     <plurals name="selected_members_count">
         <item quantity="one">%1$d seçildi</item>
         <item quantity="other">%1$d seçildi</item>
@@ -1448,8 +1460,14 @@
         <item quantity="one">Silme %1$d sorunla tamamlandı</item>
         <item quantity="other">Silme %1$d sorunla tamamlandı</item>
     </plurals>
-    <string name="wipe_outcome_groups_left">%1$d gruptan çıkıldı</string>
-    <string name="wipe_outcome_key_packages_deleted">%1$d davet anahtarı kaldırıldı</string>
+    <plurals name="wipe_outcome_groups_left">
+        <item quantity="one">%1$d gruptan çıkıldı</item>
+        <item quantity="other">%1$d gruptan çıkıldı</item>
+    </plurals>
+    <plurals name="wipe_outcome_key_packages_deleted">
+        <item quantity="one">%1$d davet anahtarı kaldırıldı</item>
+        <item quantity="other">%1$d davet anahtarı kaldırıldı</item>
+    </plurals>
     <string name="wipe_outcome_local_wipe_done">Yerel veriler silindi</string>
     <string name="wipe_outcome_local_wipe_incomplete">Yerel veriler tamamen silinemedi</string>
     <string name="wipe_media_ownership_unknown">Bazı önbellek dosyalarının hangi profile ait olduğu bilinmiyor. Şifreli medya, küçük resimler veya geçici ses, video, belge, ek, yapıştırma ya da yükleme dosyaları bu cihazda duruyor.</string>
@@ -1586,7 +1604,10 @@
     <string name="quick_action_video">Video</string>
     <string name="quick_action_add">Ekle</string>
     <string name="quick_action_search">Ara</string>
-    <string name="group_details_subtitle">Grup · %1$d üye</string>
+    <plurals name="group_details_subtitle">
+        <item quantity="one">Grup · %1$d üye</item>
+        <item quantity="other">Grup · %1$d üye</item>
+    </plurals>
     <string name="add_group_description">Grup açıklaması ekle</string>
     <string name="see_all_members">Tümünü gör</string>
     <string name="collapse_long_messages">Uzun mesajları daralt</string>
@@ -2574,8 +2595,12 @@
     <string name="account_keys_session_running">Hesap oturumu çalışıyor</string>
     <string name="account_keys_session_stopped">Hesap oturumu durduruldu</string>
     <string name="account_keys_session">Hesap oturumu</string>
-    <string name="chat_departure_confirm">%1$d sohbet bu cihazdan silinsin. Önce gruplardan çıkılır.</string>
+    <plurals name="chat_departure_confirm">
+        <item quantity="one">%1$d sohbet bu cihazdan silinsin. Önce gruplardan çıkılır.</item>
+        <item quantity="other">%1$d sohbet bu cihazdan silinsin. Önce gruplardan çıkılır.</item>
+    </plurals>
     <string name="chat_departure_forget_dm">Doğrudan sohbetler artık buraya gelmez. Onlar için hiçbir şey gönderilmez.</string>
+    <string name="chat_departure_confirm_with_forget_dm">%1$s %2$s</string>
     <string name="chat_departure_result">%1$d tamamlandı · %2$d bitmedi · %3$d atlandı. Yeniden deneme üyeliği kontrol eder ve yalnızca bitmemiş işlemleri sürdürür.</string>
     <string name="chat_departure_admin_granted">Yönetici devri başarılı. Gruptan ayrılma henüz tamamlanmadı.</string>
     <string name="notification_push_storage_unavailable">Kayıtlı push ayarları okunamadı. Korundular ve kayıt duraklatıldı. Cihazın kilidi açılınca yeniden deneyin.</string>

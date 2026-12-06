@@ -21,6 +21,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -166,7 +167,7 @@ internal fun GroupDetailsOverview(
                         } else if (!rosterReady) {
                             stringResource(R.string.members)
                         } else {
-                            stringResource(R.string.group_details_subtitle, controller.presentedMemberCount)
+                            groupDetailsSubtitle(controller.presentedMemberCount)
                         },
                     description =
                         if (isDm) {
@@ -410,4 +411,11 @@ internal fun GroupMutationErrorBanner(
         report = error.report,
         onDismiss = onDismiss,
     )
+}
+
+/** The group header's member count, which includes the viewer, so a group the viewer is alone in reads singular. */
+@Composable
+internal fun groupDetailsSubtitle(memberCount: Int): String {
+    val subtitle = R.plurals.group_details_subtitle
+    return pluralStringResource(subtitle, memberCount, memberCount)
 }

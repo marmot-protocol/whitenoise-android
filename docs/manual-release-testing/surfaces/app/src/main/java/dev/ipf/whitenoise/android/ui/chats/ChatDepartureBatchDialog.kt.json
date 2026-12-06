@@ -70,9 +70,9 @@
         ]
       },
       {
-        "surface": "R.string.chat_departure_confirm",
+        "surface": "R.plurals.chat_departure_confirm",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
-        "anchor": "R.string.chat_departure_confirm",
+        "anchor": "R.plurals.chat_departure_confirm",
         "test_ids": [
           "CHL-026",
           "CHL-027",
@@ -83,6 +83,15 @@
         "surface": "R.string.chat_departure_forget_dm",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
         "anchor": "R.string.chat_departure_forget_dm",
+        "test_ids": [
+          "CHL-026",
+          "CHL-035"
+        ]
+      },
+      {
+        "surface": "R.string.chat_departure_confirm_with_forget_dm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+        "anchor": "R.string.chat_departure_confirm_with_forget_dm",
         "test_ids": [
           "CHL-026",
           "CHL-035"

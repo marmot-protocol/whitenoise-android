@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 
 sealed interface AppText {
@@ -23,5 +24,14 @@ sealed interface AppText {
             } else {
                 context.getString(resId, *args.map { (it as? AppText)?.resolve(context) ?: it }.toTypedArray())
             }
+    }
+
+    /** A count-bearing resource whose [quantity] picks the locale's plural form and fills its count argument. */
+    data class Plural(
+        @param:PluralsRes val resId: Int,
+        val quantity: Int,
+    ) : AppText {
+        /** Resolves the plural form for [quantity] and formats [quantity] into it. */
+        override fun resolve(context: Context): String = context.resources.getQuantityString(resId, quantity, quantity)
     }
 }
