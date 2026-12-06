@@ -210,6 +210,53 @@ class ImportedIdentitySetupRoutingTest {
     @Test
     fun amberImportKeepsRequiredRecovery() = assertPendingImport(amber = true, recoveryRequired = true)
 
+    /** An accepted interactive Amber setup opens the setup route and never reaches legacy login. */
+    @Test
+    fun acceptedAmberSetupNeverReachesLegacyLogin() =
+        runBlocking {
+            val fixture = Fixture(amber = true, recoveryRequired = false, acceptAmberSetup = true)
+            try {
+                runWithMainLooperPumping { fixture.state.loginWithAmber() }
+
+                assertEquals(
+                    fixture.imported.label,
+                    fixture.state.accountSetup.controller
+                        ?.account,
+                )
+                assertFalse(fixture.calls.contains("loginExternalSigner"))
+                assertFalse(fixture.calls.contains("registerExternalSigner"))
+                assertEquals("existing", fixture.state.activeAccountRef)
+            } finally {
+                runWithMainLooperPumping { fixture.state.accountSetup.close() }
+            }
+        }
+
+    /** Production nsec import leaves setup for legacy login only on MDK's explicit legacy refusal. */
+    @Test
+    fun productionNsecImportFallsBackToLegacyLoginOnlyOnTheLegacyRefusal() =
+        runBlocking {
+            val identity = "nsec1" + "q".repeat(58)
+            val refused = Fixture(false, false, nsecSetupFailure = MarmotKitException.OnboardingActionUnavailable())
+            val duplicate = Fixture(false, false, nsecSetupFailure = MarmotKitException.DuplicateIdentity("private"))
+            try {
+                assertEquals(
+                    IdentityImportOutcome.Success,
+                    runWithMainLooperPumping { refused.state.importIdentity(identity) },
+                )
+                assertTrue(refused.calls.contains("login"))
+
+                assertEquals(
+                    IdentityImportOutcome.Failed,
+                    runWithMainLooperPumping { duplicate.state.importIdentity(identity) },
+                )
+                assertTrue(duplicate.calls.contains("beginOnboarding"))
+                assertFalse(duplicate.calls.contains("login"))
+            } finally {
+                runWithMainLooperPumping { refused.state.accountSetup.close() }
+                runWithMainLooperPumping { duplicate.state.accountSetup.close() }
+            }
+        }
+
     /** Exercises the real import/Amber facade and the setup gate before any activation receipt exists. */
     private fun assertPendingImport(
         amber: Boolean,
@@ -220,7 +267,13 @@ class ImportedIdentitySetupRoutingTest {
         try {
             if (amber) {
                 runWithMainLooperPumping { state.loginWithAmber() }
-                assertTrue(fixture.calls.contains("registerExternalSigner"))
+                val afterLogin = fixture.calls.toList().dropWhile { it != "loginExternalSigner" }
+                val activation = afterLogin.indexOf("attachmentDownloadPolicy")
+                assertTrue(
+                    "the stable signer is re-registered after login and before activation",
+                    afterLogin.indexOf("registerExternalSigner") in 1 until activation,
+                )
+                assertEquals(listOf(fixture.imported.label), fixture.registeredSignerAccounts.toList())
                 assertNull(state.amberSignInStage)
             } else {
                 assertEquals(
@@ -285,11 +338,16 @@ class ImportedIdentitySetupRoutingTest {
         amber: Boolean,
         private val recoveryRequired: Boolean,
         private val onLegacyLogin: (() -> Unit)? = null,
+        // Answers Amber's interactive setup with the pending checkpoint instead of the legacy refusal.
+        private val acceptAmberSetup: Boolean = false,
+        // Runs nsec import through production setup, whose beginOnboarding fails with this, instead of the seam.
+        private val nsecSetupFailure: MarmotKitException? = null,
     ) {
         val calls = ConcurrentLinkedQueue<String>()
         val profileRequests = ConcurrentLinkedQueue<String>()
         val openedSubscriptions = AtomicInteger()
         val closedSubscriptions = AtomicInteger()
+        val registeredSignerAccounts = ConcurrentLinkedQueue<String>()
         private val existing = AccountSummaryFfi("existing", "aa".repeat(32), true, false, false, true, false)
         val imported = AccountSummaryFfi("bb".repeat(32), "bb".repeat(32), !amber, amber, false, true, false)
         var pending = setupSnapshot(actions = emptyList()).copy(accountIdHex = imported.label)
@@ -306,9 +364,14 @@ class ImportedIdentitySetupRoutingTest {
                 calls += name
                 when (name) {
                     "accountIdHex" -> imported.accountIdHex
-                    "beginExternalSignerOnboarding" -> failSuspendedCall(arguments)
+                    "beginExternalSignerOnboarding" -> if (acceptAmberSetup) pending else failSuspendedCall(arguments)
+                    "beginOnboarding" -> failSuspendedCall(arguments, checkNotNull(nsecSetupFailure))
+                    "login" -> imported
                     "loginExternalSigner" -> imported
-                    "registerExternalSigner" -> Unit
+                    "registerExternalSigner" -> {
+                        registeredSignerAccounts += arguments?.first() as String
+                        Unit
+                    }
                     "signOutAndWipe" ->
                         dev.ipf.marmotkit.WipeOutcomeFfi(
                             groupsLeft = 0u,
@@ -353,7 +416,7 @@ class ImportedIdentitySetupRoutingTest {
                     initialMarmotRuntime = AppMarmotRuntime("test", marmot),
                     profileReader = { null },
                     profileRefreshRequest = { profileRequests += it },
-                    identityLoginCalls = loginCalls(),
+                    identityLoginCalls = loginCalls().takeIf { nsecSetupFailure == null },
                     // Setup-ready activation waits for the receiver barrier, which this fake never satisfies.
                     notificationReceiverTimeoutMillis = { RECEIVER_TIMEOUT_MILLIS },
                 )
@@ -412,11 +475,14 @@ class ImportedIdentitySetupRoutingTest {
             }
         }
 
-        /** Delivers the typed legacy-only refusal through the same suspended Amber boundary as production. */
-        private fun failSuspendedCall(arguments: Array<out Any?>?): Any {
+        /** Delivers a typed failure, the legacy-only refusal by default, through the suspended native boundary. */
+        private fun failSuspendedCall(
+            arguments: Array<out Any?>?,
+            failure: MarmotKitException = MarmotKitException.OnboardingActionUnavailable(),
+        ): Any {
             @Suppress("UNCHECKED_CAST")
             val continuation = arguments?.last() as Continuation<Any?>
-            continuation.resumeWithException(MarmotKitException.OnboardingActionUnavailable())
+            continuation.resumeWithException(failure)
             return COROUTINE_SUSPENDED
         }
     }
