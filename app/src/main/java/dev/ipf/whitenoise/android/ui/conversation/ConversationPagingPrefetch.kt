@@ -87,7 +87,8 @@ internal suspend fun collectNewerPagingRequests(
                 windowFollowsLatest = controller.window.followsLatest,
                 newestMessageVisible = newestVisibleIndex <= liveNewestEdgeIndex,
             ) ->
-                // Keyed by revision, so a return that failed is tried once more on the next window, never per frame.
+                // Keyed by revision: a return that did not happen is asked again once a newer window
+                // arrives, never per frame.
                 NewestEdgeRequest.ReturnToLatest(controller.window.frame?.revision)
             else -> NewestEdgeRequest.None
         }

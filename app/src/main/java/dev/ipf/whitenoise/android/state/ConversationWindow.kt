@@ -65,11 +65,10 @@ internal data class InstalledConversationWindow(
      */
     fun keepsNewestInView(
         messageIdHex: String,
-        hasMoreAfter: Boolean,
         newestWhenSeen: Boolean,
     ): Boolean =
         frame.anchor.kind == ConversationAnchorKindFfi.LATEST &&
-            !hasMoreAfter &&
+            !page.hasMoreAfter &&
             (newestWhenSeen || page.messages.lastOrNull()?.messageIdHex == messageIdHex)
 }
 
@@ -513,7 +512,7 @@ internal suspend fun ConversationController.reportVisibleMessage(
             }
         if (!ownsHandle() || !retainsTimelineRecord(messageIdHex)) return@withLock false
         val installed = handle.latestInstalledWindow()
-        if (installed?.keepsNewestInView(messageIdHex, hasMoreAfterTimeline, newestWhenSeen) == true) {
+        if (installed?.keepsNewestInView(messageIdHex, newestWhenSeen) == true) {
             return@withLock true
         }
         val anchored = withContext(Dispatchers.IO) { handle.setVisibleAnchor(messageIdHex) } ?: return@withLock false
