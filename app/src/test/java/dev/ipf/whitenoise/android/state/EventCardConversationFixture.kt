@@ -243,6 +243,7 @@ internal class EventCardConversationFixture(
                         .put("sig", "0".repeat(128))
                         .toString(),
                 fetchedAt = 1uL,
+                shareReference = null,
             )
     }
 }
