@@ -147,6 +147,22 @@
           "MSG-005",
           "MSG-052"
         ]
+      },
+      {
+        "surface": "Reactor popup dismiss scrim",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "MSG-053"
+        ]
+      },
+      {
+        "surface": "Reactor popup pane title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
+        "anchor": "R.string.reactions",
+        "test_ids": [
+          "MSG-053"
+        ]
       }
     ]
   },

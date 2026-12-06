@@ -37,7 +37,10 @@ internal class ReactionDetailsPopupPositionProvider(
         )
 }
 
-/** Below [anchorBottom] if the popup fits above [maxBottom], else above [anchorTop] if it fits below [minY], else centered. */
+/**
+ * Below [anchorBottom] if the popup fits above [maxBottom], else above [anchorTop] if it fits below [minY],
+ * else centered between them.
+ */
 internal fun reactionDetailsPopupY(
     anchorTop: Int,
     anchorBottom: Int,

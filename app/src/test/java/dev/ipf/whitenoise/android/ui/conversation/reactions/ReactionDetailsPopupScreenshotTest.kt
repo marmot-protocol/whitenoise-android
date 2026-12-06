@@ -136,7 +136,11 @@ class ReactionDetailsPopupScreenshotTest {
                 Modifier.widthIn(max = 280.dp),
                 shape = RoundedCornerShape(20.dp),
                 color =
-                    if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    if (mine) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
             ) {
                 Text(text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
             }

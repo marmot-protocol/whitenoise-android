@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package dev.ipf.whitenoise.android.ui.conversation.reactions
 
 import androidx.compose.foundation.background
@@ -110,7 +112,6 @@ internal data class ReactionDetailsReadState(
  * Shows every reactor in a compact card beside the tapped reactions, starting on [initialEmoji]'s filter when given
  * and on All otherwise. Like the long-press menu it floats over a dimmed chat instead of covering the composer.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReactionDetailsSheet(
     participants: List<ReactionParticipant>,
