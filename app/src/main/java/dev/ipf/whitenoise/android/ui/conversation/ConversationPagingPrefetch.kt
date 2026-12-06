@@ -62,17 +62,12 @@ internal suspend fun collectNewerPagingRequests(
                 NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
                 is NewestEdgeRequest.ReturnToLatest -> controller.returnParkedWindowToLatest(request.revision)
                 // Parks at the reader's newest visible row, read when the park runs rather than when it was asked.
-                is NewestEdgeRequest.Park -> {
-                    val rows = controller.timeline.associateBy { it.presentationId }
-                    val keys = timelineViewport.readingLayoutInfo().visibleItemsInfo.map { it.key }
-                    newestVisibleRetainedMessageId(keys) { key ->
-                        rows[key]?.record?.messageIdHex?.takeIf(controller::retainsTimelineRecord)
-                    }?.let { messageId ->
+                is NewestEdgeRequest.Park ->
+                    parkTarget(timelineViewport, controller)?.let { messageId ->
                         controller.parkFollowingWindowAt(messageId, request.revision) {
                             settledInHistory(scrollCoordinator, timelineViewport)
                         }
                     }
-                }
                 NewestEdgeRequest.None -> Unit
             }
         }

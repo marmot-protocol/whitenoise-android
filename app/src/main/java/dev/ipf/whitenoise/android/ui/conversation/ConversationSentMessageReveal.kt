@@ -64,21 +64,7 @@ internal suspend fun ConversationScrollCoordinator.revealSentAtLiveTail(
     awaitFrame: suspend () -> Unit = { withFrameNanos { } },
 ): Boolean =
     revealSentAtLiveTail(
-        prepareLatest = {
-            // A window parked in history holds the send back even with nothing after it, so it returns first, after
-            // any park already in flight (#4805).
-            controller.followLatestForSend() &&
-                (
-                    !controller.hasMoreAfterTimeline ||
-                        loadConversationTimelineToNewest(
-                            hasMoreAfter = { controller.hasMoreAfterTimeline },
-                            // The reveal follows a send rather than a request for newer pages, so a window the
-                            // engine cannot answer recovers quietly instead of reporting a paging failure (#2764).
-                            loadNewer = { controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) },
-                            returnToLatest = controller::returnToLatestWindow,
-                        )
-                )
-        },
+        prepareLatest = controller::prepareNewestEdgeForSend,
         resolveTailIndex = {
             val renderedTimelineSize = controller.timeline.count(::conversationTimelineRowVisible)
             conversationTimelineTailListIndex(
@@ -136,3 +122,23 @@ internal suspend fun ConversationScrollCoordinator.revealSentAtLiveTail(
 
 private const val SEND_TAIL_LAYOUT_SETTLE_FRAMES = 24
 private const val SEND_TAIL_MINIMUM_SETTLE_FRAMES = 8
+
+/**
+ * Prepares the newest edge for a send's reveal (#4805). Under the window guard, after any park in flight, a parked
+ * window returns to the latest; when that return is not answered, or newer rows remain, the bounded forward recovery
+ * still runs, and the reveal is ready only once the window follows the latest with nothing after it.
+ */
+internal suspend fun ConversationController.prepareNewestEdgeForSend(): Boolean {
+    val following = followLatestForSend()
+    return (following && !hasMoreAfterTimeline) ||
+        (
+            loadConversationTimelineToNewest(
+                hasMoreAfter = { hasMoreAfterTimeline },
+                // The reveal follows a send rather than a request for newer pages, so a window the engine cannot
+                // answer recovers quietly instead of reporting a paging failure (#2764).
+                loadNewer = { loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) },
+                returnToLatest = { returnToLatestWindow() },
+            ) &&
+                followLatestForSend()
+        )
+}

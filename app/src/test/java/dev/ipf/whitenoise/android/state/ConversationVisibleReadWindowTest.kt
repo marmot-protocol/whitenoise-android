@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.ui.conversation.observeConversationVisibleReads
+import dev.ipf.whitenoise.android.ui.conversation.prepareNewestEdgeForSend
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -246,6 +247,22 @@ class ConversationVisibleReadWindowTest {
             assertFalse(offMain { controller.followLatestForSend() })
             assertEquals(1, subscription.returnToLatestCallCount)
             assertFalse(controller.window.followsLatest)
+        }
+
+    /**
+     * Through the send reveal's own preparation: a parked window whose first return MDK does not answer still
+     * reaches the latest through the bounded recovery that follows, instead of the reveal giving up, and is ready only
+     * once the window follows the latest.
+     */
+    @Test
+    fun aSendRecoversAfterAReturnMdkDidNotAnswer() =
+        withWindow(ConversationAnchorKindFfi.FIRST_UNREAD) { _, controller, subscription ->
+            val parked = checkNotNull(subscription.installedWindow)
+            subscription.latestReplies += null
+            subscription.latestReplies += parked.copy(frame = frame(ConversationAnchorKindFfi.LATEST, 2uL))
+            assertTrue(offMain { controller.prepareNewestEdgeForSend() })
+            assertEquals(2, subscription.returnToLatestCallCount)
+            assertTrue(controller.window.followsLatest)
         }
 
     /**

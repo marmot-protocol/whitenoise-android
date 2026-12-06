@@ -111,7 +111,8 @@ internal fun newestEdgeRequest(
             windowFollowsLatest = frame?.anchor?.kind == ConversationAnchorKindFfi.LATEST,
             readingHistory = settledInHistory(scrollCoordinator, timelineViewport),
             newestMessageVisible = newestMessageVisible,
-        ) -> NewestEdgeRequest.Park(frame?.revision)
+        ) &&
+            parkTarget(timelineViewport, controller) != null -> NewestEdgeRequest.Park(frame?.revision)
         else -> NewestEdgeRequest.None
     }
 }
@@ -137,3 +138,18 @@ internal fun newestVisibleRetainedMessageId(
     keys: List<Any?>,
     retainedIdFor: (String) -> String?,
 ): String? = keys.firstNotNullOfOrNull { key -> (key as? String)?.let(retainedIdFor) }
+
+/**
+ * The reader's newest visible row the window can park on, resolved through the timeline rows to its retained MDK
+ * message id; null while no such row is on screen, so a park is asked for only once there is something to anchor.
+ */
+internal fun parkTarget(
+    timelineViewport: ConversationTimelineViewport,
+    controller: ConversationController,
+): String? {
+    val rows = controller.timeline.associateBy { it.presentationId }
+    val keys = timelineViewport.readingLayoutInfo().visibleItemsInfo.map { it.key }
+    return newestVisibleRetainedMessageId(keys) { key ->
+        rows[key]?.record?.messageIdHex?.takeIf(controller::retainsTimelineRecord)
+    }
+}

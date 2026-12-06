@@ -151,8 +151,8 @@ internal class ScriptedConversationTimelineSubscription(
         return forwardsOutcomes.removeFirstOrNull() ?: Advanced(forwardsPage)
     }
 
-    /** Windows handed to successive returns to the latest; once the script runs dry, a native not-ready reply. */
-    val latestReplies = mutableListOf<InstalledConversationWindow>()
+    /** Windows for successive returns to the latest; a null entry, or a dry script, is a native not-ready reply. */
+    val latestReplies = mutableListOf<InstalledConversationWindow?>()
 
     val returnToLatestCallCount: Int
         get() = lifecycleEvents.count { it == "returnToLatest" }
