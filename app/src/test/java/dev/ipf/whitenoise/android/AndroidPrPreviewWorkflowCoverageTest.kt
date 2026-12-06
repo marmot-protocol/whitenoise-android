@@ -41,6 +41,37 @@ class AndroidPrPreviewWorkflowCoverageTest {
         )
     }
 
+    @Test
+    fun previewRequestsRunOnlyFromTheDefaultBranchWorkflow() {
+        val builder = workflowSource("android-pr-apk.yml")
+        assertTrue(
+            "the request job must reject dispatches from any ref but master",
+            "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'" in builder,
+        )
+        assertFalse(
+            "an unrestricted dispatch condition lets a branch copy of this workflow request builds",
+            "      github.event_name == 'workflow_dispatch' ||" in builder,
+        )
+    }
+
+    @Test
+    fun reproVerifyCachesOnlyInputsThatAreVerifiedOnUse() {
+        val repro = workflowSource("android-repro-verify.yml")
+        assertFalse(
+            "the unverified Gradle wrapper distribution must not cross runs through the cache",
+            "repro-gradle-home/wrapper" in repro,
+        )
+        assertFalse(
+            "a broad restore key can restore an unrelated input entry",
+            "restore-keys:" in repro,
+        )
+        assertTrue(
+            "verified dependency inputs stay cached",
+            "repro-gradle-home/caches/modules-2" in repro &&
+                "repro-gradle-home/caches/whitenoise/marmotkit" in repro,
+        )
+    }
+
     private fun workflowSource(name: String): String =
         listOf(
             File("../.github/workflows/$name"),
