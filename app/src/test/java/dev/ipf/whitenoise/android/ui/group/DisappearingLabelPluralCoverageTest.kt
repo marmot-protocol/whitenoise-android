@@ -1,48 +1,43 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.io.File
 
-/** Source-level guards that every counted disappearing-timer unit resolves through a plural resource. */
+/** Every counted disappearing-timer unit renders through a plural resource, in the label and in every locale. */
+@RunWith(AndroidJUnit4::class)
 class DisappearingLabelPluralCoverageTest {
-    /** Each counted label spec branch is exactly a shared plural helper call, never a plain `%d` string. */
-    @Test
-    fun everyCountedLabelSpecUnitResolvesThroughAPluralResource() {
-        val units = countedUnits()
-        assertTrue("Expected counted units in DisappearingLabelSpec", units.size >= 7)
+    @get:Rule
+    val composeRule = createComposeRule()
 
-        val label = groupSource("DisappearingMessages.kt")
-        units.forEach { unit ->
-            val branchPattern = Regex("""is DisappearingLabelSpec\.$unit ->\s*([^\n]*)""")
-            val groups = branchPattern.find(label)?.groupValues
-            val branch = groups?.get(1) ?: ""
-            val expected = "disappearing_${unit.lowercase()}_count"
-            assertTrue(
-                "$unit must resolve through R.plurals.$expected, found: $branch",
-                branch.trim() == "disappearingCountLabel(R.plurals.$expected, spec.count)",
-            )
-        }
+    /** Each counted unit reads its own word, singular for a count of one wherever no named preset owns that value. */
+    @Test
+    fun everyCountedUnitRendersItsOwnSingularAndPluralLabel() {
+        val labels = labelsCoveringEveryCountedUnit(ENGLISH.keys)
+
+        assertEquals(ENGLISH.values.toList(), labels)
     }
 
-    /** The shared helper formats the exact count through the plural resource, with an `Int`-safe quantity. */
+    /** Every unit reads its Russian word, and months, years and weeks pick their one, few and many forms. */
     @Test
-    fun countLabelHelperFormatsTheFullCountThroughThePluralResource() {
-        val label = groupSource("DisappearingMessages.kt").replace(Regex("""\s+"""), " ").trim()
-        val body =
-            label
-                .substringAfter("private fun disappearingCountLabel(")
-                .substringAfter("): String = ")
-                .substringBefore(" /**")
-                .substringBefore(" @")
-        assertEquals("pluralStringResource(id, disappearingPluralQuantity(count), count)", body)
+    @Config(qualifiers = "ru")
+    fun russianLabelsUseEachUnitsOwnPluralForms() {
+        val labels = labelsCoveringEveryCountedUnit(RUSSIAN.keys)
+
+        assertEquals(RUSSIAN.values.toList(), labels)
     }
 
     /** No locale ships a plain-number duration string, and every locale defines each unit as a plural. */
     @Test
     fun noPlainNumberDurationStringRemainsInAnyLocale() {
         val units = countedUnits().map { it.lowercase() }
+        assertTrue("Expected counted units in DisappearingLabelSpec", units.size >= 7)
         val files = resFiles()
         assertTrue("Expected the default and localized strings files", files.size >= 2)
 
@@ -79,17 +74,27 @@ class DisappearingLabelPluralCoverageTest {
             else -> setOf("one", "other")
         }
 
+    /** The spec variants that carry a count, read from the compiled sealed class. */
     private fun countedUnits(): List<String> =
-        Regex("""data class (\w+)\(\s*val count: Long""")
-            .findAll(groupSource("DisappearingDuration.kt"))
-            .map { it.groupValues[1] }
-            .toList()
+        DisappearingLabelSpec::class.java.declaredClasses
+            .filter { spec -> runCatching { spec.getDeclaredConstructor(Long::class.javaPrimitiveType) }.isSuccess }
+            .map { it.simpleName }
 
-    private fun groupSource(name: String): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/$name"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing $name")
+    /** Labels for [seconds], after checking that together they reach every counted spec variant. */
+    private fun labelsCoveringEveryCountedUnit(seconds: Collection<Long>): List<String> {
+        assertEquals(countedUnits().toSet(), seconds.map { disappearingLabelSpec(it)::class.java.simpleName }.toSet())
+        return labelsFor(*seconds.toLongArray())
+    }
+
+    /** Composes the label for each retention value and returns them in order. */
+    private fun labelsFor(vararg seconds: Long): List<String> {
+        val labels = MutableList(seconds.size) { "" }
+        composeRule.setContent {
+            seconds.forEachIndexed { index, secs -> labels[index] = disappearingMessagesLabel(secs) }
+        }
+        composeRule.waitForIdle()
+        return labels
+    }
 
     private fun resFiles(): List<File> {
         val res =
@@ -100,5 +105,47 @@ class DisappearingLabelPluralCoverageTest {
             .orEmpty()
             .map { File(it, "strings.xml") }
             .filter(File::isFile)
+    }
+
+    private companion object {
+        const val WEEK = 604_800L
+        const val MONTH = 2_592_000L
+        const val YEAR = 31_536_000L
+
+        /** Retention seconds to their English label; hours, days and weeks of one are named presets. */
+        val ENGLISH =
+            linkedMapOf(
+                1L to "1 second",
+                2L to "2 seconds",
+                60L to "1 minute",
+                120L to "2 minutes",
+                7_200L to "2 hours",
+                172_800L to "2 days",
+                2 * WEEK to "2 weeks",
+                MONTH to "1 month",
+                2 * MONTH to "2 months",
+                YEAR to "1 year",
+                2 * YEAR to "2 years",
+            )
+
+        /** Retention seconds to their Russian label, with the one, few and many forms where the unit has them. */
+        val RUSSIAN =
+            linkedMapOf(
+                1L to "1 сек.",
+                2L to "2 сек.",
+                60L to "1 мин.",
+                120L to "2 мин.",
+                7_200L to "2 ч.",
+                172_800L to "2 дн.",
+                21 * WEEK to "21 неделя",
+                22 * WEEK to "22 недели",
+                25 * WEEK to "25 недель",
+                MONTH to "1 месяц",
+                2 * MONTH to "2 месяца",
+                5 * MONTH to "5 месяцев",
+                YEAR to "1 год",
+                2 * YEAR to "2 года",
+                5 * YEAR to "5 лет",
+            )
     }
 }

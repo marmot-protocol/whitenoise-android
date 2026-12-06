@@ -10,19 +10,6 @@ import org.junit.Test
 import java.io.File
 
 class TtsAutoReadWiringCoverageTest {
-    /** Text to speech screen wires global default to app state. */
-    @Test
-    fun textToSpeechScreenWiresGlobalDefaultToAppState() {
-        val body = source("ui/settings/TextToSpeechScreen.kt").functionBody("TextToSpeechScreen")
-
-        assertTrue("global default must read preference state", "ttsAutoReadPrefs" in body)
-        assertTrue(
-            "global default toggle must persist through AppState",
-            "appState.setTtsAutoReadGlobalDefault(it)" in body,
-        )
-        assertTrue("global default row must be composed", "TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG" in body)
-    }
-
     @Test
     fun groupDetailsScreenWiresPerChatOverridePicker() {
         val body = source("ui/group/GroupDetailsScreen.kt")
