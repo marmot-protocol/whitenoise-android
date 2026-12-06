@@ -335,10 +335,11 @@ class FreshSweepCoverageTest {
     fun relativeTimeRefreshesOnResumeAndMinuteBoundaries() {
         val source = source("ui/common/CopyBundles.kt")
         val bubbleTime = source.section("internal fun rememberedMessageBubbleTime", "internal fun rememberedClockTime")
+        val clock = source("ui/common/SharedRelativeTimeClock.kt")
 
-        assertTrue(source.contains("Lifecycle.Event.ON_RESUME"))
-        assertTrue(source.contains("Lifecycle.Event.ON_PAUSE"))
-        assertTrue(source.contains("delay(relativeTimeRefreshDelayMillis(Instant.now()))"))
+        assertTrue(clock.contains("Lifecycle.Event.ON_RESUME"))
+        assertTrue(clock.contains("Lifecycle.Event.ON_PAUSE"))
+        assertTrue(clock.contains("delay(relativeTimeRefreshDelayMillis(nowSource()))"))
         assertTrue(
             "bubble times must observe the lifecycle-aware minute clock",
             bubbleTime.contains("rememberRelativeTimeNow()"),

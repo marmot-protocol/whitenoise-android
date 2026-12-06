@@ -217,6 +217,25 @@ class MainThreadConfinementCoverageTest {
         return sourceFile("ConversationAttachmentPresentation.kt").readText().functionSection(functionName)
     }
 
+    @Test
+    fun plainTextReaderPreparesEmojiAndSentencesOffMain() {
+        val source =
+            listOf(
+                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt"),
+                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderTextSelection.kt"),
+            ).first(File::exists).readText()
+        val body = source.substringAfter("fun ReaderSelectablePlainText(").substringBefore("fun reportIfReady")
+        val prepare =
+            source.substringAfter("fun rememberPreparedPlainText(").substringBefore("fun ReaderSelectablePlainText")
+        assertTrue("withContext(dispatcher)" in prepare)
+        assertTrue("Dispatchers.Default" in source.substringBefore("fun rememberPreparedPlainText("))
+        assertTrue("it.text == text" in prepare)
+        assertTrue("EmojiShortcodes.annotate" in prepare)
+        assertTrue("choices" in prepare)
+        assertFalse("remember(text) { EmojiShortcodes.annotate" in body)
+        assertFalse("ttsSentenceAccessibilityActions(leafId" in body)
+    }
+
     private fun appStateSource(): File = sourceFile("AppState.kt")
 
     private fun profilePresentationsSource(): File = sourceFile("AppProfilePresentations.kt")

@@ -19,8 +19,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -35,9 +37,13 @@ import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlightResolver
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
+import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
 import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
 import dev.ipf.whitenoise.android.ui.markdownLinkDestinationAt
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Activates Compose's native selection only after a reader long-press. Keeping
@@ -180,6 +186,38 @@ internal fun Modifier.readerTextSelectionLongPress(
         }
 }
 
+/** Dispatcher for heavy reader text preparation; tests replace it to make pending work deterministic. */
+internal val LocalReaderPreparationDispatcher = staticCompositionLocalOf<CoroutineDispatcher> { Dispatchers.Default }
+
+/** Prepared plain text together with the inputs it was built from, so a stale result is never shown. */
+private class PreparedPlainText(
+    val text: String,
+    val leafId: String?,
+    val sentenceActions: TtsSentenceActions?,
+    val annotated: AnnotatedString,
+    val choices: List<TtsSentenceChoice>,
+)
+
+/** Emoji annotation and sentence splitting scan the whole text, so they run off the main thread. */
+@Composable
+private fun rememberPreparedPlainText(
+    text: String,
+    leafId: String?,
+    sentenceActions: TtsSentenceActions?,
+): PreparedPlainText? {
+    val dispatcher = LocalReaderPreparationDispatcher.current
+    val prepared by produceState<PreparedPlainText?>(null, text, leafId, sentenceActions, dispatcher) {
+        value =
+            withContext(dispatcher) {
+                val annotated = EmojiShortcodes.annotate(AnnotatedString(text))
+                val choices = sentenceActions?.choices?.invoke(leafId.orEmpty(), annotated.text).orEmpty()
+                PreparedPlainText(text, leafId, sentenceActions, annotated, choices)
+            }
+    }
+    // produceState keeps the previous value while a new one is prepared, so use it only for the same text.
+    return prepared?.takeIf { it.text == text }
+}
+
 /** Reports a plain-text layout so native selection can seed the pressed word. */
 @Composable
 @Suppress("LongParameterList") // Optional speech hooks keep existing plain reader callers source-compatible.
@@ -195,9 +233,12 @@ internal fun ReaderSelectablePlainText(
     val key = remember(text, leafId) { leafId ?: Any() }
     var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     var coordinates by remember(text) { mutableStateOf<LayoutCoordinates?>(null) }
-    val rendered = remember(text) { EmojiShortcodes.annotate(AnnotatedString(text)) }
-    val highlight = highlightResolver?.invoke(leafId.orEmpty(), rendered.text)
-    val actions = ttsSentenceAccessibilityActions(leafId.orEmpty(), rendered.text, sentenceActions)
+    val prepared = rememberPreparedPlainText(text, leafId, sentenceActions)
+    val rendered = prepared?.annotated ?: AnnotatedString(text)
+    val highlight = prepared?.let { highlightResolver?.invoke(leafId.orEmpty(), rendered.text) }
+    // Annotation depends only on the text, so toggling speech actions (selection start) never re-renders it.
+    val choices = prepared?.takeIf { it.leafId == leafId && it.sentenceActions === sentenceActions }?.choices
+    val actions = ttsSentenceAccessibilityActions(choices.orEmpty(), sentenceActions)
 
     /** Publishes only after both text layout and window coordinates are available. */
     fun reportIfReady() {
