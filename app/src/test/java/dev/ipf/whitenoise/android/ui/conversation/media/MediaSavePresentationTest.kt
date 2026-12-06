@@ -172,6 +172,17 @@ class MediaSavePresentationTest {
         )
     }
 
+    /** The Files-tab share and URL open each present a launch failure once; `ErrorPresentationTest` owns the codes. */
+    @Test
+    fun shareAndUrlFlowsPresentEachLaunchFailureOnce() {
+        val launchFailure = Regex("appState\\.presentMediaLaunchFailure\\(")
+        val mediaLibrarySource = source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/LibraryFileShare.kt")
+        val urlTabSource = source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt")
+
+        assertEquals(1, launchFailure.findAll(mediaLibrarySource).count())
+        assertEquals(1, launchFailure.findAll(urlTabSource).count())
+    }
+
     /** Library, viewer and avatar saves report their outcome through the shared presenters under their own codes. */
     @Test
     fun saveJourneysUseSharedPresentationContract() {

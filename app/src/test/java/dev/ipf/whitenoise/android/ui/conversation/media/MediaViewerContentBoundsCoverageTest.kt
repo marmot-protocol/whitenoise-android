@@ -47,8 +47,8 @@ class MediaViewerContentBoundsCoverageTest {
 
     /**
      * Decoded images fill their fitted source rectangle with fractional source size intact, and the video surface fits.
-     * `ImageViewerAspectTest` owns the fit geometry, `MediaViewerScreenshotTest` the pending frame, and
-     * `MediaViewerVideoControlsScreenshotTest` the shared surface's own controls replacing the native controller.
+     * Every pending-frame branch (cached thumbnail, thumbhash, oversized image) fits. `ImageViewerAspectTest` owns the
+     * fit geometry, and `MediaViewerVideoControlsScreenshotTest` the surface's controls replacing the native ones.
      */
     @Test
     fun everyViewerSurfaceFitsTheWholeFrame() {
@@ -68,6 +68,9 @@ class MediaViewerContentBoundsCoverageTest {
             "fractional source height must survive measurement",
             "scaleY = fit.baseHeight / measuredHeight" in viewport,
         )
+        val pendingScales = scales(source("MediaViewerPendingFrame.kt"))
+        assertTrue("pending frames must draw", pendingScales.isNotEmpty())
+        assertEquals("pending thumbnails must fit", setOf("Fit"), pendingScales.toSet())
 
         val controls = source("VideoViewerControls.kt")
         val factory = controls.functionBody("viewerPlayerView")
