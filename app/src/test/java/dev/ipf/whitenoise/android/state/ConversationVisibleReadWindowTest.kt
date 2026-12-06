@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.ui.conversation.observeConversationVisibleReads
 import dev.ipf.whitenoise.android.ui.conversation.prepareNewestEdgeForSend
@@ -91,6 +92,29 @@ class ConversationVisibleReadWindowTest {
             var settledPolls = 0
             awaitCondition {
                 if (readReturned.get() > 0 && !controller.timelineSubscriptionActiveCallMutex.isLocked) settledPolls++
+                settledPolls >= SETTLED_POLLS
+            }
+            assertEquals(emptyList<String>(), subscription.anchorReports)
+        }
+    }
+
+    /**
+     * The transcript never shows an edit, so a following window whose last raw row is an edit of the newest shown
+     * message still keeps that message in view: reading it through the production observer must not anchor the window.
+     */
+    @Test
+    fun readingTheNewestShownRowIgnoresATrailingEdit() {
+        val reads = AtomicInteger()
+        withWindow(
+            ConversationAnchorKindFfi.LATEST,
+            trailing = listOf(timelineRecord(EDIT_ID, timelineAt = 3uL).copy(kind = MESSAGE_EDIT_EVENT_KIND)),
+            onRead = { reads.incrementAndGet() },
+        ) { state, controller, subscription ->
+            check(controller.timeline.any { it.record.messageIdHex == EDIT_ID }) { "the edit must be a retained row" }
+            observe(state, controller)
+            var settledPolls = 0
+            awaitCondition {
+                if (reads.get() > 0 && !controller.timelineSubscriptionActiveCallMutex.isLocked) settledPolls++
                 settledPolls >= SETTLED_POLLS
             }
             assertEquals(emptyList<String>(), subscription.anchorReports)
@@ -299,11 +323,13 @@ class ConversationVisibleReadWindowTest {
 
     /**
      * Runs [check] on a live controller over rows A and B whose installed window reports [kind]. [onRead] runs inside
-     * each native mark-read before it answers; [spare] scripts a second subscription for a reopen.
+     * each native mark-read before it answers; [spare] scripts a second subscription for a reopen, and [trailing]
+     * rows follow B in the opening window.
      */
     private fun withWindow(
         kind: ConversationAnchorKindFfi,
         spare: Boolean = false,
+        trailing: List<TimelineMessageRecordFfi> = emptyList(),
         onRead: () -> Unit = {},
         check: (WhiteNoiseAppState, ConversationController, ScriptedConversationTimelineSubscription) -> Unit,
     ) {
@@ -322,7 +348,7 @@ class ConversationVisibleReadWindowTest {
             )
         runBlocking { fixture.bootstrap() }
         val state = fixture.appState
-        val opening = page(MESSAGE_A, MESSAGE_B)
+        val opening = page(MESSAGE_A, MESSAGE_B).let { it.copy(messages = it.messages + trailing) }
         val subscription = ScriptedConversationTimelineSubscription(opening, anchorPage = opening)
         subscription.installedWindow = InstalledConversationWindow(opening, frame(kind))
         // A spare subscription answers the reopen that follows a torn-down stream.
@@ -393,6 +419,7 @@ class ConversationVisibleReadWindowTest {
         val MESSAGE_A = ConversationTimelineTestIds.MESSAGE_A
         val MESSAGE_B = ConversationTimelineTestIds.MESSAGE_B
         val MESSAGE_C = "d3".repeat(32)
+        val EDIT_ID = "e9".repeat(32)
         const val LATCH_SECONDS = 15L
         const val SETTLED_POLLS = 30
 
