@@ -30,8 +30,9 @@ class ReactionDetailsPopupPlacementTest {
     }
 
     @Test
-    fun theBandUsesTheWindowBottomWithoutAComposer() =
+    fun theBandUsesTheWindowBottomWithoutAComposer() {
         assertEquals(720, reactionDetailsBandHeight(top = 40, bottomEdge = null, windowBottom = 760))
+    }
 
     @Test
     fun flipsAboveRatherThanCoverTheComposer() {

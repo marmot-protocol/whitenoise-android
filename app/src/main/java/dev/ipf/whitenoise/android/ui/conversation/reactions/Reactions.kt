@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -186,9 +188,11 @@ internal fun ReactionDetailsContent(
         tonalElevation = MenuDefaults.TonalElevation,
         shadowElevation = MenuDefaults.ShadowElevation,
     ) {
+        // In a band too short for the filters and the list, the whole card scrolls so both stay reachable.
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(ReactionDetailsCardPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
