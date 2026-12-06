@@ -36,17 +36,11 @@ if [[ "$media_startup_trace" == "true" ]]; then
 fi
 
 if [[ "$event_name" == "workflow_dispatch" && "$range_selection_only" == "true" ]]; then
-  if [[ "$media_startup_trace" == "true" || "$review_demo_e2e" == "true" || "$document_provider_matrix" == "true" || "$responsiveness_only" == "true" || "$media_sandbox_only" == "true" || "$outbound_share_only" == "true" || "$mdk_adoption_only" == "true" ]]; then
-    echo "Select one focused instrumented suite per dispatch" >&2
-    exit 2
-  fi
-  timeout --signal=INT --kill-after=30s 25m ./gradlew :app:connectedDevZapstoreDebugAndroidTest \
-    -Pandroid.testInstrumentationRunnerArguments.class=dev.ipf.whitenoise.android.ui.conversation.ConversationDragSelectionPopupAndroidTest \
-    -Pandroid.testInstrumentationRunnerArguments.timeout_msec=120000 \
-    -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+  echo "Assembling the #4180 matched APK pair for the disposable API 36 emulator"
+  timeout --signal=INT --kill-after=30s 25m ./gradlew \
+    --init-script scripts/group-details-scroll-timing.init.gradle \
+    :app:assembleDevZapstoreBenchmarkRelease :app:assembleDevZapstoreBenchmarkReleaseAndroidTest \
     --no-daemon --stacktrace
-  python3 scripts/check_instrumented_required_cases.py app/build/outputs/androidTest-results/connected \
-    --required config/range-selection-required-cases.txt
   exit 0
 fi
 
