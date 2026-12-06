@@ -77,8 +77,9 @@ the native FFmpeg and dav1d builds, the Checker Qual and FindBugs-jsr305
 baseline rows, which stayed after Guava 33.7.2 stopped depending on those jars,
 LobeHub Icons, whose OpenAI and Gemini marks the agent avatar draws, and the
 original Media3 attribution rows for the decoder, extractor, data source and
-ExoPlayer modules removed from the app graph. Their notice rows preserve the
-pinned baseline while the app and benchmark locks exclude those modules.
+ExoPlayer modules removed from the app graph, and the osmdroid row kept after
+the location picker moved to MapLibre. Their notice rows preserve the pinned
+baseline while the app and benchmark locks exclude those modules.
 
 `verify_notice_resources.py` follows the optimized APK's resource table to the
 actual ZIP entries, validates every UTF-8 range, checks the baseline's full notice

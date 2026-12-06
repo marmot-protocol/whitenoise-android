@@ -6,7 +6,7 @@ under the [post-release tracker](https://github.com/marmot-protocol/whitenoise-a
 ## Decision
 
 The location picker renders with MapLibre Native Android
-(`org.maplibre.gl:android-sdk`, BSD-2-Clause, OpenGL ES backend) and replaces
+(`org.maplibre.gl:android-sdk-opengl`, BSD-2-Clause) and replaces
 osmdroid 6.1.20, whose upstream repository is archived and receives no updates.
 The map loads vector tiles online from OpenFreeMap. The app ships no basemap,
 downloads no offline region and keeps no tile cache on disk.
@@ -43,7 +43,13 @@ reduces street detail. Either is a separate decision.
 - [MED-012](../manual-release-testing/cases/MED-012.md) covers rendering,
   themes, attribution and the offline picker on a device.
 
-MapLibre adds a native renderer for each shipped ABI. In the 13.8.0 AAR,
-`libmaplibre.so` is 13.1 MB uncompressed for arm64-v8a and 9.6 MB for
+The OpenGL ES artifact runs on every supported device. The default
+`android-sdk` artifact uses Vulkan and declares Vulkan 1.0 as a required
+feature, which would hide the app from devices without it. MapLibre also
+declares `ACCESS_WIFI_STATE`, which its code never reads; the app manifest
+removes it.
+
+MapLibre adds a native renderer for each shipped ABI. In the 13.8.0 OpenGL AAR,
+`libmaplibre.so` is 11.1 MB uncompressed for arm64-v8a and 8.1 MB for
 armeabi-v7a; the 64-bit libraries use 16 KiB load alignment. The staging APK
 size report shows the packaged delta.

@@ -432,6 +432,14 @@
         "test_ids": [
           "NTF-066"
         ]
+      },
+      {
+        "surface": "Wi-Fi state permission merged from the map renderer is removed",
+        "source": "app/src/main/AndroidManifest.xml",
+        "anchor": "android.permission.ACCESS_WIFI_STATE",
+        "test_ids": [
+          "MED-012"
+        ]
       }
     ]
   },
