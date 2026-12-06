@@ -45,6 +45,9 @@ internal interface TtsPlaybackSessionHost {
 
     /** Ends playback and clears the shared history session. */
     fun stopSession()
+
+    /** Ends playback because the reader pressed Stop; automatic cleanup uses [stopSession]. */
+    fun stopSessionByReader() = stopSession()
 }
 
 /** Platform transport callback that forwards every action to the shared app session. */
@@ -81,7 +84,7 @@ internal class TtsPlaybackMediaSessionCallback(
 
     /** Ends both platform playback and the app-owned history session. */
     override fun onStop() {
-        withOwnedSession { host.stopSession() }
+        withOwnedSession { host.stopSessionByReader() }
     }
 
     /** Advances one logical sentence, paging history at a message edge when needed. */
@@ -267,7 +270,7 @@ class TtsPlaybackForegroundService : Service() {
         when (action) {
             ACTION_PLAY -> host.controller.resume()
             ACTION_PAUSE -> host.controller.pause()
-            ACTION_STOP, ACTION_DISMISS -> host.stopSession()
+            ACTION_STOP, ACTION_DISMISS -> host.stopSessionByReader()
             ACTION_NEXT_SENTENCE -> host.nextSentence()
             ACTION_PREVIOUS_SENTENCE -> host.previousSentence()
         }
@@ -501,6 +504,10 @@ class TtsPlaybackForegroundService : Service() {
                     }
 
                     override fun stopSession() {
+                        appState.stopSpeaking()
+                    }
+
+                    override fun stopSessionByReader() {
                         appState.stopSpeaking(byReader = true)
                     }
                 }

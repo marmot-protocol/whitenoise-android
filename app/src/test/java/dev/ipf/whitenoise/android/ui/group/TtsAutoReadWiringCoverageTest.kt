@@ -211,6 +211,7 @@ class TtsAutoReadWiringCoverageTest {
         val live = ownSource("ui/conversation/ConversationLiveAutoRead.kt")
         val flat = live.replace(Regex("\\s+"), " ")
         val speak = live.functionBody("speak").replace(Regex("\\s+"), " ")
+        val service = ownSource("audio/tts/TtsPlaybackForegroundService.kt").replace(Regex("\\s+"), " ")
 
         assertTrue(
             "speech that began before the claim must hand the rows back rather than drop them",
@@ -229,7 +230,10 @@ class TtsAutoReadWiringCoverageTest {
         assertTrue(
             "only the reader's own Stop may silence the lane, not stops the app makes itself",
             "onStop = { appState.stopSpeaking(byReader = true) }" in ownSource("ui/conversation/TtsTransportBar.kt") &&
-                "appState.stopSpeaking(byReader = true)" in ownSource("audio/tts/TtsPlaybackForegroundService.kt") &&
+                "override fun stopSession() { appState.stopSpeaking() }" in service &&
+                "override fun stopSessionByReader() { appState.stopSpeaking(byReader = true) }" in service &&
+                "withOwnedSession { host.stopSessionByReader() }" in service &&
+                "ACTION_STOP, ACTION_DISMISS -> host.stopSessionByReader()" in service &&
                 "cursor.observe(appState.readAloud.ttsReaderStops, visible)" in flat &&
                 "if (byReader && ttsController.state.value !is TtsState.Error) ttsReaderStops++" in
                 ownSource("state/AppReadAloud.kt"),

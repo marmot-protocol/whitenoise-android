@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -95,9 +96,13 @@ class ConversationLiveAutoReadDeviceTest {
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
                 fixture.controller.timeline.any { it.record.messageIdHex == second.messageIdHex }
             }
-            Thread.sleep(QUIET_WINDOW_MS)
+            val quietUntil = SystemClock.uptimeMillis() + QUIET_WINDOW_MS
+            while (SystemClock.uptimeMillis() < quietUntil) {
+                fixture.assertQuiet()
+                Thread.sleep(QUIET_POLL_MS)
+            }
             composeRule.waitForIdle()
-            assertTrue("a reader Stop keeps the open chat quiet", state.ttsController.state.value is TtsState.Idle)
+            fixture.assertQuiet()
         } finally {
             composeRule.runOnUiThread { state.stopSpeaking() }
             state.setConversationAutoReadOverride(group, null)
@@ -105,6 +110,11 @@ class ConversationLiveAutoReadDeviceTest {
             composeRule.waitForIdle()
             fixture.controller.onCleared()
         }
+    }
+
+    private fun InstrumentedConversationFixture.assertQuiet() {
+        assertTrue("a reader Stop keeps the open chat quiet", appState.ttsController.state.value is TtsState.Idle)
+        assertTrue("nothing is queued after a reader Stop", appState.ttsController.queuedMessagesSnapshot().isEmpty())
     }
 
     private fun InstrumentedConversationFixture.arrival(
@@ -125,3 +135,4 @@ class ConversationLiveAutoReadDeviceTest {
 private const val LIVE_ID_OFFSET = 6_000
 private const val SPEECH_TIMEOUT_MS = 20_000L
 private const val QUIET_WINDOW_MS = 3_000L
+private const val QUIET_POLL_MS = 25L
