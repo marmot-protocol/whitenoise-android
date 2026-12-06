@@ -1,41 +1,48 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import android.content.pm.ApplicationInfo
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.FrameMetrics
 import android.view.Window
-import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
+import android.view.accessibility.AccessibilityEvent
+import androidx.activity.compose.setContent
 import androidx.annotation.RequiresApi
-import androidx.compose.ui.semantics.ScrollAxisRange
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.AppRevision
+import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.abs
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -45,33 +52,55 @@ import kotlin.math.roundToInt
 @RequiresApi(Build.VERSION_CODES.S)
 @RunWith(AndroidJUnit4::class)
 class GroupDetailsScrollTimingDeviceTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
 
     /** Warms the screen and measures repeated scrolls with the same gesture and populated overview. */
     @Test
     fun measureAmoledGroupDetailsOverviewScroll() {
-        val controller = renderGroup()
-        try {
-            composeRule.onNodeWithTag(ALL_MEMBERS).assertExists()
-            composeRule.onNodeWithTag(OVERVIEW).assertIsDisplayed()
-            repeat(WARMUP_PAIRS) { scrollPair() }
-            val probe = GroupDetailsFrameProbe(composeRule.activity.window)
-            val started = System.nanoTime()
-            val ended =
-                probe.use {
-                    repeat(MEASURED_PAIRS) { scrollPair() }
-                    System.nanoTime()
-                }
-            val frames = probe.framesBetween(started, ended)
-            assertTrue("frame callbacks dropped: ${probe.dropped.get()}", probe.dropped.get() == 0)
-            assertTrue("expected at least $MIN_FRAMES scroll frames, got ${frames.size}", frames.size >= MIN_FRAMES)
-            report(frames)
-        } finally {
-            composeRule.runOnIdle { controller.onCleared() }
+        val app = instrumentation.targetContext
+        check(app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+            "Use the non-debuggable benchmarkRelease app for frame timing."
         }
+        val (state, controller) = loadGroup()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var window: Window
+            scenario.onActivity { activity ->
+                window = activity.window
+                activity.setContent {
+                    WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                        Box(Modifier.fillMaxSize().exposePerformanceTestTags(enabled = true)) {
+                            GroupDetailsScreen(state, controller, onBack = {}, onLeft = {})
+                        }
+                    }
+                }
+            }
+            try {
+                val bounds = checkNotNull(device.wait(Until.findObject(By.res(OVERVIEW)), UI_TIMEOUT_MS)).visibleBounds
+                repeat(WARMUP_PAIRS) { scrollPair(bounds) }
+                measureScroll(window, bounds)
+            } finally {
+                scenario.onActivity { controller.onCleared() }
+            }
+        }
+    }
+
+    /** Captures the steady interaction window and waits for a following drawn frame before reading the sample. */
+    private fun measureScroll(
+        window: Window,
+        bounds: Rect,
+    ) {
+        val probe = GroupDetailsFrameProbe(window)
+        val started = System.nanoTime()
+        val ended =
+            probe.use {
+                repeat(MEASURED_PAIRS) { scrollPair(bounds) }
+                probe.flush()
+            }
+        val frames = probe.framesBetween(started, ended)
+        assertTrue("frame callbacks dropped: ${probe.dropped.get()}", probe.dropped.get() == 0)
+        assertTrue("expected at least $MIN_FRAMES scroll frames, got ${frames.size}", frames.size >= MIN_FRAMES)
+        report(frames)
     }
 
     /** Reports frame counts and percentiles with the underlying display-deadline samples for comparison. */
@@ -98,8 +127,8 @@ class GroupDetailsScrollTimingDeviceTest {
         )
     }
 
-    /** Supplies an offline roster at the native reader boundary and opens the production overview. */
-    private fun renderGroup(): ConversationController {
+    /** Supplies the offline roster at the existing native reader boundary. */
+    private fun loadGroup(): Pair<WhiteNoiseAppState, ConversationController> {
         val group =
             conversationTimelineTestGroup().copy(
                 name = "Large group",
@@ -110,7 +139,7 @@ class GroupDetailsScrollTimingDeviceTest {
         val members =
             listOf(self) + (1 until MEMBERS).map { index ->
                 self.copy(
-                    memberIdHex = index.toString(16).padStart(64, '0'),
+                    memberIdHex = index.toString(16).padStart(PUBLIC_KEY_HEX_LENGTH, '0'),
                     account = null,
                     local = false,
                     isAdmin = false,
@@ -133,47 +162,44 @@ class GroupDetailsScrollTimingDeviceTest {
                 groupRosterReader = { _, _ -> baseRoster.copy(members = members, memberCount = MEMBERS.toUInt()) },
             )
         runBlocking { controller.retryMembers() }
-        composeRule.runOnUiThread { composeRule.activity.enableEdgeToEdge() }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                GroupDetailsScreen(state, controller, onBack = {}, onLeft = {})
-            }
-        }
-        return controller
+        check(controller.memberCount == MEMBERS)
+        return state to controller
     }
 
-    /** Scrolls in both directions and verifies that each gesture moved the overview. */
-    private fun scrollPair() {
-        val node = composeRule.onNodeWithTag(OVERVIEW).fetchSemanticsNode()
-        val axis = node.config[SemanticsProperties.VerticalScrollAxisRange]
-        val bounds = node.boundsInWindow
-        val centerX = bounds.center.x.roundToInt()
-        val centerY = bounds.center.y.roundToInt()
-        val halfTravel = minOf(bounds.height * 0.30f, axis.maxValue() * 0.38f).roundToInt()
-        assertTrue("overview has too little scroll travel", halfTravel >= MIN_TRAVEL_PX)
-        swipe(axis, centerX, centerY + halfTravel, centerY - halfTravel)
-        swipe(axis, centerX, centerY - halfTravel, centerY + halfTravel)
+    /** Drives both directions through the Android input dispatcher at the activity's real frame cadence. */
+    private fun scrollPair(bounds: Rect) {
+        val centerX = bounds.centerX()
+        val centerY = bounds.centerY()
+        val halfTravel = (bounds.height() * SWIPE_HALF_FRACTION).roundToInt()
+        swipe(centerX, centerY + halfTravel, centerY - halfTravel)
+        swipe(centerX, centerY - halfTravel, centerY + halfTravel)
     }
 
-    /** Injects a paced device swipe and waits for the resulting scroll to settle. */
+    /** Requires a real accessibility scroll event from the activity to confirm that the overview moved. */
     private fun swipe(
-        axis: ScrollAxisRange,
         x: Int,
         start: Int,
         end: Int,
     ) {
-        val before = axis.value()
-        assertTrue("touch injection failed", UiDevice.getInstance(instrumentation).swipe(x, start, x, end, SWIPE_STEPS))
-        composeRule.waitForIdle()
-        assertTrue("overview did not move from $before", abs(axis.value() - before) >= MIN_TRAVEL_PX)
+        val automation = instrumentation.uiAutomation
+        automation.waitForIdle(ACCESSIBILITY_IDLE_MS, UI_TIMEOUT_MS)
+        val event =
+            automation.executeAndWaitForEvent(
+                { check(device.swipe(x, start, x, end, SWIPE_STEPS)) },
+                { it.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && it.scrollDeltaY != 0 },
+                UI_TIMEOUT_MS,
+            )
+        @Suppress("DEPRECATION") // Required on older Android releases in the measurement range.
+        event.recycle()
     }
 
     private companion object {
         const val OVERVIEW = "chat_info.list"
-        const val ALL_MEMBERS = "chat_info.all_members"
         const val MEMBERS = 200
         const val PUBLIC_KEY_HEX_LENGTH = 64
-        const val MIN_TRAVEL_PX = 32
+        const val SWIPE_HALF_FRACTION = 0.12f
+        const val ACCESSIBILITY_IDLE_MS = 150L
+        const val UI_TIMEOUT_MS = 5_000L
         const val WARMUP_PAIRS = 2
         const val MEASURED_PAIRS = 8
         const val SWIPE_STEPS = 90
@@ -190,13 +216,17 @@ private class GroupDetailsFrameProbe(
     private val thread = HandlerThread("details-frame-metrics").apply { start() }
     private val frames = ConcurrentLinkedQueue<Frame>()
     val dropped = AtomicInteger()
+    private val endMarker = AtomicLong(Long.MAX_VALUE)
+    private val drained = CountDownLatch(1)
     private val listener =
         Window.OnFrameMetricsAvailableListener { _, metrics, missedCallbacks ->
             dropped.addAndGet(missedCallbacks)
+            val vsync = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+            if (vsync >= endMarker.get()) drained.countDown()
             val duration = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
             val deadline = metrics.getMetric(FrameMetrics.DEADLINE)
             if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 0L && duration > 0L && deadline > 0L) {
-                frames.add(Frame(metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP), duration, deadline))
+                frames.add(Frame(vsync, duration, deadline))
             }
         }
 
@@ -207,11 +237,24 @@ private class GroupDetailsFrameProbe(
     /** Returns draws whose intended vsync falls within the measurement window. */
     fun framesBetween(started: Long, ended: Long): List<Frame> = frames.filter { it.vsyncNs in started..<ended }
 
+    /** Marks the end of the measurement, requests a new draw and waits for its delivery. */
+    fun flush(): Long {
+        val ended = System.nanoTime()
+        endMarker.set(ended)
+        window.decorView.postInvalidateOnAnimation()
+        check(drained.await(DRAIN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) { "No frame callback after the scroll ended" }
+        return ended
+    }
+
     /** Detaches the listener and drains its callback thread. */
     override fun close() {
         window.removeOnFrameMetricsAvailableListener(listener)
         thread.quitSafely()
         thread.join()
+    }
+
+    private companion object {
+        const val DRAIN_TIMEOUT_SECONDS = 5L
     }
 
     data class Frame(

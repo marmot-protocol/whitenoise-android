@@ -1,0 +1,19 @@
+// Opt-in device measurement for #4180. Use the non-debuggable Macrobenchmark app variant and compile only
+// this Android test and the shared fixture it uses. Ordinary instrumented runs keep their debug test variant.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.extensions.getByName('androidComponents').finalizeDsl { android ->
+                android.testBuildType = 'benchmarkRelease'
+                def instrumented = android.sourceSets.getByName('androidTest')
+                def fixtureSources = [
+                    'dev/ipf/whitenoise/android/ManualDeviceFixture.kt',
+                    'dev/ipf/whitenoise/android/state/ConversationLiveSubscriptionsTestSupport.kt',
+                    'dev/ipf/whitenoise/android/ui/group/GroupDetailsScrollTimingDeviceTest.kt',
+                ]
+                instrumented.java.setIncludes(fixtureSources)
+                instrumented.kotlin.setIncludes(fixtureSources)
+            }
+        }
+    }
+}
