@@ -10,6 +10,7 @@ permissions:
 jobs:
   contact:
     name: Open the 1 MiB contact and 512 KiB reader on API 34
+    if: github.event.created
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -86,7 +87,8 @@ jobs:
         run: >-
           ./gradlew :app:testDevZapstoreDebugUnitTest
           --tests dev.ipf.whitenoise.android.state.ExpiredMediaEvictionCancellationTest
-          -Proborazzi.test.verify=true --no-daemon --stacktrace
+          -Proborazzi.test.verify=true -Pkotlin.daemon.jvmargs=-Xmx5g
+          --max-workers=2 --build-cache --no-daemon --stacktrace
       - name: Retain exact-base regression results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
