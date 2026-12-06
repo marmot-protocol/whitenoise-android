@@ -70,17 +70,7 @@ internal fun newestEdgeRequest(
     anchored: Boolean,
     scrollCoordinator: ConversationScrollCoordinator,
 ): NewestEdgeRequest {
-    val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
-    val liveTrailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize)
-    // An edit-only page has no message-backed tail yet; retain forward paging from the rows below the newest edge.
-    val newestEdgeIndex =
-        conversationTimelineTailListIndex(liveRenderedSize, liveTrailingRowCount) ?: liveTrailingRowCount
-    val newestVisibleIndex =
-        timelineViewport
-            .readingLayoutInfo()
-            .visibleItemsInfo
-            .firstOrNull()
-            ?.index ?: Int.MAX_VALUE
+    val (newestVisibleIndex, newestEdgeIndex) = newestEdgeGeometry(timelineViewport, controller)
     val newestMessageVisible = newestVisibleIndex <= newestEdgeIndex
     val pageInFlight = controller.isLoadingPage
     val frame = controller.window.frame
@@ -153,3 +143,29 @@ internal fun parkTarget(
         rows[key]?.record?.messageIdHex?.takeIf(controller::retainsTimelineRecord)
     }
 }
+
+/**
+ * The lowest list index on screen and the newest message's list index, read together. An edit-only page has no
+ * message-backed tail yet, so its newest edge is the rows below it, which keeps forward paging available.
+ */
+internal fun newestEdgeGeometry(
+    timelineViewport: ConversationTimelineViewport,
+    controller: ConversationController,
+): Pair<Int, Int> {
+    val renderedSize = controller.timeline.count(::conversationTimelineRowVisible)
+    val trailingRowCount = controller.conversationTrailingRowCount(renderedSize)
+    val newestEdgeIndex = conversationTimelineTailListIndex(renderedSize, trailingRowCount) ?: trailingRowCount
+    val newestVisibleIndex =
+        timelineViewport
+            .readingLayoutInfo()
+            .visibleItemsInfo
+            .firstOrNull()
+            ?.index ?: Int.MAX_VALUE
+    return newestVisibleIndex to newestEdgeIndex
+}
+
+/** Whether the newest message is on screen now, as a waiting return to the latest checks before it moves the window. */
+internal fun newestMessageOnScreen(
+    timelineViewport: ConversationTimelineViewport,
+    controller: ConversationController,
+): Boolean = newestEdgeGeometry(timelineViewport, controller).let { (visible, edge) -> visible <= edge }

@@ -153,6 +153,8 @@ class ConversationVisibleReadWindowTest {
             subscription.latestReplies += parked.copy(frame = frame(ConversationAnchorKindFfi.LATEST))
             assertFalse(offMain { controller.returnParkedWindowToLatest(seen.copy(sequence = seen.sequence - 1uL)) })
             assertEquals(0, subscription.returnToLatestCallCount)
+            assertFalse(offMain { controller.returnParkedWindowToLatest(seen) { false } })
+            assertEquals("a reader who left the newest keeps it parked", 0, subscription.returnToLatestCallCount)
             assertTrue(offMain { controller.returnParkedWindowToLatest(seen) })
             assertEquals(1, subscription.returnToLatestCallCount)
             assertTrue(controller.window.followsLatest)

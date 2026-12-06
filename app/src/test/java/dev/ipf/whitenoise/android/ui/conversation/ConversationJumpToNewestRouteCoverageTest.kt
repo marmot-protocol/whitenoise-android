@@ -231,7 +231,10 @@ class ConversationJumpToNewestRouteCoverageTest {
         val parked = checkNotNull(scripted.installedWindow)
         val releaseReturn = CompletableDeferred<Unit>()
         scripted.beforeLatestReply = { releaseReturn.await() }
-        scripted.latestReplies += parked.copy(frame = parked.frame.next(ConversationAnchorKindFfi.LATEST, by = 2uL))
+        // The opening's own reply is still queued; the send's return must be answered by this newer window.
+        val latest = parked.copy(frame = parked.frame.next(ConversationAnchorKindFfi.LATEST, by = 2uL))
+        scripted.latestReplies.clear()
+        scripted.latestReplies += latest
         // The control was rightly shown while the reader sat in history; let its exit finish once the send begins.
         sendDraft(context, "From history", settleFrames = 30)
         val shown =
@@ -245,6 +248,7 @@ class ConversationJumpToNewestRouteCoverageTest {
             }
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
         assertTrue(checkNotNull(controller).window.followsLatest)
+        assertEquals(latest.frame.revision, checkNotNull(controller).window.frame?.revision)
     }
 
     /** A message arriving while the reader follows the newest one never parks a window that follows the latest. */

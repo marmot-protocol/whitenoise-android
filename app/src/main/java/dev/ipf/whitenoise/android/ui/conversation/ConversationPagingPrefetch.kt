@@ -60,12 +60,17 @@ internal suspend fun collectNewerPagingRequests(
         .collect { request ->
             when (request) {
                 NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
-                is NewestEdgeRequest.ReturnToLatest -> controller.returnParkedWindowToLatest(request.revision)
-                // Parks at the reader's newest visible row, read when the park runs rather than when it was asked.
+                // Both wait for the window's lock, so each asks again under it whether the reader still wants it.
+                is NewestEdgeRequest.ReturnToLatest ->
+                    controller.returnParkedWindowToLatest(request.revision) {
+                        newestMessageOnScreen(timelineViewport, controller)
+                    }
+                // Parks at the reader's newest visible row, and only if that is still the row once the lock is held.
                 is NewestEdgeRequest.Park ->
                     parkTarget(timelineViewport, controller)?.let { messageId ->
                         controller.parkFollowingWindowAt(messageId, request.revision) {
-                            settledInHistory(scrollCoordinator, timelineViewport)
+                            settledInHistory(scrollCoordinator, timelineViewport) &&
+                                parkTarget(timelineViewport, controller) == messageId
                         }
                     }
                 NewestEdgeRequest.None -> Unit

@@ -11,13 +11,17 @@ import kotlinx.coroutines.withContext
  * window it saw at [seen] is still the handle's newest. A jump or page that installed a newer window
  * first, before the screen showed it, keeps that window: the return is skipped and asked again for the window that
  * follows. Runs under the active-call guard, like those commands, so neither can land between the check and the
- * return. True when the window returned.
+ * return, and [stillWanted] is asked again there, so a reader who left the newest message while it waited keeps the
+ * parked window. True when the window returned.
  */
-internal suspend fun ConversationController.returnParkedWindowToLatest(seen: ConversationWindowRevisionFfi?): Boolean =
+internal suspend fun ConversationController.returnParkedWindowToLatest(
+    seen: ConversationWindowRevisionFfi?,
+    stillWanted: () -> Boolean = { true },
+): Boolean =
     timelineSubscriptionActiveCallMutex.withLock {
         val handle = window.readySubscription ?: return@withLock false
         val stillSeen = seen != null && handle.latestInstalledWindow()?.frame?.revision == seen
-        stillSeen && ownsTimelineHandle(handle) && returnToLatestOn(handle)
+        stillSeen && ownsTimelineHandle(handle) && stillWanted() && returnToLatestOn(handle)
     }
 
 /**
