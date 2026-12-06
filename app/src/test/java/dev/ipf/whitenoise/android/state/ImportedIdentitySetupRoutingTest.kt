@@ -249,7 +249,10 @@ class ImportedIdentitySetupRoutingTest {
                     "the stable signer is re-registered after login and before activation",
                     afterLogin.indexOf("registerExternalSigner") in 1 until activation,
                 )
-                assertEquals(listOf(fixture.imported.label), fixture.registeredSignerAccounts.toList())
+                assertEquals(
+                    listOf(fixture.imported.label to fixture.imported.accountIdHex),
+                    fixture.registeredSigners.toList(),
+                )
                 assertNull(state.amberSignInStage)
             } else {
                 assertEquals(
@@ -323,7 +326,9 @@ class ImportedIdentitySetupRoutingTest {
         val profileRequests = ConcurrentLinkedQueue<String>()
         val openedSubscriptions = AtomicInteger()
         val closedSubscriptions = AtomicInteger()
-        val registeredSignerAccounts = ConcurrentLinkedQueue<String>()
+
+        // Each re-registration as its account label and the signer's public key.
+        val registeredSigners = ConcurrentLinkedQueue<Pair<String, String>>()
         private val existing = AccountSummaryFfi("existing", "aa".repeat(32), true, false, false, true, false)
         val imported = AccountSummaryFfi("bb".repeat(32), "bb".repeat(32), !amber, amber, false, true, false)
         var pending = setupSnapshot(actions = emptyList()).copy(accountIdHex = imported.label)
@@ -345,7 +350,8 @@ class ImportedIdentitySetupRoutingTest {
                     "login" -> imported
                     "loginExternalSigner" -> imported
                     "registerExternalSigner" -> {
-                        registeredSignerAccounts += arguments?.first() as String
+                        val signer = arguments?.get(1) as dev.ipf.marmotkit.ExternalAccountSignerFfi
+                        registeredSigners += (arguments.first() as String) to signer.publicKey()
                         Unit
                     }
                     "signOutAndWipe" ->
@@ -396,7 +402,8 @@ class ImportedIdentitySetupRoutingTest {
                     // Setup-ready activation waits for the receiver barrier, which this fake never satisfies.
                     notificationReceiverTimeoutMillis = { RECEIVER_TIMEOUT_MILLIS },
                 )
-            state.amberPublicKeyRequest = { imported.accountIdHex }
+            // Amber reports a key in another encoding, which the runtime normalizes to the account's hex key.
+            state.amberPublicKeyRequest = { "npub1reported" }
             WhiteNoiseAppState::class.java
                 .getDeclaredMethod("setPhase", AppPhase::class.java)
                 .apply { isAccessible = true }
