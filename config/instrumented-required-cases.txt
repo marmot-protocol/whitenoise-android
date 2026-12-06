@@ -238,3 +238,6 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedAttachmentPlayerDeviceTest#quar
 
 # Unchanged-corpus production startup, unpaced throughput and separate memory observations.
 dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measureProductionCostsOnUnchangedCorpus
+
+# #4796: recovery words stay out of autofill and non-accessibility services in the real window, then release.
+dev.ipf.whitenoise.android.ui.settings.HistoryBackupsRecoveryWordsHostAndroidTest#recoveryWordsHostIsHiddenFromAutofillAndSensitiveWhileShownThenRestored
