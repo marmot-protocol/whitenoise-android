@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class TtsPassageHighlightTest {
     @Test
@@ -94,7 +95,7 @@ class TtsPassageHighlightTest {
     fun leafMappingCacheSurvivesConcurrentSentenceLayouts() {
         val projection = legacyTextToSpeakableProjection("Hello bright world.")
         val resolver = TtsHighlightProjectionResolver(projection, preparedHighlightSpeech(projection))
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val pool = Executors.newFixedThreadPool(4)
         try {
             val jobs =
                 (0 until 400).map { i ->
