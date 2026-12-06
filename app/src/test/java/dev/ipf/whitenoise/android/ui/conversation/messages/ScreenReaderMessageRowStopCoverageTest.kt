@@ -281,9 +281,10 @@ class ScreenReaderMessageRowStopCoverageTest {
     }
 
     /**
-     * The quote card, the sender name's spoken label and the GIPHY bubble's edited label yield to the row. No production-row test renders a reply
-     * quote or an edited GIPHY bubble, so this reads them; `productionRowReadsItsChromeAsTextAndOffersItsActions`
-     * owns the avatar, sender name, reaction summary and text edited label.
+     * The quote card, the sender name's spoken label and the GIPHY bubble's edited label yield to the row. No
+     * production-row test renders a reply quote, a named sender or an edited GIPHY bubble, so this reads them;
+     * `productionRowReadsItsChromeAsTextAndOffersItsActions` owns the avatar, the sender's focus stop, the reaction
+     * summary and the text edited label.
      */
     @Test
     fun quoteAndGiphyEditedLabelYieldToTheRow() {
