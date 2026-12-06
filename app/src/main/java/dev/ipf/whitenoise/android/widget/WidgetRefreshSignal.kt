@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
@@ -35,8 +36,9 @@ internal fun widgetRefreshSignals(state: WhiteNoiseAppState): Flow<WidgetRefresh
 
 /**
  * Privacy changes blank the widgets through [redact] at once; ordinary row bursts replace the last displayed rows
- * once settled. [redact] runs upstream of `collectLatest`, which cancels and then joins the previous [refresh], so a
- * refresh stuck in a read that cannot be cancelled never delays the blanking.
+ * once settled. `collectLatest` cancels and then joins the previous [refresh], and a refresh stuck in a read that
+ * cannot be cancelled would hold that join, so [redact] runs before a conflated buffer — signals keep flowing to it
+ * even while a later row update waits for the stuck refresh, and only the newest pending signal refreshes.
  */
 internal suspend fun collectWidgetRefreshes(
     signals: Flow<WidgetRefreshSignal>,
@@ -47,6 +49,7 @@ internal suspend fun collectWidgetRefreshes(
     signals
         .map { signal -> (signal.privacy != previousPrivacy).also { previousPrivacy = signal.privacy } }
         .onEach { privacyChanged -> if (privacyChanged) redact() }
+        .conflate()
         .collectLatest { privacyChanged ->
             if (!privacyChanged) delay(WIDGET_REFRESH_SETTLE_MS)
             refresh(privacyChanged)
