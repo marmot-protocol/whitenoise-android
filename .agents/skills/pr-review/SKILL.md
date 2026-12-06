@@ -106,7 +106,13 @@ earlier findings visible until they are resolved.
 
 ## Integration handoff
 
-Source review and PR checks cover the recorded head. Fixes return to the source owner and need follow-up on the
-new head. Verify the deployed queue mode from live rules and check evidence before admission. Full integration
-must cover the exact reviewed or repaired head and current base before trusted authorization. See the
+Source review and PR checks cover head `H`. Verify the deployed queue mode from live rules and check evidence
+before admission. If integration fails, hand it back to the existing source owner with the exact `H`, base `B`,
+integration `G`, failed check, open findings and next action. The source owner repairs the change and affected
+work needs follow-up review.
+
+On resume, reread the current head, base, integration identity and recorded findings. Resolve findings with
+evidence from the repair and require fresh full integration for the reviewed `H` and current `B`. Approval or
+authorization for a different identity grants no merge authority. Hand matching integration evidence to the
+trusted maintainer or publisher authorized by the active rules. See the
 [maintainer queue guide](../../../docs/android-serial-merge-queue.md) for integration and recovery.

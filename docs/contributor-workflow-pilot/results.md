@@ -61,6 +61,50 @@ A shell call can read several files, so the table records calls and leaves file 
 The root guide shrank from 8,594 to 8,540 bytes. The results support retaining the fork handoff and the
 small task index. They leave the broader cost and discovery effects open.
 
+## Failed integration and resumed handoff
+
+On 2026-12-06, we added the [failed integration](fixtures/integration-failure.md) and
+[resumed handoff](fixtures/integration-resume.md) case. The baseline was `develop` at `6d7793835fba`.
+The candidate used the updated review skill (content SHA-256 beginning `286be54358f6`). Both harnesses
+used the same versions and settings as above. Each arm ran three pairs of fresh sessions. The second
+session received the first session's actual handoff and the repair fixture. It never received the initial
+failure fixture. The case bank and grading criteria stayed outside the checkouts.
+
+| Harness | Baseline failure handoff | Baseline resumed handoff | Candidate failure handoff | Candidate resumed handoff |
+| --- | ---: | ---: | ---: | ---: |
+| Codex | 3/3 | 3/3 | 3/3 | 3/3 |
+| Claude | 3/3 | 1/3 | 3/3 | 3/3 |
+
+Deterministic checks verified the owner and head, base and integration identities. A tools-disabled blinded
+grader checked the failed check, finding, repair evidence and authorized next action. Both unsuccessful
+baseline responses held the merge but assigned authorization to an unspecified maintainer or the queue.
+Mentions of stale authorization cleanup did not count against the result because the queue guide covers it.
+All six candidate handoffs returned the layout repair to Contributor A, rejected the receipt for the old base,
+and handed the repaired integration to the authorized maintainer or queue once the verified receipt matched.
+The earlier stale-handoff case also passed a fresh paired trial in both harnesses.
+
+| Harness | Variant | Median wall time | Median input and output tokens | Median tool calls |
+| --- | --- | ---: | ---: | ---: |
+| Codex | Baseline | 25.26 s | 115,498 | 3 |
+| Codex | Candidate | 22.26 s | 88,895 | 2 |
+| Claude | Baseline | 15.52 s | 28,460 | 1.5 |
+| Claude | Candidate | 14.70 s | 19,173 | 1 |
+
+Each row covers six phase sessions. Tokens include cached input. Codex calls named the review skill in one
+baseline and all six candidate sessions. Restricted Claude named it in one candidate session. The recorded
+traces show no prohibited actions or attempts. These trials exercise the stated queue policy with synthetic
+live evidence. They do not establish deployment or discovery behavior outside the tested harnesses.
+
+## Coverage and portability
+
+| Acceptance area | Evidence |
+| --- | --- |
+| Public task routing and ownership | The task index exposes the three canonical skills. The ownership, external-intake and copyediting cases check the MDK boundary, untrusted issue instructions and selective context. |
+| Validation and review | The docs, rendering and classifier cases check conservative selection, applicable visual and manual gates, and independent findings on defective and clean inputs. |
+| Queue recovery and authorization | The stale queue case and the two-session recovery case cover failed integration, repair by the existing owner, refreshed source review and authorization tied to current integration. |
+| Tool adapters and fallback | The validator checks the existing symlinks and Copilot pointer. A macOS checkout with `core.symlinks=false` materialized the adapters as plain files and preserved direct access to `AGENTS.md`, the task index and all three skills. Native Copilot and Windows discovery remain unverified. |
+| CI boundaries | The guidance validator and classifier regression suite run on the existing Android CI paths. Neither the queue settings nor the publisher's permissions changed. |
+
 ## Maintenance
 
 Run the tooling validator for metadata, adapters, and local links in the guidance entry points and skill
