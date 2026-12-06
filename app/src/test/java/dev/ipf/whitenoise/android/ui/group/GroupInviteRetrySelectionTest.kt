@@ -188,7 +188,13 @@ class GroupInviteRetrySelectionTest {
             // The native writer adds only PEER, as MDK does when a recipient has no usable key package.
             awaitController { !fixture.controller.mutationInFlight && draft.selection.size == 1 }
             composeRule.runOnIdle {
-                assertEquals(setOf(SKIPPED, PEER), fixture.calls.single().first.toSet())
+                assertEquals(
+                    setOf(SKIPPED, PEER),
+                    fixture.calls
+                        .single()
+                        .first
+                        .toSet(),
+                )
                 assertEquals(listOf(SKIPPED), draft.selection.map { it.accountIdHex })
                 assertEquals(emptyList<String>(), draft.adminSelection.toList())
             }
