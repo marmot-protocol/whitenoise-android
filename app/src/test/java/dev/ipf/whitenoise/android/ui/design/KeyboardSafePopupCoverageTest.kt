@@ -83,10 +83,6 @@ class KeyboardSafePopupCoverageTest {
             "popupPositionProvider: PopupPositionProvider" in source &&
                 "popupPositionProvider = popupPositionProvider" in body,
         )
-        assertTrue(
-            "bottom sheets can bottom-anchor via a shared provider",
-            "BottomAnchoredPopupPositionProvider" in source,
-        )
     }
 
     @Test

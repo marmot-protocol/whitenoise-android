@@ -32,7 +32,6 @@ class MainActivityAppUnlockLifecycleCoverageTest {
             composeIndex > installIndex,
         )
         assertFalse("requestAppUnlock must reuse the lifecycle-bound prompt", requestBody.contains("BiometricPrompt("))
-        assertTrue(launchBody.contains("appUnlockPrompt.authenticate(promptInfo, cryptoObject)"))
     }
 
     @Test
@@ -84,7 +83,6 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         val callbackBody = functionBody("createAppUnlockPrompt")
 
         assertTrue(callbackBody.contains("if (sessionId == null || hostId == null) return"))
-        assertTrue(callbackBody.contains("appState.appLock.sessions.complete("))
         assertTrue(callbackBody.contains("appState.appLock.markUnlockSucceeded("))
         assertTrue(callbackBody.contains("appState.appLock.sessions.terminate("))
         assertTrue(

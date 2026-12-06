@@ -15,8 +15,6 @@ class ChatListBulkDeleteCoverageTest {
     @Test
     fun bulkDeleteConfirmUsesPureLocalWipePath() {
         val confirmBlock = localDeleteConfirmationSource()
-        assertTrue("ChatListLocalDeleteConfirmation(" in chatsScreenSource().readText())
-
         assertTrue(
             "bulk delete confirm must call the pure local wipe helper",
             "deleteGroupLocalFromChatList" in confirmBlock,

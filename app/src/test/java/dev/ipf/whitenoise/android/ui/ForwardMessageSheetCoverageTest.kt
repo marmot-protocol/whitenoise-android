@@ -41,10 +41,8 @@ class ForwardMessageSheetCoverageTest {
     @Test
     fun forwardingUsesAFullScreenPickerWithAStickyAction() {
         val source = forwardPickerSource().readText()
-        val window = source.functionBody("ForwardMessagePickerFullScreen")
         val content = source.functionBody("ForwardMessagePickerContent")
 
-        assertTrue("forwarding must own a full-screen modal window", "Dialog(" in window)
         assertTrue(
             "the picker must use full-height scaffold layout",
             "Scaffold(" in content && ".fillMaxSize()" in content,

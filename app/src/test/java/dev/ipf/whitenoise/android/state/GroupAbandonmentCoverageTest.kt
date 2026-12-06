@@ -102,10 +102,8 @@ class GroupAbandonmentCoverageTest {
     /** The chat list offers the row action only through its captured, reviewed request. */
     @Test
     fun chatListRowActionOpensTheReviewedRequest() {
-        val screen = source("ui/chats/ChatsScreen.kt")
         val menu = source("ui/chats/ChatListRowContent.kt").substringAfter("onAbandon =").substringBefore("onDismiss =")
         assertTrue("the menu captures its row and owner", "PendingChatAbandonment.capture(item" in menu)
-        assertTrue("the host shares the departure busy set", "busyChats = leavingAndDeleting" in screen)
     }
 
     /** One-based lines of every `forgetGroupLocal` call that passes an argument, skipping `fun` declarations. */

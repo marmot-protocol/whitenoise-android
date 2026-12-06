@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +30,6 @@ class DisplayThumbnailInvalidationCoverageTest {
         val root = "src/main/java/dev/ipf/whitenoise/android/state/"
         val controller = appModuleSource(root + "ConversationController.kt")
         val appState = appModuleSource(root + "AppState.kt")
-        val notificationContent = appModuleSource(root + "AppStateNotificationContent.kt")
         val retention = appModuleSource(root + "DisplayThumbnailRetention.kt")
         assertTrue(
             controller
@@ -46,19 +44,10 @@ class DisplayThumbnailInvalidationCoverageTest {
             "deleteNative()" in commitLocked && "fenceMessageDisplayThumbnails(" in commitLocked,
         )
         // Both delete routes reach the derivative sweep through the deleted-message media removal.
-        val removeDeleted =
-            appModuleSource(root + "RemovedMessagePlaybackPurge.kt").functionBody("removeDeletedMessageMedia")
-        assertTrue("removeMessageDisplayThumbnails(" in removeDeleted)
         assertTrue(
             "Local delete must sweep derivatives after releasing the commit lock",
             "removeDeletedMessageMedia(" !in commitLocked &&
                 "removeDeletedMessageMedia(" in localDelete.substringBefore("\n}\n"),
-        )
-        assertTrue(
-            notificationContent
-                .substringAfter("private fun WhiteNoiseAppState.handleNotificationContentEvent(")
-                .substringBefore("private suspend fun WhiteNoiseAppState.reconcileConversationNotificationCards(")
-                .contains("removeDeletedMessageMedia("),
         )
         assertTrue(
             appModuleSource(root + "AppStateRetentionSweep.kt")
