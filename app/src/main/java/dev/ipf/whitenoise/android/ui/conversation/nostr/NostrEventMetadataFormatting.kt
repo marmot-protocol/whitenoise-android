@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import java.util.Locale
 
 internal fun String.asDurationLabel(): String? {
@@ -9,19 +10,13 @@ internal fun String.asDurationLabel(): String? {
     return if (minutes == 0L) "${remainder}s" else "$minutes:${remainder.toString().padStart(2, '0')}"
 }
 
+/** A file event's size tag in the shared size format for the app's locale, or null when it is not 0 to 16 GiB. */
 internal fun String.asByteCountLabel(): String? {
     val bytes = toLongOrNull()?.takeIf { it in 0..MAX_FILE_BYTES } ?: return null
-    return when {
-        bytes >= BYTES_PER_MEBIBYTE ->
-            String.format(Locale.ROOT, "%.1f MB", bytes / BYTES_PER_MEBIBYTE.toDouble())
-        bytes >= BYTES_PER_KIBIBYTE ->
-            String.format(Locale.ROOT, "%.1f KB", bytes / BYTES_PER_KIBIBYTE.toDouble())
-        else -> "$bytes B"
-    }
+    return formatFileSize(bytes.toULong(), Locale.getDefault())
 }
 
 private const val SECONDS_PER_MINUTE = 60L
 private const val BYTES_PER_KIBIBYTE = 1_024L
-private const val BYTES_PER_MEBIBYTE = BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE
 private const val MAX_DURATION_SECONDS = 7 * 24 * SECONDS_PER_MINUTE * SECONDS_PER_MINUTE
 private const val MAX_FILE_BYTES = 16L * BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE

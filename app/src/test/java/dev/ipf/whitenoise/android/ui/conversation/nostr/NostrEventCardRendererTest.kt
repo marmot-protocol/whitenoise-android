@@ -1,12 +1,16 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
 
+/** Runs on Robolectric because a file card's size label is formatted with Android's ICU. */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
 class NostrEventCardRendererTest {
     /** Hostile event metadata is bounded and each kind falls back to its typed card. */
     @Test
@@ -50,7 +54,7 @@ class NostrEventCardRendererTest {
         assertEquals("https://cdn.example/video.mp4", video.mediaUrl)
         assertEquals("video/mp4", video.mediaMimeType)
         assertEquals(listOf("2026.8.1"), release.metadata)
-        assertEquals(listOf("audio/ogg", "2.0 KB"), file.metadata)
+        assertEquals(listOf("audio/ogg", "\u20682.0 kB\u2069"), file.metadata)
         assertEquals(NostrEventCardKind.Generic, generic.kind)
         assertEquals("body", generic.summary)
     }

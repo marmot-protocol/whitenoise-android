@@ -48,7 +48,7 @@ class AttachmentProgressDeviceTest {
         render()
         listOf(
             AttachmentTransferStateFfi.QUEUED to "Queued for download",
-            AttachmentTransferStateFfi.DOWNLOADING to "512 B of 1.0 KB",
+            AttachmentTransferStateFfi.DOWNLOADING to "\u2068512 bytes\u2069 of \u20681.0 kB\u2069",
             AttachmentTransferStateFfi.RETRY_SCHEDULED to "Waiting to retry",
             AttachmentTransferStateFfi.VERIFYING_CIPHERTEXT to "Verifying download",
             AttachmentTransferStateFfi.DECRYPTING to "Decrypting download",
@@ -63,8 +63,8 @@ class AttachmentProgressDeviceTest {
             phase.value = AttachmentTransferStateFfi.DOWNLOADING
             total.value = null
         }
-        assertControl("512 B received")
-        composeRule.onNodeWithContentDescription("512 B received").performClick()
+        assertControl("\u2068512 bytes\u2069 received")
+        composeRule.onNodeWithContentDescription("\u2068512 bytes\u2069 received").performClick()
         assertControl("Cancelling download")
         composeRule.onNodeWithContentDescription("Cancelling download").assertHasNoClickAction()
         composeRule.runOnIdle { cancellation.value = AttachmentCancellationState.Unconfirmed }

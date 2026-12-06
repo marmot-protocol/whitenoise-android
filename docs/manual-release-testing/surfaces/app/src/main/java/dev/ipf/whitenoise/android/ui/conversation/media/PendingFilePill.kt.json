@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-001"
         ]
+      },
+      {
+        "surface": "Pending file size line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/PendingFilePill.kt",
+        "anchor": "formatFileSize(sizeBytes.toULong()",
+        "test_ids": [
+          "MED-025"
+        ]
       }
     ]
   },
