@@ -244,6 +244,22 @@ class MainThreadConfinementCoverageTest {
         }
     }
 
+    /** Library tiles decode the sender's thumbhash through the shared helper, which decodes on Default, not Main. */
+    @Test
+    fun libraryTilesDecodeThumbhashesOffMain() {
+        val tile =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalAttachmentCards.kt")
+                .functionBody("GlobalAttachmentTile")
+        assertTrue("library tiles must use the off-main thumbhash helper", "rememberThumbhashImage(" in tile)
+        assertFalse("library tiles must not decode in composition", "Thumbhash.decodeToBitmap" in tile)
+        val helper =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt")
+                .functionBody("rememberThumbhashImage")
+        val offMain = helper.indexOf("withContext(Dispatchers.Default)")
+        assertTrue("the shared helper must switch to Default", offMain >= 0)
+        assertTrue("the decode must run inside that switch", helper.indexOf("Thumbhash.decodeToBitmap") > offMain)
+    }
+
     /** Reader functions in [source] that take a lock or read the preferences instead of the committed snapshot. */
     private fun readersTouchingWriterState(
         source: String,

@@ -53,6 +53,7 @@ internal fun WhiteNoiseAppState.createVoiceNoteSessionOwner(): VoiceNoteSessionO
                 PackageManager.PERMISSION_GRANTED
         },
         startForeground = { VoiceNoteForegroundService.start(appContext, it) },
+        scope = scope,
     )
 }
 
