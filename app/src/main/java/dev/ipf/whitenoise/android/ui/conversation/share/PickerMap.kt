@@ -100,8 +100,7 @@ private fun createPickerMapView(context: Context): MapView {
                     .target(FALLBACK_CENTER)
                     .zoom(PICKER_ZOOM)
                     .build(),
-            )
-            .attributionEnabled(false)
+            ).attributionEnabled(false)
             .logoEnabled(false)
             .compassEnabled(false)
             .rotateGesturesEnabled(false)
