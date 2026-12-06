@@ -68,7 +68,8 @@ internal fun InboundLinkEffect(
             // A key change cancels this read, so a late result cannot act on a newer link or a locked app.
             if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@LaunchedEffect
             // A route or link accepted while this read ran wins, and this link is only consumed (#4186).
-            val outcome = resolveChatLinkOutcome(chatLink, appState).ifStillCurrent(routeGenerations, acceptedAt)
+            val resolved = resolveChatLinkOutcome(chatLink, appState, confirmAccountSwitch = true)
+            val outcome = resolved.ifStillCurrent(routeGenerations, acceptedAt)
             outcome?.let(showChatLinkOutcome)
             // A newer delivery of this link restarted the lookup, and that lookup acknowledges it.
             if (routeGenerations?.linkRequestId != acceptedAt) return@LaunchedEffect
