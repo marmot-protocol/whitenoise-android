@@ -17,6 +17,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -357,19 +358,17 @@ class MediaDownloadHostRegressionTest {
             assertNull(withContext(Dispatchers.IO) { fixture.disk.get(request.cacheKey()) })
         }
 
-    /** A fetch reads the native snapshot once, before its demand, and never polls it while the transfer runs. */
+    /**
+     * A fetch of either priority reads the native snapshot only before its demand and never polls it while the
+     * transfer runs. An interactive demand's own admission check reads it once more on each side of its request.
+     */
     @Test
     fun fetchReadsTheNativeSnapshotOnceBeforeItsDemand() =
         runTest(dispatcher) {
-            val demandsAtEachSnapshot = java.util.concurrent.CopyOnWriteArrayList<Int>()
-            fixture.onNativeSnapshot = { demandsAtEachSnapshot += fixture.automaticDemands.get() }
-            val fetched = async { download(0) }
-            val call = fixture.entered.receive()
-            call.observed.await()
-            call.succeed(bytes(call.reference.fileName))
-            fetched.await()
-
-            assertEquals(listOf(0), demandsAtEachSnapshot)
+            val automatic = AttachmentDownloadPriority.Automatic
+            assertEquals(listOf(0), demandsAtEachSnapshot(fixture, automatic) { download(0, automatic) })
+            val interactive = AttachmentDownloadPriority.Interactive
+            assertEquals(listOf(0, 0, 1), demandsAtEachSnapshot(fixture, interactive) { download(1, interactive) })
         }
 
     /** A production fetch records its request, the native pre-demand snapshot and each later transfer update. */
@@ -700,4 +699,23 @@ class MediaDownloadHostRegressionTest {
         /** A small explicit budget keeps the boundary tests fast while exercising the production read path. */
         const val SMALL_BUDGET_BYTES = 4 * 1024
     }
+}
+
+/** Runs [fetch] to completion through [fixture] and returns [priority]'s demand count at each native snapshot read. */
+private suspend fun TestScope.demandsAtEachSnapshot(
+    fixture: MediaDownloadIntegrationFixture,
+    priority: AttachmentDownloadPriority,
+    fetch: suspend () -> Unit,
+): List<Int> {
+    val demands =
+        if (priority == AttachmentDownloadPriority.Automatic) fixture.automaticDemands else fixture.explicitDemands
+    val counts = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    fixture.onNativeSnapshot = { counts += demands.get() }
+    val fetched = async { fetch() }
+    val call = fixture.entered.receive()
+    call.observed.await()
+    call.succeed(ByteArray(1024) { it.toByte() })
+    fetched.await()
+    fixture.onNativeSnapshot = {}
+    return counts.toList()
 }
