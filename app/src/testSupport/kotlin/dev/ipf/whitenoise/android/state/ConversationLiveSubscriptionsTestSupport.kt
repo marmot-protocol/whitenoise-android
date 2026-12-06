@@ -151,6 +151,20 @@ internal class ScriptedConversationTimelineSubscription(
         return forwardsOutcomes.removeFirstOrNull() ?: Advanced(forwardsPage)
     }
 
+    /** Windows handed to successive returns to the latest; once the script runs dry, a native not-ready reply. */
+    val latestReplies = mutableListOf<InstalledConversationWindow>()
+
+    val returnToLatestCallCount: Int
+        get() = lifecycleEvents.count { it == "returnToLatest" }
+
+    /** Installs the next scripted latest window, as a real handle does before its reply, and returns its page. */
+    override suspend fun returnToLatest(): TimelinePageFfi? {
+        lifecycleEvents += "returnToLatest"
+        val latest = latestReplies.removeFirstOrNull() ?: return null
+        installedWindow = latest
+        return latest.page
+    }
+
     /** Returns the next scripted exact-message jump result. */
     override suspend fun jumpToMessage(messageIdHex: String): ConversationJumpOutcome {
         lifecycleEvents += "jumpToMessage"

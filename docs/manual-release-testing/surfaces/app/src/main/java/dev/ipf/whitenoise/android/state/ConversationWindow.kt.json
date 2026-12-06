@@ -44,6 +44,14 @@
         "test_ids": [
           "CON-003"
         ]
+      },
+      {
+        "surface": "Whether MDK's conversation window follows the newest message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationWindow.kt",
+        "anchor": "val followsLatest: Boolean",
+        "test_ids": [
+          "CON-077"
+        ]
       }
     ]
   },

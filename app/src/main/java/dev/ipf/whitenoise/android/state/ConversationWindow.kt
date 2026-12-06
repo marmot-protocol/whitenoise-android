@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.ConversationCapabilitiesFfi
 import dev.ipf.marmotkit.ConversationHeaderFfi
@@ -76,6 +77,17 @@ internal class ConversationWindowState {
 
     /** Whether MDK lets the viewer send here; true while no window frame exists. */
     val allowsSend: Boolean get() = capabilities?.canSend != false
+
+    /**
+     * Whether MDK's window follows the newest message, so new rows join it live. A window opened at the first
+     * unread message or moved by paging holds new rows back, reporting more after, until it returns to the latest
+     * (#4805). True before any frame, and on seams without a window, so nothing asks them to return.
+     */
+    val followsLatest: Boolean
+        get() =
+            frame?.anchor?.kind.let { kind ->
+                kind == null || kind == ConversationAnchorKindFfi.LATEST || kind == ConversationAnchorKindFfi.EMPTY
+            }
 
     /** The revision-safe selected draft that opened with, or last replaced in, this window. */
     val selectedDraft: SelectedMessageDraftFfi? get() = frame?.draft

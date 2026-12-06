@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.ConversationAnchorKindFfi
+import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
@@ -25,6 +27,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.InstalledConversationWindow
+import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
@@ -38,6 +42,7 @@ import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -124,6 +129,21 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
     }
 
+    /**
+     * A window MDK opened parked at the first unread message holds every new row back, reporting more after, until it
+     * returns to the latest. The reader sitting on the newest message gets it returned before anything is sent, so
+     * neither their own sends nor arrivals wait for a newer page with the control shown over them (#4805).
+     */
+    @Test
+    fun aParkedWindowAtTheNewestMessageReturnsToTheLatest() {
+        mountAtLiveTail(openedParked = true)
+        val shown = framesShowingJump(frames = 30) {}
+        val scripted = checkNotNull(timeline)
+        assertEquals("the parked window must return to the latest once", 1, scripted.returnToLatestCallCount)
+        assertTrue(checkNotNull(controller).window.followsLatest)
+        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+    }
+
     /** Runs [action], then advances [frames] frames, returning the frame numbers on which the control was present. */
     private fun framesShowingJump(
         frames: Int = 90,
@@ -182,11 +202,14 @@ class ConversationJumpToNewestRouteCoverageTest {
         text: String,
     ): TimelineMessageRecordFfi = timelineRecord(id, 150uL, text).copy(direction = "sent")
 
-    /** Mounts the live route with motion on and settles it at its live tail. */
-    private fun mountAtLiveTail(): Context {
+    /**
+     * Mounts the live route with motion on and settles it at its live tail. [openedParked] opens MDK's window at the
+     * first unread message rather than following the latest.
+     */
+    private fun mountAtLiveTail(openedParked: Boolean = false): Context {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        val conversation = createConversation()
+        val conversation = createConversation(openedParked)
         mount(conversation, evidence)
         composeRule.waitForIdle()
         composeRule.waitUntil(5_000) { evidence.viewport?.mode is ConversationScrollMode.FollowingTail }
@@ -207,14 +230,23 @@ class ConversationJumpToNewestRouteCoverageTest {
         }
     }
 
-    /** Builds a live controller over 60 history rows whose scripted publisher accepts every send as pending. */
-    private fun createConversation(): ConversationController {
+    /**
+     * Builds a live controller over 60 history rows whose scripted publisher accepts every send as pending. An
+     * [openedParked] window starts at the first unread message and returns to the latest when asked.
+     */
+    private fun createConversation(openedParked: Boolean): ConversationController {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         history +=
             List(60) { index ->
                 timelineRecord((index + 1).toString(16).padStart(64, '0'), (index + 1).toULong(), "History $index")
             }
         val scripted = ScriptedConversationTimelineSubscription(timelinePage(*history.toTypedArray()))
+        if (openedParked) {
+            val page = timelinePage(*history.toTypedArray())
+            scripted.installedWindow =
+                InstalledConversationWindow(page, windowFrame(ConversationAnchorKindFfi.FIRST_UNREAD))
+            scripted.latestReplies += InstalledConversationWindow(page, windowFrame(ConversationAnchorKindFfi.LATEST))
+        }
         timeline = scripted
         val subscriptions = ScriptedConversationLiveSubscriptions(listOf(scripted), conversationTimelineTestGroup())
         val appState = conversationTimelineTestAppState(subscriptions.subscriptions)
@@ -286,6 +318,10 @@ class ConversationJumpToNewestRouteCoverageTest {
         }
     }
 }
+
+/** A window sidecar whose MDK anchor outcome is [kind]. */
+private fun windowFrame(kind: ConversationAnchorKindFfi) =
+    MarmotWindowTestFakes.conversationFrame("Jump route").copy(anchor = ConversationAnchorOutcomeFfi(kind, 0u))
 
 /** Parses [text] as one paragraph with a soft break between its lines. */
 private fun jumpRouteParagraph(text: String): MarkdownDocumentFfi =
