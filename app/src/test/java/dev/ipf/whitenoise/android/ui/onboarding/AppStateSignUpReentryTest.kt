@@ -174,10 +174,13 @@ class AppStateSignUpReentryTest {
     @Test
     fun teardownDuringSetupWaitStopsTheFormWithoutPublishing() {
         val f = SetupWaitFixture { AccountSetupReadinessFfi.PUBLISHING }
+        // A wait that ignored the teardown would expire into PublishFailed instead.
+        f.signUp.setupWaitTimeoutMillis = 1_000
         f.controller.submit(SignUpProfileDraft("Alice", "About"))
         idleUntil { f.readinessReads.get() > 0 }
         f.app.wipeInProgress = true
-        idleUntil { f.controller.stage == SignUpStage.OwnerChanged }
+        idleUntil { f.controller.stage == SignUpStage.OwnerChanged || f.controller.stage == SignUpStage.PublishFailed }
+        assertEquals(SignUpStage.OwnerChanged, f.controller.stage)
         assertEquals(1, f.creations.get())
         assertEquals(0, f.publications.get())
     }
