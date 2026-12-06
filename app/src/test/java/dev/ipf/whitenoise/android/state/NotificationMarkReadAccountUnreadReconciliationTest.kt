@@ -64,9 +64,10 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
     private val backgroundChatListCalls = AtomicInteger(0)
     private val activeChatListCalls = AtomicInteger(0)
 
-    private fun fixture() =
+    private fun fixture(emitStartupNotification: Boolean = true) =
         NotificationBootstrapTestFixture(
             context = appContext,
+            emitStartupNotification = emitStartupNotification,
             accounts =
                 listOf(
                     account(ACTIVE_ACCOUNT, ACTIVE_ACCOUNT_ID),
@@ -348,7 +349,8 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
     @Test
     fun failedUnreadReadsLogNoFailureDetailOrAccount() =
         runTest {
-            withFixture { fixture ->
+            // No startup notification, so every app-state line below comes from the refresh.
+            withFixture(emitStartupNotification = false) { fixture ->
                 val appState = fixture.appState
                 fixture.bootstrapAndRefresh()
                 backgroundChatListFailure = RuntimeException("private detail")
@@ -357,11 +359,7 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
                 pumpingMainLooper { appState.refreshAccountUnreadCounts() }
 
                 // The refresh logs exactly the two fixed failure lines, with no throwable, so no other line can leak.
-                // The bootstrap's own startup notification may still log its candidate and timing lines.
-                val logs =
-                    ShadowLog.getLogsForTag("DMAppState").filterNot { entry ->
-                        STARTUP_NOTIFICATION_LOGS.any { entry.msg.startsWith(it) }
-                    }
+                val logs = ShadowLog.getLogsForTag("DMAppState")
                 assertEquals(
                     listOf("account unread refresh failed", "account unread summary refresh failed"),
                     logs.map { it.msg }.sorted(),
@@ -371,8 +369,11 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
         }
 
     /** Closes each fixture even when an assertion or awaited production callback fails. */
-    private suspend fun withFixture(block: suspend (NotificationBootstrapTestFixture) -> Unit) {
-        val fixture = fixture()
+    private suspend fun withFixture(
+        emitStartupNotification: Boolean = true,
+        block: suspend (NotificationBootstrapTestFixture) -> Unit,
+    ) {
+        val fixture = fixture(emitStartupNotification)
         try {
             block(fixture)
         } finally {
@@ -503,8 +504,5 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
         val BACKGROUND_ACCOUNT_ID = "bb".repeat(32)
         val GROUP_ID = "cd".repeat(32)
         val MESSAGE_ID = "ef".repeat(32)
-
-        /** Prefixes of the lines the fixture's startup notification logs, unrelated to the unread refresh. */
-        val STARTUP_NOTIFICATION_LOGS = listOf("notification candidate ", "notification timing ")
     }
 }

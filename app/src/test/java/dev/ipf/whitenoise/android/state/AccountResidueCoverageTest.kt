@@ -314,9 +314,10 @@ class AccountResidueCoverageTest {
     }
 
     /**
-     * Cleaner steps no behavior test catches when dropped: the wipe purges the account's sources, plain sign-out
-     * cancels its notification actions, and retention keeps the avatar sweep, the empty-device routing clear and the
-     * account-list fence. `AccountResidueCleanupTest` owns the remaining steps and their order.
+     * Cleaner steps no behavior test catches by assertion when dropped: the wipe purges the account's sources, plain
+     * sign-out cancels its notification actions, and retention keeps the avatar sweep, the wipe-cleanup retry, the
+     * absent-account removal under the account-list fence and the empty-device routing clear.
+     * `AccountResidueCleanupTest` owns the remaining steps and their order.
      */
     @Test
     fun cleanersKeepTheirUntestedSteps() {
@@ -325,27 +326,39 @@ class AccountResidueCoverageTest {
         val retained = cleaner.functionBody("scheduleAccountResidueReconciliation")
         listOf(
             "scheduleDisplayAvatarAccountReconciliation(",
+            "retryAccountWipeCleanup(accounts, accountListToken)",
             "accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }",
             "conversationNotificationRouting.forgetAll()",
         ).forEach { assertTrue(it, it in retained) }
     }
 
     /**
-     * Wipe receipt steps no behavior test catches when broken: a refused wipe disarms its cleanup record, the media
-     * wipe finishes cleanup as a confirmed removal, a recorded wipe forgets an unrecorded removal, activation runs the
-     * cleanup gate, a foreign share URI counts as deleted, and cleanup reads its record first.
+     * Wipe receipt steps no behavior test catches by assertion through the production call site: the cleanup record
+     * is durable before native removal, a refused wipe disarms it, the media wipe finishes cleanup as a confirmed
+     * removal, a recorded wipe forgets an unrecorded removal, cleanup reads its record first and checks its
+     * account-list fence under the lock, the retry confirms removal and passes that fence, activation runs the cleanup
+     * gate, and a foreign share URI counts as deleted.
      * `AccountWipePrivateCleanupTest` and `AccountWipeShareCleanupFaultTest` own the rest of the receipt by behavior.
      */
     @Test
     fun wipeCleanupKeepsItsUntestedSteps() {
         val wipe = appState.functionBody("finishRevokedAccountWipe")
+        val prepare = wipe.indexOf("prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)")
+        assertTrue(
+            "the cleanup record must be durable before native removal",
+            prepare in 0 until wipe.indexOf("wipeAccountAndPurgeVoiceDrafts(wipedRef)"),
+        )
         assertTrue("discardRejectedAccountWipeCleanup(wipedRef, retireSession)" in wipe)
         val media = sources.getValue("state/AppStateMediaWipe.kt").functionBody("wipeDecryptedMediaFromDisk")
         assertTrue("AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)" in media)
         val cleanup = sources.getValue("state/AccountWipePrivateCleanup.kt")
-        val prepare = cleanup.functionBody("prepareAccountWipeCleanup")
-        assertTrue("if (recorded) unrecordedAccountWipeRemovals -= accountRef" in prepare)
-        assertTrue("journal.pendingFor(cleanup.account)" in cleanup.functionBody("finishAccountWipeCleanup"))
+        val prepareBody = cleanup.functionBody("prepareAccountWipeCleanup")
+        assertTrue("if (recorded) unrecordedAccountWipeRemovals -= accountRef" in prepareBody)
+        val drafts = cleanup.functionBody("finishAccountWipeCleanup")
+        assertTrue("journal.pendingFor(cleanup.account)" in drafts)
+        // The retry confirms removal and passes its account-list fence, which is checked under the cleanup lock.
+        assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
+        assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)" in cleanup)
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
         val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
         assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
