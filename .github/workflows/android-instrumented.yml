@@ -158,6 +158,7 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/PrivateContactAvatarLoader.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/audio/AttachmentPcmDecoderDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/ProfileImageDialSafetyIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentOpenDispatchDeviceTest.kt'

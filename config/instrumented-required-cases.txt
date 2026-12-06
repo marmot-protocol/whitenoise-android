@@ -239,6 +239,10 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedAttachmentPlayerDeviceTest#quar
 # Unchanged-corpus production startup, unpaced throughput and separate memory observations.
 dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measureProductionCostsOnUnchangedCorpus
 
+# NIP-55 signer pin reads real PackageManager signing certificates and fails closed.
+dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#savedPinMatchesIndependentPackageManagerDigestAndIsStable
+dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#bindingRecordedForAnotherPackagesCertificateIsRefused
+dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#missingPackageFailsClosed
 # #4795: the largest-attachments screen holds FLAG_SECURE on the real activity window while Screen security is on.
 dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsSecureFlagAndroidTest#windowIsSecureWhileScreenSecurityIsOnAndClearsWhenTheScreenLeaves
 dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsSecureFlagAndroidTest#windowStaysUnsecuredWhileScreenshotsAreAllowedAndFollowsTheSetting

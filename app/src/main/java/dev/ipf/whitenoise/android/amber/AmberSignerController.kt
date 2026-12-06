@@ -74,7 +74,9 @@ class AmberSignerController(
                 trustedSignerPackageFailureReason(handledPackage, parsed.packageName)?.let { reason ->
                     throw MarmotKitException.Runtime(reason)
                 }
-                Nip55.saveSignerPackage(appContext, checkNotNull(handledPackage))
+                if (!Nip55.saveSignerPackage(appContext, checkNotNull(handledPackage))) {
+                    throw MarmotKitException.Runtime("could not verify the signer app")
+                }
                 parsed.pubkey
             }
             ActivityResultOutcome.Rejected -> throw MarmotKitException.ExternalSignerRejected()
