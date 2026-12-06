@@ -14,9 +14,25 @@ import java.io.File
  * `VideoCacheAvailabilityTest` and `VideoTileCacheProbeReadinessTest` (video cache probing), `DownloadNeverOpensTest`
  * and `ConversationVoiceDownloadAnchorScreenshotTest` (image and voice download promotion), `MediaTileLifecycleTest`
  * (the opening label), `MediaDownloadHostRegressionTest` and `CachedAttachmentPlaintextBoundedReadTest` (read
- * budgets), `MediaImageBubbleLatencyTest` (durable source leases) and `MessageAttachmentSaveTest` (retained documents).
+ * budgets), and `MediaImageBubbleLatencyTest` (durable source leases).
  */
 class AttachmentDownloadProductionWiringTest {
+    /** Retained-file disk validation runs inside the cache probe's IO context, before returning to Main. */
+    @Test
+    fun videoCacheEffectValidatesRetainedFilesOnIo() {
+        val effect =
+            source("MediaVideoCache.kt")
+                .substringAfter("internal fun rememberCachedVideoAttachmentFileState(")
+                .substringBefore("/** Keeps a resolver")
+                .normalized()
+
+        assertTrue(
+            "Retained-file validation must run before IO exits",
+            "withContext(Dispatchers.IO) { val probed = probe(context, messageIdHex, attachmentIndex, reference) " +
+                "probed to validatedAttachmentCacheFile(expectedFile) }" in effect,
+        )
+    }
+
     /** Clearing an invalid retained file restarts the viewer resolver, while playback failure still requires Retry. */
     @Test
     fun viewerCacheInvalidationRestartsOnlyAdmittedMaterialization() {
@@ -46,7 +62,7 @@ class AttachmentDownloadProductionWiringTest {
     }
 
     /**
-     * Video taps promote their download, the image bubble's intent survives a sourceEpoch upgrade, and each surface
+     * Video taps promote their download, image intents survive a sourceEpoch upgrade, and each surface
      * restores only the reader's own download that MDK still holds parked for storage when its chat is reopened.
      */
     @Test
@@ -58,6 +74,8 @@ class AttachmentDownloadProductionWiringTest {
         val bubble = source("MediaImageBubbles.kt").functionBody("MediaImageBubble")
         assertTrue("intentIdentity = \"\$key#\$attachmentIndex\"" in bubble)
         assertTrue("decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch)" in bubble)
+        val tile = source("MediaImageBubbles.kt").functionBody("MediaImageGridTile")
+        assertTrue("intentIdentity = \"\$messageIdHex#\$attachmentIndex\"" in tile)
         assertEquals(4, occurrences(video, "afterInteractiveRequest()"))
         assertEquals(2, occurrences(video, "persistedAttachmentDownloadEffect("))
         assertEquals(1, occurrences(image, "restoreParkedDownloadOnEntry("))
@@ -138,6 +156,21 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue(
             "A terminal worker failure must clear persisted interactive priority",
             retryDecision >= 0 && terminalCleanup > retryDecision && terminalFailure > terminalCleanup,
+        )
+    }
+
+    /** Guards retained outgoing documents against bypassing transfer and encrypted-cache bookkeeping. */
+    @Test
+    fun retainedDocumentOpenStillUsesTransferCoordinator() {
+        val access = source("MediaFileAccess.kt").normalized()
+        val retainedBranch =
+            access
+                .substringAfter("if (retained != null)")
+                .substringBefore("} else {")
+
+        assertTrue(
+            "Retained outgoing documents must preserve transfer state and encrypted-cache seeding",
+            "requestAttachmentTransfer(" in retainedBranch && "retainedPlaintext = retained" in retainedBranch,
         )
     }
 

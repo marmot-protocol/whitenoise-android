@@ -48,7 +48,7 @@ class MediaViewerContentBoundsCoverageTest {
     /**
      * Decoded images fill their fitted source rectangle with fractional source size intact, and the video surface fits.
      * `ImageViewerAspectTest` owns the fit geometry, `MediaViewerScreenshotTest` the pending frame, and
-     * `MediaViewerVideoControlsScreenshotTest` the viewer's own controls replacing the native controller.
+     * `MediaViewerVideoControlsScreenshotTest` the shared surface's own controls replacing the native controller.
      */
     @Test
     fun everyViewerSurfaceFitsTheWholeFrame() {
@@ -69,8 +69,17 @@ class MediaViewerContentBoundsCoverageTest {
             "scaleY = fit.baseHeight / measuredHeight" in viewport,
         )
 
-        val factory = source("VideoViewerControls.kt").functionBody("viewerPlayerView")
+        val controls = source("VideoViewerControls.kt")
+        val factory = controls.functionBody("viewerPlayerView")
         assertEquals(listOf("RESIZE_MODE_FIT"), Regex("""RESIZE_MODE_\w+""").findAll(factory).map { it.value }.toList())
+        assertTrue(
+            "the viewer surface must build its player through the shared factory",
+            "viewerPlayerView(ctx, player)" in controls.functionBody("VideoViewerSurface"),
+        )
+        assertTrue(
+            "the viewer page must render the shared surface",
+            "VideoViewerSurface(" in source("MediaVideoViewer.kt").functionBody("VideoViewerPage"),
+        )
     }
 
     /** A current video page shows and hides its controls with the chrome through one visibility state. */
