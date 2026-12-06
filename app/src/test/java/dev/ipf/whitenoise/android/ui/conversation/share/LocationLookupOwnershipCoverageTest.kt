@@ -16,12 +16,14 @@ class LocationLookupOwnershipCoverageTest {
     /** A manual pan retires the lookup before it records the user's selection. */
     @Test
     fun manualPanRetiresTheOutstandingLookup() {
-        val onScroll = picker.functionBody("onScroll")
-        assertTrue("a manual pan must retire the lookup", "lookups.retire()" in onScroll)
+        val onUserPan = picker.functionBody("onUserPan")
+        assertTrue("a manual pan must retire the lookup", "lookups.retire()" in onUserPan)
         assertTrue(
             "the lookup is retired before the manual selection is recorded",
-            onScroll.indexOf("lookups.retire()") < onScroll.indexOf("selectedCenter ="),
+            onUserPan.indexOf("lookups.retire()") < onUserPan.indexOf("selectedCenter ="),
         )
+        val map = appModuleSource("$SHARE/PickerMap.kt").functionBody("PickerMap")
+        assertTrue("only a user gesture counts as a manual pan", "REASON_API_GESTURE" in map)
     }
 
     /** An explicit locate ends any fling or animation, then publishes only through the owner. */
@@ -30,11 +32,12 @@ class LocationLookupOwnershipCoverageTest {
         val locate = picker.functionBody("centerOnCurrent")
         val start = locate.indexOf("lookups.start(")
         assertTrue("locate goes through the owner", start >= 0)
-        assertTrue("a fling cannot retire the new request", locate.indexOf("stopPanning()") in 0 until start)
         assertTrue(
-            "an animation cannot retire the new request",
-            locate.indexOf("stopAnimation(false)") in 0 until start,
+            "a fling or animation cannot retire the new request",
+            locate.indexOf("camera.stopMotion()") in 0 until start,
         )
+        val controller = appModuleSource("$SHARE/PickerMap.kt").functionBody("stopMotion")
+        assertTrue("stopping motion cancels every camera transition", "cancelTransitions()" in controller)
         assertFalse("no lookup is launched outside the owner", "scope.launch" in picker)
     }
 

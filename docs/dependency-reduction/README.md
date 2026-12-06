@@ -1,8 +1,8 @@
 # Retained presentation dependencies
 
-The [map dependency decision proposal](map-dependency-decision.md) records the
-current osmdroid boundary, temporary containment, a maintained replacement
-candidate and the product/privacy and qualification gates for #3258.
+The [map dependency decision](map-dependency-decision.md) records why the
+location picker moved from the archived osmdroid to MapLibre Native, and the
+privacy limits on its tile requests (#3258).
 
 The local icon source set contains the 105 glyphs currently used by production and
 tests plus AndroidX's vector helper from 1.7.8. The two source archives and their
