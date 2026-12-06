@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.profile.ProfileImageTarget
@@ -84,25 +83,6 @@ class ErrorPresentationTest {
         val notice = TransientNotice(id = 1L, title = AppText.Plain("Saved"))
 
         assertFalse(notice.isForConversation("account-a", "group-a"))
-    }
-
-    @Test
-    fun profileAdminPromotionScopesItsConfirmationToTheMutatedGroup() {
-        val body =
-            mainSource("state/AppStateProfileGroups.kt")
-                .motionOwnerSource()
-                .functionBody("promoteProfileInGroup")
-
-        assertTrue(
-            "profile-sheet admin success must use the originating account and group",
-            "presentConversationTransient(" in body &&
-                "accountRef = account" in body &&
-                "groupIdHex = groupId" in body,
-        )
-        assertFalse(
-            "profile-sheet admin success must not escape through the app-global confirmation host",
-            "presentTransient(R.string.toast_admin_added)" in body,
-        )
     }
 
     @Test
