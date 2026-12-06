@@ -30,8 +30,10 @@ internal object OutgoingMediaNames {
             },
         )
 
-    fun randomFileName(extension: String): String =
-        "capture_${java.lang.Long.toUnsignedString(random.nextLong())}.$extension"
+    fun randomFileName(extension: String): String {
+        val suffix = java.lang.Long.toUnsignedString(random.nextLong())
+        return "capture_$suffix.$extension"
+    }
 }
 
 /**
@@ -87,10 +89,10 @@ internal object DocumentImageSniff {
             ?: "image/heif".takeIf { isIsoBmffImage(header) }
             ?: "image/tiff".takeIf { isTiff(header) }
 
-    /** Whether [header] is a complete ISO BMFF file type box naming a still or sequence image brand. */
+    /** Whether [header] is a complete ISO BMFF file type box naming a still image brand (sequences stay raw). */
     private fun isIsoBmffImage(header: ByteArray): Boolean =
         MediaPipeline.isIsoBmff(header) &&
-            MediaPipeline.isoBmffAnimationStatus(header) != ImageAnimationStatus.INDETERMINATE
+            MediaPipeline.isoBmffAnimationStatus(header) == ImageAnimationStatus.STATIC
 
     private fun isTiff(header: ByteArray): Boolean =
         header.size >= TIFF_MAGIC_BYTES &&

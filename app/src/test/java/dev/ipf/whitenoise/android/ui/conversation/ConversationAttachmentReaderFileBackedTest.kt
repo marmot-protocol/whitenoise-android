@@ -162,7 +162,8 @@ class ConversationAttachmentReaderFileBackedTest {
 
             val outcome = reader().readPickedImages(listOf(first, second), budget, inMemoryBytesBudget = 0)
 
-            assertTrue(outcome.attachments.single().fileName.matches(Regex("capture_\\d+\\.mp4")))
+            val videoName = outcome.attachments.single().fileName
+            assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
             assertTrue(outcome.albumOverflowed)
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }
             assertTrue("the refused video leaves no snapshot", uploadSources.list().orEmpty().isEmpty())
@@ -209,7 +210,8 @@ class ConversationAttachmentReaderFileBackedTest {
 
             val outcome = reader().readPickedImages(listOf(large, small), budget, inMemoryBytesBudget = 1024)
 
-            assertTrue(outcome.attachments.single().fileName.matches(Regex("capture_\\d+\\.mp4")))
+            val videoName = outcome.attachments.single().fileName
+            assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
             assertTrue("the small video's 1024 bytes do not fit beside the 4096 still owed", outcome.storageUnavailable)
             assertFalse(outcome.albumOverflowed)
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }

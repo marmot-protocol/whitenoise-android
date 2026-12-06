@@ -232,8 +232,11 @@ class DocumentUploadPrivacyCoverageTest {
                     byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
                         "mif1heic".encodeToByteArray() + ByteArray(64)
                 val opaque = pick("IMG_0001.heic", "application/octet-stream", heic, heic.size.toLong())
-                val refused = send(listOf(opaque), expectedUploads = 0)
-                assertTrue("never reaches MDK: ${refused.uploads.keys}", refused.uploads.isEmpty())
+                val sent = send(listOf(opaque), expectedUploads = 1)
+                assertTrue(
+                    "only a re-encoded image reaches MDK: ${sent.uploads.keys}",
+                    sent.uploads.none { (name, bytes) -> name.endsWith(".heic") || bytes.contentEquals(heic) },
+                )
             } finally {
                 Dispatchers.resetMain()
             }

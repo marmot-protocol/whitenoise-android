@@ -27,7 +27,7 @@ class OutgoingMediaNamesTest {
     fun documentSniffRecognizesHeicAvifAndTiffStills() {
         fun ftyp(brand: String) =
             byteArrayOf(0, 0, 0, 24) + "ftyp$brand".encodeToByteArray() + ByteArray(4) +
-                "mif1$brand".encodeToByteArray()
+                "$brand$brand".encodeToByteArray()
         val tiffLittle = byteArrayOf(0x49, 0x49, 0x2A, 0, 8, 0, 0, 0)
         val tiffBig = byteArrayOf(0x4D, 0x4D, 0, 0x2A, 0, 0, 0, 8)
         val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)

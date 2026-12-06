@@ -629,8 +629,7 @@ private class DisplayNameProvider(
         selectionArgs: Array<out String>?,
         sortOrder: String?,
         cancellationSignal: CancellationSignal?,
-    ): Cursor? =
-        MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(name)) }
+    ): Cursor? = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(name)) }
 
     override fun getType(uri: Uri): String? = null
 
