@@ -135,7 +135,7 @@ class NotificationReplyDraftNavigationTest {
         NotificationNavigation.parse(
             intent,
             isTrustedTargetSignature = tokens::isValidTarget,
-            isTrustedTapToken = tokens::isValid,
+            isTrustedTapToken = tokens::isValidForTarget,
         )
 
     private companion object {

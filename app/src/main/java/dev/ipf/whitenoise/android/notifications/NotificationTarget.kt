@@ -480,7 +480,8 @@ object NotificationNavigation {
         intent: Intent?,
         importReplyDraft: Boolean = true,
         isTrustedTargetSignature: (String, String?, NotificationTarget) -> Boolean = { _, _, _ -> false },
-        isTrustedTapToken: (notificationKey: String, tapToken: String?) -> Boolean = { _, _ -> false },
+        isTrustedTapToken: (notificationKey: String, tapToken: String?, target: NotificationTarget) -> Boolean =
+            { _, _, _ -> false },
     ): NotificationTarget? {
         intent ?: return null
         val notificationKey = notificationKeyFrom(intent) ?: return null
@@ -505,17 +506,18 @@ object NotificationNavigation {
                         },
                 )
         } else {
-            target.takeIf { isTrustedNotificationTap(notificationKey, token, isTrustedTapToken) }
+            target.takeIf { isTrustedNotificationTap(notificationKey, token, target, isTrustedTapToken) }
         }
     }
 
     internal fun isTrustedNotificationTap(
         notificationKey: String?,
         tapToken: String?,
-        isTrustedTapToken: (notificationKey: String, tapToken: String?) -> Boolean,
+        target: NotificationTarget,
+        isTrustedTapToken: (notificationKey: String, tapToken: String?, target: NotificationTarget) -> Boolean,
     ): Boolean {
         val key = notificationKey?.takeIf { it.isNotBlank() } ?: return false
-        return isTrustedTapToken(key, tapToken)
+        return isTrustedTapToken(key, tapToken, target)
     }
 
     internal fun notificationKeyFrom(intent: Intent): String? {

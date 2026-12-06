@@ -167,6 +167,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ExternalShareFixtureContentsDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/PinnedConversationShortcutsDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/PrivateSharePlatformPersistenceDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationTapAccountBindingDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HostTimingConsentDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/NostrEventPreviewProcessRecreationFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupSelfProfilePresentationFfiIntegrationTest.kt'

@@ -17,7 +17,6 @@ internal fun parseNotificationTarget(
         intent,
         importReplyDraft = !retainPendingShareOnRecreation,
         isTrustedTargetSignature = tokens::isValidTarget,
-    ) { notificationKey, tapToken ->
-        tokens.isValid(notificationKey, tapToken)
-    }
+        isTrustedTapToken = tokens::isValidForTarget,
+    )
 }
