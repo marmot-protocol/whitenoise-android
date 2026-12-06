@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/res/xml/backup_rules.xml",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Android platform backup domain exclusions",
+        "source": "app/src/main/res/xml/backup_rules.xml",
+        "anchor": "<full-backup-content>",
+        "test_ids": [
+          "SET-073"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
