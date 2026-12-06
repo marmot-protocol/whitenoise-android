@@ -59,14 +59,16 @@ class ReceivedContactIntentsTest {
         assertEquals("a@b.c", contact.email)
     }
 
-    /** A capped contact still recognizes the sender's full-length generated caption, so no duplicate text shows. */
-    @Test fun cappedContactStillMatchesFullLengthCaption() {
+    /** A capped name cannot prove a caption is generated, so text typed after a full-cap name stays visible. */
+    @Test fun cappedContactNeverHidesCaptionText() {
         val longName = "N".repeat(MAX_VCARD_FIELD_LENGTH + 44)
         val card = "BEGIN:VCARD\nVERSION:4.0\nFN:$longName\nTEL:+123456\nEND:VCARD\n"
         val contact = parseSingleVCard(card.toByteArray())!!
         assertEquals(MAX_VCARD_FIELD_LENGTH, contact.name!!.length)
-        assertTrue(isContactShareCaption("$longName\n+123456", contact))
-        assertFalse(isContactShareCaption("Call $longName\n+123456", contact))
+        val capName = longName.take(MAX_VCARD_FIELD_LENGTH)
+        assertFalse(isContactShareCaption("$capName see you at noon\n+123456", contact))
+        assertFalse(isContactShareCaption("$longName\n+123456", contact))
+        assertTrue(isContactShareCaption("$capName\n+123456", contact))
     }
 
     /** Padding is trimmed before the cap, so a short value after long whitespace still validates. */
