@@ -283,20 +283,22 @@ class VoiceNoteSessionOwnerTest {
     fun chatRowsNeverWalkTheDraftStoreBeforeTheIndexLoads() =
         runTest {
             leaveDraft(chat)
-            var scans = 0
-            val counting =
-                VoiceDraftStore(folder.root) {
-                    scans++
-                    false
+            var walks = 0
+            // Every walk of the draft store lists its root, so counting root listings counts walks.
+            val root =
+                object : File(folder.root.path) {
+                    override fun listFiles(): Array<File>? = super.listFiles().also { walks++ }
                 }
-            val restarted = Fixture(this, store = counting)
+            val restarted = Fixture(this, store = VoiceDraftStore(root))
 
             assertEquals(VoiceNoteActivity.None, restarted.owner.activity(chat))
-            assertEquals("a row read must not walk the store", 0, scans)
+            assertEquals("a row read must not walk the store", 0, walks)
             assertTrue("an unloaded index is unknown to eviction", restarted.owner.hasCaptureOrDraft(otherChat))
             runCurrent()
-            assertTrue("the index walk ran on its own dispatcher", scans > 0)
+            assertEquals("the index loads with one walk", 1, walks)
             assertEquals(VoiceNoteActivity.Draft, restarted.owner.activity(chat))
+            assertEquals(VoiceNoteActivity.None, restarted.owner.activity(otherChat))
+            assertEquals("row reads after the load use the published index", 1, walks)
             assertFalse("a loaded index answers absence", restarted.owner.hasCaptureOrDraft(otherChat))
             restarted.release()
         }
