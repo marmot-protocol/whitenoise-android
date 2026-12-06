@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -292,7 +293,9 @@ private fun DiagnosticsDisclosure(appState: WhiteNoiseAppState) {
  * The acknowledged export, from staging one archive through to the destination the reader picks.
  *
  * [export] belongs to the app state, so staging and the document write report to whichever composition is showing
- * when they end; the archive handed to the document picker is saved with the picker's own launcher instead.
+ * when they end; the archive handed to the document picker is saved with the picker's own launcher instead. That
+ * launcher's result reaches only this composition or its recreation, so leaving composition with the picker open
+ * releases the claim — a recreation's result claims it again for the write.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -309,6 +312,8 @@ private fun AuditLogExportFlow(
     // The archive the open document picker will write. Saved as a path, like the launcher's own request, so the
     // picker's result still finds it after the process restarts behind the picker.
     var pickerArchivePath by rememberSaveable { mutableStateOf<String?>(null) }
+    // Reads the saved state itself, so a picker opened in the frame the screen leaves still releases its claim.
+    DisposableEffect(export) { onDispose { if (pickerArchivePath != null) export.finish() } }
     val saveLauncher =
         rememberLauncherForActivityResult(createDocument) { uri ->
             val archive = pickerArchivePath?.let { File(it) }

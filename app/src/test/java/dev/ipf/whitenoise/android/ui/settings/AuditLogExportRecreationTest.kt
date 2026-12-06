@@ -7,6 +7,9 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -42,7 +45,8 @@ import java.util.concurrent.TimeUnit
 /**
  * An audit-log export runs on the app-lifetime mutation scope, so it must report back to whichever Diagnostics
  * screen is showing when it ends: an Activity recreation mid-export still opens the destination picker and frees
- * the rows, and a process restart never restores an export with no job behind it (#4853).
+ * the rows, a picker left open when the screen leaves never strands the rows, and a process restart never
+ * restores an export with no job behind it (#4853).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -55,6 +59,7 @@ class AuditLogExportRecreationTest {
     private val picker = RecordingPicker()
     private val restoration = StateRestorationTester(composeRule)
     private lateinit var appState: WhiteNoiseAppState
+    private var diagnosticsShown by mutableStateOf(true)
 
     /** Releases any blocked native read so a failed test cannot strand the mutation scope. */
     @After
@@ -103,6 +108,42 @@ class AuditLogExportRecreationTest {
         assertTrue("The archive reached the picked document", written.size() > 0)
     }
 
+    /** Recreated behind the open document picker, the screen still receives the picked document and writes it. */
+    @Test
+    fun recreationBehindThePickerStillWritesThePickedDocument() {
+        val uri = Uri.parse("content://audit-export-test/archive")
+        val written = ByteArrayOutputStream()
+        shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) { written }
+        render()
+        startExport()
+        releaseListing.countDown()
+        chooseSaveToDevice()
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle { picker.deliver(uri) }
+
+        awaitRowsEnabled()
+        assertTrue("The archive reached the picked document", written.size() > 0)
+    }
+
+    /**
+     * Leaving Diagnostics while the document picker is open, as when a notification replaces the Settings route,
+     * drops the picker's result with the screen, so reopening Diagnostics finds the stored-log actions usable.
+     */
+    @Test
+    fun leavingDiagnosticsBehindThePickerFreesTheRows() {
+        render()
+        startExport()
+        releaseListing.countDown()
+        chooseSaveToDevice()
+
+        composeRule.runOnIdle { diagnosticsShown = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { diagnosticsShown = true }
+
+        awaitRowsEnabled()
+    }
+
     /** A restart behind a running export restores the rows, because no job is left to release them. */
     @Test
     fun restartDuringStagingLeavesTheExportStartable() {
@@ -119,12 +160,14 @@ class AuditLogExportRecreationTest {
         assertEquals(0, picker.launchCount)
     }
 
-    /** Hosts the real Diagnostics screen behind the recording document picker. */
+    /** Hosts the real Diagnostics screen behind the recording document picker, while [diagnosticsShown] holds. */
     private fun render() {
         appState = auditAppState()
         restoration.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
-                WhiteNoiseTheme(darkTheme = false) { DiagnosticsImprovementsScreen(appState, onBack = {}) }
+                WhiteNoiseTheme(darkTheme = false) {
+                    if (diagnosticsShown) DiagnosticsImprovementsScreen(appState, onBack = {})
+                }
             }
         }
     }
