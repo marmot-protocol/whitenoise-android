@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -22,6 +24,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 
 /** The process-level owner keeps a chat's take beyond its screen and ends it only for account or chat removal. */
@@ -313,6 +318,36 @@ class VoiceNoteSessionOwnerTest {
             assertTrue("the reload has not published yet", unknownBeforeReload)
             assertFalse(restarted.owner.hasCaptureOrDraft(chat))
             restarted.release()
+        }
+
+    /**
+     * The eviction fence is main-thread state, so the index walk on a real background thread never consults it: the
+     * fence filters the walked chats on the main thread once the walk returns.
+     */
+    @Test
+    fun theIndexWalkConsultsTheEvictionFenceOnlyOnTheMainThread() =
+        runTest {
+            leaveDraft(chat)
+            val fenceThreads = Collections.synchronizedList(mutableListOf<Thread>())
+            val fenced =
+                VoiceDraftStore(folder.root) {
+                    fenceThreads += Thread.currentThread()
+                    false
+                }
+            val walker = Executors.newSingleThreadExecutor()
+            try {
+                val restarted = Fixture(this, store = fenced, io = walker.asCoroutineDispatcher())
+                runCurrent()
+                // The walk was queued first, so this returns once it has finished and handed its result back.
+                walker.submit {}.get(5, TimeUnit.SECONDS)
+                runCurrent()
+                assertEquals(VoiceNoteActivity.Draft, restarted.owner.activity(chat))
+                assertTrue("the fence filtered the walked chats", fenceThreads.isNotEmpty())
+                assertEquals(listOf(Looper.getMainLooper().thread), fenceThreads.distinct())
+                restarted.release()
+            } finally {
+                walker.shutdownNow()
+            }
         }
 
     /** Records and stops a take in [key], leaving its finished draft on disk for a later process. */
