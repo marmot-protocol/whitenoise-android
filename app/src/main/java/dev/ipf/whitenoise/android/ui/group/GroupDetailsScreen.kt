@@ -21,17 +21,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -128,32 +124,6 @@ internal fun GroupDetailsLocalDeleteControl(
     }
 }
 
-/** Save just the stable picker fields needed to restore an in-progress Add Members selection. */
-internal val AddMemberSelectionSaver =
-    listSaver<SnapshotStateList<RecipientSearch.Candidate>, String>(
-        save = { selected ->
-            selected.flatMap { candidate ->
-                listOf(candidate.accountIdHex, candidate.displayName, candidate.npub)
-            }
-        },
-        restore = { saved ->
-            saved
-                .chunked(3)
-                .mapNotNull { fields ->
-                    fields.takeIf { it.size == 3 }?.let {
-                        RecipientSearch.Candidate(
-                            accountIdHex = it[0],
-                            displayName = it[1],
-                            npub = it[2],
-                        )
-                    }
-                }.toMutableStateList()
-        },
-    )
-
-private val InitialAdminSelectionSaver =
-    listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })
-
 /** Chat overview that keeps native membership, moderation and notification owners behind its presentation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -178,6 +148,8 @@ internal fun GroupDetailsScreen(
     activityTitle: String? = null,
     onStartGroupWithPeer: (RecipientSearch.Candidate) -> Unit = {},
     onStartGroupWithPeerMeasured: ((RecipientSearch.Candidate, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
+    // Hoisted by the conversation so a failed invitation keeps its choices after the picker returns to the chat.
+    addMemberDraft: GroupAddMemberDraft = rememberGroupAddMemberDraft(controller, appState.activeAccountRef),
 ) {
     PreparedGroupAvatarContent(
         appState,
@@ -251,30 +223,9 @@ internal fun GroupDetailsScreen(
                 mutableStateOf(false)
             }
         var showAddMember by showAddMemberState
-        // Saved with the staged selection so an open invite review survives recreation alongside it.
-        val addReviewOpen =
-            rememberSaveable(controller.group.groupIdHex, appState.activeAccountRef) { mutableStateOf(false) }
-        val addSelection =
-            rememberSaveable(
-                controller.group.groupIdHex,
-                appState.activeAccountRef,
-                saver = AddMemberSelectionSaver,
-            ) {
-                mutableStateListOf<RecipientSearch.Candidate>()
-            }
-        val addAdminSelection =
-            rememberSaveable(
-                controller.group.groupIdHex,
-                appState.activeAccountRef,
-                saver = InitialAdminSelectionSaver,
-            ) {
-                mutableStateListOf<String>()
-            }
-        LaunchedEffect(addSelection.map { it.accountIdHex }) {
-            addAdminSelection.removeAll { admin ->
-                addSelection.none { it.accountIdHex.equals(admin, ignoreCase = true) }
-            }
-        }
+        val addReviewOpen = addMemberDraft.reviewOpen
+        val addSelection = addMemberDraft.selection
+        val addAdminSelection = addMemberDraft.adminSelection
         val addMemberAutoOpenedState =
             rememberSaveable(controller.group.groupIdHex) { mutableStateOf(autoOpenAddMember) }
         var addMemberAutoOpened by addMemberAutoOpenedState
@@ -701,25 +652,6 @@ internal fun GroupDetailsScreen(
             refreshPushDebugInfo()
         }
 
-        // Observe the native result from the current composition, including after rotation.
-        // Optimistic pending rows do not establish that the invitation succeeded.
-        val inviteSelectionApplied =
-            rosterReady &&
-                addSelection.isNotEmpty() &&
-                addSelection.all { selected ->
-                    controller.members.any { it.memberIdHex.equals(selected.accountIdHex, ignoreCase = true) }
-                } &&
-                addAdminSelection.all { admin ->
-                    controller.group.admins.any { it.equals(admin, ignoreCase = true) }
-                }
-        LaunchedEffect(showAddMember, inviteSelectionApplied, controller.mutationInFlight) {
-            if (showAddMember && inviteSelectionApplied && !controller.mutationInFlight) {
-                addReviewOpen.value = false
-                addSelection.clear()
-                addAdminSelection.clear()
-                if (addMemberAutoOpened) onBack() else showAddMember = false
-            }
-        }
 
         val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
         val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)

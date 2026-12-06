@@ -141,6 +141,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.readSharedContact
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
+import dev.ipf.whitenoise.android.ui.group.rememberGroupAddMemberDraft
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
 import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
@@ -467,8 +468,7 @@ internal fun ConversationScreen(
     // keyboard resizes the viewport, with no compensating scroll writes. The
     // chronological list stays authoritative everywhere else, so this is a view
     // over it rather than a second copy.
-    val renderedTimelineNewestFirst =
-        remember(renderedTimeline) { renderedTimeline.asReversed() }
+    val renderedTimelineNewestFirst = remember(renderedTimeline) { renderedTimeline.asReversed() }
     val scrollIndicatorKeys =
         remember(renderedTimelineNewestFirst) { renderedTimelineNewestFirst.map { it.presentationId } }
     val navigationState =
@@ -1544,8 +1544,7 @@ internal fun ConversationScreen(
         ) {
             snapshotFlow { controller.isLoading || controller.isLoadingPage }.first { !it }
             val hasEstablishedInitialPosition = initialTimelineAnchored || scrollRestore != null
-            val timelineCannotBackfill =
-                !navigationState.initialTimelineLoadStarted || controller.inviteBlocksHistory
+            val timelineCannotBackfill = !navigationState.initialTimelineLoadStarted || controller.inviteBlocksHistory
             if (hasEstablishedInitialPosition || timelineCannotBackfill || renderedTimeline.isNotEmpty()) {
                 if (renderedTimeline.isNotEmpty() || controller.inviteBlocksHistory) {
                     navigationState.initialTimelineBackfillNoProgress = false
@@ -2235,8 +2234,7 @@ internal fun ConversationScreen(
         )
     // Capture the entry revision so a later accepted dictation transcript rehydrates text/selection
     // without being mistaken for a restored draft and reopening the IME.
-    val composerDictationRevisionOnEntry =
-        rememberComposerDictationRevisionOnEntry(controller.group.groupIdHex, composerDictationRevision)
+    val composerDictationRevisionOnEntry = rememberComposerDictationRevisionOnEntry(controller.group.groupIdHex, composerDictationRevision)
     val composerTextState =
         rememberComposerTextState(
             draftKey = composerDraftOwnerKey(draftAccountRef, controller.group.groupIdHex),
@@ -2249,6 +2247,7 @@ internal fun ConversationScreen(
     val writeComposerDraft =
         rememberComposerDraftWriter(appState, controller, composerDictationRevision, composerAutoFocusConsumed)
 
+    val addMemberDraft = rememberGroupAddMemberDraft(controller, appState.activeAccountRef)
     ConversationSettingsPage(settingsMotion, routedAwayIme) { route ->
         when (route) {
             ConversationSettingsRoute.Details ->
@@ -2274,6 +2273,7 @@ internal fun ConversationScreen(
                     activityTitle = agentActivity.entryLabel(),
                     onStartGroupWithPeer = onStartGroupWithPeer,
                     onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
+                    addMemberDraft = addMemberDraft,
                 )
             ConversationSettingsRoute.Composer -> {
                 BackHandler { showComposerSettings = false }
