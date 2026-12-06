@@ -227,6 +227,7 @@ class TtsAutoReadWiringCoverageTest {
                 "ttsRefusedLanguageWithoutVoice" !in live &&
                 "ttsEngineNeedsAcknowledgment" !in live,
         )
+        // Reader stops: declaration, override and the two reader controls. Other callers are automatic cleanup.
         assertTrue(
             "only the reader's own Stop may silence the lane, not stops the app makes itself",
             "onStop = { appState.stopSpeaking(byReader = true) }" in ownSource("ui/conversation/TtsTransportBar.kt") &&
@@ -234,6 +235,9 @@ class TtsAutoReadWiringCoverageTest {
                 "override fun stopSessionByReader() { appState.stopSpeaking(byReader = true) }" in service &&
                 "withOwnedSession { host.stopSessionByReader() }" in service &&
                 "ACTION_STOP, ACTION_DISMISS -> host.stopSessionByReader()" in service &&
+                "hostResolver(this)?.stopSession()" in service &&
+                "owner.stopSession()" in service &&
+                Regex("stopSessionByReader\\(").findAll(service).count() == 4 &&
                 "cursor.observe(appState.readAloud.ttsReaderStops, visible)" in flat &&
                 "if (byReader && ttsController.state.value !is TtsState.Error) ttsReaderStops++" in
                 ownSource("state/AppReadAloud.kt"),
