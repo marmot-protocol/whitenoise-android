@@ -51,11 +51,13 @@ internal sealed interface NewestEdgeRequest {
     ) : NewestEdgeRequest
 
     /**
-     * Park the window at [revision], which follows the latest, on the reader's newest visible row. Keyed by revision
-     * alone, so scrolling on through history asks once per window rather than once per row that passes.
+     * Park the window at [revision], which follows the latest, on [target], the reader's newest visible row. Parking
+     * waits for a settled reader, so keying by the row too asks once per place the reader settles, and a park skipped
+     * because the reader settled elsewhere while it waited is asked again for the new row.
      */
     data class Park(
         val revision: ConversationWindowRevisionFfi?,
+        val target: String,
     ) : NewestEdgeRequest
 }
 
@@ -101,8 +103,9 @@ internal fun newestEdgeRequest(
             windowFollowsLatest = frame?.anchor?.kind == ConversationAnchorKindFfi.LATEST,
             readingHistory = settledInHistory(scrollCoordinator, timelineViewport),
             newestMessageVisible = newestMessageVisible,
-        ) &&
-            parkTarget(timelineViewport, controller) != null -> NewestEdgeRequest.Park(frame?.revision)
+        ) ->
+            parkTarget(timelineViewport, controller)?.let { NewestEdgeRequest.Park(frame?.revision, it) }
+                ?: NewestEdgeRequest.None
         else -> NewestEdgeRequest.None
     }
 }
