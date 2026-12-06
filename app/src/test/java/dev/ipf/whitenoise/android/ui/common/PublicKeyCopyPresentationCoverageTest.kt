@@ -658,6 +658,8 @@ class PublicKeyCopyPresentationCoverageTest {
         val CALL_SITES =
             listOf(
                 "ui/group/GroupDetailsHeader.kt" to """CopyablePublicKey\(\s*npub = copyValue,""",
+                "ui/account/ProfileSwitcherSheet.kt" to
+                    """PublicKeyCopyText\(\s*shortNpub\(account\.accountIdHex\),\s*npub\(account\.accountIdHex\)""",
                 "ui/conversation/share/UserShare.kt" to
                     """UserShareIdentity\(title, shortened, resolvedName, user\.npub\)""",
                 "ui/group/GroupMemberRoster.kt" to """publicKey = profileNpub\.takeIf \{ titleIsKey \}""",
