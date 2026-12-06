@@ -376,8 +376,9 @@ internal fun clearContactPrivateDetails(
             val changed = ContactNicknamePreferences.clearAllForAccount(preferences, account)
             val notesChanged = ContactNotesPreferences.clearAllForAccount(preferences, account)
             val revoked = pictures.revokeAccountLocked(account)
-            // A revoke publishes on its own, but committed name and notes removals still need publishing.
-            if (changed || notesChanged) pictures.records.publishLocked()
+            // A successful revoke publishes after the name and notes removals, so only a failed one leaves them to
+            // publish here.
+            if (!revoked && (changed || notesChanged)) pictures.records.publishLocked()
             changed to revoked
         }
     if (revoked) pictures.removeAccountBytes(account) else ContactPictureStore.logSurvivingRecords()
