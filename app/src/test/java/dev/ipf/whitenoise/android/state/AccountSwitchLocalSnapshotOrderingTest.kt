@@ -66,6 +66,8 @@ class AccountSwitchLocalSnapshotOrderingTest {
                 "recompute(scheduleBackgroundEnrichment = false)",
                 startIndex = seededCatchUp,
             )
+        val capturedEpoch = body.indexOf("val epoch = bindEpoch")
+        val firstSnapshot = body.indexOf("liveSubscriptions.openFolderSource(")
         val secondSnapshot = body.indexOf("chatStream.snapshot()")
         val groupSnapshotFence = body.indexOf("if (!isActiveBindEpoch(epoch)) break", startIndex = secondSnapshot)
         val memberProjection = body.indexOf("seedInitialMemberIdProjection(accountRef, epoch)")
@@ -80,6 +82,10 @@ class AccountSwitchLocalSnapshotOrderingTest {
         assertTrue(
             "deferred rosters must wait for the batched live hydration instead of starting an N-call fan-out",
             seededRecompute > seededCatchUp,
+        )
+        assertTrue(
+            "the bind epoch must be captured before the first native read",
+            capturedEpoch in 0 until firstSnapshot,
         )
         assertTrue(
             "a late group snapshot must be fenced before membership hydration",

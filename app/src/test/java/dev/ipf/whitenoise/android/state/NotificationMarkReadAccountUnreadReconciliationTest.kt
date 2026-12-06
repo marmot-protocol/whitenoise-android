@@ -356,19 +356,13 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
 
                 pumpingMainLooper { appState.refreshAccountUnreadCounts() }
 
+                // The refresh logs exactly the two fixed failure lines, with no throwable, so no other line can leak.
                 val logs = ShadowLog.getLogsForTag("DMAppState")
-                val failures = logs.filter { "unread" in it.msg && "failed" in it.msg }
                 assertEquals(
-                    setOf("account unread summary refresh failed", "account unread refresh failed"),
-                    failures.mapTo(mutableSetOf()) { it.msg },
+                    listOf("account unread refresh failed", "account unread summary refresh failed"),
+                    logs.map { it.msg }.sorted(),
                 )
-                // Every line the refresh logged, whatever its wording, stays free of the failure and identifiers.
-                val secrets =
-                    listOf("private detail", BACKGROUND_ACCOUNT, ACTIVE_ACCOUNT, BACKGROUND_ACCOUNT_ID, GROUP_ID)
-                logs.forEach { entry ->
-                    assertNull(entry.msg, entry.throwable)
-                    assertTrue(entry.msg, secrets.none { it in entry.msg })
-                }
+                logs.forEach { assertNull(it.msg, it.throwable) }
             }
         }
 
