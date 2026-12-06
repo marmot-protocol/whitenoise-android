@@ -105,16 +105,7 @@ internal fun GroupSystemTimelineRow(
                 } else {
                     null
                 },
-            reactionContent = {
-                if (actions.tallies.isNotEmpty()) {
-                    ReactionPillFlow(
-                        actions.tallies,
-                        surface::openDetails,
-                        onReact = { surface.pickerOpen = true }.takeIf { actions.canReact },
-                        localMotion = motion,
-                    )
-                }
-            },
+            reactionContent = { GroupSystemReactions(actions, surface, motion, react) },
         )
         if (isActionMenuOpen && (actions.canReact || actions.canDelete)) {
             GroupSystemFocusedActions(actions, surface, quickReactionEmojis, onActionMenuOpenChange, motion)
@@ -214,7 +205,7 @@ private fun GroupSystemFocusedActions(
     )
 }
 
-/** Uses the shared picker and live reactor details, keeping read-only history inspectable. */
+/** Opens the shared emoji picker for the activity. */
 @Composable
 private fun GroupSystemReactionSheets(
     actions: GroupSystemRowActions,
@@ -232,6 +223,27 @@ private fun GroupSystemReactionSheets(
                 surface.pickerOpen = false
                 react(it)
             },
+        )
+    }
+}
+
+/**
+ * The activity's reaction pills with their live reactor details composed just below them, where the details card
+ * anchors as it does under a message. Details stay open while the last reaction goes, keeping history inspectable.
+ */
+@Composable
+private fun GroupSystemReactions(
+    actions: GroupSystemRowActions,
+    surface: GroupSystemActionSurface,
+    motion: LocalReactionMotion,
+    react: (String) -> Unit,
+) {
+    if (actions.tallies.isNotEmpty()) {
+        ReactionPillFlow(
+            actions.tallies,
+            surface::openDetails,
+            onReact = { surface.pickerOpen = true }.takeIf { actions.canReact },
+            localMotion = motion,
         )
     }
     if (surface.detailsOpen && !actions.hidden) {

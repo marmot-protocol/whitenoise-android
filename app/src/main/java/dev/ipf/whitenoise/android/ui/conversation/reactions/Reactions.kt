@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.BottomSheetDefaults
@@ -35,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -122,25 +118,13 @@ internal fun ReactionDetailsSheet(
         ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
     initialEmoji: String? = null,
 ) {
-    val density = LocalDensity.current
-    val topInset = WindowInsets.statusBars.getTop(density)
-    val bottomInset = WindowInsets.navigationBars.getBottom(density)
-    val placement =
-        remember(density, topInset, bottomInset) {
-            with(density) {
-                ReactionDetailsPopupPositionProvider(
-                    topInsetPx = topInset + ReactionDetailsWindowMargin.roundToPx(),
-                    bottomInsetPx = bottomInset + ReactionDetailsWindowMargin.roundToPx(),
-                    summaryClearancePx = ReactionDetailsSummaryClearance.roundToPx(),
-                )
-            }
-        }
+    val placement = rememberReactionDetailsPlacement(ReactionDetailsWindowMargin, ReactionDetailsSummaryClearance)
     val dismissLabel = stringResource(R.string.dismiss)
     val title = stringResource(R.string.reactions)
     KeyboardSafePopup(
         expanded = true,
         onDismissRequest = onDismissRequest,
-        popupPositionProvider = placement,
+        popupPositionProvider = placement.provider,
         scrimModifier =
             Modifier
                 .background(BottomSheetDefaults.ScrimColor)
@@ -153,6 +137,7 @@ internal fun ReactionDetailsSheet(
             Modifier
                 .padding(horizontal = ReactionDetailsWindowMargin)
                 .widthIn(max = ReactionDetailsMaxWidth)
+                .heightIn(max = placement.maxHeight)
                 .semantics {
                     isTraversalGroup = true
                     paneTitle = title

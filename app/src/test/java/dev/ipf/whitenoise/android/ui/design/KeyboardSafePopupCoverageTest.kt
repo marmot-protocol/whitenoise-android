@@ -230,7 +230,7 @@ class KeyboardSafePopupCoverageTest {
         assertTrue("ReactionDetailsSheet should use the shared keyboard-safe overlay", "KeyboardSafePopup(" in body)
         assertTrue(
             "ReactionDetailsSheet should open beside the tapped reactions like the long-press menu",
-            "ReactionDetailsPopupPositionProvider(" in body,
+            "rememberReactionDetailsPlacement(" in body && "placement.provider" in body,
         )
         assertFalse(
             "ReactionDetailsSheet must not pin a sheet over the composer",

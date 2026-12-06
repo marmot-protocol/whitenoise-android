@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -35,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.canInviteFromEmptyGroup
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
 import dev.ipf.whitenoise.android.ui.conversation.agent.LocalAgentRequestProgress
 import dev.ipf.whitenoise.android.ui.conversation.agent.LocalOpenAgentThread
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalVoiceTranscription
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberVoiceTranscription
@@ -42,7 +44,10 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationSearchMar
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalConversationSearchMarking
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalKeptMessages
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionArtworkSource
+import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionDetailsBottomEdge
+import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsBottomEdge
 import dev.ipf.whitenoise.android.ui.conversation.reactions.conversationReactionArtwork
+import dev.ipf.whitenoise.android.ui.conversation.reactions.reactionDetailsBottomEdge
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
 import kotlinx.coroutines.launch
 
@@ -90,6 +95,7 @@ internal fun ConversationTranscriptContent(
         LocalPollVotesHost provides pollVotesHost,
         LocalKeptMessages provides keptMessagesController,
         LocalReactionArtworkSource provides reactionArtwork,
+        LocalReactionDetailsBottomEdge provides remember { ReactionDetailsBottomEdge() },
         LocalAgentRequestProgress provides agentActivity.requestProgress,
         provideAgentDraftInsert(transcript.input.textState, transcript.input.draftWriter),
         LocalOpenAgentThread provides agentActivity::showThread,
@@ -116,6 +122,7 @@ internal fun ConversationTranscriptContent(
                 Modifier
                     .fillMaxSize()
                     .padding(conversationUnderlayScaffoldPadding(padding, overlayPadding))
+                    .reactionDetailsBottomEdge(overlayPadding)
                     .conversationRouteBodyMotion()
                     .conversationSettingsBody(settingsMotion)
                     // The composer bottomBar owns IME padding; consume here so the
@@ -138,27 +145,7 @@ internal fun ConversationTranscriptContent(
                     onOpenMessage = { key -> messageNavigator.jumpToKeptMessage(key.messageIdHex) },
                 )
             }
-            if (composerAttachmentSheet.isOpen) {
-                // Transparent scrim over the transcript only — the composer
-                // stays reachable, so the keyboard and emoji toggles can still
-                // swap the sheet away directly. Carries a dismiss semantics
-                // action + label so a screen reader announces (and can trigger)
-                // this otherwise-invisible touch layer.
-                val dismissLabel = stringResource(R.string.close)
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .pointerInput(composerAttachmentSheet) {
-                            detectTapGestures { composerAttachmentSheet.dismiss() }
-                        }.semantics {
-                            contentDescription = dismissLabel
-                            onClick(label = dismissLabel) {
-                                composerAttachmentSheet.dismiss()
-                                true
-                            }
-                        },
-                )
-            }
+            if (composerAttachmentSheet.isOpen) ComposerAttachmentSheetScrim(composerAttachmentSheet)
         }
     }
 }
@@ -270,4 +257,28 @@ private fun ConversationTranscriptBody(
         }
         else -> ConversationMessageList(transcript, overlayPaddingState, capsuleReveal)
     }
+}
+
+/**
+ * A transparent scrim over the transcript only. The composer stays reachable, so the keyboard and emoji toggles can
+ * still swap [sheet] away directly. It carries a dismiss action and label, so a screen reader announces and can
+ * trigger this otherwise invisible touch layer.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun BoxScope.ComposerAttachmentSheetScrim(sheet: ComposerAttachmentSheetState) {
+    val dismissLabel = stringResource(R.string.close)
+    Box(
+        Modifier
+            .matchParentSize()
+            .pointerInput(sheet) {
+                detectTapGestures { sheet.dismiss() }
+            }.semantics {
+                contentDescription = dismissLabel
+                onClick(label = dismissLabel) {
+                    sheet.dismiss()
+                    true
+                }
+            },
+    )
 }
