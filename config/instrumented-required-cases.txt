@@ -238,3 +238,8 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedAttachmentPlayerDeviceTest#quar
 
 # Unchanged-corpus production startup, unpaced throughput and separate memory observations.
 dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measureProductionCostsOnUnchangedCorpus
+
+# #4790: Mark read asks Android to unlock and the receiver refuses it while the device is locked.
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#markReadActionOnThePlatformNotificationRequiresUnlock
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#lockedDeviceRefusesMarkReadBroadcast
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#unlockedDeviceQueuesMarkReadBroadcast
