@@ -239,5 +239,9 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedAttachmentPlayerDeviceTest#quar
 # Unchanged-corpus production startup, unpaced throughput and separate memory observations.
 dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measureProductionCostsOnUnchangedCorpus
 
+# NIP-55 signer pin reads real PackageManager signing certificates and fails closed.
+dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#savedPinMatchesIndependentPackageManagerDigestAndIsStable
+dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#bindingRecordedForAnotherPackagesCertificateIsRefused
+dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#missingPackageFailsClosed
 # #4796: recovery words stay out of autofill and non-accessibility services in the real window, then release.
 dev.ipf.whitenoise.android.ui.settings.HistoryBackupsRecoveryWordsHostAndroidTest#recoveryWordsHostIsHiddenFromAutofillAndSensitiveWhileShownThenRestored
