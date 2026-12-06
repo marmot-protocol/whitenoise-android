@@ -60,10 +60,11 @@ internal object ConversationWidgets {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         application.applicationScope.launch(Dispatchers.Main) {
+            // A privacy change already blanked the widgets through redact, so its refresh does not blank them twice.
             collectWidgetRefreshes(
                 widgetRefreshSignals(state),
                 redact = { redact(application) },
-            ) { redactFirst -> refresh(application, state, redactFirst) }
+            ) { refresh(application, state, redactFirst = false) }
         }
     }
 
