@@ -24,7 +24,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -89,8 +88,8 @@ class GroupDetailsPushDebugCoverageTest {
     @Test
     fun pushDebugSectionSurfacesTokenHealthAndCopyableIdentifiers() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val fingerprint = "ab12cd34ef56ab12cd34ef56ab12cd34"
-        val info = pushDebugInfo(fingerprint)
+        val fingerprints = listOf("ab12cd34ef56ab12cd34ef56ab12cd34", "99887766554433221100ffeeddccbbaa")
+        val info = pushDebugInfo(fingerprints)
         val appState =
             WhiteNoiseAppState(
                 context = context,
@@ -105,21 +104,24 @@ class GroupDetailsPushDebugCoverageTest {
         val yes = context.getString(R.string.yes)
         val no = context.getString(R.string.no)
 
-        assertEquals("7", valueBeside(context.getString(R.string.push_debug_stale_tokens)))
-        assertEquals("5", valueBeside(context.getString(R.string.push_debug_missing_relay_hints)))
-        assertEquals("1700000000123", valueBeside(context.getString(R.string.push_debug_last_token_list_update)))
-        assertEquals(yes, valueBeside(context.getString(R.string.push_debug_local_notifications_enabled)))
-        assertEquals(no, valueBeside(context.getString(R.string.native_push)))
-        assertEquals(yes, valueBeside(context.getString(R.string.push_debug_relay_hint)))
-        assertEquals(yes, valueBeside(context.getString(R.string.push_debug_member_matches_active_leaf)))
-        val shownFingerprint = valueBeside(context.getString(R.string.push_debug_token_fingerprint))
-        assertEquals(IdentityFormatter.short(fingerprint), shownFingerprint)
-        assertNotEquals(fingerprint, shownFingerprint)
+        fun values(label: Int) = valuesAfter(context.getString(label))
 
-        composeRule.onNodeWithText(shownFingerprint, substring = true).performClick()
+        assertEquals(listOf("7"), values(R.string.push_debug_stale_tokens))
+        assertEquals(listOf("5"), values(R.string.push_debug_missing_relay_hints))
+        assertEquals(listOf("1700000000123"), values(R.string.push_debug_last_token_list_update))
+        assertEquals(listOf(yes), values(R.string.push_debug_local_notifications_enabled))
+        assertEquals(listOf(no), values(R.string.native_push))
+        // Each token sets only one of these flags, so a row reading any other token field shows the wrong pair.
+        assertEquals(listOf(yes, no), values(R.string.push_debug_relay_hint))
+        assertEquals(listOf(no, yes), values(R.string.push_debug_member_matches_active_leaf))
+        val shown = values(R.string.push_debug_token_fingerprint)
+        assertEquals(fingerprints.map { IdentityFormatter.short(it) }, shown)
+        assertNotEquals(fingerprints.first(), shown.first())
+
+        composeRule.onNodeWithText(shown.first(), substring = true).performClick()
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         assertEquals(
-            fingerprint,
+            fingerprints.first(),
             clipboard.primaryClip
                 ?.getItemAt(0)
                 ?.text
@@ -127,8 +129,8 @@ class GroupDetailsPushDebugCoverageTest {
         )
     }
 
-    /** One token's diagnostics with distinct counts and yes/no values, so each row shows its own field. */
-    private fun pushDebugInfo(fingerprint: String) =
+    /** Two tokens: the first has only a relay hint, the second only matches its active leaf; counts are distinct. */
+    private fun pushDebugInfo(fingerprints: List<String>) =
         GroupPushDebugInfoFfi(
             totalTokenCount = 4u,
             activeTokenCount = 3u,
@@ -145,34 +147,32 @@ class GroupDetailsPushDebugCoverageTest {
                     localTokenCached = false,
                 ),
             tokens =
-                listOf(
+                fingerprints.mapIndexed { index, fingerprint ->
                     GroupPushTokenDebugEntryFfi(
-                        memberIdHex = "02".repeat(32),
-                        leafIndex = 9u,
+                        memberIdHex = "0${index + 2}".repeat(32),
+                        leafIndex = (index + 9).toUInt(),
                         platform = PushPlatformFfi.FCM,
                         tokenFingerprint = fingerprint,
-                        serverPubkeyHex = "03".repeat(32),
-                        hasRelayHint = true,
+                        serverPubkeyHex = "05".repeat(32),
+                        hasRelayHint = index == 0,
                         activeLeaf = false,
-                        memberMatchesActiveLeaf = true,
+                        memberMatchesActiveLeaf = index == 1,
                         isLocalMember = false,
-                        updatedAtMs = 1_700_000_000_456L,
-                    ),
-                ),
+                        updatedAtMs = 1_700_000_000_456L + index,
+                    )
+                },
         )
 
-    /** The text drawn on the same line as the [label] text, to its end side. */
-    private fun valueBeside(label: String): String {
+    /** The value text that follows each [label] text in its row, in screen order. */
+    private fun valuesAfter(label: String): List<String> {
         val texts =
             composeRule
                 .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
                 .fetchSemanticsNodes()
-        val labelNode = texts.firstOrNull { it.config[SemanticsProperties.Text].joinToString("") == label }
-        assertNotNull("no row labelled $label", labelNode)
-        val labelBounds = labelNode!!.boundsInRoot
-        val values = texts.filter { it.boundsInRoot.top == labelBounds.top && it.boundsInRoot.left > labelBounds.left }
-        assertEquals("one value beside $label", 1, values.size)
-        return values.single().config[SemanticsProperties.Text].joinToString("")
+                .map { it.config[SemanticsProperties.Text].joinToString("") }
+        val values = texts.indices.filter { texts[it] == label }.mapNotNull { texts.getOrNull(it + 1) }
+        assertTrue("no row labelled $label", values.isNotEmpty())
+        return values
     }
 
     private object NoDrafts : DraftPersistence {

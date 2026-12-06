@@ -19,46 +19,18 @@ class DisappearingLabelPluralCoverageTest {
     /** Each counted unit reads its own word, singular for a count of one wherever no named preset owns that value. */
     @Test
     fun everyCountedUnitRendersItsOwnSingularAndPluralLabel() {
-        val labels =
-            labelsFor(
-                1L,
-                2L,
-                60L,
-                120L,
-                7_200L,
-                172_800L,
-                1_209_600L,
-                2_592_000L,
-                5_184_000L,
-                31_536_000L,
-                63_072_000L,
-            )
+        val labels = labelsCoveringEveryCountedUnit(ENGLISH.keys)
 
-        assertEquals(
-            listOf(
-                "1 second",
-                "2 seconds",
-                "1 minute",
-                "2 minutes",
-                "2 hours",
-                "2 days",
-                "2 weeks",
-                "1 month",
-                "2 months",
-                "1 year",
-                "2 years",
-            ),
-            labels,
-        )
+        assertEquals(ENGLISH.values.toList(), labels)
     }
 
-    /** Weeks pick the Russian one, few and many forms, which a plain-number string cannot. */
+    /** Every unit reads its Russian word, and months, years and weeks pick their one, few and many forms. */
     @Test
     @Config(qualifiers = "ru")
-    fun russianWeeksPickTheirPluralForm() {
-        val week = 604_800L
+    fun russianLabelsUseEachUnitsOwnPluralForms() {
+        val labels = labelsCoveringEveryCountedUnit(RUSSIAN.keys)
 
-        assertEquals(listOf("21 неделя", "22 недели", "25 недель"), labelsFor(21 * week, 22 * week, 25 * week))
+        assertEquals(RUSSIAN.values.toList(), labels)
     }
 
     /** No locale ships a plain-number duration string, and every locale defines each unit as a plural. */
@@ -108,6 +80,12 @@ class DisappearingLabelPluralCoverageTest {
             .filter { spec -> runCatching { spec.getDeclaredConstructor(Long::class.javaPrimitiveType) }.isSuccess }
             .map { it.simpleName }
 
+    /** Labels for [seconds], after checking that together they reach every counted spec variant. */
+    private fun labelsCoveringEveryCountedUnit(seconds: Collection<Long>): List<String> {
+        assertEquals(countedUnits().toSet(), seconds.map { disappearingLabelSpec(it)::class.java.simpleName }.toSet())
+        return labelsFor(*seconds.toLongArray())
+    }
+
     /** Composes the label for each retention value and returns them in order. */
     private fun labelsFor(vararg seconds: Long): List<String> {
         val labels = MutableList(seconds.size) { "" }
@@ -127,5 +105,45 @@ class DisappearingLabelPluralCoverageTest {
             .orEmpty()
             .map { File(it, "strings.xml") }
             .filter(File::isFile)
+    }
+
+    private companion object {
+        const val WEEK = 604_800L
+        const val MONTH = 2_592_000L
+        const val YEAR = 31_536_000L
+
+        /** Retention seconds to their English label; hours, days and weeks of one are named presets. */
+        val ENGLISH =
+            linkedMapOf(
+                1L to "1 second",
+                2L to "2 seconds",
+                60L to "1 minute",
+                120L to "2 minutes",
+                7_200L to "2 hours",
+                172_800L to "2 days",
+                2 * WEEK to "2 weeks",
+                MONTH to "1 month",
+                2 * MONTH to "2 months",
+                YEAR to "1 year",
+                2 * YEAR to "2 years",
+            )
+
+        /** Retention seconds to their Russian label, with the one, few and many forms where the unit has them. */
+        val RUSSIAN =
+            linkedMapOf(
+                2L to "2 сек.",
+                120L to "2 мин.",
+                7_200L to "2 ч.",
+                172_800L to "2 дн.",
+                21 * WEEK to "21 неделя",
+                22 * WEEK to "22 недели",
+                25 * WEEK to "25 недель",
+                MONTH to "1 месяц",
+                2 * MONTH to "2 месяца",
+                5 * MONTH to "5 месяцев",
+                YEAR to "1 год",
+                2 * YEAR to "2 года",
+                5 * YEAR to "5 лет",
+            )
     }
 }
