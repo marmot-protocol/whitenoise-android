@@ -48,6 +48,7 @@ class AmberExternalSignerTest {
         AmberActivityCoordinator.resetForTest()
         launcher = CapturingLauncher()
         AmberActivityCoordinator.attach(launcher)
+        context.installSigner(SIGNER_PACKAGE, AMBER_CERT)
         Nip55.saveSignerPackage(context, SIGNER_PACKAGE)
         shadowOf(context.packageManager).addResolveInfoForIntent(
             Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(SIGNER_PACKAGE),
@@ -120,7 +121,11 @@ class AmberExternalSignerTest {
 
     @Test
     fun missingStoredSignerPackageIsClearedBeforeAnyOperation() {
-        Nip55.saveSignerPackage(context, "com.missing.signer")
+        context
+            .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+            .edit()
+            .putString(Nip55.PREFS_KEY_PACKAGE, "com.missing.signer")
+            .commit()
         val signer = AmberExternalSigner(context, accountPubkey = "account-pubkey", approvalTimeoutMs = 200)
 
         assertThrows(MarmotKitException.ExternalSignerUnavailable::class.java) {
@@ -282,6 +287,7 @@ class AmberExternalSignerTest {
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
                 packageName = Nip55.AMBER_PACKAGE
+                signingInfo = testSigningInfo(AMBER_CERT)
                 versionName = "6.4.0"
                 applicationInfo =
                     ApplicationInfo().apply {

@@ -189,6 +189,7 @@ class AmberOnboardingGrantIntegrationTest {
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
                 packageName = Nip55.AMBER_PACKAGE
+                signingInfo = testSigningInfo(AMBER_CERT)
                 versionName = "6.4.0"
                 applicationInfo =
                     ApplicationInfo().apply {
