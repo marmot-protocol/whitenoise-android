@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
-import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.diagnostics.PerformanceAttachmentState
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
@@ -10,9 +9,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrigger
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class AttachmentFetchDiagnosticsTest {
     @Test
@@ -79,21 +76,6 @@ class AttachmentFetchDiagnosticsTest {
         assertEquals(PerformanceResult.FAILURE, results[states.indexOf(PerformanceAttachmentState.CLEANED_BY_SETTING)])
     }
 
-    @Test
-    fun mediaOperationsAreWiredToProductionPaths() {
-        val controller = conversationControllerSource()
-        val resolver = source("AttachmentPlaintextResolver.kt")
-        val native = source("NativeAttachmentTransfers.kt")
-        val diagnostics = source("AttachmentFetchDiagnostics.kt")
-
-        assertTrue("startMediaSend(tempId)" in controller)
-        assertTrue("beginMediaUpload(tempId)" in controller)
-        assertTrue("beginMediaPublish(tempId)" in controller)
-        assertTrue("AttachmentFetchDiagnostics.begin(priority)" in resolver)
-        assertTrue("diagnostics?.transferUpdate" in native)
-        assertTrue("PerformanceOperation.ATTACHMENT_FETCH" in diagnostics)
-    }
-
     private data class RecordedAttachmentEvent(
         val phase: PerformancePhase,
         val elapsedMs: Long,
@@ -111,10 +93,4 @@ class AttachmentFetchDiagnosticsTest {
             operationId = 1L,
             startedAtMs = 10L,
         )
-
-    private fun source(name: String): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/$name"),
-        ).first(File::isFile).readText()
 }

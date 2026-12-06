@@ -10,9 +10,14 @@ import org.junit.Test
 import java.io.File
 
 class AttachmentPolicyStartupOrderingTest {
-    /** Runtime policy I/O precedes startup without widening the passive notification boundary. */
+    /**
+     * Existing accounts are contained inside the account lifetime, before native start, and the start-to-listener gap
+     * does no policy I/O. That start finishes before readiness is published, and that the listener follows readiness
+     * with no dispatch hop, are owned by `StartupChatListPrefetchTest#failedRuntimeStartCancelsThePendingPrefetch` and
+     * `NotificationStartupOrderingTest#coldBootstrapHasNoPostStartListenerDispatchGap`.
+     */
     @Test
-    fun existingAccountsAreContainedBeforeStartAndListenerStillFollowsImmediately() {
+    fun existingAccountsAreContainedBeforeStart() {
         val appState = source("AppState.kt").readText()
         // The wrapper is an expression body, so read its declaration up to the locked implementation.
         val wrapper =
@@ -25,33 +30,25 @@ class AttachmentPolicyStartupOrderingTest {
             appState
                 .substringAfter("fun startBootstrapRuntimeLocked(")
                 .substringBefore("fun startMarmotWithNotificationListener(")
-        val configure = bootstrap.indexOf("enforceAppOwnedAttachmentAcquisitionForKnownAccounts()")
-        val startCall = bootstrap.indexOf("startMarmotWithNotificationListener(runtime)")
-        val body = source("AppState.kt").readText().functionBody("startMarmotWithNotificationListener")
-        val start = body.indexOf("runtime.marmot.start()")
-        val publishStart = body.indexOf("runtimeStartResult.complete(Result.success(Unit))")
-        val listener = body.indexOf("runNotificationListenerLoop(runtime.marmot)")
-
-        assertTrue(
-            "containment must be part of configure, before native start",
-            configure >= 0 && startCall > configure,
+        assertOrdered(
+            bootstrap,
+            "enforceAppOwnedAttachmentAcquisitionForKnownAccounts()",
+            "startMarmotWithNotificationListener(runtime)",
         )
+        val body = appState.functionBody("startMarmotWithNotificationListener")
         assertTrue(
             "post-start policy I/O would reopen the admission race",
             !body.contains("enforceAppOwnedAttachmentAcquisition"),
         )
-
-        assertTrue(
-            "the listener must follow start without policy I/O in the no-replay gap",
-            start >= 0 && publishStart > start,
-        )
-        assertTrue(
-            "the listener loop must begin immediately after publishing native readiness",
-            listener > publishStart,
-        )
     }
 
-    /** Both identity creation entry points install containment before accepting the new account. */
+    /**
+     * Identity creation runs inside the current account lifetime, a replaced runtime's receipt does no policy I/O,
+     * and the profile form contains the account before accepting it. On the direct path, qualification calling the
+     * policy owner is owned by
+     * `ExternalSignerSignOutLifecycleTest#retainedCreationReceiptCannotQualifyOrActivateAfterPublicWipe`, and the
+     * create, qualify and accept order by `IdentityCreationFlowTest#directCreationRetriesPolicyForTheSameReceipt`.
+     */
     @Test
     fun createdIdentitiesAreContainedBeforeActivation() {
         val adapter = source("AppProfileSignUp.kt").readText()
@@ -60,11 +57,8 @@ class AttachmentPolicyStartupOrderingTest {
         assertOrdered(create, "withCurrentAccountLifetime", "createNamedIdentity(initialProfile)")
         val qualify = adapter.functionBody("qualifyOwnedIdentity")
         assertOrdered(qualify, "ownsCreatingRuntime(summary)", "enforceAppOwnedAttachmentAcquisitionPolicy")
-        val direct = adapter.functionBody("createIdentityWithoutProfile")
-        assertOrdered(direct, "createOwnedIdentity(", "qualifyOwnedIdentity(account)")
-        assertOrdered(direct, "qualifyOwnedIdentity(account)", "activateCreatedIdentity(summary, false)")
 
-        val profileSignUp = source("AppProfileSignUp.kt").readText().functionBody("begin")
+        val profileSignUp = adapter.functionBody("begin")
         assertTrue(profileSignUp.contains("createOwnedIdentity("))
         assertTrue(profileSignUp.contains("qualify ="))
         val qualification = profileSignUp.substringAfter("qualify =").substringBefore("accept =")
@@ -73,21 +67,19 @@ class AttachmentPolicyStartupOrderingTest {
         assertOrdered(qualification, "presentFailure", "getOrThrow()")
     }
 
-    /** Imported and external identities pass through policy-aware account refresh before activation. */
+    /**
+     * Imported identities are contained, then refreshed, before activation, and every refresh lists accounts through
+     * the policy-aware reader. The Amber path's signer registration and activation are owned by
+     * `ImportedIdentitySetupRoutingTest#amberImportKeepsPendingSetup`. Their order is a data dependency: each step
+     * takes the account summary the previous one returns.
+     */
     @Test
     fun importedIdentitiesAreContainedBeforeActivation() {
-        val appState = source("AppState.kt").readText()
-        val identityImport = source("AppIdentityImport.kt").readText()
-        val imported = identityImport.functionBody("activateImportedIdentity")
+        val imported = source("AppIdentityImport.kt").readText().functionBody("activateImportedIdentity")
         assertOrdered(imported, "enforceAppOwnedAttachmentAcquisitionPolicy", "refreshAccounts()")
         assertOrdered(imported, "refreshAccounts()", "activateAccountSession(")
 
-        val amberFallback = identityImport.functionBody("loginAmberFallback")
-        assertOrdered(amberFallback, "loginExternalSigner(", "registerExternalSigner(")
-        val amber = identityImport.functionBody("loginWithAmber")
-        assertOrdered(amber, "loginAmberFallback(", "activateImportedIdentity(summary, runtime, epoch, selection)")
-
-        val refresh = appState.functionBody("refreshAccountSnapshot")
+        val refresh = source("AppState.kt").readText().functionBody("refreshAccountSnapshot")
         assertTrue(refresh.contains("listAccountsWithAppAttachmentPolicy()"))
     }
 
