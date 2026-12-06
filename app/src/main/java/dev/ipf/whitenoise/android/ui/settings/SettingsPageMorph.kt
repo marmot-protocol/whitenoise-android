@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.graphics.Picture
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -56,8 +55,7 @@ internal class SettingsPageMorph {
     private var exitStart = 1f
     private var entryStart = 0f
     private var entryOnly = false
-    internal var captureInputs: (() -> Any?)? by mutableStateOf(null)
-    internal var restingCaptureInputs: Any? by mutableStateOf(NoRestingCaptureInputs, neverEqualPolicy())
+    internal var captureInputs: (() -> Any?)? = null
     internal var childContours: (() -> List<SettingsContour>?)? = null
     internal var childBodyTop: (() -> Float)? = null
 
@@ -223,7 +221,6 @@ internal class SettingsPageMorph {
         )
     }
 
-    /** Starts a route change from the presented frame; changed capture inputs drop it for native geometry. */
     @Suppress("LongParameterList", "CyclomaticComplexMethod", "LongMethod")
     fun begin(
         next: Any?,
@@ -234,11 +231,12 @@ internal class SettingsPageMorph {
     ): Boolean {
         val changedHost = transitionHost != Rect.Zero && transitionHost != host
         if (changedHost || !animate) returnTargets.clear()
-        if (changedHost || (settled ?: leaving)?.inputs != peekCaptureInputs()) clearPictures()
+        if (changedHost || (settled ?: leaving)?.inputs != captureInputs?.invoke()) clearPictures()
         val oldExit = outgoingPresence(currentTime)
         val oldEntry = incomingPresence(currentTime)
         val interrupted = active && currentTime < 1f && host == transitionHost
-        // A cached picture and its geometry always come from the same presented draw, or neither is replayed.
+        // A cached picture and its geometry always come from the same presented draw.
+        // Changed capture inputs discard the whole frame and fall back to native geometry without replay.
         val frame = settled?.takeIf { it.host == host }
         val current = if (interrupted) renderedContours(currentTime) else frame?.contours ?: nativeContours(host)
         val returnsToVisibleParent = interrupted && oldExit > 0f && next == outgoingTarget
@@ -414,7 +412,6 @@ internal class SettingsPageMorph {
         return host.takeIf { active }
     }
 
-    /** Draws one frame; capture inputs are read unobserved, so a settled frame records only once they rest. */
     @Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
     fun ContentDrawScope.draw(
         host: Rect,
@@ -423,7 +420,8 @@ internal class SettingsPageMorph {
         backplate: Color,
         captureContent: Boolean = true,
     ) {
-        val inputs = if (recording && captureContent) peekCaptureInputs() else null
+        // Read the viewport only when this frame may record it: the read subscribes the host draw to every scroll.
+        val inputs = if (recording && captureContent) captureInputs?.invoke() else null
         if (!recording) clearPictures()
         if (!captureContent || settled?.inputs != inputs) settled = null
         val native = nativeContours(host)
@@ -433,7 +431,7 @@ internal class SettingsPageMorph {
         }
         if (bounds(host, time) == null || time >= 1f) {
             leaving = null
-            drawSettledFrame(native, host, recording && captureContent && capturesAtRest(inputs), inputs)
+            drawSettledFrame(native, host, recording && captureContent, inputs)
             return
         }
         updateNativeFrame(native, host, time)
