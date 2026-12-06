@@ -1322,6 +1322,14 @@ Device limits found while regenerating (2026-11-01):
   Record the SHA-256 of each pulled file with the provenance so the merge can be
   checked.
 
+  The four journeys miss paths that earlier captures recorded, such as
+  backgrounding the app or dictation. Before replacing the committed files, keep
+  every old rule that still resolves against the rebuilt `benchmarkRelease` APK
+  (a method rule needs its exact method in the APK's DEX, a class rule its class),
+  pass those rules to the merge with the new dumps, and include the merged Startup
+  Profile in the Baseline Profile merge so it stays a subset. Drop old rules that no
+  longer resolve.
+
 The generated profile is merged into and committed from
 `app/src/main/generated/baselineProfiles/`. It is consumed by every supported
 release variant and by `benchmarkRelease`; generation does not run implicitly
