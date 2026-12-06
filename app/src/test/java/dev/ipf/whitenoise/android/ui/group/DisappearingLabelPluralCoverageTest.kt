@@ -1,48 +1,71 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.io.File
 
-/** Source-level guards that every counted disappearing-timer unit resolves through a plural resource. */
+/** Every counted disappearing-timer unit renders through a plural resource, in the label and in every locale. */
+@RunWith(AndroidJUnit4::class)
 class DisappearingLabelPluralCoverageTest {
-    /** Each counted label spec branch is exactly a shared plural helper call, never a plain `%d` string. */
-    @Test
-    fun everyCountedLabelSpecUnitResolvesThroughAPluralResource() {
-        val units = countedUnits()
-        assertTrue("Expected counted units in DisappearingLabelSpec", units.size >= 7)
+    @get:Rule
+    val composeRule = createComposeRule()
 
-        val label = groupSource("DisappearingMessages.kt")
-        units.forEach { unit ->
-            val branchPattern = Regex("""is DisappearingLabelSpec\.$unit ->\s*([^\n]*)""")
-            val groups = branchPattern.find(label)?.groupValues
-            val branch = groups?.get(1) ?: ""
-            val expected = "disappearing_${unit.lowercase()}_count"
-            assertTrue(
-                "$unit must resolve through R.plurals.$expected, found: $branch",
-                branch.trim() == "disappearingCountLabel(R.plurals.$expected, spec.count)",
+    /** Each counted unit reads its own word, singular for a count of one wherever no named preset owns that value. */
+    @Test
+    fun everyCountedUnitRendersItsOwnSingularAndPluralLabel() {
+        val labels =
+            labelsFor(
+                1L,
+                2L,
+                60L,
+                120L,
+                7_200L,
+                172_800L,
+                1_209_600L,
+                2_592_000L,
+                5_184_000L,
+                31_536_000L,
+                63_072_000L,
             )
-        }
+
+        assertEquals(
+            listOf(
+                "1 second",
+                "2 seconds",
+                "1 minute",
+                "2 minutes",
+                "2 hours",
+                "2 days",
+                "2 weeks",
+                "1 month",
+                "2 months",
+                "1 year",
+                "2 years",
+            ),
+            labels,
+        )
     }
 
-    /** The shared helper formats the exact count through the plural resource, with an `Int`-safe quantity. */
+    /** Weeks pick the Russian one, few and many forms, which a plain-number string cannot. */
     @Test
-    fun countLabelHelperFormatsTheFullCountThroughThePluralResource() {
-        val label = groupSource("DisappearingMessages.kt").replace(Regex("""\s+"""), " ").trim()
-        val body =
-            label
-                .substringAfter("private fun disappearingCountLabel(")
-                .substringAfter("): String = ")
-                .substringBefore(" /**")
-                .substringBefore(" @")
-        assertEquals("pluralStringResource(id, disappearingPluralQuantity(count), count)", body)
+    @Config(qualifiers = "ru")
+    fun russianWeeksPickTheirPluralForm() {
+        val week = 604_800L
+
+        assertEquals(listOf("21 неделя", "22 недели", "25 недель"), labelsFor(21 * week, 22 * week, 25 * week))
     }
 
     /** No locale ships a plain-number duration string, and every locale defines each unit as a plural. */
     @Test
     fun noPlainNumberDurationStringRemainsInAnyLocale() {
         val units = countedUnits().map { it.lowercase() }
+        assertTrue("Expected counted units in DisappearingLabelSpec", units.size >= 7)
         val files = resFiles()
         assertTrue("Expected the default and localized strings files", files.size >= 2)
 
@@ -79,17 +102,20 @@ class DisappearingLabelPluralCoverageTest {
             else -> setOf("one", "other")
         }
 
+    /** The spec variants that carry a count, read from the compiled sealed class. */
     private fun countedUnits(): List<String> =
-        Regex("""data class (\w+)\(\s*val count: Long""")
-            .findAll(groupSource("DisappearingDuration.kt"))
-            .map { it.groupValues[1] }
-            .toList()
+        DisappearingLabelSpec::class.java.declaredClasses
+            .filter { spec -> runCatching { spec.getDeclaredConstructor(Long::class.javaPrimitiveType) }.isSuccess }
+            .map { it.simpleName }
 
-    private fun groupSource(name: String): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/$name"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing $name")
+    private fun labelsFor(vararg seconds: Long): List<String> {
+        val labels = MutableList(seconds.size) { "" }
+        composeRule.setContent {
+            seconds.forEachIndexed { index, secs -> labels[index] = disappearingMessagesLabel(secs) }
+        }
+        composeRule.waitForIdle()
+        return labels
+    }
 
     private fun resFiles(): List<File> {
         val res =
