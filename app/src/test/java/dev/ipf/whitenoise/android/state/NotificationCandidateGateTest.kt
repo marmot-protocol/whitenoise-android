@@ -14,10 +14,15 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The candidate gate's own contract: which reads decide each outcome, in which order, and how failures resolve. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class NotificationCandidateGateTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
