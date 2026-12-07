@@ -34,9 +34,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Integration assertions at the production Android/native boundary, not HTTP timing claims. */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class MediaDownloadHostRegressionTest {
     /** Retained Open stays usable while every acquisition slot is occupied by unrelated files. */
     @Test

@@ -21,6 +21,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -28,6 +31,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * A text or media reply to the user's own message never publishes that send's client token as its target: MDK
  * writes any non-empty target into the `e` and `q` tags, so the token is resolved to the event id or refused.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
 class ReplyTargetForSendTest {
     /** A text reply to a message still sending reaches no native call, and the composer keeps its text and reply. */
     @Test

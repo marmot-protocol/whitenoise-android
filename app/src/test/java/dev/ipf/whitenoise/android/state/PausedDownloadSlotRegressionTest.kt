@@ -21,12 +21,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * A visible download that MDK pauses gives its gate slot to other downloads, and taps on it keep reaching MDK while
  * it is paused or queuing for a slot again (#3819). Runs at the production Android/native boundary.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class PausedDownloadSlotRegressionTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var fixture: MediaDownloadIntegrationFixture

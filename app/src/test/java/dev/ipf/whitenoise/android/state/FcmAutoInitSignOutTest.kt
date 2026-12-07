@@ -12,6 +12,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -19,6 +23,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * Signing out or wiping the last signed-in account turns Firebase auto-init off (#4081), even though the
  * native account list keeps a signed-out entry after a sign-out, and a selection in flight cannot undo it.
  */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
 internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** The only account signs out while the refreshed list still holds its signed-out entry. */
     @Test
