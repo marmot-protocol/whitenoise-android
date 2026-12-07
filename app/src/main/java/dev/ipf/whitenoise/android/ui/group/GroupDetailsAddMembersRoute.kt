@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +45,9 @@ internal fun GroupDetailsAddMembersRoute(
     // Back returns to where the picker was opened from. An accepted invitation always returns to the chat (via the
     // details onBack) so the user can keep talking while it commits. Details then leave composition with the picker
     // still showing, so its body never flashes and the picker cannot reopen by itself.
-    // This picker's own exit, so a reservation landing after Back cannot close a details screen opened since.
-    val exited = remember { mutableStateOf(false) }
+    // This picker's own exit. A reservation landing after Back, App Lock or recreation removed this picker must not
+    // close a details screen opened since; the invitation itself keeps running.
+    val exited = rememberPickerExited()
 
     fun leaveAddMembers(toChat: Boolean = addMemberAutoOpened) {
         exited.value = true
@@ -61,8 +64,8 @@ internal fun GroupDetailsAddMembersRoute(
             selected = addSelection,
             reviewOpen = addReviewOpen,
             onBack = {
-                addSelection.clear()
-                addAdminSelection.clear()
+                // An invitation still in flight retries from this selection if it fails, so keep it until it settles.
+                if (!adding) inputs.addMember.clearStaged()
                 leaveAddMembers()
             },
             onConfirm = {
@@ -111,6 +114,20 @@ private fun GroupDetailsActions.submitSelectedInvites(
         action = GroupMutationAction.InviteMember,
         mutation = { inputs.controller.inviteMembers(refs, initialAdminRefs = admins, onCommitReserved = onReserved) },
     )
+}
+
+/** Set when this picker leaves, whether by its own exit or by leaving composition. */
+@Composable
+private fun rememberPickerExited(): MutableState<Boolean> {
+    val exited = remember { mutableStateOf(false) }
+    DisposableEffect(exited) { onDispose { exited.value = true } }
+    return exited
+}
+
+/** Clears the staged recipients and their Admin choices. */
+private fun GroupDetailsAddMemberInputs.clearStaged() {
+    addSelection.clear()
+    addAdminSelection.clear()
 }
 
 /** Projects whether inviting the staged recipients makes the group large enough to warn. */
