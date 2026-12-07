@@ -9,6 +9,8 @@ import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -287,6 +289,14 @@ class UnlinkedDeviceWipeTest {
             assertFalse(appState(active = OTHER).wipeWhenUnlinked)
         }
 
+    @Test
+    fun thePrivacySwitchTurnsTheSettingOnOnlyThroughAFreshAccountListRead() {
+        val screen = appModuleSource(PRIVACY_SCREEN_PATH)
+        assertTrue("turnOnWipeWhenUnlinked" in screen)
+        assertFalse("the switch must not turn the setting on from memory", "wipeWhenUnlinked = it" in screen)
+        assertTrue("appState.wipeWhenUnlinked = false" in screen)
+    }
+
     /** Another wipe runs when startup looks for accounts unlinked while away; such an account waits its turn. */
     @Test
     fun theStartupSweepWaitsForAWipeAlreadyRunningAndThenWipes() {
@@ -372,6 +382,19 @@ class UnlinkedDeviceWipeTest {
     }
 
     @Test
+    fun startupLooksForAccountsUnlinkedWhileTheAppWasClosedOnceTheAccountListIsLoaded() {
+        val bootstrap = appModuleSource(APP_STATE_PATH).functionBody("bootstrapLocked")
+        val loaded = bootstrap.indexOf("refreshAccountSnapshot")
+        val sweep = bootstrap.indexOf("wipeAccountsUnlinkedWhileAway()")
+        assertTrue("bootstrap must wipe accounts unlinked while away", sweep > loaded && loaded >= 0)
+        assertTrue(
+            "every account list read must forget kept accounts that are linked again",
+            "forgetRelinkedKeptAccounts(refreshedAccounts)" in
+                appModuleSource(APP_STATE_PATH).functionBody("refreshAccountSnapshot"),
+        )
+    }
+
+    @Test
     fun aWipeThatThrowsAfterTheCopyLeftTheListCountsAsWipedWithUnfinishedCleanup() {
         fun outcome(
             failed: Boolean,
@@ -387,5 +410,7 @@ class UnlinkedDeviceWipeTest {
     private companion object {
         const val UNLINKED = "unlinked"
         const val OTHER = "other"
+        const val PRIVACY_SCREEN_PATH = "src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt"
+        const val APP_STATE_PATH = "src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"
     }
 }

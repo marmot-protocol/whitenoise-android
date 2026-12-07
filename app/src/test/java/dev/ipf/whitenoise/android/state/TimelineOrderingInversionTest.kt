@@ -5,6 +5,8 @@ import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
+import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -124,6 +126,59 @@ class TimelineOrderingInversionTest {
             runCurrent()
             assertEquals("true projected order must publish exactly once afterward", 2, publications)
         }
+
+    @Test
+    fun confirmedSnapshotIsBuiltBeforeOrphanedPreservesAreReleased() {
+        val publishBody = conversationControllerSource().functionBody("publishTimelineFromIndexesInternal")
+        val snapshotAssignment = publishBody.indexOf("timeline =")
+        val orphanRelease = publishBody.indexOf("releaseOrphanedOptimisticSendPreserves()")
+        val settlementSchedule = publishBody.indexOf("scheduleTimelinePositionSettlement()")
+
+        assertTrue("timeline snapshot assignment must exist", snapshotAssignment >= 0)
+        assertTrue(
+            "the confirmed row must publish once with its optimistic position before cleanup",
+            orphanRelease > snapshotAssignment,
+        )
+        assertTrue(
+            "cleanup must schedule a second observable publication in true order",
+            settlementSchedule > orphanRelease,
+        )
+    }
+
+    @Test
+    fun mediaBridgeUsesTheTrackedOptimisticPreserveLifecycle() {
+        val uploadBody = conversationControllerSource().functionBody("performMediaUpload")
+        val bridgeInsert = uploadBody.indexOf("optimisticMessages[\"msg:\$confirmedId\"]")
+        val trackedPreserve =
+            uploadBody.indexOf(
+                "preserveOptimisticDisplayPosition(confirmedId, confirmedId)",
+                startIndex = bridgeInsert,
+            )
+
+        assertTrue("confirmed media bridge insertion must exist", bridgeInsert >= 0)
+        assertTrue(
+            "media bridge overrides must be registered for orphan cleanup",
+            trackedPreserve > bridgeInsert,
+        )
+        assertTrue(
+            "media completion must route reconciliation to the attached controller",
+            uploadBody.indexOf(
+                "appState.deliverConfirmedMediaHandoff(",
+                startIndex = trackedPreserve,
+            ) >
+                trackedPreserve,
+        )
+
+        val handoffBody = conversationControllerSource().functionBody("acceptConfirmedMediaHandoff")
+        assertTrue(
+            "the receiving controller must prune the exact confirmed bridge",
+            "optimisticMessages.remove(\"msg:\$confirmedId\")" in handoffBody,
+        )
+        assertTrue(
+            "the receiving controller must publish without another engine event",
+            "publishTimelineFromIndexes()" in handoffBody,
+        )
+    }
 
     @Test
     fun adjacentInversionsCaptureAnOverrideThatReversesEngineOrder() {

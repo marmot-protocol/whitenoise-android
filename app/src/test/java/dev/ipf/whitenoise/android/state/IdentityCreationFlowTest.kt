@@ -7,10 +7,13 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.lang.reflect.Proxy
 
 class IdentityCreationFlowTest {
@@ -71,6 +74,13 @@ class IdentityCreationFlowTest {
                 calls,
             )
         }
+
+    /** The profile save's readiness wait never holds the account lifetime, which teardown also needs. */
+    @Test
+    fun profileSaveWaitsForReadinessWithoutHoldingTheAccountLifetime() {
+        val wait = appStateSource("AppProfileSignUp.kt").readText().functionBody("awaitOwnedNetworkReadiness")
+        assertFalse(wait.contains("withAccountLifetime"))
+    }
 
     /** Initial-profile creation returns at local readiness, so signup waits until relay publication completes. */
     @Test
@@ -168,6 +178,26 @@ class IdentityCreationFlowTest {
         }
 
     @Test
+    fun readyStatePrecedesPostCreateWarmup() {
+        val body = appStateSource("AppProfileSignUp.kt").readText().functionBody("createIdentityWithoutProfile")
+        val ready = body.indexOf("markReady()")
+        val warmup = body.indexOf("launchIdentityPostCreateWarmup(summary)")
+
+        assertTrue("identity must become ready before best-effort warm-up starts", ready >= 0 && warmup > ready)
+    }
+
+    /** Post create warmup is best effort and account scoped. */
+    @Test
+    fun postCreateWarmupIsBestEffortAndAccountScoped() {
+        val body = appStateSource("AppProfileSignUp.kt").readText().functionBody("launchIdentityPostCreateWarmup")
+
+        assertTrue(body.contains("runBestEffortPostCommitSteps("))
+        assertTrue(body.contains("activeAccountRef == summary.label"))
+        assertTrue(body.contains("refreshAccounts()"))
+        assertTrue(body.contains("syncNativePushRegistrationIfEnabled()"))
+    }
+
+    @Test
     fun createdIdentityIsAppendedWithoutRefreshingAllAccounts() {
         val existing = account("alice", "aa")
         val created = account("bob", "bb")
@@ -214,4 +244,12 @@ class IdentityCreationFlowTest {
         running = running,
         unlinked = false,
     )
+
+    /** The AppState source file under either working directory. */
+    private fun appStateSource(name: String = "AppState.kt"): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/state/$name"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/state/$name"),
+        ).firstOrNull { it.exists() }
+            ?: error("Missing $name source file")
 }

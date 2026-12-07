@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.chatsControllerSource
+import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.diagnostics.PerformanceConnectivity
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
@@ -13,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PendingSendDiagnosticsTest {
@@ -117,6 +120,26 @@ class PendingSendDiagnosticsTest {
             assertTrue(events.none { it.phase == PerformancePhase.PENDING_CHECKPOINT_10S })
         }
 
+    @Test
+    fun trackerSourceCannotSerializeMessageOrRelayIdentity() {
+        val source =
+            sequenceOf(
+                File("src/main/java/dev/ipf/whitenoise/android/state/PendingSendDiagnostics.kt"),
+                File("app/src/main/java/dev/ipf/whitenoise/android/state/PendingSendDiagnostics.kt"),
+            ).first(File::isFile).readText()
+
+        listOf(
+            "plaintext",
+            "messageIdHex",
+            "groupIdHex",
+            "accountRef",
+            "relayUrl",
+            "SharedPreferences",
+            "DataStore",
+            "FileOutputStream",
+        ).forEach { denied -> assertTrue("Unexpected diagnostic input: $denied", denied !in source) }
+    }
+
     /** Native durable acceptance records the MDK handoff and the missing engine phase, and nothing otherwise. */
     @Test
     fun acceptedPendingRecordsDurableHandoffAndUnavailableEnginePhase() =
@@ -143,6 +166,16 @@ class PendingSendDiagnosticsTest {
             assertTrue(events.all { it.layer == PerformanceLayer.MDK })
             assertTrue(events.all { it.sendStage == PerformanceSendStage.ACCEPTED_PENDING })
         }
+
+    /** Text sends start the process-owned tracker, and the chat list settles its own surface on it. */
+    @Test
+    fun textSendAndChatListSurfaceUseTheProcessOwnedTracker() {
+        val controllersSource = chatsControllerSource() + "\n" + conversationControllerSource()
+
+        assertTrue(controllersSource.contains("pendingSendDiagnostics.track(tempId, trace)"))
+        assertTrue(controllersSource.contains("PerformancePhase.PENDING_CHECKPOINT_10S").not())
+        assertTrue(controllersSource.contains("PerformancePhase.CHAT_LIST_SETTLED"))
+    }
 
     private fun trace(): PerformanceTrace =
         PerformanceTrace(

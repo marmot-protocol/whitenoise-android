@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -139,6 +141,29 @@ class PrivateKeyRemindersTest {
         assertEquals(PrivateKeyReminderStage.Pending, reminders.stage(OTHER))
     }
 
+    /**
+     * Only Sign up's native creation records an account; no nsec import, Amber or remote-signer sign-in does. Sign-out
+     * and wipe forget it. The copy and export paths are exercised in AccountKeysExportDeliveryTest.
+     */
+    @Test
+    fun onlySignUpRecordsAndSignOutOrWipeForgets() {
+        val recorders =
+            appModuleFile("src/main/java")
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" && it.readText().contains(".recordSignUp(") }
+                .map { it.name }
+                .toList()
+        assertEquals(listOf("AppProfileSignUp.kt"), recorders)
+        val create = stateSource("AppProfileSignUp.kt").functionBody("createOwnedIdentity")
+        assertTrue(create.contains("privateKeyReminders.recordSignUp(it.accountIdHex)"))
+        val signOut = stateSource("AppState.kt").functionBody("clearSignedOutAccountMemory")
+        assertTrue(signOut.contains("privateKeyReminders.forget("))
+        val wipe = stateSource("AppStateMediaWipe.kt").functionBody("purgeWipedAccountSources")
+        assertTrue(wipe.contains("privateKeyReminders.forget(id)"))
+    }
+
+    private fun stateSource(name: String) = appModuleFile("$STATE_SOURCES/$name").readText()
+
     private fun account(
         accountIdHex: String,
         local: Boolean = true,
@@ -155,6 +180,7 @@ class PrivateKeyRemindersTest {
     )
 
     private companion object {
+        const val STATE_SOURCES = "src/main/java/dev/ipf/whitenoise/android/state"
         val SIGNED_UP = "a1".repeat(32)
         val OTHER = "b2".repeat(32)
         val IMPORTED = "c3".repeat(32)
