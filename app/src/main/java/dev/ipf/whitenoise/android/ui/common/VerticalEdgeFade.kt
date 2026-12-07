@@ -34,7 +34,8 @@ private class VerticalEdgeFadeBands(
     val top: Float,
     val bottom: Float,
 ) {
-    fun paintsNothing(heightPx: Float) = top <= 0f && bottom <= 0f && clear >= heightPx
+    // Matches stops(): with no band the mask leaves everything opaque, even an inset that covers the whole height.
+    val paintsNothing get() = top <= 0f && bottom <= 0f
 }
 
 /**
@@ -166,9 +167,15 @@ private data class VerticalEdgeFadeElement(
     val backdrop: (() -> Color)?,
     val backdropReach: Dp,
 ) : ModifierNodeElement<VerticalEdgeFadeNode>() {
-    override fun create(): VerticalEdgeFadeNode {
-        return VerticalEdgeFadeNode(topFade, bottomFade, bottomInset, maxBandFraction, backdrop, backdropReach)
-    }
+    override fun create() =
+        VerticalEdgeFadeNode(
+            topFade = topFade,
+            bottomFade = bottomFade,
+            bottomInset = bottomInset,
+            maxBandFraction = maxBandFraction,
+            backdrop = backdrop,
+            backdropReach = backdropReach,
+        )
 
     override fun update(node: VerticalEdgeFadeNode) {
         node.topFade = topFade
@@ -218,7 +225,7 @@ private class VerticalEdgeFadeNode(
             } else {
                 null
             }
-        if (bands == null || bands.paintsNothing(height)) {
+        if (bands == null || bands.paintsNothing) {
             releaseContent()
             drawContent()
             return
@@ -253,7 +260,7 @@ private class VerticalEdgeFadeNode(
             )
         }
         // The bottom band and anything under the chrome below it are one rect, the gradient holding the backdrop
-        // past its end, so no seam opens where they meet on a fractional pixel.
+        // past its end, so no seam opens where they meet on a fractional pixel. An inset always comes with a band.
         if (bands.bottom > 0f) {
             val start = bands.clear - bands.bottom
             drawRect(
@@ -261,8 +268,6 @@ private class VerticalEdgeFadeNode(
                 topLeft = Offset(left, start),
                 size = Size(width, size.height - start),
             )
-        } else if (bands.clear < size.height) {
-            drawRect(color = color, topLeft = Offset(left, bands.clear), size = Size(width, size.height - bands.clear))
         }
     }
 
@@ -286,21 +291,24 @@ private class VerticalEdgeFadeNode(
         if (bottomEdge > topEdge) {
             clipRect(left, topEdge, right, bottomEdge) { drawLayer(layer) }
         }
-        drawMaskedStrip(layer, Rect(left, 0f, right, topEdge), brush)
-        drawMaskedStrip(layer, Rect(left, bottomEdge, right, clearEdge), brush)
+        drawMaskedStrip(layer, Rect(left, 0f, right, topEdge), brush, outset)
+        drawMaskedStrip(layer, Rect(left, bottomEdge, right, clearEdge), brush, outset)
     }
 
     private fun ContentDrawScope.drawMaskedStrip(
         layer: GraphicsLayer,
         strip: Rect,
         mask: Brush,
+        bleed: Float,
     ) {
         if (strip.height <= 0f) return
         val canvas = drawContext.canvas
         canvas.saveLayer(strip, stripPaint)
         clipRect(strip.left, strip.top, strip.right, strip.bottom) {
             drawLayer(layer)
-            drawRect(brush = mask, topLeft = strip.topLeft, size = strip.size, blendMode = BlendMode.DstIn)
+            // The mask overhangs the clip, so under a scale or fractional offset no edge pixel keeps partial coverage.
+            val cover = strip.inflate(bleed)
+            drawRect(brush = mask, topLeft = cover.topLeft, size = cover.size, blendMode = BlendMode.DstIn)
         }
         canvas.restore()
     }

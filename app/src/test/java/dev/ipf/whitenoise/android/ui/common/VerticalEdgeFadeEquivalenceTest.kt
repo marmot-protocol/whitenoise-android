@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -73,14 +74,21 @@ class VerticalEdgeFadeEquivalenceTest {
     @Test
     fun cappedBandsOnShortViewport() = assertEquivalent(Color.White, top = 90.dp, bottom = 90.dp)
 
+    // Uncapped bands that ask for more than the 400dp viewport meet on a fractional pixel at 255.3px.
     @Test
-    fun overlappingBandsShareTheHeight() = assertEquivalent(Color.Black, top = 300.dp, bottom = 300.dp)
+    fun overlappingBands() = assertEquivalent(Color.Black, top = 300.dp, bottom = 170.dp, maxBandFraction = 1f)
+
+    @Test
+    @Config(qualifiers = "w320dp-h480dp-hdpi")
+    fun overlapOverInset() = assertEquivalent(Color.White, 250.dp, 190.dp, inset = 33.3.dp, maxBandFraction = 1f)
+
+    @Test
+    fun insetCoveringTheViewport() = assertEquivalent(Color.White, top = 28.dp, bottom = 28.dp, inset = 500.dp)
 
     // 12dp is 29.25px here and the gutter lays out as 29px; the bands must stop there, short of the neighbouring pane.
     @Test
     @Config(qualifiers = "w320dp-h480dp-390dpi")
-    fun scrimStopsAtTheRoundedGutterBesideAPane() =
-        assertEquivalent(Color.White, top = 28.dp, bottom = 28.dp, besidePane = true)
+    fun scrimStopsAtTheRoundedGutter() = assertEquivalent(Color.White, top = 28.dp, bottom = 28.dp, besidePane = true)
 
     private fun assertEquivalent(
         background: Color,
@@ -164,17 +172,21 @@ class VerticalEdgeFadeEquivalenceTest {
                 val gutter = GUTTER.toPx()
                 val row = 36.dp.toPx()
                 val paint = android.graphics.Paint().apply { isAntiAlias = false }
-                drawIntoCanvas { canvas ->
-                    repeat(ROWS) { index ->
-                        val top = index * row
-                        val left = if (index % 5 == 0) -gutter else 0f
-                        paint.shader = null
-                        paint.color = ROW_COLORS[index % ROW_COLORS.size].toArgb()
-                        val width = (120 + index * 9 % 140).dp.toPx()
-                        canvas.nativeCanvas.drawRect(left, top, left + width, top + 30.dp.toPx(), paint)
-                        if (index % 3 == 0) {
-                            paint.shader = stripe(-gutter, size.width + gutter)
-                            canvas.nativeCanvas.drawRect(-gutter, top, size.width + gutter, top + 6.dp.toPx(), paint)
+                // A scroll container clips its rows to the viewport's height, which the scrim relies on.
+                clipRect(-gutter, 0f, size.width + gutter, size.height) {
+                    drawIntoCanvas { canvas ->
+                        repeat(ROWS) { index ->
+                            val top = index * row
+                            val left = if (index % 5 == 0) -gutter else 0f
+                            paint.shader = null
+                            paint.color = ROW_COLORS[index % ROW_COLORS.size].toArgb()
+                            val width = (120 + index * 9 % 140).dp.toPx()
+                            canvas.nativeCanvas.drawRect(left, top, left + width, top + 30.dp.toPx(), paint)
+                            if (index % 3 == 0) {
+                                paint.shader = stripe(-gutter, size.width + gutter)
+                                val stripeBottom = top + 6.dp.toPx()
+                                canvas.nativeCanvas.drawRect(-gutter, top, size.width + gutter, stripeBottom, paint)
+                            }
                         }
                     }
                 }
