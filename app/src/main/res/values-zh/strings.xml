@@ -862,7 +862,7 @@
     <string name="toast_couldnt_start_chat">无法开始聊天</string>
 <string name="toast_profile_published">简介已发布</string>
     <plurals name="toast_profile_published_detail">
-        <item quantity="other">你的个人资料已发布到 %1$d 个中继。</item>
+        <item quantity="other">你的个人资料已发布到 %1$d 个中继器。</item>
     </plurals>
     <string name="toast_couldnt_publish_profile">无法发布个人资料</string>
     <string name="toast_send_failed">发送失败</string>

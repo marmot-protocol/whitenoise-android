@@ -881,8 +881,8 @@
     <string name="toast_couldnt_start_chat">No se pudo iniciar el chat</string>
 <string name="toast_profile_published">Perfil publicado</string>
     <plurals name="toast_profile_published_detail">
-        <item quantity="one">Tu perfil ya está en %1$d relay.</item>
-        <item quantity="other">Tu perfil ya está en %1$d relays.</item>
+        <item quantity="one">Tu perfil ya está en %1$d relé.</item>
+        <item quantity="other">Tu perfil ya está en %1$d relés.</item>
     </plurals>
     <string name="toast_couldnt_publish_profile">No se pudo publicar el perfil</string>
     <string name="toast_send_failed">Envío fallido</string>
