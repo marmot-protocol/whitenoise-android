@@ -152,9 +152,11 @@ internal fun ReactionPillFlow(
     tallies: List<ReactionTally>,
     onOpenDetails: (String?) -> Unit,
     onReact: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     localMotion: LocalReactionMotion? = null,
 ) {
     FlowRow(
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(ReactionPillSpacing, Alignment.CenterHorizontally),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {

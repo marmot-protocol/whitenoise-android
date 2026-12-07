@@ -193,6 +193,10 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/StagedDocumentRead.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/share/PrivateShareFiles.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/share/PrivateShareProvider.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsPopupPlacementAndroidTest.kt'
+      # The reactor card is a popup window placed against the composer edge in real window coordinates.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsPopupPositionProvider.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsBottomEdge.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReplyConstraintSafetyAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/medialibrary/AccountAttachmentLibraryFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsImeTest.kt'

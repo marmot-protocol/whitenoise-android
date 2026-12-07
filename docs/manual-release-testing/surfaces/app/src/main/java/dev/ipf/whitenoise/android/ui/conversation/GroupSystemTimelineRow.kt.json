@@ -58,6 +58,15 @@
         "test_ids": [
           "MSG-041"
         ]
+      },
+      {
+        "surface": "GroupSystemReactions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupSystemTimelineRow.kt",
+        "anchor": "private fun GroupSystemReactions(",
+        "test_ids": [
+          "GRP-023",
+          "MSG-053"
+        ]
       }
     ],
     "source_coverage": [
