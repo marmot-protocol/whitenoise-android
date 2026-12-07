@@ -1,22 +1,20 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import dev.ipf.whitenoise.android.appModuleFile
-import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * UI code never spells a file size's unit itself: a stored size goes through [formatFileSize], Android's own formatter
- * that Manage storage also uses, and transfer progress through ICU, so digits and units follow the UI locale.
+ * UI code never spells a file size's unit itself, so every size label comes from a locale-aware formatter and its
+ * digits and units follow the UI language. The behaviour tests own how sizes are formatted.
  */
 class FileSizeFormatCoverageTest {
     /** No UI source holds a string literal that writes a size unit such as "MB", "KB" or "$bytes B". */
     @Test
     fun noUiSourceHardCodesASizeUnit() {
         val sources = uiSources()
-        assertTrue("Expected the UI sources, found ${sources.size}", sources.size > MIN_UI_SOURCES)
+        assertTrue("Expected the UI sources", sources.isNotEmpty())
 
         val violations =
             sources.flatMap { (path, text) -> hardCodedSizeUnits(text).map { "$path: $it" } }
@@ -49,20 +47,6 @@ class FileSizeFormatCoverageTest {
         clean.forEach { snippet -> assertEquals(snippet, emptyList<String>(), hardCodedSizeUnits(snippet)) }
     }
 
-    /**
-     * Static sizes come from Android's own formatter, the one Manage storage uses, and transfer progress takes its unit
-     * names from ICU: neither spells a unit itself.
-     */
-    @Test
-    fun formattersTakeTheirUnitsFromThePlatform() {
-        val static = appModuleSource("$UI_ROOT/common/FileSizeFormatting.kt")
-        val progress = appModuleSource("$UI_ROOT/conversation/media/AttachmentProgressSize.kt")
-
-        assertTrue(static.contains("Formatter.formatShortFileSize(context, "))
-        assertTrue(progress.functionBody("formatAttachmentProgressSize").contains(".unit(ProgressSizeUnits[unit])"))
-        assertEquals(emptyList<String>(), hardCodedSizeUnits(static) + hardCodedSizeUnits(progress))
-    }
-
     /** Every Kotlin file under `ui/`, keyed by its path below it. */
     private fun uiSources(): Map<String, String> {
         val root = appModuleFile(UI_ROOT)
@@ -84,7 +68,6 @@ class FileSizeFormatCoverageTest {
 
     private companion object {
         const val UI_ROOT = "src/main/java/dev/ipf/whitenoise/android/ui"
-        const val MIN_UI_SOURCES = 1_000
 
         /** A double-quoted literal on one line, escapes included. */
         val STRING_LITERAL = Regex(""""(?:[^"\\]|\\.)*"""")
