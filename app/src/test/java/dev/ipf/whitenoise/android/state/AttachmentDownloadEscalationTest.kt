@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED
+import dev.ipf.marmotkit.AttachmentTransferStateFfi.POLICY_BLOCKED
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
@@ -221,11 +224,19 @@ class AttachmentDownloadEscalationTest {
      * request is refused, the tap asks MDK itself, explicitly, instead of taking the refusal (#4901).
      */
     @Test
-    fun aTapOnADownloadMdkRefusesAutomaticallyStillDownloadsIt() =
+    fun aTapOnADownloadMdkRefusesAutomaticallyStillDownloadsIt() = tapRecoversAutomaticRefusal(POLICY_BLOCKED)
+
+    /** Likewise for an automatic request MDK never admitted, which ends without any transfer update (#4901). */
+    @Test
+    fun aTapOnADownloadMdkNeverAdmittedAutomaticallyStillDownloadsIt() = tapRecoversAutomaticRefusal(NOT_REQUESTED)
+
+    /** Taps a file bubble while MDK refuses its automatic request as [refusal], and requires the tap to download it. */
+    private fun tapRecoversAutomaticRefusal(refusal: AttachmentTransferStateFfi) =
         runTest(dispatcher) {
             val request = qualifiedRequest()
             val refusing = CountDownLatch(1)
             val release = CountDownLatch(1)
+            fixture.automaticRefusal = refusal
             fixture.automaticPolicyBlocks.set(1)
             fixture.onAutomaticPolicyBlock = {
                 refusing.countDown()

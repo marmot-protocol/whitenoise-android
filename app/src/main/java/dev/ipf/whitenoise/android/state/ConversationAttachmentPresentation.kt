@@ -158,12 +158,15 @@ internal class ConversationAttachmentPresentation(
         val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
         if (!appState.hasActiveAttachmentAcquisition(cacheKey)) return
         val request = attachmentRequest(account, messageIdHex, attachmentIndex)
+        // Taken at the tap, so a Cancel made after it drops the tap's request too.
+        val ticket = appState.attachmentUserActions.ticket()
         appState.launchMutation {
             appState.promoteActiveAttachmentAcquisition(
                 cacheKey,
                 request,
                 AttachmentDownloadPriority.Interactive,
                 AttachmentDemandIntent.Join,
+                ticket,
             )
         }
     }

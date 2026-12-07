@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
@@ -221,13 +220,15 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     // An automatic transfer a tap joined while it probed the caches acquires as the tap's own (#4901).
     val tapSignal = currentCoroutineContext()[AttachmentTapSignal]
     var acquiring = if (tapSignal?.joined?.invoke() == true) AttachmentDownloadPriority.Interactive else priority
-    promoteActiveAttachmentAcquisition(cacheKey, request, acquiring, demandIntent)
+    // Native admissions for this request are dropped once the user cancels the attachment after this point.
+    val ticket = attachmentUserActions.ticket()
+    promoteActiveAttachmentAcquisition(cacheKey, request, acquiring, demandIntent, ticket)
     val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
         memoizedAttachmentAcquisition(cacheKey, request, asked, isForegroundAutomatic(asked, demandIntent)) {
             val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
             val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
             if (!hasNativeAttachment(qualifiedRequest)) {
-                acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics) {
+                acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics, ticket) {
                     downloads.acquisitionEscalated(cacheKey)
                 }
             }
@@ -235,13 +236,10 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
         }.await()
     }
     val resolved =
-        try {
-            acquire(acquiring)
-        } catch (refused: NativeAttachmentTerminalException) {
-            // A tap that joined an automatic owner MDK refused by policy asks MDK itself, explicitly, once (#4901).
-            val tapped = acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true
-            if (refused.state != AttachmentTransferStateFfi.POLICY_BLOCKED || !tapped) throw refused
-            acquiring = AttachmentDownloadPriority.Interactive
+        acquireOrRecoverByTap(
+            tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
+        ) { recovering ->
+            if (recovering) acquiring = AttachmentDownloadPriority.Interactive
             acquire(acquiring)
         }
     return materializeAttachmentAcquisition(
@@ -262,6 +260,7 @@ internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     request: AttachmentTransferRequest,
     priority: AttachmentDownloadPriority,
     demandIntent: AttachmentDemandIntent,
+    ticket: Long,
 ) {
     val owner = downloads.inFlightAttachmentAcquisitions.owner(cacheKey)
     val promotes = priority == AttachmentDownloadPriority.Interactive && demandIntent != AttachmentDemandIntent.Observe
@@ -273,7 +272,7 @@ internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     resolveNativeAttachmentTarget(request)?.let { target ->
         try {
             // On the owner's behalf in the attachment's Cancel/Retry lane, so a Cancel of it drops or awaits this.
-            attachmentUserActions.admit(cacheKey, owner) {
+            attachmentUserActions.admit(cacheKey, ticket, owner) {
                 // Promotion is advisory. The joined automatic owner remains authoritative
                 // even when native priority escalation is temporarily unavailable.
                 runCatchingCancellable {
@@ -281,7 +280,8 @@ internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
                 }
             }
         } catch (_: AttachmentAdmissionCancelledException) {
-            // A Cancel stopped the owner first, so the tap's request goes with it.
+            // The owner ended on its own; the caller's own acquisition takes over. A Cancel made after this request
+            // began throws AttachmentTransferCancelledByUserException instead, ending the caller's request with it.
         }
     }
 }

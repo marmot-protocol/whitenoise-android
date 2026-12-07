@@ -111,6 +111,9 @@ internal class MediaDownloadIntegrationFixture(
     /** Automatic requests still to refuse as policy-blocked, as MDK does before the host's approval lands. */
     val automaticPolicyBlocks = AtomicInteger()
 
+    /** The state those refused automatic requests report: policy-blocked, or never admitted. */
+    @Volatile var automaticRefusal = AttachmentTransferStateFfi.POLICY_BLOCKED
+
     /** Runs as each policy-blocked refusal is returned, so a test can move the host's approval meanwhile. */
     @Volatile var onAutomaticPolicyBlock: () -> Unit = {}
 
@@ -285,7 +288,7 @@ internal class MediaDownloadIntegrationFixture(
                         val denied = enforceNativePermission && !nativeImagesAllowed
                         if (denied || automaticPolicyBlocks.getAndUpdate { maxOf(0, it - 1) } > 0) {
                             onAutomaticPolicyBlock()
-                            val blocked = AttachmentTransferStateFfi.POLICY_BLOCKED
+                            val blocked = if (denied) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
                             return@newProxyInstance AutomaticAttachmentRequestFfi(
                                 AttachmentTransferStatusFfi(null, blocked, 0u, 0u, null, null),
                                 false,

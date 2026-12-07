@@ -30,6 +30,11 @@ internal class AttachmentUserActions(
 
     private val lock = Any()
     private val lanes = mutableMapOf<String, Lane>()
+
+    // Each Cancel takes the next stamp and records it for its attachment, which never forgets it: a later ticket is
+    // always larger, so only work begun before the Cancel is dropped.
+    private var cancelStamp = 0L
+    private val cancelledAt = mutableMapOf<String, Long>()
     private val pending = MutableStateFlow<Set<String>>(emptySet())
     val pendingRetries = pending.asStateFlow()
 
@@ -71,18 +76,26 @@ internal class AttachmentUserActions(
         }
 
     /**
-     * Runs [demand], one native admission for the acquisition [owner], as an action of [key]'s lane and returns its
-     * result. A Cancel made while it runs waits for it, so native cancellation always follows the admission and a
-     * confirmed Cancel is never followed by the download it starts. An admission whose owner a Cancel already stopped
-     * never runs and throws [AttachmentAdmissionCancelledException] (#4901).
+     * A ticket for download work starting now: a native admission made under it is dropped once a later Cancel of the
+     * same attachment has run, wherever that admission reaches the lane (#4901).
+     */
+    fun ticket(): Long = synchronized(lock) { cancelStamp }
+
+    /**
+     * Runs [demand], one native admission for download work started under [ticket] on behalf of the acquisition
+     * [owner], as an action of [key]'s lane, and returns its result. A Cancel made while it runs waits for it, so
+     * native cancellation always follows the admission. An admission a later Cancel of [key] superseded never runs
+     * and throws [AttachmentTransferCancelledByUserException]; one whose [owner] ended on its own throws
+     * [AttachmentAdmissionCancelledException], so a caller can tell the two apart (#4901).
      */
     suspend fun <T> admit(
         key: String,
+        ticket: Long,
         owner: Job,
         demand: suspend () -> T,
     ): T =
         synchronized(lock) {
-            if (!owner.isActive) throw AttachmentAdmissionCancelledException()
+            requireAdmissible(key, ticket, owner)
             val lane = lanes.getOrPut(key, ::Lane)
             val previous = lane.tail
             lateinit var action: Deferred<T>
@@ -90,7 +103,7 @@ internal class AttachmentUserActions(
                 scope.async(start = CoroutineStart.LAZY) {
                     try {
                         previous?.join()
-                        if (!owner.isActive) throw AttachmentAdmissionCancelledException()
+                        synchronized(lock) { requireAdmissible(key, ticket, owner) }
                         demand()
                     } finally {
                         retire(key, lane, action)
@@ -101,6 +114,16 @@ internal class AttachmentUserActions(
             action
         }.await()
 
+    /** Throws when a Cancel of [key] came after [ticket], or [owner] ended; called with [lock] held. */
+    private fun requireAdmissible(
+        key: String,
+        ticket: Long,
+        owner: Job,
+    ) {
+        if ((cancelledAt[key] ?: 0L) > ticket) throw AttachmentTransferCancelledByUserException()
+        if (!owner.isActive) throw AttachmentAdmissionCancelledException()
+    }
+
     /** Fences pending handoffs immediately and executes native cancellation after any admitted retry. */
     fun cancel(
         key: String,
@@ -110,6 +133,8 @@ internal class AttachmentUserActions(
         synchronized(lock) {
             val lane = lanes.getOrPut(key, ::Lane)
             val token = lane.lifetime.advance()
+            cancelStamp += 1
+            cancelledAt[key] = cancelStamp
             val previous = lane.tail
             pending.value -= key
             lateinit var owner: Deferred<Boolean>

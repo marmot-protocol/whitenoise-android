@@ -111,8 +111,10 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
     priority: AttachmentDownloadPriority,
     demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
     diagnostics: AttachmentFetchDiagnostics? = null,
+    ticket: Long? = null,
     escalated: () -> Boolean = { false },
 ): AttachmentTransferRequest {
+    val admissionTicket = ticket ?: attachmentUserActions.ticket()
     val target =
         request.nativeTarget() ?: findNativeAttachment(request)?.target
             ?: throw AttachmentReferenceNotReadyException()
@@ -158,7 +160,7 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
         escalated = escalated,
     ) {
         // Admission runs in the attachment's Cancel/Retry lane, so a Cancel waits for a request already reaching MDK.
-        attachmentUserActions.admit(request.cacheKey(), currentCoroutineContext().job) {
+        attachmentUserActions.admit(request.cacheKey(), admissionTicket, currentCoroutineContext().job) {
             // A tap made while this owner queued for a slot escalates it: it asks MDK explicitly, as a tap would.
             val automatic = priority == AttachmentDownloadPriority.Automatic
             val intent = if (automatic) AttachmentDemandIntent.Join else demandIntent
@@ -233,7 +235,7 @@ private suspend fun observeNativeAttachment(
     var state = demand()?.also(onState)
     // A demand MDK left unrequested was never admitted, so no update would ever follow it.
     if (state == AttachmentTransferStateFfi.NOT_REQUESTED) {
-        throw IOException("native attachment demand was not admitted")
+        throw NativeAttachmentNotAdmittedException()
     }
     while (state != AttachmentTransferStateFfi.READY) {
         if (state in NATIVE_TRANSFER_TERMINAL_FAILURES) {
@@ -297,6 +299,9 @@ internal suspend fun NativeTransferFeed.nextState(): AttachmentTransferStateFfi 
     withContext(Dispatchers.IO) {
         next()?.items?.singleOrNull()?.state ?: throw IOException("native attachment transfer closed")
     }
+
+/** A native demand MDK left not requested: nothing was admitted and no update will follow. */
+internal class NativeAttachmentNotAdmittedException : IOException("native attachment demand was not admitted")
 
 /**
  * Durable automatic work MDK kept paused past [NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS]. Ending observation frees the

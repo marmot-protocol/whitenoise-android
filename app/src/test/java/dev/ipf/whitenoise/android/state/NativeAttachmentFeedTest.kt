@@ -245,7 +245,7 @@ class NativeAttachmentFeedTest {
                     }.exceptionOrNull()
                 }
 
-            assertTrue("$failure", failure is java.io.IOException)
+            assertTrue("$failure", failure is NativeAttachmentNotAdmittedException)
             assertTrue(feed.closed.get())
             withTimeout(WAIT_MILLIS) { gate.withPermit("next", ACCOUNT, AttachmentDownloadPriority.Automatic) {} }
         }

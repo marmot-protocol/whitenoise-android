@@ -48,10 +48,8 @@ internal class InFlightAttachmentAcquisitions(
         synchronized(lock) {
             entries[cacheKey]?.takeIf { it.isActive }?.let { active ->
                 when {
-                    priority == AttachmentDownloadPriority.Interactive -> {
-                        gate.promote(cacheKey)
-                        escalated += cacheKey
-                    }
+                    // Only an explicit promotion escalates, so passive durable work keeps its pause grace.
+                    priority == AttachmentDownloadPriority.Interactive -> gate.promote(cacheKey)
                     foreground -> gate.bringForward(cacheKey)
                 }
                 return@synchronized active

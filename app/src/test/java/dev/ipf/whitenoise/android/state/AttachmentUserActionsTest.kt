@@ -51,7 +51,7 @@ class AttachmentUserActionsTest {
             val events = mutableListOf<String>()
             val admission =
                 async {
-                    actions.admit("file", owner) {
+                    actions.admit("file", actions.ticket(), owner) {
                         events += "admit"
                         release.await()
                         events += "admitted"
@@ -81,13 +81,14 @@ class AttachmentUserActionsTest {
             val owner = Job().apply { cancel() }
             var ran = false
 
-            val failure = runCatching { actions.admit("file", owner) { ran = true } }.exceptionOrNull()
+            val ticket = actions.ticket()
+            val failure = runCatching { actions.admit("file", ticket, owner) { ran = true } }.exceptionOrNull()
 
             assertTrue("$failure", failure is AttachmentAdmissionCancelledException)
             assertFalse(ran)
         }
 
-    /** An admission still waiting behind an earlier action is dropped when its owner is stopped meanwhile (#4901). */
+    /** An admission still waiting behind an earlier action is dropped with the Cancel that stops its owner (#4901). */
     @Test
     fun anAdmissionWaitingItsTurnIsDroppedWhenItsOwnerStops() =
         runTest {
@@ -100,7 +101,8 @@ class AttachmentUserActionsTest {
                 release.await()
             }, {}, {})
             runCurrent()
-            val admission = async { runCatching { actions.admit("file", owner) { events += "admit" } } }
+            val ticket = actions.ticket()
+            val admission = async { runCatching { actions.admit("file", ticket, owner) { events += "admit" } } }
             runCurrent()
             owner.cancel()
             val cancellation =
@@ -111,8 +113,27 @@ class AttachmentUserActionsTest {
             release.complete(Unit)
 
             assertTrue(cancellation.await())
-            assertTrue(admission.await().exceptionOrNull() is AttachmentAdmissionCancelledException)
+            assertTrue(admission.await().exceptionOrNull() is AttachmentTransferCancelledByUserException)
             assertEquals(listOf("retry", "cancel"), events)
+        }
+
+    /**
+     * Work started before a Cancel of its attachment never reaches native code, even when its admission arrives only
+     * after the Cancel has finished; work started after the Cancel runs (#4901).
+     */
+    @Test
+    fun anAdmissionTicketedBeforeACancelIsDroppedWithIt() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val before = actions.ticket()
+            assertTrue(actions.cancel("file", { true }).await())
+            var ran = false
+
+            val dropped = runCatching { actions.admit("file", before, Job()) { ran = true } }.exceptionOrNull()
+            actions.admit("file", actions.ticket(), Job()) { ran = true }
+
+            assertTrue("$dropped", dropped is AttachmentTransferCancelledByUserException)
+            assertTrue("work started after the Cancel runs", ran)
         }
 
     /** A Cancel queued before the retry starts skips native admission entirely. */
