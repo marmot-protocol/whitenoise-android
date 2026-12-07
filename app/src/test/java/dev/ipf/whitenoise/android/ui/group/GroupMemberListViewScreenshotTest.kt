@@ -132,7 +132,12 @@ class GroupMemberListViewScreenshotTest {
         assertRows(listOf(SELF, ADA, ZED))
         composeRule.runOnIdle { current.controller.group = current.controller.group.copy(admins = ADMINS + CARMEN) }
         assertRows(listOf(SELF, ADA, CARMEN, ZED))
-        composeRule.onNodeWithTag(MEMBER_LIST_VIEW_CLEAR_TAG).performClick()
+        // The menu offers Clear all while a choice is active, like the chat search filter menu, and closes on it.
+        composeRule.onNodeWithTag(MEMBER_LIST_VIEW_BUTTON_TAG).performClick()
+        composeRule.onNodeWithTag(MEMBER_LIST_VIEW_MENU_CLEAR_TAG).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(MEMBER_LIST_VIEW_MENU_CLEAR_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(MEMBER_LIST_VIEW_CHIPS_TAG).assertDoesNotExist()
         assertRows(listOf(SELF, ADA, CARMEN, ZED, ALICE, BOB, BOBBY, DMITRI))
     }
 

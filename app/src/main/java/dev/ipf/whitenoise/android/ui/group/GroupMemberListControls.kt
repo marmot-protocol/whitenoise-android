@@ -1,15 +1,8 @@
 package dev.ipf.whitenoise.android.ui.group
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -19,28 +12,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.ui.common.ActiveFilterChip
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseActiveFilterRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterIconButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.theme.Dimens
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val MEMBER_LIST_VIEW_BUTTON_TAG = "chat_info.member_view"
 internal const val MEMBER_LIST_VIEW_MENU_TAG = "chat_info.member_view.menu"
 internal const val MEMBER_LIST_VIEW_CHIPS_TAG = "chat_info.member_view.chips"
 internal const val MEMBER_LIST_VIEW_CLEAR_TAG = "chat_info.member_view.clear"
+internal const val MEMBER_LIST_VIEW_MENU_CLEAR_TAG = "chat_info.member_view.menu.clear"
 
 internal fun memberListViewMenuItemTag(choice: Enum<*>): String = "chat_info.member_view.${choice.name}"
 
@@ -139,21 +129,13 @@ internal fun GroupMemberListViewButton(viewState: MutableState<GroupMemberListVi
         } else {
             pluralStringResource(R.plurals.member_list_sort_and_filter_active, view.activeCount, view.activeCount)
         }
-    val active = !view.isDefault
     Box {
-        val modifier =
-            Modifier.testTag(MEMBER_LIST_VIEW_BUTTON_TAG).semantics {
-                contentDescription = description
-                selected = active
-            }
-        // One button whose colors change, so focus stays on it when a choice changes the active state.
-        IconButton(
+        WhiteNoiseFilterIconButton(
+            active = !view.isDefault,
+            description = description,
             onClick = { menuOpen = true },
-            modifier = modifier,
-            colors = if (active) IconButtonDefaults.filledIconButtonColors() else IconButtonDefaults.iconButtonColors(),
-        ) {
-            Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null)
-        }
+            modifier = Modifier.testTag(MEMBER_LIST_VIEW_BUTTON_TAG),
+        )
         WhiteNoiseDropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
@@ -192,7 +174,20 @@ private fun memberListViewMenuItems(
                 closesMenu = false,
             )
         }
-    return sorts + roles
+    // Clear all joins once a choice is active, as in the chat search filter menu.
+    val clearAll =
+        if (view.isDefault) {
+            emptyList()
+        } else {
+            listOf(
+                WhiteNoiseMenuItem(
+                    label = stringResource(R.string.chat_list_search_clear_all_filters),
+                    onClick = { onView(GroupMemberListView.DEFAULT) },
+                    modifier = Modifier.testTag(MEMBER_LIST_VIEW_MENU_CLEAR_TAG),
+                ),
+            )
+        }
+    return sorts + roles + clearAll
 }
 
 /**
@@ -204,51 +199,41 @@ private fun memberListViewMenuItems(
 internal fun GroupMemberListViewChips(viewState: MutableState<GroupMemberListView>) {
     var view by viewState
     if (view.isDefault) return
-    FlowRow(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                .padding(bottom = Dimens.spaceSm)
-                .testTag(MEMBER_LIST_VIEW_CHIPS_TAG),
-        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(
-            onClick = { view = GroupMemberListView.DEFAULT },
-            modifier = Modifier.testTag(MEMBER_LIST_VIEW_CLEAR_TAG),
-        ) {
-            Text(stringResource(R.string.chat_list_search_clear_all_filters))
-        }
-        if (view.sort != GroupMemberSort.Default) {
-            MemberListViewChip(stringResource(view.sort.labelRes()), view.sort) {
+    val chips =
+        listOfNotNull(
+            memberListViewChip(view.sort.takeIf { it != GroupMemberSort.Default }, view.sort.labelRes()) {
                 view = view.copy(sort = GroupMemberSort.Default)
-            }
-        }
-        if (view.role != GroupMemberRoleFilter.All) {
-            MemberListViewChip(stringResource(view.role.labelRes()), view.role) {
+            },
+            memberListViewChip(view.role.takeIf { it != GroupMemberRoleFilter.All }, view.role.labelRes()) {
                 view = view.copy(role = GroupMemberRoleFilter.All)
-            }
-        }
-    }
+            },
+        )
+    WhiteNoiseActiveFilterRow(
+        chips = chips,
+        onClearAll = { view = GroupMemberListView.DEFAULT },
+        clearAllTestTag = MEMBER_LIST_VIEW_CLEAR_TAG,
+        modifier = Modifier.padding(bottom = Dimens.spaceSm).testTag(MEMBER_LIST_VIEW_CHIPS_TAG),
+    )
 }
 
-@Suppress("FunctionNaming")
+/** A removable chip for [choice], or null when that part of the view is at its default. */
 @Composable
-private fun MemberListViewChip(
-    label: String,
-    choice: Enum<*>,
+private fun memberListViewChip(
+    choice: Enum<*>?,
+    labelRes: Int,
     onRemove: () -> Unit,
-) {
-    WhiteNoiseFilterChip(
-        selected = true,
-        onClick = onRemove,
-        label = { Text(label) },
-        trailingIcon = { Icon(painterResource(R.drawable.ic_close), contentDescription = null) },
-        modifier = Modifier.testTag(memberListViewChipTag(choice)),
-        showCheck = false,
-        contentDescription = stringResource(R.string.chat_list_search_filter_remove, label),
-    )
+): ActiveFilterChip? {
+    val label = stringResource(labelRes)
+    val removeDescription = stringResource(R.string.chat_list_search_filter_remove, label)
+    return choice?.let {
+        ActiveFilterChip(
+            key = it.name,
+            removeDescription = removeDescription,
+            testTag = memberListViewChipTag(it),
+            onRemove = onRemove,
+            label = { Text(label) },
+        )
+    }
 }
 
 private fun GroupMemberSort.labelRes(): Int =
