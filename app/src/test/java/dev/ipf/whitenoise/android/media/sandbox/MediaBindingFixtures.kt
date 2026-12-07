@@ -16,7 +16,9 @@ import android.os.IBinder
 import android.os.Message
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
@@ -73,6 +75,30 @@ internal fun privateField(
             .get(instance),
     )
 
+/**
+ * Asserts [transport] holds a decode of one byte [value]: its caller parks in a timed wait without starting a
+ * generation or sending input to any endpoint, and leaves without pixels once it gives up. This observes the hold
+ * as an event instead of waiting out the admission deadline.
+ */
+internal fun BindingFixture.assertDecodeHeld(
+    transport: MediaDecodeTransport,
+    value: Int,
+) {
+    val started = bindingCount()
+    val sent = requestCount()
+    val held = startDecode(transport, value)
+    try {
+        awaitTimedWait(held.thread)
+        assertEquals("A held input must not start a generation", started, bindingCount())
+        assertEquals("A held input must not reach a worker", sent, requestCount())
+    } finally {
+        held.interruptAndJoin()
+    }
+    assertNull(held.result.get())
+    assertEquals(started, bindingCount())
+    assertEquals(sent, requestCount())
+}
+
 /** A decode running on its own thread, with its result. */
 internal class DecodeCall(
     val thread: Thread,
@@ -116,6 +142,7 @@ internal class BindingFixture(
     val bindings = mutableListOf<Bound>()
     val instanceNames = mutableListOf<String>()
     val unbound = mutableListOf<ServiceConnection>()
+    private val unbinds = LinkedBlockingQueue<ServiceConnection>()
     val component = ComponentName(base, MediaDecodeService::class.java)
     private val arrivals = LinkedBlockingQueue<Bound>()
 
@@ -127,6 +154,19 @@ internal class BindingFixture(
 
     /** True once the transport released this binding. */
     fun isUnbound(bound: Bound): Boolean = synchronized(unbound) { unbound.any { it === bound.connection } }
+
+    /** Returns once the transport released this binding, woken by each release rather than by polling. */
+    fun awaitUnbound(bound: Bound) {
+        while (!isUnbound(bound)) {
+            checkNotNull(unbinds.poll(2, TimeUnit.SECONDS)) { "The binding was never released" }
+        }
+    }
+
+    /** How many bindings the transport attempted so far. */
+    fun bindingCount(): Int = synchronized(bindings) { bindings.size }
+
+    /** How many inputs every endpoint received so far. */
+    fun requestCount(): Int = synchronized(bindings) { bindings.sumOf { it.remote.requests } }
 
     override fun bindIsolatedService(
         service: Intent,
@@ -157,6 +197,7 @@ internal class BindingFixture(
 
     override fun unbindService(conn: ServiceConnection) {
         synchronized(unbound) { unbound += conn }
+        unbinds.offer(conn) // Never interruptible: an unbinding thread keeps its interrupt status.
     }
 }
 

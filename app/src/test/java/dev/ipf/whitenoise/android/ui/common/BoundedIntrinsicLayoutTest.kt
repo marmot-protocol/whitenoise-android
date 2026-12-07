@@ -44,6 +44,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.atomic.AtomicReference
 
+/** Wide enough (tens of thousands of glyphs) to overflow Compose's packed intrinsic range at any font. */
+private const val OVERSIZED_LENGTH = 40_000
+
 /** Actual text measurement exercises the same frame/quote composition used by the timeline. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,7 +57,7 @@ class BoundedIntrinsicLayoutTest {
     /** Huge reply text is measured safely even before its line cap can take effect. */
     @Test
     fun oversizedReplyBodyFitsAndCanReturnToNaturalWidth() {
-        val body = mutableStateOf("W".repeat(70_000))
+        val body = mutableStateOf("W".repeat(OVERSIZED_LENGTH))
         composeRule.setContent { BoundedReplyFixture(body.value, "Quote") }
         assertWithinWidth("bubble", 300)
         composeRule.runOnIdle { body.value = "OK" }
@@ -71,7 +74,7 @@ class BoundedIntrinsicLayoutTest {
     /** The uncached quote path remains bounded before any native Markdown result exists. */
     @Test
     fun oversizedQuotedTextFitsOnTheFirstFrame() {
-        composeRule.setContent { BoundedReplyFixture("OK", "W".repeat(70_000)) }
+        composeRule.setContent { BoundedReplyFixture("OK", "W".repeat(OVERSIZED_LENGTH)) }
         assertWithinWidth("bubble", 300)
         composeRule.onNodeWithText("W".repeat(200)).assertIsDisplayed()
         composeRule.onNodeWithText("OK").assertIsDisplayed()
@@ -80,7 +83,7 @@ class BoundedIntrinsicLayoutTest {
     /** A remote sender name has its own text node and must not bypass the frame's width guard. */
     @Test
     fun oversizedQuoteSenderFits() {
-        composeRule.setContent { BoundedReplyFixture("OK", "Quote", senderTitle = "W".repeat(70_000)) }
+        composeRule.setContent { BoundedReplyFixture("OK", "Quote", senderTitle = "W".repeat(OVERSIZED_LENGTH)) }
         assertWithinWidth("bubble", 300)
     }
 
@@ -126,7 +129,7 @@ class BoundedIntrinsicLayoutTest {
                 LocalDensity provides Density(1f, fontScale = 2f),
                 LocalLayoutDirection provides LayoutDirection.Rtl,
             ) {
-                BoundedReplyFixture("W".repeat(70_000), "W".repeat(70_000), narrow = true)
+                BoundedReplyFixture("W".repeat(OVERSIZED_LENGTH), "W".repeat(OVERSIZED_LENGTH), narrow = true)
             }
         }
         assertWithinWidth("bubble", 180)

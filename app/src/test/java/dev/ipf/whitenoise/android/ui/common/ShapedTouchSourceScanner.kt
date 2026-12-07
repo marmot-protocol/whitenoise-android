@@ -156,8 +156,9 @@ private fun String.clickableBoxesAroundRoundChildren(feedback: ShapedTouchIndica
 
 /** Rule 4: a click modifier passed to an avatar or swatch, which clips itself only inside. */
 private fun String.clicksOnRoundComponents(feedback: ShapedTouchIndications): List<Pair<String, Int>> =
+    // Every match names a swatch or an avatar, so a file without either word has none.
     roundComponentCall
-        .findAll(this)
+        .findAll(if ("Swatch" in this || "Avatar" in this) this else "")
         .filterNot { match ->
             val name = match.range.first
             declaration.containsMatchIn(substring(maxOf(0, name - DECLARATION_LOOKBEHIND), name))
@@ -299,8 +300,8 @@ private fun String.functionMatchContaining(
     offset: Int,
     visibleAcrossFilesOnly: Boolean,
 ): Pair<MatchResult, String>? =
-    enclosingFunction
-        .findAll(substring(0, offset))
+    substring(0, offset)
+        .functionDeclarations()
         .mapNotNull { match ->
             val parametersOpen = match.range.last
             val parametersClose = closingBracket(parametersOpen)
@@ -316,10 +317,46 @@ private fun String.functionMatchContaining(
 
 /** Cross-file wrappers must be top-level functions without a private modifier. */
 internal fun String.isFileVisible(start: Int): Boolean {
+    var depth = 0
+    for (index in 0 until start) {
+        when (this[index]) {
+            '{' -> depth++
+            '}' -> depth--
+        }
+    }
+    if (depth != 0) return false
     val prefix = substring(0, start)
-    val topLevel = prefix.count { it == '{' } == prefix.count { it == '}' }
-    val modifierList = functionModifiers.find(prefix)?.value.orEmpty()
-    return topLevel && !privateModifier.containsMatchIn(modifierList)
+    // A modifier list ends where the prefix does, so the search starts at the earliest offset one can begin.
+    val modifiers = functionModifiers.toPattern().matcher(prefix)
+    modifiers.region(prefix.modifierListFloor(), prefix.length).useTransparentBounds(true).useAnchoringBounds(false)
+    val modifierList = if (modifiers.find()) modifiers.group() else ""
+    return !privateModifier.containsMatchIn(modifierList)
+}
+
+/**
+ * No [functionModifiers] match can start before the returned offset. Outside an annotation's `(…)` a modifier list
+ * holds only word characters, dots, `@`, parentheses and whitespace, and inside one no parenthesis, so a character
+ * that is neither, and not between a `(` and the next `)`, ends the search.
+ */
+private fun String.modifierListFloor(): Int {
+    var index = length - 1
+    var nextParen = ' '
+    while (index >= 0) {
+        val char = this[index]
+        when {
+            char == '(' || char == ')' -> nextParen = char
+            char.isLetterOrDigit() || char == '_' || char == '.' || char == '@' || char.isWhitespace() -> Unit
+            nextParen != ')' -> return index + 1
+            else -> {
+                val open = lastIndexOfAny(charArrayOf('(', ')'), index - 1)
+                if (open < 0 || this[open] != '(') return index + 1
+                index = open
+                nextParen = '('
+            }
+        }
+        index--
+    }
+    return 0
 }
 
 /** Rule 6: a click modifier after a shaped background or border in the same chain, with no shaped clip. */
@@ -417,13 +454,49 @@ private fun String.calls(name: String): List<Pair<Int, String>> {
  * Each call of [name], explicit type arguments such as `Gen<Int>(…)` included, as (offset of the name, offset of its
  * argument text, argument text), not counting longer names.
  */
-private fun String.callSites(name: String): List<Triple<Int, Int, String>> =
-    Regex("""(?<![\w.])$name\s*(?:$TYPE_PARAMETERS\s*)?\(""")
-        .findAll(this)
+private fun String.callSites(name: String): List<Triple<Int, Int, String>> {
+    val call = callPatterns.getOrPut(name) { Regex("""(?<![\w.])$name\s*(?:$TYPE_PARAMETERS\s*)?\(""") }
+    val matches = if (plainName.matches(name)) call.findAllStartingWith(name, this) else call.findAll(this)
+    return matches
         .map { match ->
             val open = match.range.last
             Triple(match.range.first, open + 1, substring(open + 1, closingBracket(open)))
         }.toList()
+}
+
+/**
+ * The same matches as `findAll(input)` for a pattern whose every match starts with [literal]. The pattern is tried
+ * only where [literal] occurs instead of at every offset.
+ */
+internal fun Regex.findAllStartingWith(
+    literal: String,
+    input: String,
+): Sequence<MatchResult> = findAllAt(input) { from -> input.indexOf(literal, from).takeIf { it >= 0 } }
+
+/**
+ * The same matches as `findAll(input)` for a pattern whose matches start only where [next] points: the first offset
+ * at or after the given one where a match may start, or null when none can. One matcher tries those offsets alone,
+ * looking before each as `findAll` does, instead of trying every offset.
+ */
+internal fun Regex.findAllAt(
+    input: String,
+    next: (Int) -> Int?,
+): Sequence<MatchResult> =
+    sequence {
+        val matcher = toPattern().matcher(input).useTransparentBounds(true).useAnchoringBounds(false)
+        var from = next(0)
+        while (from != null) {
+            val found = matcher.region(from, input.length).lookingAt()
+            if (found) yield(checkNotNull(matchAt(input, from)))
+            from = next(if (found) maxOf(matcher.end(), from + 1) else from + 1)
+        }
+    }
+
+/** Each `fun` declaration [enclosingFunction] matches in this code, in order. */
+internal fun String.functionDeclarations(): Sequence<MatchResult> = enclosingFunction.findAllStartingWith("fun", this)
+
+private val callPatterns = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+private val plainName = Regex("""\w+""")
 
 /** The calls chained after the call that closes at [close], as (name, argument text). */
 private fun String.chainAfter(close: Int): List<Pair<String, String>> {

@@ -464,7 +464,7 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
                 firstOutcome.set(
                     AmberActivityCoordinator.awaitApproval(
                         Nip55.buildGetPublicKeyIntent(staleRequestId),
-                        timeoutMs = 100,
+                        timeoutMs = STALE_REQUEST_TIMEOUT_MS,
                         requestId = staleRequestId,
                     ),
                 )
@@ -641,7 +641,7 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
                 firstOutcome.set(
                     AmberActivityCoordinator.awaitApproval(
                         Nip55.buildSignEventIntent(packageName, eventJson, staleRequestId, currentUser = "abc"),
-                        timeoutMs = 100,
+                        timeoutMs = STALE_REQUEST_TIMEOUT_MS,
                         requestId = staleRequestId,
                     ),
                 )
@@ -697,3 +697,9 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
         assertEquals(currentRequestId, outcome.data?.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID))
     }
 }
+
+/**
+ * The stale request must reach its launch before its real-time deadline lapses, or the launch is skipped and no relay
+ * request exists to go stale. 100 ms lost that race on a loaded machine.
+ */
+private const val STALE_REQUEST_TIMEOUT_MS = 500L

@@ -76,13 +76,14 @@ class ShapedTouchFeedbackCoverageTest {
                 .associateWith { blankCommentsAndStrings(it.readText()) }
         val outside =
             production
-                .filter { (file, code) -> !file.startsWith(ui) && sharedFeedbackApi.containsMatchIn(code) }
-                .keys
+                .filter { (file, code) ->
+                    !file.startsWith(ui) && code.namesSharedFeedback() && sharedFeedbackApi.containsMatchIn(code)
+                }.keys
                 .map { it.relativeTo(sourceSets).invariantSeparatorsPath }
         assertEquals("Move these callers under main ui/ so the touch gate checks them", emptyList<String>(), outside)
         val declarations =
             production
-                .filter { (_, code) -> sharedFeedbackDeclaration.containsMatchIn(code) }
+                .filter { (_, code) -> code.namesSharedFeedback() && sharedFeedbackDeclaration.containsMatchIn(code) }
                 .keys
                 .map { it.relativeTo(sourceSets).invariantSeparatorsPath }
         assertEquals(listOf(SHARED_FEEDBACK_SOURCE), declarations)
@@ -92,7 +93,7 @@ class ShapedTouchFeedbackCoverageTest {
                 """\bfun\s+(?:${drawingComponents.joinToString("|")})\s*\(|""" +
                     """\bfun\s+Modifier\.(?:${(standardModifiers - sharedFeedbackNames).joinToString("|")})\s*\(""",
             )
-        val redefined = production.filter { (_, code) -> trusted.containsMatchIn(code) }.keys
+        val redefined = production.filter { (_, code) -> trusted.findAllStartingWith("fun", code).any() }.keys
         assertEquals(emptyList<String>(), redefined.map { it.relativeTo(sourceSets).invariantSeparatorsPath })
     }
 
@@ -494,6 +495,9 @@ class ShapedTouchFeedbackCoverageTest {
             """.trimIndent()
         assertTrue(shapedTouchFindings(fixed).joinToString(), shapedTouchFindings(fixed).isEmpty())
     }
+
+    /** Whether this code names the shared feedback API at all, which every match of its patterns needs. */
+    private fun String.namesSharedFeedback(): Boolean = sharedFeedbackNames.any { it in this }
 
     /** The finding kind, without its line suffix. */
     private fun kind(finding: String): String = finding.substringBefore(" @")

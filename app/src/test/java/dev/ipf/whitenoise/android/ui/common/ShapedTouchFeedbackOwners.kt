@@ -30,8 +30,9 @@ internal fun String.isDeclaration(start: Int): Boolean {
 
 /** Finds component calls while excluding declarations, so a whole function never acts as one control. */
 internal fun String.feedbackOwners(): List<FeedbackOwner> =
+    // Every call starts at a capital letter, so the pattern is tried only there.
     componentCall
-        .findAll(this)
+        .findAllAt(this, ::capitalFrom)
         .filterNot { isDeclaration(it.range.first) }
         .map { match ->
             val open = match.range.last
@@ -41,10 +42,15 @@ internal fun String.feedbackOwners(): List<FeedbackOwner> =
             FeedbackOwner(match.groupValues[1], match.groups[1]!!.range.first, open, close, end)
         }.toList()
 
+/** The offset of the first capital letter at or after [from], or null. */
+private fun String.capitalFrom(from: Int): Int? {
+    for (index in from until length) if (this[index] in 'A'..'Z') return index
+    return null
+}
+
 /** Function ranges let an explicit hand-off inspect its callee without borrowing feedback from a sibling. */
 internal fun String.feedbackFunctions(): List<FeedbackFunction> =
-    enclosingFunction
-        .findAll(this)
+    functionDeclarations()
         .mapNotNull { match ->
             val open = match.range.last
             val close = closingBracket(open)

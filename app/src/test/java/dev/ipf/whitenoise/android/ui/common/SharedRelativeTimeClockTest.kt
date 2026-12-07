@@ -181,10 +181,8 @@ class SharedRelativeTimeClockTest {
     fun clockDoesNotKeepItsLifecycleOwnerAlive() {
         val ownerRef = attachAndDestroyOwner()
         repeat(GC_ATTEMPTS) {
-            if (ownerRef.get() == null) return
             System.gc()
-            System.runFinalization()
-            Thread.sleep(GC_PAUSE_MILLIS)
+            if (ownerRef.get() == null) return
         }
         assertNull("the shared clock map kept a destroyed owner alive", ownerRef.get())
     }
@@ -213,6 +211,5 @@ class SharedRelativeTimeClockTest {
 
     private companion object {
         const val GC_ATTEMPTS = 20
-        const val GC_PAUSE_MILLIS = 50L
     }
 }

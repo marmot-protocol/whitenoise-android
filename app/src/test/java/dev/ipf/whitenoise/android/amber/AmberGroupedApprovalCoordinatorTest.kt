@@ -156,7 +156,7 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
                 // Timeout normalization must wait for the launch monitor held by this callback.
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
                 while (worker.state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
-                    Thread.sleep(5)
+                    Thread.sleep(1)
                 }
                 assertEquals(Thread.State.BLOCKED, worker.state)
             }
@@ -170,7 +170,8 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
                 outcome.set(
                     AmberActivityCoordinator.awaitApproval(
                         groupedCryptoIntent("slow-launch", currentUser = "slow-launch-account"),
-                        timeoutMs = 5_000,
+                        // The coordinator's deadline is real time; this only has to outlast posting the launch.
+                        timeoutMs = SLOW_LAUNCH_TIMEOUT_MS,
                         requestId = "slow-launch",
                         allowGrouping = true,
                     ),
@@ -182,7 +183,7 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
         val launchDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
         while (slowLauncher.launched.isEmpty() && System.nanoTime() < launchDeadline) {
             shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
+            Thread.yield()
         }
 
         assertTrue(done.await(2, TimeUnit.SECONDS))
@@ -726,3 +727,5 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
         )
     }
 }
+
+private const val SLOW_LAUNCH_TIMEOUT_MS = 500L

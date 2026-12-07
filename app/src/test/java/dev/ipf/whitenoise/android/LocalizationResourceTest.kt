@@ -50,7 +50,7 @@ class LocalizationResourceTest {
         val resDir =
             listOf(File("src/main/res"), File("app/src/main/res"))
                 .first { it.exists() }
-        val englishDirectory = File(resDir, "values")
+        val english = parseStringsResource(File(resDir, "values"))
 
         resDir
             .listFiles()
@@ -62,7 +62,7 @@ class LocalizationResourceTest {
             }.forEach { localized ->
                 val copiedKeys =
                     copiedEnglishResourceKeys(
-                        english = parseStringsResource(englishDirectory),
+                        english = english,
                         localized = parseStringsResource(localized),
                         localeDirName = localized.name,
                     )

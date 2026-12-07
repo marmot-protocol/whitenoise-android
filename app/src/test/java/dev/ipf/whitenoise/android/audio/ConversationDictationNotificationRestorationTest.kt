@@ -422,9 +422,8 @@ internal class ConversationDictationNotificationRestorationTest : ConversationDi
         lifecycle.destroy()
     }
 
-    /** Adversarial API 34/35 policy coverage: background nudges cannot reassert microphone. */
+    /** Adversarial policy coverage: background nudges cannot reassert microphone (no SDK-specific branch). */
     @Test
-    @Config(sdk = [34, 35])
     fun backgroundConnectionChangesNeverReassertAuthorizedMicrophone() {
         val harness = installHost()
         val lifecycle = Robolectric.buildService(NotificationStreamForegroundService::class.java).create()

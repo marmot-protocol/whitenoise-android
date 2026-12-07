@@ -9,8 +9,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 
 /** The Recents snapshot switch follows App Lock on API 33+ and is left alone where the platform has none. */
-@RunWith(RobolectricTestRunner::class)
-class RecentsScreenshotPolicyTest {
+class RecentsScreenshotSdkPolicyTest {
     @Test
     fun policyFollowsAppLockOnlyWhereThePlatformHasTheSwitch() {
         listOf(
@@ -27,7 +26,11 @@ class RecentsScreenshotPolicyTest {
             assertEquals("sdk $sdk", expected, calls)
         }
     }
+}
 
+/** The Activity adapter hands the policy to the platform's own Recents snapshot switch. */
+@RunWith(RobolectricTestRunner::class)
+class RecentsScreenshotPolicyTest {
     @Test
     fun activityAdapterPassesThePolicyToThePlatformSwitch() {
         val activity = Robolectric.buildActivity(RecentsRecordingActivity::class.java).setup().get()

@@ -68,8 +68,10 @@ class PublicSelectionCopyCoverageTest {
             root
                 .walkTopDown()
                 .filter { it.extension == "kt" }
-                .associate { file ->
-                    file.relativeTo(root).invariantSeparatorsPath to unroutedSelectionContainers(file.readText())
+                .map { file -> file to file.readText() }
+                .filter { (_, text) -> "SelectionContainer" in text }
+                .associate { (file, text) ->
+                    file.relativeTo(root).invariantSeparatorsPath to unroutedSelectionContainers(text)
                 }.filterValues { it > 0 }
                 .toSortedMap()
         assertEquals(UNROUTED_SELECTION_CONTAINERS, unrouted)
@@ -175,7 +177,7 @@ class PublicSelectionCopyCoverageTest {
         }
 
         composeRule.onNodeWithText(MESSAGE).performTouchInput { longClick() }
-        composeRule.waitUntil(5_000) { menu.dataProvider != null }
+        composeRule.waitForIdle()
         composeRule.runOnIdle {
             checkNotNull(menu.dataProvider)
                 .data()
@@ -184,11 +186,9 @@ class PublicSelectionCopyCoverageTest {
                 .single { it.key == TextContextMenuKeys.CopyKey }
                 .onClick(MENU_SESSION)
         }
-        composeRule.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
-            clipboard.hasPrimaryClip()
-        }
+        composeRule.waitForIdle()
         composeRule.runOnIdle {
+            shadowOf(Looper.getMainLooper()).idle()
             assertEquals(
                 MESSAGE,
                 clipboard.primaryClip

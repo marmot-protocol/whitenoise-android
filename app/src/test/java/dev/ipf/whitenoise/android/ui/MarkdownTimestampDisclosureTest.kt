@@ -52,9 +52,12 @@ class MarkdownTimestampDisclosureTest {
             R.string.dismiss,
         )
 
-    /** An open tap disclosure stays open across relative-label refreshes and reopens after dismissal. */
+    /**
+     * An open tap disclosure stays open across label refreshes, reopens after dismissal and clears when its
+     * token goes.
+     */
     @Test
-    fun disclosureSurvivesRefresh() {
+    fun disclosureSurvivesRefreshAndClearsWhenTokenRemoved() {
         val text = mutableStateOf(timestampText("10 seconds ago"))
         composeRule.setContent { WhiteNoiseTheme { MarkdownTimestampText(text.value) } }
         composeRule.onNodeWithContentDescription(disclosure).performClick()
@@ -70,15 +73,8 @@ class MarkdownTimestampDisclosureTest {
 
         composeRule.runOnIdle { text.value = timestampText("1 minute ago") }
         composeRule.onNodeWithText(disclosure).assertIsDisplayed()
-    }
 
-    /** Replacing the content without the disclosed token closes the dialog, and a later tap reopens it. */
-    @Test
-    fun removedTokenClearsDisclosure() {
-        val text = mutableStateOf(timestampText("10 seconds ago"))
-        composeRule.setContent { WhiteNoiseTheme { MarkdownTimestampText(text.value) } }
-        composeRule.onNodeWithContentDescription(disclosure).performClick()
-
+        // Replacing the content without the disclosed token closes the dialog, and a later tap reopens it.
         composeRule.runOnIdle { text.value = AnnotatedString("replacement message") }
         composeRule.onNodeWithText(disclosure).assertDoesNotExist()
         composeRule.runOnIdle { text.value = timestampText("11 seconds ago") }

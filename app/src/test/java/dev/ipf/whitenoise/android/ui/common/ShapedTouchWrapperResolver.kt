@@ -146,8 +146,7 @@ private data class DeclaredFunction(
 
 /** Every function declared in this code, top-level or local. */
 private fun String.declaredFunctions(): List<DeclaredFunction> =
-    enclosingFunction
-        .findAll(this)
+    functionDeclarations()
         .map { match ->
             val open = match.range.last
             val typeParameters = leadingTypeParameters.find(match.value)?.groupValues?.get(1)

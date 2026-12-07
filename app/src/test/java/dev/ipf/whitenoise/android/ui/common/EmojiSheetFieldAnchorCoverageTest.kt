@@ -23,6 +23,7 @@ class EmojiSheetFieldAnchorCoverageTest {
                 .filter { it.extension == "kt" }
                 .flatMap { file ->
                     val source = file.readText()
+                    if ("EmojiPickerSheet(" !in source) return@flatMap emptySequence()
                     SHEET_CALL
                         .findAll(source)
                         .map { call -> source.kotlinBlockFrom(call.range.last, "EmojiPickerSheet call", '(', ')') }

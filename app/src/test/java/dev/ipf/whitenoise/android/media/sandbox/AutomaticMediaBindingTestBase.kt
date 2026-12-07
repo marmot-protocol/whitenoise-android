@@ -163,6 +163,45 @@ internal abstract class AutomaticMediaBindingTestBase {
         return false
     }
 
+    /**
+     * Wait for the exact owner's unbind attempt, then drive every scheduled absence observation on the virtual clock
+     * and require the owner to stay held throughout; no real time passes on the held path.
+     */
+    protected fun assertAutomaticHeldAfterUnbind(
+        transport: IsolatedAutomaticAvTransport,
+        context: BindingFixture,
+    ) {
+        val type = IsolatedAutomaticAvTransport::class.java
+        val owner = type.getDeclaredField("bindingLock").apply { isAccessible = true }.get(transport)
+        val worker = type.getDeclaredField("worker").apply { isAccessible = true }
+
+        val field = type.getDeclaredField("callbackThread").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val observer = field.get(transport) as Lazy<HandlerThread>
+
+        fun observe() {
+            if (observer.isInitialized()) {
+                shadowOf(observer.value.looper).idleFor(Duration.ofMillis(AutomaticAvIdentity.HELD_POLL_MS))
+            }
+        }
+        repeat(OBSERVATION_ROUNDS) {
+            if (context.unbindAttempted(OBSERVATION_WAIT_MS)) {
+                repeat(AutomaticAvIdentity.QUICK_POLLS + OBSERVATION_ROUNDS) {
+                    assertFalse(
+                        "A failed unbind must keep the automatic owner",
+                        synchronized(owner) { worker.get(transport) == null },
+                    )
+                    observe()
+                }
+                assertFalse(synchronized(owner) { worker.get(transport) == null })
+                return
+            }
+            observe()
+        }
+        throw AssertionError("The automatic owner was never unbound")
+    }
+
     /** Stop only the fixture observation executor after the assertion has finished. */
     protected fun stopAutomaticObserver(transport: IsolatedAutomaticAvTransport) {
         val field =
@@ -399,6 +438,7 @@ internal abstract class AutomaticMediaBindingTestBase {
         val unbound = mutableListOf<ServiceConnection>()
         val component = ComponentName(base, MediaDecodeService::class.java)
         private val arrivals = LinkedBlockingQueue<Bound>()
+        private val unbindAttempts = LinkedBlockingQueue<ServiceConnection>()
 
         /** Create the scripted UID/PID witness whose kernel-presence observations the test controls. */
         fun processWitness(): KernelProcessWitness =
@@ -416,6 +456,9 @@ internal abstract class AutomaticMediaBindingTestBase {
 
         /** Observe the next admitted binding within the supplied finite timeout. */
         fun poll(timeoutMs: Long): Bound? = arrivals.poll(timeoutMs, TimeUnit.MILLISECONDS)
+
+        /** Report whether an unbind was attempted, waiting at most [timeoutMs] for the next one. */
+        fun unbindAttempted(timeoutMs: Long): Boolean = unbindAttempts.poll(timeoutMs, TimeUnit.MILLISECONDS) != null
 
         /** Require the next admitted binding within the fixture deadline. */
         fun next(): Bound = checkNotNull(arrivals.poll(10, TimeUnit.SECONDS)) { "Binding was not admitted" }
@@ -451,6 +494,7 @@ internal abstract class AutomaticMediaBindingTestBase {
         /** Record or refuse the exact connection release according to the selected fixture scenario. */
         override fun unbindService(conn: ServiceConnection) {
             unbound += conn
+            unbindAttempts.offer(conn) // Never interruptible: an unbinding thread keeps its interrupt status.
             if (failUnbind) throw IllegalStateException("Synthetic unbind failure")
         }
     }

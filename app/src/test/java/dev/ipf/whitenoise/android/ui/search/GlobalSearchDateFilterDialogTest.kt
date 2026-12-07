@@ -39,8 +39,8 @@ class GlobalSearchDateFilterDialogTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test
-    fun dialogShowsEveryRequestedPresetChoice() {
-        render()
+    fun dialogShowsEveryRequestedPresetChoiceAndExposesSelectedStateForAccessibility() {
+        render(selection = GlobalSearchDateFilterSelection.Today)
 
         listOf(
             R.string.global_search_date_any_time,
@@ -51,12 +51,6 @@ class GlobalSearchDateFilterDialogTest {
         ).forEach { label ->
             composeRule.onNodeWithText(context.getString(label)).assertExists()
         }
-    }
-
-    @Test
-    fun presetSelectionExposesSelectedStateForAccessibility() {
-        render(selection = GlobalSearchDateFilterSelection.Today)
-
         composeRule
             .onNodeWithTag(globalSearchDatePresetTag(GlobalSearchDateFilterSelection.Today))
             .assertIsSelected()

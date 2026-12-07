@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -34,6 +35,7 @@ class AddAccountSheetContentTest {
         identity: String = "",
         inFlightAction: OnboardingAction = OnboardingAction.Idle,
         importErrorRes: Int? = null,
+        startOnSignIn: Boolean = true,
         onCreate: () -> Unit = {},
         onLoginWithAmber: () -> Unit = {},
         onImport: () -> Unit = {},
@@ -50,6 +52,7 @@ class AddAccountSheetContentTest {
                     onIdentityChange = {},
                     onErrorChange = {},
                     onImport = onImport,
+                    signingInState = remember { mutableStateOf(startOnSignIn) },
                 )
             }
         }
@@ -59,7 +62,12 @@ class AddAccountSheetContentTest {
     @Test fun signUpInvokesItsFormOpeningCallback() {
         var creates = 0
         var imports = 0
-        setContent(amberSignerAvailable = true, onCreate = { creates++ }, onImport = { imports++ })
+        setContent(
+            amberSignerAvailable = true,
+            startOnSignIn = false,
+            onCreate = { creates++ },
+            onImport = { imports++ },
+        )
         composeRule.onNodeWithTag("onboarding.welcome.sign_up").performClick()
         assertEquals(1, creates)
         assertEquals(0, imports)
@@ -69,7 +77,6 @@ class AddAccountSheetContentTest {
     @Test
     fun amberRowOnlyOffersWhenSignerInstalled() {
         setContent(amberSignerAvailable = false)
-        composeRule.onNodeWithTag("onboarding.welcome.sign_in").performClick()
         composeRule.onNodeWithText(string(R.string.onboarding_login_with_amber)).assertDoesNotExist()
     }
 
@@ -78,7 +85,6 @@ class AddAccountSheetContentTest {
     fun amberRowFiresLogin() {
         var amberTaps = 0
         setContent(amberSignerAvailable = true, onLoginWithAmber = { amberTaps++ })
-        composeRule.onNodeWithTag("onboarding.welcome.sign_in").performClick()
         composeRule.onNodeWithText(string(R.string.onboarding_login_with_amber)).performClick()
         assertEquals(1, amberTaps)
     }
@@ -86,7 +92,7 @@ class AddAccountSheetContentTest {
     /** Secret key form hidden until disclosed. */
     @Test
     fun secretKeyFormHiddenUntilDisclosed() {
-        setContent(amberSignerAvailable = true)
+        setContent(amberSignerAvailable = true, startOnSignIn = false)
         composeRule.onNodeWithTag("onboarding.sign_in.private_key").assertDoesNotExist()
         composeRule.onNodeWithTag("onboarding.welcome.sign_in").performClick()
         composeRule.onNodeWithTag("onboarding.sign_in.private_key").assertExists()
@@ -96,7 +102,6 @@ class AddAccountSheetContentTest {
     @Test
     fun importButtonGatesOnIdentityText() {
         setContent(amberSignerAvailable = false, identity = "")
-        composeRule.onNodeWithTag("onboarding.welcome.sign_in").performClick()
         // Opening Sign In does not grant import while the secure field is empty.
         composeRule
             .onNodeWithTag("onboarding.sign_in.action")
@@ -108,7 +113,6 @@ class AddAccountSheetContentTest {
     fun importButtonEnabledWithIdentityAndFiresImport() {
         var imports = 0
         setContent(amberSignerAvailable = false, identity = "nsec1" + "q".repeat(58), onImport = { imports++ })
-        composeRule.onNodeWithTag("onboarding.welcome.sign_in").performClick()
         composeRule
             .onNodeWithTag("onboarding.sign_in.action")
             .assertIsEnabled()
@@ -119,7 +123,7 @@ class AddAccountSheetContentTest {
     /** All rows disabled while busy. */
     @Test
     fun allRowsDisabledWhileBusy() {
-        setContent(amberSignerAvailable = true, inFlightAction = OnboardingAction.Creating)
+        setContent(amberSignerAvailable = true, inFlightAction = OnboardingAction.Creating, startOnSignIn = false)
         composeRule.onNodeWithTag("onboarding.welcome.sign_in").assertIsNotEnabled()
         composeRule.onNodeWithTag("onboarding.welcome.sign_up").assertIsNotEnabled()
     }
@@ -130,7 +134,6 @@ class AddAccountSheetContentTest {
         val npub = "npub1" + "a".repeat(58)
         val errorRes = importIdentityErrorRes(npub)
         setContent(amberSignerAvailable = false, identity = npub, importErrorRes = errorRes)
-        composeRule.onNodeWithTag("onboarding.welcome.sign_in").performClick()
         composeRule.onNodeWithText(string(R.string.sign_in_error_public_key)).assertExists()
     }
 
