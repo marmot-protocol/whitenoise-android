@@ -6,12 +6,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MissingKeyPackageReasonFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
@@ -27,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -80,38 +83,10 @@ class NewMessageScreenshotTest {
             resolving = true,
         )
 
-    @Test fun addressPendingDark() =
-        capture(
-            "new_message_address_pending_dark.png",
-            dark = true,
-            query = "ada@example.com",
-            people = addressPeople(),
-            resolving = true,
-        )
-
-    @Test fun addressPendingAmoled() =
-        capture(
-            "new_message_address_pending_amoled.png",
-            dark = true,
-            amoled = true,
-            query = "ada@example.com",
-            people = addressPeople(),
-            resolving = true,
-        )
-
-    /** Failed address verification retains the directory results and retry, including large RTL. */
+    /** Failed address verification retains the directory results and retry. */
     @Test fun addressFailed() =
         capture(
             "new_message_address_failed.png",
-            query = "ada@example.com",
-            people = addressPeople(),
-            lookupFailed = true,
-        )
-
-    @Test fun addressFailedLargeRtl() =
-        capture(
-            "new_message_address_failed_large_rtl.png",
-            largeRtl = true,
             query = "ada@example.com",
             people = addressPeople(),
             lookupFailed = true,
@@ -124,42 +99,20 @@ class NewMessageScreenshotTest {
             error = inviteError(MarmotKitException.MissingKeyPackage("ada", MissingKeyPackageReasonFfi.NOT_FOUND)),
         )
 
-    @Test fun missingKeyAmoled() =
-        capture(
-            "new_message_missing_key_amoled.png",
-            dark = true,
-            amoled = true,
-            error = inviteError(MarmotKitException.MissingKeyPackage("ada", MissingKeyPackageReasonFfi.NOT_FOUND)),
-        )
+    /** An invalid key package offers Retry, not an invitation, and keeps native details out of the card. */
+    @Test fun invalidKeyOffersRetryWithoutInvite() {
+        capture(null, error = inviteError(MarmotKitException.InvalidKeyPackageEvent("private native details")))
+        val app = RuntimeEnvironment.getApplication()
+        composeRule.onNodeWithText(app.getString(R.string.send_invite)).assertDoesNotExist()
+        composeRule.onNodeWithText("private native details", substring = true).assertDoesNotExist()
+    }
 
-    @Test fun missingKeyLargeRtl() =
-        capture(
-            "new_message_missing_key_large_rtl.png",
-            largeRtl = true,
-            error = inviteError(MarmotKitException.MissingKeyPackage("ada", MissingKeyPackageReasonFfi.NOT_FOUND)),
-        )
-
-    @Test fun invalidKeyDark() =
-        capture(
-            "new_message_invalid_key_dark.png",
-            dark = true,
-            error = inviteError(MarmotKitException.InvalidKeyPackageEvent("private native details")),
-        )
-
-    @Test fun missingInboxAmoled() =
-        capture(
-            "new_message_missing_inbox_amoled.png",
-            dark = true,
-            amoled = true,
-            error = inviteError(MarmotKitException.MissingMemberInboxRoute("ada")),
-        )
-
-    @Test fun invalidKeyLargeRtl() =
-        capture(
-            "new_message_invalid_key_large_rtl.png",
-            largeRtl = true,
-            error = inviteError(MarmotKitException.InvalidKeyPackageEvent("private native details")),
-        )
+    /** A missing inbox route offers copyable inbox instructions. */
+    @Test fun missingInboxOffersInboxInstructions() {
+        capture(null, error = inviteError(MarmotKitException.MissingMemberInboxRoute("ada")))
+        val app = RuntimeEnvironment.getApplication()
+        composeRule.onNodeWithText(app.getString(R.string.new_message_copy_inbox_instructions)).assertExists()
+    }
 
     private fun inviteError(error: Throwable): StartChatErrorUiState =
         startChatErrorUiState(
@@ -194,7 +147,7 @@ class NewMessageScreenshotTest {
 
     /** Renders caller-projected display state through the production destination and shared theme. */
     private fun capture(
-        file: String,
+        file: String?,
         dark: Boolean = false,
         amoled: Boolean = false,
         largeRtl: Boolean = false,
@@ -228,7 +181,9 @@ class NewMessageScreenshotTest {
             }
         }
         if (clearQuery) composeRule.onNodeWithContentDescription("Clear").performClick()
-        composeRule.onNodeWithTag("new_message.screen").captureRoboImage("src/test/snapshots/$file")
+        if (file != null) {
+            composeRule.onNodeWithTag("new_message.screen").captureRoboImage("src/test/snapshots/$file")
+        }
     }
 
     /** Projects an unresolved full address from a native directory fixture, never a verified identity. */

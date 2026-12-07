@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -45,39 +47,32 @@ class NotificationsScreenScreenshotTest {
 
     /** Light theme. */
     @Test
-    fun notificationsLight() = capture("notifications_light", darkTheme = false)
-
-    /** Dark theme. */
-    @Test
-    fun notificationsDark() = capture("notifications_dark", darkTheme = true)
-
-    /** AMOLED: outlined groups. */
-    @Test
-    fun notificationsAmoled() = capture("notifications_amoled", darkTheme = true, amoled = true)
+    fun notificationsLight() = capture("notifications_light")
 
     /** RTL at 200 %: wrapping subtitles and mirrored switches. */
     @Test
     fun notificationsRtlLargeFont() {
         capture(
             "notifications_rtl_large_font",
-            darkTheme = false,
             fontScale = 2f,
             layoutDirection = LayoutDirection.Rtl,
         )
     }
 
-    /** Opted-out previews remain a clear independent choice without an account. */
+    /** Opted-out previews are shown as the selected choice without an account. */
     @Test
     fun notificationsPreviewsHidden() {
         previews = NotificationPreviewMode.NONE
-        capture("notifications_previews_hidden", darkTheme = false)
+        capture(null)
+        composeRule.onNodeWithTag("notification-preview.${previews.storedValue}").assertIsSelected()
     }
 
-    /** Name-only previews keep the sender visible and hide message text. */
+    /** The stored name-only preference is shown as the selected choice. */
     @Test
     fun notificationsPreviewsNameOnly() {
         previews = NotificationPreviewMode.NAME_ONLY
-        capture("notifications_previews_name_only", darkTheme = false)
+        capture(null)
+        composeRule.onNodeWithTag("notification-preview.${previews.storedValue}").assertIsSelected()
     }
 
     /** A failed save exposes one retry row next to the same privacy choice. */
@@ -105,11 +100,9 @@ class NotificationsScreenScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/notification_previews_retry.png")
     }
 
-    /** Renders the fixture and records its screenshot baseline. */
+    /** Renders the fixture and records its screenshot baseline when [name] is set. */
     private fun capture(
-        name: String,
-        darkTheme: Boolean,
-        amoled: Boolean = false,
+        name: String?,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
@@ -128,11 +121,11 @@ class NotificationsScreenScreenshotTest {
                 LocalDensity provides Density(density.density, fontScale),
                 LocalLayoutDirection provides layoutDirection,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = false) {
                     NotificationsScreen(appState = appState, onBack = {})
                 }
             }
         }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

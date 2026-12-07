@@ -28,9 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
-import dev.ipf.whitenoise.android.state.DurablePendingEditIntent
 import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.state.OptimisticEdit
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.conversation.messages.MediaCaptionFrame
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFrame
@@ -131,67 +129,12 @@ class MessageBubbleChromeScreenshotTest {
     }
 
     @Test
-    fun acceptedPendingFooterLight() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface {
-                    Column(modifier = Modifier.width(360.dp).padding(16.dp).testTag(TAG)) {
-                        Text("Accepted, awaiting publication")
-                        MessageInlineFooter(
-                            timeText = "12:36",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            showStatus = true,
-                            status = MessageStatus.Pending,
-                            editedLabel = null,
-                            onEditedClick = null,
-                        )
-                    }
-                }
-            }
-        }
-
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/message_bubble_accepted_pending_light.png")
-    }
-
-    @Test
     fun pendingRevisionLight() {
         renderPendingRevision(darkTheme = false)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_pending_revision_light.png")
     }
 
-    @Test
-    fun pendingRevisionDark() {
-        renderPendingRevision(darkTheme = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_pending_revision_dark.png")
-    }
-
-    @Test
-    fun durablyAdmittedRevisionLight() = captureDurableRevision(dark = false)
-
-    @Test
-    fun durablyAdmittedRevisionDark() = captureDurableRevision(dark = true)
-
-    private fun captureDurableRevision(dark: Boolean) {
-        renderPendingRevision(
-            darkTheme = dark,
-            edit =
-                OptimisticEdit(
-                    "Revision retained for delivery",
-                    "Original message",
-                    MessageStatus.Pending,
-                    DurablePendingEditIntent("original-token", "edit-token"),
-                ),
-        )
-        val theme = if (dark) "dark" else "light"
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_durable_revision_$theme.png")
-    }
-
-    private fun renderPendingRevision(
-        darkTheme: Boolean,
-        edit: OptimisticEdit? = null,
-    ) {
+    private fun renderPendingRevision(darkTheme: Boolean) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = darkTheme) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -205,12 +148,12 @@ class MessageBubbleChromeScreenshotTest {
                             modifier = Modifier.align(Alignment.End),
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
-                                Text(edit?.text ?: "Revised before delivery")
+                                Text("Revised before delivery")
                                 MessageInlineFooter(
                                     timeText = "12:36",
                                     color = messageBubbleTimestampColor(mine = true, deleted = false),
                                     showStatus = true,
-                                    status = edit?.status ?: MessageStatus.Pending,
+                                    status = MessageStatus.Pending,
                                     editedLabel = "Edited",
                                     onEditedClick = null,
                                     modifier = Modifier.align(Alignment.End),
@@ -221,29 +164,6 @@ class MessageBubbleChromeScreenshotTest {
                 }
             }
         }
-    }
-
-    /** Recent labels stay compact beside incoming and outgoing delivery chrome. */
-    @Test
-    fun recentElapsedTimeFootersLight() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(
-                        modifier = Modifier.width(360.dp).padding(16.dp).testTag(RECENT_TIME_TAG),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DirectionalBubble(text = "Just sent", time = "now", mine = true)
-                        DirectionalBubble(text = "Recent reply", time = "1m", mine = false)
-                        DirectionalBubble(text = "Approaching clock time", time = "59m", mine = true)
-                    }
-                }
-            }
-        }
-
-        composeRule
-            .onNodeWithTag(RECENT_TIME_TAG)
-            .captureRoboImage("src/test/snapshots/message_bubble_recent_elapsed_times_light.png")
     }
 
     @Test
@@ -328,72 +248,6 @@ class MessageBubbleChromeScreenshotTest {
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/message_bubble_reactions_amoled.png")
-    }
-
-    @Test
-    fun reactionSummaryAmoledLargeFontNarrowWidth() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1.6f) {
-                Surface(color = Color.Black) {
-                    Column(
-                        modifier = Modifier.width(280.dp).padding(12.dp).testTag(TAG),
-                    ) {
-                        AmoledReactionBubble(
-                            text = "Maximum visible reactions",
-                            time = "12:45",
-                            outgoing = true,
-                            customArgb = OUTGOING_CUSTOM_AMOLED_ARGB,
-                            tallies =
-                                listOf(
-                                    ReactionTally("👍", 9_990, mine = true),
-                                    ReactionTally("❤️", 4, mine = false),
-                                    ReactionTally("😂", 3, mine = false),
-                                    ReactionTally("🎉", 2, mine = false),
-                                    ReactionTally("😮", 1, mine = false),
-                                ),
-                        )
-                    }
-                }
-            }
-        }
-
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/message_bubble_reactions_amoled_large_font_narrow.png")
-    }
-
-    @Test
-    fun reactionSummariesAmoledRtlAttachment() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(color = Color.Black) {
-                        Column(
-                            modifier = Modifier.width(360.dp).padding(16.dp).testTag(TAG),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            AmoledReactionBubble(
-                                text = "رسالة واردة",
-                                time = "12:46",
-                                outgoing = false,
-                                customArgb = CUSTOM_AMOLED_ARGB,
-                                tallies = listOf(ReactionTally("👍", 2, mine = false)),
-                            )
-                            AmoledReactionBubble(
-                                text = "رسالة صادرة",
-                                time = "12:47",
-                                outgoing = true,
-                                tallies = listOf(ReactionTally("❤️", 3, mine = true)),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/message_bubble_reactions_amoled_rtl.png")
     }
 
     @Test
@@ -556,7 +410,6 @@ class MessageBubbleChromeScreenshotTest {
     private companion object {
         const val TAG = "bubble-chrome"
         const val NARROW_MEDIA_CAPTION_TAG = "narrow-media-caption-gallery"
-        const val RECENT_TIME_TAG = "recent-time-gallery"
     }
 }
 

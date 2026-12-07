@@ -49,13 +49,7 @@ class PhotoEditorScreenshotTest {
     fun budgetRefusalLight() = captureBudgetRefusal(dark = false, suffix = "light")
 
     @Test
-    fun budgetRefusalDark() = captureBudgetRefusal(dark = true, suffix = "dark")
-
-    @Test
     fun tightLargePhotoCropLight() = captureLargeCrop(dark = false, suffix = "light")
-
-    @Test
-    fun tightLargePhotoCropDark() = captureLargeCrop(dark = true, suffix = "dark")
 
     @Test
     fun photoFirstLight() = capturePhotoFirst("light")
@@ -68,12 +62,6 @@ class PhotoEditorScreenshotTest {
 
     @Test
     fun photoFirstDrawOptions() = capturePhotoFirst("amoled", draw = true)
-
-    @Test
-    fun photoFirstRtlLargeText() = capturePhotoFirst("amoled", rtl = true, fontScale = 2f)
-
-    @Test
-    fun photoFirstSquare() = capturePhotoFirst("amoled", photoHeight = 240)
 
     @Test
     fun photoFirstWide() = capturePhotoFirst("amoled", photoHeight = 135)

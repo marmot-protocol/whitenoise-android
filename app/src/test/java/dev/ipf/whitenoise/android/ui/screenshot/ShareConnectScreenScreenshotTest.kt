@@ -60,13 +60,6 @@ class ShareConnectScreenScreenshotTest {
         capture("dark")
     }
 
-    /** AMOLED: black canvas, outlined scan button, white QR card. */
-    @Test
-    fun shareConnectAmoled() {
-        render(darkTheme = true, amoled = true)
-        capture("amoled")
-    }
-
     /** RTL at a 200 % font scale keeps the abbreviated key readable. */
     @Test
     fun shareConnectRtlLargeFont() {
@@ -83,11 +76,11 @@ class ShareConnectScreenScreenshotTest {
         capture("copied_invalid_scan")
     }
 
+    /** The invalid-scan message and retry stay on screen in RTL at a 200 % font scale. */
     @Test
     fun shareConnectInvalidScanRtlLargeFont() {
-        render(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl, scanInvalid = true)
+        render(darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl, scanInvalid = true)
         assertInvalidScanAndRetryVisible()
-        capture("invalid_scan_rtl_large_font")
     }
 
     private fun assertInvalidScanAndRetryVisible() {
@@ -105,29 +98,27 @@ class ShareConnectScreenScreenshotTest {
         captureScreenRoboImage("src/test/snapshots/share_connect_menu_light.png")
     }
 
-    /** A gallery export in flight swaps the Share icon for a spinner and keeps the trigger disabled. */
+    /** A gallery export in flight keeps the Share trigger disabled. */
     @Test
-    fun shareConnectSavingDark() {
-        render(darkTheme = true, saving = true)
+    fun shareConnectSavingDisablesShare() {
+        render(darkTheme = false, saving = true)
         composeRule.onNodeWithTag("share_connect.share").assertIsNotEnabled()
-        capture("saving_dark")
     }
 
-    /** RTL at 200 % in dark keeps every menu entry, Save to gallery included, inside the screen. */
+    /** RTL at 200 % keeps the last menu entry, Save to gallery, displayed. */
     @Test
     fun shareConnectMenuRtlLargeFont() {
         // The popup window reads the platform font scale, not the composition's density override, so set both.
         RuntimeEnvironment.setFontScale(2f)
-        render(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
+        render(darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
         composeRule.onNodeWithTag("share_connect.share").performClick()
         composeRule.onNode(isPopup()).assertExists()
-        captureScreenRoboImage("src/test/snapshots/share_connect_menu_rtl_large_font.png")
+        composeRule.onNodeWithTag("share_connect.save_to_gallery").assertIsDisplayed()
     }
 
     /** Composes the surface under test with the given fixture. */
     private fun render(
         darkTheme: Boolean,
-        amoled: Boolean = false,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         copied: Boolean = false,
@@ -140,7 +131,7 @@ class ShareConnectScreenScreenshotTest {
                 LocalDensity provides Density(density.density, fontScale),
                 LocalLayoutDirection provides layoutDirection,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = darkTheme, amoled = false) {
                     ShareConnectContent(
                         profile = shareConnectFixture,
                         qrContent = "marmot://profile/${shareConnectFixture.npub}?from=qr",

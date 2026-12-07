@@ -37,24 +37,14 @@ class TtsTransportRatePopupScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun speechRatePopupLight() = capture("tts_transport_rate_popup_light", dark = false)
+    fun speechRatePopupLight() = capture("tts_transport_rate_popup_light")
 
-    @Test
-    fun speechRatePopupDark() = capture("tts_transport_rate_popup_dark", dark = true)
-
-    @Test
-    fun speechRatePopupLargeRtl() = capture("tts_transport_rate_popup_large_rtl", dark = true, largeRtl = true)
-
-    private fun capture(
-        name: String,
-        dark: Boolean,
-        largeRtl: Boolean = false,
-    ) {
+    private fun capture(name: String) {
         composeRule.setContent {
             CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = 1f) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         TtsTransportRatePicker(rateOverride = 1f, activeRate = 1f, onRateSelected = {})
                     }

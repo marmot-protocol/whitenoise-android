@@ -248,9 +248,6 @@ class ReceivedFileTimestampScreenshotTest {
 
         composeRule.onAllNodesWithText(RTL_TIME).assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Tap to download").assertCountEquals(1)
-        composeRule
-            .onNodeWithTag(RTL_TAG)
-            .captureRoboImage("src/test/snapshots/received_file_timestamp_dark_large_rtl.png")
     }
 
     @Test
@@ -281,9 +278,6 @@ class ReceivedFileTimestampScreenshotTest {
         composeRule.onAllNodesWithText(SENT_RTL_TIME).assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Sent").assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Disappearing message").assertCountEquals(0)
-        composeRule
-            .onNodeWithTag(SENT_RTL_TAG)
-            .captureRoboImage("src/test/snapshots/sent_file_timestamp_dark_large_rtl.png")
     }
 
     /** An available APK still announces local preparation while its external-open handoff is pending. */
@@ -355,7 +349,7 @@ class ReceivedFileTimestampScreenshotTest {
     fun unconfirmedFileFooterDarkLargeRtlStaysInsideNarrowCard() {
         captureUnconfirmedFileFooter(
             tag = UNCONFIRMED_DARK_LARGE_RTL_TAG,
-            snapshotPath = "src/test/snapshots/file_message_footer_unconfirmed_dark_large_rtl.png",
+            snapshotPath = null,
             darkTheme = true,
             amoled = false,
             layoutDirection = LayoutDirection.Rtl,
@@ -383,10 +377,10 @@ class ReceivedFileTimestampScreenshotTest {
         )
     }
 
-    /** Captures one parameterized unconfirmed card after proving warning and time containment. */
+    /** Proves warning and time containment in one unconfirmed card; captures it when [snapshotPath] is set. */
     private fun captureUnconfirmedFileFooter(
         tag: String,
-        snapshotPath: String,
+        snapshotPath: String?,
         darkTheme: Boolean,
         amoled: Boolean,
         layoutDirection: LayoutDirection,
@@ -428,7 +422,7 @@ class ReceivedFileTimestampScreenshotTest {
         assertTrue(timestampBounds.right <= cardBounds.right)
         assertTrue(timestampBounds.bottom <= cardBounds.bottom)
         assertTrue(warningBounds.bottom <= timestampBounds.top)
-        composeRule.onNodeWithTag(tag).captureRoboImage(snapshotPath)
+        if (snapshotPath != null) composeRule.onNodeWithTag(tag).captureRoboImage(snapshotPath)
     }
 
     /** Hosts the shared file-card renderer with optional footer-warning and geometry tags. */

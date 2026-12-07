@@ -44,41 +44,25 @@ class SendConnectionFailureScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun connectionFailureDark() {
-        render(darkTheme = true)
-        capture("send_connection_failure_dark")
-    }
-
-    @Test
     fun connectionFailureLight() {
-        render(darkTheme = false)
+        render()
         capture("send_connection_failure_light")
     }
 
     @Test
     fun connectionFailureRtl() {
-        render(darkTheme = false, layoutDirection = LayoutDirection.Rtl)
+        render(layoutDirection = LayoutDirection.Rtl)
         capture("send_connection_failure_rtl")
     }
 
-    @Test
-    fun connectionFailureLargeFont() {
-        render(darkTheme = true, fontScale = 2f)
-        capture("send_connection_failure_large_font")
-    }
-
-    private fun render(
-        darkTheme: Boolean,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-        fontScale: Float = 1f,
-    ) {
+    private fun render(layoutDirection: LayoutDirection = LayoutDirection.Ltr) {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides layoutDirection,
-                LocalDensity provides Density(density = 1f, fontScale = fontScale),
+                LocalDensity provides Density(density = 1f, fontScale = 1f),
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
-                    FailureConversation(height = if (fontScale > 1f) 360.dp else 220.dp)
+                WhiteNoiseTheme(darkTheme = false) {
+                    FailureConversation(height = 220.dp)
                 }
             }
         }

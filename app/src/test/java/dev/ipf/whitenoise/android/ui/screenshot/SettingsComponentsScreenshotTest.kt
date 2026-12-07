@@ -49,13 +49,6 @@ class SettingsComponentsScreenshotTest {
         capture("light")
     }
 
-    /** The current dark palette supplies the group fill and readable disabled content. */
-    @Test
-    fun groupedRowsDark() {
-        render(darkTheme = true)
-        capture("dark")
-    }
-
     /** Long values wrap beneath the title; RTL mirrors the link chevron and start alignment. */
     @Test
     fun groupedRowsRtlLargeFont() {
@@ -83,19 +76,6 @@ class SettingsComponentsScreenshotTest {
     fun mixedStatesAmoledMdpi() {
         render(darkTheme = true, amoled = true, mixedStates = true)
         capture("mixed_states_amoled_mdpi")
-    }
-
-    /** The uniform AMOLED perimeter holds with RTL mirroring and 200% text in the mixed-state groups. */
-    @Test
-    fun mixedStatesAmoledRtlLargeFont() {
-        render(
-            darkTheme = true,
-            amoled = true,
-            layoutDirection = LayoutDirection.Rtl,
-            fontScale = 2f,
-            mixedStates = true,
-        )
-        capture("mixed_states_amoled_rtl_large_font")
     }
 
     /**

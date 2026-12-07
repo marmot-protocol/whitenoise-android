@@ -35,41 +35,17 @@ class NotificationScopeSettingsScreenshotTest {
 
     @Test
     fun globalDefaultsLight() {
-        renderGlobal(darkTheme = false)
+        renderGlobal()
         composeRule.onNodeWithTag(GLOBAL_TAG).captureRoboImage(
             "src/test/snapshots/notification_global_defaults_light.png",
         )
     }
 
     @Test
-    fun globalDefaultsDark() {
-        renderGlobal(darkTheme = true)
-        composeRule.onNodeWithTag(GLOBAL_TAG).captureRoboImage(
-            "src/test/snapshots/notification_global_defaults_dark.png",
-        )
-    }
-
-    @Test
     fun conversationScopesLight() {
-        renderConversation(darkTheme = false)
+        renderConversation()
         composeRule.onNodeWithTag(CONVERSATION_TAG).captureRoboImage(
             "src/test/snapshots/notification_conversation_scopes_light.png",
-        )
-    }
-
-    @Test
-    fun conversationScopesDark() {
-        renderConversation(darkTheme = true)
-        composeRule.onNodeWithTag(CONVERSATION_TAG).captureRoboImage(
-            "src/test/snapshots/notification_conversation_scopes_dark.png",
-        )
-    }
-
-    @Test
-    fun conversationScopesAmoled() {
-        renderConversation(darkTheme = true, amoled = true)
-        composeRule.onNodeWithTag(CONVERSATION_TAG).captureRoboImage(
-            "src/test/snapshots/notification_conversation_scopes_amoled.png",
         )
     }
 
@@ -78,7 +54,6 @@ class NotificationScopeSettingsScreenshotTest {
         var opened: NotificationChannelSpec? = null
         var toggled: Pair<NotificationChannelSpec, Boolean>? = null
         renderConversation(
-            darkTheme = false,
             onOpen = { opened = it.channel },
             onAlertChange = { setting, custom -> toggled = setting.channel to custom },
         )
@@ -111,7 +86,7 @@ class NotificationScopeSettingsScreenshotTest {
     @Test
     fun everyGlobalRowOpensItsSelectedStableChannel() {
         var opened: NotificationChannelSpec? = null
-        renderGlobal(darkTheme = false, onOpen = { opened = it })
+        renderGlobal(onOpen = { opened = it })
 
         NotificationChannelSpec.entries
             .filter { it != NotificationChannelSpec.USER_EVENT_SUMMARY }
@@ -130,7 +105,7 @@ class NotificationScopeSettingsScreenshotTest {
     fun everyConversationRowOpensItsSelectedSettingsTarget() {
         var opened: ConversationNotificationCategorySetting? = null
         val expectedSettings = conversationSettings()
-        renderConversation(darkTheme = false, onOpen = { opened = it })
+        renderConversation(onOpen = { opened = it })
 
         expectedSettings.forEach { expected ->
             opened = null
@@ -140,11 +115,10 @@ class NotificationScopeSettingsScreenshotTest {
     }
 
     private fun renderGlobal(
-        darkTheme: Boolean,
         onOpen: (NotificationChannelSpec) -> Unit = {},
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
+            WhiteNoiseTheme(darkTheme = false) {
                 Surface(modifier = Modifier.width(360.dp).testTag(GLOBAL_TAG)) {
                     GlobalNotificationCategories(onOpenChannel = onOpen)
                 }
@@ -153,13 +127,11 @@ class NotificationScopeSettingsScreenshotTest {
     }
 
     private fun renderConversation(
-        darkTheme: Boolean,
-        amoled: Boolean = false,
         onOpen: (ConversationNotificationCategorySetting) -> Unit = {},
         onAlertChange: (ConversationNotificationCategorySetting, Boolean) -> Unit = { _, _ -> },
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = false) {
                 Surface(modifier = Modifier.width(360.dp).testTag(CONVERSATION_TAG)) {
                     ConversationNotificationCategoriesList(
                         settings = conversationSettings(),

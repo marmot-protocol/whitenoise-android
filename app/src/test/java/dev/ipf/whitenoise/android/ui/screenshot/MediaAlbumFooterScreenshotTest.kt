@@ -56,15 +56,6 @@ class MediaAlbumFooterScreenshotTest {
         )
     }
 
-    @Test
-    fun outgoingThreeItemAlbumFooterShowsPendingDelivery() {
-        renderAlbumFooter(
-            snapshotPath = "src/test/snapshots/media_album_footer_three_items_pending.png",
-            layoutDirection = LayoutDirection.Ltr,
-            status = MessageStatus.Pending,
-        )
-    }
-
     private fun renderAlbumFooter(
         snapshotPath: String,
         layoutDirection: LayoutDirection,

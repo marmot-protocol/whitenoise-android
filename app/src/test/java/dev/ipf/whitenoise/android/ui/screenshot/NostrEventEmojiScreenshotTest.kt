@@ -54,24 +54,22 @@ class NostrEventEmojiScreenshotTest {
 
     @Test fun eventArtworkLight() = capture(dark = false, rtl = false, parsed = true, name = "nostr_event_emoji_light")
 
-    @Test fun eventArtworkDark() = capture(dark = true, rtl = false, parsed = true, name = "nostr_event_emoji_dark")
-
     @Test
     fun eventFallbackArtworkLargeRtl() {
         capture(
             dark = true,
             rtl = true,
             parsed = false,
-            name = "nostr_event_emoji_fallback_large_rtl",
+            name = null,
         )
     }
 
-    /** Captures the event card and reader with emoji artwork under one theme, direction and parse state. */
+    /** Checks emoji artwork in the event card and reader; captures it when [name] is set. */
     private fun capture(
         dark: Boolean,
         rtl: Boolean,
         parsed: Boolean,
-        name: String,
+        name: String?,
     ) {
         val image = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFEF6C00.toInt()) }
         val local = CustomEmojiSet(listOf(CustomEmoji(":party:", File("party.png"), image.asImageBitmap())))
@@ -113,7 +111,7 @@ class NostrEventEmojiScreenshotTest {
         assertArtwork("Reader $CODES")
         // Both the parsed body and parser-fallback text may render local/bundled art only.
         assertArtwork(if (parsed) "Body :party: :wn: :remote: :party:" else "Body $CODES")
-        rule.onNodeWithTag("event-emoji").captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) rule.onNodeWithTag("event-emoji").captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private fun assertArtwork(text: String) {

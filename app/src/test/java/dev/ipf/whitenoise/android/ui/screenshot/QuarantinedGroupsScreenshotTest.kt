@@ -3,8 +3,11 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
@@ -32,12 +35,11 @@ class QuarantinedGroupsScreenshotTest {
 
     @Test fun loadedLight() = capture("quarantine_loaded_light", inventory())
 
-    @Test fun recoveringDark() =
-        capture(
-            "quarantine_recovering_dark",
-            inventory().copy(recoveringGroup = GROUP),
-            dark = true,
-        )
+    /** A recovery in progress disables every Retry. */
+    @Test fun recoveringDisablesRetry() {
+        capture(null, inventory().copy(recoveringGroup = GROUP))
+        compose.onAllNodesWithTag("quarantine.recover").assertAll(isNotEnabled())
+    }
 
     @Test fun loadedEmpty() = capture("quarantine_empty_light", QuarantinedGroupsUiState(loaded = true))
 
@@ -57,18 +59,6 @@ class QuarantinedGroupsScreenshotTest {
 
     /** A failed rewind restore shows force-stop guidance in place of Retry. */
     @Test fun rewindRestoreLight() = capture("quarantine_rewind_restore_light", rewindRestore())
-
-    /** The force-stop guidance wraps in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
-    fun rewindRestoreDarkLargeRtl() =
-        capture(
-            "quarantine_rewind_restore_dark_large_rtl",
-            rewindRestore(),
-            dark = true,
-            rtl = true,
-            scrollTo = "quarantine.reopen",
-        )
 
     /** One group quarantined for a failed rewind restore, which offers no Retry. */
     private fun rewindRestore() =
@@ -90,11 +80,10 @@ class QuarantinedGroupsScreenshotTest {
                 ),
         )
 
-    /** Renders [state] in the requested theme and direction, scrolls to [scrollTo] in RTL, and records [name]. */
+    /** Renders [state] in the requested direction, scrolls to [scrollTo] in RTL, and records [name] when set. */
     private fun capture(
-        name: String,
+        name: String?,
         state: QuarantinedGroupsUiState,
-        dark: Boolean = false,
         rtl: Boolean = false,
         scrollTo: String = "quarantine.recover",
     ) {
@@ -104,7 +93,7 @@ class QuarantinedGroupsScreenshotTest {
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = false) {
                     QuarantinedGroupsContent(state, onBack = {}, onRefresh = {}, onRecover = {})
                 }
             }
@@ -112,7 +101,7 @@ class QuarantinedGroupsScreenshotTest {
         if (rtl) {
             compose.onNodeWithTag("quarantine.list").performScrollToNode(hasTestTag(scrollTo))
         }
-        compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private companion object {

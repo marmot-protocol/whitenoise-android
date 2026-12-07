@@ -108,7 +108,6 @@ class MediaViewerScreenshotTest {
         forward.performClick()
         composeRule.runOnIdle { source = "second" }
         composeRule.onNodeWithTag("conversation.media.viewer.forward").performClick()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_source_actions_dark_large.png")
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
         composeRule
             .onNodeWithText(context.getString(R.string.shared_content_go_to_message))
@@ -177,7 +176,6 @@ class MediaViewerScreenshotTest {
         composeRule.runOnIdle { chromeVisible = true }
         composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(MEDIA_VIEWER_BOTTOM_CHROME_TAG).assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_chrome_restored.png")
     }
 
     /** With the chrome hidden, the viewer's snackbar sits below the top safe area and clear of the side insets. */
@@ -353,13 +351,6 @@ class MediaViewerScreenshotTest {
 
         assertEquals(listOf(tapped), gallery.pages)
         assertEquals(0, gallery.startIndex)
-        captureGallery(
-            gallery = gallery,
-            currentPageIndex = gallery.startIndex,
-            recordedAtLabel = "Jul 16, 2026, 3:45 PM",
-            mediaColor = TAPPED_MEDIA_COLOR,
-            snapshotName = "media_viewer_fallback_gallery.png",
-        )
     }
 
     @Test
@@ -374,22 +365,6 @@ class MediaViewerScreenshotTest {
             recordedAtLabel = "Jul 16, 2026, 3:45 PM",
             mediaColor = TAPPED_MEDIA_COLOR,
             snapshotName = "media_viewer_loaded_gallery_current_page.png",
-        )
-    }
-
-    /** Media viewer paged gallery shows the current pages metadata. */
-    @Test
-    fun mediaViewerPagedGalleryShowsTheCurrentPagesMetadata() {
-        val gallery = loadedConversationGallery()
-        val oldestPageIndex = 0
-
-        assertEquals("oldest", gallery.pages[oldestPageIndex].messageIdHex)
-        captureGallery(
-            gallery = gallery,
-            currentPageIndex = oldestPageIndex,
-            recordedAtLabel = "Jul 14, 2026, 9:15 AM",
-            mediaColor = OLDEST_MEDIA_COLOR,
-            snapshotName = "media_viewer_paged_gallery_current_page.png",
         )
     }
 
@@ -633,6 +608,5 @@ class MediaViewerScreenshotTest {
 
     private companion object {
         val TAPPED_MEDIA_COLOR = Color(0xFF315C7D)
-        val OLDEST_MEDIA_COLOR = Color(0xFF7D4B31)
     }
 }

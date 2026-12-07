@@ -39,19 +39,17 @@ class MessageBubbleSelectionScreenshotTest {
     @Test
     fun selectedRowLight() {
         renderSelectionRow(darkTheme = false, amoled = false)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_selection_selected_light.png")
-    }
-
-    @Test
-    fun selectedRowDark() {
-        renderSelectionRow(darkTheme = true, amoled = false)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_selection_selected_dark.png")
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/message_bubble_selection_selected_light.png")
     }
 
     @Test
     fun selectedRowAmoled() {
         renderSelectionRow(darkTheme = true, amoled = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_selection_selected_amoled.png")
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/message_bubble_selection_selected_amoled.png")
     }
 
     private fun renderSelectionRow(

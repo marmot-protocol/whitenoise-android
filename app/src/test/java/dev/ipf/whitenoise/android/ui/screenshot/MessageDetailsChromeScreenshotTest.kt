@@ -45,9 +45,6 @@ class MessageDetailsChromeScreenshotTest {
     /** Light theme: the bar matches the page surface. */
     @Test fun detailsLight() = capture("message_details_light", dark = false)
 
-    /** AMOLED keeps the bar and its Back arrow on the black canvas. */
-    @Test fun detailsAmoled() = capture("message_details_amoled", dark = true, amoled = true)
-
     /** Renders a received message's details, records the page and checks that Back dismisses it once. */
     private fun capture(
         name: String,

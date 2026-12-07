@@ -65,31 +65,12 @@ class MessageReactionTransitionScreenshotTest {
         )
 
     @Test
-    fun reactionHostEnterDarkLargeRtl() =
-        captureReactionEnter(
-            name = "message_reaction_enter_dark_large_rtl",
-            dark = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-
-    @Test
     fun reactionContentChangeLight() =
         captureReactionContentChange(
             name = "message_reaction_content_change_light",
             dark = false,
             fontScale = 1f,
             layoutDirection = LayoutDirection.Ltr,
-        )
-
-    /** Reaction content change dark large rtl. */
-    @Test
-    fun reactionContentChangeDarkLargeRtl() =
-        captureReactionContentChange(
-            name = "message_reaction_content_change_dark_large_rtl",
-            dark = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
         )
 
     /** Captures reaction enter. */

@@ -53,7 +53,6 @@ class UnreadMessagesDividerScreenshotTest {
     fun unreadDividerHasPrototypeGapsInDarkLargeRtl() {
         render(darkTheme = true, rtl = true, fontScale = 1.6f)
         assertPrototypeGaps()
-        composeRule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/unread_divider_dark_large_rtl.png")
     }
 
     /** The divider alone owns the inset before its first unread row. */

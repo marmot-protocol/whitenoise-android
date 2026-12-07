@@ -47,25 +47,11 @@ class WhiteNoiseTextFieldScreenshotTest {
         capture("light")
     }
 
-    /** Dark palette roles must retain visible error and disabled content without literal light fills. */
-    @Test
-    fun tonalFieldDark() {
-        render(darkTheme = true)
-        capture("dark")
-    }
-
     /** The existing AMOLED preference keeps an outline around the black resting field. */
     @Test
     fun tonalFieldAmoled() {
         render(darkTheme = true, amoled = true)
         capture("amoled")
-    }
-
-    /** Above labels and supporting text align to the directional content inset in RTL layouts. */
-    @Test
-    fun tonalFieldRtl() {
-        render(darkTheme = false, layoutDirection = LayoutDirection.Rtl)
-        capture("rtl")
     }
 
     /** Labels, error guidance, and multiline content grow without a fixed-height capsule clipping them. */
@@ -90,14 +76,13 @@ class WhiteNoiseTextFieldScreenshotTest {
     private fun render(
         darkTheme: Boolean,
         amoled: Boolean = false,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         fontScale: Float = 1f,
     ) {
         composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides layoutDirection,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
                 WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
                     Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {

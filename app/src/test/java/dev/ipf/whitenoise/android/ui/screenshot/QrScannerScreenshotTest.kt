@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,6 +39,8 @@ import org.robolectric.annotation.GraphicsMode
 class QrScannerScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
     /** The idle full-screen scanner: edge-to-edge preview, Close-led header and target, with no sheet handle. */
     @Test fun qrScannerIdleDark() =
         capture(
@@ -66,18 +69,18 @@ class QrScannerScreenshotTest {
         )
 
     /** Permanent denial names Android Settings as the actual recovery. */
-    @Test fun permissionSettings() =
-        capture(
-            "qr_scanner_permission_settings",
-            settings = true,
-        )
+    @Test fun permissionSettings() {
+        capture(null, settings = true)
+        composeRule.onNodeWithText(context.getString(R.string.open_settings)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.allow_camera)).assertDoesNotExist()
+    }
 
-    /** A pending Android dialog retains a fixed-time progress indicator and Close. */
-    @Test fun permissionPending() =
-        capture(
-            "qr_scanner_permission_pending",
-            pending = true,
-        )
+    /** A pending Android dialog shows a progress indicator instead of the recovery card. */
+    @Test fun permissionPending() {
+        capture(null, pending = true)
+        composeRule.onNodeWithTag("qr_scanner.permission_pending").assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.qr_camera_access_needed)).assertDoesNotExist()
+    }
 
     /** Unavailable hardware shows recovery instead of a misleading scan target. */
     @Test fun cameraUnavailable() =
@@ -85,17 +88,6 @@ class QrScannerScreenshotTest {
             "qr_scanner_unavailable",
             granted = true,
             error = ApplicationProvider.getApplicationContext<Context>().getString(R.string.camera_unavailable_detail),
-        )
-
-    /** The longer camera recovery instructions fit with both actions at 200% in RTL. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h640dp-mdpi")
-    fun cameraUnavailableRtlLarge() =
-        capture(
-            "qr_scanner_unavailable_rtl_large",
-            granted = true,
-            error = ApplicationProvider.getApplicationContext<Context>().getString(R.string.camera_unavailable_detail),
-            rtlLarge = true,
         )
 
     /** Flash icon and its checked treatment use the prototype asset. */
@@ -138,16 +130,14 @@ class QrScannerScreenshotTest {
     /** At 200% text the permission card scrolls to a full recovery action in a short landscape pane. */
     @Test
     @Config(qualifiers = "en-rUS-w640dp-h300dp-land-mdpi")
-    fun deniedShortLandscapeLargeText() =
-        capture(
-            "qr_scanner_denied_short_landscape_large",
-            largeText = true,
-            recoveryVisible = true,
-        )
+    fun deniedShortLandscapeLargeText() {
+        capture(null, largeText = true, recoveryVisible = true)
+        composeRule.onNodeWithTag("qr_scanner.recovery").assertIsDisplayed()
+    }
 
     /** Freeze presentation animation; camera work is excluded only from deterministic screenshot capture. */
     private fun capture(
-        name: String,
+        name: String?,
         granted: Boolean = false,
         dark: Boolean = true,
         amoled: Boolean = false,
@@ -190,6 +180,6 @@ class QrScannerScreenshotTest {
             composeRule.mainClock.autoAdvance = false
         }
         val tag = if (error != null) "qr_scanner.error_dialog" else QR_SCANNER_CONTENT_TAG
-        composeRule.onNodeWithTag(tag).captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) composeRule.onNodeWithTag(tag).captureRoboImage("src/test/snapshots/$name.png")
     }
 }

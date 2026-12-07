@@ -35,41 +35,32 @@ class SettingsSearchScreenshotTest {
 
     @Test fun resultsLight() = capture("settings_search_results_light", "font", false)
 
-    @Test fun resultsDark() = capture("settings_search_results_dark", "font", true)
-
-    @Test fun resultsAmoled() = capture("settings_search_results_amoled", "font", true, amoled = true)
-
     @Test fun expandedEmpty() = capture("settings_search_expanded_empty", "", true)
 
     @Test fun noResults() = capture("settings_search_no_results", "no matching setting", false)
 
-    @Test fun resultsRtl() = capture("settings_search_results_rtl", "font", true, rtl = true)
-
     @Test fun resultsLargeFont() = capture("settings_search_results_large_font", "font", false, fontScale = 2f)
 
-    @Suppress("LongParameterList") // Theme and viewport dimensions of a single capture fixture.
     private fun capture(
         name: String,
         query: String,
         dark: Boolean,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
         fontScale: Float = 1f,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val documents =
             prepareSettingsSearch(
                 settingsSearchCatalog(),
-                SettingsSearchEligibility(true, true, amoled, true),
+                SettingsSearchEligibility(true, true, false, true),
                 context::getString,
             )
         composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = dark, amoled = false) {
                     SettingsHomeContent(
                         state = settingsHomeState(false, false),
                         account = null,

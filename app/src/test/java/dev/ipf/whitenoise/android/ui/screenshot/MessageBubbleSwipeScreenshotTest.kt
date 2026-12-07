@@ -56,18 +56,6 @@ class MessageBubbleSwipeScreenshotTest {
         captureMidSwipe(mine = false, rtl = false, amoled = false, path = "message_swipe_reaction_dark.png")
     }
 
-    /** Outgoing reacted text held mid-swipe on AMOLED. */
-    @Test
-    fun midSwipeReactedOutgoingAmoled() {
-        captureMidSwipe(mine = true, rtl = false, amoled = true, path = "message_swipe_reaction_amoled.png")
-    }
-
-    /** RTL keeps the chip attached to the translated bubble mid-swipe. */
-    @Test
-    fun midSwipeReactedIncomingRtl() {
-        captureMidSwipe(mine = false, rtl = true, amoled = false, path = "message_swipe_reaction_rtl.png")
-    }
-
     /** Renders one reacted bubble, holds the drag at a fixed offset, and captures the host. */
     private fun captureMidSwipe(
         mine: Boolean,

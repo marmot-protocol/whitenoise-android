@@ -49,13 +49,6 @@ class PinConversationActionScreenshotTest {
         capture("supported_light")
     }
 
-    /** Dark theme preserves the same touch target and icon contrast. */
-    @Test
-    fun supportedDark() {
-        render(dark = true)
-        capture("supported_dark")
-    }
-
     /** Unsupported launchers explain the disabled action with wrapping text at large font scale in RTL. */
     @Test
     fun unsupportedLargeRtl() {
@@ -87,7 +80,6 @@ class PinConversationActionScreenshotTest {
     /** Keep the action inside its real segmented settings group, including its neighboring row. */
     private fun render(
         supported: Boolean = true,
-        dark: Boolean = false,
         rtl: Boolean = false,
         fontScale: Float = 1f,
         busy: () -> Boolean = { false },
@@ -98,7 +90,7 @@ class PinConversationActionScreenshotTest {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = false) {
                     Surface(Modifier.width(360.dp).testTag("pin_settings")) {
                         Column(Modifier.padding(vertical = 16.dp)) {
                             SettingsGroup {

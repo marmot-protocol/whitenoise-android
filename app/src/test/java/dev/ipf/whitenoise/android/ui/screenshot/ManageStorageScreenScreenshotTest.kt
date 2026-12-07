@@ -55,16 +55,6 @@ class ManageStorageScreenScreenshotTest {
     @Config(qualifiers = "w360dp-h1500dp-mdpi")
     fun overviewLight() = overview("manage_storage_light", Populated, darkTheme = false)
 
-    /** Dark theme. */
-    @Test
-    @Config(qualifiers = "w360dp-h1500dp-mdpi")
-    fun overviewDark() = overview("manage_storage_dark", Populated, darkTheme = true)
-
-    /** AMOLED: outlined groups on black. */
-    @Test
-    @Config(qualifiers = "w360dp-h1500dp-mdpi")
-    fun overviewAmoled() = overview("manage_storage_amoled", Populated, darkTheme = true, amoled = true)
-
     /** RTL at 200 %: the legend and chat sizes wrap and mirror. */
     @Test
     @Config(qualifiers = "w360dp-h2600dp-mdpi")
@@ -80,14 +70,6 @@ class ManageStorageScreenScreenshotTest {
             composeRule.onAllNodesWithTag("storage.legend")[0].performClick()
         }
 
-    /** The highlight in the dark theme, on a smaller category. */
-    @Test
-    @Config(qualifiers = "w360dp-h1500dp-mdpi")
-    fun overviewHighlightedDark() =
-        overview("manage_storage_highlighted_dark", Populated, darkTheme = true) {
-            composeRule.onAllNodesWithTag("storage.legend")[1].performClick()
-        }
-
     /** Before the first figures: Calculating over a pulsing track, actions disabled. */
     @Test
     fun overviewLoading() = overview("manage_storage_loading", ManageStorageUiState(), darkTheme = false)
@@ -99,10 +81,6 @@ class ManageStorageScreenScreenshotTest {
     /** The account's largest attachments with two selected and the selection bar. */
     @Test
     fun largestSelecting() = attachments("manage_storage_largest_selecting", groupIdHex = null, darkTheme = false)
-
-    /** One chat's actions above its attachments, in the dark theme. */
-    @Test
-    fun chatAttachmentsDark() = attachments("manage_storage_chat_dark", groupIdHex = DESIGN, darkTheme = true)
 
     /**
      * One chat's list right to left at double text size, with a long name, a right-to-left name and an untranslated

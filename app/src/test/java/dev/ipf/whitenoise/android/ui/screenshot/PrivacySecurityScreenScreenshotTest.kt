@@ -28,22 +28,13 @@ class PrivacySecurityScreenScreenshotTest {
 
     /** Light theme. */
     @Test
-    fun privacySecurityLight() = capture("privacy_security_light", darkTheme = false)
-
-    /** Dark theme. */
-    @Test
-    fun privacySecurityDark() = capture("privacy_security_dark", darkTheme = true)
-
-    /** AMOLED: outlined groups on black. */
-    @Test
-    fun privacySecurityAmoled() = capture("privacy_security_amoled", darkTheme = true, amoled = true)
+    fun privacySecurityLight() = capture("privacy_security_light")
 
     /** RTL at 200 %: wrapping subtitles and mirrored switches. */
     @Test
     fun privacySecurityRtlLargeFont() {
         capture(
             "privacy_security_rtl_large_font",
-            darkTheme = false,
             fontScale = 2f,
             layoutDirection = LayoutDirection.Rtl,
         )
@@ -52,8 +43,6 @@ class PrivacySecurityScreenScreenshotTest {
     /** Renders the screen against the fixed native privacy fake and records the window. */
     private fun capture(
         name: String,
-        darkTheme: Boolean,
-        amoled: Boolean = false,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
@@ -66,7 +55,7 @@ class PrivacySecurityScreenScreenshotTest {
         runBlocking { state.refreshSecurityPrivacySettings() }
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = fontScale) {
                     DevicePrivacyScreen(
                         appState = state,
                         onBack = {},

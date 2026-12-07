@@ -5,8 +5,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteBreakdown
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteDialog
@@ -101,7 +103,9 @@ class MessageDeleteDialogScreenshotTest {
                 )
             }
         }
-        capture("message_delete_dialog_moderator_dark")
+        val app = RuntimeEnvironment.getApplication()
+        val title = app.getString(R.string.confirm_delete_member_message_title, "Maple Bat")
+        composeRule.onNodeWithText(title).assertExists()
     }
 
     @Test

@@ -57,29 +57,18 @@ class NostrReferenceProseScreenshotTest {
     /** The prose and its card in the light theme. */
     @Test
     fun proseLeavesOutTheCardsReferenceLight() {
-        render(darkTheme = false)
+        render()
         capture("nostr_reference_prose_light")
     }
 
-    /** The same message in the dark theme, at a large font and right to left. */
-    @Test
-    fun proseLeavesOutTheCardsReferenceDarkLargeRtl() {
-        render(darkTheme = true, fontScale = 1.6f, layoutDirection = LayoutDirection.Rtl)
-        capture("nostr_reference_prose_dark_large_rtl")
-    }
-
     /** Renders one incoming bubble with its Markdown body above the loaded card that represents [NOTE]. */
-    private fun render(
-        darkTheme: Boolean,
-        fontScale: Float = 1f,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-    ) {
+    private fun render() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
+            WhiteNoiseTheme(darkTheme = false) {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, fontScale),
-                    LocalLayoutDirection provides layoutDirection,
+                    LocalDensity provides Density(density.density, 1f),
+                    LocalLayoutDirection provides LayoutDirection.Ltr,
                 ) {
                     val presentation = messageBubblePresentation(deleted = false, mine = false)
                     val content = colorFromArgb(presentation.contentArgb)

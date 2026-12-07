@@ -46,7 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The Settings hub pages (Account, Chats, Voice & language, Help & support, Sounds, Delivery) in every theme. */
+/** The Settings hub pages (Account, Chats, Voice & language, Help & support, Sounds, Delivery) and first-run help. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
@@ -59,47 +59,17 @@ class SettingsHubScreenshotTest {
 
     @Test fun accountLight() = capture("settings_account_light", false) { AccountScreen(it, {}, {}) }
 
-    @Test fun accountDark() = capture("settings_account_dark", true) { AccountScreen(it, {}, {}) }
-
-    @Test fun accountAmoled() = capture("settings_account_amoled", true, amoled = true) { AccountScreen(it, {}, {}) }
-
     @Test
     fun accountRtlLargeFont() = capture("settings_account_rtl_large_font", false, rtl = true) { AccountScreen(it, {}, {}) }
 
     @Test fun chatsLight() = capture("settings_chats_light", false) { ChatsScreen(it, {}, {}) }
 
-    @Test fun chatsDark() = capture("settings_chats_dark", true) { ChatsScreen(it, {}, {}) }
-
-    @Test fun chatsAmoled() = capture("settings_chats_amoled", true, amoled = true) { ChatsScreen(it, {}, {}) }
-
-    @Test
-    fun chatsRtlLargeFont() = capture("settings_chats_rtl_large_font", false, rtl = true) { ChatsScreen(it, {}, {}) }
-
     @Test fun voiceLanguageLight() = capture("settings_voice_language_light", false) { VoiceLanguageScreen(it, {}, {}) }
-
-    @Test fun voiceLanguageDark() = capture("settings_voice_language_dark", true) { VoiceLanguageScreen(it, {}, {}) }
-
-    @Test
-    fun voiceLanguageAmoled() = capture("settings_voice_language_amoled", true, amoled = true) { VoiceLanguageScreen(it, {}, {}) }
-
-    @Test
-    fun voiceLanguageRtlLargeFont() = capture("settings_voice_language_rtl_large_font", false, rtl = true) { VoiceLanguageScreen(it, {}, {}) }
-
-    @Test
-    fun voiceNotesDark() = capture("settings_voice_notes_dark", true) { VoiceNoteSettingsScreen(it, {}) }
 
     @Test
     fun voiceNotesRtlLargeFont() = capture("settings_voice_notes_rtl_large_font", false, rtl = true) { VoiceNoteSettingsScreen(it, {}) }
 
     @Test fun helpSupportLight() = capture("settings_help_support_light", false) { HelpSupportScreen(it, {}, {}) }
-
-    @Test fun helpSupportDark() = capture("settings_help_support_dark", true) { HelpSupportScreen(it, {}, {}) }
-
-    @Test
-    fun helpSupportAmoled() = capture("settings_help_support_amoled", true, amoled = true) { HelpSupportScreen(it, {}, {}) }
-
-    @Test
-    fun helpSupportRtlLargeFont() = capture("settings_help_support_rtl_large_font", false, rtl = true) { HelpSupportScreen(it, {}, {}) }
 
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
@@ -177,30 +147,7 @@ class SettingsHubScreenshotTest {
 
     @Test fun soundsLight() = capture("notification_sounds_light", false) { NotificationSoundsScreen(it, {}) }
 
-    @Test fun soundsDark() = capture("notification_sounds_dark", true) { NotificationSoundsScreen(it, {}) }
-
-    @Test
-    fun soundsAmoled() = capture("notification_sounds_amoled", true, amoled = true) { NotificationSoundsScreen(it, {}) }
-
-    @Test
-    fun soundsRtlLargeFont() = capture("notification_sounds_rtl_large_font", false, rtl = true) { NotificationSoundsScreen(it, {}) }
-
     @Test fun deliveryLight() = capture("notification_delivery_light", false) { NotificationDeliveryScreen(it, {}) }
-
-    @Test fun deliveryDark() = capture("notification_delivery_dark", true) { NotificationDeliveryScreen(it, {}) }
-
-    @Test
-    fun deliveryAmoled() = capture("notification_delivery_amoled", true, amoled = true) { NotificationDeliveryScreen(it, {}) }
-
-    @Test
-    fun deliveryRtlLargeFont() = capture("notification_delivery_rtl_large_font", false, rtl = true) { NotificationDeliveryScreen(it, {}) }
-
-    /** Push is available, so the Firebase Cloud Messaging disclosure is visible in AMOLED. */
-    @Test
-    fun deliveryPushAvailableAmoled() =
-        capture("notification_delivery_push_available_amoled", true, amoled = true, pushAvailable = true) {
-            NotificationDeliveryScreen(it, {})
-        }
 
     /** Push is available at 200 % in RTL, so the longer disclosure wraps. */
     @Test

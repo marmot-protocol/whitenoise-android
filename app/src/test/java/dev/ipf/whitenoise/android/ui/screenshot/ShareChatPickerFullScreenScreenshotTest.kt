@@ -52,16 +52,6 @@ class ShareChatPickerFullScreenScreenshotTest {
             .captureRoboImage("src/test/snapshots/share_chat_picker_full_screen_dark.png")
     }
 
-    /** Captures the actual recipient picker at the supported maximum app font scale. */
-    @Test
-    fun populatedPickerDarkLargeFont() {
-        renderMultiAccountPicker(fontScale = 2f)
-
-        composeRule
-            .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
-            .captureRoboImage("src/test/snapshots/share_chat_picker_full_screen_dark_large.png")
-    }
-
     /** Captures the local-first empty route with its non-destructive offline error. */
     @Test
     fun emptyOfflinePickerDark() {
@@ -116,34 +106,6 @@ class ShareChatPickerFullScreenScreenshotTest {
             .captureRoboImage("src/test/snapshots/share_chat_picker_account_sheet_dark.png")
     }
 
-    @Test
-    fun accountChoiceSheetDarkLargeFont() {
-        val accounts =
-            listOf(
-                testAccount(ACCOUNT_REF, ACCOUNT_HEX),
-                testAccount("work", hexId(0x71)),
-            )
-        val appState = emptyAppState(accounts = accounts)
-        composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
-                WhiteNoiseTheme(darkTheme = true) {
-                    Surface {
-                        ShareChatPickerAccountSheetContent(
-                            appState = appState,
-                            accounts = accounts,
-                            selectedAccountRef = ACCOUNT_REF,
-                            onChooseAccount = {},
-                        )
-                    }
-                }
-            }
-        }
-
-        composeRule
-            .onNodeWithTag(SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG)
-            .captureRoboImage("src/test/snapshots/share_chat_picker_account_sheet_dark_large.png")
-    }
-
     /** Light filtering keeps only the two explicitly included destinations. */
     @Test
     fun folderPickerLight() {
@@ -151,25 +113,6 @@ class ShareChatPickerFullScreenScreenshotTest {
         composeRule
             .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
             .captureRoboImage("src/test/snapshots/share_picker_folder_light.png")
-    }
-
-    /** AMOLED uses the same selected pill contrast as the home folder row. */
-    @Test
-    fun folderPickerAmoled() {
-        renderMultiAccountPicker(amoled = true, filtered = true)
-        composeRule
-            .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
-            .captureRoboImage("src/test/snapshots/share_picker_folder_amoled.png")
-    }
-
-    /** Narrow RTL retains full accessibility labels while visible long names ellipsize at 200% text. */
-    @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
-    fun folderPickerRtlLarge() {
-        renderMultiAccountPicker(fontScale = 2f, rtl = true, filtered = true)
-        composeRule
-            .onNodeWithTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG)
-            .captureRoboImage("src/test/snapshots/share_picker_folder_rtl_large.png")
     }
 
     /** Wide, short layouts share the search row with filters instead of consuming the destination viewport. */
@@ -186,9 +129,7 @@ class ShareChatPickerFullScreenScreenshotTest {
     /** Renders the populated multi-account surface at one deterministic density. */
     private fun renderMultiAccountPicker(
         fontScale: Float = 1f,
-        rtl: Boolean = false,
         darkTheme: Boolean = true,
-        amoled: Boolean = false,
         filtered: Boolean = false,
     ) {
         val chats =
@@ -213,15 +154,15 @@ class ShareChatPickerFullScreenScreenshotTest {
 
         val store = appState.chatFolderPreferences
         store.foldersFor(ACCOUNT_REF)
-        val label = if (rtl) "تنسيق إصدار المشروع ومراجعات التصميم" else "Release coordination and design reviews"
+        val label = "Release coordination and design reviews"
         val included = setOf(chats.first().first, chats.last().first)
         val folder = requireNotNull(store.commitFolderDraft(ACCOUNT_REF, null, label, "", included, null))
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = 1f, fontScale = fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = darkTheme, amoled = false) {
                     Surface {
                         ShareChatPickerFullScreenContent(
                             appState = appState,

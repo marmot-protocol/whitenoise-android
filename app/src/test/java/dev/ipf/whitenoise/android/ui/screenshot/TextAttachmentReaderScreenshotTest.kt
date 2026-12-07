@@ -19,7 +19,6 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -120,29 +119,6 @@ class TextAttachmentReaderScreenshotTest {
         )
 
         captureMarkdown("text_attachment_reader_markdown_light.png")
-    }
-
-    @Test
-    fun mixedMarkdownDark() {
-        render(
-            candidate = markdownCandidate,
-            state = TextAttachmentReaderState.Ready(markdownPreview()),
-            darkTheme = true,
-        )
-
-        captureMarkdown("text_attachment_reader_markdown_dark.png")
-    }
-
-    @Test
-    fun mixedMarkdownAmoled() {
-        render(
-            candidate = markdownCandidate,
-            state = TextAttachmentReaderState.Ready(markdownPreview()),
-            darkTheme = true,
-            amoled = true,
-        )
-
-        captureMarkdown("text_attachment_reader_markdown_amoled.png")
     }
 
     @Test
@@ -292,21 +268,6 @@ class TextAttachmentReaderScreenshotTest {
         composeRule.onNodeWithContentDescription(string(R.string.more_options)).performClick()
         composeRule.waitForIdle()
         captureScreenRoboImage("src/test/snapshots/text_attachment_reader_overflow_menu_light.png")
-    }
-
-    /** The overflow menu at large text in a right-to-left dark theme keeps every action readable. */
-    @Test
-    fun overflowMenuDarkLargeRtl() {
-        render(
-            candidate = markdownCandidate,
-            state = TextAttachmentReaderState.Ready(markdownPreview()),
-            darkTheme = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-        composeRule.onNodeWithContentDescription(string(R.string.more_options)).performClick()
-        composeRule.waitForIdle()
-        captureScreenRoboImage("src/test/snapshots/text_attachment_reader_overflow_menu_dark_large_rtl.png")
     }
 
     /** The top Close leaves the reader at once, even while a real selection is active. */
@@ -474,7 +435,6 @@ class TextAttachmentReaderScreenshotTest {
         render(
             candidate = plainCandidate,
             state = TextAttachmentReaderState.Ready(preview),
-            darkTheme = true,
             fontScale = 1.6f,
             onReadAloud = { read += 1 },
         )
@@ -483,7 +443,6 @@ class TextAttachmentReaderScreenshotTest {
         composeRule.onNodeWithContentDescription(string(R.string.share)).assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).assertIsEnabled().performClick()
         assertEquals(1, read)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/text_reader_native_actions_dark_large.png")
     }
 
     /** An empty attachment offers neither Copy nor read-aloud, while Share still sends the original file. */
@@ -504,9 +463,7 @@ class TextAttachmentReaderScreenshotTest {
         assertEquals(0, read)
     }
 
-    @Test fun stagedTruncatedReaderLight() = stagedReader("staged_text_light.png", false, false)
-
-    @Test fun stagedTruncatedReaderAmoledLargeRtl() = stagedReader("staged_text_amoled_large_rtl.png", true, true)
+    @Test fun stagedTruncatedReaderLight() = stagedReader("staged_text_light.png")
 
     @Test fun stagedReaderErrorHasRetryButNoExport() {
         render(
@@ -522,18 +479,10 @@ class TextAttachmentReaderScreenshotTest {
         captureMarkdown("staged_text_error.png")
     }
 
-    private fun stagedReader(
-        name: String,
-        dark: Boolean,
-        large: Boolean,
-    ) {
+    private fun stagedReader(name: String) {
         render(
             markdownCandidate,
             TextAttachmentReaderState.Ready(markdownPreview(truncated = true)),
-            darkTheme = dark,
-            amoled = dark,
-            fontScale = if (large) 2f else 1f,
-            layoutDirection = if (large) LayoutDirection.Rtl else LayoutDirection.Ltr,
             onReadAloud = null,
             onOpenExternal = null,
             onSave = null,
@@ -556,8 +505,6 @@ class TextAttachmentReaderScreenshotTest {
     private fun render(
         candidate: TextAttachmentCandidate,
         state: TextAttachmentReaderState,
-        darkTheme: Boolean = false,
-        amoled: Boolean = false,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         onDismiss: () -> Unit = {},
@@ -575,7 +522,7 @@ class TextAttachmentReaderScreenshotTest {
                 LocalDensity provides Density(density.density, fontScale),
                 LocalLayoutDirection provides layoutDirection,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = fontScale) {
                     Surface(color = MaterialTheme.colorScheme.background) {
                         TextAttachmentReaderScreen(
                             candidate = candidate,

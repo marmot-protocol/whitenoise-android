@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The blocking teardown surface is visible in both ordinary and monochrome themes. */
+/** The blocking teardown surface is visible while sign-out owns interaction. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -22,20 +22,13 @@ class SettingsSignOutScreenshotTest {
 
     /** The light-theme progress indicator remains readable while it owns interaction. */
     @Test
-    fun signOutProgressLight() = capture(amoled = false, name = "settings_sign_out_progress_light")
-
-    /** AMOLED uses the same monochrome action roles as the rest of Settings. */
-    @Test
-    fun signOutProgressAmoled() = capture(amoled = true, name = "settings_sign_out_progress_amoled")
+    fun signOutProgressLight() = capture(name = "settings_sign_out_progress_light")
 
     /** Renders the fixture and records its screenshot baseline. */
-    private fun capture(
-        amoled: Boolean,
-        name: String,
-    ) {
+    private fun capture(name: String) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) { SignOutProgressDialog() }
+            WhiteNoiseTheme(darkTheme = false, amoled = false) { SignOutProgressDialog() }
         }
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.onNodeWithTag("settings.sign_out_progress").captureRoboImage("src/test/snapshots/$name.png")

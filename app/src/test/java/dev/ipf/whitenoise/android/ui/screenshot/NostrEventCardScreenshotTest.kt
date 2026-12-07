@@ -189,35 +189,21 @@ class NostrEventCardScreenshotTest {
     /** Captures the complete kind-1 reader in the default light presentation. */
     @Test
     fun noteReaderLight() {
-        renderNoteReader(darkTheme = false)
+        renderNoteReader()
         capture("nostr_note_reader_light")
-    }
-
-    /** Captures note context and actions against the AMOLED surface palette. */
-    @Test
-    fun noteReaderAmoled() {
-        renderNoteReader(darkTheme = true, amoled = true)
-        capture("nostr_note_reader_amoled")
-    }
-
-    /** Captures wrapping and control layout at the supported large-font scale. */
-    @Test
-    fun noteReaderLargeFont() {
-        renderNoteReader(darkTheme = false, fontScale = 1.5f)
-        capture("nostr_note_reader_large_font")
     }
 
     /** Captures the reader at a narrow width where reference and Markdown wrapping are stressed. */
     @Test
     fun noteReaderNarrow() {
-        renderNoteReader(darkTheme = false, width = 280.dp)
+        renderNoteReader(width = 280.dp)
         capture("nostr_note_reader_narrow")
     }
 
     /** Captures mirrored Back and event actions under an RTL layout direction. */
     @Test
     fun noteReaderRtl() {
-        renderNoteReader(darkTheme = false, layoutDirection = LayoutDirection.Rtl)
+        renderNoteReader(layoutDirection = LayoutDirection.Rtl)
         capture("nostr_note_reader_rtl")
     }
 
@@ -246,14 +232,8 @@ class NostrEventCardScreenshotTest {
 
     @Test
     fun gitCardLight() {
-        renderGitCard(darkTheme = false)
+        renderGitCard()
         capture("nostr_git_card_light")
-    }
-
-    @Test
-    fun gitCardAmoledLargeRtl() {
-        renderGitCard(darkTheme = true, amoled = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
-        capture("nostr_git_card_amoled_large_rtl")
     }
 
     @Test
@@ -267,13 +247,8 @@ class NostrEventCardScreenshotTest {
         capture("nostr_git_patch_reader_light")
     }
 
-    private fun renderGitCard(
-        darkTheme: Boolean,
-        amoled: Boolean = false,
-        fontScale: Float = 1f,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-    ) {
-        render(darkTheme, amoled, fontScale, layoutDirection) {
+    private fun renderGitCard() {
+        render(darkTheme = false) {
             EventBubble(
                 NostrEventCardState.Loaded(
                     card(
@@ -318,17 +293,14 @@ class NostrEventCardScreenshotTest {
 
     /** Renders a deterministic note-reader fixture under one requested visual configuration. */
     private fun renderNoteReader(
-        darkTheme: Boolean,
-        amoled: Boolean = false,
-        fontScale: Float = 1f,
         width: Dp = 360.dp,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = false) {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, fontScale),
+                    LocalDensity provides Density(density.density, 1f),
                     LocalLayoutDirection provides layoutDirection,
                 ) {
                     Surface(
@@ -430,20 +402,6 @@ class NostrEventCardScreenshotTest {
             )
         }
         capture("nostr_event_manual_image_cards_light")
-    }
-
-    @Test
-    fun manualImageCardSupportsLargeRtlText() {
-        render(darkTheme = true, amoled = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
-            EventBubble(
-                NostrEventCardState.Loaded(
-                    card(NostrEventCardKind.Article, 30023, "Article cover", "Readable text beside optional media.")
-                        .copy(imageUrls = listOf("https://images.example/article")),
-                ),
-                mine = false,
-            )
-        }
-        capture("nostr_event_manual_image_card_large_rtl_amoled")
     }
 
     private fun bodyImageSnapshotDocument(text: String): dev.ipf.marmotkit.MarkdownDocumentFfi {

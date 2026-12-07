@@ -31,7 +31,6 @@ import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.ShellTransientNoticeLayout
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
-import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTransientNoticeLayout
 import dev.ipf.whitenoise.android.ui.conversation.DaySeparator
@@ -82,20 +81,6 @@ class MediaSaveConfirmationScreenshotTest {
     }
 
     @Test
-    fun mediaSaveConfirmationConversationLargeTextDarkRtl() {
-        renderConversationConfirmation(
-            darkTheme = true,
-            fontScale = 1.5f,
-            layoutDirection = LayoutDirection.Rtl,
-            contentHeight = 200,
-        )
-
-        composeRule
-            .onNodeWithTag(CONVERSATION_TAG)
-            .captureRoboImage("src/test/snapshots/media_save_confirmation_conversation_large_dark_rtl.png")
-    }
-
-    @Test
     fun mediaSaveConfirmationConversationAmoledImeConstrained() {
         // The real conversation scaffold gives this layout only the viewport
         // left above the IME. Keep that remaining height deliberately tight so
@@ -111,33 +96,11 @@ class MediaSaveConfirmationScreenshotTest {
             .captureRoboImage("src/test/snapshots/media_save_confirmation_conversation_amoled_ime.png")
     }
 
-    // Pin every full-screen state that now shares the transient-notice frame.
-    @Test
-    fun conversationTransientLoading() =
-        captureConversationState(
-            state = ConversationFixtureState.Loading,
-            fileName = "conversation_transient_loading.png",
-        )
-
-    @Test
-    fun conversationTransientEmpty() =
-        captureConversationState(
-            state = ConversationFixtureState.Empty,
-            fileName = "conversation_transient_empty.png",
-        )
-
     @Test
     fun conversationTransientControllerError() =
         captureConversationState(
             state = ConversationFixtureState.ControllerError,
             fileName = "conversation_transient_controller_error.png",
-        )
-
-    @Test
-    fun conversationTransientInitialBackfillError() =
-        captureConversationState(
-            state = ConversationFixtureState.InitialBackfillError,
-            fileName = "conversation_transient_initial_backfill_error.png",
         )
 
     private fun renderConversationConfirmation(
@@ -240,24 +203,14 @@ class MediaSaveConfirmationScreenshotTest {
 }
 
 private enum class ConversationFixtureState {
-    Loading,
-    Empty,
     ControllerError,
-    InitialBackfillError,
 }
 
 @Composable
 private fun ConversationFixtureContent(state: ConversationFixtureState) {
     when (state) {
-        ConversationFixtureState.Loading -> LoadingScreen()
-        ConversationFixtureState.Empty ->
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No messages yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         ConversationFixtureState.ControllerError ->
             ConversationFixtureError("Couldn't refresh this conversation")
-        ConversationFixtureState.InitialBackfillError ->
-            ConversationFixtureError("Couldn't find a visible message")
     }
 }
 

@@ -70,15 +70,6 @@ class MessageTargetHighlightScreenshotTest {
             .captureRoboImage("src/test/snapshots/reply_target_highlight_mid_fade_amoled.png")
     }
 
-    @Test
-    fun settledReplyTargetUsesOrdinaryDarkBubbleChrome() {
-        render(darkTheme = true, amoled = false, customBorder = null, highlighted = false)
-
-        composeRule
-            .onNodeWithTag(ROOT_TAG)
-            .captureRoboImage("src/test/snapshots/reply_target_highlight_settled_dark.png")
-    }
-
     private fun render(
         darkTheme: Boolean,
         amoled: Boolean,

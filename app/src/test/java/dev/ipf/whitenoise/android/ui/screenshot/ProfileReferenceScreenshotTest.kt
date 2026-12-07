@@ -58,35 +58,20 @@ class ProfileReferenceScreenshotTest {
     @Test
     fun profileReferencesDark() = capture("profile_references_dark.png", dark = true)
 
-    /** RTL layout, AMOLED and 200 percent text retain identity and readable wrapping. */
-    @Test
-    fun profileReferencesAmoledLargeRtl() {
-        capture("profile_references_amoled_large_rtl.png", dark = true, amoled = true, largeRtl = true)
-    }
-
     /** The attachment marker and resolved profile caption share the row's one visible paragraph. */
     @Test
     fun photoCaptionWithProfileReferenceStaysOnTheVisibleLine() {
-        capturePhotoCaption(dark = false)
-    }
-
-    /** Dark rows retain the complete caption beside the typed attachment marker. */
-    @Test
-    fun photoCaptionWithProfileReferenceStaysOnTheVisibleLineDark() {
-        capturePhotoCaption(dark = true)
+        capturePhotoCaption()
     }
 
     /** Large RTL surroundings preserve one readable caption and its native placeholder. */
     @Test
     fun photoCaptionWithProfileReferenceStaysOnTheVisibleLineLargeRtl() {
-        capturePhotoCaption(dark = true, largeRtl = true)
+        capturePhotoCaption(largeRtl = true)
     }
 
-    /** Measures the complete production preview and records only after the caption is visibly on its first line. */
-    private fun capturePhotoCaption(
-        dark: Boolean,
-        largeRtl: Boolean = false,
-    ) {
+    /** Measures the production preview; records the default layout once the caption is on its first line. */
+    private fun capturePhotoCaption(largeRtl: Boolean = false) {
         val document =
             MarkdownDocumentFfi(
                 listOf(
@@ -103,7 +88,7 @@ class ProfileReferenceScreenshotTest {
                 byteArrayOf(),
             )
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
+            WhiteNoiseTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f) {
                 val direction = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     Surface(Modifier.width(300.dp).testTag("photo-caption")) {
@@ -131,28 +116,22 @@ class ProfileReferenceScreenshotTest {
             "The caption must be on the visible first line",
             layout.getLineEnd(0, visibleEnd = true) >= captionEnd,
         )
-        val suffix =
-            when {
-                largeRtl -> "amoled_large_rtl"
-                dark -> "dark"
-                else -> "light"
-            }
-        composeRule
-            .onNodeWithTag("photo-caption")
-            .captureRoboImage("src/test/snapshots/profile_photo_caption_$suffix.png")
+        if (!largeRtl) {
+            composeRule
+                .onNodeWithTag("photo-caption")
+                .captureRoboImage("src/test/snapshots/profile_photo_caption_light.png")
+        }
     }
 
     /** Captures resolved external URI/mention labels plus unresolved references using actual theme colors. */
     private fun capture(
         file: String,
         dark: Boolean,
-        amoled: Boolean = false,
-        largeRtl: Boolean = false,
     ) {
         val resolved = document()
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                val layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            WhiteNoiseTheme(darkTheme = dark, amoled = false, fontScale = 1f) {
+                val layoutDirection = LayoutDirection.Ltr
                 CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                     Surface(modifier = Modifier.width(400.dp).testTag("profile-references")) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

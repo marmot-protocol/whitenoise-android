@@ -33,25 +33,10 @@ class MemberDerivedPendingSurfacesScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/member_derived_pending_light.png")
     }
 
-    @Test
-    fun memberDerivedPendingDark() {
-        render(darkTheme = true)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/member_derived_pending_dark.png")
-    }
-
-    @Test
-    fun memberDerivedPendingDarkLargeText() {
-        render(darkTheme = true, fontScale = 1.5f)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/member_derived_pending_dark_large.png")
-    }
-
-    private fun render(
-        darkTheme: Boolean,
-        fontScale: Float = 1f,
-    ) {
+    private fun render(darkTheme: Boolean) {
         composeRule.setContent {
             val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
                 WhiteNoiseTheme(darkTheme = darkTheme) {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         Column {

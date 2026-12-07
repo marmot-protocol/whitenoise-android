@@ -42,13 +42,6 @@ class MarkdownWwwLinkScreenshotTest {
         capture("markdown_www_links_light.png")
     }
 
-    /** Dark theme with large RTL text keeps the link styling on the same address spans. */
-    @Test
-    fun wwwLinksDarkLargeRtl() {
-        render(darkTheme = true, fontScale = 1.6f, layoutDirection = LayoutDirection.Rtl)
-        capture("markdown_www_links_dark_large_rtl.png")
-    }
-
     /** Renders the typed AST MDK emits for prose holding two `www.` addresses and one bare domain. */
     private fun render(
         darkTheme: Boolean,

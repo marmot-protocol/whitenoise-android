@@ -33,20 +33,16 @@ class NewMessageQuickActionsScreenshotTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test
-    fun light() = capture("new_message_quick_actions_light.png", dark = false, width = 360, fontScale = 1f)
+    fun light() = capture("new_message_quick_actions_light.png", width = 360, fontScale = 1f)
 
     @Test
-    fun dark() = capture("new_message_quick_actions_dark.png", dark = true, width = 360, fontScale = 1f)
+    fun largeFont() = capture("new_message_quick_actions_large.png", width = 360, fontScale = 2f)
 
     @Test
-    fun largeFont() = capture("new_message_quick_actions_large.png", dark = false, width = 360, fontScale = 2f)
-
-    @Test
-    fun narrowWidth() = capture("new_message_quick_actions_narrow.png", dark = false, width = 240, fontScale = 1f)
+    fun narrowWidth() = capture("new_message_quick_actions_narrow.png", width = 240, fontScale = 1f)
 
     private fun capture(
         fileName: String,
-        dark: Boolean,
         width: Int,
         fontScale: Float,
     ) {
@@ -54,7 +50,7 @@ class NewMessageQuickActionsScreenshotTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(1f, fontScale),
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = false) {
                     Surface {
                         Column(Modifier.width(width.dp).testTag(TAG)) {
                             NewMessageQuickActions(

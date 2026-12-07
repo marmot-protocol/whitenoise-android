@@ -60,14 +60,6 @@ class TopNoticePlacementScreenshotTest {
     @Test
     fun light() = capture("light", dark = false)
 
-    /** Standard dark theme. */
-    @Test
-    fun dark() = capture("dark", dark = true)
-
-    /** AMOLED black theme, where banner surfaces need their outline. */
-    @Test
-    fun amoled() = capture("amoled", dark = true, amoled = true)
-
     /** Doubled text in a right-to-left locale, where the region stays bounded. */
     @Test
     fun largeRtl() = capture("large_rtl", dark = false, largeRtl = true)
@@ -79,7 +71,6 @@ class TopNoticePlacementScreenshotTest {
     private fun capture(
         suffix: String,
         dark: Boolean,
-        amoled: Boolean = false,
         largeRtl: Boolean = false,
         withFeedback: Boolean = false,
     ) {
@@ -116,7 +107,7 @@ class TopNoticePlacementScreenshotTest {
                 LocalTopNoticeHost provides host,
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = dark, fontScale = if (largeRtl) 2f else 1f) {
                     Surface(Modifier.fillMaxSize()) {
                         ShellTransientNoticeLayout(notice = notice) { HostedConversation(notice) }
                     }

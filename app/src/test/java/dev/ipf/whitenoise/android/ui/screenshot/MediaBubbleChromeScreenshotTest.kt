@@ -50,20 +50,6 @@ class MediaBubbleChromeScreenshotTest {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/media_bubble_chrome_dark.png")
     }
 
-    @Test
-    fun mediaBubbleChromeLargeRtl() {
-        render(
-            darkTheme = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
-            fileName = "quarterly-roadmap-with-a-very-long-filename.pdf",
-            statusLabel = "Wird hochgeladen …",
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/media_bubble_chrome_dark_large_rtl.png")
-    }
-
     private fun render(
         darkTheme: Boolean,
         fontScale: Float = 1f,

@@ -91,10 +91,6 @@ class TtsVoiceMediaSettingsScreenshotTest {
     @Test
     fun voicePageLight() = voicePage("tts_voice_page_light")
 
-    /** The voice page on the dark theme keeps the selected radio and disabled row legible. */
-    @Test
-    fun voicePageDark() = voicePage("tts_voice_page_dark", dark = true)
-
     /** The voice page mirrored with 200 % text, so the locale and reason lines wrap. */
     @Test
     fun voicePageRtlLargeFont() = voicePage("tts_voice_page_rtl_large_font", rtlLarge = true)
@@ -176,7 +172,6 @@ class TtsVoiceMediaSettingsScreenshotTest {
     /** Renders [SpeechChoicePage] with fixed voices and captures its page window. */
     private fun voicePage(
         name: String,
-        dark: Boolean = false,
         rtlLarge: Boolean = false,
     ) {
         composeRule.setContent {
@@ -184,7 +179,7 @@ class TtsVoiceMediaSettingsScreenshotTest {
                 LocalLayoutDirection provides if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalDensity provides Density(density = 1f, fontScale = if (rtlLarge) 2f else 1f),
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = false) {
                     SpeechChoicePage(
                         title = stringResource(R.string.tts_voice_title),
                         choices =

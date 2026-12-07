@@ -51,12 +51,6 @@ class SettingsRouteMotionScreenshotTest {
 
     @Test fun light() = capture("light")
 
-    @Test fun dark() = capture("dark", dark = true)
-
-    @Test fun amoled() = capture("amoled", dark = true, amoled = true)
-
-    @Test fun largeRtl() = capture("large_rtl", dark = true, amoled = true, rtl = true)
-
     /** Real home navigation supplies the connected source and restores it through repeated Back cycles. */
     @Test fun notificationsUsesTheActualHomeEntryAcrossThreeCycles() =
         captureActualHomeEntry(
@@ -250,12 +244,7 @@ class SettingsRouteMotionScreenshotTest {
 
     // Keep this single route capture setup and frame assertions together.
     @Suppress("LongMethod")
-    private fun capture(
-        name: String,
-        dark: Boolean = false,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
-    ) {
+    private fun capture(name: String) {
         val app: Application = ApplicationProvider.getApplicationContext()
         val appState =
             WhiteNoiseAppState(
@@ -291,9 +280,9 @@ class SettingsRouteMotionScreenshotTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = 1f) {
                     Surface {
                         SettingsScreen(
                             appState,

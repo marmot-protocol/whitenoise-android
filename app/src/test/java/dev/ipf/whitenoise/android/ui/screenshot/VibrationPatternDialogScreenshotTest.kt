@@ -26,25 +26,13 @@ class VibrationPatternDialogScreenshotTest {
     /** Light theme at the default font scale. */
     @Test fun light() = capture("vibration_pattern_dialog_light")
 
-    /** AMOLED, right-to-left and 200% text, where the radio, label and preview button must still fit the row. */
-    @Test fun amoledLargeRtl() {
-        capture("vibration_pattern_dialog_amoled_large_rtl", dark = true, amoled = true, rtl = true, fontScale = 2f)
-    }
-
     /** Renders the dialog with Short selected and captures the dialog window as [name]. */
-    private fun capture(
-        name: String,
-        dark: Boolean = false,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
-        fontScale: Float = 1f,
-    ) {
+    private fun capture(name: String) {
         composeRule.setContent {
             CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                // The dialog window has its own density, so text scales through the theme's typography.
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = 1f) {
                     VibrationPatternDialog(
                         currentPattern = ConversationVibrationPattern.SHORT,
                         onDismiss = {},

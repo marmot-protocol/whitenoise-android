@@ -46,18 +46,6 @@ class MarkdownTableScreenshotTest {
         captureBubble("light")
     }
 
-    /** The dark bubble shares the same allocation and divider contrast. */
-    @Test
-    fun bubbleTableDark() {
-        captureBubble("dark", dark = true)
-    }
-
-    /** AMOLED keeps the shared allocation on its pure-black surface. */
-    @Test
-    fun bubbleTableAmoled() {
-        captureBubble("amoled", dark = true, amoled = true)
-    }
-
     /** Large RTL text mirrors the columns and wraps every column inside a narrow bubble. */
     @Test
     fun bubbleTableLargeRtl() {

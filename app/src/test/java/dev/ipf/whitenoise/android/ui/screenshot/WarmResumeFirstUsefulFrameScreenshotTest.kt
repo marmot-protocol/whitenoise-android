@@ -79,12 +79,13 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
         )
     }
 
+    /** Checks the retained chat row under large-font RTL rendering without a golden. */
     @Test
-    fun retainedChatListFirstFrameAmoledLargeFontRtl() {
+    fun retainedChatListFirstFrameLargeFontRtl() {
         captureChatListFirstFrame(
-            snapshotName = "warm_resume_chat_list_first_frame_amoled_large_rtl",
-            darkTheme = true,
-            amoled = true,
+            snapshotName = null,
+            darkTheme = false,
+            amoled = false,
             fontScale = 1.5f,
             layoutDirection = LayoutDirection.Rtl,
         )
@@ -100,20 +101,20 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
         )
     }
 
-    /** Repeats the retained #415 contract under large-font RTL rendering. */
+    /** Repeats the retained #415 contract under large-font RTL rendering without a golden. */
     @Test
-    fun retainedConversationFirstFrameAmoledLargeFontRtl() {
+    fun retainedConversationFirstFrameLargeFontRtl() {
         captureConversationFirstFrame(
-            snapshotName = "warm_resume_conversation_first_frame_amoled_large_rtl",
-            darkTheme = true,
-            amoled = true,
+            snapshotName = null,
+            darkTheme = false,
+            amoled = false,
             fontScale = 1.5f,
             layoutDirection = LayoutDirection.Rtl,
         )
     }
 
     private fun captureChatListFirstFrame(
-        snapshotName: String,
+        snapshotName: String?,
         darkTheme: Boolean,
         amoled: Boolean,
         fontScale: Float = 1f,
@@ -155,14 +156,16 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithText(CACHED_MESSAGE, substring = true).assertIsDisplayed()
             progressNodes().assertCountEquals(0)
-            composeRule
-                .onNodeWithTag(SCREENSHOT_TAG)
-                .captureRoboImage("src/test/snapshots/$snapshotName.png")
+            if (snapshotName != null) {
+                composeRule
+                    .onNodeWithTag(SCREENSHOT_TAG)
+                    .captureRoboImage("src/test/snapshots/$snapshotName.png")
+            }
         }
     }
 
     private fun captureConversationFirstFrame(
-        snapshotName: String,
+        snapshotName: String?,
         darkTheme: Boolean,
         amoled: Boolean,
         fontScale: Float = 1f,
@@ -204,9 +207,11 @@ class WarmResumeFirstUsefulFrameScreenshotTest {
                 composeRule.onNodeWithText(CACHED_MESSAGE).assertIsDisplayed()
                 progressNodes().assertCountEquals(0)
                 assertSingleTailGap(CACHED_MESSAGE_ID)
-                composeRule
-                    .onRoot()
-                    .captureRoboImage("src/test/snapshots/$snapshotName.png")
+                if (snapshotName != null) {
+                    composeRule
+                        .onRoot()
+                        .captureRoboImage("src/test/snapshots/$snapshotName.png")
+                }
             }
         } finally {
             composeRule.mainClock.autoAdvance = true

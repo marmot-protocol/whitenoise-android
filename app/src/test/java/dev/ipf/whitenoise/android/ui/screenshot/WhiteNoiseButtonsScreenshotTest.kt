@@ -24,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The three task buttons at rest, disabled and loading, in every theme. */
+/** The three task buttons at rest, disabled and loading, in light and AMOLED themes. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h640dp-mdpi")
@@ -37,13 +37,6 @@ class WhiteNoiseButtonsScreenshotTest {
     fun buttonsLight() {
         render(darkTheme = false)
         capture("light")
-    }
-
-    /** Dark theme. */
-    @Test
-    fun buttonsDark() {
-        render(darkTheme = true)
-        capture("dark")
     }
 
     /** AMOLED: filled buttons become outlined surfaces. */

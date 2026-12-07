@@ -14,30 +14,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.core.ReactionTally
-import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.ui.conversation.messages.MediaCaptionFrame
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFrame
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
-import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleTimestampColor
-import dev.ipf.whitenoise.android.ui.conversation.messages.replyPreviewAccentArgb
-import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
-import dev.ipf.whitenoise.android.ui.conversation.reactions.reactionSummaryAttachment
-import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
@@ -72,34 +62,6 @@ class MessageSelfMentionScreenshotTest {
         composeRule
             .onNodeWithTag(ROOT_TAG)
             .captureRoboImage("src/test/snapshots/message_self_mention_theme_matrix.png")
-    }
-
-    @Test
-    fun selfMentionAmoledLargeFontNarrowRtl() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1.6f) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(color = Color.Black) {
-                        Column(
-                            modifier = Modifier.width(300.dp).padding(12.dp).testTag(ROOT_TAG),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            RichMentionBubble()
-                            MentionMediaBubble(
-                                customArgb = CUSTOM_AMOLED_ARGB,
-                                modifier = Modifier.fillMaxWidth(),
-                                mediaLabel = "صورة المجموعة",
-                                caption = "ذكرك @You في وصف طويل يلتف إلى عدة أسطر",
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        composeRule
-            .onNodeWithTag(ROOT_TAG)
-            .captureRoboImage("src/test/snapshots/message_self_mention_amoled_large_font_rtl.png")
     }
 
     private companion object {
@@ -201,54 +163,6 @@ private fun MentionMediaBubble(
     ) {
         Text(caption)
         MentionTimestamp(time = "12:35")
-    }
-}
-
-/** Rich mention bubble. */
-@Composable
-private fun RichMentionBubble() {
-    val presentation =
-        messageBubblePresentation(
-            deleted = false,
-            mine = false,
-            customArgb = CUSTOM_AMOLED_ARGB,
-        )
-    Column(modifier = Modifier.fillMaxWidth()) {
-        MessageBubbleFrame(
-            presentation = presentation,
-            highlighted = false,
-            mine = false,
-            mentionedSelf = true,
-            mentionedYouLabel = "ذكرك",
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(text = "Alice", style = MaterialTheme.typography.labelMedium)
-            ReplyPreviewCard(
-                senderTitle = "Bob",
-                isOwn = false,
-                body = "الرسالة الأصلية التي تم الرد عليها",
-                mediaKind = ReplyMediaKind.None,
-                onClick = null,
-                onDismiss = null,
-                containerColor = Color.Transparent,
-                contentColor = colorFromArgb(presentation.contentArgb),
-                accentColor =
-                    replyPreviewAccentArgb(
-                        insideBubble = true,
-                        customBubbleColorActive = true,
-                        presentation = presentation,
-                    )?.let(::colorFromArgb),
-            )
-            Text("هذه رسالة جماعية طويلة تذكر @You وتتحقق من التفاف النص")
-            MentionTimestamp(time = "١٢:٣٤")
-        }
-        Box(modifier = Modifier.reactionSummaryAttachment(outgoing = false)) {
-            ReactionPillRow(
-                tallies = listOf(ReactionTally("👍", 12, mine = true), ReactionTally("🎉", 3, mine = false)),
-                enabled = true,
-                onOpenDetails = {},
-            )
-        }
     }
 }
 

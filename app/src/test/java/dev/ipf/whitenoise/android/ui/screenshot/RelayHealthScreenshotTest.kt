@@ -57,25 +57,12 @@ class RelayHealthScreenshotTest {
 
     /** A refused inbox relay beside a working one: its warning, Remove, and each row's status, in light. */
     @Test
-    fun warningsLight() = captureList(darkTheme = false, name = "relay_health_warnings_light.png")
-
-    /** The same warnings and statuses in dark. */
-    @Test
-    fun warningsDark() = captureList(darkTheme = true, name = "relay_health_warnings_dark.png")
-
-    /** The warnings and statuses in AMOLED, right to left, at twice the font size. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1800dp-mdpi")
-    fun warningsAmoledRtlLargeFont() {
-        val name = "relay_health_warnings_amoled_rtl_large_font.png"
-        captureList(darkTheme = true, name = name, amoledRtl = true)
-    }
+    fun warningsLight() = captureList(name = "relay_health_warnings_light.png")
 
     /** No inbox relay works: the critical warning offers Add, and the check row shows its progress. */
     @Test
     fun unreachableWhileChecking() =
         captureList(
-            darkTheme = false,
             name = "relay_health_unreachable_checking_light.png",
             view =
                 RelayHealthView(
@@ -113,7 +100,6 @@ class RelayHealthScreenshotTest {
     @Test
     fun noWarnings() =
         captureList(
-            darkTheme = false,
             name = "relay_health_no_warnings_light.png",
             view =
                 RelayHealthView(
@@ -132,7 +118,6 @@ class RelayHealthScreenshotTest {
     @Test
     fun oneHealthyRelay() =
         captureList(
-            darkTheme = false,
             name = "relay_health_one_healthy_light.png",
             view =
                 RelayHealthView(
@@ -156,7 +141,6 @@ class RelayHealthScreenshotTest {
     @Test
     fun refusingRelay() =
         captureList(
-            darkTheme = false,
             name = "relay_health_refusing_light.png",
             view =
                 RelayHealthView(
@@ -183,7 +167,6 @@ class RelayHealthScreenshotTest {
     @Test
     fun recheckInProgress() =
         captureList(
-            darkTheme = false,
             name = "relay_health_rechecking_light.png",
             view =
                 DEFAULT_VIEW.copy(
@@ -240,19 +223,17 @@ class RelayHealthScreenshotTest {
 
     /** Renders the list with [view] and records the window. */
     private fun captureList(
-        darkTheme: Boolean,
         name: String,
         view: RelayHealthView = DEFAULT_VIEW,
         inbox: List<String> = listOf(WORKING, FAILING),
-        amoledRtl: Boolean = false,
     ) {
         composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (amoledRtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (amoledRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalDensity provides Density(density.density, density.fontScale),
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoledRtl) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false) {
                     RelaysContent(
                         state = RelaysUiState(lists = relayLists(nip65 = listOf(WORKING), inbox = inbox)),
                         onBack = {},

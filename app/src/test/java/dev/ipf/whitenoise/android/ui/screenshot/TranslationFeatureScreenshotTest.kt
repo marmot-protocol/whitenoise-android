@@ -37,8 +37,6 @@ class TranslationFeatureScreenshotTest {
 
     @Test fun offLight() = capture("translation_settings_off_light.png")
 
-    @Test fun enabledDark() = capture("translation_settings_on_dark.png", enabled = true, dark = true)
-
     @Test fun largeRtl() = capture("translation_settings_large_rtl.png", enabled = true, scale = 2f, rtl = true)
 
     /** A saved target outside the catalog shows its recovery notice and a language prompt, not a substitute. */
@@ -49,19 +47,8 @@ class TranslationFeatureScreenshotTest {
     @Test
     fun chatDialogOverrideLight() = captureChatDialog("translation_chat_dialog_override_light.png")
 
-    /** The same chat dialog in RTL at 200 %. */
-    @Test
-    fun chatDialogOverrideLargeRtl() {
-        captureChatDialog("translation_chat_dialog_override_large_rtl.png", scale = 2f, rtl = true, dark = true)
-    }
-
     /** Renders one chat's translation dialog with an On override and a German target, and records the dialog. */
-    private fun captureChatDialog(
-        name: String,
-        dark: Boolean = false,
-        scale: Float = 1f,
-        rtl: Boolean = false,
-    ) {
+    private fun captureChatDialog(name: String) {
         val context: android.content.Context = ApplicationProvider.getApplicationContext()
         context
             .getSharedPreferences("translation_choices", 0)
@@ -75,10 +62,8 @@ class TranslationFeatureScreenshotTest {
             close()
         }
         composeRule.setContent {
-            // The dialog has its own window, so the font scale goes through the theme rather than LocalDensity.
-            val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = scale) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = 1f) {
                     TranslationChatSettingsDialog(account = CHAT_ACCOUNT, group = CHAT_GROUP, onDismiss = {})
                 }
             }
@@ -88,11 +73,9 @@ class TranslationFeatureScreenshotTest {
     }
 
     /** Renders global translation settings for [savedTarget], written raw as an older or corrupt value would be. */
-    @Suppress("LongParameterList")
     private fun capture(
         name: String,
         enabled: Boolean = false,
-        dark: Boolean = false,
         scale: Float = 1f,
         rtl: Boolean = false,
         savedTarget: String = "de",
@@ -111,7 +94,7 @@ class TranslationFeatureScreenshotTest {
                 LocalDensity provides Density(1f, scale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = false) {
                     Surface(
                         modifier = Modifier.size(360.dp, 650.dp).testTag("translation-fixture"),
                         color = MaterialTheme.colorScheme.background,

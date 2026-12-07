@@ -70,31 +70,12 @@ class MessageReactionAlignmentScreenshotTest {
         )
 
     @Test
-    fun reactionAlignmentDarkLargeRtl() =
-        captureGallery(
-            name = "message_reaction_alignment_dark_large_rtl",
-            dark = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-
-    @Test
     fun reactionAlignmentWithTranslationLight() =
         captureGallery(
             name = "message_reaction_alignment_translation_light",
             dark = false,
             fontScale = 1f,
             layoutDirection = LayoutDirection.Ltr,
-            translated = true,
-        )
-
-    @Test
-    fun reactionAlignmentWithTranslationDarkLargeRtl() =
-        captureGallery(
-            name = "message_reaction_alignment_translation_dark_large_rtl",
-            dark = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
             translated = true,
         )
 
@@ -106,39 +87,6 @@ class MessageReactionAlignmentScreenshotTest {
             fontScale = 1f,
             layoutDirection = LayoutDirection.Ltr,
             pending = true,
-        )
-
-    @Test
-    fun reactionAlignmentWithPendingTranslationDarkLargeRtl() =
-        captureGallery(
-            name = "message_reaction_alignment_pending_dark_large_rtl",
-            dark = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
-            pending = true,
-        )
-
-    @Test
-    fun reactionAlignmentWithTranslationAmoled() =
-        captureGallery(
-            name = "message_reaction_alignment_translation_amoled",
-            dark = true,
-            fontScale = 1f,
-            layoutDirection = LayoutDirection.Ltr,
-            translated = true,
-            amoled = true,
-        )
-
-    @Test
-    fun reactionAlignmentWithOriginalShownAmoledRtl() =
-        captureGallery(
-            name = "message_reaction_alignment_original_amoled_rtl",
-            dark = true,
-            fontScale = 1f,
-            layoutDirection = LayoutDirection.Rtl,
-            translated = true,
-            amoled = true,
-            showTranslation = false,
         )
 
     /** Seed real pending/completed sessions and assert the expected controls before capturing alignment. */

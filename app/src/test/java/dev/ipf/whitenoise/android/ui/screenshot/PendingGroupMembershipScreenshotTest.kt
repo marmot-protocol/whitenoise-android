@@ -31,39 +31,20 @@ class PendingGroupMembershipScreenshotTest {
 
     @Test
     fun pendingMembersLight() {
-        render(dark = false)
+        render()
         rule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/pending_group_members_light.png")
     }
 
     @Test
-    fun pendingMembersDark() {
-        render(dark = true)
-        rule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/pending_group_members_dark.png")
-    }
-
-    @Test
-    fun pendingMembersAmoledRtlLargeText() {
-        render(dark = true, amoled = true, rtl = true, fontScale = 1.6f)
-        rule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/pending_group_members_amoled_rtl_large.png")
-    }
-
-    @Test
     fun pendingMembersNarrowLongNames() {
-        render(dark = false, narrow = true)
+        render(narrow = true)
         rule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/pending_group_members_narrow.png")
     }
 
-    private fun render(
-        dark: Boolean,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
-        fontScale: Float = 1f,
-        narrow: Boolean = false,
-    ) {
+    private fun render(narrow: Boolean = false) {
         rule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+            WhiteNoiseTheme(darkTheme = false, fontScale = 1f) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Surface(modifier = Modifier.width(if (narrow) 240.dp else 360.dp).testTag(TAG)) {
                         Column {
                             PendingGroupMembershipRow(

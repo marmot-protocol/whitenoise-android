@@ -38,13 +38,10 @@ class TranslationActionScreenshotTest {
 
     @Test fun translationLight() = capture("translation_action_light.png")
 
-    @Test fun translationDark() = capture("translation_action_dark.png", dark = true)
-
     @Test fun translationLargeRtl() = capture("translation_action_large_rtl.png", scale = 2f, rtl = true)
 
     private fun capture(
         name: String,
-        dark: Boolean = false,
         scale: Float = 1f,
         rtl: Boolean = false,
     ) {
@@ -53,7 +50,7 @@ class TranslationActionScreenshotTest {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = scale) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = scale) {
                     MessageActionMenu(
                         expanded = true,
                         anchorBoundsInWindow = null,

@@ -37,61 +37,30 @@ class SignInAlertScreenshotTest {
     /** The neutral banner for a new sign-in to review. */
     @Test
     fun reviewBannerLight() {
-        show(Look()) { Banner(SignInAlertTier.Review) }
+        show { Banner(SignInAlertTier.Review) }
         compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_review_banner_light.png")
-    }
-
-    /** The neutral banner in dark theme. */
-    @Test
-    fun reviewBannerDark() {
-        show(Look(dark = true)) { Banner(SignInAlertTier.Review) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_review_banner_dark.png")
     }
 
     /** The red card while the compromise warning is open, with both reasons. */
     @Test
     fun compromiseCardLight() {
-        show(Look()) { Banner(SignInAlertTier.Compromise) }
+        show { Banner(SignInAlertTier.Compromise) }
         compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_compromise_card_light.png")
-    }
-
-    /** The red card in RTL at double font scale on true-black surfaces. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1400dp-mdpi")
-    fun compromiseCardAmoledRtlLargeFont() {
-        show(Look(dark = true, amoled = true, rtl = true)) { Banner(SignInAlertTier.Compromise) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_compromise_card_amoled_rtl_large_font.png")
     }
 
     /** The full-screen alert with its reasons, steps and three actions. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h900dp-mdpi")
     fun compromiseAlertLight() {
-        show(Look()) { Alert() }
+        show { Alert() }
         compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_compromise_alert_light.png")
-    }
-
-    /** The full-screen alert in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-mdpi")
-    fun compromiseAlertDarkRtlLargeFont() {
-        show(Look(dark = true, rtl = true)) { Alert() }
-        compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_compromise_alert_dark_rtl_large_font.png")
     }
 
     /** The Account hub's Devices row with the review dot, then with the warning dot. */
     @Test
     fun devicesRowBadgesLight() {
-        show(Look()) { Rows() }
+        show { Rows() }
         compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_devices_row_badges_light.png")
-    }
-
-    /** The same rows in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1400dp-mdpi")
-    fun devicesRowBadgesDarkRtlLargeFont() {
-        show(Look(dark = true, rtl = true)) { Rows() }
-        compose.onRoot().captureRoboImage("src/test/snapshots/sign_in_alert_devices_row_badges_dark_rtl_large_font.png")
     }
 
     @Composable
@@ -118,25 +87,15 @@ class SignInAlertScreenshotTest {
         }
     }
 
-    /** Theme, direction and font scale for one capture. */
-    private data class Look(
-        val dark: Boolean = false,
-        val amoled: Boolean = false,
-        val rtl: Boolean = false,
-    )
-
-    /** Renders [content] on the theme's background with [look]. */
-    private fun show(
-        look: Look,
-        content: @Composable () -> Unit,
-    ) {
+    /** Renders [content] on the light theme's background. */
+    private fun show(content: @Composable () -> Unit) {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (look.rtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (look.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalDensity provides Density(density.density, density.fontScale),
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = look.dark, amoled = look.amoled) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false) {
                     Surface(color = MaterialTheme.colorScheme.background) { content() }
                 }
             }

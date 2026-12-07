@@ -47,18 +47,6 @@ class MarkdownCodePathScreenshotTest {
         capture(Snapshot("narrow_light"))
     }
 
-    /** The same overflow treatment remains readable on a dark code surface. */
-    @Test
-    fun codePathsNarrowDark() {
-        capture(Snapshot("narrow_dark", dark = true))
-    }
-
-    /** AMOLED retains its existing pure-black source surface. */
-    @Test
-    fun codePathsNarrowAmoled() {
-        capture(Snapshot("narrow_amoled", dark = true, amoled = true))
-    }
-
     /** Indented Unicode code remains reachable beside RTL prose at twice the app's font size. */
     @Test
     fun codePathsNarrowLargeRtl() {

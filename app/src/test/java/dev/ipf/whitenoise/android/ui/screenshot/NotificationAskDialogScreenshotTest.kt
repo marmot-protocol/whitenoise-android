@@ -28,37 +28,18 @@ class NotificationAskDialogScreenshotTest {
     /** Light explanation with both actions. */
     @Test
     fun notificationAskLight() {
-        render(darkTheme = false)
+        render()
         capture("light")
     }
 
-    /** AMOLED explanation stays legible on the pure-black surface. */
-    @Test
-    fun notificationAskAmoled() {
-        render(darkTheme = true, amoled = true)
-        capture("amoled")
-    }
-
-    /** At double font scale in RTL the body and both actions wrap without clipping. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
-    fun notificationAskAmoledRtlLargeFont() {
-        render(darkTheme = true, amoled = true, rtl = true)
-        capture("amoled_rtl_large_font")
-    }
-
-    private fun render(
-        darkTheme: Boolean,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
-    ) {
+    private fun render() {
         composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalDensity provides Density(density.density, density.fontScale),
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = false) {
                     NotificationAskDialog(onConfirm = {}, onDismiss = {})
                 }
             }

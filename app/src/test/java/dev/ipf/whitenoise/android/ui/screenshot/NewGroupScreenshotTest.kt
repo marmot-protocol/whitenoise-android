@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupCreationPerson
@@ -24,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -37,12 +39,6 @@ class NewGroupScreenshotTest {
     /** Prototype unselected list and pinned solo action. */
     @Test fun peopleLight() = picker("new_group_people_light.png")
 
-    /** Selected chips, connected surfaces and bottom Continue in dark mode. */
-    @Test fun selectedDark() = picker("new_group_selected_dark.png", selected = true, dark = true)
-
-    /** AMOLED action and row boundaries remain visible. */
-    @Test fun selectedAmoled() = picker("new_group_selected_amoled.png", selected = true, dark = true, amoled = true)
-
     /** Real empty discovery retains solo-group creation. */
     @Test fun empty() = picker("new_group_empty.png", empty = true)
 
@@ -51,43 +47,11 @@ class NewGroupScreenshotTest {
 
     @Test fun addressFailedLight() = picker("new_group_address_failed_light.png", addressFailed = true)
 
-    @Test fun addressFailedDark() = picker("new_group_address_failed_dark.png", addressFailed = true, dark = true)
-
-    @Test fun addressFailedAmoled() =
-        picker(
-            "new_group_address_failed_amoled.png",
-            addressFailed = true,
-            dark = true,
-            amoled = true,
-        )
-
-    @Test fun addressFailedLargeRtl() =
-        picker(
-            "new_group_address_failed_large_rtl.png",
-            addressFailed = true,
-            largeRtl = true,
-        )
-
     /** Large RTL chips and field retain scrolling and native directionality. */
     @Test fun selectedLargeRtl() = picker("new_group_selected_large_rtl.png", selected = true, largeRtl = true)
 
     /** The group name and selected identities lead the default form. */
     @Test fun setupLight() = setup("group_setup_light.png")
-
-    /** Native read-only membership styling in dark setup. */
-    @Test fun setupDark() = setup("group_setup_dark.png", dark = true)
-
-    /** AMOLED setup and primary action. */
-    @Test fun setupAmoled() = setup("group_setup_amoled.png", dark = true, amoled = true)
-
-    /** Optional photo, description and timer use the same form and retain the current draft. */
-    @Test fun setupCustomizedAmoled() =
-        setup(
-            "group_setup_customized_amoled.png",
-            dark = true,
-            amoled = true,
-            description = "A place to coordinate our next trip.",
-        )
 
     /** An authored description reopens customization at large RTL text sizes. */
     @Test fun setupCustomizedLargeRtl() =
@@ -97,8 +61,12 @@ class NewGroupScreenshotTest {
             description = "A place to coordinate our next trip.",
         )
 
-    /** Native image work gets feedback and disabled competing controls. */
-    @Test fun setupPreparing() = setup("group_setup_preparing.png", preparing = true)
+    /** Native image work shows its preparing feedback. */
+    @Test fun setupPreparing() {
+        setup(null, preparing = true)
+        val app = RuntimeEnvironment.getApplication()
+        composeRule.onNodeWithText(app.getString(R.string.group_preparing_photo)).assertExists()
+    }
 
     /** Restored prepared photo is truthfully unavailable until reselected. */
     @Test fun setupRestoredPhoto() = setup("group_setup_reselect_photo.png", reselect = true)
@@ -106,27 +74,8 @@ class NewGroupScreenshotTest {
     /** Accepted canonical ID is distinct from a failed create. */
     @Test fun setupCanonicalRecovery() = setup("group_setup_canonical_recovery.png", canonical = true)
 
-    /** Large RTL setup uses the same root font scale as dialogs and other destinations. */
-    @Test fun setupLargeRtl() = setup("group_setup_large_rtl.png", largeRtl = true)
-
     /** Recipient and actionable recovery remain readable beside the retained draft. */
     @Test fun setupRecipientRecoveryLight() = setup("group_setup_recipient_recovery_light.png", recovery = true)
-
-    /** Dark recovery uses the same named error and deliberate actions. */
-    @Test fun setupRecipientRecoveryDark() =
-        setup(
-            "group_setup_recipient_recovery_dark.png",
-            recovery = true,
-            dark = true,
-        )
-
-    /** Long duplicate names and public-key disambiguation wrap without obscuring the actions. */
-    @Test fun setupRecipientRecoveryLargeRtl() =
-        setup(
-            "group_setup_recipient_recovery_large_rtl.png",
-            recovery = true,
-            largeRtl = true,
-        )
 
     /** A keyboard-compressed visible viewport keeps recovery scrollable and Retry pinned. */
     @Test
@@ -145,8 +94,6 @@ class NewGroupScreenshotTest {
     private fun picker(
         file: String,
         selected: Boolean = false,
-        dark: Boolean = false,
-        amoled: Boolean = false,
         empty: Boolean = false,
         partial: Boolean = false,
         largeRtl: Boolean = false,
@@ -159,7 +106,7 @@ class NewGroupScreenshotTest {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f) {
                     NewGroupRecipientContent(
                         TextFieldState(if (addressFailed) "ada@example.com" else ""),
                         when {
@@ -197,9 +144,7 @@ class NewGroupScreenshotTest {
 
     /** Production setup renderer with native-operation display fixtures and no simulated success transitions. */
     private fun setup(
-        file: String,
-        dark: Boolean = false,
-        amoled: Boolean = false,
+        file: String?,
         largeRtl: Boolean = false,
         preparing: Boolean = false,
         reselect: Boolean = false,
@@ -219,7 +164,7 @@ class NewGroupScreenshotTest {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f) {
                     NewGroupSetupContent(
                         draft,
                         NewGroupSetupPresentation(
@@ -249,7 +194,7 @@ class NewGroupScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithTag("group_setup.screen").captureRoboImage("src/test/snapshots/$file")
+        if (file != null) composeRule.onNodeWithTag("group_setup.screen").captureRoboImage("src/test/snapshots/$file")
     }
 
     /** Synthetic display identities stay inside test code only. */

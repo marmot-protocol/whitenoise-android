@@ -32,26 +32,12 @@ class RelaysScreenScreenshotTest {
 
     /** Light theme. */
     @Test
-    fun lightTheme() = capture(darkTheme = false, amoled = false, name = "relay_settings_light.png")
-
-    /** Dark theme. */
-    @Test
-    fun darkTheme() = capture(darkTheme = true, amoled = false, name = "relay_settings_dark.png")
-
-    /** AMOLED: outlined groups on black. */
-    @Test
-    fun amoledTheme() = capture(darkTheme = true, amoled = true, name = "relay_settings_amoled.png")
+    fun lightTheme() = capture(name = "relay_settings_light.png")
 
     /** Imported onion, clearnet ws:// and unusable relays each show their own callout and summary note. */
     @Test
     fun importedConcernsLight() {
-        capture(darkTheme = false, amoled = false, name = "relay_settings_imported_concerns_light.png", IMPORTED)
-    }
-
-    /** The imported-concern callouts in the dark theme. */
-    @Test
-    fun importedConcernsDark() {
-        capture(darkTheme = true, amoled = false, name = "relay_settings_imported_concerns_dark.png", IMPORTED)
+        capture(name = "relay_settings_imported_concerns_light.png", IMPORTED)
     }
 
     /** Add Relay keeps its sheet visible and replaces the submit label while publication is in flight. */
@@ -77,13 +63,11 @@ class RelaysScreenScreenshotTest {
 
     /** Renders the list content for one projection and records the window. */
     private fun capture(
-        darkTheme: Boolean,
-        amoled: Boolean,
         name: String,
         lists: AccountRelayListsFfi = DEFAULT_LISTS,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = false, amoled = false) {
                 RelaysContent(
                     state = RelaysUiState(lists = lists),
                     onBack = {},

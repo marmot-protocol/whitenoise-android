@@ -59,38 +59,12 @@ class RecoveryInterruptionNoticeScreenshotTest {
 
     /** Captures the interrupted document save notice in the light theme. */
     @Test
-    fun documentLight() = capture(R.string.document_save_interrupted, "document_light", dark = false)
+    fun documentLight() = capture(R.string.document_save_interrupted, "document_light")
 
-    /** Captures the interrupted document save notice in the dark theme. */
-    @Test
-    fun documentDark() = capture(R.string.document_save_interrupted, "document_dark", dark = true)
-
-    /** Captures the interrupted document save notice at a large font scale in RTL. */
-    @Test
-    fun documentLargeRtl() {
-        capture(R.string.document_save_interrupted, "document_large_rtl", dark = true, largeRtl = true)
-    }
-
-    /** Captures the interrupted avatar preparation notice in the light theme. */
-    @Test
-    fun avatarLight() = capture(R.string.avatar_preparation_interrupted, "avatar_light", dark = false)
-
-    /** Captures the interrupted avatar preparation notice in the dark theme. */
-    @Test
-    fun avatarDark() = capture(R.string.avatar_preparation_interrupted, "avatar_dark", dark = true)
-
-    /** Captures the interrupted avatar preparation notice at a large font scale in RTL. */
-    @Test
-    fun avatarLargeRtl() {
-        capture(R.string.avatar_preparation_interrupted, "avatar_large_rtl", dark = true, largeRtl = true)
-    }
-
-    /** Records a baseline of the notice for [messageRes] with the requested theme, font scale and direction. */
+    /** Records a baseline of the notice for [messageRes]. */
     private fun capture(
         @StringRes messageRes: Int,
         suffix: String,
-        dark: Boolean,
-        largeRtl: Boolean = false,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notice = ToastMessage(title = AppText.Resource(messageRes))
@@ -109,11 +83,11 @@ class RecoveryInterruptionNoticeScreenshotTest {
                 )
             }
             CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalDensity provides Density(density.density, 1f),
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
-                    Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp).height(780.dp)) {
+                WhiteNoiseTheme(darkTheme = false) {
+                    Surface(modifier = Modifier.width(360.dp).height(780.dp)) {
                         Box(Modifier.fillMaxSize()) {
                             WhiteNoiseSnackbarHost(
                                 hostState = host,

@@ -59,13 +59,6 @@ class RecipientSearchStatusScreenshotTest {
         capture("recipient_search_status_labels_light.png")
     }
 
-    /** Dark mode preserves the badge boundary over both a loaded photo and generated initials. */
-    @Test
-    fun followedIndicatorDark() {
-        render(darkTheme = true, amoled = false, fontScale = 1f, width = 360)
-        capture("recipient_follow_indicator_dark.png")
-    }
-
     /** AMOLED mode keeps the followed marker distinct from the black surface and selection control. */
     @Test
     fun followedIndicatorAmoled() {

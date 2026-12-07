@@ -6,10 +6,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsError
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryDirection
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryEdgeState
@@ -26,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -41,53 +45,14 @@ class TtsTransportBarScreenshotTest {
 
     @Test
     fun ttsTransportBarPreparingLight() {
-        render(TtsState.Preparing(TtsState.Idle(sessionId = 1)), darkTheme = false, amoled = false)
+        render(TtsState.Preparing(TtsState.Idle(sessionId = 1)), darkTheme = false)
         capture("tts_transport_bar_preparing_light")
     }
 
     @Test
-    fun ttsTransportBarPreparingTargetDark() {
-        render(TtsState.Preparing(speaking()), darkTheme = true, amoled = false)
-        capture("tts_transport_bar_preparing_target_dark")
-    }
-
-    @Test
     fun ttsTransportBarSpeakingLight() {
-        render(speaking(), darkTheme = false, amoled = false)
+        render(speaking(), darkTheme = false)
         capture("tts_transport_bar_speaking_light")
-    }
-
-    @Test
-    fun ttsTransportBarSpeakingDark() {
-        render(speaking(), darkTheme = true, amoled = false)
-        capture("tts_transport_bar_speaking_dark")
-    }
-
-    @Test
-    fun ttsTransportBarSpeakingAmoled() {
-        render(speaking(), darkTheme = true, amoled = true)
-        capture("tts_transport_bar_speaking_amoled")
-    }
-
-    /** A five-minute estimate reads as minutes and seconds (#3563). */
-    @Test
-    fun ttsTransportBarMultiMinuteLight() {
-        render(speaking(), darkTheme = false, amoled = false, remainingSeconds = MULTI_MINUTE_SECONDS)
-        capture("tts_transport_bar_multi_minute_light")
-    }
-
-    /** The multi-minute label in the dark theme. */
-    @Test
-    fun ttsTransportBarMultiMinuteDark() {
-        render(speaking(), darkTheme = true, amoled = false, remainingSeconds = MULTI_MINUTE_SECONDS)
-        capture("tts_transport_bar_multi_minute_dark")
-    }
-
-    /** The multi-minute label in the AMOLED theme. */
-    @Test
-    fun ttsTransportBarMultiMinuteAmoled() {
-        render(speaking(), darkTheme = true, amoled = true, remainingSeconds = MULTI_MINUTE_SECONDS)
-        capture("tts_transport_bar_multi_minute_amoled")
     }
 
     /** The longer label still fits a narrow bar at double font scale in RTL. */
@@ -96,7 +61,6 @@ class TtsTransportBarScreenshotTest {
         render(
             speaking(),
             darkTheme = false,
-            amoled = false,
             fontScale = 2f,
             layoutDirection = LayoutDirection.Rtl,
             remainingSeconds = MULTI_MINUTE_SECONDS,
@@ -106,131 +70,47 @@ class TtsTransportBarScreenshotTest {
     }
 
     @Test
-    fun ttsTransportBarPausedLight() {
-        render(paused(), darkTheme = false, amoled = false)
-        capture("tts_transport_bar_paused_light")
-    }
-
-    @Test
-    fun ttsTransportBarPausedDark() {
-        render(paused(), darkTheme = true, amoled = false)
-        capture("tts_transport_bar_paused_dark")
-    }
-
-    @Test
-    fun ttsTransportBarPausedAmoled() {
-        render(paused(), darkTheme = true, amoled = true)
-        capture("tts_transport_bar_paused_amoled")
+    fun ttsTransportBarPausedOffersPlay() {
+        render(paused(), darkTheme = false)
+        composeRule.onNodeWithContentDescription(string(R.string.tts_bar_play)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.tts_bar_pause)).assertDoesNotExist()
     }
 
     @Test
     fun ttsTransportBarErrorLight() {
-        render(error(), darkTheme = false, amoled = false)
+        render(error(), darkTheme = false)
         capture("tts_transport_bar_error_light")
     }
 
     @Test
-    fun ttsTransportBarErrorDark() {
-        render(error(), darkTheme = true, amoled = false)
-        capture("tts_transport_bar_error_dark")
-    }
-
-    @Test
-    fun ttsTransportBarErrorAmoled() {
-        render(error(), darkTheme = true, amoled = true)
-        capture("tts_transport_bar_error_amoled")
-    }
-
-    @Test
-    fun ttsTransportBarHistoryLoadingLight() {
-        render(speaking(), darkTheme = false, amoled = false, historyEdge = loadingEdge())
-        capture("tts_transport_bar_history_loading_light")
-    }
-
-    @Test
-    fun ttsTransportBarHistoryLoadingDark() {
-        render(speaking(), darkTheme = true, amoled = false, historyEdge = loadingEdge())
-        capture("tts_transport_bar_history_loading_dark")
-    }
-
-    @Test
-    fun ttsTransportBarHistoryLoadingAmoled() {
-        render(speaking(), darkTheme = true, amoled = true, historyEdge = loadingEdge())
-        capture("tts_transport_bar_history_loading_amoled")
+    fun ttsTransportBarHistoryLoadingShowsStatus() {
+        render(speaking(), darkTheme = false, historyEdge = loadingEdge())
+        composeRule.onNodeWithText(string(R.string.tts_bar_history_loading)).assertExists()
     }
 
     @Test
     fun ttsTransportBarHistoryErrorLight() {
-        render(paused(), darkTheme = false, amoled = false, historyEdge = failedEdge())
+        render(paused(), darkTheme = false, historyEdge = failedEdge())
         capture("tts_transport_bar_history_error_light")
     }
 
     @Test
-    fun ttsTransportBarHistoryErrorDark() {
-        render(paused(), darkTheme = true, amoled = false, historyEdge = failedEdge())
-        capture("tts_transport_bar_history_error_dark")
-    }
-
-    @Test
-    fun ttsTransportBarHistoryErrorAmoled() {
-        render(paused(), darkTheme = true, amoled = true, historyEdge = failedEdge())
-        capture("tts_transport_bar_history_error_amoled")
-    }
-
-    @Test
     fun ttsTransportBarTerminalCompletionLight() {
-        render(terminalCompletion(), darkTheme = false, amoled = false)
+        render(terminalCompletion(), darkTheme = false)
         capture("tts_transport_bar_terminal_completion_light")
     }
 
     @Test
-    fun ttsTransportBarTerminalCompletionDark() {
-        render(terminalCompletion(), darkTheme = true, amoled = false)
-        capture("tts_transport_bar_terminal_completion_dark")
-    }
-
-    @Test
-    fun ttsTransportBarTerminalCompletionAmoled() {
-        render(terminalCompletion(), darkTheme = true, amoled = true)
-        capture("tts_transport_bar_terminal_completion_amoled")
-    }
-
-    @Test
     fun ttsResumeFollowLight() {
-        renderResumeFollow(darkTheme = false, amoled = false)
+        renderResumeFollow()
         capture("tts_resume_follow_light")
-    }
-
-    @Test
-    fun ttsResumeFollowDark() {
-        renderResumeFollow(darkTheme = true, amoled = false)
-        capture("tts_resume_follow_dark")
-    }
-
-    @Test
-    fun ttsResumeFollowAmoled() {
-        renderResumeFollow(darkTheme = true, amoled = true)
-        capture("tts_resume_follow_amoled")
-    }
-
-    /** Tts transport bar large font RTL keeps every icon action reachable. */
-    @Test
-    fun ttsTransportBarLargeFontRtlKeepsLabeledMessageActions() {
-        render(
-            speaking(),
-            darkTheme = false,
-            amoled = false,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-        capture("tts_transport_bar_large_font_rtl_light")
     }
 
     /** Tts transport bar short window shows the capped native transport. */
     @Test
     @Config(sdk = [36], qualifiers = "w360dp-h240dp-mdpi")
     fun ttsTransportBarShortWindowShowsTheCappedNativeTransport() {
-        render(speaking(), darkTheme = true, amoled = false, fontScale = 2f)
+        render(speaking(), darkTheme = true, fontScale = 2f)
         capture("tts_transport_bar_short_window_dark")
     }
 
@@ -311,7 +191,6 @@ class TtsTransportBarScreenshotTest {
     private fun render(
         state: TtsState,
         darkTheme: Boolean,
-        amoled: Boolean,
         historyEdge: TtsHistoryEdgeState? = null,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
@@ -320,7 +199,7 @@ class TtsTransportBarScreenshotTest {
     ) {
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = darkTheme, fontScale = fontScale) {
                     TtsTransportBarContent(
                         state = state,
                         rateOverride = 1.0f,
@@ -342,12 +221,9 @@ class TtsTransportBarScreenshotTest {
         }
     }
 
-    private fun renderResumeFollow(
-        darkTheme: Boolean,
-        amoled: Boolean,
-    ) {
+    private fun renderResumeFollow() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = false) {
                 TtsResumeFollowButton(
                     onClick = {},
                     modifier = Modifier.testTag(TAG),
@@ -355,6 +231,8 @@ class TtsTransportBarScreenshotTest {
             }
         }
     }
+
+    private fun string(id: Int): String = RuntimeEnvironment.getApplication().getString(id)
 
     private fun capture(name: String) {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")

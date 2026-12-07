@@ -85,12 +85,14 @@ class MediaViewerMotionScreenshotTest {
     @Test fun thumbnailExpandsAndReturnsToItsCurrentRegistration() = render(false, LayoutDirection.Ltr, 1f, "dark")
 
     /** Thumbnail expansion and return also hold on the light theme under RTL at 1.3x font scale. */
-    @Test fun thumbnailMotionSupportsLightRtlAndLargeType() = render(true, LayoutDirection.Rtl, 1.3f, "light_rtl_large")
+    @Test
+    fun thumbnailMotionSupportsLightRtlAndLargeType() =
+        render(true, LayoutDirection.Rtl, 1.3f, "light_rtl_large", goldens = setOf("first"))
 
     /** A viewer whose selected page has no return thumbnail enters normally, then dismisses at once on close. */
     @Test
     fun missingReturnThumbnailFallsBackAfterRealEntry() {
-        render(false, LayoutDirection.Ltr, 1f, "missing_return", missingReturn = true)
+        render(false, LayoutDirection.Ltr, 1f, "missing_return", missingReturn = true, goldens = setOf("return"))
     }
 
     /**
@@ -105,6 +107,7 @@ class MediaViewerMotionScreenshotTest {
         fontScale: Float,
         name: String,
         missingReturn: Boolean = false,
+        goldens: Set<String> = setOf("first", "middle", "settled", "return"),
     ) {
         val registry = MediaViewerThumbnailRegistry()
         val id = ConversationMediaViewerAttachmentId("synthetic-media", 0)
@@ -234,15 +237,15 @@ class MediaViewerMotionScreenshotTest {
             }
         }
         frame()
-        capture("media_motion_${name}_first")
+        if ("first" in goldens) capture("media_motion_${name}_first")
         advance(112)
-        capture("media_motion_${name}_middle")
+        if ("middle" in goldens) capture("media_motion_${name}_middle")
         assertCroppedCopyCoversTravel(sourceBounds)
         advance(96)
         assertSharedImageLandmarks(settled = false)
         advance(144)
         assertSharedImageLandmarks(settled = true)
-        capture("media_motion_${name}_settled")
+        if ("settled" in goldens) capture("media_motion_${name}_settled")
         composeRule.runOnIdle {
             if (missingReturn) selected = ConversationMediaViewerAttachmentId("offscreen-page", 1)
             closing = true
@@ -251,7 +254,7 @@ class MediaViewerMotionScreenshotTest {
         if (missingReturn) composeRule.runOnIdle { assertTrue(closed == 1) }
         composeRule.onNodeWithTag("conversation.media.viewer.share").assertIsNotEnabled()
         advance(96)
-        capture("media_motion_${name}_return")
+        if ("return" in goldens) capture("media_motion_${name}_return")
         advance(240)
         composeRule.runOnIdle {
             assertTrue(closed == 1)

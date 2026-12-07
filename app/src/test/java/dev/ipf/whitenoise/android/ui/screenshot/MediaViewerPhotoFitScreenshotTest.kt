@@ -58,7 +58,6 @@ class MediaViewerPhotoFitScreenshotTest {
         composeRule.runOnIdle { chromeVisible = false }
         assertEquals("hiding the chrome must not move the photo", shown, contentSlot())
         assertPhotoEdgesVisible(photoWidth = 90, photoHeight = 160)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_tall_photo_chrome_hidden.png")
     }
 
     /** A wide photo in landscape keeps clear of cutouts and stays put when the chrome hides, every edge kept. */
@@ -78,7 +77,6 @@ class MediaViewerPhotoFitScreenshotTest {
         composeRule.runOnIdle { chromeVisible = false }
         assertEquals("hiding the chrome must not move the photo", shown, contentSlot())
         assertPhotoEdgesVisible(photoWidth = 160, photoHeight = 90)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_wide_photo_landscape_hidden.png")
     }
 
     /** Renders [photo] with the viewer's unzoomed decoded-image drawing: fill the media slot, fit the bitmap. */

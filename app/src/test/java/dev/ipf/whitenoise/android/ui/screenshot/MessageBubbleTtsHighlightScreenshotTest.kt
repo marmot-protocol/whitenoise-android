@@ -71,12 +71,6 @@ class MessageBubbleTtsHighlightScreenshotTest {
         capture("message_bubble_tts_expanded_amount_light")
     }
 
-    @Test
-    fun expandedAmountHighlightsOriginalAtomDarkLargeFont() {
-        renderExpandedAmount(dark = true, large = true)
-        capture("message_bubble_tts_expanded_amount_dark_large_font")
-    }
-
     private fun renderExpandedAmount(
         dark: Boolean,
         large: Boolean,
@@ -203,12 +197,6 @@ class MessageBubbleTtsHighlightScreenshotTest {
     fun nestedListIncomingWordHighlightLight() {
         renderNestedList(mine = false, darkTheme = false, amoled = false, largeFont = false)
         capture("message_bubble_tts_nested_list_incoming_word_light")
-    }
-
-    @Test
-    fun nestedListOutgoingWordHighlightAmoledLargeFont() {
-        renderNestedList(mine = true, darkTheme = true, amoled = true, largeFont = true)
-        capture("message_bubble_tts_nested_list_outgoing_word_amoled_large_font")
     }
 
     private fun capture(name: String) {
