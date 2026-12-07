@@ -2,19 +2,14 @@ package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -24,7 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
@@ -73,8 +71,7 @@ class VerticalEdgeFadeEquivalenceTest {
     fun bottomInsetUnderChrome() = assertEquivalent(Color(0xFF1B1B1F), top = 28.dp, bottom = 40.dp, inset = 72.dp)
 
     @Test
-    fun cappedBandsOnShortViewport() =
-        assertEquivalent(Color.White, top = 90.dp, bottom = 90.dp, maxBandFraction = MAX_VIEWPORT_FADE_FRACTION)
+    fun cappedBandsOnShortViewport() = assertEquivalent(Color.White, top = 90.dp, bottom = 90.dp)
 
     @Test
     fun overlappingBandsShareTheHeight() = assertEquivalent(Color.Black, top = 300.dp, bottom = 300.dp)
@@ -154,30 +151,49 @@ class VerticalEdgeFadeEquivalenceTest {
         b: Float,
     ): Int = (abs(a - b) * 255f + 0.5f).toInt()
 
-    /** Opaque and translucent rows, shapes and a full-bleed stripe, some reaching into the side gutters. */
+    /**
+     * Opaque and translucent rows and full-bleed gradient stripes, some reaching into the side gutters.
+     *
+     * Drawn without antialiasing: Robolectric rasterises antialiased edges differently inside an offscreen layer
+     * than on the window, by up to 0.15 coverage, which would hide the mask under the renderer's own differences.
+     */
     @androidx.compose.runtime.Composable
     private fun Content(modifier: Modifier) {
-        Column(modifier) {
-            repeat(ROWS) { index ->
-                Box(Modifier.fillMaxWidth().height(36.dp)) {
-                    Box(
-                        Modifier
-                            .offset(x = if (index % 5 == 0) (-GUTTER) else 0.dp)
-                            .size(width = (120 + index * 9 % 140).dp, height = 30.dp)
-                            .background(ROW_COLORS[index % ROW_COLORS.size], RoundedCornerShape(12.dp)),
-                    )
-                    if (index % 3 == 0) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .background(Brush.horizontalGradient(listOf(Color.Magenta, Color.Cyan))),
-                        )
+        Box(
+            modifier.drawBehind {
+                val gutter = GUTTER.toPx()
+                val row = 36.dp.toPx()
+                val paint = android.graphics.Paint().apply { isAntiAlias = false }
+                drawIntoCanvas { canvas ->
+                    repeat(ROWS) { index ->
+                        val top = index * row
+                        val left = if (index % 5 == 0) -gutter else 0f
+                        paint.shader = null
+                        paint.color = ROW_COLORS[index % ROW_COLORS.size].toArgb()
+                        val width = (120 + index * 9 % 140).dp.toPx()
+                        canvas.nativeCanvas.drawRect(left, top, left + width, top + 30.dp.toPx(), paint)
+                        if (index % 3 == 0) {
+                            paint.shader = stripe(-gutter, size.width + gutter)
+                            canvas.nativeCanvas.drawRect(-gutter, top, size.width + gutter, top + 6.dp.toPx(), paint)
+                        }
                     }
                 }
-            }
-        }
+            },
+        )
     }
+
+    private fun stripe(
+        from: Float,
+        to: Float,
+    ) = android.graphics.LinearGradient(
+        from,
+        0f,
+        to,
+        0f,
+        Color.Magenta.toArgb(),
+        Color.Cyan.toArgb(),
+        android.graphics.Shader.TileMode.CLAMP,
+    )
 
     private enum class Fade {
         Legacy,

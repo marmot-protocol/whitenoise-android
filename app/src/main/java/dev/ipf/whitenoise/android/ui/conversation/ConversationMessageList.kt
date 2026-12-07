@@ -101,8 +101,7 @@ internal fun ConversationMessageList(
                             openActionMenuId == null,
                 ),
     ) {
-        val composedTranscriptRows =
-            ConversationTranscriptDrawProbe.composedRows(renderedTimeline)
+        val composedTranscriptRows = ConversationTranscriptDrawProbe.composedRows(renderedTimeline)
         RequestAcceptedSendTailOnFirstMeasure(
             coordinator = list.scrollCoordinator,
             timeline = renderedTimeline,

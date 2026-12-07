@@ -166,8 +166,9 @@ private data class VerticalEdgeFadeElement(
     val backdrop: (() -> Color)?,
     val backdropReach: Dp,
 ) : ModifierNodeElement<VerticalEdgeFadeNode>() {
-    override fun create() =
-        VerticalEdgeFadeNode(topFade, bottomFade, bottomInset, maxBandFraction, backdrop, backdropReach)
+    override fun create(): VerticalEdgeFadeNode {
+        return VerticalEdgeFadeNode(topFade, bottomFade, bottomInset, maxBandFraction, backdrop, backdropReach)
+    }
 
     override fun update(node: VerticalEdgeFadeNode) {
         node.topFade = topFade
@@ -326,8 +327,7 @@ private class MaskBrush {
         return brush
     }
 
-    private fun matches(bands: VerticalEdgeFadeBands) =
-        bands.top == top && bands.bottom == bottom && bands.clear == clear
+    private fun matches(b: VerticalEdgeFadeBands) = b.top == top && b.bottom == bottom && b.clear == clear
 }
 
 /** One edge's gradient, rebuilt only when its colours or extent change rather than on every drawn frame. */
