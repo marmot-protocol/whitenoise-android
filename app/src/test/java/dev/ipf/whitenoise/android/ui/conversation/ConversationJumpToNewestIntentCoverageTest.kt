@@ -15,6 +15,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -211,6 +213,27 @@ class ConversationJumpToNewestIntentCoverageTest {
             index: Int,
             scrollOffset: Int,
         ) = scrollToItem(index, scrollOffset)
+    }
+
+    /** The conversation screen decides visibility through the intent-aware rule. */
+    @Test
+    fun conversationScreenUsesTheIntentAwareVisibility() {
+        val screen =
+            appModuleSource("$CONVERSATION_SOURCE/ConversationMessageList.kt")
+                .functionBody("ConversationJumpControls")
+                .replace(Regex("\\s+"), " ")
+        assertTrue(
+            screen.contains(
+                "val showNewestJump = conversationJumpToNewestVisible( nearBottom = nearBottom, " +
+                    "hasMoreAfterTimeline = controller.hasMoreAfterTimeline, scrollCoordinator = scrollCoordinator, " +
+                    "restingOnPlacedNewest = viewportRestorationOwner.restsOnPlacedNewest(renderedTimeline), )",
+            ),
+        )
+        assertTrue(screen.contains("visible = !selectionMode && showNewestJump"))
+        val visibility =
+            appModuleSource("$CONVERSATION_SOURCE/ConversationJumpToNewestButton.kt")
+                .functionBody("conversationJumpToNewestVisible")
+        assertTrue(visibility.contains("isFollowingTailThroughPassiveCorrection"))
     }
 
     private companion object {

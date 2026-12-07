@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.CompletableDeferred
@@ -256,6 +258,103 @@ class ConversationMentionJumpReturnCoverageTest {
                 itemId = "msg:$READER",
                 messageId = READER,
             )
+    }
+
+    @Test
+    fun theMentionJumpRoutesEveryWindowLoadAndFailureThroughTheLookup() {
+        val jump =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
+        val search = jump.functionBody("nextUnreadMentionTarget")
+        val visit = jump.functionBody("jumpToNextUnreadMention")
+        val lookup = jump.substringAfter("private fun mentionLookup(").substringBefore("\n\n")
+
+        assertTrue(
+            "the read-boundary load is a lookup load",
+            "loadMessage = { lookup.load { controller.loadUntilMessageAvailable(it) } }" in search,
+        )
+        assertTrue(
+            "every newer page is a lookup load",
+            "isCurrent() && lookup.load { controller.loadNewerTimelinePage() }" in search,
+        )
+        assertTrue("the target load is a lookup load", "lookup.load { controller.loadUntilMessageAvailable(" in visit)
+        assertTrue("a failed search goes through the lookup", "lookup.failed()" in search)
+        assertEquals(
+            "each failed visit step goes through the lookup",
+            2,
+            Regex("""lookup\.failed\(\)""").findAll(visit).count(),
+        )
+        assertTrue(
+            "no failure path reports without the lookup",
+            "toast_original_message_unavailable" !in search &&
+                "toast_original_message_unavailable" !in visit &&
+                "toast_original_message_unavailable" in lookup &&
+                jump.split("toast_original_message_unavailable").size == 2,
+        )
+    }
+
+    @Test
+    fun eachJumpOwnsItsLookupAndReturnsThroughTheSharedRestore() {
+        val jump =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
+        val visit = jump.functionBody("jumpToNextUnreadMention")
+        val lookup = jump.substringAfter("private fun mentionLookup(").substringBefore("\n\n")
+
+        assertTrue(
+            "the lookup is owned by this jump's request",
+            "ownsNavigation = navigationRequest::isCurrent" in lookup,
+        )
+        assertTrue(
+            "the reader returns through the shared landing restore, under the same request",
+            "inputs.messageNavigator.restoreReader(before, navigationRequest::isCurrent)" in lookup,
+        )
+        assertTrue(
+            "the position is the coordinator's bookmark of the current anchor",
+            "bookmark = { scrollCoordinator.bookmark(currentScrollAnchor()) }" in lookup,
+        )
+        val unreturned = visit.indexOf("val unreturned = activeLookup?.unreturnedBookmark()")
+        assertTrue(
+            "a repeat tap takes over the previous jump's position before superseding it",
+            unreturned >= 0 && unreturned < visit.indexOf("navigationState.targetNavigation.begin()"),
+        )
+        assertTrue(
+            "the new jump starts from it and becomes the one a later tap reads",
+            "mentionLookup(inputs, navigationRequest, unreturned).also { activeLookup = it }" in visit,
+        )
+        val landed = visit.indexOf("lookup.landed()")
+        assertTrue(
+            "only a jump that reached its mention hands nothing on",
+            landed > visit.indexOf("if (!reached || !navigationRequest.isCurrent()) return@launch"),
+        )
+
+        val navigator =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageNavigator.kt")
+        val marker = "suspend fun restoreReader("
+        assertTrue("the navigator owns the shared restore", marker in navigator)
+        val restore = navigator.substringAfter(marker).substringBefore("\n    /**")
+        assertTrue(
+            "the shared restore is the search-result landing restore",
+            "scrollCoordinator.restoreReaderAfterLanding(" in restore,
+        )
+    }
+
+    @Test
+    fun aDragStopsTheJobAndAKeptMessageJumpSupersedesAnUnfinishedMentionJump() {
+        val dir = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
+        val started = appModuleSource("$dir/ConversationScreen.kt").functionBody("onReaderScrollStarted")
+        assertTrue("a reader scroll stops the navigation job", "navigationState.cancelForReaderScroll()" in started)
+        val visit = appModuleSource("$dir/ConversationUnreadMentionJump.kt").functionBody("jumpToNextUnreadMention")
+        assertTrue("the mention jump runs as that job", "navigationState.navigateReplyJob =" in visit)
+        val kept = appModuleSource("$dir/ConversationMessageNavigator.kt").functionBody("jumpToKeptMessage")
+        val claim = kept.indexOf("navigationState.targetNavigation.begin()")
+        assertTrue(
+            "a kept-message jump cancels the earlier job and claims navigation first",
+            kept.indexOf("navigationState.navigateReplyJob?.cancel()") in 0 until claim,
+        )
+        assertTrue("it runs as the navigation job", kept.indexOf("navigationState.navigateReplyJob =") > claim)
+        assertTrue(
+            "it centers and highlights only while it still owns navigation",
+            "if (centered && navigationRequest.isCurrent()) showTransientMessageHighlight(messageIdHex)" in kept,
+        )
     }
 
     /** A bounded window of [WINDOW] rows over [ids], starting at [start]. */

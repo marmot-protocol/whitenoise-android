@@ -1,7 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
@@ -34,6 +38,44 @@ class DeviceLinkRequestPresentationCoverageTest {
             assertEquals(notice, queue.offer(listOf(notice)).open(notice, blocked = false).presented)
         }
     }
+
+    /** The queue is opened only by the watcher's open, and the watcher's open only from the notice's Review tap. */
+    @Test
+    fun onlyTheNoticesReviewOpensARequest() {
+        val queueOpeners = mainSourcesCalling(Regex("""\bqueue\.open\("""))
+        val watcherOpeners = mainSourcesCalling(Regex("""\b(watcher|deviceLinkRequests)\.open\("""))
+
+        assertEquals(setOf(REQUESTS), queueOpeners)
+        assertEquals(setOf(NOTICE), watcherOpeners)
+        val watcher =
+            appModuleSource(REQUESTS).substringAfter("class DeviceLinkRequestWatcher(", missingDelimiterValue = "")
+        assertTrue(watcher.functionBody("open").contains("queue = queue.open(request, blocked)"))
+        val notice = appModuleSource(NOTICE).functionBody("DeviceLinkRequestNotice")
+        assertTrue(notice.contains("onReview = { watcher.open(request) }"))
+    }
+
+    @Test
+    fun signInReviewLeavesTheLinkUnansweredAndOpensDevicesInFront() {
+        val questions = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/AppQuestionHosts.kt")
+        assertTrue("questionsBlocked || compromiseDue || alerts.devicesRequest != null" in questions)
+        assertTrue("DeviceLinkRequestHost(appState, blocked = linkBlocked)" in questions)
+
+        val route =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInDevicesRoute.kt")
+                .functionBody("SignInDevicesRequestEffect")
+        val close = route.indexOf("appState.deviceLinkRequests.close()")
+        assertTrue(close in 0 until route.indexOf("onOpen()"))
+    }
+
+    /** The main source files whose text matches [call], relative to the app module. */
+    private fun mainSourcesCalling(call: Regex): Set<String> {
+        val root = appModuleFile("src/main/java")
+        val module = root.parentFile.parentFile.parentFile
+        return root
+            .walk()
+            .filter { it.extension == "kt" && call.containsMatchIn(it.readText()) }
+            .map { it.relativeTo(module).invariantSeparatorsPath }
+            .toSet()
 
     /** Up to three requests on two profiles, open or settled, some repeated. */
     private fun randomRequests(random: Random): List<DeviceLinkRequest> =

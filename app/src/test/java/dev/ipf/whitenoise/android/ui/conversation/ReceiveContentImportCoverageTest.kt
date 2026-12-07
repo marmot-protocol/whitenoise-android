@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeReceiveContentImageUri
 import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
 import kotlinx.coroutines.CoroutineDispatcher
@@ -193,6 +195,22 @@ class ReceiveContentImportCoverageTest {
         assertEquals(1, result.admission.droppedCount)
         assertEquals(1, discarded.size)
         assertEquals(1, pasteDir.listFiles().orEmpty().size)
+    }
+
+    /** The synchronous receive-content decision must not reach a provider; the screen must not copy inline. */
+    @Test
+    fun receiverAndScreenKeepProviderIpcOffTheCallback() {
+        val pills =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt")
+        val receiver = pills.functionBody("onReceive")
+        listOf("safeGetType", "contentResolver", "openInputStream", "getType").forEach { call ->
+            assertFalse("receive-content listener calls $call", call in receiver)
+        }
+        val screen =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt") +
+                appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBottomBarSlot.kt")
+        assertFalse(screen.contains("materializeReceiveContentImageUri"))
+        assertTrue(screen.contains("attachments.imageDropImport.import("))
     }
 
     private fun importDrop(

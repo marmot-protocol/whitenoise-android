@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.AsfGuids
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.OggPackets
@@ -531,6 +533,17 @@ class VideoUploadMetadataCoverageTest {
             FilesCase("IMG_0001.CR3", "application/octet-stream", cr3ShapedPhoto(), cr3ShapedPhoto()),
             FilesCase("sequence.avifs", "application/octet-stream", avifSequenceShaped(), avifSequenceShaped()),
         )
+    }
+
+    /** The staged visual probe reads the snapshot only after the scrub succeeded inside staging. */
+    @Test
+    fun fileBackedProbeRunsOnTheScrubbedSnapshot() {
+        val fileBacked =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt")
+                .functionBody("readFileBackedVideo")
+        val scrub = fileBacked.indexOf("scrubVideoMetadata()")
+        assertTrue(scrub in 0 until fileBacked.indexOf("readVideoFileMetadata("))
+        assertTrue(fileBacked.contains("metadataRemoved &&"))
     }
 
     /** Files left in this process's staging directory. */
