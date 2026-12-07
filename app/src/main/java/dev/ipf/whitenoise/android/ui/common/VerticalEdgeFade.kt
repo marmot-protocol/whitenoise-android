@@ -83,6 +83,32 @@ internal fun verticalEdgeFadeOpaqueRange(
     return if (bottom > top) top..bottom else null
 }
 
+/** The mask as gradient stops over [heightPx], or null when it leaves everything opaque. */
+private fun VerticalEdgeFadeBands.stops(heightPx: Float): List<Pair<Float, Color>>? {
+    if (top <= 0f && bottom <= 0f) return null
+    val inset = heightPx - clear
+    val topStop = (top / heightPx).coerceIn(0f, 1f)
+    val bottomStop = ((clear - bottom) / heightPx).coerceIn(topStop, 1f)
+    val clearStop = (clear / heightPx).coerceIn(bottomStop, 1f)
+    return buildList {
+        if (top > 0f) {
+            add(0f to Color.Transparent)
+            add(topStop to Color.Black)
+        } else {
+            add(0f to Color.Black)
+        }
+        if (bottom > 0f) {
+            add(bottomStop to Color.Black)
+            add(clearStop to Color.Transparent)
+        }
+        if (inset > 0f) {
+            add(1f to Color.Transparent)
+        } else if (bottom <= 0f) {
+            add(1f to Color.Black)
+        }
+    }
+}
+
 /**
  * Produces monotonic alpha-mask stops for content that dissolves at its vertical edges.
  *
@@ -97,35 +123,7 @@ internal fun verticalEdgeFadeStops(
     maxBandFraction: Float = 1f,
 ): List<Pair<Float, Color>>? {
     if (heightPx <= 0f) return null
-    val bands = verticalEdgeFadeBands(heightPx, topFadePx, bottomFadePx, bottomInsetPx, maxBandFraction)
-    val inset = heightPx - bands.clear
-    val clear = bands.clear
-    val topBand = bands.top
-    val bottomBand = bands.bottom
-    val topStop = (topBand / heightPx).coerceIn(0f, 1f)
-    val bottomStop = ((clear - bottomBand) / heightPx).coerceIn(topStop, 1f)
-    val clearStop = (clear / heightPx).coerceIn(bottomStop, 1f)
-    return if (topBand <= 0f && bottomBand <= 0f) {
-        null
-    } else {
-        buildList {
-            if (topBand > 0f) {
-                add(0f to Color.Transparent)
-                add(topStop to Color.Black)
-            } else {
-                add(0f to Color.Black)
-            }
-            if (bottomBand > 0f) {
-                add(bottomStop to Color.Black)
-                add(clearStop to Color.Transparent)
-            }
-            if (inset > 0f) {
-                add(1f to Color.Transparent)
-            } else if (bottomBand <= 0f) {
-                add(1f to Color.Black)
-            }
-        }
-    }
+    return verticalEdgeFadeBands(heightPx, topFadePx, bottomFadePx, bottomInsetPx, maxBandFraction).stops(heightPx)
 }
 
 /** Applies a theme-independent destination-in mask to the receiver's scrolling content. */
@@ -199,9 +197,13 @@ private class VerticalEdgeFadeNode(
     private var content: GraphicsLayer? = null
     private val topBrush = BandBrush()
     private val bottomBrush = BandBrush()
+    private val mask = MaskBrush()
     private val stripPaint = Paint()
 
-    override fun onDetach() {
+    override fun onDetach() = releaseContent()
+
+    // A recording keeps the child layers it drew alive, so it is dropped as soon as no strip uses it.
+    private fun releaseContent() {
         content?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
         content = null
     }
@@ -216,11 +218,13 @@ private class VerticalEdgeFadeNode(
                 null
             }
         if (bands == null || bands.paintsNothing(height)) {
+            releaseContent()
             drawContent()
             return
         }
         val color = backdrop?.invoke()
         if (color != null && color.alpha >= 1f) {
+            releaseContent()
             drawContent()
             // Whole pixels, as padding lays out the gutter this reach must not leave.
             drawBackdropBands(bands, color, backdropReach.roundToPx().toFloat())
@@ -247,50 +251,42 @@ private class VerticalEdgeFadeNode(
                 size = Size(width, bands.top),
             )
         }
+        // The bottom band and anything under the chrome below it are one rect, the gradient holding the backdrop
+        // past its end, so no seam opens where they meet on a fractional pixel.
         if (bands.bottom > 0f) {
             val start = bands.clear - bands.bottom
             drawRect(
                 brush = bottomBrush.get(color.copy(alpha = 0f), color, start, bands.clear),
                 topLeft = Offset(left, start),
-                size = Size(width, bands.bottom),
+                size = Size(width, size.height - start),
             )
-        }
-        if (bands.clear < size.height) {
+        } else if (bands.clear < size.height) {
             drawRect(color = color, topLeft = Offset(left, bands.clear), size = Size(width, size.height - bands.clear))
         }
     }
 
     /**
-     * Draws the clear middle straight from one recording and masks only the bands in strip-sized layers. Strip
-     * edges sit on whole pixels inside the fully opaque or fully transparent part of each gradient, so no pixel is
-     * drawn twice.
+     * Draws the clear middle straight from one recording and masks only the bands, in strip-sized layers. Every strip
+     * uses the one full-height mask, so its whole-pixel edges can fall anywhere without changing a pixel's alpha.
      */
     private fun ContentDrawScope.drawMaskedStrips(
         bands: VerticalEdgeFadeBands,
         outset: Float,
     ) {
+        val brush = mask.get(bands, size.height) ?: return drawContent()
         val layer = content ?: requireGraphicsContext().createGraphicsLayer().also { content = it }
         layer.record { this@drawMaskedStrips.drawContent() }
         val left = -outset
         val right = size.width + outset
-        val topEdge = if (bands.top > 0f) ceil(bands.top) else 0f
-        val bottomEdge = if (bands.bottom > 0f) floor(bands.clear - bands.bottom) else bands.clear
         val clearEdge = ceil(bands.clear).coerceAtMost(size.height)
+        val topEdge = if (bands.top > 0f) ceil(bands.top).coerceAtMost(clearEdge) else 0f
+        val bottomStart = if (bands.bottom > 0f) floor(bands.clear - bands.bottom) else clearEdge
+        val bottomEdge = bottomStart.coerceIn(topEdge, clearEdge)
         if (bottomEdge > topEdge) {
             clipRect(left, topEdge, right, bottomEdge) { drawLayer(layer) }
         }
-        if (bands.top > 0f) {
-            val strip = Rect(left, 0f, right, topEdge.coerceAtMost(bottomEdge.coerceAtLeast(topEdge)))
-            drawMaskedStrip(layer, strip, topBrush.get(Color.Transparent, Color.Black, 0f, bands.top))
-        }
-        if (bands.bottom > 0f) {
-            val strip = Rect(left, bottomEdge.coerceAtLeast(topEdge), right, clearEdge)
-            drawMaskedStrip(
-                layer,
-                strip,
-                bottomBrush.get(Color.Black, Color.Transparent, bands.clear - bands.bottom, bands.clear),
-            )
-        }
+        drawMaskedStrip(layer, Rect(left, 0f, right, topEdge), brush)
+        drawMaskedStrip(layer, Rect(left, bottomEdge, right, clearEdge), brush)
     }
 
     private fun ContentDrawScope.drawMaskedStrip(
@@ -307,6 +303,31 @@ private class VerticalEdgeFadeNode(
         }
         canvas.restore()
     }
+}
+
+/** The full-height mask gradient, rebuilt only when the bands move rather than on every drawn frame. */
+private class MaskBrush {
+    private var height = Float.NaN
+    private var top = Float.NaN
+    private var bottom = Float.NaN
+    private var clear = Float.NaN
+    private var brush: Brush? = null
+
+    fun get(
+        bands: VerticalEdgeFadeBands,
+        height: Float,
+    ): Brush? {
+        if (height == this.height && matches(bands)) return brush
+        this.height = height
+        top = bands.top
+        bottom = bands.bottom
+        clear = bands.clear
+        brush = bands.stops(height)?.let { Brush.verticalGradient(colorStops = it.toTypedArray(), endY = height) }
+        return brush
+    }
+
+    private fun matches(bands: VerticalEdgeFadeBands) =
+        bands.top == top && bands.bottom == bottom && bands.clear == clear
 }
 
 /** One edge's gradient, rebuilt only when its colours or extent change rather than on every drawn frame. */

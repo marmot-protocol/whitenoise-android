@@ -141,18 +141,15 @@ class EdgeFadeRenderDeviceTest {
                     (overhead?.let { " overhead[$it]" } ?: "")
             }
         lines.forEach { Log.i(TAG, it) }
-        instrumentation.sendStatus(
-            0,
-            Bundle().apply {
-                lines.forEachIndexed { index, line -> putString("edge_fade_${scene.name}_$index", line) }
-                results.forEachIndexed { index, (variant, frames) ->
-                    putString(
-                        "edge_fade_${scene.name}_pass_${index}_${variant.argument}",
-                        frames.joinToString(",") { "${it.draw}:${it.sync}:${it.issue}:${it.gpu}:${it.total}" },
-                    )
-                }
-            },
-        )
+        val summary = Bundle()
+        lines.forEachIndexed { index, line -> summary.putString("edge_fade_${scene.name}_$index", line) }
+        instrumentation.sendStatus(0, summary)
+        // One bundle per pass keeps each binder transaction small at any refresh rate or frame count.
+        results.forEachIndexed { index, (variant, frames) ->
+            val samples = frames.joinToString(",") { "${it.draw}:${it.sync}:${it.issue}:${it.gpu}:${it.total}" }
+            val key = "edge_fade_${scene.name}_pass_${index}_${variant.argument}"
+            instrumentation.sendStatus(0, Bundle().apply { putString(key, samples) })
+        }
     }
 
     /** The chat list fades 28dp at both edges; the transcript fades its whole composer overlap at the bottom. */

@@ -155,9 +155,8 @@ internal fun ConversationMessageList(
                         PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE,
                         enabled = transcriptReadyToReveal && renderedTimeline.isNotEmpty(),
                     ).onGloballyPositioned(timelineViewport::onPaintViewportMeasured)
-                    // Rows dissolve into the bar above, and slide under the
-                    // composer thinning away to nothing by the bottom of the
-                    // screen, so the transcript meets its chrome softly
+                    // Rows dissolve into the bar above and thin away under the
+                    // composer, so the transcript meets its chrome softly
                     // instead of being sliced off mid-bubble.
                     .transcriptEdgeFade(
                         listState = listState,
