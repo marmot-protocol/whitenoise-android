@@ -38,7 +38,7 @@ class RecoverableAvatarLifecycleTest {
     fun failuresWaitForOneRecoveryEventWhileStarted() {
         lateinit var owner: AvatarLifecycleOwner
         val attempts = AtomicInteger()
-        composeRule.runOnIdle { owner = AvatarLifecycleOwner() }
+        composeRule.runOnUiThread { owner = AvatarLifecycleOwner() }
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 rememberRecoverableAvatar(null) {
@@ -155,7 +155,7 @@ class RecoverableAvatarLifecycleTest {
         lateinit var owner: AvatarLifecycleOwner
         val attempts = AtomicInteger()
         val pending = CompletableDeferred<ImageBitmap?>()
-        composeRule.runOnIdle { owner = AvatarLifecycleOwner() }
+        composeRule.runOnUiThread { owner = AvatarLifecycleOwner() }
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 val image by rememberRecoverableAvatar(null) {
@@ -224,7 +224,7 @@ class RecoverableAvatarLifecycleTest {
         val registrations = AtomicInteger()
         val cancellations = AtomicInteger()
         var cached: ImageBitmap? = null
-        composeRule.runOnIdle { owner = AvatarLifecycleOwner() }
+        composeRule.runOnUiThread { owner = AvatarLifecycleOwner() }
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 val image by rememberRecoverableAvatar(

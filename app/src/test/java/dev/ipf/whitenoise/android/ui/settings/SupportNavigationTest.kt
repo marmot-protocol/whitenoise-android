@@ -92,7 +92,7 @@ class SupportNavigationTest {
     @Test fun pagesReturnToThePageThatOpenedThem() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appState = supportTestAccount(context, "alice")
-        composeRule.runOnIdle { appState.updateDeveloperMode(true) }
+        composeRule.runOnUiThread { appState.updateDeveloperMode(true) }
         var stack by mutableStateOf(settingsChain(SettingsDetail.HelpSupport))
         composeRule.setContent {
             WhiteNoiseTheme {

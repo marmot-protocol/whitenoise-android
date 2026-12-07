@@ -565,7 +565,7 @@ class ShareChatPickerFullScreenProfileTest {
         appState: WhiteNoiseAppState,
         accountIdHex: String,
     ) {
-        composeRule.runOnIdle {
+        composeRule.runOnUiThread {
             CoroutineScope(Dispatchers.Main.immediate).launch {
                 appState.refreshProfile(accountIdHex)
             }

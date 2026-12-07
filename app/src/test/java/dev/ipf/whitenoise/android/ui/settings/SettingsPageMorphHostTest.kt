@@ -6,8 +6,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -18,6 +23,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
+import dev.ipf.whitenoise.android.ui.theme.connectedRowBorderPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /** Draw the real morph host before testing its reverse-frame retention and protection. */
 @RunWith(RobolectricTestRunner::class)
@@ -35,211 +42,6 @@ import org.robolectric.annotation.GraphicsMode
 // Shared Compose rule and native-frame fixture bind this contour scenario catalog.
 @Suppress("LargeClass")
 class SettingsPageMorphHostTest {
-    @Test fun backDuringExitPreservesNativePixelsAtReplacementClockZero() =
-        assertRetargetContinuous(
-            0.2f,
-            reverse = true,
-        )
-
-    @Test fun backDuringEntryPreservesNativePixelsAtReplacementClockZero() =
-        assertRetargetContinuous(
-            0.65f,
-            reverse = true,
-        )
-
-    @Test fun forwardDuringExitPreservesNativePixelsAtReplacementClockZero() =
-        assertRetargetContinuous(
-            0.2f,
-            reverse = false,
-        )
-
-    @Test fun forwardDuringEntryPreservesNativePixelsAtReplacementClockZero() {
-        assertRetargetContinuous(0.65f, reverse = false)
-    }
-
-    @Test fun backAtDockPreservesMeasuredCellsAtReplacementZero() = assertRetargetContinuous(0.4f, reverse = true)
-
-    @Test fun forwardAtDockPreservesMeasuredCellsAtReplacementZero() = assertRetargetContinuous(0.4f, reverse = false)
-
-    @Test fun backBeforeDockPreservesMeasuredCellsAtReplacementZero() = assertRetargetContinuous(0.39f, reverse = true)
-
-    @Test fun forwardAfterDockPreservesMeasuredCellsAtReplacementZero() =
-        assertRetargetContinuous(
-            0.41f,
-            reverse = false,
-        )
-
-    @Test fun backLatePreservesMeasuredCellsAtReplacementZero() = assertRetargetContinuous(0.9f, reverse = true)
-
-    @Test fun forwardLatePreservesMeasuredCellsAtReplacementZero() = assertRetargetContinuous(0.9f, reverse = false)
-
-    private fun assertRetargetPixelCoverage(
-        before: androidx.compose.ui.graphics.PixelMap,
-        after: androidx.compose.ui.graphics.PixelMap,
-    ) {
-        for (y in 0 until before.height) {
-            for (x in 0 until before.width) {
-                val old = before[x, y]
-                val new = after[x, y]
-                assertEquals(
-                    "opaque contour coverage at replacement ($x,$y)",
-                    minOf(old.red, old.green, old.blue),
-                    minOf(new.red, new.green, new.blue),
-                    0.01f,
-                )
-            }
-        }
-    }
-
-    // The real native draw fixture and retarget action share local measured state; pixel comparison is separate.
-    @Suppress("LongMethod")
-    private fun assertRetargetContinuous(
-        interruptedTime: Float,
-        reverse: Boolean,
-    ) {
-        val page = SettingsPageMorph()
-        val time = mutableStateOf(1f)
-        val route = mutableStateOf("parent")
-        lateinit var host: Rect
-        val blocks = listOf(Rect(20f, 100f, 340f, 260f), Rect(20f, 300f, 340f, 500f))
-        val groups = listOf(Any(), Any())
-        val rows = List(2) { List(2) { Any() } }
-
-        fun bounds(): List<Rect> =
-            when (route.value) {
-                "parent" -> blocks
-                "child" -> listOf(Rect(20f, 140f, 340f, 440f))
-                else -> listOf(Rect(20f, 80f, 340f, 200f), Rect(20f, 240f, 340f, 560f))
-            }
-
-        fun endpoint(
-            index: Int,
-            rect: Rect,
-        ) = SettingsRouteEndpoint(
-            groups[index],
-            route.value,
-            rect,
-            androidx.compose.ui.geometry
-                .RoundRect(rect, 20f, 20f),
-            Color.Black,
-            Color.White,
-            true,
-            true,
-        )
-
-        fun report() {
-            groups.forEach(page::removeDestination)
-            bounds().forEachIndexed { index, rect ->
-                page.reportDestination(groups[index], endpoint(index, rect))
-                page.reportRow(
-                    groups[index],
-                    rows[index][0],
-                    endpoint(index, Rect(rect.left, rect.top, rect.right, rect.center.y)).copy(last = false),
-                )
-                page.reportRow(
-                    groups[index],
-                    rows[index][1],
-                    endpoint(index, Rect(rect.left, rect.center.y, rect.right, rect.bottom)).copy(first = false),
-                )
-            }
-        }
-        rule.setContent {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        host = Rect(0f, 0f, size.width, size.height)
-                        report()
-                        with(page) { draw(host, time.value, recording = true, backplate = Color.Black) }
-                    }.drawWithContent {
-                        drawRect(Color.Black)
-                        bounds().forEachIndexed { index, rect ->
-                            drawPath(
-                                dev.ipf.whitenoise.android.ui.theme
-                                    .connectedRowBorderPath(rect, endpoint(index, rect).corners, true, true, 1f),
-                                Color.White,
-                                style =
-                                    androidx.compose.ui.graphics.drawscope
-                                        .Stroke(1f),
-                            )
-                            drawLine(
-                                Color.White,
-                                androidx.compose.ui.geometry
-                                    .Offset(rect.left + 0.5f, rect.center.y - 0.5f),
-                                androidx.compose.ui.geometry
-                                    .Offset(rect.right - 0.5f, rect.center.y - 0.5f),
-                                strokeWidth = 1f,
-                            )
-                            val ink =
-                                when (route.value) {
-                                    "parent" -> Color.Red
-                                    "child" -> Color.Green
-                                    else -> Color.Blue
-                                }
-                            // Distinct opaque marks in both cells expose crop/translation discontinuities.
-                            for (y in listOf(rect.top + 28f, rect.center.y + 28f)) {
-                                drawRect(
-                                    ink,
-                                    androidx.compose.ui.geometry
-                                        .Offset(70f, y),
-                                    androidx.compose.ui.geometry
-                                        .Size(37f, 9f),
-                                )
-                                drawRect(
-                                    ink,
-                                    androidx.compose.ui.geometry
-                                        .Offset(70f, y + 14f),
-                                    androidx.compose.ui.geometry
-                                        .Size(61f, 7f),
-                                )
-                            }
-                        }
-                    },
-            )
-        }
-        rule.onRoot().captureToImage()
-        rule.runOnIdle {
-            page.begin("parent", true, false, host)
-            time.value = 0.99f
-        }
-        rule.onRoot().captureToImage()
-        rule.runOnIdle {
-            page.pendingOrigin = blocks.first()
-            assertTrue(page.begin("child", true, true, host))
-            route.value = "child"
-            report()
-            assertTrue(page.admitDestination())
-            time.value = interruptedTime
-        }
-        val before = rule.onRoot().captureToImage().toPixelMap()
-        assertTrue(
-            "fixture must exercise measured connected rows",
-            page.renderedContours(interruptedTime).any {
-                it.seams.isNotEmpty()
-            },
-        )
-        val beforeGeometry = page.renderedContours(interruptedTime)
-        rule.runOnIdle {
-            page.pendingOrigin = if (reverse) null else blocks.last()
-            val next = if (reverse) "parent" else "other"
-            assertTrue(page.begin(next, !reverse, true, host, interruptedTime))
-            route.value = next
-            report()
-            assertTrue(page.admitDestination())
-            time.value = 0f
-        }
-        val after = rule.onRoot().captureToImage().toPixelMap()
-        assertEquals("replacement retains the exact drawn geometry", beforeGeometry, page.renderedContours(0f))
-        assertRetargetPixelCoverage(before, after)
-        rule.runOnIdle { time.value = 1f }
-        rule.onRoot().captureToImage()
-        rule.runOnIdle {
-            page.finish()
-            assertFalse(page.active)
-            assertEquals(0, page.keptPictures)
-        }
-    }
-
     @Test fun protectedOutlinesStayOpaqueWithoutTheirPrivatePixelsOrIncomingInk() {
         val page = SettingsPageMorph()
         val time = mutableStateOf(1f)
@@ -264,8 +66,7 @@ class SettingsPageMorphHostTest {
                     "native",
                     "parent",
                     block,
-                    androidx.compose.ui.geometry
-                        .RoundRect(Rect(0f, 0f, block.width, block.height), 20f, 20f),
+                    RoundRect(Rect(0f, 0f, block.width, block.height), 20f, 20f),
                     Color.Black,
                     Color.White,
                     true,
@@ -553,8 +354,7 @@ class SettingsPageMorphHostTest {
                 group,
                 "child",
                 bounds,
-                androidx.compose.ui.geometry
-                    .RoundRect(bounds, 20f, 20f),
+                RoundRect(bounds, 20f, 20f),
                 Color.Black,
                 Color.White,
                 true,
@@ -589,27 +389,21 @@ class SettingsPageMorphHostTest {
                         // Toolbar ink crosses both the clipped full-row top and the offscreen seam.
                         drawRect(
                             if (child.value) Color.Blue else Color.Green,
-                            androidx.compose.ui.geometry
-                                .Offset(100f, 20f),
-                            androidx.compose.ui.geometry
-                                .Size(160f, 70f),
+                            Offset(100f, 20f),
+                            Size(160f, 70f),
                         )
                         val bounds = if (child.value) target.value else source
                         clipRect(viewport.left, viewport.top, viewport.right, viewport.bottom) {
                             drawPath(
-                                dev.ipf.whitenoise.android.ui.theme
-                                    .connectedRowBorderPath(bounds, endpoint(bounds).corners, true, true, 1f),
+                                connectedRowBorderPath(bounds, endpoint(bounds).corners, true, true, 1f),
                                 Color.White,
                                 style =
-                                    androidx.compose.ui.graphics.drawscope
-                                        .Stroke(1f),
+                                    Stroke(1f),
                             )
                             drawLine(
                                 Color.White,
-                                androidx.compose.ui.geometry
-                                    .Offset(bounds.left + 0.5f, 79.5f),
-                                androidx.compose.ui.geometry
-                                    .Offset(bounds.right - 0.5f, 79.5f),
+                                Offset(bounds.left + 0.5f, 79.5f),
+                                Offset(bounds.right - 0.5f, 79.5f),
                                 strokeWidth = 1f,
                             )
                         }
@@ -683,8 +477,7 @@ class SettingsPageMorphHostTest {
             token,
             token,
             bounds,
-            androidx.compose.ui.geometry
-                .RoundRect(bounds, 20f, 20f),
+            RoundRect(bounds, 20f, 20f),
             Color.Black,
             Color.White,
             true,
@@ -710,33 +503,27 @@ class SettingsPageMorphHostTest {
                         drawRect(Color.Black)
                         val bounds = if (child.value) target else source
                         drawPath(
-                            dev.ipf.whitenoise.android.ui.theme.connectedRowBorderPath(
+                            connectedRowBorderPath(
                                 bounds,
-                                androidx.compose.ui.geometry
-                                    .RoundRect(bounds, 20f, 20f),
+                                RoundRect(bounds, 20f, 20f),
                                 true,
                                 true,
                                 1f,
                             ),
                             Color.White,
                             style =
-                                androidx.compose.ui.graphics.drawscope
-                                    .Stroke(1f),
+                                Stroke(1f),
                         )
                         drawLine(
                             Color.White,
-                            androidx.compose.ui.geometry
-                                .Offset(bounds.left + 0.5f, bounds.center.y - 0.5f),
-                            androidx.compose.ui.geometry
-                                .Offset(bounds.right - 0.5f, bounds.center.y - 0.5f),
+                            Offset(bounds.left + 0.5f, bounds.center.y - 0.5f),
+                            Offset(bounds.right - 0.5f, bounds.center.y - 0.5f),
                             strokeWidth = 1f,
                         )
                         drawRect(
                             if (child.value) Color.Blue else Color.Green,
-                            androidx.compose.ui.geometry
-                                .Offset(bounds.center.x - 4f, bounds.top + 24f),
-                            androidx.compose.ui.geometry
-                                .Size(8f, 8f),
+                            Offset(bounds.center.x - 4f, bounds.top + 24f),
+                            Size(8f, 8f),
                         )
                     },
             )
@@ -761,195 +548,25 @@ class SettingsPageMorphHostTest {
             for (native in listOf(source, target)) {
                 val px = native.left.toInt()
                 val py = native.center.y.toInt() - 8
-                if (kotlin.math.abs(native.left - contour.bounds.left) > 4f ||
+                if (abs(native.left - contour.bounds.left) > 4f ||
                     py < contour.bounds.top - 4f ||
                     py > contour.bounds.bottom + 4f
                 ) {
                     assertEquals("no ghost native side at $fraction", 0f, pixels[px, py].red, 0.01f)
                 }
                 val seamY = native.center.y.toInt() - 1
-                if (kotlin.math.abs(
+                if (abs(
                         seamY -
                             contour.seams
                                 .single()
                                 .start.y,
                     ) > 4f &&
-                    kotlin.math.abs(seamY - contour.bounds.top) > 4f &&
-                    kotlin.math.abs(seamY - contour.bounds.bottom) > 4f
+                    abs(seamY - contour.bounds.top) > 4f &&
+                    abs(seamY - contour.bounds.bottom) > 4f
                 ) {
                     assertEquals("no ghost native seam at $fraction", 0f, pixels[180, seamY].red, 0.01f)
                 }
             }
-        }
-    }
-
-    @Test fun destinationBodyUsesOnePresenceScheduleAndHeaderStaysFixed() {
-        val page = SettingsPageMorph()
-        val time = mutableStateOf(1f)
-        val child = mutableStateOf(false)
-        val body = Rect(16f, 100f, 344f, 300f)
-        val viewport = Any()
-        val group = Any()
-        lateinit var host: Rect
-        rule.setContent {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        host = Rect(0f, 0f, size.width, size.height)
-                        page.reportViewport(viewport, Rect(0f, body.top, host.right, host.bottom))
-                        reportUnoutlinedBody(page, viewport, group, body)
-                        with(page) { draw(host, time.value, true, Color.Black) }
-                    }.drawWithContent { drawRect(if (child.value) Color.Blue else Color.Red) },
-            )
-        }
-        rule.onRoot().captureToImage()
-        rule.runOnIdle {
-            page.pendingOrigin = body
-            assertTrue(page.begin(true, true, true, host))
-            child.value = true
-            time.value = 0.4f
-        }
-        for (fraction in listOf(0.05f, 0.1f, 0.39f, 0.4f, 0.6f, 0.84f, 0.86f)) {
-            rule.runOnIdle { time.value = fraction }
-            val pixels = rule.onRoot().captureToImage().toPixelMap()
-            assertEquals(
-                "one incoming body schedule at $fraction",
-                if (AppMotionOpenEasing.transform(fraction) >= 0.5f) 1f else 0f,
-                pixels[100, 150].blue,
-                0.02f,
-            )
-            assertEquals("fixed live header at $fraction", 1f, pixels[100, 50].blue, 0.01f)
-        }
-    }
-
-    @Test fun visibleIncomingBodyRevealsOnReverseAtPointSix() = assertInterruptedBodyReveals(0.6f, false, true)
-
-    @Test fun visibleIncomingBodyRevealsOnReverseAtPointEightFour() = assertInterruptedBodyReveals(0.84f, false, true)
-
-    @Test fun visibleIncomingBodyRevealsOnForwardAtPointSix() = assertInterruptedBodyReveals(0.6f, true, true)
-
-    @Test fun visibleIncomingBodyRevealsOnForwardAtPointEightFour() = assertInterruptedBodyReveals(0.84f, true, true)
-
-    @Test fun uncapturedIncomingBodyRevealsOnReverse() = assertInterruptedBodyReveals(0.6f, false, false)
-
-    @Test fun uncapturedIncomingBodyRevealsOnForward() = assertInterruptedBodyReveals(0.84f, true, false)
-
-    private fun assertInterruptedBodyReveals(
-        interruption: Float,
-        forward: Boolean,
-        capture: Boolean,
-    ) {
-        val page = SettingsPageMorph()
-        val time = mutableStateOf(1f)
-        val color = mutableStateOf(Color.Red)
-        val body = Rect(16f, 100f, 344f, 300f)
-        val viewport = Any()
-        val group = Any()
-        lateinit var host: Rect
-        rule.setContent {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        host = Rect(0f, 0f, size.width, size.height)
-                        page.reportViewport(viewport, Rect(0f, body.top, host.right, host.bottom))
-                        reportUnoutlinedBody(page, viewport, group, body)
-                        with(page) { draw(host, time.value, capture, Color.Black) }
-                    }.drawWithContent { drawRect(color.value) },
-            )
-        }
-        rule.onRoot().captureToImage()
-        rule.runOnIdle {
-            page.pendingOrigin = body
-            assertTrue(page.begin("child", true, true, host))
-            color.value = Color.Blue
-            time.value = interruption
-        }
-        val before = rule.onRoot().captureToImage().toPixelMap()
-        assertTrue("incoming body is visible before interruption", before[100, 150].blue > 0.3f)
-        rule.runOnIdle {
-            page.pendingOrigin = body
-            assertTrue(
-                "missing outgoing body must not cancel the outline clock",
-                page.begin(if (forward) "grandchild" else null, forward, true, host, interruption),
-            )
-            assertTrue(page.active)
-            assertEquals(0, page.keptPictures)
-            color.value = Color.Green
-            time.value = 0f
-        }
-        for (fraction in listOf(0f, 0.2f, 0.4f)) {
-            rule.runOnIdle { time.value = fraction }
-            val pixels = rule.onRoot().captureToImage().toPixelMap()
-            assertEquals("live destination body at $fraction", 1f, pixels[100, 150].green, 0.01f)
-            assertEquals("fixed header at $fraction", 1f, pixels[100, 50].green, 0.01f)
-        }
-        if (!capture) rule.runOnIdle { assertFalse(page.hasSettledPicture) }
-    }
-
-    @Test fun navigationBeforeNextDrawFreezesPictureAndContoursFromSameFrame() = assertPresentedFrame(false)
-
-    @Test fun changedCaptureInputsDiscardPictureAndUseCurrentNativeGeometry() = assertPresentedFrame(true)
-
-    private fun assertPresentedFrame(changeInputs: Boolean) {
-        val page = SettingsPageMorph()
-        var inputs = 0
-        page.captureInputs = { inputs }
-        // No host collector here: the page is at rest on these inputs from the first draw.
-        page.restingCaptureInputs = inputs
-        val time = mutableStateOf(1f)
-        val source = Rect(16f, 100f, 344f, 300f)
-        val group = Any()
-        lateinit var host: Rect
-
-        fun report(bounds: Rect) {
-            page.reportDestination(
-                group,
-                SettingsRouteEndpoint(
-                    group,
-                    "parent",
-                    bounds,
-                    androidx.compose.ui.geometry
-                        .RoundRect(Rect(0f, 0f, bounds.width, bounds.height), 20f, 20f),
-                    Color.Black,
-                    Color.White,
-                    true,
-                    true,
-                ),
-            )
-        }
-        rule.setContent {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        host = Rect(0f, 0f, size.width, size.height)
-                        if (!page.active) report(source)
-                        with(page) { draw(host, time.value, true, Color.Black) }
-                    }.background(Color.Red),
-            )
-        }
-        rule.onRoot().captureToImage()
-        rule.runOnIdle {
-            val moved =
-                source.translate(
-                    androidx.compose.ui.geometry
-                        .Offset(0f, -60f),
-                )
-            report(moved)
-            if (changeInputs) inputs++
-            page.pendingOrigin = source
-            assertTrue(page.begin("child", true, true, host))
-            assertEquals(
-                "source outline matches recorded pixels or the uncaptured native fallback",
-                if (changeInputs) moved else source,
-                page.renderedContours(0f).single().bounds,
-            )
-            assertEquals(if (changeInputs) 0 else 1, page.keptPictures)
-            page.cancel()
-            assertEquals(0, page.keptPictures)
-            assertFalse(page.hasSettledPicture)
         }
     }
 
@@ -1072,29 +689,6 @@ class SettingsPageMorphHostTest {
         }
     }
 
-    private fun reportUnoutlinedBody(
-        page: SettingsPageMorph,
-        viewport: Any,
-        group: Any,
-        body: Rect,
-    ) {
-        page.reportDestination(
-            group,
-            SettingsRouteEndpoint(
-                group,
-                false,
-                body,
-                androidx.compose.ui.geometry
-                    .RoundRect(body, 0f, 0f),
-                Color.Black,
-                Color.Unspecified,
-                true,
-                true,
-                viewportToken = viewport,
-            ),
-        )
-    }
-
     private fun assertStationaryGlyphs(
         fraction: Float,
         child: Boolean,
@@ -1139,8 +733,7 @@ class SettingsPageMorphHostTest {
                     group,
                     child.value,
                     rect,
-                    androidx.compose.ui.geometry
-                        .RoundRect(rect, 20f, 20f),
+                    RoundRect(rect, 20f, 20f),
                     Color.Black,
                     Color.White,
                     true,
@@ -1372,18 +965,15 @@ class SettingsPageMorphHostTest {
                         drawRect(Color.Black)
                         drawRect(
                             Color.Green,
-                            androidx.compose.ui.geometry
-                                .Offset(100f, 30f),
-                            androidx.compose.ui.geometry
-                                .Size(20f, 10f),
+                            Offset(100f, 30f),
+                            Size(20f, 10f),
                         )
                         drawRect(
                             Color.White,
                             destination.topLeft,
                             destination.size,
                             style =
-                                androidx.compose.ui.graphics.drawscope
-                                    .Stroke(2f),
+                                Stroke(2f),
                         )
                     },
             )
@@ -1400,8 +990,7 @@ class SettingsPageMorphHostTest {
         host: Rect,
     ) = SettingsContour(
         bounds,
-        androidx.compose.ui.geometry
-            .RoundRect(bounds),
+        RoundRect(bounds),
         host,
         Color.White,
         2f,
@@ -1417,8 +1006,7 @@ class SettingsPageMorphHostTest {
                 token,
                 token,
                 bounds,
-                androidx.compose.ui.geometry
-                    .RoundRect(bounds),
+                RoundRect(bounds),
                 Color.Black,
                 Color.White,
                 true,
@@ -1428,7 +1016,7 @@ class SettingsPageMorphHostTest {
         )
     }
 
-    private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawComposerReturnNative(
+    private fun DrawScope.drawComposerReturnNative(
         closing: Boolean,
         bounds: Rect,
     ) {
@@ -1438,16 +1026,13 @@ class SettingsPageMorphHostTest {
             bounds.topLeft,
             bounds.size,
             style =
-                androidx.compose.ui.graphics.drawscope
-                    .Stroke(2f),
+                Stroke(2f),
         )
         if (closing) {
             drawRect(
                 Color.Green,
-                androidx.compose.ui.geometry
-                    .Offset(100f, 680f),
-                androidx.compose.ui.geometry
-                    .Size(20f, 10f),
+                Offset(100f, 680f),
+                Size(20f, 10f),
             )
         }
     }
@@ -1584,4 +1169,26 @@ class SettingsPageMorphHostTest {
             assertTrue(child.recording)
         }
     }
+}
+
+internal fun reportUnoutlinedBody(
+    page: SettingsPageMorph,
+    viewport: Any,
+    group: Any,
+    body: Rect,
+) {
+    page.reportDestination(
+        group,
+        SettingsRouteEndpoint(
+            group,
+            false,
+            body,
+            RoundRect(body, 0f, 0f),
+            Color.Black,
+            Color.Unspecified,
+            true,
+            true,
+            viewportToken = viewport,
+        ),
+    )
 }

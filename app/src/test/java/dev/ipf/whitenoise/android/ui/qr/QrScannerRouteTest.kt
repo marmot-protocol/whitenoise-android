@@ -238,7 +238,7 @@ class QrScannerRouteTest {
     /** The camera slot replaces hardware only; all scanner permission/state/disposal code runs unchanged. */
     private fun show(granted: Boolean) {
         permission(granted)
-        lifecycle = composeRule.runOnIdle { ScreenLifecycle().apply { resumeAgain() } }
+        lifecycle = composeRule.runOnUiThread { ScreenLifecycle().apply { resumeAgain() } }
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalActivityResultRegistryOwner provides registry,

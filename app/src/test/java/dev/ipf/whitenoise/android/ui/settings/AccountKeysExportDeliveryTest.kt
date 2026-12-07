@@ -184,7 +184,6 @@ class AccountKeysExportDeliveryTest {
 
     /** Android 11 can deliver CreateDocument before the activity reaches STARTED. */
     @Test
-    @Config(sdk = [30])
     fun destinationDeliveredWhileStoppedWaitsForStart() = assertDeferredPickerReturn(lock = false, encrypted = false)
 
     /** The real picker host outlives disposal of Account Keys while the lock owns the root. */
@@ -873,7 +872,7 @@ class AccountKeysExportDeliveryTest {
                 initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = native.marmot),
             )
         val picker = RecordingPicker()
-        val owner = composeRule.runOnIdle { ScreenLifecycle().apply { resume() } }
+        val owner = composeRule.runOnUiThread { ScreenLifecycle().apply { resume() } }
         val fixture = Fixture(appState, picker, owner, native)
         composeRule.setContent {
             CompositionLocalProvider(
