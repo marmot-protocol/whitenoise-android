@@ -25,7 +25,7 @@ import java.io.File
  * never deletes an original another account's shelf or a pending share request still holds.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AccountWipeShareCleanupFaultTest {
     @get:Rule
     val temporary = TemporaryFolder()

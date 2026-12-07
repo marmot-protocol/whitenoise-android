@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 /** Exercises cache publication races against the actual process-owned download gate. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class AttachmentDownloadCacheRaceTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var appState: WhiteNoiseAppState

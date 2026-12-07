@@ -24,7 +24,7 @@ import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -50,7 +50,7 @@ class ConversationWindowHandleTest {
     /** Older or duplicate replacements are skipped by the receive loop; a newer one is delivered. */
     @Test
     fun nextWindowSkipsStaleReplacements() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 5uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -66,7 +66,7 @@ class ConversationWindowHandleTest {
     /** Paging quotes the installed revision, and a stale command falls back to the newest installed page. */
     @Test
     fun pagingQuotesRevisionAndStaleFallsBack() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             val initial = handle.snapshot()
@@ -85,7 +85,7 @@ class ConversationWindowHandleTest {
     /** Stream-first delivery acknowledges one successful page without moving history twice. */
     @Test
     fun streamFirstPageAcknowledgesTheExactInstalledRevision() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -105,7 +105,7 @@ class ConversationWindowHandleTest {
     /** A command-first echo is dropped once; the next real update remains deliverable. */
     @Test
     fun commandFirstPageDoesNotDeliverItsStreamEchoAgain() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -120,7 +120,7 @@ class ConversationWindowHandleTest {
     /** A later viewport wins presentation without repeating the already completed relative page. */
     @Test
     fun newerViewportKeepsTheSuccessfulCommandAcknowledged() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -139,7 +139,7 @@ class ConversationWindowHandleTest {
     /** A content-only replacement can overtake both the successful page's echo and its reply. */
     @Test
     fun newerContentUpdateDoesNotRepeatASuccessfulPage() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -159,7 +159,7 @@ class ConversationWindowHandleTest {
     /** A newer stream revision cannot turn a native timeout/not-ready failure into command success. */
     @Test
     fun streamReplacementDoesNotAcknowledgeAFailedCommand() =
-        runBlocking {
+        runTest {
             val failures =
                 listOf(
                     MarmotKitException.ConversationWindowTimedOut() to ConversationWindowUnchangedReason.TIMED_OUT,
@@ -194,7 +194,7 @@ class ConversationWindowHandleTest {
     /** A foreign generation must never acknowledge or replace the active window. */
     @Test
     fun foreignCommandReplyCannotReplaceTheActiveWindow() =
-        runBlocking {
+        runTest {
             val fake =
                 FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1"), generation = "active"))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
@@ -210,7 +210,7 @@ class ConversationWindowHandleTest {
     /** Exact stream echoes also acknowledge anchor, reply/unread jumps and return-to-latest commands. */
     @Test
     fun streamFirstNavigationKeepsItsSuccessfulOutcome() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -231,7 +231,7 @@ class ConversationWindowHandleTest {
     /** A missing jump target stays distinct from a retryable not-ready window. */
     @Test
     fun jumpDistinguishesMissingTargetFromRetryableDelay() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -250,7 +250,7 @@ class ConversationWindowHandleTest {
     /** A malformed anchor id, such as an optimistic row's local id, is absorbed instead of escaping to the caller. */
     @Test
     fun invalidAnchorIdKeepsTheWindow() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -263,7 +263,7 @@ class ConversationWindowHandleTest {
     /** The page and sidecar of one installed replacement are handed out together, never from mixed revisions. */
     @Test
     fun latestInstalledWindowPairsPageAndFrame() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -278,7 +278,7 @@ class ConversationWindowHandleTest {
     /** A not-ready stream is retryable: the loop keeps receiving and delivers the next real replacement. */
     @Test
     fun notReadyStreamKeepsReceiving() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -293,7 +293,7 @@ class ConversationWindowHandleTest {
     /** A terminal stream error ends the stream instead of throwing, so the controller reopens the window. */
     @Test
     fun terminalStreamErrorEndsTheStream() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -316,7 +316,7 @@ class ConversationWindowHandleTest {
     /** Teardown never fails the caller, even when the runtime already released the window. */
     @Test
     fun teardownAbsorbsRuntimeFailures() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = emptyList()))
             val release: () -> Unit = { throw MarmotKitException.ConversationWindowQuery("gone") }
             val handle = FfiConversationWindowHandle(fake, release = release)
@@ -329,7 +329,7 @@ class ConversationWindowHandleTest {
     /** Cancel reaches the native window and close releases it. */
     @Test
     fun cancelAndCloseReachTheWindow() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = emptyList()))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.cancel()
@@ -341,7 +341,7 @@ class ConversationWindowHandleTest {
     /** A page that misses the window deadline reports TIMED_OUT and keeps the installed page. */
     @Test
     fun pageTimeoutReportsTimedOutAndKeepsInstalledPage() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             val initial = handle.snapshot()
@@ -357,7 +357,7 @@ class ConversationWindowHandleTest {
     /** A not-ready page reports NOT_READY; this seam does not retry on the caller's behalf. */
     @Test
     fun pageNotReadyReportsNotReadyWithoutRetryingHere() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -375,7 +375,7 @@ class ConversationWindowHandleTest {
     /** A superseded page reports SUPERSEDED and hands back the same installed page instance. */
     @Test
     fun pageStaleReportsSupersededWithTheSamePageInstance() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
@@ -392,7 +392,7 @@ class ConversationWindowHandleTest {
     /** The page-shaped call keeps returning the installed page for every unchanged outcome. */
     @Test
     fun legacyPaginateBackwardsStillFallsBackToCurrentPage() =
-        runBlocking {
+        runTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()

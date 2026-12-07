@@ -56,7 +56,7 @@ import javax.crypto.spec.SecretKeySpec
  * the device keeps its own, including one whose label starts with the departing label (#4620).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AccountResidueCleanupTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private lateinit var manager: WorkManager

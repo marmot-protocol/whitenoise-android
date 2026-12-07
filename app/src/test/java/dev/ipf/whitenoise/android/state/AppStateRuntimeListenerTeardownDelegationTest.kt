@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Characterizes the production listener and teardown boundary without booting native runtime. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AppStateRuntimeListenerTeardownDelegationTest {
     private val marmot =
         Proxy.newProxyInstance(

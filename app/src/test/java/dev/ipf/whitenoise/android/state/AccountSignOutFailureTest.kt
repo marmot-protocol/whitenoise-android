@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Native acknowledgement loss must never masquerade as durable local sign-out. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34])
+@Config(sdk = [36])
 internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Unknown durable status retains the session instead of guessing that cleanup committed. */
     @Test

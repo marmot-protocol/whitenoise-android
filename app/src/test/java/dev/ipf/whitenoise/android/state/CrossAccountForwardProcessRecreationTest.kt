@@ -9,7 +9,7 @@ import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardPickerRestoration
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardDisposition
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,9 +17,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
 import javax.crypto.spec.SecretKeySpec
@@ -30,8 +27,6 @@ import javax.crypto.spec.SecretKeySpec
  * selected destination owner, and chat selections — across process
  * recreation, without ever exposing plaintext on disk.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class CrossAccountForwardProcessRecreationTest {
     private lateinit var dir: File
     private val keyProvider =
@@ -108,7 +103,7 @@ class CrossAccountForwardProcessRecreationTest {
     /** A cold inventory completes a wipe interrupted after native deletion while a surviving forward stays intact. */
     @Test
     fun interruptedAccountWipeReconcilesTheEncryptedForwardOnColdStart() =
-        runBlocking {
+        runTest {
             val owned = request(destination = "account-b")
             val survivor = request(destination = null, selected = emptyList())
             for (original in listOf(owned, survivor)) {
@@ -127,7 +122,7 @@ class CrossAccountForwardProcessRecreationTest {
     /** A live picker writing its slot cannot open a second sheet when any account summary changes. */
     @Test
     fun livePickerIsNotRestoredAfterAnAccountUpdate() =
-        runBlocking {
+        runTest {
             val persistence = ForwardRequestPersistence(this) { SerializedPendingForwardRequestStore(store()) }
             val live = request()
             val first = ForwardPickerRestoration()
@@ -148,7 +143,7 @@ class CrossAccountForwardProcessRecreationTest {
     /** A removed or replaced entry closes its restored picker; a late picker write cannot resurrect it. */
     @Test
     fun restoredPickerClosesWhenItsBackingRequestDisappearsOrIsReplaced() =
-        runBlocking {
+        runTest {
             val serialized = SerializedPendingForwardRequestStore(store())
             val persistence = ForwardRequestPersistence(this) { serialized }
             val original = request()

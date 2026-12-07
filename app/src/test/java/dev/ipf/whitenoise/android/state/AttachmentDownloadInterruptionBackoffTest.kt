@@ -287,13 +287,15 @@ class AttachmentDownloadInterruptionBackoffTest {
         eventually("download entered") { entered.get() > before }
 
         AttachmentDownloadWorker.retireWork(application, testRequest())
-        Thread.sleep(SETTLE_MS)
-        shadowOf(Looper.getMainLooper()).idle()
+        eventually("the retirement spec replaces the running download") {
+            val retired = WorkManager.getInstance(application).getWorkInfoById(automaticId).get()
+            retired == null || retired.state.isFinished
+        }
         clock.now += AGED_MS
         // The old spec was deleted, so the scheduler no longer knows it and cannot start it again.
         val unknown = runCatching { driver.setAllConstraintsMet(automaticId) }.exceptionOrNull()
         assertTrue("the retired spec is still schedulable: $unknown", unknown is IllegalArgumentException)
-        Thread.sleep(SETTLE_MS)
+        shadowOf(Looper.getMainLooper()).idle()
 
         val old = WorkManager.getInstance(application).getWorkInfoById(automaticId).get()
         assertTrue("old spec returned as ${old?.state}", old == null || old.state.isFinished)
@@ -623,7 +625,6 @@ class AttachmentDownloadInterruptionBackoffTest {
         const val STOP_REASON_CONSTRAINT = 4
         const val INTERRUPTION_ROUNDS = 13
         const val RUN_SECONDS = 10L
-        const val SETTLE_MS = 800L
         const val FENCE_STALE_MS = 1_000L
         const val AGED_MS = 6L * 60L * 60L * 1000L
         const val BLOCKING_NAME = "blocking"

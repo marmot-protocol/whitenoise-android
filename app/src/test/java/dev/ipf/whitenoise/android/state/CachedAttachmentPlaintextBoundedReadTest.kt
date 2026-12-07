@@ -30,7 +30,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class CachedAttachmentPlaintextBoundedReadTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var fixture: MediaDownloadIntegrationFixture

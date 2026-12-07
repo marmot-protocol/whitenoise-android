@@ -19,7 +19,7 @@ import java.security.MessageDigest
 /** Explicit reuse of received artwork follows the native user-intent lane. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class ConversationEmojiAcquisitionTest {
     /** User-requested reads retrieve missing originals even when native automatic image permission is denied. */
     @Test

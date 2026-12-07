@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 
 /** Received emoji sources ignore built-ins and reuse each row's native tag read until that row changes. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class ConversationEmojiSourcesTest {
     /** Built-in-only rows are never read, unrelated row updates reuse the first read, and departed rows are dropped. */
     @Test

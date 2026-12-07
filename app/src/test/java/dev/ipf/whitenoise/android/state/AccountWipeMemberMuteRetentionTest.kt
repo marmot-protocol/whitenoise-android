@@ -64,7 +64,7 @@ import kotlin.coroutines.resumeWithException
  * mute, including ones for accounts the wipe never touched.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AccountWipeMemberMuteRetentionTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private var listAccountsFailure: Throwable? = null

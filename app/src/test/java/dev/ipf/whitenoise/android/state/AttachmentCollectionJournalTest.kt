@@ -7,13 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** The collection journal holds bounded metadata only, scoped and expiring as #2576 requires. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class AttachmentCollectionJournalTest {
     @get:Rule
     val folder = TemporaryFolder()

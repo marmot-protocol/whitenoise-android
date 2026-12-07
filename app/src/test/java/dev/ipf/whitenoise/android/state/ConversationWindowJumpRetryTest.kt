@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,7 +14,7 @@ class ConversationWindowJumpRetryTest {
      */
     @Test
     fun jumpOvertakenByANewerApplyOfItsWindowWaitsForTheTarget() =
-        runBlocking {
+        runTest {
             var published = false
             var jumps = 0
 
@@ -40,7 +40,7 @@ class ConversationWindowJumpRetryTest {
     /** A reply tap or a drag during the wait prevents another search jump from moving the window. */
     @Test
     fun supersededNavigationDoesNotJumpAgain() =
-        runBlocking {
+        runTest {
             var ownsNavigation = true
             var jumps = 0
 
@@ -64,7 +64,7 @@ class ConversationWindowJumpRetryTest {
     /** The final jump still waits for an overtaking apply before offering Retry. */
     @Test
     fun overtakenFinalJumpStillWaitsForTheTarget() =
-        runBlocking {
+        runTest {
             var published = false
             var jumps = 0
 
@@ -93,7 +93,7 @@ class ConversationWindowJumpRetryTest {
     /** A replacement window without the target stays retryable without waiting for another apply. */
     @Test
     fun advancedWindowWithoutTheTargetStaysRetryable() =
-        runBlocking {
+        runTest {
             var jumps = 0
 
             val result =

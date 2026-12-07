@@ -37,7 +37,7 @@ import kotlin.coroutines.resumeWithException
  * accepted account list no longer has the account, without touching another account's files.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AccountWipePrivateCleanupTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private var wiped = false

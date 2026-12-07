@@ -4,7 +4,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -16,7 +16,7 @@ class AttachmentPlaintextResolverTest {
     /** Canonical retained bytes bypass acquisition even when both Android presentation caches miss. */
     @Test
     fun nativeLeaseBypassesAcquisitionAndRemainsCallerOwned() =
-        runBlocking {
+        runTest {
             val file = File.createTempFile("native-retained", ".lease").apply { writeBytes(byteArrayOf(3, 4)) }
             val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
             val events = mutableListOf<String>()
@@ -48,7 +48,7 @@ class AttachmentPlaintextResolverTest {
     /** A retained native source stays immediately usable while its optional host copy is encrypted. */
     @Test
     fun preferredNativeLeaseSkipsPendingHostPublication() =
-        runBlocking {
+        runTest {
             val file = File.createTempFile("outgoing-retained", ".lease")
             val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
             val source =
@@ -69,7 +69,7 @@ class AttachmentPlaintextResolverTest {
     /** If native retention is unavailable, a pending host write still precedes every network admission. */
     @Test
     fun preferredNativeMissWaitsForHostPublication() =
-        runBlocking {
+        runTest {
             val release = kotlinx.coroutines.CompletableDeferred<Unit>()
             val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
             val expected = byteArrayOf(4, 5)
@@ -103,7 +103,7 @@ class AttachmentPlaintextResolverTest {
     /** Failed local preparation propagates without silently turning a retained hit into a transfer. */
     @Test
     fun nativeMaterializationFailureNeverAcquiresOrClearsIntent() =
-        runBlocking {
+        runTest {
             val failure = java.io.IOException("local preparation failed")
             val thrown =
                 runCatching {
@@ -122,7 +122,7 @@ class AttachmentPlaintextResolverTest {
     /** Post-load failure closes the native lease just as it closes an Android disk lease. */
     @Test
     fun nativeLeaseBookkeepingFailureDeletesPlaintext() =
-        runBlocking {
+        runTest {
             val file = File.createTempFile("native-retained", ".lease")
             val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
             val failure = CancellationException("caller detached")
@@ -144,7 +144,7 @@ class AttachmentPlaintextResolverTest {
     /** A failed native reopen must not erase the durable request that can retry it. */
     @Test
     fun failedNativeMaterializationPreservesInteractiveIntent() =
-        runBlocking {
+        runTest {
             var cleared = false
             val request = MediaDownloadIntegrationFixture.qualifiedRequest()
 
@@ -164,7 +164,7 @@ class AttachmentPlaintextResolverTest {
     /** Confirms an L1 hit bypasses disk and clears completed interactive intent. */
     @Test
     fun memoryHitSkipsDiskMissAndRepromotionButClearsInteractiveIntent() =
-        runBlocking {
+        runTest {
             val expected = byteArrayOf(1, 9)
             var promoted = false
             var cleared = false
@@ -186,7 +186,7 @@ class AttachmentPlaintextResolverTest {
     /** Confirms small authenticated disk bytes are promoted to L1. */
     @Test
     fun smallDiskBytesArePromotedAndClearInteractiveIntent() =
-        runBlocking {
+        runTest {
             val expected = byteArrayOf(7, 8)
             var promoted: ByteArray? = null
             var cleared = false
@@ -210,7 +210,7 @@ class AttachmentPlaintextResolverTest {
     /** Confirms a large disk lease transfers to the caller without L1 byte promotion. */
     @Test
     fun diskLeaseIsReturnedWithoutByteArrayPromotion() =
-        runBlocking {
+        runTest {
             val file = File.createTempFile("attachment-plaintext", ".lease")
             file.writeBytes(byteArrayOf(1, 2, 3))
             val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
@@ -237,7 +237,7 @@ class AttachmentPlaintextResolverTest {
     /** Confirms post-load bookkeeping failures cannot leak an acquired plaintext lease. */
     @Test
     fun postLoadFailureClosesPendingLease() =
-        runBlocking {
+        runTest {
             val file = File.createTempFile("attachment-plaintext", ".lease")
             val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
             val failure = IllegalStateException("post-load bookkeeping failed")
@@ -260,7 +260,7 @@ class AttachmentPlaintextResolverTest {
     /** Confirms cancellation during dispatcher handoff closes the already-acquired lease. */
     @Test
     fun cancelledDiskHandoffClosesAcquiredLease() =
-        runBlocking {
+        runTest {
             val file = File.createTempFile("attachment-plaintext", ".lease")
             val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
 
@@ -285,7 +285,7 @@ class AttachmentPlaintextResolverTest {
     /** Confirms a true cache miss preserves the bounded byte-oriented download contract. */
     @Test
     fun missIsWrappedAsBoundedBytes() =
-        runBlocking {
+        runTest {
             val expected = byteArrayOf(4, 5, 6)
             var cleared = false
             val resolved =
