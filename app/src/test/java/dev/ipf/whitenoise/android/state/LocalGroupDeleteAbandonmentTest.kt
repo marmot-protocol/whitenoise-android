@@ -22,16 +22,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * #3310 local abandonment through the real Group Details and chat-list controllers: MDK's forget behind the local
  * removal journal, its notices and retries, with no leave or admin mutation.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalGroupDeleteAbandonmentTest {
     private val controllers = mutableListOf<ChatsController>()

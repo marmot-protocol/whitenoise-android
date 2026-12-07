@@ -25,15 +25,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Exercises native Join results and independently delivered confirmation snapshots (#2567). */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class InviteConfirmationReconciliationTest {
     private val owners = InviteAcceptanceOwnerFixtures()

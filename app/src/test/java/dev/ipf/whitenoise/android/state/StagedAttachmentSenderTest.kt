@@ -5,13 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** The composer's staged-attachment send, as offered to senders that do not go through the composer. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
 class StagedAttachmentSenderTest {
     /** An empty shelf is not a send: the caller keeps its text-only path. */
     @Test

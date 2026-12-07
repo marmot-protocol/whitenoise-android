@@ -18,9 +18,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -29,8 +26,6 @@ import java.util.concurrent.TimeUnit
  * Behavioral receipt projection tests; the fake controls persistence failure and exporter capability.
  * Robolectric supplies `android.util.Log` for the controller's debug receipt line.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class UsageDiagnosticsControllerTest {
     /** A replacement Android projection reads the native decision without creating another grant. */
     @Test

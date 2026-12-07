@@ -10,10 +10,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Android-side coverage for #2132 after MarmotKit 0.9.15 made external-signer
@@ -21,9 +17,6 @@ import org.robolectric.annotation.GraphicsMode
  * structured local-cleanup verdict instead of inferring support from signing
  * mode or clearing the active session after an unfinished engine teardown.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34])
 internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture() {
     /** Completed non-destructive sign-out clears geometry only after engine-owned teardown completes. */
     @Test

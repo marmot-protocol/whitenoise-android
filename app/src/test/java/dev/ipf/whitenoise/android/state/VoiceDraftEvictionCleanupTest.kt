@@ -17,15 +17,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 
 /** A persisted eviction retries independently of the origin account's group and notification subscriptions. */
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class VoiceDraftEvictionCleanupTest {
     @get:Rule val folder = TemporaryFolder()
     private val chat = VoiceNoteKey("evicted-account", "ab".repeat(32))

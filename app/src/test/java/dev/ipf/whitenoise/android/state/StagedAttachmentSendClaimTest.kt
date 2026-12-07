@@ -11,13 +11,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Keyboard Send and dictation Send share one claim, so a staged shelf is only ever queued once. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
 class StagedAttachmentSendClaimTest {
     /** A keyboard Send that arrives while a dictation dispatch is held before acceptance queues nothing. */
     @Test

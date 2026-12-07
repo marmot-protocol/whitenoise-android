@@ -30,16 +30,11 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
 /** Polls and stickers sent while replying carry MDK's reply tags and clear only the reply they carried. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
 class ReplyTaggedSendsTest {
     /** The tags match MDK's own text reply, and only a lowercase 32-byte hex event id is accepted. */
     @Test

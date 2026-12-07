@@ -19,9 +19,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * Invariant gate: a conversation opened from search results never spends its initial-read budget queued behind
@@ -31,8 +28,6 @@ import org.robolectric.annotation.Config
  * scanning at all. The conversation timeline open runs its bounded read under the gate, so it starts after the
  * running scan and no new scan starts until the read returns.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class MessageSearchNativeGateCoverageTest {
     /** A cancelled scan keeps the gate until its blocking native call returns; the next scan starts only then. */
     @Test

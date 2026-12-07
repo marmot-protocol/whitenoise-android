@@ -17,9 +17,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -28,8 +25,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * that result (#3718): the baseline version, a page's version and cursor, a later page, and the final comparison
  * version. No handle is closed twice.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class NativeAttachmentHistoryOwnershipTest {
     /** Every native handle the scan opened is closed exactly once, whichever result the cancellation lands on. */
     @Test

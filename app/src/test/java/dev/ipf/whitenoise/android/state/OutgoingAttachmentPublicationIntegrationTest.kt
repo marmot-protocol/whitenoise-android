@@ -22,9 +22,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -32,8 +29,6 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 
 /** Shipping cache waits and native-first reads under a deliberately delayed outgoing publication. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
 class OutgoingAttachmentPublicationIntegrationTest {
     /** Removing the shipping host-cache publication wait makes this probe return a premature miss. */
     @Test
