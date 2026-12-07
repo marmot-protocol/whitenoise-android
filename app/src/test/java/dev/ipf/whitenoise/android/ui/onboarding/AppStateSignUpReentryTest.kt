@@ -32,7 +32,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -46,7 +46,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -86,7 +85,7 @@ class AppStateSignUpReentryTest {
                         assertEquals("created", args!![0])
                         uploads.incrementAndGet()
                         uploadEntered.countDown()
-                        check(uploadRelease.await(10, TimeUnit.SECONDS))
+                        uploadRelease.await()
                         "https://images.example/profile.jpg"
                     }
                     "accountRelayLists" ->
@@ -241,100 +240,101 @@ class AppStateSignUpReentryTest {
 
     /** Ordinary sign-up ends a prepared first-run entry, so a later sign-out returns to Welcome. */
     @Test
-    fun ordinarySignUpEndsPreparedFirstRunEntry() {
-        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
-        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
-        assertEquals("Quiet Otter", f.app.firstRunChats.nickname)
-        f.controller.submit(SignUpProfileDraft("Alice", "About"))
-        idleUntil { f.controller.stage == SignUpStage.Complete }
-        assertEquals("created", f.app.activeAccountRef)
-        assertNull(f.app.firstRunChats.nickname)
-        assertNull(f.app.preferences.getString(FirstRunChats.NICKNAME, null))
-        assertTrue(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
-        assertEquals(1, f.creations.get())
-    }
+    fun ordinarySignUpEndsPreparedFirstRunEntry() =
+        runTest {
+            val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+            f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" }
+            assertEquals("Quiet Otter", f.app.firstRunChats.nickname)
+            f.controller.submit(SignUpProfileDraft("Alice", "About"))
+            idleUntil { f.controller.stage == SignUpStage.Complete }
+            assertEquals("created", f.app.activeAccountRef)
+            assertNull(f.app.firstRunChats.nickname)
+            assertNull(f.app.preferences.getString(FirstRunChats.NICKNAME, null))
+            assertTrue(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
+            assertEquals(1, f.creations.get())
+        }
 
     /** First-run setup publishes its suggested name as an active identity, then ends entry and opens Chats. */
     @Test
-    fun firstRunSetupOpensChatsWithoutAWait() {
-        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
-        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
-        val preferences = f.app.preferences
-        assertTrue(preferences.edit().remove(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY).commit())
-        var savedOwnerAtActivation: String? = null
-        val listener =
-            SharedPreferences.OnSharedPreferenceChangeListener { touched, key ->
-                if (key == WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY) {
-                    savedOwnerAtActivation = touched.getString(FirstRunChats.CREATED, null)
+    fun firstRunSetupOpensChatsWithoutAWait() =
+        runTest {
+            val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+            f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" }
+            val preferences = f.app.preferences
+            assertTrue(preferences.edit().remove(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY).commit())
+            var savedOwnerAtActivation: String? = null
+            val listener =
+                SharedPreferences.OnSharedPreferenceChangeListener { touched, key ->
+                    if (key == WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY) {
+                        savedOwnerAtActivation = touched.getString(FirstRunChats.CREATED, null)
+                    }
                 }
+            preferences.registerOnSharedPreferenceChangeListener(listener)
+            try {
+                f.app.startFirstRunSetup()
+                idleUntil { f.app.firstRunChats.nickname == null }
+            } finally {
+                preferences.unregisterOnSharedPreferenceChangeListener(listener)
             }
-        preferences.registerOnSharedPreferenceChangeListener(listener)
-        try {
-            f.app.startFirstRunSetup()
-            idleUntil { f.app.firstRunChats.nickname == null }
-        } finally {
-            preferences.unregisterOnSharedPreferenceChangeListener(listener)
+            assertEquals(AppPhase.Ready, f.app.phase)
+            assertEquals("created", f.app.activeAccountRef)
+            assertEquals("created", savedOwnerAtActivation)
+            assertTrue(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
+            assertEquals(1, f.creations.get())
+            assertEquals(0, f.readinessReads.get())
         }
-        assertEquals(AppPhase.Ready, f.app.phase)
-        assertEquals("created", f.app.activeAccountRef)
-        assertEquals("created", savedOwnerAtActivation)
-        assertTrue(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
-        assertEquals(1, f.creations.get())
-        assertEquals(0, f.readinessReads.get())
-    }
 
     /** Recreating first-run Chats' Sign in page after a failed setup creates nothing; only Retry would. */
     @Test
-    fun restoredSignInPageNeverStartsFirstRunSetup() {
-        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
-        val setup = f.app.firstRunChats
-        runBlocking {
+    fun restoredSignInPageNeverStartsFirstRunSetup() =
+        runTest {
+            val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+            val setup = f.app.firstRunChats
             setup.prepare(freshInstall = true) { "Quiet Otter" }
             assertFalse(setup.connect { error("Offline") })
+            f.app.dismissProfileSignUp()
+            val restoration = StateRestorationTester(composeRule)
+            restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app) } }
+            composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
+            composeRule.waitForIdle()
+            restoration.emulateSavedInstanceStateRestore()
+            settle()
+            assertEquals(0, f.creations.get())
+            assertFalse(setup.connecting)
+            assertTrue(setup.failed)
         }
-        f.app.dismissProfileSignUp()
-        val restoration = StateRestorationTester(composeRule)
-        restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app) } }
-        composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
-        composeRule.waitForIdle()
-        restoration.emulateSavedInstanceStateRestore()
-        settle()
-        assertEquals(0, f.creations.get())
-        assertFalse(setup.connecting)
-        assertTrue(setup.failed)
-    }
 
     /** First-run Chats and its Sign in page create nothing; the first tap on Share creates the account once. */
     @Test
-    fun firstRunChatsCreatesTheAccountOnlyOnShare() {
-        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
-        val setup = f.app.firstRunChats
-        runBlocking { setup.prepare(freshInstall = true) { "Quiet Otter" } }
-        f.app.dismissProfileSignUp()
-        var back: OnBackPressedDispatcher? = null
-        composeRule.setContent {
-            back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-            WhiteNoiseTheme { OnboardingRoute(f.app) }
+    fun firstRunChatsCreatesTheAccountOnlyOnShare() =
+        runTest {
+            val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+            val setup = f.app.firstRunChats
+            setup.prepare(freshInstall = true) { "Quiet Otter" }
+            f.app.dismissProfileSignUp()
+            var back: OnBackPressedDispatcher? = null
+            composeRule.setContent {
+                back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                WhiteNoiseTheme { OnboardingRoute(f.app) }
+            }
+            composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
+            settle()
+            composeRule.runOnIdle { checkNotNull(back).onBackPressed() }
+            settle()
+            assertEquals(0, f.creations.get())
+            assertFalse(setup.started)
+
+            composeRule.onNodeWithText(context.getString(R.string.first_run_share_contact)).performClick()
+            idleUntil { setup.nickname == null }
+            assertEquals(1, f.creations.get())
+            assertEquals("ShareProfile", setup.pendingAction)
         }
-        composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
-        settle()
-        composeRule.runOnIdle { checkNotNull(back).onBackPressed() }
-        settle()
-        assertEquals(0, f.creations.get())
-        assertFalse(setup.started)
 
-        composeRule.onNodeWithText(context.getString(R.string.first_run_share_contact)).performClick()
-        idleUntil { setup.nickname == null }
-        assertEquals(1, f.creations.get())
-        assertEquals("ShareProfile", setup.pendingAction)
-    }
-
-    /** Gives a wrongly started creation time to reach the native double before a negative assertion. */
+    /** Runs pending main-looper and frame work so a wrongly started setup has set its flags before a negative assertion. */
     private fun settle() {
         repeat(SETTLE_ROUNDS) {
             composeRule.waitForIdle()
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
-            Thread.sleep(10)
         }
     }
 
@@ -443,11 +443,9 @@ class AppStateSignUpReentryTest {
 
     /** Advances the paused main looper, so the wait's poll delays fire, while IO-side adapter work completes. */
     private fun idleUntil(condition: () -> Boolean) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (!condition()) {
-            check(System.nanoTime() < deadline) { "condition not reached" }
+        composeRule.waitUntil(5_000) {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
-            Thread.sleep(10)
+            condition()
         }
     }
 

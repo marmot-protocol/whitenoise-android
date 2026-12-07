@@ -131,7 +131,7 @@ class MarmotRelayPreviewClientTest {
     /** The native owned-cleanup path keeps replacement revisions and proposals intact. */
     @Test
     fun ownedCleanupRejectsReplacementProposal() =
-        runBlocking {
+        runTest {
             val preview = relayPreviewSnapshot()
             val newer = preview.copy(revision = preview.revision + 1uL)
             val calls = mutableListOf<String>()

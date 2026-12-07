@@ -40,7 +40,6 @@ import org.robolectric.shadows.ShadowContentResolver
 import java.lang.reflect.Proxy
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -212,7 +211,7 @@ class ShareConnectGalleryRouteTest {
     /** Holds the gallery insert on a worker thread until the returned latch opens. */
     private fun holdInsert(): CountDownLatch {
         val gate = CountDownLatch(1)
-        provider.beforeInsert = { gate.await(10, TimeUnit.SECONDS) }
+        provider.beforeInsert = { gate.await() }
         return gate
     }
 

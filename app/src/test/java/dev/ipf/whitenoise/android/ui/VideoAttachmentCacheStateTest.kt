@@ -13,8 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,10 +30,6 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class VideoAttachmentCacheStateTest {
-    private companion object {
-        private const val TEST_HANG_GUARD_MS = 30_000L
-    }
-
     @Test
     fun cachedVideoFileIsFoundOnEntry() {
         val context = RuntimeEnvironment.getApplication()
@@ -113,17 +108,17 @@ class VideoAttachmentCacheStateTest {
     }
 
     @Test
-    fun invalidateVideoAttachmentCacheAfterPlaybackFailure_deletesDiskBeforeEvictingPlaintext() {
-        val context = RuntimeEnvironment.getApplication()
-        val messageId = "video-invalidate-success"
-        val reference = mediaReference(mediaType = "video/mp4")
-        val cached =
-            File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-6-1.mp4")
-        cached.writeBytes(byteArrayOf(1, 2, 3))
-        var evictCalled = false
-        var diskGoneBeforeEvict = false
+    fun invalidateVideoAttachmentCacheAfterPlaybackFailure_deletesDiskBeforeEvictingPlaintext() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val messageId = "video-invalidate-success"
+            val reference = mediaReference(mediaType = "video/mp4")
+            val cached =
+                File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-6-1.mp4")
+            cached.writeBytes(byteArrayOf(1, 2, 3))
+            var evictCalled = false
+            var diskGoneBeforeEvict = false
 
-        runBlocking {
             invalidateVideoAttachmentCacheAfterPlaybackFailure(
                 attachmentKey = AttachmentCachePublication.attachmentKey(messageId, 6, reference.sourceEpoch),
                 file = cached,
@@ -131,26 +126,25 @@ class VideoAttachmentCacheStateTest {
                 diskGoneBeforeEvict = cachedVideoAttachmentFile(context, messageId, 6, reference) == null
                 evictCalled = true
             }
+
+            assertTrue(evictCalled)
+            assertTrue(diskGoneBeforeEvict)
+            assertNull(cachedVideoAttachmentFile(context, messageId, 6, reference))
         }
 
-        assertTrue(evictCalled)
-        assertTrue(diskGoneBeforeEvict)
-        assertNull(cachedVideoAttachmentFile(context, messageId, 6, reference))
-    }
-
     @Test
-    fun invalidateVideoAttachmentCacheAfterPlaybackFailure_stillEvictsAndFailsWhenDeleteFails() {
-        val context = RuntimeEnvironment.getApplication()
-        val messageId = "video-invalidate-delete-fail"
-        val reference = mediaReference(mediaType = "video/mp4")
-        val blocked =
-            File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-7-1.mp4")
-        blocked.mkdirs()
-        File(blocked, "child").writeBytes(byteArrayOf(1))
-        var evictCalled = false
+    fun invalidateVideoAttachmentCacheAfterPlaybackFailure_stillEvictsAndFailsWhenDeleteFails() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val messageId = "video-invalidate-delete-fail"
+            val reference = mediaReference(mediaType = "video/mp4")
+            val blocked =
+                File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-7-1.mp4")
+            blocked.mkdirs()
+            File(blocked, "child").writeBytes(byteArrayOf(1))
+            var evictCalled = false
 
-        val failed =
-            runBlocking {
+            val failed =
                 runCatching {
                     invalidateVideoAttachmentCacheAfterPlaybackFailure(
                         attachmentKey = AttachmentCachePublication.attachmentKey(messageId, 7, reference.sourceEpoch),
@@ -159,28 +153,27 @@ class VideoAttachmentCacheStateTest {
                         evictCalled = true
                     }
                 }
-            }
 
-        assertTrue(failed.isFailure)
-        assertTrue(failed.exceptionOrNull() is IOException)
-        // A failed delete still evicts plaintext (and still surfaces the failure).
-        assertTrue(evictCalled)
-        assertTrue(blocked.exists())
-    }
+            assertTrue(failed.isFailure)
+            assertTrue(failed.exceptionOrNull() is IOException)
+            // A failed delete still evicts plaintext (and still surfaces the failure).
+            assertTrue(evictCalled)
+            assertTrue(blocked.exists())
+        }
 
     @Test
-    fun invalidateVideoAttachmentCacheAfterPlaybackFailure_completesEvictionWhenParentCoroutineCancelled() {
-        val context = RuntimeEnvironment.getApplication()
-        val messageId = "video-invalidate-noncancellable"
-        val reference = mediaReference(mediaType = "video/mp4")
-        val cached =
-            File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-8-1.mp4")
-        cached.writeBytes(byteArrayOf(1, 2))
-        val evictStarted = CompletableDeferred<Unit>()
-        val evictContinue = CompletableDeferred<Unit>()
-        var evictFinished = false
+    fun invalidateVideoAttachmentCacheAfterPlaybackFailure_completesEvictionWhenParentCoroutineCancelled() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val messageId = "video-invalidate-noncancellable"
+            val reference = mediaReference(mediaType = "video/mp4")
+            val cached =
+                File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-8-1.mp4")
+            cached.writeBytes(byteArrayOf(1, 2))
+            val evictStarted = CompletableDeferred<Unit>()
+            val evictContinue = CompletableDeferred<Unit>()
+            var evictFinished = false
 
-        runBlocking {
             val job =
                 launch {
                     invalidateVideoAttachmentCacheAfterPlaybackFailure(
@@ -196,11 +189,10 @@ class VideoAttachmentCacheStateTest {
             job.cancel(CancellationException("composer disposed"))
             evictContinue.complete(Unit)
             job.join()
-        }
 
-        assertTrue(evictFinished)
-        assertNull(cachedVideoAttachmentFile(context, messageId, 8, reference))
-    }
+            assertTrue(evictFinished)
+            assertNull(cachedVideoAttachmentFile(context, messageId, 8, reference))
+        }
 
     @Test
     fun quicktimeVideoUsesStableMovCacheSlot() {
@@ -234,95 +226,91 @@ class VideoAttachmentCacheStateTest {
     }
 
     @Test
-    fun staleEpochInvalidationDoesNotDeleteNewerEpochCacheFile() {
-        val context = RuntimeEnvironment.getApplication()
-        val messageId = "video-stale-epoch-callback"
-        val oldEpoch = mediaReference(mediaType = "video/mp4", sourceEpoch = 1uL)
-        val newEpoch = mediaReference(mediaType = "video/mp4", sourceEpoch = 2uL)
-        val staleFile = videoAttachmentCacheFileForTests(context, messageId, 4, oldEpoch)
-        val currentFile = videoAttachmentCacheFileForTests(context, messageId, 4, newEpoch)
-        staleFile.parentFile?.mkdirs()
-        currentFile.writeBytes(byteArrayOf(4, 5, 6))
+    fun staleEpochInvalidationDoesNotDeleteNewerEpochCacheFile() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val messageId = "video-stale-epoch-callback"
+            val oldEpoch = mediaReference(mediaType = "video/mp4", sourceEpoch = 1uL)
+            val newEpoch = mediaReference(mediaType = "video/mp4", sourceEpoch = 2uL)
+            val staleFile = videoAttachmentCacheFileForTests(context, messageId, 4, oldEpoch)
+            val currentFile = videoAttachmentCacheFileForTests(context, messageId, 4, newEpoch)
+            staleFile.parentFile?.mkdirs()
+            currentFile.writeBytes(byteArrayOf(4, 5, 6))
 
-        runBlocking {
             invalidateVideoAttachmentCacheAfterPlaybackFailure(
                 attachmentKey = AttachmentCachePublication.attachmentKey(messageId, 4, oldEpoch.sourceEpoch),
                 file = staleFile,
             ) {}
+
+            assertFalse(staleFile.exists())
+            assertEquals(currentFile, cachedVideoAttachmentFile(context, messageId, 4, newEpoch))
         }
 
-        assertFalse(staleFile.exists())
-        assertEquals(currentFile, cachedVideoAttachmentFile(context, messageId, 4, newEpoch))
-    }
-
     @Test
-    fun samePathWaiterAwaitsActiveMaterializationDespitePartialCacheFile() {
-        runBlocking {
-            withTimeout(TEST_HANG_GUARD_MS) {
-                val context = RuntimeEnvironment.getApplication()
-                val messageId = "video-single-flight-waiter-${System.nanoTime()}"
-                val attachmentIndex = 1
-                val reference = mediaReference(mediaType = "video/mp4")
-                val cacheFile =
-                    videoAttachmentCacheFileForTests(context, messageId, attachmentIndex, reference)
-                cacheFile.parentFile?.mkdirs()
-                cacheFile.delete()
+    fun samePathWaiterAwaitsActiveMaterializationDespitePartialCacheFile() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val messageId = "video-single-flight-waiter"
+            val attachmentIndex = 1
+            val reference = mediaReference(mediaType = "video/mp4")
+            val cacheFile =
+                videoAttachmentCacheFileForTests(context, messageId, attachmentIndex, reference)
+            cacheFile.parentFile?.mkdirs()
+            cacheFile.delete()
 
-                val fullBytes = ByteArray(128) { (it + 1).toByte() }
-                val partialBytes = fullBytes.copyOfRange(0, 16)
-                val downloadEntered = CompletableDeferred<Unit>()
-                val releaseDownload = CompletableDeferred<Unit>()
+            val fullBytes = ByteArray(128) { (it + 1).toByte() }
+            val partialBytes = fullBytes.copyOfRange(0, 16)
+            val downloadEntered = CompletableDeferred<Unit>()
+            val releaseDownload = CompletableDeferred<Unit>()
 
-                val owner =
+            val owner =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    materializeVideoAttachment(
+                        context = context,
+                        messageIdHex = messageId,
+                        attachmentIndex = attachmentIndex,
+                        reference = reference,
+                        resolveBytes = {
+                            downloadEntered.complete(Unit)
+                            releaseDownload.await()
+                            fullBytes
+                        },
+                    )
+                }
+            try {
+                downloadEntered.await()
+
+                cacheFile.writeBytes(partialBytes)
+                assertEquals(partialBytes.size.toLong(), cacheFile.length())
+                assertEquals(cacheFile, cachedVideoAttachmentFile(context, messageId, attachmentIndex, reference))
+
+                val waiter =
                     async(start = CoroutineStart.UNDISPATCHED) {
                         materializeVideoAttachment(
                             context = context,
                             messageIdHex = messageId,
                             attachmentIndex = attachmentIndex,
                             reference = reference,
-                            resolveBytes = {
-                                downloadEntered.complete(Unit)
-                                releaseDownload.await()
-                                fullBytes
-                            },
+                            resolveBytes = { error("waiter must join the owner's flight") },
                         )
                     }
-                try {
-                    downloadEntered.await()
 
-                    cacheFile.writeBytes(partialBytes)
-                    assertEquals(partialBytes.size.toLong(), cacheFile.length())
-                    assertEquals(cacheFile, cachedVideoAttachmentFile(context, messageId, attachmentIndex, reference))
+                assertFalse(
+                    "same-path waiter must not return a partial cache file while materialization is in flight",
+                    waiter.isCompleted,
+                )
 
-                    val waiter =
-                        async(start = CoroutineStart.UNDISPATCHED) {
-                            materializeVideoAttachment(
-                                context = context,
-                                messageIdHex = messageId,
-                                attachmentIndex = attachmentIndex,
-                                reference = reference,
-                                resolveBytes = { error("waiter must join the owner's flight") },
-                            )
-                        }
-
-                    assertFalse(
-                        "same-path waiter must not return a partial cache file while materialization is in flight",
-                        waiter.isCompleted,
-                    )
-
-                    releaseDownload.complete(Unit)
-                    val ownerFile = owner.await()
-                    val waiterFile = waiter.await()
-                    assertArrayEquals(fullBytes, ownerFile.readBytes())
-                    assertArrayEquals(fullBytes, waiterFile.readBytes())
-                    assertEquals(fullBytes.size.toLong(), waiterFile.length())
-                } finally {
-                    releaseDownload.complete(Unit)
-                    cacheFile.delete()
-                }
+                releaseDownload.complete(Unit)
+                val ownerFile = owner.await()
+                val waiterFile = waiter.await()
+                assertArrayEquals(fullBytes, ownerFile.readBytes())
+                assertArrayEquals(fullBytes, waiterFile.readBytes())
+                assertEquals(fullBytes.size.toLong(), waiterFile.length())
+            } finally {
+                releaseDownload.complete(Unit)
+                cacheFile.delete()
             }
         }
-    }
 
     private fun mediaReference(
         mediaType: String,

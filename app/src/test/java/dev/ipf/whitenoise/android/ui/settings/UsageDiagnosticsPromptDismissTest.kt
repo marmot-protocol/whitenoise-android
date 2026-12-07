@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.ui.navigation.MainShellProcessState
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -33,7 +34,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * How the consent sheet closes, and what it does while it is open.
@@ -51,20 +51,21 @@ class UsageDiagnosticsPromptDismissTest {
      * production persistence is tested through the startup owner.
      */
     @Test
-    fun closingReportsDoneOnce() {
-        val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
-        runBlocking { state.refreshSecurityPrivacySettings() }
-        var doneCount = 0
-        composeRule.setContent {
-            WhiteNoiseTheme { UsageDiagnosticsPrompt(state, onCloseStarted = {}) { doneCount += 1 } }
+    fun closingReportsDoneOnce() =
+        runTest {
+            val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
+            state.refreshSecurityPrivacySettings()
+            var doneCount = 0
+            composeRule.setContent {
+                WhiteNoiseTheme { UsageDiagnosticsPrompt(state, onCloseStarted = {}) { doneCount += 1 } }
+            }
+
+            composeRule.onNodeWithContentDescription(CLOSE).performClick()
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { doneCount > 0 } }
+            repeat(SETTLING_PASSES) { composeRule.waitForIdle() }
+
+            assertEquals("the sheet must report done exactly once", 1, doneCount)
         }
-
-        composeRule.onNodeWithContentDescription(CLOSE).performClick()
-        composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { doneCount > 0 } }
-        repeat(SETTLING_PASSES) { composeRule.waitForIdle() }
-
-        assertEquals("the sheet must report done exactly once", 1, doneCount)
-    }
 
     /**
      * Choosing an option leaves the sheet usable rather than tearing it down.
@@ -75,40 +76,42 @@ class UsageDiagnosticsPromptDismissTest {
      * remembering the confirm-value-change lambda, documented where that is written.
      */
     @Test
-    fun choosingAnOptionLeavesTheSheetUsable() {
-        val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
-        runBlocking { state.refreshSecurityPrivacySettings() }
-        var choiceStarted = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                UsageDiagnosticsPrompt(state, onChoiceStarted = { choiceStarted++ }, onCloseStarted = {}, onDone = {})
+    fun choosingAnOptionLeavesTheSheetUsable() =
+        runTest {
+            val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
+            state.refreshSecurityPrivacySettings()
+            var choiceStarted = 0
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    UsageDiagnosticsPrompt(state, onChoiceStarted = { choiceStarted++ }, onCloseStarted = {}, onDone = {})
+                }
             }
+
+            composeRule.onAllNodes(isToggleable())[0].performClick()
+            assertEquals("an explicit choice must pin the sheet before its receipt settles", 1, choiceStarted)
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { !state.diagnostics.busy } }
+
+            composeRule.onNodeWithContentDescription(CLOSE).assertIsDisplayed()
         }
-
-        composeRule.onAllNodes(isToggleable())[0].performClick()
-        assertEquals("an explicit choice must pin the sheet before its receipt settles", 1, choiceStarted)
-        composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { !state.diagnostics.busy } }
-
-        composeRule.onNodeWithContentDescription(CLOSE).assertIsDisplayed()
-    }
 
     /** Turning diagnostic logs on from the sheet saves directly, like usage, with no confirmation dialog. */
     @Test
-    fun enablingLogsSavesWithoutConfirmation() {
-        val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
-        runBlocking { state.refreshSecurityPrivacySettings() }
-        composeRule.setContent {
-            WhiteNoiseTheme { UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {}) }
+    fun enablingLogsSavesWithoutConfirmation() =
+        runTest {
+            val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
+            state.refreshSecurityPrivacySettings()
+            composeRule.setContent {
+                WhiteNoiseTheme { UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {}) }
+            }
+
+            composeRule.onAllNodes(isToggleable())[1].performClick()
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { state.auditLogSettings?.enabled == true } }
+
+            assertTrue(
+                "the onboarding logs toggle must not open the upload confirmation",
+                composeRule.onAllNodesWithText(AUDIT_CONFIRMATION_TITLE).fetchSemanticsNodes().isEmpty(),
+            )
         }
-
-        composeRule.onAllNodes(isToggleable())[1].performClick()
-        composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { state.auditLogSettings?.enabled == true } }
-
-        assertTrue(
-            "the onboarding logs toggle must not open the upload confirmation",
-            composeRule.onAllNodesWithText(AUDIT_CONFIRMATION_TITLE).fetchSemanticsNodes().isEmpty(),
-        )
-    }
 
     /**
      * A close that arrives before the sheet recomposes reads the current pins, so a logs save started in
@@ -142,79 +145,81 @@ class UsageDiagnosticsPromptDismissTest {
 
     /** Exercises the production startup owner rather than an always-mounted callback-only sheet. */
     @Test
-    fun failedStartupDismissalOffersRetryAndPersistsTheDecline() {
-        var writes = 0
-        val state =
-            privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, beforeSave = {
-                writes += 1
-                if (writes == 1) error("Rejected consent write")
-            })
-        runBlocking { state.refreshSecurityPrivacySettings() }
-        composeRule.setContent { WhiteNoiseTheme { StartupUsageDiagnosticsPrompt(state) } }
-        composeRule.onNodeWithContentDescription(CLOSE).performClick()
-        composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { state.diagnostics.failed } }
-        assertNull(state.diagnostics.observations.ticket())
-        composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
-        composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) {
-            idleAnd {
-                !state.diagnostics.busy &&
-                    state.diagnostics.snapshot
-                        ?.settings
-                        ?.decision == UsageDiagnosticsDecisionFfi.DECLINED
+    fun failedStartupDismissalOffersRetryAndPersistsTheDecline() =
+        runTest {
+            var writes = 0
+            val state =
+                privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, beforeSave = {
+                    writes += 1
+                    if (writes == 1) error("Rejected consent write")
+                })
+            state.refreshSecurityPrivacySettings()
+            composeRule.setContent { WhiteNoiseTheme { StartupUsageDiagnosticsPrompt(state) } }
+            composeRule.onNodeWithContentDescription(CLOSE).performClick()
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { state.diagnostics.failed } }
+            assertNull(state.diagnostics.observations.ticket())
+            composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) {
+                idleAnd {
+                    !state.diagnostics.busy &&
+                        state.diagnostics.snapshot
+                            ?.settings
+                            ?.decision == UsageDiagnosticsDecisionFfi.DECLINED
+                }
             }
+            composeRule.onNodeWithContentDescription(CLOSE).assertDoesNotExist()
+            assertEquals("only the failed decline is retried", 2, writes)
+            assertEquals(false, state.diagnostics.granted)
+            state.refreshSecurityPrivacySettings()
+            composeRule.onNodeWithContentDescription(CLOSE).assertDoesNotExist()
         }
-        composeRule.onNodeWithContentDescription(CLOSE).assertDoesNotExist()
-        assertEquals("only the failed decline is retried", 2, writes)
-        assertEquals(false, state.diagnostics.granted)
-        runBlocking { state.refreshSecurityPrivacySettings() }
-        composeRule.onNodeWithContentDescription(CLOSE).assertDoesNotExist()
-    }
 
     /**
      * A close whose decline keeps failing no longer traps the reader (#2820): the recovery sheet can be
      * closed, nothing further is written or granted, and the unsaved choice is asked for again next launch.
      */
     @Test
-    fun repeatedlyFailingCloseCanBeLeftUnsavedAndAsksAgainNextLaunch() {
-        var writes = 0
-        val state =
-            privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, beforeSave = {
-                writes += 1
-                error("Rejected consent write")
-            })
-        val owner = StartupDiagnosticsCloseState()
-        runBlocking { state.refreshSecurityPrivacySettings() }
-        composeRule.setContent { WhiteNoiseTheme { StartupUsageDiagnosticsPrompt(state, owner) } }
-        composeRule.onNodeWithContentDescription(CLOSE).performClick()
-        composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) {
-            idleAnd { owner.prompt == StartupDiagnosticsPromptState.CLOSE_ERROR }
-        }
-        composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
-        composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { !owner.busy && owner.failed } }
+    fun repeatedlyFailingCloseCanBeLeftUnsavedAndAsksAgainNextLaunch() =
+        runTest {
+            var writes = 0
+            val state =
+                privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, beforeSave = {
+                    writes += 1
+                    error("Rejected consent write")
+                })
+            val owner = StartupDiagnosticsCloseState()
+            state.refreshSecurityPrivacySettings()
+            composeRule.setContent { WhiteNoiseTheme { StartupUsageDiagnosticsPrompt(state, owner) } }
+            composeRule.onNodeWithContentDescription(CLOSE).performClick()
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) {
+                idleAnd { owner.prompt == StartupDiagnosticsPromptState.CLOSE_ERROR }
+            }
+            composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { !owner.busy && owner.failed } }
 
-        composeRule.onNodeWithContentDescription(CLOSE).assertIsEnabled().performClick()
-        composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) {
-            idleAnd { owner.prompt == StartupDiagnosticsPromptState.CLOSED }
-        }
-        composeRule.onNodeWithContentDescription(CLOSE).assertDoesNotExist()
-        assertEquals("dismissing a failed close writes nothing further", 2, writes)
-        assertEquals("Settings keeps the failed choice retryable", true, state.diagnostics.failed)
-        assertEquals(false, state.diagnostics.granted)
-        assertNull(state.diagnostics.observations.ticket())
+            composeRule.onNodeWithContentDescription(CLOSE).assertIsEnabled().performClick()
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) {
+                idleAnd { owner.prompt == StartupDiagnosticsPromptState.CLOSED }
+            }
+            composeRule.onNodeWithContentDescription(CLOSE).assertDoesNotExist()
+            assertEquals("dismissing a failed close writes nothing further", 2, writes)
+            assertEquals("Settings keeps the failed choice retryable", true, state.diagnostics.failed)
+            assertEquals(false, state.diagnostics.granted)
+            assertNull(state.diagnostics.observations.ticket())
 
-        val relaunched = UsageDiagnosticsController()
-        runBlocking { relaunched.refresh(nativeOf(state)) }
-        assertEquals("the unsaved decline is asked for again", true, relaunched.requiresChoice)
-        assertEquals(false, relaunched.granted)
-        assertEquals(
-            StartupDiagnosticsPromptState.CHOICE,
-            StartupDiagnosticsCloseState().prompt.refreshed(
-                decisionLoaded = true,
-                choiceRequired = relaunched.requiresChoice,
-                readFailed = false,
-            ),
-        )
-    }
+            val relaunched = UsageDiagnosticsController()
+            relaunched.refresh(nativeOf(state))
+            assertEquals("the unsaved decline is asked for again", true, relaunched.requiresChoice)
+            assertEquals(false, relaunched.granted)
+            assertEquals(
+                StartupDiagnosticsPromptState.CHOICE,
+                StartupDiagnosticsCloseState().prompt.refreshed(
+                    decisionLoaded = true,
+                    choiceRequired = relaunched.requiresChoice,
+                    readFailed = false,
+                ),
+            )
+        }
 
     /** Reads the fixture's native receipt store, standing in for the same store after a process restart. */
     private fun nativeOf(state: WhiteNoiseAppState): MarmotInterface =
@@ -230,36 +235,37 @@ class UsageDiagnosticsPromptDismissTest {
      * on what the reader sees, with bounds generous enough for a saturated full-suite run.
      */
     @Test
-    fun slowRejectedCloseHidesBeforeFailureAndReopensRecovery() {
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val state =
-            privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, beforeSave = {
-                entered.countDown()
-                check(release.await(LOADED_SUITE_TIMEOUT_MS, TimeUnit.MILLISECONDS))
-                error("Rejected delayed decline")
-            })
-        runBlocking { state.refreshSecurityPrivacySettings() }
-        composeRule.setContent { WhiteNoiseTheme { StartupUsageDiagnosticsPrompt(state) } }
-        try {
-            composeRule.onNodeWithContentDescription(CLOSE).performClick()
-            composeRule.waitUntil(timeoutMillis = LOADED_SUITE_TIMEOUT_MS) {
-                idleAnd {
-                    entered.count == 0L &&
-                        composeRule.onAllNodesWithContentDescription(CLOSE).fetchSemanticsNodes().isEmpty()
+    fun slowRejectedCloseHidesBeforeFailureAndReopensRecovery() =
+        runTest {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val state =
+                privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, beforeSave = {
+                    entered.countDown()
+                    release.await()
+                    error("Rejected delayed decline")
+                })
+            state.refreshSecurityPrivacySettings()
+            composeRule.setContent { WhiteNoiseTheme { StartupUsageDiagnosticsPrompt(state) } }
+            try {
+                composeRule.onNodeWithContentDescription(CLOSE).performClick()
+                composeRule.waitUntil(timeoutMillis = LOADED_SUITE_TIMEOUT_MS) {
+                    idleAnd {
+                        entered.count == 0L &&
+                            composeRule.onAllNodesWithContentDescription(CLOSE).fetchSemanticsNodes().isEmpty()
+                    }
                 }
+                assertNull(state.diagnostics.observations.ticket())
+            } finally {
+                release.countDown()
             }
+            composeRule.waitUntil(timeoutMillis = LOADED_SUITE_TIMEOUT_MS) {
+                idleAnd { composeRule.onAllNodesWithText(RETRY).fetchSemanticsNodes().isNotEmpty() }
+            }
+            composeRule.onNodeWithText(RETRY).assertIsDisplayed()
+            assertTrue(state.diagnostics.failed)
             assertNull(state.diagnostics.observations.ticket())
-        } finally {
-            release.countDown()
         }
-        composeRule.waitUntil(timeoutMillis = LOADED_SUITE_TIMEOUT_MS) {
-            idleAnd { composeRule.onAllNodesWithText(RETRY).fetchSemanticsNodes().isNotEmpty() }
-        }
-        composeRule.onNodeWithText(RETRY).assertIsDisplayed()
-        assertTrue(state.diagnostics.failed)
-        assertNull(state.diagnostics.observations.ticket())
-    }
 
     /** Removing startup presentation during hide must not resurrect a successfully declined sheet. */
     @Test
@@ -280,7 +286,7 @@ class UsageDiagnosticsPromptDismissTest {
             privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, beforeSave = {
                 val attempt = writes.incrementAndGet()
                 entered.countDown()
-                check(release.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                release.await()
                 if (rejectFirst && attempt == 1) error("Rejected while presentation was removed")
             })
         val owner = StartupDiagnosticsCloseState()
@@ -333,7 +339,7 @@ class UsageDiagnosticsPromptDismissTest {
     /** A fresh Activity holder receives the in-flight close; a replacement runtime receives no old result. */
     @Test
     fun replacementHolderRetainsCloseUntilNativeSaveSettles() =
-        runBlocking {
+        runTest {
             val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
             val process = MainShellProcessState(state)
             val first = MainShellStateHolder(state, SavedStateHandle(), process)

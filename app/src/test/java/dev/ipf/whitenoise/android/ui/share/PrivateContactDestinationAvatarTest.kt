@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -51,58 +52,60 @@ class PrivateContactDestinationAvatarTest {
 
     /** The shared group renderer rejects a mismatched private handle even if a caller supplies one. */
     @Test
-    fun groupAvatarRejectsAnActiveAccountHandleForAnotherOwner() {
-        val appState = emptyAppState(accounts = accounts(), activeAccountRef = "a")
-        appState.contactPictureStore.save(
-            "a",
-            contact,
-            "",
-            "",
-            ContactPictureChange.Replace(contactPicturePng(Color.RED)),
-        ) {
-            true
-        }
-        val source = checkNotNull(appState.contactAvatarSource(contact, "a"))
-        runBlocking { AvatarImageLoader.load(source) }
-        rule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.testTag("wrong-owner")) {
-                    GroupAvatar(appState, group("group"), "Contact", contact, 48.dp, source, accountRef = "b")
+    fun groupAvatarRejectsAnActiveAccountHandleForAnotherOwner() =
+        runTest {
+            val appState = emptyAppState(accounts = accounts(), activeAccountRef = "a")
+            appState.contactPictureStore.save(
+                "a",
+                contact,
+                "",
+                "",
+                ContactPictureChange.Replace(contactPicturePng(Color.RED)),
+            ) {
+                true
+            }
+            val source = checkNotNull(appState.contactAvatarSource(contact, "a"))
+            AvatarImageLoader.load(source)
+            rule.setContent {
+                WhiteNoiseTheme {
+                    Box(Modifier.testTag("wrong-owner")) {
+                        GroupAvatar(appState, group("group"), "Contact", contact, 48.dp, source, accountRef = "b")
+                    }
                 }
             }
+            rule.waitForIdle()
+            assertEquals(0, colorPixels("wrong-owner", Color.RED))
         }
-        rule.waitForIdle()
-        assertEquals(0, colorPixels("wrong-owner", Color.RED))
-    }
 
     /** A captured handle loses display authority when its selected local account is signed out. */
     @Test
-    fun signedOutDestinationRejectsItsCapturedPrivateHandle() {
-        val owners = accounts().map { if (it.label == "b") it.copy(signedOut = true) else it }
-        val appState = emptyAppState(accounts = owners, activeAccountRef = "a")
-        appState.contactPictureStore.save(
-            "b",
-            contact,
-            "",
-            "",
-            ContactPictureChange.Replace(contactPicturePng(Color.BLUE)),
-        ) {
-            true
-        }
-        val source =
-            PrivateContactAvatarLoader.source(checkNotNull(appState.contactPictureStore.reference("b", contact)), null)
-        runBlocking { PrivateContactAvatarLoader.load(source, "b") }
-        rule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.testTag("signed-out-owner")) {
-                    GroupAvatar(appState, group("group"), "Contact", contact, 48.dp, source, accountRef = "b")
+    fun signedOutDestinationRejectsItsCapturedPrivateHandle() =
+        runTest {
+            val owners = accounts().map { if (it.label == "b") it.copy(signedOut = true) else it }
+            val appState = emptyAppState(accounts = owners, activeAccountRef = "a")
+            appState.contactPictureStore.save(
+                "b",
+                contact,
+                "",
+                "",
+                ContactPictureChange.Replace(contactPicturePng(Color.BLUE)),
+            ) {
+                true
+            }
+            val source =
+                PrivateContactAvatarLoader.source(checkNotNull(appState.contactPictureStore.reference("b", contact)), null)
+            PrivateContactAvatarLoader.load(source, "b")
+            rule.setContent {
+                WhiteNoiseTheme {
+                    Box(Modifier.testTag("signed-out-owner")) {
+                        GroupAvatar(appState, group("group"), "Contact", contact, 48.dp, source, accountRef = "b")
+                    }
                 }
             }
+            rule.waitForIdle()
+            assertEquals(0, colorPixels("signed-out-owner", Color.BLUE))
+            assertNull(appState.contactAvatarSource(contact, "b"))
         }
-        rule.waitForIdle()
-        assertEquals(0, colorPixels("signed-out-owner", Color.BLUE))
-        assertNull(appState.contactAvatarSource(contact, "b"))
-    }
 
     /** Retires only this Robolectric fixture's process-local image caches. */
     @After

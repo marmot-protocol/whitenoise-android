@@ -26,6 +26,7 @@ import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,7 +64,7 @@ class SharedMediaDateJumpTest {
     /** Each filter offers only the days its own grid contains, and a loaded page adds its days. */
     @Test
     fun filtersAndPagesChangeTheSelectableDays() =
-        runBlocking {
+        runTest {
             val video = AttachmentCategoryFfi.VIDEO
             val tiles = attachmentLibraryTiles(listOf(entry(1, NOV), entry(2, SEP, video), entry(3, MAY_2022)), null)
             assertEquals(setOf(DAY_NOV, DAY_MAY_2022), tiles.imageSections.mediaDays())
@@ -82,28 +83,29 @@ class SharedMediaDateJumpTest {
 
     /** The calendar opens on the viewed day, refuses empty days, and Show moves the grid with no history read. */
     @Test
-    fun chosenDayIsShownWithoutHistoryRead() {
-        val rows = (1..10).map { entry(it, NOV) } + (11..40).map { entry(it, NOV_10) } + entry(41, SEP)
-        val source = GroupAttachmentFixture(rows, size = 60)
-        val pager = GroupAttachmentPager(source)
-        runBlocking { pager.refresh() }
-        lateinit var grid: LazyGridState
-        var loadMoreRequests = 0
-        composeRule.setContent { WhiteNoiseTheme { grid = DateJumpHarness(pager.state) { loadMoreRequests++ } } }
-        composeRule
-            .onNodeWithTag("shared.date.jump")
-            .assertContentDescriptionEquals("Jump to date")
-            .performClick()
-        composeRule.onNode(hasText("November 12, 2023", substring = true)).assertIsNotEnabled()
-        val reads = source.calls
-        composeRule.onNode(hasText("November 10, 2023", substring = true)).performClick()
-        composeRule.onNodeWithTag("shared.date.show").performClick()
-        composeRule.waitForIdle()
-        assertInTopRow(grid, 11)
-        assertEquals(reads, source.calls)
-        assertEquals(0, loadMoreRequests)
-        pager.close()
-    }
+    fun chosenDayIsShownWithoutHistoryRead() =
+        runTest {
+            val rows = (1..10).map { entry(it, NOV) } + (11..40).map { entry(it, NOV_10) } + entry(41, SEP)
+            val source = GroupAttachmentFixture(rows, size = 60)
+            val pager = GroupAttachmentPager(source)
+            pager.refresh()
+            lateinit var grid: LazyGridState
+            var loadMoreRequests = 0
+            composeRule.setContent { WhiteNoiseTheme { grid = DateJumpHarness(pager.state) { loadMoreRequests++ } } }
+            composeRule
+                .onNodeWithTag("shared.date.jump")
+                .assertContentDescriptionEquals("Jump to date")
+                .performClick()
+            composeRule.onNode(hasText("November 12, 2023", substring = true)).assertIsNotEnabled()
+            val reads = source.calls
+            composeRule.onNode(hasText("November 10, 2023", substring = true)).performClick()
+            composeRule.onNodeWithTag("shared.date.show").performClick()
+            composeRule.waitForIdle()
+            assertInTopRow(grid, 11)
+            assertEquals(reads, source.calls)
+            assertEquals(0, loadMoreRequests)
+            pager.close()
+        }
 
     /** A day too close to the end to reach the top still ends with its tiles on screen. */
     @Test

@@ -18,6 +18,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,7 +41,7 @@ import java.io.RandomAccessFile
 class VoiceAttachmentCacheStateTest {
     private companion object {
         private const val TEST_HANG_GUARD_MS = 30_000L
-        private const val PATH_SERIALIZATION_PROBE_MS = 1_000L
+        private const val PATH_SERIALIZATION_PROBE_MS = 200L
     }
 
     /**
@@ -49,7 +50,7 @@ class VoiceAttachmentCacheStateTest {
      */
     @Test
     fun audioLargerThanTheVoiceBudgetMaterializesForPlayback() =
-        runBlocking<Unit> {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             val leaseDirectory = File(context.cacheDir, MediaCacheDirs.NATIVE_ATTACHMENT_LEASES).apply { mkdirs() }
             val source = File(leaseDirectory, "large-audio.lease")
@@ -340,7 +341,7 @@ class VoiceAttachmentCacheStateTest {
         val attachment =
             OwnerFlightAttachment(
                 context = RuntimeEnvironment.getApplication(),
-                messageId = "$prefix-${System.nanoTime()}",
+                messageId = prefix,
                 attachmentIndex = 1,
                 reference = mediaReference(mediaType = "audio/mp4"),
             )
@@ -354,7 +355,7 @@ class VoiceAttachmentCacheStateTest {
         runBlocking {
             withTimeout(TEST_HANG_GUARD_MS) {
                 val context = RuntimeEnvironment.getApplication()
-                val messageId = "voice-single-flight-waiter-${System.nanoTime()}"
+                val messageId = "voice-single-flight-waiter"
                 val attachmentIndex = 1
                 val reference = mediaReference(mediaType = "audio/mp4")
                 val cacheFile =

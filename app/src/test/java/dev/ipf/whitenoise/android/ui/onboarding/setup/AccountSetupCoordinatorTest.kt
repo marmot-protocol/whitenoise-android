@@ -9,7 +9,7 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,7 +26,7 @@ class AccountSetupCoordinatorTest {
     /** One unreadable checkpoint fails closed without hiding valid states for sibling accounts. */
     @Test
     fun setupReadFailuresStayAccountScopedAndFailClosed() =
-        runBlocking {
+        runTest {
             val accounts = listOf("recovery", "pending", "broken-recovery", "broken-snapshot", "ready").map(::account)
             val appState = appState(accounts, setupMarmot())
 
@@ -44,7 +44,7 @@ class AccountSetupCoordinatorTest {
     /** A transient startup failure cannot bypass a recovery marker discovered at activation time. */
     @Test
     fun activationRechecksRecoveryAfterStartupReadFailure() =
-        runBlocking {
+        runTest {
             val account = account("flaky-recovery")
             var recoveryReads = 0
             val appState =
@@ -73,7 +73,7 @@ class AccountSetupCoordinatorTest {
     /** A repeated recovery-status failure keeps ordinary account activation blocked. */
     @Test
     fun activationFailsClosedWhileRecoveryReadIsUnavailable() =
-        runBlocking {
+        runTest {
             val account = account("unreadable-recovery")
             val appState =
                 appState(

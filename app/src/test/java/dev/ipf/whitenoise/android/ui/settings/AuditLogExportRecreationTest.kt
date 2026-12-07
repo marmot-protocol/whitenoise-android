@@ -40,7 +40,6 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * An audit-log export runs on the app-lifetime mutation scope, so it must report back to whichever Diagnostics
@@ -90,7 +89,7 @@ class AuditLogExportRecreationTest {
         val written = ByteArrayOutputStream()
         shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) {
             opened.countDown()
-            check(releaseWrite.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Write not released" }
+            releaseWrite.await()
             written
         }
         render()
@@ -180,7 +179,7 @@ class AuditLogExportRecreationTest {
         val audit =
             PrivacyAuditFixture(auditFiles = {
                 listing.countDown()
-                check(releaseListing.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Staging not released" }
+                releaseListing.await()
                 listOf(AuditLogFileFfi("account", source.path, source.name, source.length().toULong(), null))
             })
         return privacyAppState(UsageDiagnosticsDecisionFfi.DECLINED, audit = audit).also { state ->

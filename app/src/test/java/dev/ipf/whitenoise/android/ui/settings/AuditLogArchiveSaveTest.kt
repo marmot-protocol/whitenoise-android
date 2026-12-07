@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,7 +23,7 @@ class AuditLogArchiveSaveTest {
     /** A successful save streams the archive through to the selected document unchanged. */
     @Test
     fun saveWritesTheWholeArchiveToTheSelectedDocument() =
-        runBlocking {
+        runTest {
             val bytes = ByteArray(BYTES_LARGER_THAN_ONE_BUFFER) { (it % BYTE_RANGE).toByte() }
             val archive = temporaryFolder.newFile("export.zip").apply { writeBytes(bytes) }
             val destination = ByteArrayOutputStream()
@@ -38,7 +38,7 @@ class AuditLogArchiveSaveTest {
     /** A provider that refuses to open a stream fails the save and discards the destination. */
     @Test
     fun saveDiscardsWhenTheProviderOpensNoStream() =
-        runBlocking {
+        runTest {
             val archive = temporaryFolder.newFile("export.zip").apply { writeText("body") }
             var discarded = false
 
@@ -54,7 +54,7 @@ class AuditLogArchiveSaveTest {
     /** A write that fails part-way discards the incomplete document rather than leaving it. */
     @Test
     fun saveDiscardsAnIncompleteDocumentWhenWritingFails() =
-        runBlocking {
+        runTest {
             val archive =
                 temporaryFolder.newFile("export.zip").apply {
                     writeBytes(ByteArray(BYTES_LARGER_THAN_ONE_BUFFER))
@@ -90,7 +90,7 @@ class AuditLogArchiveSaveTest {
      */
     @Test
     fun saveReportsTheSaveFailureEvenWhenCleanupAlsoFails() =
-        runBlocking {
+        runTest {
             val archive = temporaryFolder.newFile("export.zip").apply { writeText("body") }
             var attemptedCleanup = false
 

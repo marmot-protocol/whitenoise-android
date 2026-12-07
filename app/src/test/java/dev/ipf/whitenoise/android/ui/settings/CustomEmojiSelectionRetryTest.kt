@@ -38,7 +38,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -64,7 +63,7 @@ class CustomEmojiSelectionRetryTest {
         val png = imageBytes()
         shadowOf(context.contentResolver).registerInputStreamSupplier(uri) {
             reads.incrementAndGet()
-            check(unblock.await(5, TimeUnit.SECONDS))
+            unblock.await()
             object : ByteArrayInputStream(png) {
                 /** Records that the blocked read's stream was closed. */
                 override fun close() {

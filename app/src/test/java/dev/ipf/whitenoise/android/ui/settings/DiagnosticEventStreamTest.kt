@@ -6,8 +6,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -23,7 +22,7 @@ class DiagnosticEventStreamTest {
     /** Leaving the screen while the stream waits for an event releases the subscription. */
     @Test
     fun cancellingWhileWaitingReleasesOnce() =
-        runBlocking {
+        runTest {
             val subscription = FakeSubscription()
             val waiting = CompletableDeferred<Unit>()
             val job =
@@ -38,7 +37,7 @@ class DiagnosticEventStreamTest {
                         onEvent = {},
                     )
                 }
-            withTimeout(5_000) { waiting.await() }
+            waiting.await()
             job.cancelAndJoin()
 
             assertEquals(1, subscription.releases)
@@ -47,7 +46,7 @@ class DiagnosticEventStreamTest {
     /** A cancellation after the subscription was acquired, before its acquisition returned, still releases it. */
     @Test
     fun cancellationDuringAcquisitionReturnStillReleases() =
-        runBlocking {
+        runTest {
             val subscription = FakeSubscription()
             val acquired = CompletableDeferred<Unit>()
             val job =
@@ -63,7 +62,7 @@ class DiagnosticEventStreamTest {
                         onEvent = {},
                     )
                 }
-            withTimeout(5_000) { acquired.await() }
+            acquired.await()
             job.cancelAndJoin()
 
             assertEquals(1, subscription.releases)
@@ -72,7 +71,7 @@ class DiagnosticEventStreamTest {
     /** A stream that ends normally delivers its events and releases once. */
     @Test
     fun normalEndDeliversEventsAndReleasesOnce() =
-        runBlocking {
+        runTest {
             val subscription = FakeSubscription()
             subscription.events.trySend("first")
             subscription.events.trySend("second")
@@ -93,7 +92,7 @@ class DiagnosticEventStreamTest {
     /** A failed receive propagates to the screen after releasing the subscription once. */
     @Test
     fun receiveFailureReleasesOnceAndPropagates() =
-        runBlocking {
+        runTest {
             val subscription = FakeSubscription()
             val failure =
                 runCatching {

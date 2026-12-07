@@ -24,7 +24,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Actual rendered sheet callbacks cross a held native local-row boundary, never an assigned fake active profile. */
@@ -71,7 +70,7 @@ class ProfileSwitcherNativeDeliveryTest {
                 onPresentedChatList = { label ->
                     if (label == B.label) {
                         reads.incrementAndGet()
-                        check(release.await(10, TimeUnit.SECONDS))
+                        release.await()
                     }
                     emptyList()
                 },

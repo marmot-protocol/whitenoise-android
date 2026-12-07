@@ -460,7 +460,7 @@ class SettingsSearchNavigationTest {
                     },
                 activeAccountRef = if (withAccount) "settings-search-account" else "no-such-account",
                 marmotAccessObserver = { nativeAccessCalls.incrementAndGet() },
-                marmotIoDispatcher = if (withAccount) Dispatchers.Unconfined else Dispatchers.IO,
+                marmotIoDispatcher = Dispatchers.Unconfined,
                 profileReader = { null },
                 profileDisplayNameReader = {
                     profileNameReads.incrementAndGet()

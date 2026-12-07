@@ -25,7 +25,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationPreviewMode
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,61 +53,62 @@ class NotificationPreviewSettingsFlowTest {
 
     /** Disabling without an account silently scrubs a card; enabling alone cannot restore its content. */
     @Test
-    fun switchPersistsPrivacyAndScrubsExistingCards() {
-        val context: Context = RuntimeEnvironment.getApplication()
-        val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
-        preferences.edit().remove("show_notification_previews").commit()
-        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
-        presenter.ensureChannels()
-        assertTrue(runBlocking { presenter.show(update(), shortNpub = { "Private sender" }) })
-        val originalCard = manager.activeNotifications.single()
-        val original = originalCard.notification
+    fun switchPersistsPrivacyAndScrubsExistingCards() =
+        runTest {
+            val context: Context = RuntimeEnvironment.getApplication()
+            val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+            preferences.edit().remove("show_notification_previews").commit()
+            Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+            presenter.ensureChannels()
+            assertTrue(presenter.show(update(), shortNpub = { "Private sender" }))
+            val originalCard = manager.activeNotifications.single()
+            val original = originalCard.notification
 
-        fun currentCard() =
-            manager.activeNotifications
-                .firstOrNull {
-                    it.tag == originalCard.tag && it.id == originalCard.id
-                }?.notification
-        val state =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "missing-account",
+            fun currentCard() =
+                manager.activeNotifications
+                    .firstOrNull {
+                        it.tag == originalCard.tag && it.id == originalCard.id
+                    }?.notification
+            val state =
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore.forContext(context),
+                    accountIdHexResolver = { null },
+                    accounts = emptyList(),
+                    activeAccountRef = "missing-account",
+                )
+            composeRule.setContent { WhiteNoiseTheme { NotificationsScreen(appState = state, onBack = {}) } }
+            composeRule.onNodeWithTag("notification-preview.full").assertIsSelected()
+            composeRule.onNodeWithTag("notification-preview.none").assertIsNotSelected().performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                !state.notificationPreviewSettings.busy &&
+                    state.notificationPreviewSettings.mode == NotificationPreviewMode.NONE &&
+                    !preferences.getBoolean("show_notification_previews", true) &&
+                    currentCard()
+                        ?.extras
+                        ?.getCharSequence(Notification.EXTRA_TITLE)
+                        ?.toString() == context.getString(R.string.app_name)
+            }
+            composeRule.onNodeWithTag("notification-preview.none").assertIsSelected()
+            composeRule.onNodeWithTag("notification-preview.full").assertIsNotSelected()
+            val hidden = checkNotNull(currentCard())
+            assertEquals(original.channelId, hidden.channelId)
+            assertEquals(original.contentIntent, hidden.contentIntent)
+            assertEquals(original.deleteIntent, hidden.deleteIntent)
+            assertTrue(hidden.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+            composeRule.onNodeWithTag("notification-preview.full").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                !state.notificationPreviewSettings.busy && preferences.getBoolean("show_notification_previews", false)
+            }
+            assertEquals(
+                context.getString(R.string.app_name),
+                checkNotNull(currentCard()).extras.getCharSequence(Notification.EXTRA_TITLE),
             )
-        composeRule.setContent { WhiteNoiseTheme { NotificationsScreen(appState = state, onBack = {}) } }
-        composeRule.onNodeWithTag("notification-preview.full").assertIsSelected()
-        composeRule.onNodeWithTag("notification-preview.none").assertIsNotSelected().performClick()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            !state.notificationPreviewSettings.busy &&
-                state.notificationPreviewSettings.mode == NotificationPreviewMode.NONE &&
-                !preferences.getBoolean("show_notification_previews", true) &&
-                currentCard()
-                    ?.extras
-                    ?.getCharSequence(Notification.EXTRA_TITLE)
-                    ?.toString() == context.getString(R.string.app_name)
         }
-        composeRule.onNodeWithTag("notification-preview.none").assertIsSelected()
-        composeRule.onNodeWithTag("notification-preview.full").assertIsNotSelected()
-        val hidden = checkNotNull(currentCard())
-        assertEquals(original.channelId, hidden.channelId)
-        assertEquals(original.contentIntent, hidden.contentIntent)
-        assertEquals(original.deleteIntent, hidden.deleteIntent)
-        assertTrue(hidden.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-        composeRule.onNodeWithTag("notification-preview.full").performClick()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            !state.notificationPreviewSettings.busy && preferences.getBoolean("show_notification_previews", false)
-        }
-        assertEquals(
-            context.getString(R.string.app_name),
-            checkNotNull(currentCard()).extras.getCharSequence(Notification.EXTRA_TITLE),
-        )
-    }
 
     /** Busy disables every choice; failed writes keep the saved choice and offer an accessible explicit Retry. */
     @Test

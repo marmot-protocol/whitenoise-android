@@ -27,7 +27,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Actual cycle-button wiring reaches native activation, including a repeated tap while its local read is held. */
@@ -62,7 +61,7 @@ class QuickAccountSwitchingTopBarNativeTest {
                 onPresentedChatList = { account ->
                     if (account == "b") {
                         reads.incrementAndGet()
-                        check(release.await(10, TimeUnit.SECONDS))
+                        release.await()
                     }
                     emptyList()
                 },

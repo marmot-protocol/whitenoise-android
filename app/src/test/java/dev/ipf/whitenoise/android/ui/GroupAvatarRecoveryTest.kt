@@ -31,6 +31,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertNull
@@ -57,7 +58,7 @@ import kotlin.coroutines.startCoroutine
 class GroupAvatarRecoveryTest {
     @Test
     fun legacyGroupOutsideRetainedWindowUsesNativeSelectionBeforeAndAfterRead() =
-        runBlocking {
+        runTest {
             var snapshots = 0
             val bytes = imageBytes()
             val result =
@@ -78,7 +79,7 @@ class GroupAvatarRecoveryTest {
 
     @Test
     fun removedOrReplacedOffWindowGroupCannotPublishOldBytes() =
-        runBlocking {
+        runTest {
             var current = group()
             val result =
                 dev.ipf.whitenoise.android.ui.common.readLegacyGroupAvatarBytes(
@@ -97,7 +98,7 @@ class GroupAvatarRecoveryTest {
 
     @Test
     fun accountChangeDuringLegacyReadRejectsCompletion() =
-        runBlocking {
+        runTest {
             var owned = true
             val result =
                 dev.ipf.whitenoise.android.ui.common.readLegacyGroupAvatarBytes(
@@ -116,7 +117,7 @@ class GroupAvatarRecoveryTest {
 
     @Test
     fun missingNativeGroupNeverReadsLegacyBytes() =
-        runBlocking {
+        runTest {
             val result =
                 dev.ipf.whitenoise.android.ui.common.readLegacyGroupAvatarBytes(
                     expected = group(),

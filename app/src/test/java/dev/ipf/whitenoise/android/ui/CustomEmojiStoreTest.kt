@@ -10,7 +10,7 @@ import dev.ipf.whitenoise.android.state.carriesXmpMarker
 import dev.ipf.whitenoise.android.state.jpegWithPrivateMetadata
 import dev.ipf.whitenoise.android.state.pngWithPrivateMetadata
 import dev.ipf.whitenoise.android.state.readLocalEmojiArtwork
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -61,7 +61,7 @@ class CustomEmojiStoreTest {
     /** An uppercase extension is sendable like the sender reads it, and a legacy type is listed but not sendable. */
     @Test
     fun scanMatchesExtensionsCaseInsensitively() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             directory.resolve("party.PNG").writeBytes(image(Bitmap.CompressFormat.PNG))
             directory.resolve("legacy.img").writeBytes(image(Bitmap.CompressFormat.PNG))
@@ -74,7 +74,7 @@ class CustomEmojiStoreTest {
     /** A valid legacy `.img` file stays loaded, renders, is not sendable, and can be removed. */
     @Test
     fun legacyImageFileStaysVisibleAndRemovable() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             directory.resolve("old.img").writeBytes(image(Bitmap.CompressFormat.PNG))
             val store = CustomEmojiStore(directory).apply { load() }
@@ -93,7 +93,7 @@ class CustomEmojiStoreTest {
     /** A legacy file never shadows a sendable one of the same code, and removing the code deletes both. */
     @Test
     fun legacyFileDoesNotShadowTheSendableOneAndRemoveDeletesBoth() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             directory.resolve("party.img").writeBytes(image(Bitmap.CompressFormat.PNG))
             directory.resolve("party.png").writeBytes(image(Bitmap.CompressFormat.PNG))
@@ -109,7 +109,7 @@ class CustomEmojiStoreTest {
     /** Saving over a legacy code replaces the legacy file with a sendable one. */
     @Test
     fun savingOverALegacyCodeReplacesIt() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             directory.resolve("old.img").writeBytes(image(Bitmap.CompressFormat.PNG))
             val store = CustomEmojiStore(directory).apply { load() }
@@ -120,7 +120,7 @@ class CustomEmojiStoreTest {
 
     @Test
     fun saveOverwritesTheSameCodeAndSurvivesReload() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             val store = CustomEmojiStore(directory)
             assertEquals(CustomEmojiSaveResult.Saved, store.save("party", image(Bitmap.CompressFormat.PNG)))
@@ -137,7 +137,7 @@ class CustomEmojiStoreTest {
 
     @Test
     fun rejectsNamesOutsideTheAlphabetOversizedFilesAndNonImages() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             val store = CustomEmojiStore(directory)
             val png = image(Bitmap.CompressFormat.PNG)
@@ -154,7 +154,7 @@ class CustomEmojiStoreTest {
 
     @Test
     fun undecodableAndMisnamedFilesAreSkippedOnLoad() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             directory.resolve("broken.png").writeBytes("nope".toByteArray())
             directory.resolve("Upper.png").writeBytes(image(Bitmap.CompressFormat.PNG))
@@ -167,7 +167,7 @@ class CustomEmojiStoreTest {
     /** An imported photo keeps no location or device metadata in the stored file, so every upload is clean. */
     @Test
     fun importedPhotoMetadataIsNotStored() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             val store = CustomEmojiStore(directory)
             assertEquals(CustomEmojiSaveResult.Saved, store.save("photo", jpegWithPrivateMetadata(folder)))
@@ -178,7 +178,7 @@ class CustomEmojiStoreTest {
     /** PNG XMP (iTXt), text and eXIf chunks are dropped on import while the image still decodes. */
     @Test
     fun importedPngTextAndXmpChunksAreNotStored() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             val store = CustomEmojiStore(directory)
             assertEquals(CustomEmojiSaveResult.Saved, store.save("tagged", pngWithPrivateMetadata()))
@@ -199,7 +199,7 @@ class CustomEmojiStoreTest {
 
     @Test
     fun staticPngStillSaves() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             val saved = CustomEmojiStore(directory).save("flat", image(Bitmap.CompressFormat.PNG))
             assertEquals(CustomEmojiSaveResult.Saved, saved)
@@ -211,7 +211,7 @@ class CustomEmojiStoreTest {
     /** A GIF animation loses its comment block but keeps both frames. */
     @Test
     fun animatedGifStaysAnimatedAndLosesItsComment() =
-        runBlocking {
+        runTest {
             val directory = folder.newFolder("emoji")
             val store = CustomEmojiStore(directory)
             assertEquals(CustomEmojiSaveResult.Saved, store.save("spin", twoFrameGif(comment = "private note")))

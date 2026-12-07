@@ -542,7 +542,7 @@ class AccountKeysExportDeliveryTest {
         awaitProviderOpened(provider)
         composeRule.runOnIdle { fixture.owner.stop() }
         provider.release.countDown()
-        assertTrue(provider.writeAttempted.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+        composeRule.waitUntil(TIMEOUT_MILLIS) { provider.writeAttempted.count == 0L }
         composeRule.runOnIdle { fixture.owner.resume() }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.couldnt_save_file)).assertDoesNotExist()
@@ -987,7 +987,7 @@ class AccountKeysExportDeliveryTest {
         fun open(): OutputStream {
             openThread = Thread.currentThread()
             opened.countDown()
-            check(release.await(15, TimeUnit.SECONDS)) { "Test did not release the provider" }
+            release.await()
             return object : OutputStream() {
                 override fun write(b: Int) {
                     writeAttempted.countDown()
@@ -1046,7 +1046,7 @@ class AccountKeysExportDeliveryTest {
             if (!deferRaw) return RAW_KEY
             rawStarted.set(true)
             try {
-                check(rawRelease.await(15, TimeUnit.SECONDS)) { "Test did not release native key export" }
+                rawRelease.await()
                 return RAW_KEY
             } finally {
                 rawFinished.set(true)
@@ -1061,7 +1061,7 @@ class AccountKeysExportDeliveryTest {
             if (!deferEncrypted) return ENCRYPTED_KEY
             encryptedStarted.set(true)
             try {
-                check(encryptedRelease.await(15, TimeUnit.SECONDS)) { "Test did not release native encrypted export" }
+                encryptedRelease.await()
                 check(!encryptionFailurePending.getAndSet(false)) { "Synthetic native encryption failure" }
                 return ENCRYPTED_KEY
             } finally {

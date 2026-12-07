@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,7 +64,7 @@ class StartupDiagnosticsPromptStateTest {
     /** A close failure wins regardless of whether the sheet animation finished first. */
     @Test
     fun failedCloseStaysRetryableInEitherCompletionOrder() =
-        kotlinx.coroutines.runBlocking {
+        runTest {
             for (hiddenFirst in listOf(false, true)) {
                 val owner = StartupDiagnosticsCloseState()
                 owner.prompt = StartupDiagnosticsPromptState.CHOICE
@@ -80,7 +81,7 @@ class StartupDiagnosticsPromptStateTest {
     /** Saving one independent receipt never repeats it when the remaining decline is retried. */
     @Test
     fun explicitRetryWritesOnlyTheUnsettledChoice() =
-        kotlinx.coroutines.runBlocking {
+        runTest {
             val owner = StartupDiagnosticsCloseState()
             var audits = 0
             var usages = 0
@@ -111,7 +112,7 @@ class StartupDiagnosticsPromptStateTest {
     /** An audit failure leaves telemetry unsettled until the explicit retry succeeds. */
     @Test
     fun auditFailureRetainsBothPendingOperations() =
-        kotlinx.coroutines.runBlocking {
+        runTest {
             val owner = StartupDiagnosticsCloseState()
             var usages = 0
             val attempt = owner.begin(true, true)!!
@@ -132,7 +133,7 @@ class StartupDiagnosticsPromptStateTest {
     /** A newer explicit choice or runtime cannot inherit an old dismissal's UI result or second write. */
     @Test
     fun replacementAndExplicitChoiceInvalidateOldClose() =
-        kotlinx.coroutines.runBlocking {
+        runTest {
             for (replaceRuntime in listOf(false, true)) {
                 val owner = StartupDiagnosticsCloseState()
                 var current = true
@@ -156,7 +157,7 @@ class StartupDiagnosticsPromptStateTest {
     /** A slow successful save stays closed and a rapid second close starts no second transaction. */
     @Test
     fun successfulCloseDoesNotReopenOrDuplicateWrites() =
-        kotlinx.coroutines.runBlocking {
+        runTest {
             val owner = StartupDiagnosticsCloseState()
             val attempt = owner.begin(false, true)!!
             assertEquals(null, owner.begin(false, true))
@@ -170,7 +171,7 @@ class StartupDiagnosticsPromptStateTest {
     /** A failed close can be left unsaved: no further write runs and the next launch asks again (#2820). */
     @Test
     fun failedCloseDismissesWithoutWritingAndAsksAgainNextLaunch() =
-        kotlinx.coroutines.runBlocking {
+        runTest {
             val owner = StartupDiagnosticsCloseState()
             var usages = 0
             val attempt = owner.begin(false, true)!!
@@ -196,7 +197,7 @@ class StartupDiagnosticsPromptStateTest {
     /** A retry in flight pins the sheet, so dismissal cannot strand a write whose result is still due. */
     @Test
     fun failedCloseCannotBeDismissedWhileItsRetryRuns() =
-        kotlinx.coroutines.runBlocking {
+        runTest {
             val owner = StartupDiagnosticsCloseState()
             val attempt = owner.begin(true, false)!!
             owner.hidden()
