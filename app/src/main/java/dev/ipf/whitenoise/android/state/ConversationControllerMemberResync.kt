@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** Re-sync uses the same admission as other roster changes, outside DMs, which have no admin roster to repair. */
@@ -80,8 +81,9 @@ suspend fun ConversationController.resyncMember(
                     try {
                         prewarmKeyPackages(account, target)
                         true
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (throwable: Throwable) {
-                        throwable.rethrowIfCancellation()
                         recordMutationFailure(
                             R.string.toast_couldnt_resync_member,
                             "GROUP_RESYNC_MEMBER_PREFLIGHT",
@@ -125,7 +127,8 @@ private suspend fun ConversationController.readdResyncedMember(
         return false
     }
     return try {
-        inviteMembers(
+        // Dotted: the controller's own invite, which admits the change itself, not the binding call.
+        this.inviteMembers(
             listOf(target),
             initialAdminRefs = if (asAdmin) listOf(target) else emptyList(),
             presentation =

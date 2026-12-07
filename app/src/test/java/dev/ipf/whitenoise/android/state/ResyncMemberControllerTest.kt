@@ -53,7 +53,7 @@ class ResyncMemberControllerTest {
             fixture.use {
                 assertTrue(fixture.resync())
                 assertEquals("invite:[$PEER] admins:[]", fixture.calls.last())
-                val notice = fixture.state.transientNotice
+                val notice = fixture.state.currentPartialNotice()
                 assertEquals(AppText.Resource(R.string.toast_resync_member_partial, listOf(1, 2)), notice?.title)
                 assertEquals(TransientNoticeKind.Partial, notice?.kind)
             }

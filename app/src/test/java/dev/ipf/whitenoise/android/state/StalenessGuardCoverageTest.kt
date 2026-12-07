@@ -360,6 +360,8 @@ class StalenessGuardCoverageTest {
                 // Both leave entry points serialize the engine mutation through the group commit lock.
                 "ChatsController.kt:runChatListDeparture" to "serialized authoritative group mutation",
                 "ConversationController.kt:leaveGroup" to "serialized authoritative group mutation",
+                // Re-sync runs as one admitted chain whose remove and invite each take the conversation mutation lock.
+                "ConversationController.kt:resyncMember" to "serialized authoritative group mutation",
                 // One subscription attempt owns its handles and consults account teardown under a monitor.
                 "ConversationController.kt:runConversationSubscriptionIteration" to
                     "attempt-owned subscription state machine",

@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
 import dev.ipf.whitenoise.android.diagnostics.invitationFailed
 import dev.ipf.whitenoise.android.diagnostics.projectionFinished
 import dev.ipf.whitenoise.android.diagnostics.traceInvitation
+import kotlinx.coroutines.CancellationException
 
 /**
  * Invites the captured recipients and their initial admin subset in one native membership commit.
@@ -108,9 +109,11 @@ suspend fun ConversationController.inviteMembers(
                     }
                     presentInviteAccepted(skippedMembers, acceptance, presentation)
                     true
+                } catch (cancelled: CancellationException) {
+                    diagnostic.invitationFailed(cancelled, nativeInvoked, nativeAccepted)
+                    throw cancelled
                 } catch (throwable: Throwable) {
                     diagnostic.invitationFailed(throwable, nativeInvoked, nativeAccepted)
-                    throwable.rethrowIfCancellation()
                     val reconcilable = canReconcileInviteReply(nativeInvoked, absentBefore, throwable)
                     if (reconcilable) {
                         diagnostic.record(DmCreationPhase.RECONCILIATION, DmCreationOutcome.START)
@@ -196,8 +199,9 @@ suspend fun ConversationController.removeMember(
                 }
                 announceMemberRemoved(announceRemoval && ownsRemovalPresentation())
                 true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (throwable: Throwable) {
-                throwable.rethrowIfCancellation()
                 // The commit may have persisted before a follow-on publish
                 // failed. One authoritative details read is enough here; an MLS
                 // replay probe would duplicate bridge work and does not affect
