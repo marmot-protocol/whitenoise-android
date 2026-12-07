@@ -26,7 +26,7 @@ that request's reply capability. A domain's generation then returns to its
 domain and the pixels are copied; a Unique generation is sent RETIRE and the
 parent waits for its Binder death before reading shared pixels. A revoked or
 failed reply retires the generation; the next claim still enforces its death.
-A dispatched request without a valid result quarantines its source bytes for the
+A dispatched request without a valid result quarantines its source content for the
 existing 60-second cooldown, unless the caller was interrupted or the session
 was reset, or its reply deadline ran out after waiting for a worker had used
 more than two of its eight seconds, leaving the worker less than its own
@@ -85,7 +85,9 @@ hold a worker holding descriptors however many domains wait; eviction only
 through the victim's death; failure retirement and quarantine per domain; the
 input cap and idle timeout; account reset; Unique staying single-use; and
 failing requests in four domains at once keeping every quarantine entry, its
-bound and no exception. `MediaRefusalLedgerTest` hammers the session's refusal
+bound and no exception. `MediaFileDecodeTest` adds a file the app already holds: it is
+digested before admission, so its quarantine follows its content across file names, and opened
+read-only only once its request holds a worker. `MediaRefusalLedgerTest` hammers the session's refusal
 ledger from eight threads; without its lock it throws.
 `PictureDomainCoverageTest` and `PictureDomainMappingTest` check that every
 production picture names its domain, that only member-pinned bytes reach a
