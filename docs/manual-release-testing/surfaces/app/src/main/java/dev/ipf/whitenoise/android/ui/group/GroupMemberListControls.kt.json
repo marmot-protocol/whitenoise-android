@@ -1,0 +1,52 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupMemberListViewButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "fun GroupMemberListViewButton(",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "GroupMemberListViewChips",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "fun GroupMemberListViewChips(",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "MemberListViewChip",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "private fun MemberListViewChip(",
+        "test_ids": [
+          "GRP-054"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Members page view resets when the full page closes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "if (!membersExpanded) state.value = GroupMemberListView.DEFAULT",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "Sort and role filter apply only on the full Members page",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "val pageView = if (membersExpanded) view else GroupMemberListView.DEFAULT",
+        "test_ids": [
+          "GRP-001",
+          "GRP-054"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

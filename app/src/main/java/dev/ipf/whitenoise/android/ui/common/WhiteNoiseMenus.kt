@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -14,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +59,8 @@ fun WhiteNoiseDropdownMenu(
         keyboardPreserving = keyboardPreserving,
     ) { surface ->
         header?.invoke()
-        items.forEach { item ->
+        items.forEachIndexed { index, item ->
+            item.sectionLabel?.let { WhiteNoiseMenuSectionLabel(it, divided = index > 0 || header != null) }
             val contentColor =
                 if (item.destructive) {
                     MaterialTheme.colorScheme.error
@@ -81,6 +85,25 @@ fun WhiteNoiseDropdownMenu(
             WhiteNoiseDropdownMenuRow(item, contentColor, activate, originModifier)
         }
     }
+}
+
+/** Starts a group of rows: a divider after earlier rows, then the group's name as a heading. */
+@Suppress("FunctionNaming")
+@Composable
+private fun WhiteNoiseMenuSectionLabel(
+    label: String,
+    divided: Boolean,
+) {
+    if (divided) HorizontalDivider(Modifier.padding(vertical = MenuSectionGap))
+    Text(
+        label,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier =
+            Modifier
+                .padding(horizontal = MenuSectionLabelInset, vertical = MenuSectionGap)
+                .semantics { heading() },
+    )
 }
 
 /** One menu row: the label, an optional leading icon, and a trailing check on the chosen value of a choice menu. */
@@ -139,7 +162,9 @@ private fun choiceSemantics(selected: Boolean?): Modifier =
 /**
  * Null selection denotes a command; non-null selection denotes a mutually exclusive choice. [destructive] draws the
  * row in the error colour. [emojiLabel] draws custom emoji artwork in a label that quotes a chat or person name.
- * [closesMenu] false keeps the menu open, for a row that swaps the menu's content, such as a custom value editor.
+ * [closesMenu] false keeps the menu open, for a row that swaps the menu's content, such as a custom value editor,
+ * or for a choice in a menu that holds more than one choice group. [sectionLabel] starts a group at this row: a
+ * divider separates it from earlier rows and the label names it.
  */
 data class WhiteNoiseMenuItem(
     val label: String,
@@ -152,6 +177,9 @@ data class WhiteNoiseMenuItem(
     val onOrigin: ((Rect?) -> Unit)? = null,
     val emojiLabel: Boolean = false,
     val closesMenu: Boolean = true,
+    val sectionLabel: String? = null,
 )
 
 private val MenuIconSize = 24.dp
+private val MenuSectionGap = 4.dp
+private val MenuSectionLabelInset = 12.dp
