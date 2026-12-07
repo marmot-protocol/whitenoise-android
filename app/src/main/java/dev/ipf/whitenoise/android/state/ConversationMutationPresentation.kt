@@ -64,16 +64,20 @@ internal class ConversationMutationPresentation(
     suspend fun <T> runIfIdle(
         defaultValue: T,
         block: suspend () -> T,
-    ): T {
-        if (currentCoroutineContext()[ChainedAction]?.owner === this) return block()
-        if (inFlight) return defaultValue
-        inFlight = true
-        return try {
-            block()
-        } finally {
-            inFlight = false
+    ): T =
+        when {
+            // A step of the running chain joins it instead of being refused.
+            currentCoroutineContext()[ChainedAction]?.owner === this -> block()
+            inFlight -> defaultValue
+            else -> {
+                inFlight = true
+                try {
+                    block()
+                } finally {
+                    inFlight = false
+                }
+            }
         }
-    }
 
     /**
      * Admits [block] like [runIfIdle] and holds the admission for all of it, so actions it runs in turn join this

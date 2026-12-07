@@ -139,6 +139,11 @@ suspend fun ConversationController.inviteMembers(
     }
 }
 
+/** Says the member was removed when [announce] holds; re-sync passes false and reports the whole action itself. */
+internal fun ConversationController.announceMemberRemoved(announce: Boolean) {
+    if (announce) presentConversationTransient(R.string.toast_member_removed)
+}
+
 /**
  * Removes [member] from the group, asking first if MDK holds the change back. True once they are gone.
  * [announceRemoval] false leaves the success notice to a caller that continues the change, as re-sync does, and
@@ -159,10 +164,6 @@ suspend fun ConversationController.removeMember(
         fun ownsRemovalPresentation(): Boolean =
             !refreshAuthorityBeforeCommit ||
                 (appState.activeAccountRef == account && appState.runtimeGeneration == runtimeAtAdmission)
-        fun announceRemoved() {
-            if (!announceRemoval || !ownsRemovalPresentation()) return
-            presentConversationTransient(R.string.toast_member_removed)
-        }
         // remove_members signs a roster update for a Nostr pubkey, so use the
         // stable member id. memberRef may be a local account label.
         val target = member.memberIdHex
@@ -193,7 +194,7 @@ suspend fun ConversationController.removeMember(
                     if (ownsRemovalPresentation()) presentRosterChanged(failureTitle)
                     return@track false
                 }
-                announceRemoved()
+                announceMemberRemoved(announceRemoval && ownsRemovalPresentation())
                 true
             } catch (throwable: Throwable) {
                 throwable.rethrowIfCancellation()
@@ -203,7 +204,7 @@ suspend fun ConversationController.removeMember(
                 // whether this specific target remains in the local roster.
                 refreshMembers()
                 if (members.none { it.memberIdHex.equals(target, ignoreCase = true) }) {
-                    announceRemoved()
+                    announceMemberRemoved(announceRemoval && ownsRemovalPresentation())
                     true
                 } else {
                     if (ownsRemovalPresentation()) {

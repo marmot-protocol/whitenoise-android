@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -118,6 +119,13 @@ internal fun runProfileSheetAdminMutation(
     return true
 }
 
+/** What one admin action row shows and does. */
+private class AdminActionRowSpec(
+    @param:StringRes val title: Int,
+    @param:DrawableRes val icon: Int,
+    val onClick: () -> Unit,
+)
+
 /**
  * The group-scoped half of a member profile: a labelled Group Actions section whose rows promote,
  * demote, re-sync or remove the member. Only an admin viewing someone else receives any [actions] at all.
@@ -137,59 +145,31 @@ internal fun ProfileSheetAdminActionRows(
         SettingsSection(stringResource(R.string.group_actions))
         SettingsGroup {
             actions.forEach { action ->
-                when (action) {
-                    GroupMemberMenuAction.GrantAdmin ->
-                        row(action.name) { rowContext ->
-                            ProfileSheetAdminActionRow(
-                                context = rowContext,
-                                action = action,
-                                title = stringResource(R.string.make_admin),
-                                icon = R.drawable.ic_admin_panel_settings,
-                                inProgress = pendingAction == action,
-                                enabled = !busy,
-                                onClick = onGrantAdmin,
-                            )
-                        }
-                    GroupMemberMenuAction.RevokeAdmin ->
-                        row(action.name) { rowContext ->
-                            ProfileSheetAdminActionRow(
-                                context = rowContext,
-                                action = action,
-                                title = stringResource(R.string.remove_admin),
-                                icon = R.drawable.ic_person,
-                                inProgress = pendingAction == action,
-                                enabled = !busy,
-                                onClick = onRevokeAdmin,
-                            )
-                        }
-                    GroupMemberMenuAction.ResyncMember ->
-                        row(action.name) { rowContext ->
-                            ProfileSheetAdminActionRow(
-                                context = rowContext,
-                                action = action,
-                                title = stringResource(R.string.resync_member),
-                                icon = R.drawable.ic_refresh,
-                                inProgress = pendingAction == action,
-                                enabled = !busy,
-                                onClick = onResyncMember,
-                            )
-                        }
-                    GroupMemberMenuAction.RemoveMember ->
-                        row(action.name) { rowContext ->
-                            ProfileSheetAdminActionRow(
-                                context = rowContext,
-                                action = action,
-                                title = stringResource(R.string.remove_from_group),
-                                icon = R.drawable.ic_person_remove,
-                                inProgress = pendingAction == action,
-                                enabled = !busy,
-                                destructive = true,
-                                onClick = onRemoveMember,
-                            )
-                        }
-                    // Self is excluded on this surface, so StepDownAsAdmin never
-                    // appears (it is filtered out by profileSheetAdminActions).
-                    GroupMemberMenuAction.StepDownAsAdmin -> Unit
+                val spec =
+                    when (action) {
+                        GroupMemberMenuAction.GrantAdmin ->
+                            AdminActionRowSpec(R.string.make_admin, R.drawable.ic_admin_panel_settings, onGrantAdmin)
+                        GroupMemberMenuAction.RevokeAdmin ->
+                            AdminActionRowSpec(R.string.remove_admin, R.drawable.ic_person, onRevokeAdmin)
+                        GroupMemberMenuAction.ResyncMember ->
+                            AdminActionRowSpec(R.string.resync_member, R.drawable.ic_refresh, onResyncMember)
+                        GroupMemberMenuAction.RemoveMember ->
+                            AdminActionRowSpec(R.string.remove_from_group, R.drawable.ic_person_remove, onRemoveMember)
+                        // Self is excluded on this surface, so StepDownAsAdmin never
+                        // appears (it is filtered out by profileSheetAdminActions).
+                        GroupMemberMenuAction.StepDownAsAdmin -> null
+                    } ?: return@forEach
+                row(action.name) { rowContext ->
+                    ProfileSheetAdminActionRow(
+                        context = rowContext,
+                        action = action,
+                        title = stringResource(spec.title),
+                        icon = spec.icon,
+                        inProgress = pendingAction == action,
+                        enabled = !busy,
+                        destructive = action == GroupMemberMenuAction.RemoveMember,
+                        onClick = spec.onClick,
+                    )
                 }
             }
         }

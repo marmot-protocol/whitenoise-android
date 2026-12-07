@@ -24,10 +24,9 @@ internal class MemberResyncSteps(
 
 /** Runs [steps] in order. Nothing is committed unless the preflight passes and the member is still present. */
 internal suspend fun runMemberResync(steps: MemberResyncSteps): Boolean {
-    if (!steps.preflight()) return false
     // Read the role after the network wait, so a change made meanwhile is the one restored.
-    val wasAdmin = steps.role() ?: return false
-    if (!steps.remove()) return false
+    val wasAdmin = if (steps.preflight()) steps.role() else null
+    if (wasAdmin == null || !steps.remove()) return false
     steps.awaitRemovalSent()
     return steps.readd(wasAdmin)
 }
@@ -68,9 +67,10 @@ suspend fun ConversationController.resyncMember(
         appState.marmotIo { groupPendingCommit(account, group.groupIdHex) } != null
     },
 ): Boolean {
-    val account = conversationAccountRef ?: return false
+    val account = conversationAccountRef
     val target = member.memberIdHex
-    if (!canResyncMembers() || GroupProjector.isActiveAccountMember(member, conversationAccountIdHex)) return false
+    val isSelf = GroupProjector.isActiveAccountMember(member, conversationAccountIdHex)
+    if (account == null || isSelf || !canResyncMembers()) return false
     var devicesBefore = member.deviceCount.toInt()
     return mutationPresentation.runChainIfIdle(false) {
         lastMutationError = null
