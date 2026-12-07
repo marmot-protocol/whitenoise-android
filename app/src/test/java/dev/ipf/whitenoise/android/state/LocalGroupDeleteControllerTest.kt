@@ -138,7 +138,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun exhaustedMediaPreflightRestoresRowAndReportsItsPhaseWithoutDeleting() =
-        runLocalGroupDeleteTest(controllers) {
+        runTest {
             val fixture = fixture("listMedia")
             var capturedFailure: Throwable? = null
             assertFalse(

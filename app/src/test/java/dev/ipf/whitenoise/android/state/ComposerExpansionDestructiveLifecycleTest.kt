@@ -826,6 +826,12 @@ class ComposerExpansionDestructiveLifecycleTest {
         val chats = fixture.seededChatsController()
         try {
             chats.foldGroup(group().copy(selfMembership = SelfMembershipFfi.REMOVED))
+            // The purge deletes on IO and then finishes on Main, so the looper is idled until it lands.
+            val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+            while (evictedTake.exists() && System.nanoTime() < deadline) {
+                Thread.sleep(1L)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
             assertFalse(evictedTake.exists())
             assertTrue(retainedTake.isFile)
         } finally {
@@ -924,7 +930,7 @@ class ComposerExpansionDestructiveLifecycleTest {
     /** A confirmed live delete also defers client cleanup when the capture changes before it can run. */
     @Test
     fun localDeleteCommitPreservesAReplacementVoiceTake() =
-        runWithMainLoop {
+        runBlocking {
             saveVoiceDraft(GROUP_ID)
             val fixture = fixture(attachConversationController = false)
             val appState = fixture.appState
@@ -977,6 +983,12 @@ class ComposerExpansionDestructiveLifecycleTest {
                 Dispatchers.resetMain()
             }
         }
+
+    /** Runs Main work queued on the blocking loop, then idles the Robolectric looper for [millis]. */
+    private suspend fun settleMain(millis: Long = 20L) {
+        delay(millis)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+    }
 
     /** Blocks both filesystem operations while leaving the independent retirement journal writable. */
     private suspend fun assertRemovedTakeRetired(forgetProtocol: Boolean) {
@@ -1138,7 +1150,7 @@ class ComposerExpansionDestructiveLifecycleTest {
             val controller = fixture.seededChatsController()
             try {
                 assertTrue(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                settleMain()
                 assertEquals(1, fixture.calls.delete.get())
                 assertEquals(2, fixture.calls.chatListRow.get())
                 assertTrue(controller.items.none { it.group.groupIdHex == GROUP_ID })
@@ -1169,7 +1181,7 @@ class ComposerExpansionDestructiveLifecycleTest {
 
     @Test(timeout = 10_000)
     fun exhaustedClosedTransportRestoresRowDraftAndGeometry() =
-        runWithMainLoop {
+        runBlocking {
             val fixture = fixture(deleteTransportFailures = IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS)
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("still drafting"))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
@@ -1450,7 +1462,7 @@ class ComposerExpansionDestructiveLifecycleTest {
                 assertTrue(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 // Exact native absence retires the projection without replaying a destructive command.
                 assertTrue(fixture.calls.order.isEmpty())
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                settleMain()
                 assertTrue(controller.items.isEmpty())
                 assertFalse(fixture.appState.localGroupDeleteCleanupJournal.hasPending())
             } finally {

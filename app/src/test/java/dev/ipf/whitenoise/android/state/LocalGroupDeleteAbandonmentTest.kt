@@ -223,7 +223,7 @@ class LocalGroupDeleteAbandonmentTest {
      */
     @Test
     fun failedBulkAbandonmentStepLeavesReportingToTheBatch() =
-        runLocalGroupDeleteTest(controllers) {
+        runTest {
             val fixture = fixture("forgetGroupLocal")
             val steps = abandonmentDepartureCallbacks(fixture.controller)
             assertFalse(steps.remove(ChatDepartureTarget(GROUP, "Hiking club", isDm = false), null))

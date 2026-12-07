@@ -37,6 +37,7 @@ import kotlin.coroutines.CoroutineContext
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("LargeClass") // One owner fixture covers capture, recovery and purge ordering together.
 class VoiceNoteSessionOwnerTest {
     @get:Rule val folder = TemporaryFolder()
 

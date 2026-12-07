@@ -250,8 +250,8 @@ internal class VoiceNoteSessionOwner(
     }
 
     /**
-     * Revokes capture and clears the chat's takes before the first suspension, then hands the delete of the chat's files
-     * to [purge], which lets confirmed removal journal its work first and runs the delete on [io].
+     * Revokes capture and clears the chat's takes before the first suspension, then hands the delete of the chat's
+     * files to [purge], which lets confirmed removal journal its work first and runs the delete on [io].
      */
     suspend fun onTargetRemoved(
         accountRef: String,

@@ -101,6 +101,7 @@ internal class VoiceDraftEvictionJournal(
  * starts. Journal writes, renames and deletes run on [io], one at a time under [disk], and their results are applied
  * back on the caller's thread only while the request they belong to is still the current one.
  */
+@Suppress("TooManyFunctions") // Each disk step is its own ownership-checked suspension point.
 internal class VoiceDraftEvictionCleanup(
     private val journal: VoiceDraftEvictionJournal,
     draftRoot: File,
@@ -154,9 +155,8 @@ internal class VoiceDraftEvictionCleanup(
         key: VoiceNoteKey,
         request: Request,
     ) = disk.withLock {
-        if (pending[key] === request && !request.persisted && withContext(io) { journal.stage(key, request.confirmed) }) {
-            request.persisted = true
-        }
+        val owns = pending[key] === request && !request.persisted
+        if (owns && withContext(io) { journal.stage(key, request.confirmed) }) request.persisted = true
     }
 
     /** Includes an outstanding membership read as well as an unisolated, confirmed eviction. */
@@ -253,13 +253,14 @@ internal class VoiceDraftEvictionCleanup(
     private suspend fun retry(key: VoiceNoteKey) {
         val request = pending[key] ?: return
         persist(key, request)
-        if (pending[key] !== request) return
-        if (request.confirmed) {
-            isolate(key, request)
-        } else {
-            val evicted = isEvicted(key) ?: return
-            if (pending[key] === request) {
-                if (evicted) releaseEvictedTarget(key) else complete(key, request)
+        when {
+            pending[key] !== request -> Unit
+            request.confirmed -> isolate(key, request)
+            else -> {
+                val evicted = isEvicted(key)
+                if (evicted != null && pending[key] === request) {
+                    if (evicted) releaseEvictedTarget(key) else complete(key, request)
+                }
             }
         }
     }

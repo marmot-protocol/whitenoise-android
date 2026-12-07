@@ -329,7 +329,8 @@ class VoiceDraftEvictionCleanupTest {
     @Test
     fun anEarlierRemovalNeverDeletesTheTakeOfARejoin() =
         runTest {
-            val cleanup = rejoinedCleanup(folder.newFolder("evictions"), folder.newFolder("voice"), backgroundScope, disk())
+            val cleanup =
+                rejoinedCleanup(folder.newFolder("evictions"), folder.newFolder("voice"), backgroundScope, disk())
             val earlier = cleanup.stageRequest(chat, confirmed = true)
             val later = cleanup.stageRequest(chat, confirmed = true)
             assertTrue(cleanup.purgeActive(chat, later) { cleanup.draftStore.purge(chat) })
