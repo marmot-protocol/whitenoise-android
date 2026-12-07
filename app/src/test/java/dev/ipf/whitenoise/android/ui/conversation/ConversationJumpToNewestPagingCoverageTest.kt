@@ -19,9 +19,10 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -36,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Jump to newest against a history page already in flight (#4863). A page request that is still running answers
@@ -63,37 +65,30 @@ class ConversationJumpToNewestPagingCoverageTest {
     @Test
     fun aJumpAheadOfAHistoryPageInFlightStillReachesTheNewestEdge() {
         val (conversation, subscription) = parkedConversation()
-        val parked = checkNotNull(subscription.installedWindow)
-        subscription.latestReplies += null
-        subscription.latestReplies += latest(parked)
-        val pageHeld = CompletableDeferred<Unit>()
-        val releasePage = CompletableDeferred<Unit>()
-        subscription.beforeBackwardsReply = {
-            pageHeld.complete(Unit)
-            releasePage.await()
-        }
-        val guard = conversation.timelineSubscriptionActiveCallMutex
-        runBlocking { guard.lock() }
-        // Undispatched, each runs until it waits on the held guard, so the tap's return queues ahead of the page.
-        val jump = scope.async(start = CoroutineStart.UNDISPATCHED) { conversation.loadToNewestEdge() }
-        val page =
-            CoroutineScope(Dispatchers.Main).launch(start = CoroutineStart.UNDISPATCHED) {
-                conversation.loadOlderTimelinePage()
-            }
-        check(conversation.isLoadingPage && guard.isLocked) { "the page must be queued behind the tap" }
-        guard.unlock()
-        awaitConversationCondition { pageHeld.isCompleted && subscription.returnToLatestCallCount == 1 }
-        settle()
-        assertFalse("the tap must wait for the page in flight, not give up", jump.isCompleted)
-        releasePage.complete(Unit)
-        awaitConversationCondition {
-            Snapshot.sendApplyNotifications()
-            page.isCompleted && jump.isCompleted
-        }
-        assertTrue("the same tap must reach the newest edge", jump.result())
+        val held = holdPageBehindJump(conversation, subscription) { true }
+        held.releasePage.complete(Unit)
+        held.awaitBoth()
+        assertTrue("the same tap must reach the newest edge", held.jump.result())
         assertEquals(2, subscription.returnToLatestCallCount)
         assertFalse(conversation.hasMoreAfterTimeline)
         assertTrue(conversation.window.followsLatest)
+    }
+
+    /**
+     * A reader who takes over while the tap waits for the page in flight, by dragging or by a newer navigation, keeps
+     * the window where it is: the walk stops after the wait instead of returning the window to the latest again.
+     */
+    @Test
+    fun aJumpWhoseReaderTookOverDuringTheWaitLeavesTheWindowAlone() {
+        val (conversation, subscription) = parkedConversation()
+        val wanted = AtomicBoolean(true)
+        val held = holdPageBehindJump(conversation, subscription, wanted::get)
+        wanted.set(false)
+        held.releasePage.complete(Unit)
+        held.awaitBoth()
+        assertFalse(held.jump.result())
+        assertEquals("the window must not move after the reader took over", 1, subscription.returnToLatestCallCount)
+        assertTrue(conversation.hasMoreAfterTimeline)
     }
 
     /**
@@ -165,6 +160,51 @@ class ConversationJumpToNewestPagingCoverageTest {
             assertEquals(false, reachedNewest)
             assertEquals(listOf(4, 3), listOf(pageLoads, waits))
         }
+
+    /**
+     * Queues a tap's walk to the newest edge ahead of an older page on the held window guard, then lets MDK leave the
+     * tap's first return unanswered while the page is held in flight. The tap goes on after the wait only while
+     * [wanted] holds. Returns once the tap is shown waiting for the page.
+     */
+    private fun holdPageBehindJump(
+        conversation: ConversationController,
+        subscription: ScriptedConversationTimelineSubscription,
+        wanted: () -> Boolean,
+    ): HeldJump {
+        subscription.latestReplies += null
+        subscription.latestReplies += latest(checkNotNull(subscription.installedWindow))
+        val pageHeld = CompletableDeferred<Unit>()
+        val releasePage = CompletableDeferred<Unit>()
+        subscription.beforeBackwardsReply = {
+            pageHeld.complete(Unit)
+            releasePage.await()
+        }
+        val guard = conversation.timelineSubscriptionActiveCallMutex
+        runBlocking { guard.lock() }
+        // Undispatched, each runs until it waits on the held guard, so the tap's return queues ahead of the page.
+        val jump = scope.async(start = UNDISPATCHED) { conversation.loadToNewestEdge(stillWanted = wanted) }
+        val page = scope.launch(Dispatchers.Main, UNDISPATCHED) { conversation.loadOlderTimelinePage() }
+        check(conversation.isLoadingPage && guard.isLocked) { "the page must be queued behind the tap" }
+        guard.unlock()
+        awaitConversationCondition { pageHeld.isCompleted && subscription.returnToLatestCallCount == 1 }
+        settle()
+        assertFalse("the tap must wait for the page in flight, not give up", jump.isCompleted)
+        return HeldJump(jump, page, releasePage)
+    }
+
+    /** A tap waiting on a held page: [releasePage] lets the page answer. */
+    private class HeldJump(
+        val jump: Deferred<Boolean>,
+        val page: Job,
+        val releasePage: CompletableDeferred<Unit>,
+    ) {
+        /** Waits for the page and the tap to finish, sending the page's state writes on as they land. */
+        fun awaitBoth() =
+            awaitConversationCondition {
+                Snapshot.sendApplyNotifications()
+                page.isCompleted && jump.isCompleted
+            }
+    }
 
     /** Opens a conversation whose installed window is parked in history with rows both before and after it. */
     private fun parkedConversation(): Pair<ConversationController, ScriptedConversationTimelineSubscription> {

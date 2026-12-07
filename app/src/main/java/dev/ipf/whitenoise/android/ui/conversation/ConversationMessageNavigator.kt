@@ -290,7 +290,7 @@ internal class ConversationMessageNavigator(
                 controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
             },
             returnToNewest = {
-                controller.loadToNewestEdge()
+                controller.loadToNewestEdge(stillWanted = ownsNavigation)
                 withFrameNanos { }
                 tailIndex.value
             },
