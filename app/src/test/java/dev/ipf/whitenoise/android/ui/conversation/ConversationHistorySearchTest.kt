@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.state.MessageAvailability
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -15,7 +16,7 @@ import org.junit.Test
 class ConversationHistorySearchTest {
     @Test
     fun secondPageIsFetchedWithThePairedCursor() =
-        runBlocking {
+        runTest {
             val seenCursors = mutableListOf<Pair<ULong?, String?>>()
             val result =
                 paginateHistoryMatches { before, beforeMessageId ->
@@ -64,13 +65,13 @@ class ConversationHistorySearchTest {
 
     @Test
     fun failedPageReadReturnsNullSoTheCallerKeepsWindowMatches() =
-        runBlocking {
+        runTest {
             assertNull(paginateHistoryMatches { _, _ -> null })
         }
 
     @Test
     fun exhaustionStopsPagingWhenNoOlderRowsRemain() =
-        runBlocking {
+        runTest {
             var calls = 0
             val result =
                 paginateHistoryMatches { _, _ ->
@@ -83,7 +84,7 @@ class ConversationHistorySearchTest {
 
     @Test
     fun runawayCapReturnsNullInsteadOfPublishingPartialResults() =
-        runBlocking {
+        runTest {
             var calls = 0
             val result =
                 paginateHistoryMatches(maxPages = 1) { _, _ ->
@@ -146,7 +147,7 @@ class ConversationHistorySearchTest {
     /** An available target is centered, then highlighted; the highlight's live region tells TalkBack. */
     @Test
     fun availableTargetIsCenteredThenHighlighted() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding()
             assertEquals(SearchTargetLanding.NAVIGATE, landSearchResult(steps.steps()))
             assertEquals(listOf("load", "center", "highlight"), steps.calls)
@@ -158,7 +159,7 @@ class ConversationHistorySearchTest {
      */
     @Test
     fun centeringsOwnIntentDoesNotCancelTheHighlight() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding(intentAdvancesAfter = "center")
             assertEquals(SearchTargetLanding.NAVIGATE, landSearchResult(steps.steps()))
             assertEquals(listOf("load", "center", "highlight"), steps.calls)
@@ -167,7 +168,7 @@ class ConversationHistorySearchTest {
     /** A hidden target reports unavailable without loading its window or moving the reader. */
     @Test
     fun hiddenTargetIsUnavailableWithoutLoading() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding(hidden = true)
             assertEquals(SearchTargetLanding.UNAVAILABLE, landSearchResult(steps.steps()))
             assertEquals(listOf("unavailable"), steps.calls)
@@ -176,7 +177,7 @@ class ConversationHistorySearchTest {
     /** A loaded window whose target is gone says so at once, then puts the reader back. */
     @Test
     fun goneTargetRestoresThePreviousPositionBeforeReporting() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding(target = record("g", "m", at = 10uL).copy(deleted = true))
             assertEquals(SearchTargetLanding.UNAVAILABLE, landSearchResult(steps.steps()))
             assertEquals(listOf("load", "unavailable", "restore"), steps.calls)
@@ -185,7 +186,7 @@ class ConversationHistorySearchTest {
     /** A window that could not load offers Retry at once, then restores the reader; never "gone". */
     @Test
     fun retryableWindowOffersRetryNotUnavailable() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding(availability = MessageAvailability.RETRYABLE)
             assertEquals(SearchTargetLanding.RETRY, landSearchResult(steps.steps()))
             assertEquals(listOf("load", "failed", "restore"), steps.calls)
@@ -194,7 +195,7 @@ class ConversationHistorySearchTest {
     /** A loaded target that could not be centered offers Retry and restores the previous position. */
     @Test
     fun centeringFailureOffersRetry() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding(placement = SearchResultPlacementOutcome.RETRY)
             assertEquals(SearchTargetLanding.RETRY, landSearchResult(steps.steps()))
             assertEquals(listOf("load", "center", "failed", "restore"), steps.calls)
@@ -203,7 +204,7 @@ class ConversationHistorySearchTest {
     /** A newer tap or gesture during the window load supersedes it: nothing is reported, centered or highlighted. */
     @Test
     fun supersededLoadSettlesNothing() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding(supersedeAfter = "load")
             assertNull(landSearchResult(steps.steps()))
             assertEquals(listOf("load"), steps.calls)
@@ -212,7 +213,7 @@ class ConversationHistorySearchTest {
     /** A newer navigation during centering supersedes the landing before any highlight or report. */
     @Test
     fun supersededCenteringNeverHighlights() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding(supersedeAfter = "center")
             assertNull(landSearchResult(steps.steps()))
             assertEquals(listOf("load", "center"), steps.calls)
@@ -220,7 +221,7 @@ class ConversationHistorySearchTest {
 
     @Test
     fun competingScrollNeverRetriesOrRestoresSearchPosition() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding(placement = SearchResultPlacementOutcome.SUPERSEDED)
             assertNull(landSearchResult(steps.steps()))
             assertEquals(listOf("load", "center"), steps.calls)
@@ -228,7 +229,7 @@ class ConversationHistorySearchTest {
 
     @Test
     fun hitDeletedDuringPositioningIsUnavailableAndNotHighlighted() =
-        runBlocking {
+        runTest {
             val steps = RecordingLanding(deleteDuringPlacement = true)
             assertEquals(SearchTargetLanding.UNAVAILABLE, landSearchResult(steps.steps()))
             assertEquals(listOf("load", "center", "unavailable", "restore"), steps.calls)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -125,7 +126,7 @@ class ConversationMentionJumpTest {
 
     @Test
     fun aFirstFrameTapWaitsForAnchoringThenUsesTheLoadedMention() =
-        runBlocking {
+        runTest {
             val seed = ConversationMentionJumpSeed(entryCount = 2)
             val anchored = CompletableDeferred<Unit>()
             var loaded: String? = null
@@ -146,7 +147,7 @@ class ConversationMentionJumpTest {
 
     @Test
     fun aTapWithoutALoadedMentionSearchesOnlyWhileTheSeedIsActive() =
-        runBlocking {
+        runTest {
             val seed = ConversationMentionJumpSeed(entryCount = 1)
             assertEquals(ConversationMentionSearch.Found("far"), seed.jumpTarget({}, { null }) { found("far") })
             seed.retire()

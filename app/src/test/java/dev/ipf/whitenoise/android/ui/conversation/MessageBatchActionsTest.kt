@@ -8,7 +8,7 @@ import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -281,7 +281,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun mixedDeleteOnlySendsLiveRecordsToTheProtocolCallback() =
-        runBlocking {
+        runTest {
             val live = selection("live", recordedAt = 100uL, timelineOrder = 1uL, canDeleteForEveryone = true)
             val placeholder =
                 selection(
@@ -319,7 +319,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun executeBatchDeleteEveryoneScopeRoutesByCapabilityAndAggregatesFailures() =
-        runBlocking {
+        runTest {
             val selections =
                 listOf(
                     selection("everyone-ok", recordedAt = 100uL, timelineOrder = 1uL, canDeleteForEveryone = true),
@@ -362,7 +362,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun executeBatchDeleteLocalOnlyScopeHidesEveryMessageAndPublishesNothing() =
-        runBlocking {
+        runTest {
             val selections =
                 listOf(
                     selection("mine", recordedAt = 100uL, timelineOrder = 1uL, canDeleteForEveryone = true),
@@ -393,7 +393,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun retryStateRetainsOnlyFailuresAndRetryDoesNotRepeatSuccesses() =
-        runBlocking {
+        runTest {
             val selections =
                 listOf(
                     selection("group-ok", 100uL, 1uL, canDeleteForEveryone = true),
@@ -434,7 +434,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun totalFailureRetainsEveryAttemptAndReportsKinds() =
-        runBlocking {
+        runTest {
             val selections =
                 listOf(
                     selection("group", 100uL, 1uL, canDeleteForEveryone = true),
@@ -456,7 +456,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun cancellationEscapesWithoutBecomingAFailureOutcome() =
-        runBlocking {
+        runTest {
             val completed = mutableListOf<BatchDeleteOperationOutcome>()
             try {
                 executeBatchDelete(
@@ -486,7 +486,7 @@ class MessageBatchActionsTest {
 
     @Test
     fun diagnosticReportIsBoundedAndContainsNoMessageDataOrRawFailure() =
-        runBlocking {
+        runTest {
             val fullId = "ab".repeat(32)
             val selection = selection(fullId, 100uL, 1uL, canDeleteForEveryone = true)
             val result =

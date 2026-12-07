@@ -17,7 +17,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -150,7 +150,7 @@ class SelectableMessageProjectionTest {
      */
     @Test
     fun everyoneScopeSendsOnlyTheLiveRowToTheProtocolDelete() =
-        runBlocking {
+        runTest {
             val selections =
                 project(
                     timelineRecord(VALID, timelineAt = 1uL),
