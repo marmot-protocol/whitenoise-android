@@ -65,6 +65,9 @@ internal class VoiceNoteSessionOwner(
     /** The draft each chat's recovery published: it existed before this process, so it is not a new capture. */
     private val restoredFiles = mutableMapOf<VoiceNoteKey, File>()
 
+    /** Account purges waiting for a recovery that is still renaming or deleting files in one of their chats. */
+    private val deferredPurges = mutableMapOf<String, MutableList<() -> Unit>>()
+
     /** Chat directories holding an earlier process's draft; null until the current index load publishes. */
     private var persisted by mutableStateOf<Set<String>?>(null)
     private var indexLoad: Job? = null
@@ -217,13 +220,30 @@ internal class VoiceNoteSessionOwner(
         controllers.keys.filter { it.accountRef == accountRef }.forEach(::forget)
     }
 
-    /** Deletes only this account's saved takes after it has been removed. */
-    fun purgeAccountDrafts(accountRef: String): Boolean {
-        recoveries.keys.filter { it.accountRef == accountRef }.forEach(::supersedeRecovery)
+    /**
+     * Deletes only this account's saved takes after it has been removed, calling [onPurged] once they are gone. A
+     * recovery can rename an index after a delete has listed its directory, so the delete waits for the account's
+     * running recoveries.
+     */
+    fun purgeAccountDrafts(
+        accountRef: String,
+        onPurged: () -> Unit,
+    ) {
+        val recovering = recoveries.keys.filter { it.accountRef == accountRef }
+        recovering.forEach(::supersedeRecovery)
         restoredFiles.keys.removeAll { it.accountRef == accountRef }
         drafts.keys.removeAll { it.accountRef == accountRef }
         lost.removeAll { it.accountRef == accountRef }
-        return store.purgeAccount(accountRef).also { reloadDraftIndex() }
+        deferredPurges.getOrPut(accountRef, ::mutableListOf) += onPurged
+        if (recovering.isEmpty()) finishAccountPurge(accountRef)
+    }
+
+    /** Runs an account's waiting purge once none of its chats has a recovery still on disk. */
+    private fun finishAccountPurge(accountRef: String) {
+        if (recoveries.keys.any { it.accountRef == accountRef }) return
+        val waiting = deferredPurges.remove(accountRef) ?: return
+        if (store.purgeAccount(accountRef)) waiting.forEach { it() }
+        reloadDraftIndex()
     }
 
     /** Revokes capture immediately and lets confirmed removal journal its work before deleting files. */
@@ -313,7 +333,7 @@ internal class VoiceNoteSessionOwner(
      * in the chat's directory.
      */
     private fun recover(key: VoiceNoteKey) {
-        if (!store.canRecord(key)) return
+        if (!store.canRecord(key) || key.accountRef in deferredPurges) return
         val pending = PendingRecovery()
         recoveries[key] = pending
         scope.launch {
@@ -322,6 +342,7 @@ internal class VoiceNoteSessionOwner(
                     withContext(io) { store.recover(key) }
                 } finally {
                     recoveries.remove(key)
+                    finishAccountPurge(key.accountRef)
                 }
             if (!pending.stale) {
                 when (recovery) {

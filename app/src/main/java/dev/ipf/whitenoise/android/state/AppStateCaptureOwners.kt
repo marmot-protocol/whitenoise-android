@@ -69,9 +69,9 @@ internal fun WhiteNoiseAppState.releaseCaptureOwners(account: String) {
     purgeCaptureDrafts(account)
 }
 
-/** Account teardown can forget eviction requests once the account's voice files are gone. */
+/** Account teardown forgets eviction requests once the account's voice files are gone, which can follow a recovery. */
 private fun WhiteNoiseAppState.purgeCaptureDrafts(account: String) {
-    if (voiceNotes.purgeAccountDrafts(account)) voiceDraftEvictions.completeAccount(account)
+    voiceNotes.purgeAccountDrafts(account) { voiceDraftEvictions.completeAccount(account) }
 }
 
 /** Settles the confirmed native wipe and its local voice drafts together, even if the caller cancels. */

@@ -249,7 +249,7 @@ class VoiceNoteSessionOwnerTest {
             runCurrent()
             val draft = checkNotNull(fixture.owner.draft(otherChat))
             fixture.owner.stopAccountCapture(otherChat.accountRef)
-            fixture.owner.purgeAccountDrafts(otherChat.accountRef)
+            fixture.owner.purgeAccountDrafts(otherChat.accountRef) {}
             assertNull(fixture.owner.draft(otherChat))
             assertFalse(draft.file.exists())
             fixture.release()
@@ -330,7 +330,9 @@ class VoiceNoteSessionOwnerTest {
             runCurrent()
             walks.runHeld()
 
-            assertTrue(restarted.owner.purgeAccountDrafts(chat.accountRef))
+            var purged = false
+            restarted.owner.purgeAccountDrafts(chat.accountRef) { purged = true }
+            assertTrue(purged)
             runCurrent()
             val afterOvertakenWalk = restarted.owner.activity(chat)
             val unknownBeforeReload = restarted.owner.hasCaptureOrDraft(chat)
@@ -458,7 +460,7 @@ class VoiceNoteSessionOwnerTest {
             val overtakes =
                 mapOf<String, (VoiceNoteSessionOwner) -> Unit>(
                     "removal" to { owner -> owner.onTargetRemoved(chat.accountRef, chat.groupIdHex) },
-                    "purge" to { owner -> owner.purgeAccountDrafts(chat.accountRef) },
+                    "purge" to { owner -> owner.purgeAccountDrafts(chat.accountRef) {} },
                 )
             overtakes.forEach { (name, overtake) ->
                 leaveDraft(chat)
@@ -526,6 +528,37 @@ class VoiceNoteSessionOwnerTest {
                 restarted.release()
                 loadIndex(io)
             }
+        }
+
+    /**
+     * Recovery publishes a pending index by renaming it, and a delete that listed the directory first would miss the
+     * new name. An account purge requested meanwhile waits for that rename, then removes everything.
+     */
+    @Test
+    fun anAccountPurgeWaitsForTheRecoveryRenamingItsIndex() =
+        runTest {
+            val draft = leaveDraft(chat)
+            val directory = checkNotNull(draft.file.parentFile)
+            assertTrue(directory.resolve("take.json").renameTo(directory.resolve("take.pending.json")))
+            val accountDirectory = checkNotNull(directory.parentFile)
+            val io = HeldDispatcher()
+            val restarted = Fixture(this, io = io)
+            restarted.owner.bind(chat) { true }
+            runCurrent()
+            var purged = false
+
+            restarted.owner.purgeAccountDrafts(chat.accountRef) { purged = true }
+            val keptForRecovery = accountDirectory.isDirectory
+            io.runHeld()
+            val renamedDuringPurge = directory.resolve("take.json").isFile
+            loadIndex(io)
+
+            assertTrue("the purge deleted files while recovery was renaming them", keptForRecovery)
+            assertTrue("recovery published the pending index", renamedDuringPurge)
+            assertTrue(purged)
+            assertFalse(accountDirectory.exists())
+            assertNull(restarted.owner.draft(chat))
+            restarted.release()
         }
 
     /** Discard removes only the draft the owner has published, never a file it has not shown in review. */

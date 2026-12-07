@@ -341,7 +341,7 @@ class VoiceNoteFlowMotionCaptureTest {
             controller.release()
             owner?.let {
                 it.stopAccountCapture(FlowKey.accountRef)
-                it.purgeAccountDrafts(FlowKey.accountRef)
+                it.purgeAccountDrafts(FlowKey.accountRef) {}
             }
             review.release()
             scope.runCurrent()
