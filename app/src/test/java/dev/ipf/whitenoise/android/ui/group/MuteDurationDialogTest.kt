@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -58,31 +62,13 @@ class MuteDurationDialogTest {
     }
 
     @Test
-    fun customDateSelectionRejectsDatesBeforeToday() {
+    fun customDateSelectionAllowsOnlyTodayAndLater() {
         val today = LocalDate.of(2026, 8, 10)
-        val yesterdayUtcMillis =
-            LocalDate
-                .of(2026, 8, 9)
-                .atStartOfDay(ZoneOffset.UTC)
-                .toInstant()
-                .toEpochMilli()
+        val utcMillis = { date: LocalDate -> date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
 
-        assertFalse(isDateAllowed(yesterdayUtcMillis, today))
-    }
-
-    @Test
-    fun customDateSelectionAllowsTodayAndFutureDates() {
-        val today = LocalDate.of(2026, 8, 10)
-        val todayUtcMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val tomorrowUtcMillis =
-            today
-                .plusDays(1)
-                .atStartOfDay(ZoneOffset.UTC)
-                .toInstant()
-                .toEpochMilli()
-
-        assertTrue(isDateAllowed(todayUtcMillis, today))
-        assertTrue(isDateAllowed(tomorrowUtcMillis, today))
+        assertFalse("yesterday", isDateAllowed(utcMillis(today.minusDays(1)), today))
+        assertTrue("today", isDateAllowed(utcMillis(today), today))
+        assertTrue("tomorrow", isDateAllowed(utcMillis(today.plusDays(1)), today))
     }
 
     /** Durations are listed shortest first, with Always ahead of the optional custom picker. */
@@ -121,29 +107,34 @@ class MuteDurationDialogTest {
         composeRule.onNodeWithText(context.getString(R.string.mute_duration_always)).assertExists()
     }
 
+    /** Each preset reports its target on a single tap; the dialog accepts one choice per mount. */
     @Test
-    fun oneHourPresetAppliesOnSelection() {
-        assertPreset(R.string.mute_duration_1_hour, MuteTarget.After(3_600_000L))
-    }
-
-    @Test
-    fun eightHourPresetAppliesOnSelection() {
-        assertPreset(R.string.mute_duration_8_hours, MuteTarget.After(28_800_000L))
-    }
-
-    @Test
-    fun oneDayPresetAppliesOnSelection() {
-        assertPreset(R.string.mute_duration_1_day, MuteTarget.After(86_400_000L))
-    }
-
-    @Test
-    fun oneWeekPresetAppliesOnSelection() {
-        assertPreset(R.string.mute_duration_1_week, MuteTarget.After(604_800_000L))
-    }
-
-    @Test
-    fun alwaysAppliesOnSelection() {
-        assertPreset(R.string.mute_duration_always, MuteTarget.Always)
+    fun everyPresetAppliesOnSelection() {
+        val presets =
+            listOf(
+                R.string.mute_duration_1_hour to MuteTarget.After(3_600_000L),
+                R.string.mute_duration_8_hours to MuteTarget.After(28_800_000L),
+                R.string.mute_duration_1_day to MuteTarget.After(86_400_000L),
+                R.string.mute_duration_1_week to MuteTarget.After(604_800_000L),
+                R.string.mute_duration_always to MuteTarget.Always,
+            )
+        val selected = mutableListOf<MuteTarget>()
+        var mount by mutableIntStateOf(0)
+        composeRule.setContent {
+            key(mount) {
+                WhiteNoiseTheme {
+                    MuteDurationDialog(onDismiss = {}, onSelect = { selected += it }, nowMillis = { FIXED_NOW_MILLIS })
+                }
+            }
+        }
+        presets.forEach { (labelId, expected) ->
+            composeRule.onNodeWithText(context.getString(labelId)).performScrollTo().performClick()
+            composeRule.runOnIdle {
+                assertEquals(context.getString(labelId), listOf(expected), selected)
+                selected.clear()
+                mount++
+            }
+        }
     }
 
     @Test
@@ -227,23 +218,10 @@ class MuteDurationDialogTest {
             R.string.mute_duration_custom,
         ).map(context::getString)
 
-    /** Selecting a preset must both report the target and close the picker in one tap. */
-    private fun assertPreset(
-        labelId: Int,
-        expected: MuteTarget,
-    ) {
-        var selected: MuteTarget? = null
-        render(onSelect = { selected = it })
-
-        composeRule.onNodeWithText(context.getString(labelId)).performScrollTo().performClick()
-
-        composeRule.runOnIdle { assertEquals(expected, selected) }
-    }
-
     /** Renders the picker with fully injected clock and zone so no assertion depends on the host. */
     @Suppress("LongParameterList")
     private fun render(
-        nowMillis: () -> Long = System::currentTimeMillis,
+        nowMillis: () -> Long = { FIXED_NOW_MILLIS },
         zoneId: () -> ZoneId = ZoneId::systemDefault,
         initialCustomDateTime: LocalDateTime? = null,
         customTimeAvailable: Boolean = true,
@@ -262,5 +240,9 @@ class MuteDurationDialogTest {
                 )
             }
         }
+    }
+
+    private companion object {
+        val FIXED_NOW_MILLIS = LocalDateTime.of(2026, 8, 10, 12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
     }
 }
