@@ -83,7 +83,12 @@ class UsageDiagnosticsPromptDismissTest {
             var choiceStarted = 0
             composeRule.setContent {
                 WhiteNoiseTheme {
-                    UsageDiagnosticsPrompt(state, onChoiceStarted = { choiceStarted++ }, onCloseStarted = {}, onDone = {})
+                    UsageDiagnosticsPrompt(
+                        state,
+                        onChoiceStarted = { choiceStarted++ },
+                        onCloseStarted = {},
+                        onDone = {},
+                    )
                 }
             }
 

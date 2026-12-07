@@ -93,7 +93,10 @@ class PrivateContactDestinationAvatarTest {
                 true
             }
             val source =
-                PrivateContactAvatarLoader.source(checkNotNull(appState.contactPictureStore.reference("b", contact)), null)
+                PrivateContactAvatarLoader.source(
+                    checkNotNull(appState.contactPictureStore.reference("b", contact)),
+                    null,
+                )
             PrivateContactAvatarLoader.load(source, "b")
             rule.setContent {
                 WhiteNoiseTheme {

@@ -116,8 +116,9 @@ class InboundLinkCoverageTest {
             val outcomes = CopyOnWriteArrayList<ChatLinkOutcome>()
             val state = { lookupState(fixture, pending.value, opened, outcomes) }
             try {
-                // The payload writes happen outside composition. A stranded global apply notification from an earlier test
-                // would otherwise keep them from ever recomposing the effect, so the first lookup would never start.
+                // The payload writes happen outside composition. A stranded global apply notification from an
+                // earlier test would otherwise keep them from ever recomposing the effect, so the first lookup
+                // would never start.
                 withGlobalSnapshotApply {
                     composeRule.setContent {
                         InboundLinkEffect(

@@ -330,7 +330,7 @@ class AppStateSignUpReentryTest {
             assertEquals("ShareProfile", setup.pendingAction)
         }
 
-    /** Runs pending main-looper and frame work so a wrongly started setup has set its flags before a negative assertion. */
+    /** Runs pending main-looper and frame work so a wrongly started setup sets its flags before a negative check. */
     private fun settle() {
         repeat(SETTLE_ROUNDS) {
             composeRule.waitForIdle()

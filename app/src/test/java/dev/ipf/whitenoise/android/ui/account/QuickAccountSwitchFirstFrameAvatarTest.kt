@@ -124,8 +124,8 @@ class QuickAccountSwitchFirstFrameAvatarTest {
                 val recorded = frames.filter { it.activeAccountRef == B_REF }
                 assertTrue("the target account must have drawn a frame", recorded.isNotEmpty())
                 recorded.forEach { frame ->
-                    assertEquals("account A's avatar must be decoded for this frame", Color.GREEN, frame.avatarColors[A_ID])
-                    assertEquals("account C's avatar must be decoded for this frame", Color.BLUE, frame.avatarColors[C_ID])
+                    assertEquals("account A's avatar is decoded for this frame", Color.GREEN, frame.avatarColors[A_ID])
+                    assertEquals("account C's avatar is decoded for this frame", Color.BLUE, frame.avatarColors[C_ID])
                 }
                 assertTrue("the first target frame must contain account A's bitmap", targetFrame.contains(Color.GREEN))
                 assertTrue("the first target frame must contain account C's bitmap", targetFrame.contains(Color.BLUE))

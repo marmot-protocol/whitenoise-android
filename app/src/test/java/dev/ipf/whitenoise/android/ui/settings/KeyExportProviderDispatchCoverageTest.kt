@@ -63,7 +63,7 @@ class KeyExportProviderDispatchCoverageTest {
             assertTrue(saved.await())
             assertEquals(CONTENT, output.toString(Charsets.UTF_8.name()))
             val calls = events.map { it.substringBefore(':') }
-            assertTrue("open, write and close are recorded: $events", calls.containsAll(listOf("open", "write", "close")))
+            assertTrue("open, write and close: $events", calls.containsAll(listOf("open", "write", "close")))
             assertTrue("every provider call runs on IO: $events", events.all { it.endsWith(":true") })
         }
 

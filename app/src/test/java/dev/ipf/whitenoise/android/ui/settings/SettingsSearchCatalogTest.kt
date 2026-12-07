@@ -25,9 +25,12 @@ class SettingsSearchCatalogTest {
     @Test fun everyDestinationHasAnEntryAndIdsAreUnique() {
         val ids = catalog.map { it.id }
         assertEquals(ids.size, ids.distinct().size)
-        val destinations = JSONObject(File(root, "docs/settings-search-coverage.json").readText()).getJSONObject("destinations")
+        val destinations =
+            JSONObject(File(root, "docs/settings-search-coverage.json").readText()).getJSONObject("destinations")
         assertEquals(SettingsDetail.entries.map { it.name }.toSet(), destinations.keys().asSequence().toSet())
-        destinations.keys().forEach { name -> assertTrue(name, destinations.getJSONObject(name).getString("catalog_id") in ids) }
+        destinations.keys().forEach { name ->
+            assertTrue(name, destinations.getJSONObject(name).getString("catalog_id") in ids)
+        }
         catalog.forEach { entry ->
             entry.itemKey?.takeUnless { it.startsWith("search.") }?.let { key ->
                 assertTrue(key, SettingsHomeSection.entries.any { it.name == key })
