@@ -46,6 +46,7 @@ class ConversationShortcutWriteFunnelCoverageTest {
 
     private companion object {
         const val FUNNEL = "notifications/ConversationShortcutWrites.kt"
-        val IN_PLACE_WRITE = Regex("""\b(?:pushDynamicShortcut|addDynamicShortcuts|updateShortcuts|requestPinShortcut)\s*\(""")
+        val IN_PLACE_WRITE =
+            Regex("""\b(?:pushDynamicShortcut|addDynamicShortcuts|updateShortcuts|requestPinShortcut)\s*\(""")
     }
 }
