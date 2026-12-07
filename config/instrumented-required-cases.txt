@@ -174,6 +174,9 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoderDeviceTest#abandone
 dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoderDeviceTest#abandonedNoncooperativeWorkerIsStoppedWithoutAnotherRequest
 # #3373: a domain's worker keeps its own earlier input's state for that domain only, never for another.
 dev.ipf.whitenoise.android.media.sandbox.MediaWorkerDomainDeviceTest#retainedStateReachesTheSameDomainOnlyNeverAnotherDomain
+# #4906: idle still-image workers retire, a hidden trim retires them at once and warms no spare, and a later
+# request starts a fresh worker.
+dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidencyDeviceTest#idleWorkersRetireAndALaterRequestStartsAFreshWorker
 
 # #3373: the installed still-image lane keeps a real media grid, notification artwork deadlines and
 # viewer/editor cancellation working at the UI level.
