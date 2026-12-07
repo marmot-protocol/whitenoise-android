@@ -316,5 +316,4 @@ class MediaLibraryFileShareTest {
             File("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/$name"),
             File("app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/$name"),
         ).firstOrNull(File::isFile)?.readText() ?: error("Missing $name source file")
-
 }

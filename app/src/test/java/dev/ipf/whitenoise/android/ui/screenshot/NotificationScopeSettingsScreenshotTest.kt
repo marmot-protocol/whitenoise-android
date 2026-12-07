@@ -114,9 +114,7 @@ class NotificationScopeSettingsScreenshotTest {
         }
     }
 
-    private fun renderGlobal(
-        onOpen: (NotificationChannelSpec) -> Unit = {},
-    ) {
+    private fun renderGlobal(onOpen: (NotificationChannelSpec) -> Unit = {}) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface(modifier = Modifier.width(360.dp).testTag(GLOBAL_TAG)) {

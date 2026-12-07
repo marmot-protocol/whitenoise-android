@@ -193,5 +193,4 @@ class GroupDetailsDeleteTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
         ).firstOrNull { it.exists() }
             ?: error("Missing GroupDetailsScreen.kt source file")
-
 }

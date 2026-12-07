@@ -102,5 +102,4 @@ class AttachmentViewerChromeTest {
         chrome.performTouchInput { click(Offset(width - 4f, height / 2f)) }
         assertEquals("a bar chrome takes the tap itself", 1, mediaTaps)
     }
-
 }

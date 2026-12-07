@@ -221,9 +221,7 @@ class NotificationTapTokensTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationTapTokens.kt"),
         ).firstOrNull(File::exists) ?: error("Missing NotificationTapTokens.kt")
 
-    private fun FakeSharedPreferences.tokenEntryCount(): Int {
-        return all.keys.count { it.startsWith("tap_") && !it.startsWith("tap_time_") }
-    }
+    private fun FakeSharedPreferences.tokenEntryCount(): Int = all.keys.count { it.startsWith("tap_") && !it.startsWith("tap_time_") }
 
     private class FakeSharedPreferences : SharedPreferences {
         private val values: MutableMap<String, Any?> = Collections.synchronizedMap(HashMap())

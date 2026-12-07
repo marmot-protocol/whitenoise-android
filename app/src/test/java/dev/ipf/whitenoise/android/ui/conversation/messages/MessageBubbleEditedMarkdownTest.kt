@@ -299,6 +299,7 @@ class MessageBubbleEditedMarkdownTest {
             receivedAt = 1uL,
             sticker = null,
         )
+
     /** Builds an app state with a single running, locally signing active account. */
     private fun appState() =
         WhiteNoiseAppState(

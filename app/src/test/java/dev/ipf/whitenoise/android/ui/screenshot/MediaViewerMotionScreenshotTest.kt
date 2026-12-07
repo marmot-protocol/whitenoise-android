@@ -86,8 +86,7 @@ class MediaViewerMotionScreenshotTest {
 
     /** Thumbnail expansion and return also hold on the light theme under RTL at 1.3x font scale. */
     @Test
-    fun thumbnailMotionSupportsLightRtlAndLargeType() =
-        render(true, LayoutDirection.Rtl, 1.3f, "light_rtl_large", goldens = setOf("first"))
+    fun thumbnailMotionSupportsLightRtlAndLargeType() = render(true, LayoutDirection.Rtl, 1.3f, "light_rtl_large", goldens = setOf("first"))
 
     /** A viewer whose selected page has no return thumbnail enters normally, then dismisses at once on close. */
     @Test

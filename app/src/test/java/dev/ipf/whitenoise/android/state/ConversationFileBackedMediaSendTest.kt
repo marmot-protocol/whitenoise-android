@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.awaitDelet
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.awaitPhotoQueuedOrSettled
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.composerSender
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.fileBackedController
-import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.group
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.inMemoryDocument
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.mediaReference
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.oneAttachmentUpload

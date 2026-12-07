@@ -19,13 +19,9 @@ import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.AutomaticStreamRetryCase
-import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.DroppedChatSubscriptions
-import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.FailFirstChatListSubscriptions
 import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.RestartingChatListSubscriptions
 import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.TerminatingChatListSubscription
-import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.assertAutomaticStreamRetry
 import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.awaitControlledChatList
-import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.awaitWithoutAdvancingTime
 import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.presentedRow
 import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.testChatsController
 import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.windowSnapshot

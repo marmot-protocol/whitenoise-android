@@ -150,5 +150,4 @@ class ConversationExitCoordinatorTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/$name"),
         ).firstOrNull { it.exists() }
             ?: error("Missing conversation source file: $name")
-
 }

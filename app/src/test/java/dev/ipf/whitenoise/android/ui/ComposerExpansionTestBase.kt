@@ -231,9 +231,7 @@ abstract class ComposerExpansionTestBase {
 
                     override fun recognitionAvailable() = true
 
-                    override fun createSession(
-                        listener: ConversationDictationRecognitionListener,
-                    ): ConversationDictationRecognitionSession =
+                    override fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession =
                         object : ConversationDictationRecognitionSession {
                             override fun start() = Unit
 

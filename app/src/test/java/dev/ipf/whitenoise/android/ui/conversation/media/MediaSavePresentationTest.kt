@@ -181,6 +181,7 @@ class MediaSavePresentationTest {
         )
 
     private fun context(): Context = ApplicationProvider.getApplicationContext()
+
     private object DiscardedDrafts : DraftPersistence {
         override fun read(): Map<String, String> = emptyMap()
 

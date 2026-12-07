@@ -161,8 +161,7 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
                     Int::class.javaPrimitiveType,
                     ComponentName::class.java,
                     Boolean::class.javaPrimitiveType,
-                )
-                .apply { isAccessible = true }
+                ).apply { isAccessible = true }
                 .newInstance(ChooserResult.CHOOSER_RESULT_SELECTED_COMPONENT, component, false)
         AmberSignerChoiceReceiver().onReceive(
             context,

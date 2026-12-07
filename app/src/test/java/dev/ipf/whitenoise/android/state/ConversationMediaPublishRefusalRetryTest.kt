@@ -13,7 +13,6 @@ import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.memberSnap
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.pendingVideo
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.projectedMediaMessage
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.uploadResult
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test

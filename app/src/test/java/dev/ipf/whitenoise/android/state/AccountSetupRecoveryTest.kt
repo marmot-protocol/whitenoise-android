@@ -100,5 +100,4 @@ class AccountSetupRecoveryTest {
             .walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .toList()
-
 }

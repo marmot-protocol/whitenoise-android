@@ -467,5 +467,4 @@ class VoiceAttachmentCacheStateTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt"),
         ).firstOrNull { it.exists() }
             ?: error("Missing BubbleContentBlocks.kt source file")
-
 }

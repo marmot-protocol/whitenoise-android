@@ -457,6 +457,7 @@ class ReceivedApkAttachmentOpenIntegrationTest {
     }
 
     private fun applicationContext(): Context = RuntimeEnvironment.getApplication()
+
     private class RecordingContext(
         base: Context,
         private val launchFailure: RuntimeException? = null,

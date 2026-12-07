@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
 import android.net.Uri
-import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
 import androidx.test.core.app.ApplicationProvider

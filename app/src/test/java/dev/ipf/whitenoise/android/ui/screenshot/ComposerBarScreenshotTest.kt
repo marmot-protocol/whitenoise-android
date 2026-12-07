@@ -561,9 +561,7 @@ class ComposerBarScreenshotTest {
 
         override fun recognitionAvailable() = true
 
-        override fun createSession(
-            listener: ConversationDictationRecognitionListener,
-        ): ConversationDictationRecognitionSession {
+        override fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession {
             this.listener = listener
             return object : ConversationDictationRecognitionSession {
                 override fun start() = Unit

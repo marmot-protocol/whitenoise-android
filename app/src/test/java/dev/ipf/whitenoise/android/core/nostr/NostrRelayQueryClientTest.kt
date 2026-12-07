@@ -195,7 +195,11 @@ class NostrRelayQueryClientTest {
             request: Request,
             listener: WebSocketListener,
         ): WebSocket {
-            val index = request.url.host.removePrefix("relay").removeSuffix(".example").toInt()
+            val index =
+                request.url.host
+                    .removePrefix("relay")
+                    .removeSuffix(".example")
+                    .toInt()
             val socket = ScriptedSocket(request, listener, relays[index])
             check(sockets.put(index, socket) == null) { "relay $index opened twice" }
             scope.launch { socket.connect() }

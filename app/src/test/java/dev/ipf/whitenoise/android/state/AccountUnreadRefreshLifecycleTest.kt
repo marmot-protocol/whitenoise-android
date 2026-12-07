@@ -159,5 +159,4 @@ class AccountUnreadRefreshLifecycleTest {
             File("src/main/java/dev/ipf/whitenoise/android/state/AppStateAccountUnread.kt"),
             File("app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAccountUnread.kt"),
         ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppStateAccountUnread.kt")
-
 }

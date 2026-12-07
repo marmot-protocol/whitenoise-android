@@ -92,7 +92,12 @@ class ChatListActionCompletionTest {
             assertTrue(fixture.row.get().archived)
             assertFalse("unstarted second row must not commit", fixture.retainedRow.get().archived)
             assertEquals(listOf("archive:true"), fixture.calls.toList())
-            assertEquals(ACTION_SURVIVOR, fixture.controller.items.single().id)
+            assertEquals(
+                ACTION_SURVIVOR,
+                fixture.controller.items
+                    .single()
+                    .id,
+            )
         }
 
     @Test fun admittedMuteAndUnmuteCompleteOnlyForOriginalSession() {
@@ -222,8 +227,7 @@ class ChatListActionCompletionTest {
     }
 
     /** Starts [block] on this scope and runs the IO turns it needs. */
-    private fun <T> TestScope.now(block: suspend () -> T): T =
-        complete(async(start = CoroutineStart.UNDISPATCHED) { block() })
+    private fun <T> TestScope.now(block: suspend () -> T): T = complete(async(start = CoroutineStart.UNDISPATCHED) { block() })
 
     /** Runs the IO turns the command needs and returns its result. */
     private fun <T> TestScope.complete(result: Deferred<T>): T {

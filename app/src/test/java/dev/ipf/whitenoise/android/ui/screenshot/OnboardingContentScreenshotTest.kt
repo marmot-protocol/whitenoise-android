@@ -94,5 +94,4 @@ class OnboardingContentScreenshotTest {
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/onboarding_content_saved_account_light.png")
     }
-
 }

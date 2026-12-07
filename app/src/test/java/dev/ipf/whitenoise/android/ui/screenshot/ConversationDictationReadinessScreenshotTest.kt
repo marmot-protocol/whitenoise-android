@@ -259,8 +259,7 @@ class ConversationDictationReadinessScreenshotTest {
                 context.getString(R.string.dictation_audio_buffer_full),
                 substring = true,
                 useUnmergedTree = true,
-            )
-            .assertExists()
+            ).assertExists()
     }
 
     @Test

@@ -715,5 +715,4 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         )
         assertTrue(engine.spoken[submissions].text.endsWith("Second sentence."))
     }
-
 }

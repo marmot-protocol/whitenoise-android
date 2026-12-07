@@ -27,8 +27,7 @@ class ChatListSelectionBarTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun string(res: Int): String =
-        ApplicationProvider.getApplicationContext<android.content.Context>().getString(res)
+    private fun string(res: Int): String = ApplicationProvider.getApplicationContext<android.content.Context>().getString(res)
 
     /** Hides the count and routes accessible icon actions. */
     @Test

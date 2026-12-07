@@ -168,5 +168,4 @@ class RecipientPasteConsumerWiringTest {
             File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
             File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
         ).first(File::isFile).motionOwnerSource()
-
 }

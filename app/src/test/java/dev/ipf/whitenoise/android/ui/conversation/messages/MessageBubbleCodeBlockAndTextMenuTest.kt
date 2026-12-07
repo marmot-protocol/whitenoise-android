@@ -425,5 +425,4 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
             assertTrue(labels.count { it == app.getString(R.string.speak_aloud) } == 1)
         }
     }
-
 }

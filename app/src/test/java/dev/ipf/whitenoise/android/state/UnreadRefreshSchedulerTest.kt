@@ -125,6 +125,5 @@ class UnreadRefreshSchedulerTest {
             assertEquals(listOf("alice", "bob"), refreshes)
         }
 
-    private fun TestScope.scheduler(refresh: suspend (String) -> Unit) =
-        UnreadRefreshScheduler(scope = backgroundScope, refresh = refresh)
+    private fun TestScope.scheduler(refresh: suspend (String) -> Unit) = UnreadRefreshScheduler(scope = backgroundScope, refresh = refresh)
 }

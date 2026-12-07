@@ -332,5 +332,4 @@ class AccountSwitchLocalSnapshotOrderingTest {
             File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
             File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
         ).firstOrNull(File::exists) ?: error("Missing source file: $relativePath")
-
 }
