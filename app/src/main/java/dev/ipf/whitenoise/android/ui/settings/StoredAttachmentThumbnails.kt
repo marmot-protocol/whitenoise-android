@@ -206,14 +206,17 @@ internal suspend fun decodeStoredVideoPoster(probe: () -> File?): Bitmap? =
 /**
  * A photo within the presentation budget, opened from MarmotKit's copy through the listing's own target and decoded
  * small in the row's conversation domain. The copy reaches the isolated decoder as its private lease file, never as an
- * array on this heap, and the lease is deleted once the decode returns.
+ * array on this heap, and the lease is deleted once the decode returns. The decoder is bound to the image lane's
+ * session before the lease opens, so a lease opened across an account reset is deleted without reaching a worker.
  */
 private suspend fun decodeStoredPhoto(
     appState: WhiteNoiseAppState,
     account: String,
     attachment: StoredAttachment,
 ): Bitmap? {
-    if (attachment.bytes > ATTACHMENT_PRESENTATION_MAX_BYTES) return null
+    // One session covers every wait after this: the native open, the digest, lane admission and the worker claim.
+    val decoder = IsolatedMediaDecoder.fileDecoder()
+    if (attachment.bytes > ATTACHMENT_PRESENTATION_MAX_BYTES || decoder == null) return null
     val request = attachment.transferRequest(account)
     val domain = MediaTrustDomain.conversation(account, attachment.groupIdHex)
     return appState.useRetainedAttachment(
@@ -222,7 +225,7 @@ private suspend fun decodeStoredPhoto(
     ) { plaintext ->
         (plaintext as? AttachmentPlaintext.Lease)?.let { lease ->
             withContext(Dispatchers.IO + MediaTrustScope.element(domain)) {
-                IsolatedMediaDecoder.decodeFile(lease.file, STORED_THUMBNAIL_EDGE_PX)
+                decoder.decode(lease.file, STORED_THUMBNAIL_EDGE_PX)
             }
         }
     }

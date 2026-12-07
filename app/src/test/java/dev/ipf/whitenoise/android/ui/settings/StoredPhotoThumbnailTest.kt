@@ -4,10 +4,15 @@ import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.Thumbhash
+import dev.ipf.whitenoise.android.media.sandbox.BindingFixture
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaTransport
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
+import dev.ipf.whitenoise.android.media.sandbox.MediaFileDecoder
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
@@ -25,6 +30,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A Manage storage photo row decodes its pixels from the listing's own target, without paging the chat's attachment
@@ -79,6 +86,53 @@ class StoredPhotoThumbnailTest {
         assertTrue("the thumbhash comes from the history entry", native.historyCalls().isNotEmpty())
     }
 
+    /**
+     * A photo whose lease is still opening when an account reset replaces the image lane's session never reaches a
+     * worker of the new session, and its lease is still deleted.
+     */
+    @Test
+    fun aLeaseOpenedAcrossAnAccountResetReachesNoWorker() {
+        val workers = BindingFixture(ApplicationProvider.getApplicationContext(), validReplyAt = { true })
+        val lane = IsolatedMediaTransport(workers, "images", spares = 0)
+        IsolatedMediaDecoder.installTestTransport(lane)
+        val opening = CountDownLatch(1)
+        val resetDone = CountDownLatch(1)
+        val native =
+            StoredPhotoNative(PHOTO) {
+                opening.countDown()
+                resetDone.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            }
+        val appState = native.install(emptyAppState())
+        val leases = File(appState.diskMediaCache.siblingCacheRoot(), MediaCacheDirs.NATIVE_ATTACHMENT_LEASES)
+        val row = photo(PHOTO.size.toLong())
+        var thumbnail: ImageBitmap? = null
+        try {
+            composeRule.setContent {
+                thumbnail = rememberStoredAttachmentThumbnail(appState, row, StoredAttachmentKind.Photo)
+            }
+            idleUntil { opening.count == 0L }
+            val lease = leases.listFiles().orEmpty().single()
+            // What resetting the decoder for an account switch does to the image lane's retained transport.
+            lane.invalidateSession()
+            lane.activateSession()
+            resetDone.countDown()
+            idleUntil { thumbnail != null || native.historyCalls().isNotEmpty() }
+            assertEquals("the old lease starts no worker", 0, synchronized(workers.bindings) { workers.bindings.size })
+            assertFalse("the lease is deleted", lease.exists())
+        } finally {
+            resetDone.countDown()
+            workers.dieAll()
+            lane.close()
+        }
+    }
+
+    /** Idles the main looper until [done], failing after the test's timeout. */
+    private fun idleUntil(done: () -> Boolean) =
+        composeRule.waitUntil(TIMEOUT_MS) {
+            shadowOf(Looper.getMainLooper()).idle()
+            done()
+        }
+
     /** The row cache keeps only a result with something to draw, so a row that drew nothing retries on scroll-back. */
     @Test
     fun theRowCacheKeepsNoEmptyResult() {
@@ -120,14 +174,12 @@ class StoredPhotoThumbnailTest {
         /** The size of every input a decode was handed, whatever form it came in. */
         fun inputSizes(): List<Long> = byteInputs.map(Int::toLong) + fileInputs.map(FileInput::length)
 
-        /** Records the file and its length as the decode saw it, and returns the fixed bitmap. */
-        override fun decodeFile(
-            file: File,
-            edge: Int,
-        ): Bitmap {
-            fileInputs += FileInput(file, file.length())
-            return decoded()
-        }
+        /** Records the file and its length as each decode saw it, and returns the fixed bitmap. */
+        override fun fileDecoder() =
+            MediaFileDecoder { file, _ ->
+                fileInputs += FileInput(file, file.length())
+                decoded()
+            }
 
         /** Records the size of an in-memory input and returns the fixed bitmap. */
         override fun decode(

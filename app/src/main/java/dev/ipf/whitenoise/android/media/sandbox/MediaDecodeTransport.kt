@@ -4,6 +4,15 @@ import android.graphics.Bitmap
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import java.io.File
 
+/** Decodes still images the app holds as private files, within the session it was bound to. */
+internal fun interface MediaFileDecoder {
+    /** The image in [file] decoded to at most [edge] without first reading it into memory, or null. */
+    fun decode(
+        file: File,
+        edge: Int,
+    ): Bitmap?
+}
+
 // One isolated codec protocol owns raster, vector and AV worker lifecycle.
 @Suppress("TooManyFunctions")
 internal interface MediaDecodeTransport {
@@ -50,13 +59,11 @@ internal interface MediaDecodeTransport {
     ): Bitmap? = null
 
     /**
-     * A still image the app holds as a private [file], decoded to at most [edge] without first reading it into memory.
-     * A lane without a file input has no such decode.
+     * A decoder for still images the app holds as private files, bound to this lane's session as it is now, so a file
+     * opened after an account reset replaced that session never reaches a later session's worker. A lane without a
+     * file input has none.
      */
-    fun decodeFile(
-        file: File,
-        edge: Int,
-    ): Bitmap? = null
+    fun fileDecoder(): MediaFileDecoder? = null
 
     fun probeUri(
         resolver: android.content.ContentResolver,

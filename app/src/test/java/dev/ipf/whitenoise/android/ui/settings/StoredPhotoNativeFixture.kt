@@ -25,11 +25,13 @@ private const val RETAINED_PHOTO = "retained-photo"
  * MarmotKit as a Manage storage photo row sees it: the retained copy of one photo, readable in chunks, and a chat
  * history holding that photo's message with [thumbhash]. Every native call is recorded, so a test can tell whether
  * the row paged the history, and a call naming any other account, chat, message or slot is recorded in [unexpected]
- * and answered as if nothing were retained.
+ * and answered as if nothing were retained. [beforeRead] runs on the native call's thread before each chunk is read,
+ * so a test can hold the lease open part way.
  */
 internal class StoredPhotoNative(
     private val photo: ByteArray,
     private val thumbhash: String? = null,
+    private val beforeRead: () -> Unit = {},
 ) {
     val calls = CopyOnWriteArrayList<String>()
     val unexpected = CopyOnWriteArrayList<String>()
@@ -79,6 +81,7 @@ internal class StoredPhotoNative(
 
     /** One chunk of the retained photo, read only through the reference [localAsset] handed out. */
     private fun read(args: Array<out Any?>): AttachmentLocalBytesFfi {
+        beforeRead()
         if (!expect("readAttachmentAsset", args[0] == ACCOUNT_REF && args[1] == RETAINED_PHOTO)) {
             return AttachmentLocalBytesFfi(false, byteArrayOf())
         }

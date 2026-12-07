@@ -240,14 +240,14 @@ class MediaFileDecodeTest {
         return result.get()
     }
 
-    /** Decodes [file] in [domain] on this thread, mapping a failure to null as the facade does. */
+    /** Decodes [file] in [domain] on this thread with a decoder bound on entry, mapping a failure to null. */
     private fun decodeHere(
         transport: IsolatedMediaTransport,
         file: File,
         domain: MediaTrustDomain,
     ): android.graphics.Bitmap? =
         try {
-            MediaTrustScope.within(domain) { transport.decodeFile(file, 1) }
+            MediaTrustScope.within(domain) { transport.fileDecoder()?.decode(file, 1) }
         } catch (_: IOException) {
             null
         }

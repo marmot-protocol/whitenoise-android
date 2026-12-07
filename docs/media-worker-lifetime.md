@@ -49,7 +49,9 @@ starting spare while a slot is free. Live generations never exceed three.
 A session reset captures the generations that predate it, revokes the pending
 reply and retires them, clean spares included; a generation started for the new
 session is never swept up by a slow old-source close. A request admitted before
-reset may transfer its descriptors; its result is discarded. Standalone close is
+reset may transfer its descriptors; its result is discarded. A file decoder is
+bound to the session it was taken in, before its caller opens the file, so a
+file opened across a reset is refused before it claims a worker. Standalone close is
 terminal: it retires every generation and unbinds each connected one at once.
 An accepted binding that never connected stays bound until Android reports it
 dead, normally at its start timeout, or a late connection arrives; the callback

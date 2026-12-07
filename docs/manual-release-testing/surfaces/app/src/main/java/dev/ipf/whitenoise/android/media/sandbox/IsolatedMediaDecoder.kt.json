@@ -31,7 +31,7 @@
       {
         "surface": "A still image the app holds as a file is lent to the isolated decoder read-only instead of read onto the heap",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedMediaDecoder.kt",
-        "anchor": "fun decodeFile(",
+        "anchor": "fun fileDecoder()",
         "test_ids": [
           "SET-048"
         ]
