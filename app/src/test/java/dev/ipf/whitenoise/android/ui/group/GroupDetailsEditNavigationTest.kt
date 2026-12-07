@@ -37,17 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.GroupMemberDetailsFfi
-import dev.ipf.marmotkit.GroupRosterFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
@@ -56,17 +46,12 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppReadAloud
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
-import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.advanceLocalDeleteTestRuntime
 import dev.ipf.whitenoise.android.ui.conversation.LocalConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.profile.PROFILE_ADD_TO_GROUPS_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -96,21 +81,21 @@ class GroupDetailsEditNavigationTest {
 
     @Test
     fun nameTapOpensEditorAndBackReturnsToDetails() {
-        render(controller(group()))
+        render(detailsController(detailsGroup()))
 
-        composeRule.onNode(hasText(GROUP_NAME) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(DETAILS_GROUP_NAME) and hasClickAction()).performClick()
         assertEditorIsOpen()
 
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
-        composeRule.onNode(hasText(GROUP_NAME) and hasClickAction()).assertIsDisplayed()
+        composeRule.onNode(hasText(DETAILS_GROUP_NAME) and hasClickAction()).assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "en-w320dp-h600dp-mdpi")
     fun editGroupSharedFieldsAmoledCompact() {
-        render(controller(group()), darkTheme = true, amoled = true)
+        render(detailsController(detailsGroup()), darkTheme = true, amoled = true)
 
-        composeRule.onNode(hasText(GROUP_NAME) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(DETAILS_GROUP_NAME) and hasClickAction()).performClick()
         assertEditorIsOpen()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_edit_shared_fields_amoled_compact.png")
     }
@@ -118,7 +103,7 @@ class GroupDetailsEditNavigationTest {
     /** At 360 dp, all four group actions fit in one row with the default font size. */
     @Test
     fun unavailableCallActionsDoNotOccupyThePrimaryActionRow() {
-        render(controller(group()), onOpenSearch = {})
+        render(detailsController(detailsGroup()), onOpenSearch = {})
 
         composeRule.onNodeWithText(context.getString(R.string.quick_action_audio)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.quick_action_video)).assertDoesNotExist()
@@ -140,7 +125,7 @@ class GroupDetailsEditNavigationTest {
     /** Chat Info keeps the disappearing-messages editor enabled for admins and disabled for non-admins. */
     @Test
     fun chatInfoDisappearingActionOpensEditorOnlyForAuthorizedAdmin() {
-        val fixture = controller(group())
+        val fixture = detailsController(detailsGroup())
         render(fixture)
         val disappearing = composeRule.onNodeWithContentDescription(context.getString(R.string.disappearing))
         disappearing.assertIsDisplayed().assertIsEnabled().performClick()
@@ -154,7 +139,7 @@ class GroupDetailsEditNavigationTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(DISAPPEARING_PICKER_TAG).assertDoesNotExist()
 
-        composeRule.runOnIdle { fixture.controller.applyGroupStateForTest(group(admin = false)) }
+        composeRule.runOnIdle { fixture.controller.applyGroupStateForTest(detailsGroup(admin = false)) }
         disappearing.assertIsDisplayed().assertIsNotEnabled().performClick()
         composeRule.onNodeWithTag(DISAPPEARING_PICKER_TAG).assertDoesNotExist()
     }
@@ -162,10 +147,11 @@ class GroupDetailsEditNavigationTest {
     /** The real details and add-members destinations survive Activity saved-state restoration together. */
     @Test
     fun addMembersRouteRestoresThroughActualDetailsScreen() {
-        val testGroup = group()
-        val members = listOf(member(SELF_HEX, local = true)) + (1 until 1000).map { member("member-$it") }
+        val testGroup = detailsGroup()
+        val members =
+            listOf(detailsMember(DETAILS_SELF_HEX, local = true)) + (1 until 1000).map { detailsMember("member-$it") }
         val fixture =
-            controller(
+            detailsController(
                 group = testGroup,
                 verifiedRoster = true,
                 membersOverride = members,
@@ -176,7 +162,7 @@ class GroupDetailsEditNavigationTest {
             val surfaceState =
                 rememberConversationSurfaceState(
                     controllerIdentity = fixture.controller,
-                    accountRef = ACCOUNT_REF,
+                    accountRef = DETAILS_ACCOUNT_REF,
                     chatId = testGroup.groupIdHex,
                     runtimeGeneration = fixture.appState.runtimeGeneration,
                 )
@@ -213,7 +199,7 @@ class GroupDetailsEditNavigationTest {
     /** Auto-open uses only the parent route; later manual entries keep their own movement and Back owner. */
     @Test
     fun autoOpenedAddMembersStartsSettledAndManualReentryStillMoves() {
-        val fixture = controller(group(), verifiedRoster = true)
+        val fixture = detailsController(detailsGroup(), verifiedRoster = true)
         val autoOpen = mutableStateOf(true)
         var exits = 0
         composeRule.mainClock.autoAdvance = false
@@ -240,11 +226,11 @@ class GroupDetailsEditNavigationTest {
             assertFalse(autoOpen.value)
 
             // A real role update retires the automatic picker without disposing this details owner.
-            applyGroupStateWhilePaused(fixture.controller, group(admin = false))
+            applyGroupStateWhilePaused(fixture.controller, detailsGroup(admin = false))
             composeRule.mainClock.advanceTimeBy(240)
             composeRule.onNodeWithText(context.getString(R.string.add_member)).assertDoesNotExist()
             composeRule.onNodeWithTag("chat_info.add_people").assertDoesNotExist()
-            applyGroupStateWhilePaused(fixture.controller, group())
+            applyGroupStateWhilePaused(fixture.controller, detailsGroup())
             composeRule.mainClock.advanceTimeBy(240)
 
             repeat(2) { assertManualAddMembersEntryMovesAndBackReturnsToDetails() }
@@ -303,7 +289,7 @@ class GroupDetailsEditNavigationTest {
     @Test
     fun overviewActionsReachNativeSearchAndMutePicker() {
         var searchRequests = 0
-        render(controller(group()), onOpenSearch = { searchRequests++ })
+        render(detailsController(detailsGroup()), onOpenSearch = { searchRequests++ })
         composeRule.onNodeWithContentDescription(context.getString(R.string.quick_action_search)).performClick()
         assertEquals(1, searchRequests)
         composeRule.onNodeWithContentDescription(context.getString(R.string.mute)).performClick()
@@ -313,7 +299,7 @@ class GroupDetailsEditNavigationTest {
     /** Group details keep history reachable after people and administration, with developer tools last. */
     @Test
     fun overviewSectionsFollowThePrimaryActionOrder() {
-        render(controller(group(), verifiedRoster = true, identity = sharedDocumentIdentity()))
+        render(detailsController(detailsGroup(), verifiedRoster = true, identity = sharedDocumentIdentity()))
         awaitSharedSection()
 
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_details_primary_order_light.png")
@@ -337,7 +323,9 @@ class GroupDetailsEditNavigationTest {
     /** Non-admin groups keep the same priority order while omitting member-management actions. */
     @Test
     fun nonAdminOverviewOmitsManagementWithoutReorderingSections() {
-        render(controller(group(admin = false), verifiedRoster = true, identity = sharedDocumentIdentity()))
+        render(
+            detailsController(detailsGroup(admin = false), verifiedRoster = true, identity = sharedDocumentIdentity()),
+        )
 
         composeRule.onNodeWithTag("chat_info.management").assertDoesNotExist()
         awaitSharedSection()
@@ -358,10 +346,10 @@ class GroupDetailsEditNavigationTest {
     fun directMessageOverviewKeepsPeerGroupActionsTogether() {
         var startedPeerId: String? = null
         render(
-            controller(
-                group(name = ""),
+            detailsController(
+                detailsGroup(name = ""),
                 verifiedRoster = true,
-                membersOverride = listOf(member(SELF_HEX, local = true), member("member-b")),
+                membersOverride = listOf(detailsMember(DETAILS_SELF_HEX, local = true), detailsMember("member-b")),
                 identity = sharedDocumentIdentity(),
             ),
             onStartGroupWithPeer = { startedPeerId = it.accountIdHex },
@@ -401,7 +389,7 @@ class GroupDetailsEditNavigationTest {
     /** A native technical-info round trip retains the actual overview viewport and scrolled identity. */
     @Test
     fun detailsRoundTripRetainsScrolledIdentityAndViewport() {
-        render(controller(group()))
+        render(detailsController(detailsGroup()))
         composeRule.onNodeWithTag("chat_info.header_identity").assertDoesNotExist()
         composeRule.onNodeWithTag("chat_info.list").performTouchInput { swipeUp(durationMillis = 1_000) }
         composeRule.onNodeWithTag("chat_info.header_name").assertIsDisplayed()
@@ -421,7 +409,10 @@ class GroupDetailsEditNavigationTest {
     @Test
     fun documentsRoundTripsRetainTheFirstReturningHeaderFrameAndViewport() {
         val fixture =
-            controller(group(), identity = GroupDetailsIdentityFixture(marmotRuntime = documentHistoryRuntime()))
+            detailsController(
+                detailsGroup(),
+                identity = GroupDetailsIdentityFixture(marmotRuntime = documentHistoryRuntime()),
+            )
         composeRule.setContent {
             CompositionLocalProvider(LocalConversationMotionEnabled provides false) {
                 WhiteNoiseTheme {
@@ -470,8 +461,8 @@ class GroupDetailsEditNavigationTest {
     fun captureRealGroupChildRoundTripsForVideo() {
         org.junit.Assume.assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val fixture =
-            controller(
-                group(),
+            detailsController(
+                detailsGroup(),
                 extraMembers = 5,
                 verifiedRoster = true,
                 identity = GroupDetailsIdentityFixture(marmotRuntime = documentHistoryRuntime()),
@@ -597,7 +588,7 @@ class GroupDetailsEditNavigationTest {
     /** A new controller cannot inherit the preceding group's overview viewport. */
     @Test
     fun changingGroupsStartsTheNewOverviewAtItsIdentity() {
-        val current = mutableStateOf(controller(group()))
+        val current = mutableStateOf(detailsController(detailsGroup()))
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupDetailsScreen(
@@ -612,7 +603,7 @@ class GroupDetailsEditNavigationTest {
         assertTrue(overviewScrollOffset() > 0f)
         composeRule.onNodeWithTag("chat_info.header_name").assertIsDisplayed()
         composeRule.runOnIdle {
-            current.value = controller(group(groupId = "group-b", name = "Second group"))
+            current.value = detailsController(detailsGroup(groupId = "group-b", name = "Second group"))
         }
         assertEquals(0f, overviewScrollOffset(), 0f)
         composeRule.onNodeWithTag("chat_info.header_identity").assertDoesNotExist()
@@ -622,7 +613,7 @@ class GroupDetailsEditNavigationTest {
     /** A mute picker opened for one controller must close before another group's overview is shown. */
     @Test
     fun changingGroupsClosesThePreviousMutePicker() {
-        val current = mutableStateOf(controller(group()))
+        val current = mutableStateOf(detailsController(detailsGroup()))
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupDetailsScreen(
@@ -636,7 +627,7 @@ class GroupDetailsEditNavigationTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.mute)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.mute_for)).assertIsDisplayed()
         composeRule.runOnIdle {
-            current.value = controller(group(groupId = "group-b", name = "Second group"))
+            current.value = detailsController(detailsGroup(groupId = "group-b", name = "Second group"))
         }
         composeRule.onNodeWithText(context.getString(R.string.mute_for)).assertDoesNotExist()
         composeRule.onNode(hasText("Second group") and hasClickAction()).assertIsDisplayed()
@@ -646,7 +637,7 @@ class GroupDetailsEditNavigationTest {
     /** See all opens the full native roster and Back returns to the same overview position. */
     @Test
     fun membersDestinationRetainsOverviewPositionAndShowsTheFullRoster() {
-        render(controller(group(), extraMembers = 5, verifiedRoster = true))
+        render(detailsController(detailsGroup(), extraMembers = 5, verifiedRoster = true))
         composeRule.onNodeWithTag("chat_info.member.member-h").assertDoesNotExist()
         composeRule.onNodeWithTag("chat_info.all_members").performScrollTo()
         val offset = overviewScrollOffset()
@@ -665,7 +656,7 @@ class GroupDetailsEditNavigationTest {
      */
     @Test
     fun fullMembersOffersNoAddActionAndLeavesUnresolvableRowsInert() {
-        render(controller(group(), extraMembers = 5, verifiedRoster = true))
+        render(detailsController(detailsGroup(), extraMembers = 5, verifiedRoster = true))
 
         composeRule.onNodeWithTag("chat_info.all_members").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.members_screen").assertIsDisplayed()
@@ -681,7 +672,7 @@ class GroupDetailsEditNavigationTest {
     /** Native mutation feedback remains visible and dismissible even deep in the full roster. */
     @Test
     fun fullMembersKeepsNativeMutationFailureVisible() {
-        val fixture = controller(group(), extraMembers = 5, verifiedRoster = true)
+        val fixture = detailsController(detailsGroup(), extraMembers = 5, verifiedRoster = true)
         render(fixture)
         composeRule.onNodeWithTag("chat_info.all_members").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.member.member-h").performScrollTo()
@@ -711,7 +702,7 @@ class GroupDetailsEditNavigationTest {
     /** Full-member route state cannot carry into another group's controller. */
     @Test
     fun switchingGroupsClosesThePreviousMembersDestination() {
-        val current = mutableStateOf(controller(group(), extraMembers = 5, verifiedRoster = true))
+        val current = mutableStateOf(detailsController(detailsGroup(), extraMembers = 5, verifiedRoster = true))
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupDetailsScreen(
@@ -725,7 +716,7 @@ class GroupDetailsEditNavigationTest {
         composeRule.onNodeWithTag("chat_info.all_members").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.members_screen").assertIsDisplayed()
         composeRule.runOnIdle {
-            current.value = controller(group(groupId = "group-b", name = "Second group"))
+            current.value = detailsController(detailsGroup(groupId = "group-b", name = "Second group"))
         }
         composeRule.onNodeWithTag("chat_info.members_screen").assertDoesNotExist()
         composeRule.onNode(hasText("Second group") and hasClickAction()).assertIsDisplayed()
@@ -735,7 +726,7 @@ class GroupDetailsEditNavigationTest {
     /** The Group relays destination reads the current native group and preserves overview restoration. */
     @Test
     fun relaysDestinationShowsNativeEmptyStateAndReturnsToItsOverview() {
-        render(controller(group()))
+        render(detailsController(detailsGroup()))
         composeRule.onNodeWithTag("chat_info.relays").performScrollTo()
         composeRule.onNodeWithText(context.getString(R.string.group_relays)).assertIsDisplayed()
         val offset = overviewScrollOffset()
@@ -751,30 +742,31 @@ class GroupDetailsEditNavigationTest {
     /** A member opens the configured route from the record, de-duplicated, with the read-only explanation. */
     @Test
     fun memberRelaysDestinationListsTheRecordRoute() {
-        render(controller(group(admin = false, relays = listOf(RELAY_A, "$RELAY_A/", RELAY_B))))
+        val relays = listOf(DETAILS_RELAY_A, "$DETAILS_RELAY_A/", DETAILS_RELAY_B)
+        render(detailsController(detailsGroup(admin = false, relays = relays)))
         composeRule
             .onNodeWithTag("chat_info.relays")
             .performScrollTo()
             .assert(hasText(context.resources.getQuantityString(R.plurals.chat_relay_count, 2, 2)))
             .performClick()
-        composeRule.onNodeWithText(RELAY_A).assertIsDisplayed()
-        composeRule.onNodeWithText(RELAY_B).assertIsDisplayed()
+        composeRule.onNodeWithText(DETAILS_RELAY_A).assertIsDisplayed()
+        composeRule.onNodeWithText(DETAILS_RELAY_B).assertIsDisplayed()
         composeRule.onNodeWithTag(GROUP_RELAYS_MEMBER_TAG).performScrollTo().assertIsDisplayed()
     }
 
     /** Developer tools keeps only identifiers, so Group relays is the single place relays are listed. */
     @Test
     fun developerToolsNoLongerListsRelays() {
-        render(controller(group(relays = listOf(RELAY_A))))
+        render(detailsController(detailsGroup(relays = listOf(DETAILS_RELAY_A))))
         composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.mls_group_id)).assertIsDisplayed()
-        composeRule.onNodeWithText(RELAY_A).assertDoesNotExist()
+        composeRule.onNodeWithText(DETAILS_RELAY_A).assertDoesNotExist()
     }
 
     /** An open Group relays destination closes when another group's controller replaces the current one. */
     @Test
     fun switchingGroupsClosesTheRelaysDestination() {
-        val current = mutableStateOf(controller(group(relays = listOf(RELAY_A))))
+        val current = mutableStateOf(detailsController(detailsGroup(relays = listOf(DETAILS_RELAY_A))))
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupDetailsScreen(
@@ -786,12 +778,13 @@ class GroupDetailsEditNavigationTest {
             }
         }
         composeRule.onNodeWithTag("chat_info.relays").performScrollTo().performClick()
-        composeRule.onNodeWithText(RELAY_A).assertIsDisplayed()
+        composeRule.onNodeWithText(DETAILS_RELAY_A).assertIsDisplayed()
         composeRule.runOnIdle {
-            current.value = controller(group(groupId = "group-b", name = "Second group", relays = listOf(RELAY_B)))
+            val second = detailsGroup(groupId = "group-b", name = "Second group", relays = listOf(DETAILS_RELAY_B))
+            current.value = detailsController(second)
         }
         composeRule.onNodeWithTag(GROUP_RELAYS_SCREEN_TAG).assertDoesNotExist()
-        composeRule.onNodeWithText(RELAY_A).assertDoesNotExist()
+        composeRule.onNodeWithText(DETAILS_RELAY_A).assertDoesNotExist()
         composeRule.onNode(hasText("Second group") and hasClickAction()).assertIsDisplayed()
     }
 
@@ -816,8 +809,8 @@ class GroupDetailsEditNavigationTest {
         val nativeCalls = java.util.concurrent.CopyOnWriteArrayList<String>()
         val promotionTargets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val testController =
-            controller(
-                group(),
+            detailsController(
+                detailsGroup(),
                 verifiedRoster = true,
                 identity =
                     GroupDetailsIdentityFixture(
@@ -880,7 +873,7 @@ class GroupDetailsEditNavigationTest {
             ).assertIsDisplayed()
         composeRule
             .onNode(
-                hasText(GROUP_NAME) and hasAnyAncestor(hasTestTag("group.members.review.destination")),
+                hasText(DETAILS_GROUP_NAME) and hasAnyAncestor(hasTestTag("group.members.review.destination")),
                 useUnmergedTree = true,
             ).assertIsDisplayed()
     }
@@ -914,7 +907,8 @@ class GroupDetailsEditNavigationTest {
             testController.appState.advanceLocalDeleteTestRuntime()
         }
         // MainShell replaces its runtime-keyed controller; the old controller remains invalid.
-        val replacement = controller(group(), verifiedRoster = true, appStateOverride = testController.appState)
+        val replacement =
+            detailsController(detailsGroup(), verifiedRoster = true, appStateOverride = testController.appState)
         composeRule.runOnIdle { visibleController.value = replacement.controller }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.leave_group)).performScrollTo().performClick()
@@ -963,460 +957,4 @@ class GroupDetailsEditNavigationTest {
         composeRule.onNodeWithText(context.getString(R.string.group_name)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.description)).assertIsDisplayed()
     }
-}
-
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupDetailsConfirmationNavigationTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-    private val context: Context = ApplicationProvider.getApplicationContext()
-
-    /** Management edit row and add description open the same editor. */
-    @Test
-    fun managementEditRowAndAddDescriptionOpenTheSameEditor() {
-        render(controller(group()))
-
-        composeRule
-            .onNodeWithText(context.getString(R.string.edit_group_info_title))
-            .performScrollTo()
-            .performClick()
-        assertEditorIsOpen()
-
-        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
-        composeRule
-            .onNodeWithText(context.getString(R.string.add_group_description))
-            .performScrollTo()
-            .performClick()
-        assertEditorIsOpen()
-    }
-
-    @Test
-    fun nameIsReadOnlyWithoutCurrentAdminPermission() {
-        val current = mutableStateOf(controller(group(admin = false)))
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupDetailsScreen(
-                    appState = current.value.appState,
-                    controller = current.value.controller,
-                    onBack = {},
-                    onLeft = {},
-                )
-            }
-        }
-
-        listOf(
-            controller(group(groupId = "group-pending", pendingConfirmation = true)),
-            controller(group(groupId = "group-terminal", disbanded = true)),
-        ).forEach { next ->
-            composeRule.onNodeWithText(GROUP_NAME).assert(hasClickAction().not())
-            composeRule.runOnIdle { current.value = next }
-        }
-        composeRule.onNodeWithText(GROUP_NAME).assert(hasClickAction().not())
-    }
-
-    @Test
-    fun groupSwitchClosesEditorAndDoesNotCarryItsDraft() {
-        val current = mutableStateOf(controller(group()))
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupDetailsScreen(
-                    appState = current.value.appState,
-                    controller = current.value.controller,
-                    onBack = {},
-                    onLeft = {},
-                )
-            }
-        }
-
-        composeRule.onNode(hasText(GROUP_NAME) and hasClickAction()).performClick()
-        assertEditorIsOpen()
-
-        composeRule.runOnIdle {
-            current.value = controller(group(groupId = "group-b", name = "Second group"))
-        }
-
-        composeRule.onNode(hasText("Second group") and hasClickAction()).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.group_name)).assertDoesNotExist()
-    }
-
-    /** An old confirmation callback cannot act under a replacement runtime of the same account. */
-    @Test
-    fun retainedTransferConfirmationRejectsSameAccountRuntimeReplacement() {
-        val mutations = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val nativeCalls = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val fixture =
-            controller(
-                group(),
-                verifiedRoster = true,
-                identity =
-                    GroupDetailsIdentityFixture(
-                        memberNames = mapOf("member-b" to "Bob", "member-c" to "Carol"),
-                        marmotRuntime =
-                            rejectingGroupAdminRuntime(
-                                mutations,
-                                nativeCalls,
-                                java.util.concurrent.CopyOnWriteArrayList(),
-                            ),
-                    ),
-            )
-        render(fixture)
-        composeRule.onNodeWithText(context.getString(R.string.leave_group)).performScrollTo().performClick()
-        pickLeaveSuccessor(fixture.controller.memberDisplayName(fixture.controller.transferAdminCandidates().first()))
-        val retained =
-            composeRule
-                .onNodeWithTag("confirmation.confirm")
-                .fetchSemanticsNode()
-                .config[SemanticsActions.OnClick]
-                .action!!
-        // The invitation-status loader keeps polling on its own schedule, so its reads can land at any point here.
-        val background = setOf("npub", "subscribeEvents", "inviteDeliveries")
-        val callsBefore = nativeCalls.filterNot { it in background }
-        composeRule.runOnIdle {
-            fixture.appState.advanceLocalDeleteTestRuntime()
-            retained()
-        }
-        composeRule.waitForIdle()
-        assertEquals(emptyList<String>(), mutations)
-        assertEquals(callsBefore, nativeCalls.filterNot { it in background })
-    }
-
-    /** Equal async Leave results replace the ticket without stranding the visible review. */
-    @Test
-    fun repeatedLeaveRequestKeepsEqualVisibleReviewUsable() {
-        val mutations = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val nativeCalls = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val promotions = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val fixture =
-            controller(
-                group(),
-                verifiedRoster = true,
-                membersOverride = listOf(member(SELF_HEX, local = true), member("member-b")),
-                identity =
-                    GroupDetailsIdentityFixture(
-                        memberNames = mapOf("member-b" to "Bob"),
-                        marmotRuntime = rejectingGroupAdminRuntime(mutations, nativeCalls, promotions),
-                    ),
-            )
-        render(fixture)
-        val leave = composeRule.onNodeWithText(context.getString(R.string.leave_group)).performScrollTo()
-        val requestAgain = leave.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
-        leave.performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasTestTag("confirmation.confirm")).fetchSemanticsNodes().size == 1
-        }
-        val callsBefore = nativeCalls.size
-        composeRule.runOnIdle { requestAgain() }
-        composeRule.waitUntil(timeoutMillis = 5_000) { nativeCalls.size > callsBefore }
-        composeRule.waitForIdle()
-        // The node is still attached; verify its newly rendered action remains usable.
-        assertEquals(emptyList<String>(), mutations)
-        composeRule.onNodeWithTag("confirmation.confirm").assertIsEnabled().performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { mutations.isNotEmpty() }
-        composeRule.waitForIdle()
-        assertEquals(listOf("promoteAdminDetailed"), mutations)
-        assertEquals(listOf("member-b"), promotions)
-    }
-
-    private fun pickLeaveSuccessor(name: String) {
-        val matcher = hasText(name) and hasClickAction()
-        // Leave resolves the live roster on IO before opening the picker.
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(matcher).fetchSemanticsNodes().size == 1
-        }
-        composeRule.onNode(matcher).performClick()
-    }
-
-    private fun render(
-        testController: GroupDetailsTestController,
-        onOpenSearch: (() -> Unit)? = null,
-        onStartGroupWithPeer: (RecipientSearch.Candidate) -> Unit = {},
-        controllerState: androidx.compose.runtime.State<ConversationController>? = null,
-    ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupDetailsScreen(
-                    appState = testController.appState,
-                    controller = controllerState?.value ?: testController.controller,
-                    onBack = {},
-                    onLeft = {},
-                    onOpenSearch = onOpenSearch,
-                    onStartGroupWithPeer = onStartGroupWithPeer,
-                )
-            }
-        }
-        composeRule.waitForIdle()
-    }
-
-    /** Asserts editor is open. */
-    private fun assertEditorIsOpen() {
-        composeRule.onNodeWithText(context.getString(R.string.group_name)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.description)).assertIsDisplayed()
-    }
-}
-
-/** Builds the details controller with optional public-identity fixtures. */
-private fun controller(
-    group: AppGroupRecordFfi,
-    extraMembers: Int = 0,
-    verifiedRoster: Boolean = false,
-    membersOverride: List<AppGroupMemberRecordFfi>? = null,
-    identity: GroupDetailsIdentityFixture = GroupDetailsIdentityFixture(),
-    appStateOverride: dev.ipf.whitenoise.android.state.WhiteNoiseAppState? = null,
-): GroupDetailsTestController {
-    val memberNames = identity.memberNames
-    val appState = appStateOverride ?: testAppState(memberNames, identity.marmotRuntime)
-    val members =
-        membersOverride
-            ?: (
-                listOf(member(SELF_HEX, local = true), member("member-b"), member("member-c")) +
-                    ('d'..'z').take(extraMembers).map { member("member-$it") }
-            )
-    val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group,
-            initialMemberSnapshot = GroupMemberSnapshot(members),
-            groupRosterReader = { account, groupId ->
-                assertEquals(ACCOUNT_REF, account)
-                assertEquals(group.groupIdHex, groupId)
-                GroupRosterFfi(
-                    groupIdHex = groupId,
-                    members =
-                        members.map { member ->
-                            GroupMemberDetailsFfi(
-                                memberIdHex = member.memberIdHex,
-                                account = member.account,
-                                local = member.local,
-                                isAdmin = member.memberIdHex in group.admins,
-                                isSelf = member.memberIdHex == SELF_HEX,
-                                npub = "npub-${member.memberIdHex}",
-                                displayName = memberNames[member.memberIdHex],
-                            )
-                        },
-                    epoch = 1uL,
-                    rosterRevision = 1uL,
-                    selfMembership = group.selfMembership,
-                    memberCount = members.size.toUInt(),
-                    lifecycleState = GroupLifecycleStateFfi.STABLE,
-                )
-            },
-        )
-    if (verifiedRoster) {
-        // A cached opening snapshot does not grant authoritative roster access.
-        runBlocking { controller.retryMembers() }
-        assertEquals(GroupRosterLoadState.READY, controller.memberRosterState)
-    }
-    return GroupDetailsTestController(appState, controller)
-}
-
-/** Builds a native group record fixture with the given identity, role, lifecycle and configured relays. */
-private fun group(
-    groupId: String = "group-a",
-    name: String = GROUP_NAME,
-    admin: Boolean = true,
-    pendingConfirmation: Boolean = false,
-    disbanded: Boolean = false,
-    relays: List<String> = emptyList(),
-): AppGroupRecordFfi =
-    AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        groupIdHex = groupId,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
-        endpoint = "endpoint",
-        name = name,
-        description = "",
-        admins = if (admin) listOf(SELF_HEX) else listOf("member-b"),
-        relays = relays,
-        nostrGroupIdHex = "nostr-$groupId",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia = encryptedMedia(),
-        archived = false,
-        pendingConfirmation = pendingConfirmation,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = disbanded,
-        disbandRequest = null,
-    )
-
-private fun encryptedMedia(): AppGroupEncryptedMediaComponentFfi =
-    AppGroupEncryptedMediaComponentFfi(
-        componentId = 0x8008u,
-        component = "marmot.group.encrypted-media.v1",
-        required = true,
-        version = EncryptedMediaVersionFfi.V1,
-        mediaFormat = "encrypted-media-v1",
-        allowedLocatorKinds = listOf("blossom-v1"),
-        defaultBlobEndpoints =
-            listOf(
-                AppBlobEndpointFfi(
-                    locatorKind = "blossom-v1",
-                    baseUrl = "https://blossom.primal.net",
-                ),
-            ),
-    )
-
-private fun member(
-    memberId: String,
-    local: Boolean = false,
-): AppGroupMemberRecordFfi =
-    AppGroupMemberRecordFfi(
-        memberIdHex = memberId,
-        account = if (local) ACCOUNT_REF else null,
-        local = local,
-    )
-
-/** Builds an app state for the self account with the given member names and optional runtime. */
-private fun testAppState(
-    memberNames: Map<String, String> = emptyMap(),
-    marmotRuntime: dev.ipf.whitenoise.android.state.AppMarmotRuntime? = null,
-): WhiteNoiseAppState =
-    WhiteNoiseAppState(
-        context = ApplicationProvider.getApplicationContext(),
-        draftStore = DraftStore(GroupDetailsDraftPersistence()),
-        accountIdHexResolver = { SELF_HEX },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = ACCOUNT_REF,
-                    accountIdHex = SELF_HEX,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
-        activeAccountRef = ACCOUNT_REF,
-        initialMarmotRuntime = marmotRuntime,
-        profileReader = { hex ->
-            memberNames[hex]?.let {
-                dev.ipf.marmotkit.UserProfileMetadataFfi(it, null, null, null, null, null, null)
-            }
-        },
-    )
-
-internal data class GroupDetailsTestController(
-    val appState: WhiteNoiseAppState,
-    val controller: ConversationController,
-)
-
-private class GroupDetailsDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
-private const val ACCOUNT_REF = "account-a"
-private const val SELF_HEX = "self-a"
-private const val GROUP_NAME = "Weekend hikers"
-private const val RELAY_A = "wss://relay.example.com"
-private const val RELAY_B = "wss://second.example.org"
-
-/** Optional public-identity and native-runtime fixtures for the real details-screen tests. */
-private data class GroupDetailsIdentityFixture(
-    val memberNames: Map<String, String> = emptyMap(),
-    val marmotRuntime: dev.ipf.whitenoise.android.state.AppMarmotRuntime? = null,
-)
-
-/** Rejects the requested promotion so the UI test can prove no demotion or leave follows failure. */
-private fun rejectingGroupAdminRuntime(
-    mutations: MutableList<String>,
-    nativeCalls: MutableList<String>,
-    promotionTargets: MutableList<String>,
-): dev.ipf.whitenoise.android.state.AppMarmotRuntime {
-    val native =
-        java.lang.reflect.Proxy.newProxyInstance(
-            dev.ipf.marmotkit.MarmotInterface::class.java.classLoader,
-            arrayOf(dev.ipf.marmotkit.MarmotInterface::class.java),
-        ) { _, method, arguments ->
-            nativeCalls += method.name
-            when (method.name.substringBefore('-')) {
-                "groupMembers" -> listOf(member(SELF_HEX, local = true), member("member-b"), member("member-c"))
-                "npub" -> null
-                "recordHostTiming" -> dev.ipf.marmotkit.ProductRecordResultFfi.IGNORED_DISABLED
-                "promoteAdminDetailed", "selfDemoteAdminDetailed", "leaveGroup" -> {
-                    if (method.name.substringBefore('-') == "promoteAdminDetailed") {
-                        promotionTargets += arguments?.get(2).toString()
-                    }
-                    mutations += method.name.substringBefore('-')
-                    error("Native mutation deliberately rejected by the test fixture")
-                }
-                else -> error("Unexpected native call: ${method.name}")
-            }
-        } as dev.ipf.marmotkit.MarmotInterface
-    return dev.ipf.whitenoise.android.state
-        .AppMarmotRuntime("test", native)
-}
-
-/** A disposed UI node rejects the saved semantics action before invoking application code. */
-private fun invokeDetachedReviewClick(action: () -> Boolean) {
-    try {
-        action()
-    } catch (failure: IllegalStateException) {
-        if (failure.message != "Cannot read CompositionLocal because the Modifier node is not currently attached.") {
-            throw failure
-        }
-    }
-}
-
-/** Reuses the same controller, group and account fixture for independently selected notification tests. */
-internal fun notificationControlsFixture(): GroupDetailsTestController = controller(group())
-
-/** Details with one shared document, so its Shared in chat section renders. */
-private fun sharedDocumentIdentity() = GroupDetailsIdentityFixture(marmotRuntime = documentHistoryRuntime())
-
-/** Keep the real Documents route mounted over one indexed document; every other native read fails. */
-private fun documentHistoryRuntime(): dev.ipf.whitenoise.android.state.AppMarmotRuntime {
-    val native =
-        java.lang.reflect.Proxy.newProxyInstance(
-            dev.ipf.marmotkit.MarmotInterface::class.java.classLoader,
-            arrayOf(dev.ipf.marmotkit.MarmotInterface::class.java),
-        ) { proxy, method, args ->
-            when (method.name.substringBefore('-')) {
-                "equals" -> proxy === args?.firstOrNull()
-                "hashCode" -> System.identityHashCode(proxy)
-                "toString" -> "UnavailableAttachmentRuntime"
-                "npub" -> null
-                "recordHostTiming" -> dev.ipf.marmotkit.ProductRecordResultFfi.IGNORED_DISABLED
-                else -> error("Read unavailable in Documents header fixture: ${method.name}")
-            }
-        } as dev.ipf.marmotkit.MarmotInterface
-    val history =
-        dev.ipf.whitenoise.android.ui.medialibrary.GroupAttachmentFixture(
-            listOf(
-                dev.ipf.whitenoise.android.ui.medialibrary
-                    .historyEntry(1, category = dev.ipf.marmotkit.AttachmentCategoryFfi.FILE),
-            ),
-        )
-    val runtime =
-        object : dev.ipf.marmotkit.MarmotInterface by native {
-            override suspend fun attachmentHistoryPage(
-                account: String,
-                groupIdHex: String,
-                limit: UInt,
-                cursor: dev.ipf.marmotkit.AttachmentHistoryCursor?,
-            ): dev.ipf.marmotkit.AttachmentPageReadFfi = history.page(cursor)
-
-            override suspend fun attachmentHistoryVersion(
-                account: String,
-                groupIdHex: String,
-            ): dev.ipf.marmotkit.AttachmentHistoryVersion = history.version()
-        }
-    return dev.ipf.whitenoise.android.state
-        .AppMarmotRuntime("documents-test", runtime)
 }
