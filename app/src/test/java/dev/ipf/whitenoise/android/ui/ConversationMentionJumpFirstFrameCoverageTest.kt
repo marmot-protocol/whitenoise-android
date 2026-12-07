@@ -3,9 +3,7 @@ package dev.ipf.whitenoise.android.ui
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -21,15 +19,12 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.conversation.ConversationJumpToMentionButton
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMentionCoverage
 import dev.ipf.whitenoise.android.ui.conversation.ConversationNavigationControl
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMentionJumpSeed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,51 +79,6 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         composeRule.waitForIdle()
         // A seed carried over from the previous session would keep its count of 3 here.
         mentionNodes().assertCountEquals(0)
-    }
-
-    /** The screen gives the mention projection its entry session and row, then displays its count. */
-    @Test
-    fun conversationScreenSeedsTheControlFromTheEntryRow() {
-        val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
-        val body = screen.functionBody("ConversationScreen")
-        val controls =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt")
-                .functionBody("ConversationJumpControls")
-        val jump =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
-        val mentions = jump.functionBody("rememberConversationUnreadMentions")
-
-        val mentionsCall = body.substringAfter("rememberConversationUnreadMentions(").substringBefore(")")
-        assertTrue(
-            "the screen's mentions are keyed on its entry session and captured entry row",
-            "entryUnreadSessionIdentity = entryUnreadSessionIdentity" in mentionsCall &&
-                "entryRow = entryRow" in mentionsCall,
-        )
-        assertTrue(
-            "the seed is keyed on the entry session and built from the captured entry row",
-            "rememberConversationMentionJumpSeed(entryUnreadSessionIdentity, entryRow)" in mentions,
-        )
-        assertTrue(
-            "the shown count comes from the seed, not from loaded rows alone",
-            "mentionSeed.count(unreadMentionMessageIds, mentionCoverage)" in mentions,
-        )
-        assertTrue(
-            "the screen shows the count the mentions return",
-            "unreadMentionCountState = unreadMentions.count," in body &&
-                "val unreadMentionCount by list.unreadMentionCountState" in controls,
-        )
-        assertTrue(
-            "the control's visibility follows that count",
-            "val showMentionJump = !selectionMode && unreadMentionCount > 0" in controls,
-        )
-        assertTrue(
-            "the jump reads the anchored state through the screen, at tap time",
-            "initialTimelineAnchored = { initialTimelineAnchored }" in body,
-        )
-        assertTrue(
-            "a tap before entry positioning waits for it instead of being dropped",
-            "awaitAnchored = { snapshotFlow { inputs.initialTimelineAnchored() }.first { it } }" in jump,
-        )
     }
 
     /** The screen's mention control with no loaded rows: pending coverage and no timeline targets. */

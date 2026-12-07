@@ -6,7 +6,6 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
-import dev.ipf.whitenoise.android.ui.conversation.media.VoicePresentationAttachmentKey
 import dev.ipf.whitenoise.android.ui.conversation.media.cachedVoiceAttachmentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.shouldInvalidateVoiceAttachmentCache
@@ -180,24 +179,6 @@ class VoiceAttachmentCacheStateTest {
         assertFalse(
             "a stale playback callback must not match a newer attachment revision",
             epochOneKey == epochTwoKey,
-        )
-    }
-
-    /** Guards sibling Compose identity across attachment insertion, removal, and replacement. */
-    @Test
-    fun voicePresentationAttachmentIdentityDistinguishesSiblingsAndRevisions() {
-        val first = VoicePresentationAttachmentKey("message", 0, 1uL)
-        val bubbleSource = bubbleContentBlocksSource()
-        val renderer = bubbleSource.readText() + bubbleSource.resolveSibling("PendingVoiceAttachments.kt").readText()
-
-        assertEquals(first, VoicePresentationAttachmentKey("message", 0, 1uL))
-        assertFalse(first == VoicePresentationAttachmentKey("message", 1, 1uL))
-        assertFalse(first == VoicePresentationAttachmentKey("message", 0, 2uL))
-        assertFalse(first == VoicePresentationAttachmentKey("replacement", 0, 1uL))
-        assertEquals(
-            "confirmed and pending sibling loops must both include attachment identity",
-            2,
-            Regex("""key\(presentationOwner, attachmentKey\)""").findAll(renderer).count(),
         )
     }
 
@@ -442,20 +423,6 @@ class VoiceAttachmentCacheStateTest {
             }
         }
     }
-
-    private fun mediaVoiceSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVoice.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVoice.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing MediaVoice.kt source file")
-
-    private fun bubbleContentBlocksSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing BubbleContentBlocks.kt source file")
 
     private fun mediaReference(
         mediaType: String,

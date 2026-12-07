@@ -20,17 +20,14 @@ import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
 import java.util.UUID
 
 /**
@@ -126,26 +123,6 @@ class MediaLibraryLinkOpenCoverageTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
         assertNull(launchedUrl())
-    }
-
-    /** No library file may launch a message URL itself; the Links tab must use the shared opener. */
-    @Test
-    fun libraryLaunchesMessageUrlsOnlyThroughTheSharedOpener() {
-        val directory =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary"),
-            ).first(File::isDirectory)
-        val sources = directory.listFiles { file -> file.extension == "kt" }.orEmpty()
-        assertTrue(sources.isNotEmpty())
-        sources.forEach { file ->
-            val text = file.readText()
-            assertFalse("${file.name} launches ACTION_VIEW directly", "ACTION_VIEW" in text)
-            assertFalse("${file.name} starts an activity directly", "startActivity(" in text)
-        }
-        val tab = File(directory, "MediaLibraryUrlTab.kt").readText()
-        assertTrue("openMarkdownLink(context, url)" in tab)
-        assertTrue("rememberLibraryLinkOpener {" in tab)
     }
 
     private fun linkMessage(

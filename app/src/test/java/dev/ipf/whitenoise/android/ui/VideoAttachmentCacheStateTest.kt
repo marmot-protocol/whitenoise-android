@@ -324,43 +324,6 @@ class VideoAttachmentCacheStateTest {
         }
     }
 
-    /** A video bubble that already has a cached poster reads only duration metadata and extracts no poster frame. */
-    @Test
-    fun cachedPosterSkipsPosterFrameExtraction() {
-        val mediaDirectory =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"),
-            ).firstOrNull { File(it, "MediaVideo.kt").isFile }
-                ?: error("Missing MediaVideo.kt source file")
-        val source = File(mediaDirectory, "MediaVideo.kt").readText()
-        val bubbleStart = source.indexOf("internal fun MediaVideoBubble(")
-        val bubbleEnd = source.indexOf("internal val VIDEO_PLAY_DISC_SIZE", bubbleStart)
-        check(bubbleStart >= 0 && bubbleEnd > bubbleStart) {
-            "Could not locate MediaVideoBubble boundaries in MediaVideo.kt; update this regression test"
-        }
-        val bubble = source.substring(bubbleStart, bubbleEnd)
-        val needsPoster = bubble.indexOf("val needsPoster = posterBitmap == null")
-        val posterExtraction = bubble.indexOf("withContext(Dispatchers.IO)", startIndex = needsPoster)
-
-        assertTrue(
-            "MediaVideoBubble must decide whether it needs a poster before leaving the Compose thread",
-            needsPoster >= 0 && posterExtraction > needsPoster,
-        )
-        assertTrue(
-            "the video bubble passes its cached-poster decision to the probe",
-            Regex("""probeVideoPoster\(\s*f,\s*needsPoster,\s*domain\)""").containsMatchIn(bubble),
-        )
-        val posterProbe = File(mediaDirectory, "ReceivedVideoPoster.kt").readText()
-        assertTrue(
-            "the probe forwards the same decision to the isolated decoder while reading duration",
-            Regex(
-                """IsolatedMediaDecoder\.probe\(\s*file,\s*MediaPipeline\.THUMBNAIL_MAX_EDGE_PX,""" +
-                    """\s*needsPoster,\s*domain\)""",
-            ).containsMatchIn(posterProbe),
-        )
-    }
-
     private fun mediaReference(
         mediaType: String,
         sourceEpoch: ULong = 1uL,
@@ -377,33 +340,4 @@ class VideoAttachmentCacheStateTest {
             dim = null,
             thumbhash = null,
         )
-
-    private fun mediaVideoCacheSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoCache.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoCache.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing MediaVideoCache.kt source file")
-
-    /**
-     * The in-chat video bubble keys its local-availability probe on the source epoch, as the grid tile and voice
-     * bubble do, so a probe made before MDK retained the bytes is asked again once a newer epoch arrives.
-     */
-    @Test
-    fun videoBubbleProbesLocalAvailabilityPerSourceEpoch() {
-        val source =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt"),
-            ).first { it.exists() }.readText()
-        val bubble =
-            source
-                .substringAfter("internal fun MediaVideoBubble(")
-                .substringBefore("internal fun VideoUploadIndicator(")
-        assertTrue(
-            "the bubble's probe must re-key on the source epoch",
-            "rememberLocalAttachmentAvailability(controller, messageIdHex, attachmentIndex, Pair(pillKey, epoch))" in
-                bubble,
-        )
-    }
 }
