@@ -64,8 +64,8 @@ class NostrEventFileSizeLocaleTest {
         locale: Locale,
         content: @Composable () -> Unit,
     ) {
-        val application = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("en", application.resources.configuration.locales[0].language)
+        val application = ApplicationProvider.getApplicationContext<Context>().resources.configuration
+        assertEquals("en", application.locales[0].language)
         val base = LocalContext.current
         val configuration = remember { Configuration(base.resources.configuration).apply { setLocale(locale) } }
         val localized = remember { base.createConfigurationContext(configuration) }
