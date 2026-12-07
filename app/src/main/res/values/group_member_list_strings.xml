@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Developer tools row in a chat's details. Copies the chat title and a readable list of every member's profile name and npub. -->
+    <!-- Developer tools row in a chat's details. Copies every member's npub, profile names and admin flag as CSV. -->
     <string name="copy_member_list">Copy member list</string>
     <!-- Subtitle of the Copy member list row. %1$d is the member count. Keep "npub". -->
     <plurals name="copy_member_list_detail">

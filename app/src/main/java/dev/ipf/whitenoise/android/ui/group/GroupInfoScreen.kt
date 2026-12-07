@@ -20,11 +20,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.CopyableValueRow
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
-import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -41,18 +41,18 @@ internal const val GROUP_INFO_COPY_MEMBER_LIST_TAG = "group_info.copy_member_lis
 @Composable
 internal fun GroupDetailsSheetInputs.GroupInfoRoute() {
     BackHandler { subScreens.close() }
-    val titleCopy = rememberGroupTitleCopy()
     detailsRoute {
         GroupInfoScreen(
             groupIdHex = controller.group.groupIdHex,
             nostrGroupIdHex = controller.group.nostrGroupIdHex,
             memberCount = controller.presentedMemberCount,
             buildMemberList = {
-                groupMemberListText(
-                    groupTitle = controller.title(titleCopy, includePrivateNicknames = false),
+                val group = controller.group
+                groupMemberListCsv(
                     members = controller.presentedMembers,
                     loadProfile = appState::loadUserProfile,
                     npubOf = appState::npubForDisplay,
+                    isAdmin = { member -> GroupProjector.isAdmin(group, member) },
                 )
             },
             onBack = subScreens::close,
@@ -67,7 +67,7 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute() {
 }
 
 /**
- * Read-only technical identifiers of the group, each copyable in full, and a readable member list built by
+ * Read-only technical identifiers of the group, each copyable in full, and the member list CSV built by
  * [buildMemberList] to copy; relays live on Group relays.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,7 +95,7 @@ internal fun GroupInfoScreen(
     }
 }
 
-/** Copies every member's kind 0 name and npub under the chat title, one copy at a time. */
+/** Copies the member list CSV with every member's npub, kind 0 names and admin flag, one copy at a time. */
 @Composable
 private fun GroupMemberListGroup(
     memberCount: Int,
