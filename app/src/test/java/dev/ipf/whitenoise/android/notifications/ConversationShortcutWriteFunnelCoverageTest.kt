@@ -12,8 +12,8 @@ import org.junit.Test
  */
 class ConversationShortcutWriteFunnelCoverageTest {
     /**
-     * No production source outside the funnel calls `pushDynamicShortcut`, `updateShortcuts` or `requestPinShortcut`,
-     * by any receiver.
+     * No production source outside the funnel calls `pushDynamicShortcut`, `addDynamicShortcuts`, `updateShortcuts` or
+     * `requestPinShortcut`, by any receiver — `addDynamicShortcuts` also rewrites an existing ID in place.
      */
     @Test
     fun inPlaceShortcutWritesGoThroughTheFunnel() {
@@ -46,6 +46,6 @@ class ConversationShortcutWriteFunnelCoverageTest {
 
     private companion object {
         const val FUNNEL = "notifications/ConversationShortcutWrites.kt"
-        val IN_PLACE_WRITE = Regex("""\b(?:pushDynamicShortcut|updateShortcuts|requestPinShortcut)\s*\(""")
+        val IN_PLACE_WRITE = Regex("""\b(?:pushDynamicShortcut|addDynamicShortcuts|updateShortcuts|requestPinShortcut)\s*\(""")
     }
 }
