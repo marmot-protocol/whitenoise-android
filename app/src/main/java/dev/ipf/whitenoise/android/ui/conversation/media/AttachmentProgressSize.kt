@@ -44,7 +44,7 @@ internal fun formatAttachmentProgressSize(
             .precision(Precision.fixedFraction(fractionDigits(unit)))
             .roundingMode(RoundingMode.DOWN)
             .format(amount)
-    return "⁨$formatted⁩"
+    return "\u2068$formatted\u2069"
 }
 
 /** Bytes are whole, every larger unit shows one decimal. */

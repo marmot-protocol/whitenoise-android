@@ -12,4 +12,4 @@ import android.text.format.Formatter
 internal fun formatFileSize(
     context: Context,
     bytes: Long,
-): String = "⁨${Formatter.formatShortFileSize(context, bytes.coerceAtLeast(0))}⁩"
+): String = "\u2068${Formatter.formatShortFileSize(context, bytes.coerceAtLeast(0))}\u2069"
