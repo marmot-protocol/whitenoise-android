@@ -78,6 +78,7 @@ import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.conversation.media.ANDROID_PACKAGE_MIME
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaFileBubbleContent
 import dev.ipf.whitenoise.android.ui.conversation.media.PENDING_FILE_CARD_TEST_TAG
@@ -480,7 +481,8 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
         assertFileCardAndBubbleWidth(gallery.multiple, attachmentIndex = 0, expectedWidth = 272f)
         assertFileCardAndBubbleWidth(gallery.multiple, attachmentIndex = 1, expectedWidth = 272f)
         assertPendingFileCard(gallery.pending, PENDING_GENERIC_FILE, "Uploading…", 312f)
-        composeRule.onNodeWithText("4 B").assertExists()
+        // The pending fixture holds four bytes, written as the pill writes them: localized and bidi-isolated.
+        composeRule.onNodeWithText(formatFileSize(context, 4L)).assertExists()
         composeRule.onNodeWithText(PERSISTED_FAILURE_FILE).assertDoesNotExist()
         composeRule.onNodeWithText("This message didn't reach the group").assertExists()
         val selectedRowDescription = "${appState.displayName(SENDER_ID)}, $SELECTED_CAPTION"
