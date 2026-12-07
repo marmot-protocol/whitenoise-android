@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 @Suppress("TooManyFunctions") // Cohesive admission, session and descriptor lifecycle for one decoder lane.
 internal class IsolatedMediaTransport(
-    private val context: Context,
+    internal val context: Context,
     instanceName: String = "images",
     spares: Int = MediaWorkerPool.DEFAULT_SPARES,
     private val deadlineMs: Long = MediaDecodePolicy.DEADLINE_MS,
@@ -602,40 +602,6 @@ internal class IsolatedMediaTransport(
         check(dev.ipf.whitenoise.android.BuildConfig.DEBUG)
         return pool.liveGenerationsForTest()
     }
-
-    private fun requestPayload(
-        input: ParcelFileDescriptor,
-        output: SharedMemory,
-        request: MediaDecodeRequest,
-    ): Bundle =
-        Bundle().apply {
-            if (dev.ipf.whitenoise.android.BuildConfig.DEBUG) {
-                val canary = File(context.filesDir, "media-containment-canary")
-                if (canary.isFile) putString("canaryPath", canary.absolutePath)
-            }
-            putInt("version", MediaDecodePolicy.VERSION)
-            putInt("operation", request.operation)
-            putInt("edge", request.edge)
-            putInt("pdfPage", request.pdfPage)
-            putBoolean("oriented", request.option)
-            putLong("offset", request.offset)
-            putLong("length", request.length ?: input.statSize)
-            request.svgRegion?.let {
-                check(request.operation == MediaDecodePolicy.VIEWER_SVG_REGION && request.region == null)
-                putDouble("svgLeft", it.left)
-                putDouble("svgTop", it.top)
-                putDouble("svgRight", it.right)
-                putDouble("svgBottom", it.bottom)
-            }
-            request.region?.let {
-                putInt("left", it.left)
-                putInt("top", it.top)
-                putInt("right", it.right)
-                putInt("bottom", it.bottom)
-            }
-            putParcelable("input", input)
-            putParcelable("output", output)
-        }
 
     /** Quarantines [key] in [selected] for the refusal period from [now]; the ledger holds its own lock. */
     private fun recordRefusal(
