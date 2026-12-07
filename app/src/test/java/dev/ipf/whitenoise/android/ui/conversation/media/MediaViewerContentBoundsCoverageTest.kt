@@ -21,6 +21,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * Invariant gate: the full-screen viewer fits whole unzoomed media in one fixed safe-area rectangle. Every image uses
@@ -41,6 +44,60 @@ import org.robolectric.annotation.Config
 class MediaViewerContentBoundsCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    /**
+     * Decoded images fill their fitted source rectangle with fractional source size intact, and the video surface fits.
+     * Every pending-frame branch (cached thumbnail, thumbhash, oversized image) fits. `ImageViewerAspectTest` owns the
+     * fit geometry, and `MediaViewerVideoControlsScreenshotTest` the surface's controls replacing the native ones.
+     */
+    @Test
+    fun everyViewerSurfaceFitsTheWholeFrame() {
+        val viewer = source("MediaViewer.kt")
+        val pageScales = scales(viewer.functionBody("ViewerPage"))
+        assertEquals(
+            "decoded still and animated images fill only their authoritative fitted source rectangle",
+            listOf("FillBounds", "FillBounds"),
+            pageScales,
+        )
+        val viewport = source("ImageViewerViewport.kt").functionBody("ImageViewerViewport")
+        assertTrue(
+            "fractional source width must survive measurement",
+            "scaleX = fit.baseWidth / measuredWidth" in viewport,
+        )
+        assertTrue(
+            "fractional source height must survive measurement",
+            "scaleY = fit.baseHeight / measuredHeight" in viewport,
+        )
+        val pendingScales = scales(source("MediaViewerPendingFrame.kt"))
+        assertTrue("pending frames must draw", pendingScales.isNotEmpty())
+        assertEquals("pending thumbnails must fit", setOf("Fit"), pendingScales.toSet())
+
+        val controls = source("VideoViewerControls.kt")
+        val factory = controls.functionBody("viewerPlayerView")
+        assertEquals(listOf("RESIZE_MODE_FIT"), Regex("""RESIZE_MODE_\w+""").findAll(factory).map { it.value }.toList())
+        assertTrue(
+            "the viewer surface must build its player through the shared factory",
+            "viewerPlayerView(ctx, player)" in controls.functionBody("VideoViewerSurface"),
+        )
+        assertTrue(
+            "the viewer page must render the shared surface",
+            "VideoViewerSurface(" in source("MediaVideoViewer.kt").functionBody("VideoViewerPage"),
+        )
+    }
+
+    /** A current video page shows and hides its controls with the chrome through one visibility state. */
+    @Test
+    fun videoPagesShareVisibilityWithTheChrome() {
+        val viewer = source("MediaViewer.kt").functionBody("FullScreenMediaViewer")
+        assertTrue(
+            "only the current video page shows controls, and only with the chrome",
+            "controlsVisible = isCurrent && chromeVisible" in viewer,
+        )
+        assertTrue(
+            "only the current video page may drive the chrome",
+            "onControlsVisibleChange = { visible -> if (isCurrent) chromeVisible = visible }" in viewer,
+        )
+    }
 
     /** The body fills the safe area with the chrome shown or hidden, in either orientation, with or without cutouts. */
     @Test
@@ -138,6 +195,20 @@ class MediaViewerContentBoundsCoverageTest {
 
     /** Root-relative bounds of the tagged node, in dp at this mdpi fixture. */
     private fun bounds(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** Every `ContentScale.*` choice in [text]. */
+    private fun scales(text: String): List<String> =
+        Regex("""ContentScale\.(\w+)""")
+            .findAll(text)
+            .map { it.groupValues[1] }
+            .toList()
+
+    /** Reads a production media-viewer source from either the repository or app-module working directory. */
+    private fun source(name: String): String =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/$name"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/$name"),
+        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing $name")
 
     /** Synthetic safe-area insets for one display shape. */
     private data class Insets(

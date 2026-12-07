@@ -30,6 +30,7 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.core.EditState
@@ -280,6 +281,45 @@ class ScreenReaderMessageRowStopCoverageTest {
     }
 
     /**
+     * The quote card, the sender name's spoken label and the GIPHY bubble's edited label yield to the row. No
+     * production-row test renders a reply quote, a named sender or an edited GIPHY bubble, so this reads them;
+     * `productionRowReadsItsChromeAsTextAndOffersItsActions` owns the avatar, the sender's focus stop, the reaction
+     * summary and the text edited label.
+     */
+    @Test
+    fun quoteAndGiphyEditedLabelYieldToTheRow() {
+        val bubble = appModuleSource("$MESSAGES/MessageBubble.kt")
+        assertTrue(bubble.contains("replyQuoteAccessibilityText(preview, appState)"))
+        // The production row test has no sender name to read, so the label argument stays checked here.
+        assertTrue(bubble.contains(".messageRowChrome(rowMerged, appState.displayName(record.sender))"))
+        val giphy = appModuleSource("$CONVERSATION/media/RemoteGiphyMediaBubble.kt")
+        assertTrue(giphy.contains("editedLabelTarget(label, footer.onEditedClick)"))
+    }
+
+    /**
+     * The plain-text renderer forwards its read-aloud actions, links forward one key per address, and the row ranks
+     * the read-aloud labels ahead of the cap. No production-row test reaches these, so this reads them;
+     * `productionMarkdownRowForwardsReadAloudAndLinkActions` owns the registry and the Markdown forwarding.
+     */
+    @Test
+    fun plainTextLinkKeysAndReadAloudRankingReachTheRow() {
+        val compactMarkdown =
+            appModuleSource("$UI/MarkdownRenderer.kt").replace(Regex("""\s+"""), "")
+        assertTrue(compactMarkdown.contains("destinations.take(linkActions.size).map{\"\$COPY_LINK_KEY_PREFIX\$it\"}"))
+        // Without the keys argument the row falls back to labels, which one link per paragraph cannot show.
+        assertTrue(
+            compactMarkdown.contains(
+                "ForwardTextActionsToMessageRow(speech.row+linkActions," +
+                    "rowActionKeys(speech.row,linkDestinations,linkActions))",
+            ),
+        )
+        val compactBubble = appModuleSource("$MESSAGES/MessageBubble.kt").replace(Regex("""\s+"""), "")
+        assertTrue(compactBubble.contains("rowTextActions?.forwarded.orEmpty(),readAloudLabels,"))
+        val plain = appModuleSource("$MESSAGES/BubbleContentBlocks.kt")
+        assertTrue(plain.contains("ForwardTextActionsToMessageRow(sentenceActions)"))
+    }
+
+    /**
      * On the production row the avatar, sender name and edited label add no focus stop of their own: the row reads
      * the edited label and the reaction summary as its text and offers Open profile, View who reacted and Edit history.
      */
@@ -514,5 +554,8 @@ class ScreenReaderMessageRowStopCoverageTest {
         const val REACTION_PILL_TAG = "conversation.reaction.pill"
         const val EDITED_BODY = "Edited body."
         const val LINK = "https://example.com/docs"
+        const val UI = "src/main/java/dev/ipf/whitenoise/android/ui"
+        const val CONVERSATION = "$UI/conversation"
+        const val MESSAGES = "$CONVERSATION/messages"
     }
 }

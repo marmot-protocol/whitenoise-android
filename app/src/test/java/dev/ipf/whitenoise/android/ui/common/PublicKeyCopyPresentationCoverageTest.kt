@@ -39,6 +39,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.isCanonicalNpub
+import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorAccountState
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorState
 import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSheet
@@ -64,6 +65,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
  * Invariant gate for #3565: a person profile shows its public key once, completely and copyably, and every compact
@@ -521,6 +523,18 @@ class PublicKeyCopyPresentationCoverageTest {
         assertEquals(CandidateKeyPlacement(null, false, false), candidateKeyPlacement("Alice", FIRST_KEY, false))
     }
 
+    /**
+     * Supplement: each route call site without a behavior test of its own still hands its canonical key to the shared
+     * presentation. The other routes are owned by this class's row tests, `PersonProfileRouteTest`,
+     * `SettingsHomeBehaviorTest` and `GroupMemberKeyCopyTest`.
+     */
+    @Test
+    fun routeCallSitesPassTheirCanonicalKey() {
+        CALL_SITES.forEach { (path, call) ->
+            assertTrue("$path no longer passes its key: $call", Regex(call).containsMatchIn(source(path)))
+        }
+    }
+
     /** Theme and surface for each case. */
     @Suppress("FunctionNaming")
     @Composable
@@ -614,6 +628,13 @@ class PublicKeyCopyPresentationCoverageTest {
     /** Localized Copy public key action label carrying the full [npub]. */
     private fun copyLabel(npub: String): String = context.getString(R.string.public_key_copy_action_with_value, npub)
 
+    /** One main source file by its path below the app package. */
+    private fun source(path: String): String =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/$path"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
+        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing $path")
+
     private companion object {
         const val FOCUS_SETTLE_MILLIS = 500L
         const val ALICE = "alice-account"
@@ -632,5 +653,21 @@ class PublicKeyCopyPresentationCoverageTest {
         const val ROW = "row"
         const val SECOND_ROW = "second_row"
         const val KEY_TEXT = "key_text"
+
+        /** Each classified route and the call that hands the shared presentation its canonical key. */
+        val CALL_SITES =
+            listOf(
+                "ui/group/GroupDetailsHeader.kt" to """CopyablePublicKey\(\s*npub = copyValue,""",
+                "ui/account/ProfileSwitcherSheet.kt" to
+                    """PublicKeyCopyText\(\s*shortNpub\(account\.accountIdHex\),\s*npub\(account\.accountIdHex\)""",
+                "ui/conversation/share/UserShare.kt" to
+                    """UserShareIdentity\(title, shortened, resolvedName, user\.npub\)""",
+                "ui/group/GroupMemberRoster.kt" to """publicKey = profileNpub\.takeIf \{ titleIsKey \}""",
+                "ui/chats/newchat/ContactPickerScreen.kt" to
+                    """enabled = !busy && !alreadyMember,[\s\S]*?publicKeyCopyEnabled = !busy,""",
+                "ui/chats/newchat/SelectedMembersComponents.kt" to """publicKey = memberNpub,""",
+                "ui/chats/newchat/ContactPickerScreen.kt" to
+                    """candidateKeyPlacement\(candidate\.displayName, candidateNpub, subtitleIsKey\)""",
+            )
     }
 }

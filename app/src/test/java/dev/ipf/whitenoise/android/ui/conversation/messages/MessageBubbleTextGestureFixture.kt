@@ -194,7 +194,7 @@ abstract class MessageBubbleTextGestureFixture {
         return pressOnHost
     }
 
-    protected fun waitForTts(
+    internal fun waitForTts(
         engine: FakeSessionEngine,
         appState: WhiteNoiseAppState,
     ) {
@@ -267,7 +267,7 @@ abstract class MessageBubbleTextGestureFixture {
     }
 
     /** App state with one signed-in account, a healthy conversation feed and, unless disabled, usable speech. */
-    protected fun appStateWithTts(
+    internal fun appStateWithTts(
         engine: FakeSessionEngine = FakeSessionEngine(),
         usableTts: Boolean = true,
     ): WhiteNoiseAppState {

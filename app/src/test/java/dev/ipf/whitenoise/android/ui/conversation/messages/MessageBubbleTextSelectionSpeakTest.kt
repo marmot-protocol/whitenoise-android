@@ -4,8 +4,8 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -40,6 +40,7 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h240dp-mdpi")
+@Suppress("LargeClass") // Message-body gestures share one production bubble and native Compose fixture.
 class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
     /** The action menu uses the actual frozen text hit through app state and speech preparation. */
     @Test
