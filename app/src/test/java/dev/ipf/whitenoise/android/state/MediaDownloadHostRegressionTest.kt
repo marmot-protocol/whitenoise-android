@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
 /** Integration assertions at the production Android/native boundary, not HTTP timing claims. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class MediaDownloadHostRegressionTest {
     /** Retained Open stays usable while every acquisition slot is occupied by unrelated files. */
     @Test

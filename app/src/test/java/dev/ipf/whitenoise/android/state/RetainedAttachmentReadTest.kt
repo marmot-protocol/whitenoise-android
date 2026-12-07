@@ -38,7 +38,7 @@ import java.util.concurrent.TimeUnit
 /** Pins the retained-plaintext read to a worker thread and to the account and session that started it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class RetainedAttachmentReadTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var appState: WhiteNoiseAppState

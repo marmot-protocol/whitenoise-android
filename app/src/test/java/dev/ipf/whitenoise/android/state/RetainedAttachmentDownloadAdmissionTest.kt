@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 /** Exercises the shipping presentation owner: local reads never manufacture durable transfer demand. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class RetainedAttachmentDownloadAdmissionTest {
     private val dispatcher = StandardTestDispatcher()
     private val request = qualifiedRequest()
