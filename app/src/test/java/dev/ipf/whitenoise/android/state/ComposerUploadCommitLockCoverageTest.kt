@@ -74,12 +74,18 @@ class ComposerUploadCommitLockCoverageTest {
         assertTrue("the upload must run after the lock", body.lastIndexOf("upload()") > lockCall + locked.length)
     }
 
-    /** Every file transfer runs through the start watchdog a forward uses, so a transfer MDK never starts ends. */
+    /**
+     * Every file upload call runs inside the bounded transfer, under the start watchdog a forward uses, so a transfer
+     * MDK never starts ends.
+     */
     @Test
     fun fileTransfersAreBoundedUntilTheyStart() {
         UPLOADS.filter { it.fileTransfer }.forEach { upload ->
             val body = appModuleSource(upload.path).functionBody(upload.function)
-            assertTrue("${upload.function} must bound its transfer", "boundedTransfer" in body)
+            val call = body.indexOf("boundedTransfer {")
+            assertTrue("${upload.function} must bound its transfer", call >= 0)
+            val bounded = body.kotlinBlockFrom(body.indexOf('{', call), "${upload.function}'s bounded transfer")
+            assertTrue("${upload.function} must upload inside the bounded transfer", "${upload.nativeCall}(" in bounded)
         }
         val source = appModuleSource(FUNNEL_FILE)
         val declaration = source.indexOf("fun <T> RetainedMediaUpload.boundedTransfer(")
