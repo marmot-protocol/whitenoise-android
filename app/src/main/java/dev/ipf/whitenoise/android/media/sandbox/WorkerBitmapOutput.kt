@@ -23,8 +23,9 @@ internal object WorkerBitmapOutput {
     @Suppress("TooGenericExceptionCaught") // A failed draw of untrusted pixels drops the frame, never the worker.
     fun normalize(bitmap: Bitmap): Bitmap? {
         if (accepts(bitmap)) return bitmap
+        var copy: Bitmap? = null
         return try {
-            val copy =
+            copy =
                 Bitmap.createBitmap(
                     bitmap.width,
                     bitmap.height,
@@ -35,8 +36,10 @@ internal object WorkerBitmapOutput {
             Canvas(copy).drawBitmap(bitmap, 0f, 0f, null)
             copy
         } catch (_: OutOfMemoryError) {
+            copy?.recycle()
             null
         } catch (_: RuntimeException) {
+            copy?.recycle()
             null
         } finally {
             bitmap.recycle()
@@ -45,5 +48,8 @@ internal object WorkerBitmapOutput {
 
     /** Bytes per pixel of the codec's own output config, which can be wider than the `ARGB_8888` it was asked for. */
     fun decodedBytesPerPixel(config: Bitmap.Config?): Int =
-        if (config == Bitmap.Config.RGBA_F16) Long.SIZE_BYTES else Int.SIZE_BYTES
+        when (config) {
+            Bitmap.Config.RGBA_F16 -> Long.SIZE_BYTES
+            else -> Int.SIZE_BYTES
+        }
 }

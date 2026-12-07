@@ -61,10 +61,23 @@ class WorkerBitmapOutputTest {
             requireNotNull(
                 PlatformMediaDecoder.region(png16(WIDTH, HEIGHT), MediaImageRegion(0, 0, WIDTH, HEIGHT / 2), EDGE),
             )
+        assertEquals(Bitmap.Config.RGBA_F16, decoded.config)
+        assertFalse(WorkerBitmapOutput.accepts(decoded))
         val output = requireNotNull(WorkerBitmapOutput.normalize(decoded))
         assertTrue(WorkerBitmapOutput.accepts(output))
         assertEquals(WIDTH, output.width)
         assertEquals(HEIGHT / 2, output.height)
+        output.recycle()
+    }
+
+    @Test
+    fun narrowerCodecOutputIsAlsoConverted() {
+        val source = Bitmap.createBitmap(4, 3, Bitmap.Config.RGB_565)
+        source.eraseColor(Color.BLUE)
+        val output = requireNotNull(WorkerBitmapOutput.normalize(source))
+        assertTrue(source.isRecycled)
+        assertTrue(WorkerBitmapOutput.accepts(output))
+        assertEquals(Color.BLUE, output.getPixel(1, 1))
         output.recycle()
     }
 
