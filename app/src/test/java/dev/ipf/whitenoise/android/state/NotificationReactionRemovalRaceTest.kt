@@ -226,13 +226,10 @@ class NotificationReactionRemovalRaceTest {
                 ConversationCardPostSynchronizer.testHook =
                     avatarRemovalProbe(fixture, removed, reached, writesAtRemoval)
                 release.countDown()
+                // The removal lands at the avatar rewrite's platform-write barrier; once that same locked
+                // section ends, the rewrite has already written or dropped its payload.
                 awaitLatch(reached)
                 assertTrue("the removal follows a recorded platform post", writesAtRemoval.get() > 0)
-                val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500)
-                while (System.nanoTime() < until) {
-                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                    delay(1L)
-                }
                 val writtenAfterRemoval = ReactionWriteRecordingNotificationManager.writes.drop(writesAtRemoval.get())
                 val staleWrites =
                     writtenAfterRemoval.filter { it.tag == messageKey.tag && it.id == messageKey.id }.filter {
@@ -267,7 +264,7 @@ class NotificationReactionRemovalRaceTest {
             ?.let(::allText)
             .orEmpty()
 
-    /** Captures the platform-write index and removal mark at the last permission boundary. */
+    /** Commits the removal at the last permission boundary; [reached] opens when that write's lock section ends. */
     private fun avatarRemovalProbe(
         fixture: NotificationBootstrapTestFixture,
         removed: AtomicBoolean,
@@ -275,6 +272,9 @@ class NotificationReactionRemovalRaceTest {
         writesAtRemoval: AtomicInteger,
     ): ConversationCardTestHook =
         object : ConversationCardTestHook {
+            @Volatile
+            private var removalThread: Thread? = null
+
             /** Leaves the old live card intact so its presence cannot conceal a new stale write. */
             override fun onBarrier(
                 op: ConversationCardOp,
@@ -288,8 +288,18 @@ class NotificationReactionRemovalRaceTest {
                     fixture.appState.recordNotificationContentRemoval(
                         RemovedNotificationMessage(ACCOUNT, GROUP, TARGET),
                     )
-                    reached.countDown()
+                    removalThread = Thread.currentThread()
                 }
+            }
+
+            /** Opens [reached] when the card lock held by the write that saw the removal is released. */
+            override fun onLockReleased(
+                op: ConversationCardOp,
+                notificationTag: String,
+                notificationId: Int,
+            ) {
+                if (notificationTag != messageKey.tag || notificationId != messageKey.id) return
+                if (removalThread === Thread.currentThread()) reached.countDown()
             }
         }
 

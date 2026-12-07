@@ -41,6 +41,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
             presenter =
                 LocalNotificationPresenter(
                     context = context,
+                    postPacer = unpacedPostPacer(),
                     groupReconciliation = {},
                     contactAvatarOverride = { _, _ -> false to null },
                     shortcutPublisher = { publishedShortcut = it },
@@ -86,6 +87,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
             presenter =
                 LocalNotificationPresenter(
                     context = context,
+                    postPacer = unpacedPostPacer(),
                     groupReconciliation = {},
                     contactAvatarOverride = { account, contact ->
                         assertEquals(conversationShortcutAccountScope("account-a"), account)
@@ -151,6 +153,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
             presenter =
                 LocalNotificationPresenter(
                     context = context,
+                    postPacer = unpacedPostPacer(),
                     groupReconciliation = {},
                     contactAvatarOverride = { _, _ -> true to private },
                     shortcutPublisher = { publishedShortcut = it },
@@ -380,6 +383,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         val twoStagePresenter =
             LocalNotificationPresenter(
                 context = context,
+                postPacer = unpacedPostPacer(),
                 groupReconciliation = {},
                 shortcutPublisher = { shortcut ->
                     publishedShortcut = shortcut
@@ -468,6 +472,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         val cachedPresenter =
             LocalNotificationPresenter(
                 context = context,
+                postPacer = unpacedPostPacer(),
                 groupReconciliation = {},
                 shortcutPublisher = { shortcut ->
                     publishedShortcut = shortcut
@@ -541,6 +546,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         val presenterWithCarriedAvatars =
             LocalNotificationPresenter(
                 context = context,
+                postPacer = unpacedPostPacer(),
                 groupReconciliation = {},
                 shortcutPublisher = { shortcut -> publishedShortcut = shortcut },
                 notificationPoster = { notificationManager, tag, id, notification ->
@@ -590,6 +596,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         val twoStagePresenter =
             LocalNotificationPresenter(
                 context = context,
+                postPacer = unpacedPostPacer(),
                 groupReconciliation = {},
                 shortcutPublisher = { },
                 notificationPoster = { notificationManager, tag, id, notification ->
@@ -646,6 +653,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         val twoStagePresenter =
             LocalNotificationPresenter(
                 context = context,
+                postPacer = unpacedPostPacer(),
                 groupReconciliation = {},
                 shortcutPublisher = { },
                 notificationPoster = { notificationManager, tag, id, notification ->
@@ -840,7 +848,12 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
             "group-a",
             ConversationVibrationPattern.LONG,
         )
-        val restartedPresenter = LocalNotificationPresenter(context, groupReconciliation = {})
+        val restartedPresenter =
+            LocalNotificationPresenter(
+                context,
+                groupReconciliation = {},
+                postPacer = unpacedPostPacer(),
+            )
 
         runBlocking {
             restartedPresenter.show(

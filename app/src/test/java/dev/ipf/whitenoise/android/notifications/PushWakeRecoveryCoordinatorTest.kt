@@ -152,7 +152,8 @@ class PushWakeRecoveryCoordinatorTest {
             repeat(4) {
                 assertTrue(store.claimPushWakeAttempt(now) != null)
                 assertTrue(store.deferPushWakeRetry(now))
-                repeat(100) { coordinator(now).receive(PushWakePriority.High) }
+                // More receives than the attempt cap, so a receive that spent an attempt would exhaust the budget.
+                repeat(PUSH_WAKE_MAX_ATTEMPTS + 1) { coordinator(now).receive(PushWakePriority.High) }
                 now += 240_000L
             }
             assertEquals(4, store.pushWakeAttempts())

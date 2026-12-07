@@ -196,6 +196,34 @@ internal abstract class NotificationContentRetractionTestBase {
         }
     }
 
+    /**
+     * Runs [block] with the receipt and group-sync event streams' reopen backoff, reconciliation retry and read
+     * follow-up shortened to [millis] of real time, so a test that walks through a retry does not wait out
+     * production's seconds.
+     */
+    protected suspend fun <T> withShortReceiptLoopDelays(
+        millis: Long = SHORT_RECEIPT_LOOP_DELAY_MS,
+        block: suspend () -> T,
+    ): T {
+        val timing = NotificationReceiptLoopTiming
+        val backoff = timing.streamRetryInitialBackoffMillis
+        val retry = timing.reconciliationRetryMillis
+        val followUp = timing.readReconcileFollowUpMillis
+        val groupSyncRetry = GroupSyncEventListener.retryInitialMillis
+        timing.streamRetryInitialBackoffMillis = millis
+        GroupSyncEventListener.retryInitialMillis = millis
+        timing.reconciliationRetryMillis = millis
+        timing.readReconcileFollowUpMillis = millis
+        try {
+            return block()
+        } finally {
+            timing.streamRetryInitialBackoffMillis = backoff
+            timing.reconciliationRetryMillis = retry
+            timing.readReconcileFollowUpMillis = followUp
+            GroupSyncEventListener.retryInitialMillis = groupSyncRetry
+        }
+    }
+
     /** Lets queued work run for [millis] so an unwanted post would have landed, and reports whether one ever did. */
     protected suspend fun pumpFor(millis: Long): Boolean {
         var sawCard = cardActive()
@@ -216,5 +244,6 @@ internal abstract class NotificationContentRetractionTestBase {
         const val NO_POST_WINDOW_MS = 500L
         const val PUMP_STEP_MS = 10L
         const val AWAIT_TIMEOUT_MS = 60_000L
+        const val SHORT_RECEIPT_LOOP_DELAY_MS = 10L
     }
 }

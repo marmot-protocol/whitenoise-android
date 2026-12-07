@@ -96,6 +96,7 @@ class NotificationEmojiArtworkTest {
             val presenter =
                 LocalNotificationPresenter(
                     context,
+                    postPacer = unpacedPostPacer(),
                     groupReconciliation = {},
                     enrichmentLauncher = {},
                     emojiArtworkTimeoutMs = 5_000L,
@@ -119,6 +120,7 @@ class NotificationEmojiArtworkTest {
             val presenter =
                 LocalNotificationPresenter(
                     context,
+                    postPacer = unpacedPostPacer(),
                     groupReconciliation = {},
                     enrichmentLauncher = {},
                     emojiArtworkTimeoutMs = 5_000L,
@@ -152,6 +154,7 @@ class NotificationEmojiArtworkTest {
             val presenter =
                 LocalNotificationPresenter(
                     context,
+                    postPacer = unpacedPostPacer(),
                     groupReconciliation = {},
                     enrichmentLauncher = {},
                     emojiArtworkTimeoutMs = 5_000L,
@@ -256,6 +259,7 @@ class NotificationEmojiArtworkTest {
             val presenter =
                 LocalNotificationPresenter(
                     context,
+                    postPacer = unpacedPostPacer(),
                     groupReconciliation = { reconciliations++ },
                     enrichmentLauncher = {},
                     emojiArtworkPreparer = { _, _ -> null },
@@ -285,6 +289,7 @@ class NotificationEmojiArtworkTest {
             val presenter =
                 LocalNotificationPresenter(
                     context,
+                    postPacer = unpacedPostPacer(),
                     groupReconciliation = { reconciliations++ },
                     enrichmentLauncher = {},
                     emojiArtworkPreparer = { text, _ ->
@@ -514,6 +519,7 @@ class NotificationEmojiArtworkTest {
             val presenter =
                 LocalNotificationPresenter(
                     context,
+                    postPacer = unpacedPostPacer(),
                     groupReconciliation = {},
                     enrichmentLauncher = {},
                     emojiArtworkPreparer = { _, _ ->
@@ -546,6 +552,7 @@ class NotificationEmojiArtworkTest {
         val presenter =
             LocalNotificationPresenter(
                 context,
+                postPacer = unpacedPostPacer(),
                 groupReconciliation = {},
                 enrichmentLauncher = {},
                 emojiArtworkPreparer = { _, _ ->

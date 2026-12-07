@@ -75,6 +75,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationPostPacer
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import kotlinx.coroutines.CancellationException
@@ -86,6 +87,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -195,6 +197,12 @@ internal class NotificationBootstrapTestFixture(
     schedulePushWakeRecovery: () -> Boolean = { true },
     groupIdHex: String = "group-a",
 ) {
+    init {
+        // The app state posts through the process-wide write pacer. Its real-time pacing is not what these scenarios
+        // check, so it lets their writes through at once until close.
+        runBlocking { NotificationPostPacer.shared.setUnpacedForTests(true) }
+    }
+
     private val appContext = context.applicationContext
     private val updates = Channel<NotificationUpdateFfi>(Channel.UNLIMITED)
     private val subscriptionGate =
@@ -1137,6 +1145,7 @@ internal class NotificationBootstrapTestFixture(
             runtimeEventSubscribers.clear()
             subscribers.forEach { it.cancel(closed) }
         }
+        runBlocking { NotificationPostPacer.shared.setUnpacedForTests(false) }
     }
 
     /**

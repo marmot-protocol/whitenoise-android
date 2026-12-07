@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
@@ -17,6 +18,14 @@ import kotlinx.coroutines.withContext
 
 private const val NOTIFICATION_CANDIDATE_ATTEMPTS = 2
 private const val NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS = 1_500L
+
+/**
+ * The per-attempt read-state budget. Production always uses [NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS]; a test that
+ * proves the bound with a stalled binding shortens it instead of waiting out the real three seconds.
+ */
+@VisibleForTesting
+@Volatile
+internal var notificationCandidateTimeoutMillis: Long = NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS
 
 /** The latest timeline window a candidate is looked up in before the wider reconciliation page. */
 private const val NOTIFICATION_CANDIDATE_PAGE_LIMIT = 30u
@@ -136,7 +145,7 @@ internal class NotificationCandidateGate(
     }
 
     /**
-     * Bounds each await to [NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS], at most [NOTIFICATION_CANDIDATE_ATTEMPTS]
+     * Bounds each await to [notificationCandidateTimeoutMillis], at most [NOTIFICATION_CANDIDATE_ATTEMPTS]
      * times. A synchronous binding may keep running; retries join it and its slot stays occupied until completion.
      * Different candidates fail fast behind an abandoned holder, including globally when all slots are abandoned.
      */
@@ -148,7 +157,7 @@ internal class NotificationCandidateGate(
             runCatchingCancellable {
                 candidateReads.read(
                     key = readKey(update, messageIdHex.lowercase()),
-                    timeoutMillis = NOTIFICATION_CANDIDATE_TIMEOUT_MILLIS,
+                    timeoutMillis = notificationCandidateTimeoutMillis,
                 ) { readState(update, messageIdHex) }
             }.getOrNull()?.let { return it }
         }

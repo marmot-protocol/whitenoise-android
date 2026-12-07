@@ -156,15 +156,14 @@ class NotificationLateIdentityImageTest {
     fun accountSwitchAtTheWriteStopsTheRewrite() =
         runBlocking {
             withColdPicture { fixture, release ->
-                val reached =
+                val rewriteDone =
                     atTheRewriteLock {
                         onMain { fixture.appState.clearCrossAccountCachesForTest() }
                     }
                 val before = posts.size
 
                 release()
-                awaitLatch(reached)
-                settle()
+                awaitLatch(rewriteDone)
 
                 assertEquals(before, posts.size)
                 assertNotEquals(Color.MAGENTA, identityPixel(checkNotNull(liveCard())))
@@ -176,12 +175,11 @@ class NotificationLateIdentityImageTest {
     fun appLockAtTheWriteStopsTheRewrite() =
         runBlocking {
             withColdPicture { fixture, release ->
-                val reached = atTheRewriteLock { fixture.appState.setAppLockScreenVisibleForTest(true) }
+                val rewriteDone = atTheRewriteLock { fixture.appState.setAppLockScreenVisibleForTest(true) }
                 val before = posts.size
 
                 release()
-                awaitLatch(reached)
-                settle()
+                awaitLatch(rewriteDone)
 
                 assertEquals(before, posts.size)
                 assertNotEquals(Color.MAGENTA, identityPixel(checkNotNull(liveCard())))
@@ -276,9 +274,13 @@ class NotificationLateIdentityImageTest {
         )
     }
 
-    /** Runs [action] once, when the late-picture rewrite is about to take the card's write lock. */
+    /**
+     * Runs [action] once, when the late-picture rewrite is about to take the card's write lock. The returned latch
+     * opens when that rewrite leaves the lock, so its write decision, and any platform write, is already final.
+     */
     private fun atTheRewriteLock(action: () -> Unit): CountDownLatch {
         val reached = CountDownLatch(1)
+        val done = CountDownLatch(1)
         ConversationCardPostSynchronizer.testHook =
             object : ConversationCardTestHook {
                 /** Fires only for the enrichment lock, which only the late-picture rewrite takes here. */
@@ -292,8 +294,17 @@ class NotificationLateIdentityImageTest {
                         reached.countDown()
                     }
                 }
+
+                /** The rewrite that ran [action] has left its lock section. */
+                override fun onLockReleased(
+                    op: ConversationCardOp,
+                    notificationTag: String,
+                    notificationId: Int,
+                ) {
+                    if (op == ConversationCardOp.SHOW_ENRICH && reached.count == 0L) done.countDown()
+                }
             }
-        return reached
+        return done
     }
 
     /** Runs a main-confined production call from a background thread while the test pumps the main looper. */

@@ -58,7 +58,7 @@ class NotificationPreviewPrivacyTest {
      */
     @Test
     fun hiddenPreviewsDropTheConversationIdentityImage() {
-        val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+        val presenter = LocalNotificationPresenter(context, groupReconciliation = {}, postPacer = unpacedPostPacer())
         presenter.ensureChannels()
         val picture = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         listOf(true, false).forEach { directChat ->
@@ -104,7 +104,7 @@ class NotificationPreviewPrivacyTest {
     /** Even direct presenter callers must respect device-wide privacy before the OS write. */
     @Test
     fun hiddenPreviewsDoNotPublishPrivateContentOrActions() {
-        val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+        val presenter = LocalNotificationPresenter(context, groupReconciliation = {}, postPacer = unpacedPostPacer())
         presenter.ensureChannels()
         assertTrue(
             runBlocking {
@@ -142,7 +142,12 @@ class NotificationPreviewPrivacyTest {
         events.forEach { trigger ->
             listOf(false, true).forEach { locked ->
                 manager.cancelAll()
-                val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+                val presenter =
+                    LocalNotificationPresenter(
+                        context,
+                        groupReconciliation = {},
+                        postPacer = unpacedPostPacer(),
+                    )
                 presenter.ensureChannels()
                 assertTrue(
                     runBlocking {
@@ -190,7 +195,12 @@ class NotificationPreviewPrivacyTest {
             .commit()
         NotificationTriggerFfi.entries.forEach { trigger ->
             manager.cancelAll()
-            val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+            val presenter =
+                LocalNotificationPresenter(
+                    context,
+                    groupReconciliation = {},
+                    postPacer = unpacedPostPacer(),
+                )
             presenter.ensureChannels()
             assertTrue(
                 runBlocking {
@@ -221,7 +231,12 @@ class NotificationPreviewPrivacyTest {
     @Test
     fun previewOptOutCoversEveryAccount() {
         listOf("account-a", "account-b").forEach { account ->
-            val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+            val presenter =
+                LocalNotificationPresenter(
+                    context,
+                    groupReconciliation = {},
+                    postPacer = unpacedPostPacer(),
+                )
             presenter.ensureChannels()
             assertTrue(
                 runBlocking {
@@ -341,6 +356,7 @@ class NotificationPreviewPrivacyTest {
         val presenter =
             LocalNotificationPresenter(
                 context,
+                postPacer = unpacedPostPacer(),
                 groupReconciliation = {},
                 shortcutPublisher = { shortcuts++ },
                 enrichmentLauncher = { enrichment.add(it) },
@@ -377,7 +393,7 @@ class NotificationPreviewPrivacyTest {
                     }
                 }
             }
-        val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+        val presenter = LocalNotificationPresenter(context, groupReconciliation = {}, postPacer = unpacedPostPacer())
         presenter.ensureChannels()
         val thread =
             Thread {
@@ -429,7 +445,7 @@ class NotificationPreviewPrivacyTest {
     /** Nickname corrections after re-enabling cannot reconstruct already hidden content. */
     @Test
     fun silentCorrectionDoesNotRestoreAnExistingHiddenCard() {
-        val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+        val presenter = LocalNotificationPresenter(context, groupReconciliation = {}, postPacer = unpacedPostPacer())
         presenter.ensureChannels()
         runBlocking {
             assertTrue(presenter.show(update(), shortNpub = { "Private sender" }))
@@ -456,7 +472,13 @@ class NotificationPreviewPrivacyTest {
     @Test
     fun newSilentMessageAfterEnablingDoesNotCarryHiddenHistory() =
         runBlocking {
-            val presenter = LocalNotificationPresenter(context, enrichmentLauncher = {}, groupReconciliation = {})
+            val presenter =
+                LocalNotificationPresenter(
+                    context,
+                    enrichmentLauncher = {},
+                    groupReconciliation = {},
+                    postPacer = unpacedPostPacer(),
+                )
             presenter.ensureChannels()
             assertTrue(presenter.show(update(), shortNpub = { "sender" }))
             assertTrue(NotificationPreviewPreferences.setEnabled(context, true))
@@ -507,7 +529,12 @@ class NotificationPreviewPrivacyTest {
             assertTrue(
                 NotificationPreviewPreferences.setMode(context, NotificationPreviewMode.NAME_ONLY, scrub = { true }),
             )
-            val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+            val presenter =
+                LocalNotificationPresenter(
+                    context,
+                    groupReconciliation = {},
+                    postPacer = unpacedPostPacer(),
+                )
             presenter.ensureChannels()
             assertTrue(presenter.show(update(), shortNpub = { "Private sender" }))
             val original = manager.activeNotifications.single { it.tag != UserEventNotificationGroup.SUMMARY_TAG }
@@ -529,7 +556,7 @@ class NotificationPreviewPrivacyTest {
                 NotificationPreviewPreferences.setMode(context, NotificationPreviewMode.NAME_ONLY, scrub = { true }),
             )
         }
-        val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+        val presenter = LocalNotificationPresenter(context, groupReconciliation = {}, postPacer = unpacedPostPacer())
         presenter.ensureChannels()
         runBlocking { assertTrue(presenter.show(update(), shortNpub = { "Private sender" })) }
         val card =

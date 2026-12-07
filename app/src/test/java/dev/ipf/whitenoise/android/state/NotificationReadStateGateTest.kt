@@ -355,6 +355,8 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
             val fixture = stalledReadFixture(entered, release, completed, completedAtNanos, trace)
             var startedUptimeMillis = 0L
             var started = 0L
+            val productionAttemptMillis = notificationCandidateTimeoutMillis
+            notificationCandidateTimeoutMillis = STALLED_READ_ATTEMPT_MS
             try {
                 fixture.bootstrap()
                 startedUptimeMillis = SystemClock.uptimeMillis()
@@ -367,9 +369,12 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
                     trace.record("emit_second")
                     fixture.emitUpdate(fixture.update.copy(groupIdHex = nextGroup))
                 }
-                withTimeout(4_500L) { awaitStalledReadLatch(completed, startedUptimeMillis, started) }
+                withTimeout(STALLED_READ_BOUND_MS) { awaitStalledReadLatch(completed, startedUptimeMillis, started) }
                 val elapsed = (completedAtNanos.get() - started) / 1_000_000
-                assertTrue("the first gate must finish near its 3s budget, actual=$elapsed", elapsed < 4_500L)
+                assertTrue(
+                    "the first gate must finish near its two-attempt budget, actual=$elapsed",
+                    elapsed < STALLED_READ_BOUND_MS,
+                )
                 assertFalse(manager().activeNotifications.any { it.tag == cardKey.tag && it.id == cardKey.id })
                 if (checkNextConversation) {
                     val nextKey = LocalNotificationFormatter.conversationDismissalKey(ACCOUNT_REF, nextGroup)
@@ -393,6 +398,7 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
                 throw failure
             } finally {
                 release.countDown()
+                notificationCandidateTimeoutMillis = productionAttemptMillis
                 fixture.close()
             }
         }
@@ -415,7 +421,7 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
             try {
                 if (group == GROUP_ID) {
                     entered.countDown()
-                    check(release.await(15, TimeUnit.SECONDS))
+                    check(release.await(AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
                 }
                 null
             } catch (failure: Throwable) {
@@ -549,4 +555,12 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
                 fixture.close()
             }
         }
+
+    private companion object {
+        /** A stalled read proves the same two-attempt bound at a tenth of production's 1.5 s per attempt. */
+        const val STALLED_READ_ATTEMPT_MS = 150L
+
+        /** Two attempts plus the 1.5 s scheduling margin the original 3 s budget check allowed. */
+        const val STALLED_READ_BOUND_MS = 2 * STALLED_READ_ATTEMPT_MS + 1_500L
+    }
 }

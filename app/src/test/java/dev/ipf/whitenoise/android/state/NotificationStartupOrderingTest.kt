@@ -365,15 +365,15 @@ class NotificationStartupOrderingTest {
             val releaseCorrection = CountDownLatch(1)
             val correctionFinished = CountDownLatch(1)
             val newerRegistered = CountDownLatch(1)
-            val registrations = AtomicInteger(0)
             val writes = AtomicInteger(0)
             val correctionClaimed = AtomicBoolean(false)
+            val parkTimedOut = AtomicBoolean(false)
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = context,
                     previewText = "**old fallback**",
-                    onDisplayName = { _, _ ->
-                        releaseFirstRead.await(5, TimeUnit.SECONDS)
+                    onDisplayName = { call, _ ->
+                        if (call > 0) releaseFirstRead.await(RACE_HANG_GUARD_MS, TimeUnit.MILLISECONDS)
                         "Alice"
                     },
                 )
@@ -385,12 +385,17 @@ class NotificationStartupOrderingTest {
                         notificationTag: String,
                         notificationId: Int,
                     ) {
-                        if (op != ConversationCardOp.SHOW_NOTIFY) return
-                        if (barrier == ConversationCardBarrier.AFTER_REGISTER) {
-                            when (registrations.incrementAndGet()) {
-                                3 -> newerRegistered.countDown()
-                                else -> Unit
-                            }
+                        if (
+                            op != ConversationCardOp.SHOW_NOTIFY ||
+                            notificationTag != fixture.notificationCardKey.tag ||
+                            notificationId != fixture.notificationCardKey.id
+                        ) {
+                            return
+                        }
+                        // The correction registered before it parked, so the only registration after the park
+                        // is the newer update's. Counting registrations from the start raced extra passes.
+                        if (barrier == ConversationCardBarrier.AFTER_REGISTER && correctionClaimed.get()) {
+                            newerRegistered.countDown()
                         }
                         if (
                             barrier == ConversationCardBarrier.BEFORE_WRITE &&
@@ -398,7 +403,9 @@ class NotificationStartupOrderingTest {
                             correctionClaimed.compareAndSet(false, true)
                         ) {
                             correctionBeforeWrite.countDown()
-                            check(releaseCorrection.await(5, TimeUnit.SECONDS))
+                            if (!releaseCorrection.await(RACE_HANG_GUARD_MS, TimeUnit.MILLISECONDS)) {
+                                parkTimedOut.set(true)
+                            }
                         }
                         if (barrier == ConversationCardBarrier.AFTER_WRITE) writes.incrementAndGet()
                     }
@@ -433,6 +440,7 @@ class NotificationStartupOrderingTest {
                 awaitLatch(correctionFinished)
                 awaitWrites(writes, expected = 2)
 
+                assertFalse("the correction must be released by the test, not by its hang guard", parkTimedOut.get())
                 assertEquals(
                     listOf("**old fallback**", "newer"),
                     fixture.activeMessagingStyle().messages.map { it.text.toString() },
@@ -834,8 +842,10 @@ class NotificationStartupOrderingTest {
             messageIdHex = fixtureIdentity,
             groupIdHex = fixtureIdentity,
             accounts = accounts,
-            onDisplayName = { _, _ ->
-                releaseFirstRead.await(5, TimeUnit.SECONDS)
+            // Only the sender's reads wait; the account-switch profile seed reads the signing account's own
+            // name during bootstrap and must not sit out the release latch.
+            onDisplayName = { call, _ ->
+                if (call > 0) releaseFirstRead.await(RACE_HANG_GUARD_MS, TimeUnit.MILLISECONDS)
                 "Alice"
             },
         )
@@ -853,6 +863,7 @@ class NotificationStartupOrderingTest {
         val correctionFinished = CountDownLatch(1)
         val writes = AtomicInteger(0)
         val correctionClaimed = AtomicBoolean(false)
+        val parkTimedOut = AtomicBoolean(false)
         val fixture = lateCorrectionFixture(accounts, releaseFirstRead)
         ConversationCardPostSynchronizer.testHook =
             object : ConversationCardTestHook {
@@ -876,7 +887,7 @@ class NotificationStartupOrderingTest {
                         correctionClaimed.compareAndSet(false, true)
                     ) {
                         correctionBeforeWrite.countDown()
-                        check(releaseCorrection.await(5, TimeUnit.SECONDS))
+                        if (!releaseCorrection.await(RACE_HANG_GUARD_MS, TimeUnit.MILLISECONDS)) parkTimedOut.set(true)
                     }
                     if (barrier == ConversationCardBarrier.AFTER_WRITE) writes.incrementAndGet()
                 }
@@ -916,6 +927,7 @@ class NotificationStartupOrderingTest {
             releaseCorrection.countDown()
             awaitLatch(correctionFinished)
 
+            assertFalse("the correction must be released by the test, not by its hang guard", parkTimedOut.get())
             assertEquals(1, writes.get())
             assertEquals(
                 "**resolved after fallback**",
@@ -945,7 +957,7 @@ class NotificationStartupOrderingTest {
 
     /** Pumps the paused main looper until a deterministic race checkpoint arrives. */
     private suspend fun awaitLatch(latch: CountDownLatch) {
-        withTimeout(5_000L) {
+        withTimeout(RACE_HANG_GUARD_MS) {
             while (latch.count > 0L) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
                 delay(1L)
@@ -958,7 +970,7 @@ class NotificationStartupOrderingTest {
         writes: AtomicInteger,
         expected: Int,
     ) {
-        withTimeout(5_000L) {
+        withTimeout(RACE_HANG_GUARD_MS) {
             while (writes.get() < expected) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
                 delay(1L)
@@ -992,5 +1004,13 @@ class NotificationStartupOrderingTest {
             release.countDown()
             ConversationCardPostSynchronizer.testHook = null
         }
+    }
+
+    private companion object {
+        /**
+         * Every race step waits on a barrier; this bound only stops a hung run. It is generous so a loaded CI
+         * runner cannot fail a correct interleaving (#4817).
+         */
+        const val RACE_HANG_GUARD_MS = 60_000L
     }
 }

@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -417,6 +418,11 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun repeatedStreamOpensShareTheReadStateWorker() =
         runBlocking {
+            withShortReceiptLoopDelays { assertRepeatedStreamOpensShareTheReadStateWorker() }
+        }
+
+    private suspend fun assertRepeatedStreamOpensShareTheReadStateWorker() {
+        run {
             val entered = CountDownLatch(1)
             val release = CountDownLatch(1)
             val reads = AtomicInteger(0)
@@ -461,6 +467,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                 fixture.close()
             }
         }
+    }
 
     /**
      * A read MDK reports while a card is shown removes it silently (#2065). The card was left by an earlier process,
@@ -549,6 +556,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun repeatedAndPushWakeDeliveryOfAReadMessageNeverPosts() =
         runBlocking {
+            val gateOutcomes = CopyOnWriteArrayList<String>()
             lateinit var fixture: NotificationBootstrapTestFixture
             fixture =
                 NotificationBootstrapTestFixture(
@@ -558,6 +566,12 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                     emitStartupNotification = false,
                     onChatListRow = { _, _ -> readRow(marker = MESSAGE_ID) },
                     onCatchUpAccounts = { fixture.emitNotification() },
+                    // A delivery that clears the candidate gate posts right after it; one it withholds never does.
+                    notificationFirstPostTimingObserver = { event ->
+                        if (event.stage == NotificationFirstPostTimingStage.CandidateGateComplete) {
+                            gateOutcomes += event.outcome
+                        }
+                    },
                 )
             try {
                 fixture.bootstrap()
@@ -569,7 +583,19 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                 fixture.awaitUpdateConsumed()
                 repeat(2) { fixture.emitUpdate(fixture.update) }
 
-                assertFalse(pumpFor(NO_POST_WINDOW_MS * 2))
+                withTimeout(AWAIT_TIMEOUT_MS) {
+                    while (gateOutcomes.size < 3) {
+                        assertFalse("a read delivery must never post", cardActive())
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
+                        delay(1L)
+                    }
+                }
+                assertEquals(
+                    "every delivery is withheld at its gate",
+                    listOf("read", "read", "read"),
+                    gateOutcomes.toList(),
+                )
+                assertFalse(cardActive())
                 assertTrue(fixture.chatListRowCalls.get() >= 3)
             } finally {
                 fixture.close()
@@ -583,6 +609,11 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun unavailableReconciliationStateKeepsTheCardAfterRetries() =
         runBlocking {
+            withShortReceiptLoopDelays { assertUnavailableReconciliationStateKeepsTheCard() }
+        }
+
+    private suspend fun assertUnavailableReconciliationStateKeepsTheCard() {
+        run {
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = context,
@@ -595,19 +626,21 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                 assertTrue(LocalNotificationPresenter(context).show(fixture.update, shortNpub = { "sender" }))
                 fixture.bootstrap()
                 fixture.awaitRuntimeEventSubscription()
+                // The stream-open pass makes three failed reads and then decides; the worker's follow-up pass
+                // starts with a fourth read, so by then the first pass's decision has been applied.
                 withTimeout(AWAIT_TIMEOUT_MS) {
-                    while (fixture.chatListRowCalls.get() < 3) {
+                    while (fixture.chatListRowCalls.get() < 4) {
                         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
                         delay(1L)
                     }
                 }
-                pumpFor(NO_POST_WINDOW_MS)
 
                 assertTrue("an unverifiable but valid card stays shown", cardActive())
             } finally {
                 fixture.close()
             }
         }
+    }
 
     /** A deleted older entry beyond the candidate page is dropped at restart while the newer sibling stays. */
     @Test
