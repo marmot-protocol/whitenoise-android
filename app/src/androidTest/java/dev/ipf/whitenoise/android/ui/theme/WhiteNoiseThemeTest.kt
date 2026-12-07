@@ -152,46 +152,12 @@ class WhiteNoiseThemeTest {
         }
     }
 
-    /** AMOLED ignores the saved account accent: actions stay white and tonal elevation stays off. */
+    /** A black or white accent keeps inversePrimary readable in every theme; AMOLED still shows white actions. */
     @Test
-    fun customAccentIsIgnoredOnAmoled() {
-        var scheme: ColorScheme? = null
+    fun blackAccentKeepsInversePrimaryReadableAcrossThemes() = assertInversePrimaryContrast(Color.Black)
 
-        composeRule.setContent {
-            WhiteNoiseTheme(
-                darkTheme = true,
-                amoled = true,
-                accentColorArgb = 0xFFFFC107,
-            ) {
-                val colorScheme = MaterialTheme.colorScheme
-                SideEffect { scheme = colorScheme }
-            }
-        }
-
-        composeRule.runOnIdle {
-            val s = requireNotNull(scheme)
-            assertEquals(AmoledPrimary, s.primary)
-            assertEquals(Color.Transparent, s.surfaceTint)
-        }
-    }
-
-    /** A black accent keeps inversePrimary readable in every theme; AMOLED still shows white actions. */
     @Test
-    fun blackAccentKeepsInversePrimaryReadableAcrossThemes() {
-        assertInversePrimaryContrast(
-            accent = Color.Black,
-            expectedAmoledAccent = AmoledPrimary,
-        )
-    }
-
-    /** A white accent keeps inversePrimary readable in every theme; AMOLED still shows white actions. */
-    @Test
-    fun whiteAccentKeepsInversePrimaryReadableAcrossThemes() {
-        assertInversePrimaryContrast(
-            accent = Color.White,
-            expectedAmoledAccent = AmoledPrimary,
-        )
-    }
+    fun whiteAccentKeepsInversePrimaryReadableAcrossThemes() = assertInversePrimaryContrast(Color.White)
 
     /**
      * AMOLED audit (#446): with the AMOLED theme selected, every full-screen and
@@ -234,45 +200,23 @@ class WhiteNoiseThemeTest {
             assertEquals(Color.Black, s.inverseSurface)
             assertEquals(s.onSurface, s.inverseOnSurface)
             assertEquals(AmoledPrimary, s.inversePrimary)
+            // Actions are white on black instead of the monochrome dark roles.
+            assertEquals(AmoledPrimary, s.primary)
+            assertEquals(AmoledPrimaryContainer, s.primaryContainer)
             // Tonal-elevation overlay must be a no-op on AMOLED.
             assertEquals(Color.Transparent, s.surfaceTint)
         }
     }
 
-    /** AMOLED paints actions white on black instead of the monochrome dark roles. */
-    @Test
-    fun amoledThemeUsesWhiteActionsOnBlack() {
-        var primary: Color? = null
-        var primaryContainer: Color? = null
-
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                val colorScheme = MaterialTheme.colorScheme
-                SideEffect {
-                    primary = colorScheme.primary
-                    primaryContainer = colorScheme.primaryContainer
-                }
-            }
-        }
-
-        composeRule.runOnIdle {
-            assertEquals(AmoledPrimary, primary)
-            assertEquals(AmoledPrimaryContainer, primaryContainer)
-        }
-    }
-
     /** Captures the accent in every theme and checks inversePrimary stays readable on inverseSurface. */
-    private fun assertInversePrimaryContrast(
-        accent: Color,
-        expectedAmoledAccent: Color,
-    ) {
+    private fun assertInversePrimaryContrast(accent: Color) {
         val captured = CapturedSchemes()
         composeRule.setContent { CaptureAccentSchemes(accent, captured) }
 
         composeRule.runOnIdle {
             assertEquals(accent, requireNotNull(captured.light).primaryContainer)
             assertEquals(accent, requireNotNull(captured.dark).primaryContainer)
-            assertEquals(expectedAmoledAccent, requireNotNull(captured.amoled).primary)
+            assertEquals(AmoledPrimary, requireNotNull(captured.amoled).primary)
             listOf(captured.light, captured.dark, captured.amoled).forEach { capturedScheme ->
                 val scheme = requireNotNull(capturedScheme)
                 val ratio =
