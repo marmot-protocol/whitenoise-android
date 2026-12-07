@@ -76,6 +76,7 @@ class DeviceLinkRequestPresentationCoverageTest {
             .filter { it.extension == "kt" && call.containsMatchIn(it.readText()) }
             .map { it.relativeTo(module).invariantSeparatorsPath }
             .toSet()
+    }
 
     /** Up to three requests on two profiles, open or settled, some repeated. */
     private fun randomRequests(random: Random): List<DeviceLinkRequest> =
@@ -93,5 +94,7 @@ class DeviceLinkRequestPresentationCoverageTest {
     private companion object {
         const val RUNS = 200
         const val STEPS = 20
+        const val REQUESTS = "src/main/java/dev/ipf/whitenoise/android/state/DeviceLinkRequests.kt"
+        const val NOTICE = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt"
     }
 }

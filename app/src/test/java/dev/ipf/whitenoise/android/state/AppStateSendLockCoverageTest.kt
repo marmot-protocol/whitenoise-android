@@ -11,23 +11,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
+/**
+ * Pins the two AppState send paths that cannot be reached through
+ * ConversationController's behavioral send tests.
+ *
+ * WhiteNoiseAppState construction needs Android Context plus the real Marmot FFI,
+ * so this JVM test verifies the structural invariant: each commit-producing send
+ * calls sendText only from inside the existing per-group commit lock.
+ */
 @Suppress("LargeClass") // Structural send-path assertions share source parsers and lock invariants.
 class AppStateSendLockCoverageTest {
-    /** A cold worker has no foreground transition. Grace expires at the configured boundary. */
-    @Test
-    fun notificationActionsRequireAnAuthenticatedSession() {
-        assertTrue(notificationBackgroundGraceAllows(1L, 60_000L, AppLockDelay.OneMinute))
-        assertFalse(notificationBackgroundGraceAllows(1L, 60_001L, AppLockDelay.OneMinute))
-        assertFalse(notificationBackgroundGraceAllows(null, 60_001L, AppLockDelay.OneMinute))
-        assertFalse(notificationBackgroundGraceAllows(2L, 1L, AppLockDelay.OneMinute))
-        assertFalse(notificationBackgroundGraceAllows(1L, 1L, AppLockDelay.Immediately))
-        assertTrue(notificationActionsAllowed(false, true, true, true))
-        assertFalse(notificationActionsAllowed(false, true, true, false))
-        assertFalse(notificationActionsAllowed(true, true, true, true))
-        assertFalse(notificationActionsAllowed(false, true, false, true))
-        assertTrue(notificationActionsAllowed(false, false, false, false))
-    }
-
     @Test
     fun dictationSendRecordsTiming() {
         val body = appStateFunctionBody("sendDictationTranscriptIfOriginUnchanged", conversationDictationSource())
@@ -107,6 +100,21 @@ class AppStateSendLockCoverageTest {
                 "success, so crash recovery cannot resend it",
             sendIndex >= 0 && persistIndex > sendIndex && acceptedPendingIndex > persistIndex,
         )
+    }
+
+    /** A cold worker has no foreground transition. Grace expires at the configured boundary. */
+    @Test
+    fun notificationActionsRequireAnAuthenticatedSession() {
+        assertTrue(notificationBackgroundGraceAllows(1L, 60_000L, AppLockDelay.OneMinute))
+        assertFalse(notificationBackgroundGraceAllows(1L, 60_001L, AppLockDelay.OneMinute))
+        assertFalse(notificationBackgroundGraceAllows(null, 60_001L, AppLockDelay.OneMinute))
+        assertFalse(notificationBackgroundGraceAllows(2L, 1L, AppLockDelay.OneMinute))
+        assertFalse(notificationBackgroundGraceAllows(1L, 1L, AppLockDelay.Immediately))
+        assertTrue(notificationActionsAllowed(false, true, true, true))
+        assertFalse(notificationActionsAllowed(false, true, true, false))
+        assertFalse(notificationActionsAllowed(true, true, true, true))
+        assertFalse(notificationActionsAllowed(false, true, false, true))
+        assertTrue(notificationActionsAllowed(false, false, false, false))
     }
 
     @Test

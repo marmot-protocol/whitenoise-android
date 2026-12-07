@@ -14,16 +14,23 @@ import org.junit.Test
 import java.io.File
 
 class LoadFailurePlacementTest {
+    /** Omits error UI when no failure exists, regardless of retained content. */
     @Test
-    fun placementFollowsFailureAndRetainedContent() {
-        listOf(
-            Triple(false, false, LoadFailurePlacement.None),
-            Triple(false, true, LoadFailurePlacement.None),
-            Triple(true, false, LoadFailurePlacement.FullScreen),
-            Triple(true, true, LoadFailurePlacement.Inline),
-        ).forEach { (failure, content, expected) ->
-            assertEquals("failure=$failure content=$content", expected, loadFailurePlacement(failure, content))
-        }
+    fun noFailureShowsNoFailureSurface() {
+        assertEquals(LoadFailurePlacement.None, loadFailurePlacement(hasFailure = false, hasLoadedContent = false))
+        assertEquals(LoadFailurePlacement.None, loadFailurePlacement(hasFailure = false, hasLoadedContent = true))
+    }
+
+    /** Uses full-screen recovery when startup failed before any content was available. */
+    @Test
+    fun initialFailureUsesFullScreenRecovery() {
+        assertEquals(LoadFailurePlacement.FullScreen, loadFailurePlacement(hasFailure = true, hasLoadedContent = false))
+    }
+
+    /** Keeps existing content mounted when a refresh or page request fails. */
+    @Test
+    fun refreshOrPagingFailureKeepsLoadedContentVisible() {
+        assertEquals(LoadFailurePlacement.Inline, loadFailurePlacement(hasFailure = true, hasLoadedContent = true))
     }
 
     /** Places page failures at the edge owned by the failed pagination direction. */
@@ -108,6 +115,17 @@ class LoadFailurePlacementTest {
         assertTrue(".withheldTranscriptSemantics(withheld = !transcriptReadyToReveal)" in screen)
     }
 
+    /** Rejects missing, duplicated, or inverted source windows before substring assertions run. */
+    private fun assertUniqueOrderedWindow(
+        source: String,
+        start: String,
+        end: String,
+    ) {
+        assertEquals(1, source.countOccurrences(start))
+        assertEquals(1, source.countOccurrences(end))
+        assertTrue(source.indexOf(start) < source.indexOf(end))
+    }
+
     /** Ensures terminal open cancels its foreground sweep sibling before returning. */
     @Test
     fun terminalConversationOpenStopsItsForegroundSweepSibling() {
@@ -126,14 +144,6 @@ class LoadFailurePlacementTest {
         assertTrue("foregroundSweepJob.cancel()" in runStart)
     }
 
-    /** Rejects missing, duplicated, or inverted source windows before substring assertions run. */
-    private fun assertUniqueOrderedWindow(
-        source: String,
-        start: String,
-        end: String,
-    ) {
-        assertEquals(1, source.countOccurrences(start))
-        assertEquals(1, source.countOccurrences(end))
-        assertTrue(source.indexOf(start) < source.indexOf(end))
-
+    /** Counts literal source markers so structural tests fail on ambiguity. */
+    private fun String.countOccurrences(needle: String): Int = windowed(needle.length).count { it == needle }
 }

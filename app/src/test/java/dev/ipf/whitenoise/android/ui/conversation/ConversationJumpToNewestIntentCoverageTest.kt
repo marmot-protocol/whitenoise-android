@@ -194,27 +194,6 @@ class ConversationJumpToNewestIntentCoverageTest {
             jump.join()
         }
 
-    /** A scroll writer that holds each scroll until the test releases it. */
-    private class BlockingWriter : ConversationScrollWriter {
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        override var firstVisibleItemIndex = 0
-
-        override suspend fun scrollToItem(
-            index: Int,
-            scrollOffset: Int,
-        ) {
-            started.complete(Unit)
-            release.await()
-            firstVisibleItemIndex = index
-        }
-
-        override suspend fun animateScrollToItem(
-            index: Int,
-            scrollOffset: Int,
-        ) = scrollToItem(index, scrollOffset)
-    }
-
     /** The conversation screen decides visibility through the intent-aware rule. */
     @Test
     fun conversationScreenUsesTheIntentAwareVisibility() {
@@ -236,7 +215,29 @@ class ConversationJumpToNewestIntentCoverageTest {
         assertTrue(visibility.contains("isFollowingTailThroughPassiveCorrection"))
     }
 
+    /** A scroll writer that holds each scroll until the test releases it. */
+    private class BlockingWriter : ConversationScrollWriter {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        override var firstVisibleItemIndex = 0
+
+        override suspend fun scrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) {
+            started.complete(Unit)
+            release.await()
+            firstVisibleItemIndex = index
+        }
+
+        override suspend fun animateScrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) = scrollToItem(index, scrollOffset)
+    }
+
     private companion object {
         const val READER_SCROLL_PX = 1200f
+        const val CONVERSATION_SOURCE = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
     }
 }

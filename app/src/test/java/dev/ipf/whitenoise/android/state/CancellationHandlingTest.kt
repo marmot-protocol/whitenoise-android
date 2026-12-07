@@ -41,54 +41,6 @@ class CancellationHandlingTest {
         assertEquals("ok", result.getOrThrow())
     }
 
-    /** A cancelled primary read must escape without invoking the display-name fallback. */
-    @Test
-    fun localProfileCancellationDoesNotBecomeAMiss() {
-        val cancellation = CancellationException("cancelled profile read")
-        val thrown =
-            assertThrows(CancellationException::class.java) {
-                runBlocking {
-                    readLocalAccountProfileSeed(
-                        id = "synthetic",
-                        readProfile = { throw cancellation },
-                        readDisplayName = { error("Cancellation must not reach fallback") },
-                    )
-                }
-            }
-        assertSame(cancellation, thrown)
-    }
-
-    /** Cancellation in the secondary read must escape instead of publishing an empty seed. */
-    @Test
-    fun localDisplayNameCancellationDoesNotBecomeAMiss() {
-        val cancellation = CancellationException("cancelled display-name read")
-        val thrown =
-            assertThrows(CancellationException::class.java) {
-                runBlocking {
-                    readLocalAccountProfileSeed(
-                        id = "synthetic",
-                        readProfile = { null },
-                        readDisplayName = { throw cancellation },
-                    )
-                }
-            }
-        assertSame(cancellation, thrown)
-    }
-
-    @Test
-    fun rethrowsCancellationException() {
-        assertThrows(CancellationException::class.java) {
-            rethrowIfCancellation(CancellationException("cancelled"))
-        }
-    }
-
-    @Test
-    fun ignoresNonCancellationThrowables() {
-        // Must return normally so callers fall through to their error handling.
-        rethrowIfCancellation(RuntimeException("boom"))
-        rethrowIfCancellation(IllegalStateException("nope"))
-    }
-
     /** Pins cancellation propagation across AppState and the extracted first-post identity resolver. */
     @Test
     fun issue1457FallbackSitesUseCancellationSafeWrappers() {
@@ -135,6 +87,40 @@ class CancellationHandlingTest {
         assertTrue("relay-health fallback must propagate cancellation", safeRelayHealth in controllers)
     }
 
+    /** A cancelled primary read must escape without invoking the display-name fallback. */
+    @Test
+    fun localProfileCancellationDoesNotBecomeAMiss() {
+        val cancellation = CancellationException("cancelled profile read")
+        val thrown =
+            assertThrows(CancellationException::class.java) {
+                runBlocking {
+                    readLocalAccountProfileSeed(
+                        id = "synthetic",
+                        readProfile = { throw cancellation },
+                        readDisplayName = { error("Cancellation must not reach fallback") },
+                    )
+                }
+            }
+        assertSame(cancellation, thrown)
+    }
+
+    /** Cancellation in the secondary read must escape instead of publishing an empty seed. */
+    @Test
+    fun localDisplayNameCancellationDoesNotBecomeAMiss() {
+        val cancellation = CancellationException("cancelled display-name read")
+        val thrown =
+            assertThrows(CancellationException::class.java) {
+                runBlocking {
+                    readLocalAccountProfileSeed(
+                        id = "synthetic",
+                        readProfile = { null },
+                        readDisplayName = { throw cancellation },
+                    )
+                }
+            }
+        assertSame(cancellation, thrown)
+    }
+
     /** Pins production adapter wiring while executable tests audit the extracted fallback behavior. */
     private fun assertLocalProfileReadUsesExtractedBoundary(source: String) {
         assertTrue("local profile adapter must exist", "internal suspend fun loadAccountSwitchProfileSeed(" in source)
@@ -152,6 +138,21 @@ class CancellationHandlingTest {
             "display-name reads must remain off-main",
             "marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(it) }" in adapter,
         )
+    }
+
+    @Test
+    fun rethrowsCancellationException() {
+        assertThrows(CancellationException::class.java) {
+            rethrowIfCancellation(CancellationException("cancelled"))
+        }
+    }
+
+    @Test
+    fun ignoresNonCancellationThrowables() {
+        // Must return normally so callers fall through to their error handling.
+        rethrowIfCancellation(RuntimeException("boom"))
+        rethrowIfCancellation(IllegalStateException("nope"))
+    }
 
     private fun sourceFile(fileName: String): File =
         listOf(
@@ -208,8 +209,8 @@ class CancellationHandlingTest {
             "cancellation must be handled before the ordinary binding-failure fallback",
             cancellationCatch < ordinaryFailureCatch,
         )
+    }
 
     /** Locates the extracted notification identity resolver audited above. */
     private fun notificationFirstPostResolutionSource(): File = sourceFile("NotificationFirstPostResolution.kt")
-
 }

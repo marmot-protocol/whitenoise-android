@@ -271,14 +271,6 @@ class NostrReferencePresentationCoverageTest {
         assertEquals(listOf("BubbleContentBlocks.kt"), hidingCallers)
     }
 
-    /** Every Kotlin main source file. */
-    private fun mainSources(): List<File> =
-        listOf(File("src/main/java"), File("app/src/main/java"))
-            .first(File::isDirectory)
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .toList()
-
     /** Composes the production bubble body for [record], rendering [document] with [resolver]'s event cards. */
     private fun renderBubbleBody(
         record: AppMessageRecordFfi,
@@ -382,6 +374,14 @@ class NostrReferencePresentationCoverageTest {
         sticker = null,
     )
 
+    /** Every Kotlin main source file. */
+    private fun mainSources(): List<File> =
+        listOf(File("src/main/java"), File("app/src/main/java"))
+            .first(File::isDirectory)
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .toList()
+
     /** A parsed `nostr:` URI of [bech32] under [hrp]. */
     private fun uri(
         bech32: String,
@@ -401,6 +401,7 @@ class NostrReferencePresentationCoverageTest {
     }
 
     private companion object {
+        const val MESSAGES = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages"
         const val WAIT_MILLIS = 10_000L
         const val SUMMARY = "The represented note"
         const val WEB_LINK = "https://example.com/docs"

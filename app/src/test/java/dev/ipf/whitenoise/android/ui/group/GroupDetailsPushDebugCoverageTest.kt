@@ -33,55 +33,10 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "en-w360dp-h2400dp-mdpi")
+@Config(sdk = [36], qualifiers = "en-w360dp-h2400dp-mdpi")
 class GroupDetailsPushDebugCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    /** Token health, local registration and per-token state render with their values; a fingerprint copies whole. */
-    @Test
-    fun pushDebugSectionSurfacesTokenHealthAndCopyableIdentifiers() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val fingerprints = listOf("ab12cd34ef56ab12cd34ef56ab12cd34", "99887766554433221100ffeeddccbbaa")
-        val info = pushDebugInfo(fingerprints)
-        val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(NoDrafts),
-                accountIdHexResolver = { "01".repeat(32) },
-                accounts = listOf(AccountSummaryFfi("personal", "01".repeat(32), true, false, false, true, false)),
-                activeAccountRef = "personal",
-            )
-        composeRule.setContent {
-            WhiteNoiseTheme { PushDeliveryDebugSection(info = info, loading = false, appState = appState) }
-        }
-        val yes = context.getString(R.string.yes)
-        val no = context.getString(R.string.no)
-
-        fun values(label: Int) = valuesAfter(context.getString(label))
-
-        assertEquals(listOf("7"), values(R.string.push_debug_stale_tokens))
-        assertEquals(listOf("5"), values(R.string.push_debug_missing_relay_hints))
-        assertEquals(listOf("1700000000123"), values(R.string.push_debug_last_token_list_update))
-        assertEquals(listOf(yes), values(R.string.push_debug_local_notifications_enabled))
-        assertEquals(listOf(no), values(R.string.native_push))
-        // Each token sets only one of these flags, so a row reading any other token field shows the wrong pair.
-        assertEquals(listOf(yes, no), values(R.string.push_debug_relay_hint))
-        assertEquals(listOf(no, yes), values(R.string.push_debug_member_matches_active_leaf))
-        val shown = values(R.string.push_debug_token_fingerprint)
-        assertEquals(fingerprints.map { IdentityFormatter.short(it) }, shown)
-        assertNotEquals(fingerprints.first(), shown.first())
-
-        composeRule.onNodeWithText(shown.first(), substring = true).performClick()
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        assertEquals(
-            fingerprints.first(),
-            clipboard.primaryClip
-                ?.getItemAt(0)
-                ?.text
-                ?.toString(),
-        )
-    }
 
     @Test
     fun developerModeLoadsGroupPushDiagnosticsThroughController() {
@@ -129,15 +84,50 @@ class GroupDetailsPushDebugCoverageTest {
         )
     }
 
-    private fun groupDetailsSource(): String {
-        val owner =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-            ).firstOrNull { it.exists() }
-                ?: error("Missing GroupDetailsScreen.kt source file")
-        return listOf(owner.motionOwnerSource(), File(owner.parentFile, "GroupDetailsDiagnostics.kt").readText())
-            .joinToString("\n")
+    /** Token health, local registration and per-token state render with their values; a fingerprint copies whole. */
+    @Test
+    fun pushDebugSectionSurfacesTokenHealthAndCopyableIdentifiers() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fingerprints = listOf("ab12cd34ef56ab12cd34ef56ab12cd34", "99887766554433221100ffeeddccbbaa")
+        val info = pushDebugInfo(fingerprints)
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(NoDrafts),
+                accountIdHexResolver = { "01".repeat(32) },
+                accounts = listOf(AccountSummaryFfi("personal", "01".repeat(32), true, false, false, true, false)),
+                activeAccountRef = "personal",
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme { PushDeliveryDebugSection(info = info, loading = false, appState = appState) }
+        }
+        val yes = context.getString(R.string.yes)
+        val no = context.getString(R.string.no)
+
+        fun values(label: Int) = valuesAfter(context.getString(label))
+
+        assertEquals(listOf("7"), values(R.string.push_debug_stale_tokens))
+        assertEquals(listOf("5"), values(R.string.push_debug_missing_relay_hints))
+        assertEquals(listOf("1700000000123"), values(R.string.push_debug_last_token_list_update))
+        assertEquals(listOf(yes), values(R.string.push_debug_local_notifications_enabled))
+        assertEquals(listOf(no), values(R.string.native_push))
+        // Each token sets only one of these flags, so a row reading any other token field shows the wrong pair.
+        assertEquals(listOf(yes, no), values(R.string.push_debug_relay_hint))
+        assertEquals(listOf(no, yes), values(R.string.push_debug_member_matches_active_leaf))
+        val shown = values(R.string.push_debug_token_fingerprint)
+        assertEquals(fingerprints.map { IdentityFormatter.short(it) }, shown)
+        assertNotEquals(fingerprints.first(), shown.first())
+
+        composeRule.onNodeWithText(shown.first(), substring = true).performClick()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        assertEquals(
+            fingerprints.first(),
+            clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.text
+                ?.toString(),
+        )
+    }
 
     /** Two tokens: the first has only a relay hint, the second only matches its active leaf; counts are distinct. */
     private fun pushDebugInfo(fingerprints: List<String>) =
@@ -192,5 +182,16 @@ class GroupDetailsPushDebugCoverageTest {
             key: String,
             value: String?,
         ) = Unit
+    }
+
+    private fun groupDetailsSource(): String {
+        val owner =
+            listOf(
+                File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
+                File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
+            ).firstOrNull { it.exists() }
+                ?: error("Missing GroupDetailsScreen.kt source file")
+        return listOf(owner.motionOwnerSource(), File(owner.parentFile, "GroupDetailsDiagnostics.kt").readText())
+            .joinToString("\n")
     }
 }

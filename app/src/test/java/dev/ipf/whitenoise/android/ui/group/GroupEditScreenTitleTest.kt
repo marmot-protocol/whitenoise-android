@@ -13,21 +13,45 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
+/**
+ * Regression tests for the Group Info edit screen title.
+ *
+ * The edit screen previously rendered the bare generic "Edit" (R.string.edit)
+ * in its TopAppBar, which is ambiguous navigation copy. The screen must use a
+ * dedicated descriptive title (edit_group_info_title) in the default locale
+ * and every shipped locale, and the editor frame must show it.
+ */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class GroupEditScreenTitleTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** The editor frame shows the dedicated title and never the bare generic "Edit". */
-    @Test
-    fun groupEditFrameShowsTheDedicatedTitle() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        composeRule.setContent { WhiteNoiseTheme { GroupEditScaffold(onBack = {}) } }
+    private val resDir =
+        listOf(File("app/src/main/res"), File("src/main/res"))
+            .firstOrNull(File::isDirectory) ?: error("Missing Android resources")
 
-        composeRule.onNodeWithText(context.getString(R.string.edit_group_info_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.edit)).assertDoesNotExist()
+    private fun stringsFile(dirName: String): File = File(resDir, "$dirName/strings.xml")
+
+    private val sourceFile =
+        listOf(
+            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
+            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
+        ).firstOrNull(File::isFile) ?: error("Missing GroupEditScreen source")
+
+    private fun stringValue(
+        file: File,
+        name: String,
+    ): String? {
+        val match =
+            Regex(
+                """<string\s+name=["']${Regex.escape(name)}["'][^>]*>(.*?)</string>""",
+                RegexOption.DOT_MATCHES_ALL,
+            ).find(file.readText())
+        return match?.groupValues?.get(1)?.trim()
     }
 
     @Test
@@ -57,28 +81,15 @@ class GroupEditScreenTitleTest {
         )
     }
 
-    private val resDir =
-        listOf(File("app/src/main/res"), File("src/main/res"))
-            .firstOrNull(File::isDirectory) ?: error("Missing Android resources")
+    /** The editor frame shows the dedicated title and never the bare generic "Edit". */
+    @Test
+    fun groupEditFrameShowsTheDedicatedTitle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.setContent { WhiteNoiseTheme { GroupEditScaffold(onBack = {}) } }
 
-    private fun stringsFile(dirName: String): File = File(resDir, "$dirName/strings.xml")
-
-    private val sourceFile =
-        listOf(
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-        ).firstOrNull(File::isFile) ?: error("Missing GroupEditScreen source")
-
-    private fun stringValue(
-        file: File,
-        name: String,
-    ): String? {
-        val match =
-            Regex(
-                """<string\s+name=["']${Regex.escape(name)}["'][^>]*>(.*?)</string>""",
-                RegexOption.DOT_MATCHES_ALL,
-            ).find(file.readText())
-        return match?.groupValues?.get(1)?.trim()
+        composeRule.onNodeWithText(context.getString(R.string.edit_group_info_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.edit)).assertDoesNotExist()
+    }
 
     /** Body of the named function in the source under test. */
     private fun functionBody(functionName: String): String {
@@ -89,5 +100,5 @@ class GroupEditScreenTitleTest {
                 .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
                 .replace(Regex("""//[^\n]*"""), "")
         return noComments.functionBody(functionName)
-
+    }
 }

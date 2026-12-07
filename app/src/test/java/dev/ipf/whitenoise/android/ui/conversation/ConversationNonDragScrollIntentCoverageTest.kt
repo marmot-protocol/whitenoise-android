@@ -221,3 +221,5 @@ class ConversationNonDragScrollIntentCoverageTest {
         assertTrue(lock.contains("get() = anchor != null"))
     }
 }
+
+private const val CONVERSATION_SOURCE_DIR = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"

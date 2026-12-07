@@ -3,59 +3,26 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.motionOwnerSource
-import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
-import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
-import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
-import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-/** The header's Read aloud toggle writes through the active account only once the chat's account owns mutations. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+/**
+ * Header shortcuts reuse the chat details owners instead of copying their commands; timer editing stays in Chat Info.
+ */
 class ConversationHeaderShortcutCoverageTest {
-    @Test
-    fun headerReadAloudToggleWaitsForTheChatsAccount() {
-        val group = conversationTimelineTestGroup()
-        val state =
-            conversationTimelineTestAppState(
-                ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions,
-            )
-        val before = state.isConversationAutoRead(group.groupIdHex)
-        val foreign =
-            ConversationController(
-                state,
-                group,
-                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-                accountRefOverride = "notification-account",
-            )
-        try {
-            assertFalse(foreign.isCurrentGroupMutationOwner(state, state.runtimeGeneration))
-            toggleHeaderReadAloud(state, foreign, on = before)
-            assertEquals(
-                "a notification-routed chat must not write before its account lands",
-                before,
-                state.isConversationAutoRead(group.groupIdHex),
-            )
-        } finally {
-            foreign.onCleared()
-        }
-        val owner = ConversationController(state, group, initialMemberSnapshot = conversationTimelineMemberSnapshot())
-        try {
-            assertTrue(owner.isCurrentGroupMutationOwner(state, state.runtimeGeneration))
-            toggleHeaderReadAloud(state, owner, on = before)
-            assertEquals(!before, state.isConversationAutoRead(group.groupIdHex))
-        } finally {
-            owner.onCleared()
-        }
-    }
+    // The screen builds the header's inputs; its top bar slot renders the header from them.
+    private val topBarSlot = appModuleSource("$UI/conversation/ConversationTopBarSlot.kt")
+    private val conversation = appModuleSource("$UI/conversation/ConversationScreen.kt") + topBarSlot
+    private val topBar = appModuleSource("$UI/conversation/ConversationTopBar.kt")
+    private val headerShortcuts = appModuleSource("$UI/conversation/ConversationHeaderShortcuts.kt")
+    private val accountActions = appModuleSource("$UI/conversation/ConversationHeaderAccountActions.kt")
+
+    // The details screen composes its child routes and dialogs, including the mute duration host, from its sheets.
+    private val detailsScreen = appModuleFile("$UI/group/GroupDetailsScreen.kt").motionOwnerSource()
+    private val detailsSheets = appModuleSource("$UI/group/GroupDetailsSheets.kt")
+    private val details = detailsScreen + detailsSheets
+    private val overview = appModuleSource("$UI/group/ChatInfoOverview.kt")
 
     /** Header and details mount the same mute control and duration host; only Chat Info hosts the timer editor. */
     @Test
@@ -132,26 +99,6 @@ class ConversationHeaderShortcutCoverageTest {
         assertContains(toggle, "if (!$ownerCheck) return")
     }
 
-    // The screen builds the header's inputs; its top bar slot renders the header from them.
-    private val topBarSlot = appModuleSource("$UI/conversation/ConversationTopBarSlot.kt")
-
-    private val conversation = appModuleSource("$UI/conversation/ConversationScreen.kt") + topBarSlot
-
-    private val topBar = appModuleSource("$UI/conversation/ConversationTopBar.kt")
-
-    private val headerShortcuts = appModuleSource("$UI/conversation/ConversationHeaderShortcuts.kt")
-
-    private val accountActions = appModuleSource("$UI/conversation/ConversationHeaderAccountActions.kt")
-
-    // The details screen composes its child routes and dialogs, including the mute duration host, from its sheets.
-    private val detailsScreen = appModuleFile("$UI/group/GroupDetailsScreen.kt").motionOwnerSource()
-
-    private val detailsSheets = appModuleSource("$UI/group/GroupDetailsSheets.kt")
-
-    private val details = detailsScreen + detailsSheets
-
-    private val overview = appModuleSource("$UI/group/ChatInfoOverview.kt")
-
     /** Fails with the missing fragment so a moved owner is easy to find. */
     private fun assertContains(
         source: String,
@@ -163,4 +110,8 @@ class ConversationHeaderShortcutCoverageTest {
         source: String,
         forbidden: String,
     ) = assertFalse("Unexpected `$forbidden`", source.contains(forbidden))
+
+    private companion object {
+        const val UI = "src/main/java/dev/ipf/whitenoise/android/ui"
+    }
 }
