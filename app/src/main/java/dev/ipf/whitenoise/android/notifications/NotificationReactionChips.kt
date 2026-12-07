@@ -30,10 +30,11 @@ import kotlin.math.abs
 internal suspend fun notificationReactionChipArtwork(
     context: Context,
     choices: List<String>,
+    timeoutMs: Long = NOTIFICATION_EMOJI_PREPARE_TIMEOUT_MS,
 ): Map<String, Bitmap> {
     if (choices.none(EmojiShortcodes::isShortcode)) return emptyMap()
     return try {
-        withTimeoutOrNull(NOTIFICATION_EMOJI_PREPARE_TIMEOUT_MS) {
+        withTimeoutOrNull(timeoutMs) {
             withContext(Dispatchers.IO) {
                 val budget = EmojiReadBudget()
                 val offset = reactionChipHorizontalOffset()
