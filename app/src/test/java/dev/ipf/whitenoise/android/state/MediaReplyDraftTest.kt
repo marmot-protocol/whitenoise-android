@@ -1,12 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
+import dev.ipf.marmotkit.Marmot
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
+import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -362,6 +368,55 @@ class MediaReplyDraftTest {
             assertFalse(calls.contains("selectedMessageDraft"))
         }
 
+    /**
+     * A captured reply whose revision a later draft edit moved is staged again into the now empty draft and admitted
+     * under that revision, so its Retry no longer fails forever on the stale one (#4902).
+     */
+    @Test
+    fun aReplyWhoseDraftMovedIsStagedAgainAndSent() =
+        runTest {
+            val captured = revision()
+            val restaged = revision()
+            val engine = ReplyEngine.scripted(captured, selected = SelectedMessageDraftFfi(revision(), null), restaged)
+            val retained = capturedReply(captured)
+
+            engine.admitCapturedMediaReply("account", "group", emptyList(), retained, "token")
+
+            assertEquals(listOf(restaged), engine.admitted)
+            assertSame(restaged, retained.replyRevision)
+        }
+
+    /**
+     * A captured reply whose draft now holds other text is not staged over it: the Retry fails with the draft-changed
+     * notice instead of the same stale refusal, and nothing is sent or saved (#4902).
+     */
+    @Test
+    fun aReplyWhoseDraftNowHoldsOtherTextAsksTheUserFirst() =
+        runTest {
+            val captured = revision()
+            val typed = SelectedMessageDraftFfi(revision(), content("typed since"))
+            val engine = ReplyEngine.scripted(captured, selected = typed, restaged = revision())
+
+            val failure =
+                runCatching {
+                    engine.admitCapturedMediaReply("account", "group", emptyList(), capturedReply(captured), "token")
+                }.exceptionOrNull()
+
+            assertTrue("$failure", failure is MediaReplyDraftChangedException)
+            assertEquals(R.string.media_reply_draft_conflict, sendFailureMessageRes(checkNotNull(failure)))
+            assertEquals(emptyList<MessageDraftRevisionFfi>(), engine.admitted)
+            assertFalse("the newer draft is not saved over", engine.saved)
+        }
+
+    /** A voice reply captured under [revision], as the composer retains it for Retry. */
+    private fun capturedReply(revision: MessageDraftRevisionFfi) =
+        RetainedMediaUpload(
+            attachments = listOf(PendingAttachment(byteArrayOf(1, 2), "audio/mp4", "voice.m4a")),
+            caption = null,
+            replyTarget = "e1".repeat(32),
+            replyRevision = revision,
+        )
+
     /** Exercises the real admission seam with native staging order independent of outbound order. */
     private fun assertAttachmentAdmission(
         nativeAttachments: List<Pair<String, PendingAttachment>>,
@@ -441,5 +496,75 @@ class MediaReplyDraftTest {
             .getMethod("allocateInstance", Class::class.java)
             .invoke(unsafe, MessageDraftRevisionFfi::class.java)
             as MessageDraftRevisionFfi
+    }
+}
+
+/**
+ * A native engine scripted through real overrides, which can throw MarmotKit's checked draft conflict; a proxy would
+ * wrap it. The captured revision is always refused as moved.
+ */
+private class ReplyEngine private constructor() : Marmot(NoPointer) {
+    private lateinit var captured: MessageDraftRevisionFfi
+    private lateinit var selected: SelectedMessageDraftFfi
+    private lateinit var restaged: MessageDraftRevisionFfi
+    lateinit var admitted: MutableList<MessageDraftRevisionFfi>
+    var saved = false
+
+    /** Reports no prior native ownership, so admission is attempted. */
+    override fun localSendStatus(
+        accountRef: String,
+        groupIdHex: String,
+        clientToken: String,
+    ): LocalSendStatusFfi? = null
+
+    /** The draft as it is now selected. */
+    override fun selectedMessageDraft(
+        accountRef: String,
+        groupIdHex: String,
+    ): SelectedMessageDraftFfi = selected
+
+    /** Records the reply staged again and returns its new revision. */
+    override fun saveMessageDraftIfRevision(
+        accountRef: String,
+        revision: MessageDraftRevisionFfi,
+        content: String,
+        replyToMessageIdHex: String?,
+        mediaAttachments: List<MessageDraftAttachmentFfi>,
+    ): SelectedMessageDraftFfi {
+        saved = true
+        return SelectedMessageDraftFfi(restaged, null)
+    }
+
+    /** Refuses the captured revision as moved and admits any other. */
+    override suspend fun sendMessageDraftWithClientToken(
+        accountRef: String,
+        revision: MessageDraftRevisionFfi,
+        attachments: List<MediaAttachmentReferenceFfi>,
+        clientToken: String,
+    ): LocalSendAcceptanceFfi {
+        if (revision === captured) throw MarmotKitException.MessageDraftRevisionConflict()
+        admitted += revision
+        return LocalSendAcceptanceFfi(clientToken, "sent")
+    }
+
+    companion object {
+        /** Builds the engine without running the UniFFI constructor, then scripts it. */
+        fun scripted(
+            captured: MessageDraftRevisionFfi,
+            selected: SelectedMessageDraftFfi,
+            restaged: MessageDraftRevisionFfi,
+        ): ReplyEngine {
+            val unsafeClass = Class.forName("sun.misc.Unsafe")
+            val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+            val engine =
+                unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, ReplyEngine::class.java)
+                    as ReplyEngine
+            return engine.apply {
+                this.captured = captured
+                this.selected = selected
+                this.restaged = restaged
+                this.admitted = mutableListOf()
+            }
+        }
     }
 }

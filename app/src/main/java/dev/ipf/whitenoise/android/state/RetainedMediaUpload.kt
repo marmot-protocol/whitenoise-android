@@ -28,7 +28,8 @@ internal class RetainedMediaUpload(
     val attachments: List<PendingAttachment>,
     val caption: String?,
     val replyTarget: String? = null,
-    val replyRevision: MessageDraftRevisionFfi? = null,
+    // The draft revision a captured reply is admitted under; staging it again after the draft moved replaces it.
+    var replyRevision: MessageDraftRevisionFfi? = null,
     val replyVersion: Long = 0L,
 ) {
     var uploadedReferences: List<MediaAttachmentReferenceFfi>? = null

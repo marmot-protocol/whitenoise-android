@@ -1,12 +1,15 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
+import dev.ipf.marmotkit.SendSummaryFfi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -85,6 +88,35 @@ internal fun MarmotInterface.rollbackStagedMediaReply(
         )
     }
 }
+
+/** A captured media reply whose draft now holds something else, so it cannot be staged and admitted again. */
+internal class MediaReplyDraftChangedException(
+    cause: Throwable,
+) : IllegalStateException("media reply draft changed", cause)
+
+/**
+ * Admits a captured media reply under its revision. A draft edit since the capture moves that revision, and MDK then
+ * refuses it every time, so each Retry would fail the same way (#4902). The reply is then staged again, into an empty
+ * draft or one still holding exactly its media, and admitted under that revision. When the draft now holds something
+ * else, [MediaReplyDraftChangedException] tells the user to deal with it first; nothing is overwritten.
+ */
+internal suspend fun MarmotInterface.admitCapturedMediaReply(
+    account: String,
+    group: String,
+    references: List<MediaAttachmentReferenceFfi>,
+    retained: RetainedMediaUpload,
+    token: String,
+): SendSummaryFfi =
+    try {
+        sendComposerMedia(account, group, references, retained.caption, token, retained.replyRevision)
+    } catch (moved: MarmotKitException.MessageDraftRevisionConflict) {
+        val target = requireNotNull(retained.replyTarget) { "a captured reply keeps its target" }
+        val staged =
+            stageMediaReply(account, group, target, retained.caption, retained.attachments)
+                ?: throw MediaReplyDraftChangedException(moved)
+        retained.replyRevision = staged.revision
+        sendComposerMedia(account, group, references, retained.caption, token, staged.revision)
+    }
 
 /** Gets the staged revision even when the caller cancels, so the admission guard can roll it back. */
 internal suspend fun ConversationController.prepareQueuedMediaReply(

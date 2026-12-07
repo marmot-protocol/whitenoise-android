@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -44,6 +45,12 @@ internal fun ConversationController.retryAttachmentTransfer(
             (destination == null || appState.attachmentOpens.isVisible(destination))
     }
     val token = appState.attachmentOpens.beginUserAction()
+    // A Retry changes the native phase, so the card reads it again.
+    nativeAttachmentStateReads.remove("$messageIdHex#$attachmentIndex")
+    // A deliberate Retry decodes the content again at once, even inside its refusal cooldown (#4902).
+    messageById[messageIdHex]?.let { attachmentsFor(it) }?.firstOrNull { it.index == attachmentIndex }?.let {
+        MediaRefusalLedger.forgive(it.value.plaintextSha256)
+    }
     return appState.retryAttachmentDownload(
         request,
         onAccepted = {
@@ -92,7 +99,10 @@ internal fun ConversationController.attachmentNativeProgress(
     }
 }
 
-/** This attachment's native transfer state, read once per conversation without requesting or watching it. */
+/**
+ * This attachment's native transfer state, read without requesting or watching it. A read stays valid until the media
+ * cache changes (a download, an eviction, Manage Storage) or the user retries or cancels the attachment (#4902).
+ */
 internal suspend fun ConversationController.attachmentNativeState(
     messageIdHex: String,
     attachmentIndex: Int,
@@ -101,8 +111,11 @@ internal suspend fun ConversationController.attachmentNativeState(
     val request =
         attachmentTransferRequest(messageIdHex, attachmentIndex)
             ?.copy(sourceMessageIdHex = nativeAttachmentSourceId(messageIdHex))
-    return nativeAttachmentStateReads[key]
-        ?: request?.let { appState.nativeAttachmentState(it) }?.also { nativeAttachmentStateReads[key] = it }
+    val revision = appState.mediaCacheRevision.value
+    val cached = nativeAttachmentStateReads[key]?.takeIf { (readAt, _) -> readAt == revision }?.second
+    return cached ?: request?.let { appState.nativeAttachmentState(it) }?.also { read ->
+        nativeAttachmentStateReads[key] = revision to read
+    }
 }
 
 /** Records that the reader's own download of this attachment is parked for storage, so reopening can restore it. */

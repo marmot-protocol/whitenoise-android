@@ -192,6 +192,32 @@ internal fun rememberTileTransfer(
     }
 }
 
+/**
+ * A file card's native transfer progress. As for a tile, the engine feed is opened only while a transfer runs, MDK has
+ * parked it for storage or the body was removed here, and an idle card the cache cannot fill reads its native phase
+ * once, so a long conversation of file cards holds no idle subscriptions (#4902). Own files are watched the same way,
+ * since a card downloads its own file again when the cache lost it.
+ */
+@Composable
+internal fun rememberFileNativeProgress(
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    host: AttachmentTransferState,
+): NativeAttachmentProgress? {
+    val observing = tileObservesNative(materializing = false, mine = false, host = host)
+    val identity = listOf(controller, messageIdHex, attachmentIndex, reference.ciphertextSha256, reference.sourceEpoch)
+    val observed by remember(identity, observing) {
+        if (observing) controller.attachmentNativeProgress(messageIdHex, attachmentIndex) else emptyFlow()
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val probing = tileProbesNative(observing, mine = false, host = host)
+    val probed by produceState<AttachmentTransferStateFfi?>(null, identity, probing) {
+        value = if (probing) controller.attachmentNativeState(messageIdHex, attachmentIndex) else null
+    }
+    return if (observing) observed else locallyRemovedProgress(probed.takeIf { probing })
+}
+
 /** A tile whose own load stopped for lack of free space, for surfaces that draw Retry without a live transfer. */
 internal fun storageBlockedTileTransfer(): TileTransfer =
     TileTransfer(

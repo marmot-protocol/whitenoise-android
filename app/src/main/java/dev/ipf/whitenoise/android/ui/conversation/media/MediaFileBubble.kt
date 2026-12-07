@@ -42,7 +42,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCancellationState
 import dev.ipf.whitenoise.android.state.attachmentDownloadWorkState
 import dev.ipf.whitenoise.android.state.attachmentFilePresentationState
-import dev.ipf.whitenoise.android.state.attachmentNativeProgress
 import dev.ipf.whitenoise.android.state.attachmentRetryPending
 import dev.ipf.whitenoise.android.state.attachmentTransferRequest
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
@@ -140,9 +139,8 @@ internal fun MediaFileBubble(
     val retryPending by remember(controller, pillKey) {
         controller.attachmentRetryPending(messageIdHex, attachmentIndex)
     }.collectAsStateWithLifecycle(initialValue = false)
-    val nativeProgress by remember(controller, pillKey, reference.ciphertextSha256, reference.sourceEpoch) {
-        controller.attachmentNativeProgress(messageIdHex, attachmentIndex)
-    }.collectAsStateWithLifecycle(initialValue = null)
+    val nativeProgress =
+        rememberFileNativeProgress(controller, messageIdHex, attachmentIndex, reference, hostTransferState)
     val cancellationState by remember(controller, pillKey) {
         controller.attachmentCancellationState(messageIdHex, attachmentIndex)
     }.collectAsStateWithLifecycle()
