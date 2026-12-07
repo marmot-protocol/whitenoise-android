@@ -2,11 +2,6 @@ package dev.ipf.whitenoise.android.audio
 
 import android.os.Looper
 import androidx.compose.ui.text.input.TextFieldValue
-import dev.ipf.whitenoise.android.audio.ConversationDictationControllerTest.Companion.ACCOUNT
-import dev.ipf.whitenoise.android.audio.ConversationDictationControllerTest.Companion.GROUP
-import dev.ipf.whitenoise.android.audio.ConversationDictationControllerTest.Companion.OTHER_ACCOUNT
-import dev.ipf.whitenoise.android.audio.ConversationDictationControllerTest.Companion.OTHER_GROUP
-import dev.ipf.whitenoise.android.audio.ConversationDictationControllerTest.Companion.key
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,11 +14,10 @@ import org.robolectric.shadows.ShadowLog
 /** Restart pacing after a recognizer teardown, and the content-free finish timing it reports. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class ConversationDictationTeardownSettleTest {
-    private val harness = ConversationDictationControllerTest()
+class ConversationDictationTeardownSettleTest : ConversationDictationControllerHarness() {
 
     private fun callerAudioFixture() =
-        harness.fixture(draft = TextFieldValue("")).also {
+        fixture(draft = TextFieldValue("")).also {
             it.platform.pendingCallerAudio = true
             it.controller.requestStart(ACCOUNT, GROUP, it.drafts.getValue(key()))
         }
