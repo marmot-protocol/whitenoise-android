@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Production-path coverage for retracting deleted or hidden content (#3323) and withholding a read message's
  * delayed notification (#2065), driven through the real listener, presenter and card synchronizer.
  */
+@Suppress("LargeClass") // Every scenario drives the same process-wide listener, presenter and card fixture.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 internal class NotificationContentRetractionTest : NotificationContentRetractionTestBase() {

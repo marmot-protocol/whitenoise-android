@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
+@Suppress("LargeClass") // Cross-phase forwarding races share one transport fake and assertion vocabulary.
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class MessageForwardingTest : MessageForwardingTestBase() {
     @Test

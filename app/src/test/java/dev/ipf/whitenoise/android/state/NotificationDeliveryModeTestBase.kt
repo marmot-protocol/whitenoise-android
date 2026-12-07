@@ -101,8 +101,8 @@ internal abstract class NotificationDeliveryModeTestBase {
     }
 
     /** Reads the delivery intent generation so the race test waits for actual supersession. */
-    @Suppress("MaxLineLength")
-    protected fun notificationDeliveryModeGeneration(appState: WhiteNoiseAppState): Long = appState.notificationDelivery.notificationDeliveryModeIntent.capture()
+    protected fun notificationDeliveryModeGeneration(appState: WhiteNoiseAppState): Long =
+        appState.notificationDelivery.notificationDeliveryModeIntent.capture()
 
     /** Builds a running local-signing account summary for the given ref. */
     protected fun account(ref: String) = AccountSummaryFfi(ref, "$ref-id", true, false, false, true, false)

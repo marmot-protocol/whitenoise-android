@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+@Suppress("LargeClass") // One fixture-backed suite covers the complete two-transport settlement state machine.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTestBase() {
