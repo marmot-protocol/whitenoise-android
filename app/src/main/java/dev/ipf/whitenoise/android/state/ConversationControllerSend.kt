@@ -139,15 +139,14 @@ private suspend fun ConversationController.uploadDraftStoredRetained(
                     )
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (
             @Suppress("TooGenericExceptionCaught") failure: Throwable,
         ) {
             // The copy follows a draft that moves meanwhile and keeps nothing if the draft loses a file, so like the
             // upload it runs without the commit lock: copying a large file never holds up the chat.
-            if (failure !is CancellationException &&
-                failure !is UnverifiedStoredDraftPdf &&
-                !retained.isTransferCancelRequested
-            ) {
+            if (failure !is UnverifiedStoredDraftPdf && !retained.isTransferCancelRequested) {
                 keepDraftFiles(account, retained)
             }
             throw failure
