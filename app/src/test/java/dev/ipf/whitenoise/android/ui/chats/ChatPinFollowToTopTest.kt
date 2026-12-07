@@ -36,7 +36,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatPinFollowToTopTest {
     @get:Rule val composeRule = createComposeRule()
 

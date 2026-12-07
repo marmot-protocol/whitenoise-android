@@ -28,7 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * a second one for the same request, or none, is what these tests would catch.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellShareRouteContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

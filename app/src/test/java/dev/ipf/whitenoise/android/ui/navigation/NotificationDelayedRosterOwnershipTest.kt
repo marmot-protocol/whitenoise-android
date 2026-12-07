@@ -97,7 +97,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Exercises notification ownership while an inactive account's semantic-group roster is unresolved. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class NotificationDelayedRosterOwnershipTest : NotificationDelayedRosterFixture() {
     /** Target-first preload keeps source cards while a cold target roster gates the first transcript frame. */
     @Test

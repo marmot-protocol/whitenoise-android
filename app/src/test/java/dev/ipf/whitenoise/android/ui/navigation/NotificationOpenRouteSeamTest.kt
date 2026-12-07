@@ -47,7 +47,7 @@ import java.util.concurrent.TimeUnit
  * lower a newer route's overlay or end a window it did not begin.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class NotificationOpenRouteSeamTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val gate = AccountRouteOrderGate(preloadFinishesFirst = false)

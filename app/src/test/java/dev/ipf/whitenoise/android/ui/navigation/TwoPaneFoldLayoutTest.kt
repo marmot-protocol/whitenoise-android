@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 
 /** A half-open foldable puts the chat list and the conversation on either side of the hinge (#3685). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w800dp-h700dp-mdpi")
+@Config(qualifiers = "en-w800dp-h700dp-mdpi")
 class TwoPaneFoldLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

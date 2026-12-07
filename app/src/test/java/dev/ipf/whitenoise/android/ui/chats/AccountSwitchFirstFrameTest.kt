@@ -54,7 +54,7 @@ import org.robolectric.annotation.Config
 
 /** Screen-level frame sequence coverage for issue #2094. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class AccountSwitchFirstFrameTest {
     @get:Rule
     val composeRule = createComposeRule()

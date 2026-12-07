@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp")
+@Config(qualifiers = "en-w360dp")
 class ImageSearchPreviewPresentationTest {
     @get:Rule
     val composeRule = createComposeRule()

@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Pure screen actions and published baselines cover the collapsed profile entry plus its dedicated settings page. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ProfileNotificationOverrideScreenTest {
     @get:Rule val composeRule = createComposeRule()
 

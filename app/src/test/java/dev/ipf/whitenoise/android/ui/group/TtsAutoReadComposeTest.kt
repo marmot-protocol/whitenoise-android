@@ -47,7 +47,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Contract of the per-chat Read aloud row and its override picker: semantics, provenance and selection. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class TtsAutoReadComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -123,7 +123,7 @@ class TtsAutoReadComposeTest {
 
     /** At 200 % type on a narrow screen the title sits above an unclipped provenance line inside the row. */
     @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    @Config(qualifiers = "w320dp-h780dp-mdpi")
     fun groupActionRowAtLargeFontKeepsFullTitleAndProvenanceVisible() {
         val title = string(R.string.tts_auto_read_title)
         val provenance = string(R.string.tts_auto_read_use_default_off)

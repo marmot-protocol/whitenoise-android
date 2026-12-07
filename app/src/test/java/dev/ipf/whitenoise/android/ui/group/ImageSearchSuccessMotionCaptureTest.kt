@@ -28,7 +28,7 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ImageSearchSuccessMotionCaptureTest {
     @get:Rule val rule = createComposeRule()
 

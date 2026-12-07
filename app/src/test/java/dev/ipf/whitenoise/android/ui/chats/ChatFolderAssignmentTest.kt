@@ -11,11 +11,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Exercises the real persisted folder store rather than a second implementation of its membership rules. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatFolderAssignmentTest {
     private lateinit var store: ChatFolderPreferences
     private var current = true

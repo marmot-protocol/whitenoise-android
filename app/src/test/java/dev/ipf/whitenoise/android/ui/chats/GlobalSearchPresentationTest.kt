@@ -43,7 +43,7 @@ import java.util.Base64
 
 /** Actual header callbacks retain shell transitions; presentation cannot enable an unavailable search operation. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GlobalSearchPresentationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

@@ -46,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Uses a production footer so omitting its registration fails the shell placement contract. */
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class FloatingDictationBottomObstacleCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()

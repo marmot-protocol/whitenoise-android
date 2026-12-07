@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 
 /** A pending prune confirmation belongs to the exact protocol timer it was raised against. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-xhdpi")
+@Config(qualifiers = "en-w360dp-h780dp-xhdpi")
 class DisappearingTimerEditorStaleConfirmTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

@@ -42,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The production unread host occupies only the shared badge, returning unused width to the preview. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // Geometry assertions need real font metrics.
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ChatRowBadgeSpacingCoverageTest {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

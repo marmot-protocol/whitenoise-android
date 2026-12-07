@@ -48,7 +48,7 @@ import java.util.concurrent.TimeUnit
  * spinner; the binding read only confirms it in the background.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ProfileSheetRelationshipFirstFrameTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 

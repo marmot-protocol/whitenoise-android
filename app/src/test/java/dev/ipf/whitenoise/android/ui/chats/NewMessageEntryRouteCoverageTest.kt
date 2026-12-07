@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 
 /** Empty and non-empty chat lists enter New message through the production chat screen's one flow host. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class NewMessageEntryRouteCoverageTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 

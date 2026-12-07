@@ -20,11 +20,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Exercises the real hidden-list controller projection; no mocked list substitutes for native roster state. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class PersonSharedGroupsLiveControllerTest {
     @get:Rule val composeRule = createComposeRule()
     private val self = "11".repeat(32)

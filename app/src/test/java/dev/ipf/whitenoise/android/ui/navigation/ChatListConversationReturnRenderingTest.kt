@@ -77,7 +77,7 @@ import kotlin.coroutines.startCoroutine
 /** Layout control through the production Back route; pixel/alpha visibility requires separate qualification. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatListConversationReturnRenderingTest {
     @get:Rule
     val composeRule = createComposeRule()

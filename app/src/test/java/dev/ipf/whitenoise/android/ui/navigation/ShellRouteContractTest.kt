@@ -49,7 +49,7 @@ import org.robolectric.annotation.Config
  * the real [MainShell] and asserts an outcome, never source text.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellRouteContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

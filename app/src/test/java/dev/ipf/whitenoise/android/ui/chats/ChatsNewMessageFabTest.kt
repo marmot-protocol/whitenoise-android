@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
 
 /** Exercises the actual account-scoped FAB loader and native recovery destination; no fake readiness counter. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatsNewMessageFabTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

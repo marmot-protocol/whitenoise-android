@@ -59,7 +59,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h1200dp-mdpi")
+@Config(qualifiers = "w360dp-h1200dp-mdpi")
 class GroupEditNameEmojiPickerTest {
     @get:Rule
     val composeRule = createComposeRule()

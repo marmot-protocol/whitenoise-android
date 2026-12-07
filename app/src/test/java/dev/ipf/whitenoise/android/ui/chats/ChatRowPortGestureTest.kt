@@ -38,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Native ListItem and the real ChatListRow must share one tap/hold/range owner without fall-through. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatRowPortGestureTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

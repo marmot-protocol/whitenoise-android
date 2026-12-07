@@ -12,11 +12,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Global message results compose before the native runtime is installed without throwing (#3686 review). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class GlobalSearchResultsSessionStartupTest {
     @get:Rule val composeRule = createComposeRule()
 

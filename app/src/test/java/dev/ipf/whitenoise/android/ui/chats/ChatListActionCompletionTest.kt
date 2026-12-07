@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatListActionCompletionTest {
     @Test fun committedReadAndPinRefreshAfterPresentationRetires() = checkNativeCompletions(Retirement.PRESENTATION)

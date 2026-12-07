@@ -37,7 +37,7 @@ import java.io.File
 /** Source-render capture only: no APK, hardware, route-origin or bitmap-continuity proof. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class RemainingSheetMotionCaptureTest {
     @get:Rule val rule = createComposeRule()
 

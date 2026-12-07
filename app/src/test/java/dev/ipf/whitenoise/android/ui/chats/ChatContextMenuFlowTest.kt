@@ -59,7 +59,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Actual native rows, menu anchors and selection owner share one pointer lifecycle and canonical action targets. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatContextMenuFlowTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

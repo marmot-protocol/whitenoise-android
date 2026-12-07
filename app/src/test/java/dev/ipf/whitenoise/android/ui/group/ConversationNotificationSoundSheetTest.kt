@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The real group/DM settings entry keeps alerts and customization on one repeatable screen. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationNotificationSoundSheetTest {
     @get:Rule
     val composeRule = createComposeRule()

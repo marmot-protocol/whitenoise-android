@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListAvatarRowsTest {
     @get:Rule
     val composeRule = createComposeRule()

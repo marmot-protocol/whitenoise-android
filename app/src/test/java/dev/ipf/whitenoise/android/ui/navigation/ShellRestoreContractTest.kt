@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * process death reopens, and what a same-process runtime replacement retires.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellRestoreContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 
 /** Ctrl+N follows the New message button: shown, relay check finished, and New message offered (#4005). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatsNewMessageFabShortcutTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

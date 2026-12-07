@@ -27,7 +27,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class MuteDurationDialogTest {
     @get:Rule
     val composeRule = createComposeRule()

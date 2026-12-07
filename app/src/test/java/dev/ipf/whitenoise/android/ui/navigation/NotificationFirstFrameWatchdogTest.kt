@@ -11,7 +11,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * The backstop on the process-owned first-frame priority: a route whose every release path stayed silent
@@ -20,7 +19,6 @@ import org.robolectric.annotation.Config
  * the timer starts at the first frame after a gate is held.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class NotificationFirstFrameWatchdogTest {
     @get:Rule
     val composeRule = createComposeRule()

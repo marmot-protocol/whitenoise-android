@@ -15,11 +15,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Real bottom-bar callbacks must consult the live selected-account scope after admission or leaving. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatSelectionAdmissionTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The header Members shortcut's page survives activity recreation after its one-shot request is consumed. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
+@Config(qualifiers = "en-w360dp-h640dp-mdpi")
 class GroupDetailsMembersShortcutRestoreTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 

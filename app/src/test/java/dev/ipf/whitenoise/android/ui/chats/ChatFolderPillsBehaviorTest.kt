@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 
 /** Native folder IDs stay selected through scrolling/reorder; geometry never clears filters or edits membership. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatFolderPillsBehaviorTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -124,7 +124,7 @@ class ChatFolderPillsBehaviorTest {
 
     /** Selected folder is revealed at the logical trailing edge in RTL. */
     @Test
-    @Config(sdk = [36], qualifiers = "ar-ldrtl-w360dp-h780dp-mdpi")
+    @Config(qualifiers = "ar-ldrtl-w360dp-h780dp-mdpi")
     fun selectedFolderIsRevealedInRtl() = checkDistantSelection(rtl = true)
 
     /** Checks that opening at a distant selection leaves room for preceding folders. */

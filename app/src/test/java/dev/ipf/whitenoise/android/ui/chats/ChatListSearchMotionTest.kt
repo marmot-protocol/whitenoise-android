@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 
 /** The actual toolbar retains exactly one editable field while decorative geometry reverses. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatListSearchMotionTest {
     @get:Rule
     val composeRule = createComposeRule()

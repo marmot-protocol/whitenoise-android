@@ -60,7 +60,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /** Actual profile lookup/local contact owners and secure windows behind the new full-screen presentation. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class PersonProfileRouteTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()

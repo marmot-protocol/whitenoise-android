@@ -27,7 +27,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.IOException
@@ -35,7 +34,6 @@ import java.io.IOException
 /** The gallery saver renders, guards ownership and publishes the profile card without owning any screen state. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
 class ProfileQrGallerySaveTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val spec =

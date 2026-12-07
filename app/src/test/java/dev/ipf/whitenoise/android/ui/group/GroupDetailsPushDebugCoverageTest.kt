@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h2400dp-mdpi")
+@Config(qualifiers = "en-w360dp-h2400dp-mdpi")
 class GroupDetailsPushDebugCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()

@@ -39,7 +39,7 @@ import java.time.ZoneOffset
 
 /** Opening, View in chat, keyboard access and the return to a deep position in the library (#2000). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class GlobalAttachmentLibraryNavigationTest {
     @get:Rule val composeRule = createComposeRule()
 

@@ -9,14 +9,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * The route audit that replaced the shadow comparison is not vacuous: it flags each malformed stack shape, and a
  * saved section that no longer follows the stack.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ShellRouteAuditTest {
     private val conversation = ShellRoute.Conversation("account-a", "group-1", ConversationOpenContext())
 

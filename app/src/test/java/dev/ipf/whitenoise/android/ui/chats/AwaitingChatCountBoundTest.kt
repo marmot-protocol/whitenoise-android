@@ -10,12 +10,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.time.Duration
 
 /** The just-linked notice ends by itself when no chat count ever arrives. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class AwaitingChatCountBoundTest {
     @get:Rule val compose = createComposeRule()
 

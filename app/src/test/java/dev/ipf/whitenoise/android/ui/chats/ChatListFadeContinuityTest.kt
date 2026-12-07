@@ -19,11 +19,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Exercises actual measured lazy-list eligibility while its pointer/folder composition key changes. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatListFadeContinuityTest {
     @get:Rule
     val composeRule = createComposeRule()

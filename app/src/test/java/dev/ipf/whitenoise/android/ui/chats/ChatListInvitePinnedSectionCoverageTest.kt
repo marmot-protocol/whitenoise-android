@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit
  * pin, invites head the unpinned rows, and accepting an invite leaves the pin set and positions intact.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatListInvitePinnedSectionCoverageTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()

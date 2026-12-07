@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w240dp-h480dp-mdpi")
+@Config(qualifiers = "w240dp-h480dp-mdpi")
 class ChatRowAdaptiveLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()

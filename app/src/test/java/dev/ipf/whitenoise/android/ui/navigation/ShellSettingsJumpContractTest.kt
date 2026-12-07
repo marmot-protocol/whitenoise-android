@@ -49,7 +49,7 @@ import org.robolectric.annotation.Config
  * and at two-pane width the list pane beside the conversation shows the chat list, never the Settings screen it left.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellSettingsJumpContractTest(
     private val jump: SettingsJump,
 ) {

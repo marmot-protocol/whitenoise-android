@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
  * a tap on the first frame after resume, while live reorders keep the #1828 gate.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListResumeBaselineTest {
     @get:Rule
     val composeRule = createComposeRule()

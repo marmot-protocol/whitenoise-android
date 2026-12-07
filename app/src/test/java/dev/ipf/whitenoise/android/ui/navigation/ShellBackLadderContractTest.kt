@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
  * ladder as it was.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellBackLadderContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

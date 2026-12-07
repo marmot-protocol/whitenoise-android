@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** A displayed command must recheck ownership at dispatch, independently of recomposition timing. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatContextMenuAdmissionTest {
     @get:Rule val composeRule = createComposeRule()
     private val current = AtomicBoolean(true)

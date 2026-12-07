@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 
 /** A group member's key, as subtitle or nameless title, copies the whole key while the row still picks (#3565). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupMemberKeyCopyTest {
     @get:Rule
     val composeRule = createComposeRule()

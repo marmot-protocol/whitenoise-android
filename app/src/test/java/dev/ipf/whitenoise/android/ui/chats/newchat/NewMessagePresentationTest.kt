@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 
 /** Real Material pointer/semantic behavior over the production presentation and already-merged recipient data. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1600dp-mdpi")
 class NewMessagePresentationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -82,7 +82,7 @@ class NewMessagePresentationTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "en-w360dp-h380dp-mdpi")
+    @Config(qualifiers = "en-w360dp-h380dp-mdpi")
     fun typedResultsFitInAShortViewportAndClearingRestoresShortcuts() {
         val query = TextFieldState("Ada")
         show(query = query, fontScale = 2f)
@@ -242,7 +242,7 @@ class NewMessagePresentationTest {
 
     /** Narrow large text keeps a recovery action reachable by scrolling, with a native minimum touch target. */
     @Test
-    @Config(sdk = [36], qualifiers = "en-w280dp-h480dp-mdpi")
+    @Config(qualifiers = "en-w280dp-h480dp-mdpi")
     fun largeTextRetryRemainsReachable() {
         composeRule.setContent {
             WhiteNoiseTheme(fontScale = 2f) {

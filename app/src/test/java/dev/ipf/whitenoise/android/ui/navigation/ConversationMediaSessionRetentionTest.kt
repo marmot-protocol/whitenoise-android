@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 
 /** Retained conversation ownership across account changes that occur before the shell recomposes. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class ConversationMediaSessionRetentionTest {
     /** Coalesced account switches retire the old media owner while keeping the visible route and scroll anchor. */
     @Test

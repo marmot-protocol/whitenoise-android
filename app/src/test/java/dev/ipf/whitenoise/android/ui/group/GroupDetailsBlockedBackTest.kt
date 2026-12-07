@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 /** An owner-blocked route owns Back without mounting protected controls or falling through to its parent. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
+@Config(qualifiers = "en-w360dp-h640dp-mdpi")
 class GroupDetailsBlockedBackTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 

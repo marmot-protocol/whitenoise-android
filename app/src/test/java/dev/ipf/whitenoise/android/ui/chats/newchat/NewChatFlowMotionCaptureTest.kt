@@ -47,7 +47,7 @@ import java.util.concurrent.TimeUnit
 /** Opt-in actual-owner rendering only. Does not submit a group or simulate native success. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class NewChatFlowMotionCaptureTest {
     @get:Rule
     val composeRule = createComposeRule()

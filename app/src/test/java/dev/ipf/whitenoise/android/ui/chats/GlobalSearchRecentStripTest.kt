@@ -32,7 +32,7 @@ private typealias MountedRecents = Pair<OffWindowActionFixture, GlobalSearchRece
 
 /** Recent chats on the blank search page (#4004), read by ID even when the Chats window never loaded them. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class GlobalSearchRecentStripTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()

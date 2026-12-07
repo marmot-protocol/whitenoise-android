@@ -19,7 +19,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Reproduces Compose cancelling an old preparation scope before starting the replacement recipient effect. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class DmPreparationEffectOwnershipTest {
     @get:Rule val composeRule = createComposeRule()
 

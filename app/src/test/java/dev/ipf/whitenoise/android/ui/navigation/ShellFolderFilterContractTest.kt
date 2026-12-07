@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
  * the list being replaced by a conversation, and it ends at an account boundary.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellFolderFilterContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

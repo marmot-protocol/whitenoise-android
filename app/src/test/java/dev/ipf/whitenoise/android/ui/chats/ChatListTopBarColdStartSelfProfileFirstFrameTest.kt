@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit
 /** Captures every rendered top-bar frame while startup publishes its local identity. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListTopBarColdStartSelfProfileFirstFrameTest {
     @get:Rule val composeRule = createComposeRule()
 

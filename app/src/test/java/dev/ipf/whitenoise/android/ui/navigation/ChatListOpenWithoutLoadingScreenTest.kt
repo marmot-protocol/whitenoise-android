@@ -55,7 +55,7 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentationFixture() {
     /** A delayed first page for a read chat keeps the composer up with no indicator, then reveals at the tail. */
     @Test

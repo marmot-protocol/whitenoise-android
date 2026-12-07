@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1200dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1200dp-mdpi")
 class GroupEditGifUploadTest {
     @get:Rule
     val composeRule = createComposeRule()

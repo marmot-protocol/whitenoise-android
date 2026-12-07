@@ -37,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The route header fades through with its body on the shared clock instead of cutting on frame one. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationRouteHeaderMotionTest {
     @get:Rule val rule = createComposeRule()
     private val origin = Rect(210f, 340f, 330f, 392f)

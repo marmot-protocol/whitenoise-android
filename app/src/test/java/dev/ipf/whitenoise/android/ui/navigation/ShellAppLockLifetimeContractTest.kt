@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  * records which level of the route comes back and where Back leads from it.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellAppLockLifetimeContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

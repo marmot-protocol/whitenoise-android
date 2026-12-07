@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * not on a DM, not on the tester's own profile, and not on a profile opened away from a group.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ProfileSheetMemberMuteTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 

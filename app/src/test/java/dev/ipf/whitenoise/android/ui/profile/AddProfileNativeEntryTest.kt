@@ -30,7 +30,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /** Actual secure window and native import boundary behind the prototype Add profile navigation. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class AddProfileNativeEntryTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()

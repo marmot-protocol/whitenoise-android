@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [36], qualifiers = "en-w800dp-h1000dp")
+@Config(qualifiers = "en-w800dp-h1000dp")
 class ImageSearchSheetProgressTest {
     @get:Rule
     val composeRule = createComposeRule()

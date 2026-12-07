@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 
 /** Tests real AppState-backed screen ownership, before recomposition can remove the old callback. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class NewMessageOwnershipTest {
     @get:Rule val composeRule = createComposeRule()
 

@@ -39,7 +39,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h800dp-mdpi")
+@Config(qualifiers = "en-w360dp-h800dp-mdpi")
 class FlipToShowQrNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 

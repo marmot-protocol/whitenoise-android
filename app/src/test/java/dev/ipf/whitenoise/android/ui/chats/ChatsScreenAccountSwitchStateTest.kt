@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
  * keys — and it cannot observe a real device's fling settling.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatsScreenAccountSwitchStateTest {
     @get:Rule
     val composeRule = createComposeRule()

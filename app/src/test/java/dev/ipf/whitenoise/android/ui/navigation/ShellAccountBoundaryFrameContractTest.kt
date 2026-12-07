@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
  * active, nothing of the previous account's open conversation is composed, with no exit motion carrying it.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellAccountBoundaryFrameContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

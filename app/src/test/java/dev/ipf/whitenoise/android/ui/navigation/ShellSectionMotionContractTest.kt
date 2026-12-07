@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
  * where it settles. Without the motion the new route is drawn settled from its first frame.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ShellSectionMotionContractTest {
     @get:Rule

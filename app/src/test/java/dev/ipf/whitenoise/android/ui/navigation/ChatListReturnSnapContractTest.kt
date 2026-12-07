@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 
 /** Returning from a conversation opened from the chat list through the production shell and chat screen. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ChatListReturnSnapContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

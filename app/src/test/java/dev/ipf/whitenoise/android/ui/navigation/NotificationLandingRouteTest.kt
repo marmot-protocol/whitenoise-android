@@ -31,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class NotificationLandingRouteTest : NotificationRouteTimelinePresentationFixture() {
     /** A short notified message in the middle of the backlog starts at the transcript's reading top. */
     @Test
@@ -47,7 +47,7 @@ class NotificationLandingRouteTest : NotificationRouteTimelinePresentationFixtur
 
     /** A keyboard-sized viewport changes the reading height, not where the beginning must sit. */
     @Test
-    @Config(sdk = [36], qualifiers = "en-w360dp-h420dp-mdpi")
+    @Config(qualifiers = "en-w360dp-h420dp-mdpi")
     fun reducedViewportStartsAtTheReadingTop() {
         verifyLanding(LandingCase(bodyLines = TALL_BODY_LINES))
     }

@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit
  * failure from a read made while the filter was closed never reaches that frame either.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatListUnreadFirstFrameCoverageTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()

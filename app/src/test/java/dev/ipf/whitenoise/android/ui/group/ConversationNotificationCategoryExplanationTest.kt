@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Holding the alert switch in a category row explains the alert; the chevron explains the settings action. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationNotificationCategoryExplanationTest {
     @get:Rule
     val composeRule = createComposeRule()

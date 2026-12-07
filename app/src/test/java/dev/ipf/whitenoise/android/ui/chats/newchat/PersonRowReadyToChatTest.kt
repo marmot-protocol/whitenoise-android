@@ -41,7 +41,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
@@ -50,7 +49,6 @@ import org.robolectric.annotation.GraphicsMode
  * keeps its height with or without it, and a long row name is shortened to make room.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class PersonRowReadyToChatTest {
     @get:Rule
     val composeRule = createComposeRule()

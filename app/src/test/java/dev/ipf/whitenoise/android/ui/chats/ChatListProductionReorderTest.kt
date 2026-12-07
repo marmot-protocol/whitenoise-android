@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 
 /** Production text/avatar/unread row layout participates in the actual keyed motion and viewport owner. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatListProductionReorderTest {
     @get:Rule
     val composeRule = createComposeRule()

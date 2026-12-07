@@ -27,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h640dp-mdpi")
+@Config(qualifiers = "w360dp-h640dp-mdpi")
 class QuickAccountSwitchTransitionTest {
     @get:Rule
     val composeRule = createComposeRule()

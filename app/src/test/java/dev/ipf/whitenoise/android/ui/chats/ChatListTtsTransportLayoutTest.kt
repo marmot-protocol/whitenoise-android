@@ -51,7 +51,7 @@ private const val CHAT_ROWS_TAG = "chat-list-tts-rows"
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListTtsTransportLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()

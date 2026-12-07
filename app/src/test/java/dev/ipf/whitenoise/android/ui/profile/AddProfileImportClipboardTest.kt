@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit
 
 /** Actual native setup acceptance cleans only its own submitted clipboard key, including late completion. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class AddProfileImportClipboardTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()

@@ -42,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Actual presentation controls and saved form state, independent of native mutation success. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class NewGroupPresentationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

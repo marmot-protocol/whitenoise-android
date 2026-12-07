@@ -38,7 +38,7 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatActionSheetTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -242,7 +242,7 @@ class ChatActionSheetTest {
 
     /** Compact large text sheet can scroll to the destructive action. */
     @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h320dp-mdpi")
+    @Config(qualifiers = "w360dp-h320dp-mdpi")
     fun compactLargeTextSheetCanScrollToTheDestructiveAction() {
         composeRule.setContent {
             WhiteNoiseTheme(fontScale = 2f) {

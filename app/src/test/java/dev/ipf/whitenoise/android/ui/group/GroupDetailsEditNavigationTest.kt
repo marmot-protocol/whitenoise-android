@@ -81,7 +81,7 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 // Shared real group-details fixture covers child-route return and retained-state regressions.
 @Suppress("LargeClass")
 class GroupDetailsEditNavigationTest {
@@ -967,7 +967,7 @@ class GroupDetailsEditNavigationTest {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupDetailsConfirmationNavigationTest {
     @get:Rule
     val composeRule = createComposeRule()

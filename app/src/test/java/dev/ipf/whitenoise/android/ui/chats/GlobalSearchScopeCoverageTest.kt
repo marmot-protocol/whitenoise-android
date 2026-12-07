@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
  * window chat is retained; every other chat enters solely through the account-wide snapshot.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class GlobalSearchScopeCoverageTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()

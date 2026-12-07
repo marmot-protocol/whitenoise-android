@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * keeps master's ladder: chat details, then the conversation.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellLiftedChatDetailsScreenContractTest(
     private val screen: LiftedScreen,
 ) {

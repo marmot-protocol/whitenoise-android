@@ -27,7 +27,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatsScreenOffWindowUnreadRemovalTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()

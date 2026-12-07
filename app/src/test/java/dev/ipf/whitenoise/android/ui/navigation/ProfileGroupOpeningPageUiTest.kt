@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Exercises the real drawing/input wrapper rather than a duplicate of its geometry. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ProfileGroupOpeningPageUiTest {
     @get:Rule val composeRule = createComposeRule()
 

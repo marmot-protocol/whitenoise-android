@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Exercise the live route renderer, not a second animation or screenshot implementation. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class MeasuredConversationRouteTest {
     @get:Rule val rule = createComposeRule()
 

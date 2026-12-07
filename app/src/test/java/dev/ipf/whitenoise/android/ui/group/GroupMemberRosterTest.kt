@@ -31,7 +31,7 @@ import java.util.Locale
 import java.util.Random
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupMemberRosterTest {
     @get:Rule
     val rule = createComposeRule()

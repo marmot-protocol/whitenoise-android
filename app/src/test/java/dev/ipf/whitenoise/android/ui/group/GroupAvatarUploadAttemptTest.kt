@@ -19,14 +19,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GroupAvatarUploadAttemptTest {
     private val draft = ImageUploadDraft(byteArrayOf(1), "image/jpeg", null, null, null)

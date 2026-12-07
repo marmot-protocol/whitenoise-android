@@ -46,7 +46,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -66,7 +65,6 @@ import kotlin.coroutines.CoroutineContext
  * timing — only which branch the shell takes for each answer the read gives.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class NotificationMessageRouteExactReadNavigationTest {
     private val effectJobs = MainLooperEffectJobs()
 

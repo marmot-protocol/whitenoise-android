@@ -17,14 +17,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * A staged share's cross-account chat open survives lock disposal and process recreation only while it
  * still belongs to that share — a newer share or a long-delayed restore must never reopen the chat.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class PendingStagedShareOpenRestorationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val app = WhiteNoiseAppState(context, DraftStore(NoDrafts), { null }, emptyList(), "share-account")

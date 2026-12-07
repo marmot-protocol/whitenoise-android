@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Pixel geometry through production hosts: semantics bounds alone cannot detect a page text transform. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class NativePageMotionRenderingTest {
     @get:Rule val rule = createComposeRule()
     private var dialog = false

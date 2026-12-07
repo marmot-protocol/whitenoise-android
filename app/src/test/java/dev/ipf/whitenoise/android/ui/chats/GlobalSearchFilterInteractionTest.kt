@@ -40,7 +40,6 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
 class GlobalSearchFilterInteractionTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -434,7 +433,7 @@ class GlobalSearchFilterInteractionTest {
 
     /** Narrow large-font scope/action controls use full-width rows without losing the explicit action. */
     @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    @Config(qualifiers = "w320dp-h780dp-mdpi")
     fun narrowLargeRtlScopeStacksTheExplicitBroadeningActionBelowTheLabel() {
         val chat = GlobalSearchChatFilter("origin", "Community")
         var broadened = false

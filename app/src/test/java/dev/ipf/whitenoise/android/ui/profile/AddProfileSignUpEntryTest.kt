@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Add profile reaches the actual app-root form and the same native adapter used by first-account Sign Up. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class AddProfileSignUpEntryTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()

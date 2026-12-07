@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
  * real row with that name must, in both the merged and the unmerged semantics tree.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatRowStartupFixtureSelectorTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

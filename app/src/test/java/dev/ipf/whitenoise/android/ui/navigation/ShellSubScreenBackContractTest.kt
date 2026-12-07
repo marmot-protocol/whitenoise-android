@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * none of them skips a level or leaves the app.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellSubScreenBackContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

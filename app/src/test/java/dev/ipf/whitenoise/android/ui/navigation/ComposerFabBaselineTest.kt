@@ -48,7 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Compare production endpoints under Material placement, not a duplicate baseline formula. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
+@Config(qualifiers = "en-w360dp-h640dp-mdpi")
 class ComposerFabBaselineTest {
     @get:Rule val rule = createComposeRule()
 
@@ -71,7 +71,7 @@ class ComposerFabBaselineTest {
     @Test fun navigationBarRemainsClear() = assertBaseline(name = "navigation", navigationBottomPx = 48)
 
     @Test
-    @Config(sdk = [36], qualifiers = "en-w280dp-h360dp-mdpi")
+    @Config(qualifiers = "en-w280dp-h360dp-mdpi")
     fun shortRtlKeepsPenOnBottomActionBaseline() {
         assertBaseline(name = "short_rtl", fontScale = 2f, rtl = true, navigationBottomPx = 24)
     }

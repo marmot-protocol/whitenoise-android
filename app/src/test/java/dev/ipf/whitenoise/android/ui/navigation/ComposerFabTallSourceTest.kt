@@ -33,14 +33,14 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
+@Config(qualifiers = "en-w360dp-h640dp-mdpi")
 internal class ComposerFabTallSourceTest : DictationNavigationRenderFixture() {
     /** A synthetic 160dp source measured through the real endpoint cannot raise the home pen. */
     @Test
     fun tallComposerReturnsToCompactBaseline() = assertTallComposerReturn(48)
 
     @Test
-    @Config(sdk = [36], qualifiers = "en-w640dp-h360dp-mdpi")
+    @Config(qualifiers = "en-w640dp-h360dp-mdpi")
     fun tallComposerReturnsInsideShortViewport() = assertTallComposerReturn(24)
 
     // One tall-source scenario keeps native measurements and return-clock assertions sequential.

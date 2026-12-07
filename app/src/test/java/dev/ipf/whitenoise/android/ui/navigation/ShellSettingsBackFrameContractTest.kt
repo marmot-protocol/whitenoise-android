@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
  * first frame composed after Back, so its Back handler and its editable state never outlive the step back.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellSettingsBackFrameContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

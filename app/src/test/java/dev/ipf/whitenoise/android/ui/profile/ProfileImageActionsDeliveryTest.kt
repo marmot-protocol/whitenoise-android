@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
  * uploading bytes.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ProfileImageActionsDeliveryTest {
     @get:Rule
     val composeRule = createComposeRule()

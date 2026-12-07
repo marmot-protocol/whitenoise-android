@@ -41,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w200dp-h200dp-mdpi")
+@Config(qualifiers = "w200dp-h200dp-mdpi")
 class ChatFolderArrivalTest {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

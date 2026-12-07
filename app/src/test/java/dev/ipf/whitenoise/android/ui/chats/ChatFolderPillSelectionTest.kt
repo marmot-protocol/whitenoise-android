@@ -17,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The folder pill reports selection through the shared chip the moment the destination changes. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ChatFolderPillSelectionTest {
     @get:Rule val rule = createComposeRule()
 

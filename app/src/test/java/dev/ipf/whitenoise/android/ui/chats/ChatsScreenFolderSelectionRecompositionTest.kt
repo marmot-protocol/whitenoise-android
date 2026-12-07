@@ -51,7 +51,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class ChatsScreenFolderSelectionRecompositionTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

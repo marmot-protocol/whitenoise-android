@@ -47,7 +47,7 @@ import org.robolectric.annotation.Config
  * The list is a real lazy list driven by the real paging and anchor effects from the chat list screen.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListWindowForwardPagingComposeTest {
     @get:Rule
     val composeRule = createComposeRule()

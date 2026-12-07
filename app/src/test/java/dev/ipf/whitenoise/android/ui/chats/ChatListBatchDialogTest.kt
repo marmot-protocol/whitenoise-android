@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w280dp-h700dp-mdpi")
+@Config(qualifiers = "en-w280dp-h700dp-mdpi")
 class ChatListBatchDialogTest {
     @get:Rule val composeRule = createComposeRule()
 

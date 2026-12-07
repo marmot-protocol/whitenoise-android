@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 
 /** Current-account unread messages use a separate ULong presentation from custom-folder chat counts. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatFolderPillsUnreadTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -85,7 +85,7 @@ class ChatFolderPillsUnreadTest {
 
     /** Russian one/few/many categories remain correct above the 32-bit quantity range. */
     @Test
-    @Config(sdk = [36], qualifiers = "ru-w360dp-h780dp-mdpi")
+    @Config(qualifiers = "ru-w360dp-h780dp-mdpi")
     fun russianLargePluralCategory() {
         val resources = ApplicationProvider.getApplicationContext<android.content.Context>().resources
         val description = chatsPillAccessibleDescription(resources, "Чаты", 4_294_967_301uL)

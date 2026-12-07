@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 
 /** Actual Chats manage action opens the existing native manager and preserves shell-owned folder state on return. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatFolderManageRouteTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 

@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
  * preview always is, so the tall variant was every populated row rather than an exception.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatRowPreviewLinesTest {
     @get:Rule
     val composeRule = createComposeRule()

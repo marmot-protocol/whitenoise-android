@@ -21,12 +21,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
 /** Native feedback remains visible above the profile window with the existing safe-report Copy contract. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class PersonProfileFeedbackTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 

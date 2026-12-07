@@ -43,7 +43,7 @@ private const val QUICK_SWITCH_TAG = CHAT_LIST_OTHER_ACCOUNT_AVATARS_TAG
 private const val CHAT_LIST_CONTENT_ANCHOR_TAG = "chat-list-content-anchor"
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListInlineConnectivityLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -164,7 +164,7 @@ class ChatListInlineConnectivityLayoutTest {
 
     /** Compact large text keeps account overflow and search usable. */
     @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    @Config(qualifiers = "w320dp-h780dp-mdpi")
     fun compactLargeTextKeepsAccountOverflowAndSearchUsable() {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
@@ -236,7 +236,7 @@ class ChatListInlineConnectivityLayoutTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    @Config(qualifiers = "w320dp-h780dp-mdpi")
     fun compactLargeTextRtlKeepsOfflineAndSearchUsable() {
         composeRule.setContent {
             CompositionLocalProvider(

@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 
 /** Contract of Group relays: configured route only, accurate admin/member copy, full URLs and copy actions. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1200dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1200dp-mdpi")
 class GroupRelaySettingsScreenTest {
     @get:Rule
     val composeRule = createComposeRule()

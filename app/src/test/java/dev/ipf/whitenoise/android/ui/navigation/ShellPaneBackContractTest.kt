@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
  * must instead return to the Settings screen it came from and leave the conversation open, as on master.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellPaneBackContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

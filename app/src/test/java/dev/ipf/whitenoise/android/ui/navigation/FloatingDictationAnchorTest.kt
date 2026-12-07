@@ -145,7 +145,6 @@ class FloatingDictationAnchorTest {
 
 /** The one shell action set remains placed even before its current composer slot is measured. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class FloatingDictationFallbackTest {
     @get:Rule val rule = createComposeRule()
 

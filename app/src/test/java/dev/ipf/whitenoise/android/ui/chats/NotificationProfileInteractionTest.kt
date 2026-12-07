@@ -41,7 +41,7 @@ import java.time.ZoneOffset
 
 /** Notification profile controls act on the moment of the tap and stay read-only while a write is in flight. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
 class NotificationProfileInteractionTest {
     @get:Rule
     val composeRule = createComposeRule()

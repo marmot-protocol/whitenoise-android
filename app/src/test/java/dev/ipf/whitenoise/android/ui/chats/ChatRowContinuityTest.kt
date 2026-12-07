@@ -49,7 +49,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Production-row regressions: metadata semantics never wait for decorative motion to finish. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // Geometry assertions need real font metrics.
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatRowContinuityTest {
     @get:Rule
     val composeRule = createComposeRule()

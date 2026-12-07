@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Real native restore failure must remain visible over the FAB's full-screen child and preserve safe-report policy. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatRelayFeedbackTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

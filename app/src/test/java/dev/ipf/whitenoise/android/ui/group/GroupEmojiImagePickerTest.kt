@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w800dp-h1200dp")
+@Config(qualifiers = "en-w800dp-h1200dp")
 class GroupEmojiImagePickerTest {
     @get:Rule
     val composeRule = createComposeRule()

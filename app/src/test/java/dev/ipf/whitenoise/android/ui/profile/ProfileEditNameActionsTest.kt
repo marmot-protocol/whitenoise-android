@@ -27,7 +27,7 @@ import java.lang.reflect.Proxy
  * retyping the name or discarding the whole form.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ProfileEditNameActionsTest {
     @get:Rule val composeRule = createComposeRule()
 

@@ -29,11 +29,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 
 /** What survives a return from an opened result: Back, rotation, account switch and process recreation (#1945). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class GlobalSearchReturnStateTest {
     @get:Rule val composeRule = createComposeRule()
 

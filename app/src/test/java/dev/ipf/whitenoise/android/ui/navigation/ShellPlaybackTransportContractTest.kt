@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
  * out, which would collapse its header mid-transition.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellPlaybackTransportContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

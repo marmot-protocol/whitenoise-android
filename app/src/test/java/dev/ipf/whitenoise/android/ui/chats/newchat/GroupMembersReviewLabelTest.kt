@@ -7,11 +7,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class GroupMembersReviewLabelTest {
     /** Count-free action text follows the selection size, including locales where 21 has category one. */
     @Test

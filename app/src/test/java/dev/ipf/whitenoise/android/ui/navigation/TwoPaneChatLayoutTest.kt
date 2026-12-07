@@ -57,7 +57,7 @@ import org.robolectric.annotation.Config
 
 /** Two-pane chat layout across the 661dp boundary, through the production frame and shell. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class TwoPaneChatLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

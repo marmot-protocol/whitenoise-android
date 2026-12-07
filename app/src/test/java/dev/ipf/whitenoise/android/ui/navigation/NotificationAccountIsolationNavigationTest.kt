@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Full Compose-route coverage for inactive-account notification navigation. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @Suppress("LargeClass") // The 0.10.0 fixtures add two engine cases; the scenarios themselves are unchanged.
 class NotificationAccountIsolationNavigationTest {
     @get:Rule

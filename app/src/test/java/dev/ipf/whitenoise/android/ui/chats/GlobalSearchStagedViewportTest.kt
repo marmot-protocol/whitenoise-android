@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 
 /** Real lazy measurement and ranking exercise the transition from names to completed body results. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class GlobalSearchStagedViewportTest {
     @get:Rule val composeRule = createComposeRule()
 

@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
  * of the transcript and the chat list built on it — or, for the pills, with the same 48 dp minimum.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class FloatingControlDiscTest {
     @get:Rule
     val composeRule = createComposeRule()

@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
  * that, and a sign-out handed to the account's other devices is not counted as finished.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h800dp-mdpi")
 class GroupAccountDevicesControlsTest {
     @get:Rule val compose = createComposeRule()
 

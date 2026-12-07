@@ -20,11 +20,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** A profile group picker follows group changes while the chat list is hidden behind a conversation. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ProfileGroupPickerStateLiveTest {
     @get:Rule val composeRule = createComposeRule()
 

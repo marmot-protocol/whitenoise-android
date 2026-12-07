@@ -41,7 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @Suppress("LargeClass") // Warm-resume and process-restore contracts share one holder and local-snapshot fixture.
 class WarmResumeStateHolderTest {
     /** Verifies that account replacement cannot replay the cold-process indicator. */

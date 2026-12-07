@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Real private editor controls stay reachable with all supported surfaces and large RTL text. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ContactPictureEditorScreenTest {
     @get:Rule val composeRule = createComposeRule()
 

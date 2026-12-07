@@ -30,7 +30,7 @@ import java.time.Duration
 
 /** Cold projection failure must retain its owner and route without admitting the protected shell. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class StartupRecoveryStateHolderTest {
     /** Recovery keeps one unfinished controller while account/runtime fences and protected-shell gates hold. */
     @Test

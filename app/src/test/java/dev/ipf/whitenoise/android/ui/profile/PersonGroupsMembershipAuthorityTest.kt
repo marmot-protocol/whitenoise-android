@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit
 
 /** Mounted default administration UI, with authority failure/latency injected at the native binding only. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class PersonGroupsMembershipAuthorityTest {
     /**
      * Queues effect continuations back onto the composition thread, as production's UI dispatcher does.

@@ -11,11 +11,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Uses the production saved draft owner, native refresh rebase and explicit commit/reset transitions. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ProfileImageDraftRestorationTest {
     @get:Rule val composeRule = createComposeRule()
 

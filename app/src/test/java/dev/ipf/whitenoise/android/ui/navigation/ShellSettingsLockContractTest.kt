@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
  * not move the Settings screen hidden behind it.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellSettingsLockContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

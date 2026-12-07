@@ -16,14 +16,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Draft clear and pending Save are bound to the mounted contact/account, not the current global account. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ContactPictureEditorControllerTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()

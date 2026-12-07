@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp")
+@Config(qualifiers = "en-w360dp-h640dp")
 class ImageSearchSheetBannerResultsTest {
     @get:Rule
     val composeRule = createComposeRule()

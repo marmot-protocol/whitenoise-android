@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
  * unless the return snap moves the list back to index 0.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListDetachedHeadAnchorTest {
     @get:Rule
     val composeRule = createComposeRule()

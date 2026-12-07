@@ -61,7 +61,7 @@ import java.util.concurrent.TimeUnit
  * pin entry point, exactly once; a failed pin leaves a deep reader where they were.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
+@Config(qualifiers = "en-w360dp-h640dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatPinFollowToTopCoverageTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()

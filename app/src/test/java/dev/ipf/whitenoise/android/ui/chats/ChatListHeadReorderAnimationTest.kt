@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * placement and pair it with animated scroll correction instead of hard-snapping.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListHeadReorderAnimationTest {
     @get:Rule
     val composeRule = createComposeRule()

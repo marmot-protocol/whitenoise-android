@@ -47,7 +47,7 @@ import org.robolectric.annotation.Config
  * strip and the list on both sides.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w780dp-h360dp-mdpi")
+@Config(qualifiers = "w780dp-h360dp-mdpi")
 class ChatListBodyFrameInsetTest {
     @get:Rule
     val composeRule = createComposeRule()

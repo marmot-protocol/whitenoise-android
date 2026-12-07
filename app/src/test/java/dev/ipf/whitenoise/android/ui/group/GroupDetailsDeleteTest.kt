@@ -15,10 +15,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class GroupDetailsDeleteTest {
     /** A veto during exit retires its confirmation, allowing a later valid request. */
     @Test fun disabledDeleteDuringExitRetiresRequestWithoutMutation() {

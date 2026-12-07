@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 
 /** Animated exits retain composition, but their page no longer owns queued Android platform actions. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ProfileNotificationExitTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()

@@ -23,7 +23,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -32,7 +31,6 @@ import java.time.ZoneId
  * round-trip through the shell saver, and wire through the real filter sheet controls.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class GlobalSearchTypedFilterIntegrationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

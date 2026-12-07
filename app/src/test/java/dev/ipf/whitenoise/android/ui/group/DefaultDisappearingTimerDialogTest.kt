@@ -20,7 +20,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The Settings default disappearing timer dialog's in-place Custom editor (#4349). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class DefaultDisappearingTimerDialogTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

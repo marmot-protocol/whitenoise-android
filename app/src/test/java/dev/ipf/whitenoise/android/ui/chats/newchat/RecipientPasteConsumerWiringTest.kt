@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * test reaches yet are still checked in source.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class RecipientPasteConsumerWiringTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 

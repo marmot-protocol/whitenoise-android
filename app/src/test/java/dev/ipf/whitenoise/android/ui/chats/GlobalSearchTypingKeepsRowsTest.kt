@@ -25,7 +25,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.ConcurrentHashMap
 
@@ -37,7 +36,6 @@ import java.util.concurrent.ConcurrentHashMap
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
 class GlobalSearchTypingKeepsRowsTest {
     @get:Rule val composeRule = createComposeRule()
 

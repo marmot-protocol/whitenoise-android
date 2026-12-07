@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 
 /** Actual AppState and Material callbacks exercise ownership before recomposition hides obsolete controls. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class NewGroupOwnershipTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

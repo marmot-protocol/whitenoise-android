@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * is composed. Each level is shown before the boundary, so its absence afterwards is the boundary's doing.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellBoundaryFrameSampleContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

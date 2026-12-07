@@ -46,7 +46,7 @@ import java.util.concurrent.TimeUnit
  * settles, with the switch held and released by the test instead of raced on a device.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ShellEarlyOpenDetailsContractTest {
     @get:Rule
     val composeRule = createComposeRule()

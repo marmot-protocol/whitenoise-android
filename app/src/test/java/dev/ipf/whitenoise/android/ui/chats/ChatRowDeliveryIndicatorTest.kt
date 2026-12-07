@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
  * list and the conversation cannot describe the same message differently.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatRowDeliveryIndicatorTest {
     @get:Rule
     val composeRule = createComposeRule()

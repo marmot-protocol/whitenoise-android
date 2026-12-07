@@ -36,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Entry-point-dependent chrome on the profile sheet. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ProfileSheetEntryPointTest {
     @Test
     fun replacementPresentationOwnsItsOriginAndClearingRetiresIt() {

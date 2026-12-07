@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
  * beside or above the shell. Each surface is shown first, so its absence under the lock is the lock's doing.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellAppLockPrivacyContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

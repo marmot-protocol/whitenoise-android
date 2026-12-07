@@ -38,7 +38,7 @@ import java.util.concurrent.LinkedBlockingQueue
 
 /** Exercises the real profile owner under the read/Edit/Save contract without native publication or network calls. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ProfileEditSaveButtonTest {
     @get:Rule
     val composeRule = createComposeRule()

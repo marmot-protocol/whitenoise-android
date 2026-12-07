@@ -10,7 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * #3310: one rule decides where abandonment is offered, and the review names the account captured with it. Only
@@ -18,7 +17,6 @@ import org.robolectric.annotation.Config
  * queued or a disband that never converges keeps the escape path on the row menu, the bulk bar and Group Details.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatAbandonmentEligibilityTest {
     /** A queued leave the engine keeps retrying still offers abandonment on the row menu and the bulk bar. */
     @Test

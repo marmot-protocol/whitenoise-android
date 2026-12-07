@@ -28,11 +28,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** The page's wiring: the visit follows the page's lifecycle and composition, and Back returns to New message. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class FriendsOnMarmotVisitTest {
     @get:Rule val rule = createComposeRule()
 

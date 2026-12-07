@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 
 /** Empty presentation does not lose its create action or confuse archived, filtered and searched scopes. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatListEmptyPortTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
