@@ -34,6 +34,14 @@
         "test_ids": [
           "CON-003"
         ]
+      },
+      {
+        "surface": "A caller that must reach an edge waits for a page already in flight instead of reading it as finished",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelinePaging.kt",
+        "anchor": "internal suspend fun ConversationController.awaitPageInFlight(",
+        "test_ids": [
+          "CON-098"
+        ]
       }
     ]
   },

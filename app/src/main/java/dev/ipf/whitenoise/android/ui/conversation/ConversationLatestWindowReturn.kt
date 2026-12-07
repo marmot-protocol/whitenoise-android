@@ -3,7 +3,10 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.PagingOrigin
+import dev.ipf.whitenoise.android.state.awaitPageInFlight
 import dev.ipf.whitenoise.android.state.isLoadingPage
+import dev.ipf.whitenoise.android.state.returnToLatestWindow
 
 /**
  * Whether a window that already holds the newest message should return to the latest.
@@ -172,3 +175,21 @@ internal fun newestMessageOnScreen(
     timelineViewport: ConversationTimelineViewport,
     controller: ConversationController,
 ): Boolean = newestEdgeGeometry(timelineViewport, controller).let { (visible, edge) -> visible <= edge }
+
+/**
+ * Brings the transcript to its physical newest edge for Jump to newest, a landing's return to the newest and a send's
+ * reveal, paging newer from [origin] when it must. A page already in flight is waited out rather than read as a
+ * finished one, so the tap that asked still reaches the edge (#4863). The walk pages, returns the window or waits again
+ * only while [stillWanted] holds, rechecked under the window guard before each return, so a reader who took over keeps
+ * the window where it is.
+ */
+internal suspend fun ConversationController.loadToNewestEdge(
+    origin: PagingOrigin = PagingOrigin.EXPLICIT,
+    stillWanted: () -> Boolean = { true },
+): Boolean =
+    loadConversationTimelineToNewest(
+        hasMoreAfter = { hasMoreAfterTimeline },
+        loadNewer = { stillWanted() && loadNewerTimelinePage(origin) },
+        returnToLatest = { returnToLatestWindow(stillWanted) },
+        awaitPageInFlight = { awaitPageInFlight() && stillWanted() },
+    )

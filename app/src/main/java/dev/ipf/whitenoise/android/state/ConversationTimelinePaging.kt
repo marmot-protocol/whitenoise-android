@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
 import dev.ipf.marmotkit.TimelinePageFfi
@@ -14,6 +15,7 @@ import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason.SUPERS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -66,6 +68,17 @@ internal val ConversationController.isLoadingOlder: Boolean
 /** Whether any page is in flight. Pages are serialized, so a second one waits for this to clear. */
 internal val ConversationController.isLoadingPage: Boolean
     get() = pageLoadInFlight != null
+
+/**
+ * Waits for a page already in flight to finish, and is false at once when none is. A busy page answers no progress
+ * without trying, so a caller that must reach an edge waits here instead of reading that answer as a finished page
+ * (#4863). Cancelling the caller ends the wait; the page itself keeps running.
+ */
+internal suspend fun ConversationController.awaitPageInFlight(): Boolean {
+    if (!isLoadingPage) return false
+    snapshotFlow { isLoadingPage }.first { !it }
+    return true
+}
 
 /**
  * Pages the window towards older history.

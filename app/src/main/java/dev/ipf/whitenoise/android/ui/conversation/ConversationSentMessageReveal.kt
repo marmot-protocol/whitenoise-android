@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.followLatestForSend
-import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CancellationException
 
@@ -131,14 +130,7 @@ private const val SEND_TAIL_MINIMUM_SETTLE_FRAMES = 8
 internal suspend fun ConversationController.prepareNewestEdgeForSend(): Boolean {
     val following = followLatestForSend()
     return (following && !hasMoreAfterTimeline) ||
-        (
-            loadConversationTimelineToNewest(
-                hasMoreAfter = { hasMoreAfterTimeline },
-                // The reveal follows a send rather than a request for newer pages, so a window the engine cannot
-                // answer recovers quietly instead of reporting a paging failure (#2764).
-                loadNewer = { loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) },
-                returnToLatest = { returnToLatestWindow() },
-            ) &&
-                followLatestForSend()
-        )
+        // The reveal follows a send rather than a request for newer pages, so a window the engine cannot answer
+        // recovers quietly instead of reporting a paging failure (#2764).
+        (loadToNewestEdge(ConversationPagingOrigin.AUTOMATIC) && followLatestForSend())
 }

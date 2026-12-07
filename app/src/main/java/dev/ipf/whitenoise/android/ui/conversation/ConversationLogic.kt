@@ -130,23 +130,37 @@ internal const val OLDER_PAGE_PREFETCH_ROWS = 25
 // after an unread-anchor or reply jump reached the newest loaded row before the next page arrived.
 internal const val NEWER_PAGE_PREFETCH_ROWS = 25
 
+// How many pages already in flight one jump waits out before it gives the tap back (#4863).
+private const val CONVERSATION_TAIL_BUSY_WAITS = 3
+
 /**
  * Restore a bounded timeline to its physical newest edge before a jump-to-bottom.
  * A live window can return there directly; legacy pagers fall back to walking
  * forward and stop on the first no-progress result without imposing an arbitrary
  * history-size limit on legitimate conversations.
+ *
+ * A page already in flight answers no progress without trying, so [awaitPageInFlight]
+ * tells that busy answer apart from a finished page: it waits for the page and is true
+ * when one was running, and the walk then asks the window that page left to return to
+ * the latest (#4863). Only [CONVERSATION_TAIL_BUSY_WAITS] such waits run per walk.
  */
 internal suspend fun loadConversationTimelineToNewest(
     hasMoreAfter: () -> Boolean,
     loadNewer: suspend () -> Boolean,
     returnToLatest: suspend () -> Boolean = { false },
+    awaitPageInFlight: suspend () -> Boolean = { false },
 ): Boolean {
     if (returnToLatest() && !hasMoreAfter()) return true
-    while (hasMoreAfter()) {
-        if (!loadNewer()) break
+    var busyWaits = 0
+    var returned = false
+    while (!returned && hasMoreAfter()) {
+        if (!loadNewer()) {
+            if (busyWaits++ == CONVERSATION_TAIL_BUSY_WAITS || !awaitPageInFlight()) break
+            returned = returnToLatest() && !hasMoreAfter()
+        }
     }
     val reachedNewest = !hasMoreAfter()
-    if (reachedNewest) returnToLatest()
+    if (reachedNewest && !returned) returnToLatest()
     return reachedNewest
 }
 

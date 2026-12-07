@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.isLoadingOlder
-import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
@@ -378,16 +377,7 @@ private fun BoxScope.ConversationJumpControls(
                                 readUnreadLayout = { index ->
                                     actions.mentionLayout(pendingMessageId.orEmpty(), index)
                                 },
-                                prepareTail = {
-                                    loadConversationTimelineToNewest(
-                                        hasMoreAfter = {
-                                            controller.hasMoreAfterTimeline
-                                        },
-                                        loadNewer = controller::loadNewerTimelinePage,
-                                        returnToLatest =
-                                            controller::returnToLatestWindow,
-                                    )
-                                },
+                                prepareTail = { controller.loadToNewestEdge() },
                                 resolveTailIndex = { currentTailIndex },
                             )
                         when (outcome) {
