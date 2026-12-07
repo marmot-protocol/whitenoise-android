@@ -26,9 +26,10 @@ class MarmotIoDispatcherLaneCoverageTest {
 
     @Test
     fun lanesAreLimitedParallelismViewsOfTheSharedIoPool() {
-        assertEquals(2, Regex("""Dispatchers\.IO\.limitedParallelism\(""").findAll(lanes).count())
-        assertTrue(lanes.contains("MARMOT_IO_PARALLELISM"))
-        assertTrue(lanes.contains("NOTIFICATION_PARALLELISM"))
+        // Only the two lane declarations count; the KDoc also names the call.
+        val lane = Regex("""by lazy \{ Dispatchers\.IO\.limitedParallelism\((\w+)\) }""")
+        val limits = lane.findAll(lanes).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("MARMOT_IO_PARALLELISM", "NOTIFICATION_PARALLELISM"), limits)
     }
 
     @Test

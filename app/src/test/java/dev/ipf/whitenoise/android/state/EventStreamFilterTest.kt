@@ -13,6 +13,9 @@ import java.util.concurrent.Executors
 class EventStreamFilterTest {
     private fun event(account: String) = MarmotEventFfi.ChatHistoryImportsChanged("id", account)
 
+    /** The thread's own name, without the coroutine suffix that debug mode appends. */
+    private fun threadName() = Thread.currentThread().name.substringBefore(" @")
+
     /** Reads and predicate calls run on the reader thread; only the matching event reaches the caller. */
     @Test
     fun nonMatchingEventsAreDiscardedOffTheCallerThread() {
@@ -23,12 +26,12 @@ class EventStreamFilterTest {
             val threads = mutableListOf<String>()
             val result =
                 runBlocking {
-                    val caller = Thread.currentThread().name
+                    val caller = threadName()
                     val found =
                         nextMatchingEvent(
                             dispatcher,
                             matches = {
-                                threads += Thread.currentThread().name
+                                threads += threadName()
                                 (it as MarmotEventFfi.ChatHistoryImportsChanged).accountLabel == "mine"
                             },
                         ) { queue.removeFirstOrNull() }
