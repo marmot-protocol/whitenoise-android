@@ -55,6 +55,10 @@ internal class MediaWorkerPool(
     private val handler by lazy { Handler(callbacks.looper) }
     private val callbackExecutor = Executor { command -> handler.post(command) }
 
+    init {
+        MediaWorkerResidency.register(this)
+    }
+
     /**
      * Claims a connected generation for [domain] within [budgetMs]: the domain's own idle generation when
      * [reusable], otherwise a clean one bound to [domain] from now on, starting or evicting as the live limit
@@ -262,6 +266,7 @@ internal class MediaWorkerPool(
      * retired meanwhile.
      */
     fun unclaim(worker: MediaWorker) {
+        var spareStamp: Int? = null
         val retireNow =
             synchronized(lock) {
                 worker.busy = false
@@ -270,6 +275,7 @@ internal class MediaWorkerPool(
                     worker.reusable = false
                     worker.retireOnRelease = false
                     if (singleUseFence === worker) singleUseFence = null
+                    spareStamp = ++worker.useStamp
                 }
                 // A served generation whose domain was retired meanwhile retires now instead of waiting idle.
                 val retireNow = worker.served && worker.retireOnRelease && !worker.retiring
@@ -278,6 +284,21 @@ internal class MediaWorkerPool(
                 retireNow
             }
         if (retireNow) retire(worker)
+        spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, SPARE_IDLE_MS) }
+    }
+
+    /**
+     * Retires every connected generation that holds no request, clean spares and idle domains alike, for a memory
+     * trim. A generation serving a request or still starting for a waiting claim is left alone.
+     */
+    fun retireIdle() {
+        val idle =
+            synchronized(lock) {
+                generations
+                    .filter { !it.busy && !it.retiring && it.connected.count == 0L && it.dead.count != 0L }
+                    .onEach { it.retiring = true }
+            }
+        idle.forEach { retire(it) }
     }
 
     /**
@@ -340,13 +361,17 @@ internal class MediaWorkerPool(
         signal = CountDownLatch(1)
     }
 
-    /** Starts clean spares up to the limit, a failed start leaves the next claim to bind cold. */
+    /**
+     * Starts clean spares up to the limit while the UI is shown, a failed start leaves the next claim to bind cold.
+     * Each one retires if no claim takes it within [SPARE_IDLE_MS].
+     */
     fun refill() {
         while (true) {
             val spare =
                 synchronized(lock) {
                     val spares = generations.count { it.domain == null && !it.retiring }
-                    if (closed || spares >= spareLimit || generations.size >= capacity) null else reserve()
+                    val full = spares >= spareLimit || generations.size >= capacity
+                    if (closed || full || MediaWorkerResidency.uiHidden) null else reserve()
                 } ?: return
             if (!start(spare)) return
         }
@@ -360,6 +385,9 @@ internal class MediaWorkerPool(
             worker.connection = connection(worker)
             worker.deathRecipient = IBinder.DeathRecipient { died(worker) }
             generations += worker
+            // Unclaimed, it is a clean spare: retire it once it has waited that long, as an idle domain would.
+            val stamp = worker.useStamp
+            handler.postDelayed({ retireIfIdle(worker, stamp) }, SPARE_IDLE_MS)
         }
     }
 
@@ -588,6 +616,7 @@ internal class MediaWorkerPool(
         val live =
             synchronized(lock) {
                 closed = true
+                MediaWorkerResidency.unregister(this)
                 // Preserve a served worker's grace while its original bind outcome is unresolved.
                 detachAll().map { worker -> worker to (!worker.served || worker.bindComplete) }
             }
@@ -657,6 +686,9 @@ internal class MediaWorkerPool(
 
         /** A domain's generation idle this long is retired, freeing its memory once its conversation goes quiet. */
         const val DOMAIN_IDLE_MS = 30_000L
+
+        /** A clean spare no claim took within this time is retired, so a quiet app keeps no decoder warm (#4906). */
+        const val SPARE_IDLE_MS = 30_000L
 
         /** Cooperative RETIRE normally ends a worker within milliseconds, after this grace Android stops it. */
         const val RETIRE_ESCALATION_MS = 250L

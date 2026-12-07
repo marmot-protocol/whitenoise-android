@@ -566,9 +566,7 @@ internal class IsolatedAvStream private constructor(
     }
 
     /** Closes this worker only if it is parked; an active stream is never revoked here. */
-    private fun preemptIdle() {
-        if (idle.compareAndSet(true, false)) close()
-    }
+    private fun preemptIdle() = idle.compareAndSet(true, false).also { parked -> if (parked) close() }
 
     /** Close is nonblocking; the next source waits for calibrated kernel process absence and cleanup. */
     override fun close() {
@@ -724,9 +722,10 @@ internal class IsolatedAvStream private constructor(
         private val reserveWaiters = AtomicIntegerArray(AvStreamLane.entries.size)
 
         /** Account teardown revokes the exact current source; it never frees an unconfirmed worker slot. */
-        fun retireActive() {
-            admissions.invalidateAll().forEach { it.close() }
-        }
+        fun retireActive() = admissions.invalidateAll().forEach { it.close() }
+
+        /** A memory trim closes each parked stream at once; a stream serving playback is never revoked here. */
+        fun retireParked() = admissions.owners().forEach { it.preemptIdle() }
 
         /** Production file entry: lane ownership begins before the original descriptor is opened. */
         @Suppress("LongParameterList") // Fixed source and bounded stream settings; no opener crosses IPC.
