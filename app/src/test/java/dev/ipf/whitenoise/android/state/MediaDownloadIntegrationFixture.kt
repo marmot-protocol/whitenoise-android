@@ -102,6 +102,9 @@ internal class MediaDownloadIntegrationFixture(
     /** Observes a caller's native metadata read without changing the returned transfer state. */
     var onNativeSnapshot: () -> Unit = {}
 
+    /** Runs on the IO thread as a load probes MDK's retained copy, before it registers any acquisition. */
+    @Volatile var onLocalAssetProbe: () -> Unit = {}
+
     /** Automatic requests still to refuse as policy-blocked, as MDK does before the host's approval lands. */
     val automaticPolicyBlocks = AtomicInteger()
 
@@ -235,7 +238,7 @@ internal class MediaDownloadIntegrationFixture(
                         ),
                     )
                 "attachmentLocalAssets" ->
-                    targets(args!!).map { target ->
+                    targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
                         jobs[key]?.bytes?.let {
                             AttachmentLocalAssetFfi(key, nativeAssetDeclaredBytes ?: it.size.toULong())

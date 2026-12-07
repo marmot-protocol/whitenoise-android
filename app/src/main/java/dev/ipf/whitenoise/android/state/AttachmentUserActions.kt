@@ -66,6 +66,38 @@ internal class AttachmentUserActions(
             true
         }
 
+    /**
+     * Runs a tap's explicit request for a download already under way, [admit], after any earlier action of this lane
+     * and only if no Cancel came first; a Cancel made later waits for it, so a confirmed Cancel is never followed by
+     * the tap's request (#4901). A failed promotion is advisory and reported nowhere.
+     */
+    fun promote(
+        key: String,
+        admit: suspend () -> Unit,
+    ) {
+        synchronized(lock) {
+            val lane = lanes.getOrPut(key, ::Lane)
+            val token = lane.lifetime.capture()
+            val previous = lane.tail
+            lateinit var owner: Deferred<Unit>
+            owner =
+                scope.async(start = CoroutineStart.LAZY) {
+                    try {
+                        previous?.join()
+                        if (lane.lifetime.isCurrent(token)) admit()
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        // The download already under way stays as it was.
+                    } finally {
+                        retire(key, lane, owner)
+                    }
+                }
+            lane.tail = owner
+            owner.start()
+        }
+    }
+
     /** Fences pending handoffs immediately and executes native cancellation after any admitted retry. */
     fun cancel(
         key: String,

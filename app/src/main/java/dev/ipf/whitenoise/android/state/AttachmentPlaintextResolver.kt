@@ -217,13 +217,16 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     diagnostics: AttachmentFetchDiagnostics?,
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
 ): AttachmentPlaintext {
-    promoteActiveAttachmentAcquisition(cacheKey, request, priority, demandIntent)
+    // An automatic transfer a tap joined while it probed the caches acquires as the tap's own (#4901).
+    val tapped = currentCoroutineContext()[AttachmentTapSignal]?.joined?.invoke() == true
+    val acquiring = if (tapped) AttachmentDownloadPriority.Interactive else priority
+    promoteActiveAttachmentAcquisition(cacheKey, request, acquiring, demandIntent)
     val resolved =
-        memoizedAttachmentAcquisition(cacheKey, request, priority, isForegroundAutomatic(priority, demandIntent)) {
+        memoizedAttachmentAcquisition(cacheKey, request, acquiring, isForegroundAutomatic(acquiring, demandIntent)) {
             val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
             val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
             if (!hasNativeAttachment(qualifiedRequest)) {
-                acquireNativeAttachment(qualifiedRequest, priority, demandIntent, diagnostics) {
+                acquireNativeAttachment(qualifiedRequest, acquiring, demandIntent, diagnostics) {
                     downloads.acquisitionEscalated(cacheKey)
                 }
             }
@@ -233,7 +236,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
         outcome = resolved,
         openNative = openNative,
         afterSuccess = {
-            clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent)
+            clearInteractiveAttachmentIntentAfterSuccess(request, acquiring, persistInteractiveIntent)
         },
     )
 }

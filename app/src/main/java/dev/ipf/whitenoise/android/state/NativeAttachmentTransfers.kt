@@ -278,7 +278,7 @@ private suspend fun NativeTransferFeed.awaitIdleEnd(
         while (next == idle) next = nextState().also(onState)
         next
     }
-    if (grace == null) return idleEnd()
+    if (grace == null || grace.escalated()) return idleEnd()
     // The read keeps running past the grace, so a state it is receiving is never lost to a cancelled read.
     return coroutineScope {
         val end = async { idleEnd() }

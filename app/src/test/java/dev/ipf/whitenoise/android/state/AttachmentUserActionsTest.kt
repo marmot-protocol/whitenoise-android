@@ -36,6 +36,59 @@ class AttachmentUserActionsTest {
             assertTrue(actions.pendingRetries.value.isEmpty())
         }
 
+    /**
+     * A tap's promotion already admitting is ordered before a later Cancel, so native cancellation runs after it and a
+     * confirmed Cancel is never followed by the tap's explicit request (#4901).
+     */
+    @Test
+    fun cancelWaitsForAPromotionAlreadyAdmitting() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val release = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            actions.promote("file") {
+                events += "promote"
+                release.await()
+                events += "promoted"
+            }
+            runCurrent()
+            val cancellation =
+                actions.cancel("file", {
+                    events += "cancel"
+                    true
+                })
+            runCurrent()
+            assertEquals("Cancel waits for the promotion", listOf("promote"), events)
+
+            release.complete(Unit)
+            assertTrue(cancellation.await())
+            assertEquals(listOf("promote", "promoted", "cancel"), events)
+        }
+
+    /** A promotion still waiting behind an earlier action is dropped by a Cancel made meanwhile (#4901). */
+    @Test
+    fun cancelDropsAPromotionStillWaitingItsTurn() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val release = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            actions.retry("file", {
+                events += "retry"
+                release.await()
+            }, {}, {})
+            runCurrent()
+            actions.promote("file") { events += "promote" }
+            val cancellation =
+                actions.cancel("file", {
+                    events += "cancel"
+                    true
+                })
+            release.complete(Unit)
+
+            assertTrue(cancellation.await())
+            assertEquals(listOf("retry", "cancel"), events)
+        }
+
     /** A Cancel queued before the retry starts skips native admission entirely. */
     @Test
     fun cancelBeforeAdmissionSkipsRetry() =

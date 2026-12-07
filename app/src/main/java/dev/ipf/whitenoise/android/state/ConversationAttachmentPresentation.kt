@@ -8,7 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Attachment observation and opening for one immutable account/group binding.
@@ -120,20 +120,22 @@ internal class ConversationAttachmentPresentation(
         priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
     ): Deferred<ByteArray> {
         val account = accountRef
+        val key = attachmentTransferSlotKey(messageIdHex, attachmentIndex)
         if (retainedPlaintext == null && reference.sourceEpoch != 0uL && account != null) {
             appState.enqueueAttachmentDownload(
                 attachmentRequest(account, messageIdHex, attachmentIndex),
                 priority,
             )
-            if (priority == AttachmentDownloadPriority.Interactive) {
-                escalateRunningDownload(account, messageIdHex, attachmentIndex)
-            }
+            val running = priority == AttachmentDownloadPriority.Interactive && transfers.markTapped(key)
+            if (running) promoteRunningDownload(account, messageIdHex, attachmentIndex)
         }
         return transfers.request(
-            key = attachmentTransferSlotKey(messageIdHex, attachmentIndex),
+            key = key,
             load = {
                 retainedPlaintext
-                    ?: downloadAttachment(messageIdHex, attachmentIndex, reference, priority)
+                    ?: downloadAttachment(messageIdHex, attachmentIndex, reference, priority) {
+                        transfers.isTapped(key)
+                    }
             },
             availableAfterLoad = {
                 retainedPlaintext != null ||
@@ -144,9 +146,11 @@ internal class ConversationAttachmentPresentation(
 
     /**
      * A tap on an attachment whose download already runs, as an automatic one, asks MDK for it explicitly; joining
-     * the running transfer alone would leave the automatic request, which MDK can refuse or pause (#4901).
+     * the running transfer alone would leave the automatic request, which MDK can refuse or pause (#4901). The request
+     * runs in the attachment's action lane on the app's scope, so it survives leaving the chat and a Cancel either
+     * stops it or waits for it. A transfer still probing its caches registers as the tap's own instead.
      */
-    private fun escalateRunningDownload(
+    private fun promoteRunningDownload(
         account: String,
         messageIdHex: String,
         attachmentIndex: Int,
@@ -154,7 +158,7 @@ internal class ConversationAttachmentPresentation(
         val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
         if (!appState.hasActiveAttachmentAcquisition(cacheKey)) return
         val request = attachmentRequest(account, messageIdHex, attachmentIndex)
-        scope.launch {
+        appState.attachmentUserActions.promote(cacheKey) {
             appState.promoteActiveAttachmentAcquisition(
                 cacheKey,
                 request,
@@ -249,20 +253,24 @@ internal class ConversationAttachmentPresentation(
         reference: MediaAttachmentReferenceFfi,
         priority: AttachmentDownloadPriority,
         maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
+        tapped: () -> Boolean = { false },
     ): ByteArray {
         val account = accountRef ?: error("no active account")
         val request = attachmentRequest(account, messageIdHex, attachmentIndex)
-        return appState.downloadAttachmentPlaintext(
-            request = request,
-            reference = reference,
-            priority = priority,
-            maxBytes = maxBytes,
-            onCacheMiss = {
-                if (priority == AttachmentDownloadPriority.Interactive) {
-                    appState.enqueueAttachmentDownload(request, priority)
-                }
-            },
-        )
+        // A tap that joins this load while it probes the caches makes the acquisition the tap's own.
+        return withContext(AttachmentTapSignal(tapped)) {
+            appState.downloadAttachmentPlaintext(
+                request = request,
+                reference = reference,
+                priority = priority,
+                maxBytes = maxBytes,
+                onCacheMiss = {
+                    if (priority == AttachmentDownloadPriority.Interactive) {
+                        appState.enqueueAttachmentDownload(request, priority)
+                    }
+                },
+            )
+        }
     }
 
     /** Decoded thumbnail for [messageIdHex] if one is cached (renders with no

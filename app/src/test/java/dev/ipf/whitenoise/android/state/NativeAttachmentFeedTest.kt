@@ -251,14 +251,17 @@ class NativeAttachmentFeedTest {
         }
 
     /**
-     * Once a tap escalates the download, the grace that ends a lasting pause for durable work no longer applies:
-     * observation keeps waiting past it and follows the transfer to READY (#4901).
+     * Once a tap escalates the download during a pause, the grace that ends a lasting pause for durable work no longer
+     * applies: observation keeps waiting past it and follows the transfer to READY (#4901).
      */
     @Test
-    fun `an escalated download keeps waiting past the pause grace`() =
+    fun `a download escalated during its pause keeps waiting past the grace`() =
         runBlocking {
             val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+            val escalated = AtomicBoolean(false)
             launch {
+                delay(PAUSE_GRACE_MILLIS / 2)
+                escalated.set(true)
                 delay(PAUSE_GRACE_MILLIS * 3)
                 feed.deliver(AttachmentTransferStateFfi.DOWNLOADING)
                 feed.deliver(AttachmentTransferStateFfi.READY)
@@ -270,7 +273,7 @@ class NativeAttachmentFeedTest {
                     open = { feed },
                     onState = { states += it },
                     pausedGraceMillis = PAUSE_GRACE_MILLIS,
-                    escalated = { true },
+                    escalated = escalated::get,
                 ) { AttachmentTransferStateFfi.PAUSED }
             }
 

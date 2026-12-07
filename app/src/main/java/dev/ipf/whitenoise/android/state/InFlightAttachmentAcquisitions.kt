@@ -44,12 +44,17 @@ internal class InFlightAttachmentAcquisitions(
         synchronized(lock) {
             entries[cacheKey]?.takeIf { it.isActive }?.let { active ->
                 when {
-                    priority == AttachmentDownloadPriority.Interactive -> gate.promote(cacheKey)
+                    priority == AttachmentDownloadPriority.Interactive -> {
+                        gate.promote(cacheKey)
+                        escalated += cacheKey
+                    }
                     foreground -> gate.bringForward(cacheKey)
                 }
                 return@synchronized active
             }
             scope.async(block = block).also { deferred ->
+                // A new owner starts unescalated, even while a cancelled predecessor is still finishing.
+                escalated.remove(cacheKey)
                 entries[cacheKey] = deferred
                 deferred.invokeOnCompletion {
                     synchronized(lock) {

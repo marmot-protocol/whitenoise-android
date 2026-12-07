@@ -11,6 +11,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Presentation state for one received attachment transfer.
@@ -56,6 +58,17 @@ internal class AttachmentTransferCancelledByUserException : CancellationExceptio
 private const val CANCELLED_BY_USER = "attachment transfer cancelled by user"
 
 /**
+ * Carried by a load that a deliberate tap may join while it still probes the caches. [joined] reports such a tap and is
+ * read as the load reaches acquisition, so the download is acquired as the tap's own (#4901).
+ */
+internal class AttachmentTapSignal(
+    val joined: () -> Boolean,
+) : AbstractCoroutineContextElement(AttachmentTapSignal) {
+    /** The context key of [AttachmentTapSignal]. */
+    companion object Key : CoroutineContext.Key<AttachmentTapSignal>
+}
+
+/**
  * Owns the UI-facing lifecycle of attachment downloads for one conversation.
  *
  * Callers may request the same attachment from auto-download and tap-to-open
@@ -72,6 +85,10 @@ internal class AttachmentTransferCoordinator(
     private val states = mutableMapOf<String, MutableStateFlow<AttachmentTransferState>>()
     private val availabilitySignals = AttachmentAvailabilitySignals()
     private val active = mutableMapOf<String, Deferred<ByteArray>>()
+
+    // Running transfers a deliberate tap joined, by identity, until each completes (#4901).
+    private val tapped = mutableSetOf<Deferred<ByteArray>>()
+
     private val terminalLifetimes = mutableMapOf<String, StalenessGuard>()
     private val refreshLifetimes = mutableMapOf<String, StalenessGuard>()
     private val observerCounts = mutableMapOf<String, Int>()
@@ -168,6 +185,20 @@ internal class AttachmentTransferCoordinator(
             availabilitySignals.onRefresh(key, available)
         }
     }
+
+    /**
+     * Marks the transfer running for [key], if any, as one a deliberate tap joined, so its load can still register its
+     * download as the user's own when it reaches acquisition. Returns whether a transfer was running.
+     */
+    fun markTapped(key: String): Boolean {
+        val running =
+            synchronized(lock) { active[key]?.takeUnless { it.isCompleted }?.also { tapped += it } } ?: return false
+        running.invokeOnCompletion { synchronized(lock) { tapped -= running } }
+        return true
+    }
+
+    /** Whether a deliberate tap joined the transfer running for [key]. */
+    fun isTapped(key: String): Boolean = synchronized(lock) { active[key]?.let { it in tapped } == true }
 
     /**
      * Returns the existing transfer when present, otherwise starts one owner.

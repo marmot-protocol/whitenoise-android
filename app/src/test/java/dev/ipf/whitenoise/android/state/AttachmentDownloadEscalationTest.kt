@@ -22,6 +22,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A tap on an attachment whose automatic download is already under way, queued or running, asks MDK for it
@@ -61,6 +63,7 @@ class AttachmentDownloadEscalationTest {
             val visible = (0 until 4).map { index -> async { download(index) } }
             val held = List(4) { fixture.entered.receive() }
             val queued = async { download(4) }
+            fixture.awaitOwners(5)
             runCurrent()
             val tapped = async { download(4, AttachmentDownloadPriority.Interactive) }
             runCurrent()
@@ -111,6 +114,54 @@ class AttachmentDownloadEscalationTest {
                 assertArrayEquals(bytes(reference(0).fileName), automatic.await())
                 assertEquals("one transfer served both requests", 1, fixture.calls.size)
             } finally {
+                presentation.dispose()
+            }
+        }
+
+    /**
+     * A file bubble tapped while its automatic transfer is still probing the caches, before it has asked for any
+     * download, joins that transfer, and the transfer then acquires as the tap's own, asking MDK explicitly.
+     */
+    @Test
+    fun tappingAFileBubbleWhileItsTransferProbesTheCachesAsksMdkForIt() =
+        runTest(dispatcher) {
+            val request = qualifiedRequest()
+            val probing = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            fixture.onLocalAssetProbe = {
+                probing.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            val presentation =
+                ConversationAttachmentPresentation(
+                    appState = fixture.state,
+                    accountRef = request.accountRef,
+                    groupIdHex = request.groupIdHex,
+                    sourceMessageId = { request.sourceMessageIdHex },
+                )
+            try {
+                val automatic =
+                    presentation.requestAttachmentTransfer(
+                        request.messageIdHex,
+                        0,
+                        reference(0),
+                        priority = AttachmentDownloadPriority.Automatic,
+                    )
+                runCurrent()
+                withContext(Dispatchers.IO) { probing.await(5, TimeUnit.SECONDS) }
+
+                val tapped = presentation.requestAttachmentTransfer(request.messageIdHex, 0, reference(0))
+                fixture.onLocalAssetProbe = {}
+                release.countDown()
+                val running = fixture.entered.receive()
+                fixture.awaitExplicitDemands(1)
+
+                assertEquals("the tapped transfer never asked automatically", 0, fixture.automaticDemands.get())
+                running.succeed(bytes(reference(0).fileName))
+                assertArrayEquals(bytes(reference(0).fileName), tapped.await())
+                assertArrayEquals(bytes(reference(0).fileName), automatic.await())
+            } finally {
+                release.countDown()
                 presentation.dispose()
             }
         }
