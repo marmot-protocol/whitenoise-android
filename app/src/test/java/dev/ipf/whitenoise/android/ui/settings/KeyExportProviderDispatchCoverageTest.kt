@@ -145,9 +145,10 @@ class KeyExportProviderDispatchCoverageTest {
             "stop and dispose must cancel a queued save",
             "saveOperation.cancel()" in screen.functionBody("cancelSave"),
         )
+        val writer = appModuleSource(WRITER)
         assertTrue(
             "the writer must leave the caller's thread for IO",
-            "withContext(Dispatchers.IO)" in appModuleSource(WRITER),
+            "ioDispatcher: CoroutineDispatcher = Dispatchers.IO" in writer && "withContext(ioDispatcher)" in writer,
         )
     }
 
