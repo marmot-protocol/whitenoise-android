@@ -5,8 +5,10 @@ import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -165,27 +167,29 @@ class StoredPhotoThumbnailTest {
      * Nothing here waits on time: a load holds one of the rows' load slots from before its history read until the read
      * returns, then frees it on Main and publishes and stores its result in that same turn, with no suspension in
      * between, so every slot being free again after a read means that load has finished.
-     * An effect composed after the row runs after the row's own producer has started, so seeing it run again proves
-     * the returning row has either taken its cached result or taken a slot.
+     * The row scrolls out and back in as one change of its key, which drops the old row and composes a fresh one: a
+     * hide and a show written separately can reach Compose in one frame, and then the row never leaves at all. An
+     * effect composed after the row runs after the row's own producer has started, so seeing it run again proves the
+     * returning row has either taken its cached result or taken a slot.
      */
     private fun scrollBack(native: StoredPhotoNative): StoredThumbnailCache {
         val appState = native.install(emptyAppState())
         val cache = StoredThumbnailCache()
         val row = photo(OVERSIZED_BYTES)
-        var shown by mutableStateOf(true)
+        var appearance by mutableIntStateOf(1)
         var appearances = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalStoredThumbnails provides cache) {
-                if (shown) {
+                key(appearance) {
                     rememberStoredAttachmentThumbnail(appState, row, StoredAttachmentKind.Photo)
                     LaunchedEffect(Unit) { appearances++ }
                 }
             }
         }
         idleUntil { native.historyPages() == 1 && loadsFinished() }
-        shown = false
-        composeRule.waitForIdle()
-        shown = true
+        // Applied as its own snapshot, so Compose hears of it at once rather than through the process-wide global
+        // write observer, which an earlier test in this JVM may have left without a running consumer.
+        Snapshot.withMutableSnapshot { appearance = 2 }
         idleUntil { appearances == 2 }
         idleUntil(::loadsFinished)
         assertEquals("every native call names this attachment", emptyList<String>(), native.unexpected)
