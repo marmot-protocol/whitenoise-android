@@ -339,18 +339,22 @@ internal fun conditionSummary(
     people: List<WhiteNoisePickerItem>,
 ): String {
     val field = stringResource(fieldLabel(condition.field))
-    val names =
-        condition.values.joinToString { hex ->
-            people.firstOrNull { it.id == hex }?.title ?: hex.take(KEY_PREVIEW_LENGTH) + "…"
-        }
-    val mode = stringResource(modeLabel(condition.mode))
-    val isPeople = condition.field == FolderField.PARTICIPANTS
     val detail =
-        when {
-            // One chosen person reads as the person alone, more as the mode and the people.
-            isPeople && condition.mode == FolderMode.ANY_OF && condition.values.size == 1 -> names
-            isPeople -> stringResource(R.string.smart_folder_condition_summary, mode, names)
-            condition.field == FolderField.TITLE -> condition.values.firstOrNull().orEmpty()
+        when (condition.field) {
+            FolderField.PARTICIPANTS -> {
+                val names =
+                    condition.values.joinToString { hex ->
+                        people.firstOrNull { it.id == hex }?.title ?: hex.take(KEY_PREVIEW_LENGTH) + "…"
+                    }
+                // One chosen person reads as the person alone, more as the mode and the people.
+                if (condition.mode == FolderMode.ANY_OF && condition.values.size == 1) {
+                    names
+                } else {
+                    val mode = stringResource(modeLabel(condition.mode))
+                    stringResource(R.string.smart_folder_condition_summary, mode, names)
+                }
+            }
+            FolderField.TITLE -> condition.values.firstOrNull().orEmpty()
             else -> stringResource(conditionModeLabel(condition.field, condition.mode))
         }
     val summary =
