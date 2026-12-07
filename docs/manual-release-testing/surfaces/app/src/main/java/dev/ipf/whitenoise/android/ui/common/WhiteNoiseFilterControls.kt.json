@@ -22,6 +22,15 @@
           "FIND-012",
           "GRP-054"
         ]
+      },
+      {
+        "surface": "R.string.chat_list_search_clear_all_filters",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseFilterControls.kt",
+        "anchor": "R.string.chat_list_search_clear_all_filters",
+        "test_ids": [
+          "FIND-012",
+          "GRP-054"
+        ]
       }
     ]
   }
