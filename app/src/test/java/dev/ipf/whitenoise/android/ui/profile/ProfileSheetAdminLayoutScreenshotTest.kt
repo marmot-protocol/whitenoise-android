@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.group.GroupMemberMenuAction
+import dev.ipf.whitenoise.android.ui.group.GroupMemberMenuAction.RemoveMember
+import dev.ipf.whitenoise.android.ui.group.GroupMemberMenuAction.ResyncMember
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
@@ -92,8 +94,7 @@ class ProfileSheetAdminLayoutScreenshotTest {
             layoutDirection = LayoutDirection.Rtl,
         )
 
-    private fun resyncActions(roleAction: GroupMemberMenuAction) =
-        listOf(roleAction, GroupMemberMenuAction.ResyncMember, GroupMemberMenuAction.RemoveMember)
+    private fun resyncActions(roleAction: GroupMemberMenuAction) = listOf(roleAction, ResyncMember, RemoveMember)
 
     @Suppress("LongParameterList") // One capture per theme, direction, font scale and pending state.
     private fun capture(

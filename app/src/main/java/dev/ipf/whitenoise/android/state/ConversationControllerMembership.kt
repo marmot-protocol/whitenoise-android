@@ -107,11 +107,9 @@ suspend fun ConversationController.inviteMembers(
                     }
                     presentInviteAccepted(skippedMembers, acceptance, presentation)
                     true
-                } catch (cancelled: CancellationException) {
-                    diagnostic.invitationFailed(cancelled, nativeInvoked, nativeAccepted)
-                    throw cancelled
                 } catch (throwable: Throwable) {
                     diagnostic.invitationFailed(throwable, nativeInvoked, nativeAccepted)
+                    throwable.rethrowIfCancellation()
                     val reconcilable = canReconcileInviteReply(nativeInvoked, absentBefore, throwable)
                     if (reconcilable) {
                         diagnostic.record(DmCreationPhase.RECONCILIATION, DmCreationOutcome.START)
