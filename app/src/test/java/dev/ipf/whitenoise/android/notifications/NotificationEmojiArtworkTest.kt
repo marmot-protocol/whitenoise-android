@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -58,7 +57,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun builtinPreviewIsBoundedPrivateAndReadable() =
-        runTest {
+        runBlocking {
             assertEquals(listOf(":wn:", ":marmot:"), EmojiShortcodes.presentationShortcodes(":wn: :marmot: :wn:"))
             val directory = File(context.cacheDir, "notification_emoji").apply { mkdirs() }
             val probe = File(directory, "provider-probe.png")
@@ -90,7 +89,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun defaultPresenterPreparerPostsARealLocalPreview() =
-        runTest {
+        runBlocking {
             // Warm native graphics outside the optional notification budget.
             requireNotNull(notificationEmojiArtwork(context, ":wn:")).close()
             pruneNotificationEmojiArtwork(context, emptyArray())
@@ -149,7 +148,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun carriedHistorySurvivesPruningBetweenReadAndPost() =
-        runTest {
+        runBlocking {
             val presenter =
                 LocalNotificationPresenter(
                     context,
@@ -198,7 +197,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun overlappingHistoryLeasesAreIndependentAndIdempotent() =
-        runTest {
+        runBlocking {
             val artifact = requireNotNull(notificationEmojiArtwork(context, ":wn:"))
             val sender =
                 androidx.core.app.Person
@@ -221,7 +220,7 @@ class NotificationEmojiArtworkTest {
     /** Device-local custom codes keep modern-file precedence over legacy artwork. */
     @Test
     fun notificationAndStoreShareModernAndLegacyPrecedence() =
-        runTest {
+        runBlocking {
             val directory = File(context.filesDir, CustomEmojiStore.DIRECTORY).apply { mkdirs() }
             val source = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
             try {
@@ -251,7 +250,7 @@ class NotificationEmojiArtworkTest {
     /** Plain-text cards keep only the mandatory before/after mutation reconciliation requests. */
     @Test
     fun plainTextPostsOnlyRequestMandatoryMutationReconciliation() =
-        runTest {
+        runBlocking {
             var reconciliations = 0
             var rejectChild = true
             val presenter =
@@ -281,7 +280,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun timedOutPreparationKeepsTextAndRequestsOrphanCleanup() =
-        runTest {
+        runBlocking {
             var reconciliations = 0
             val presenter =
                 LocalNotificationPresenter(
@@ -309,7 +308,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun timeoutThatDiscardsACompletedResultReleasesItsLease() =
-        runTest {
+        runBlocking {
             val artifact = requireNotNull(notificationEmojiArtwork(context, ":wn:"))
             val result =
                 prepareNotificationEmojiArtwork(
@@ -331,7 +330,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun codeLinksAndUnknownArtworkKeepTextOnly() =
-        runTest {
+        runBlocking {
             assertNull(notificationEmojiArtwork(context, "`:wn:`\n```\n:marmot:\n```"))
             assertNull(notificationEmojiArtwork(context, ":wn:", "`:wn:`"))
             assertNull(notificationEmojiArtwork(context, "link :wn:", "[link](https://example.com/:wn:)"))
@@ -355,7 +354,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun pendingPreviewSurvivesPruningUntilOwnershipIsReleased() =
-        runTest {
+        runBlocking {
             val artifact = requireNotNull(notificationEmojiArtwork(context, ":wn:"))
             pruneNotificationEmojiArtwork(context, emptyArray())
             assertEquals(1, artifacts().size)
@@ -367,7 +366,7 @@ class NotificationEmojiArtworkTest {
     /** Modern custom artwork wins its legacy copy while notification export preserves both source files. */
     @Test
     fun localFileTakesPrecedenceAndItsSourceIsNotExported() =
-        runTest {
+        runBlocking {
             val store = CustomEmojiStore(File(context.filesDir, CustomEmojiStore.DIRECTORY))
             val source = Bitmap.createBitmap(2, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
             val bytes =
@@ -395,7 +394,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun ordinaryMessagesRetainTextActionsAndOneLogicalMessage() =
-        runTest {
+        runBlocking {
             post(":wn:")
             val notification = manager.activeNotifications.single().notification
             val messages = styleOf(notification).messages
@@ -416,7 +415,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun redactedCardsNeverExportArtwork() =
-        runTest {
+        runBlocking {
             post(
                 ":wn:",
                 redacted = true,
@@ -431,7 +430,7 @@ class NotificationEmojiArtworkTest {
     @Test
     @Config(sdk = [30])
     fun carriedPairsSurvivePlatformRoundTripAndReplaceTogether() =
-        runTest {
+        runBlocking {
             post(
                 ":wn:",
                 messageChar = '3',
@@ -472,7 +471,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun optionalPreparationFailureStillPostsReadableText() =
-        runTest {
+        runBlocking {
             post(
                 ":wn:",
                 preparationFailure = IllegalStateException("synthetic image failure"),
@@ -492,7 +491,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun callerCancellationIsNotTurnedIntoSuccessfulPublication() =
-        runTest {
+        runBlocking {
             var cancelled = false
             try {
                 post(
@@ -508,7 +507,7 @@ class NotificationEmojiArtworkTest {
 
     @Test
     fun dismissalDuringArtworkPreparationCannotReplayTheCard() =
-        runTest {
+        runBlocking {
             val update = messageUpdate(":wn:", '3')
             val key = LocalNotificationFormatter.conversationDismissalKey(update.accountRef, update.groupIdHex)
             val artifact = requireNotNull(notificationEmojiArtwork(context, ":wn:"))

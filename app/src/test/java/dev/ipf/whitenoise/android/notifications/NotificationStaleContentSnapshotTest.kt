@@ -204,7 +204,7 @@ class NotificationStaleContentSnapshotTest {
     /** Same-generation delayed artwork must not restore a pre-cleanup payload. */
     @Test
     fun lateArtworkCannotRestoreAnOlderRemovedEntry() =
-        runTest {
+        runBlocking {
             post(message("old-id", "older secret text"))
             val update = message("new-id", "newer valid text")
             post(update)

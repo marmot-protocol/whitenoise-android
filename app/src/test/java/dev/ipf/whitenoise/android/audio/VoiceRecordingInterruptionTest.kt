@@ -3,9 +3,9 @@ package dev.ipf.whitenoise.android.audio
 import android.content.Context
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -20,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -327,11 +328,11 @@ class VoiceRecordingInterruptionTest {
     @Test
     fun discardedTakeCloseFinishesBeforeAReplacementTakeOpensARecorder() =
         runTest {
-            val recorderThread = TestCoroutineScheduler()
-            withRecording(recorderScheduler = recorderThread) {
+            val recorderThread = HeldDispatcher()
+            withRecording(recorderDispatcher = recorderThread) {
                 controller.start()
                 runCurrent()
-                recorderThread.runCurrent()
+                recorderThread.runQueued()
                 runCurrent()
                 val discarded = sessions.single()
                 assertTrue(controller.isRecording)
@@ -342,17 +343,17 @@ class VoiceRecordingInterruptionTest {
                 assertEquals("no recorder opens while the discarded one is closing", 1, sessions.size)
                 assertEquals(0, discarded.cancels)
 
-                recorderThread.runCurrent()
+                recorderThread.runQueued()
                 assertEquals(1, discarded.cancels)
                 runCurrent()
-                recorderThread.runCurrent()
+                recorderThread.runQueued()
                 runCurrent()
                 assertEquals(2, sessions.size)
                 assertTrue(controller.isRecording)
                 assertTrue("the replacement take keeps the lease", coordinator.isOwnedBy(controller))
                 controller.release()
                 runCurrent()
-                recorderThread.runCurrent()
+                recorderThread.runQueued()
                 runCurrent()
             }
         }
@@ -379,10 +380,10 @@ class VoiceRecordingInterruptionTest {
     /** Releases the fixture controller and temporary files even when a recording assertion fails. */
     private fun TestScope.withRecording(
         onError: (Throwable) -> Unit = { throw it },
-        recorderScheduler: TestCoroutineScheduler = testScheduler,
+        recorderDispatcher: CoroutineDispatcher? = null,
         block: Fixture.() -> Unit,
     ) {
-        val fixture = Fixture(this, onError, recorderScheduler)
+        val fixture = Fixture(this, onError, recorderDispatcher)
         try {
             fixture.block()
         } finally {
@@ -396,7 +397,7 @@ class VoiceRecordingInterruptionTest {
     private class Fixture(
         scope: TestScope,
         onError: (Throwable) -> Unit,
-        recorderScheduler: TestCoroutineScheduler,
+        recorderDispatcher: CoroutineDispatcher?,
     ) {
         val output: File = Files.createTempDirectory("voice-interruption").toFile()
         val coordinator = MicrophoneCaptureCoordinator()
@@ -415,10 +416,26 @@ class VoiceRecordingInterruptionTest {
                 microphoneCaptures = coordinator,
                 recorderFactory = { _, file, _ -> Session(file).also(sessions::add) },
                 mainDispatcher = dispatcher,
-                recorderDispatcher = StandardTestDispatcher(recorderScheduler, name = "voice-recorder-io"),
+                recorderDispatcher = recorderDispatcher ?: StandardTestDispatcher(scope.testScheduler, name = "voice-recorder-io"),
                 elapsedRealtime = { scope.testScheduler.currentTime },
                 onAutomaticStop = reasons::add,
             )
+    }
+
+    /** Stands in for the recorder thread: queued work runs only when the test releases it. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val queued = ArrayDeque<Runnable>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            queued.addLast(block)
+        }
+
+        fun runQueued() {
+            while (queued.isNotEmpty()) queued.removeFirst().run()
+        }
     }
 
     private class Session(

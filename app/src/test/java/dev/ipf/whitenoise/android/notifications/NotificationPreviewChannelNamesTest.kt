@@ -4,7 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import dev.ipf.whitenoise.android.R
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -38,7 +38,7 @@ class NotificationPreviewChannelNamesTest {
 
     @Test
     fun offScrubsExistingAndNewChildNamesWithoutChangingTheirAlertSettings() =
-        runTest {
+        runBlocking {
             val context: Context = RuntimeEnvironment.getApplication()
             val manager = context.getSystemService(NotificationManager::class.java)
             NotificationChannels.ensureChannels(context)

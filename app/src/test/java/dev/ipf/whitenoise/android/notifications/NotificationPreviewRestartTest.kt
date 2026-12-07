@@ -11,7 +11,6 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -47,7 +46,7 @@ class NotificationPreviewRestartTest {
 
     @Test
     fun restartKeepsStackedHistoryAndReplyActions() =
-        runTest {
+        runBlocking {
             val old = presenter(context)
             assertTrue(old.show(update(), shortNpub = { "sender" }))
             val restarted = presenter(freshProcess())
@@ -65,7 +64,7 @@ class NotificationPreviewRestartTest {
 
     @Test
     fun restartKeepsNicknameCorrectionRich() =
-        runTest {
+        runBlocking {
             assertTrue(presenter(context).show(update(), shortNpub = { "sender" }))
             assertEquals(1, presenter(freshProcess()).refreshContactSenderName("account-a", "sender", "New nickname"))
             val card = manager.activeNotifications.single().notification
@@ -77,7 +76,7 @@ class NotificationPreviewRestartTest {
 
     @Test
     fun restartKeepsHandledAndFailedReplyCopiesRich() =
-        runTest {
+        runBlocking {
             assertTrue(presenter(context).show(update(), shortNpub = { "sender" }))
             val target = manager.activeNotifications.single()
             val restarted = presenter(freshProcess())
@@ -91,7 +90,7 @@ class NotificationPreviewRestartTest {
 
     @Test
     fun laterPrivacyEpochRejectsOldLiveContentAfterRestart() =
-        runTest {
+        runBlocking {
             assertTrue(presenter(context).show(update(), shortNpub = { "sender" }))
             val old = manager.activeNotifications.single().notification
             assertTrue(NotificationPreviewPreferences.setEnabled(context, false, scrub = { true }))
@@ -103,7 +102,7 @@ class NotificationPreviewRestartTest {
 
     @Test
     fun persistedOnAllowsFirstSilentRichPostAfterRestart() =
-        runTest {
+        runBlocking {
             assertTrue(presenter(freshProcess()).show(update(), silentUpdate = true, shortNpub = { "sender" }))
             assertRichReply(manager.activeNotifications.single().notification)
         }

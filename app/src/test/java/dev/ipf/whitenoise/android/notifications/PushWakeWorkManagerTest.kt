@@ -13,7 +13,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,7 +92,7 @@ class PushWakeWorkManagerTest {
     /** A real RUNNING prerequisite has at most one BLOCKED successor across 100 callbacks. */
     @Test
     fun burstDuringRunningWorkerCommitsOneSuccessor() =
-        runTest {
+        runBlocking {
             store.recordPendingPushWakeCatchUp()
             schedule()
             runQueued()
@@ -115,7 +115,7 @@ class PushWakeWorkManagerTest {
     /** A callback after terminal completion creates new work instead of being swallowed by KEEP. */
     @Test
     fun callbackAfterTerminalCommitRunsAgain() =
-        runTest {
+        runBlocking {
             release.complete(Unit)
             store.recordPendingPushWakeCatchUp()
             schedule()
@@ -132,7 +132,7 @@ class PushWakeWorkManagerTest {
     /** A failed prerequisite is replaced on reconciliation and cannot strand a permanently blocked leaf. */
     @Test
     fun failedChainReconcilesToRunnableWork() =
-        runTest {
+        runBlocking {
             firstResult = ListenableWorker.Result.failure()
             store.recordPendingPushWakeCatchUp()
             schedule()
@@ -153,7 +153,7 @@ class PushWakeWorkManagerTest {
     /** Cancellation preserves the marker and a later lifecycle trigger creates a fresh runnable leaf. */
     @Test
     fun cancelledChainReconciles() =
-        runTest {
+        runBlocking {
             store.recordPendingPushWakeCatchUp()
             schedule()
             manager.cancelUniqueWork(PushWakeRecoveryScheduler.WORK_NAME).result.get()

@@ -8,7 +8,6 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.graphics.drawable.IconCompat
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,7 +118,7 @@ class PinnedConversationShortcutsTest {
     /** An opt-out between request and launcher approval cannot restore a private conversation label. */
     @Test
     fun approvalAfterPrivacyChangeScrubsTheLateShortcut() =
-        runTest {
+        runBlocking {
             val platform = PinnedShortcutTestPlatform(context)
             val owner = PinnedConversationShortcuts(context, platform)
             val cap = capability
@@ -480,7 +479,7 @@ class PinnedConversationShortcutsTest {
     /** Opted-out publication reveals neither a title nor avatar while keeping an exact account/group intent. */
     @Test
     fun privacyDisabledRequestUsesGenericPresentation() =
-        runTest {
+        runBlocking {
             NotificationPreviewPreferences.setEnabled(context, false) { true }
             val platform = PinnedShortcutTestPlatform(context)
             val cap = capability

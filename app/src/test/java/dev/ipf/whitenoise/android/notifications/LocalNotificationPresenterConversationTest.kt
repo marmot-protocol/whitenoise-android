@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.share.ShareShortcutTarget
 import dev.ipf.whitenoise.android.share.buildShareShortcut
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -38,7 +37,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun firstPrivatePictureRefreshesAnOrdinaryPublishedShortcut() =
-        runTest {
+        runBlocking {
             presenter =
                 LocalNotificationPresenter(
                     context = context,
@@ -81,7 +80,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun privateContactPixelsWinAndClearSilentlyRefreshesExistingCards() =
-        runTest {
+        runBlocking {
             var pixels: Bitmap? = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
             val public = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
             presenter =
@@ -146,7 +145,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun privateContactDoesNotReplaceTheGroupShortcutImage() =
-        runTest {
+        runBlocking {
             val private = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
             val group = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
             presenter =

@@ -10,7 +10,6 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -170,7 +169,7 @@ class ProfileNotificationPresenterTest {
     /** A settings change while a first post is queued wins at the final platform write. */
     @Test
     fun profileMutedAfterRegistrationCannotPublish() =
-        runTest {
+        runBlocking {
             ConversationCardPostSynchronizer.testHook =
                 object : ConversationCardTestHook {
                     override fun onBarrier(
@@ -200,7 +199,7 @@ class ProfileNotificationPresenterTest {
     /** Category and group changes after channel selection still win at the final platform write. */
     @Test
     fun actorCategoryDisabledAtFinalWriteCannotUseTheProfileChannel() =
-        runTest {
+        runBlocking {
             for (trigger in listOf(
                 NotificationTriggerFfi.GROUP_INVITE,
                 NotificationTriggerFfi.MADE_ADMIN,
@@ -280,7 +279,7 @@ class ProfileNotificationPresenterTest {
     /** Rename refreshes channel labels even with no visible card, without touching Android-owned alert settings. */
     @Test
     fun nicknameRefreshChangesChannelLabelsWithoutRepostingOrChangingAlertSettings() =
-        runTest {
+        runBlocking {
             val id = customize(alice)
             val before = manager.getNotificationChannel(id)
             presenter.refreshContactSenderName("personal", alice, "New private nickname")
