@@ -2513,6 +2513,15 @@
     <string name="profile_actions">Действия с профилем</string>
     <string name="group_actions">Действия с группой</string>
     <string name="remove_from_group">Удалить из группы</string>
+    <string name="resync_member">Синхронизировать заново</string>
+    <string name="resync_member_title">Синхронизировать %1$s заново?</string>
+    <string name="resync_member_explanation">Удаляет и снова приглашает %1$s, чтобы приложение снова получало новые сообщения. Приглашение нужно будет принять.</string>
+    <string name="resync_member_confirm">Синхронизировать</string>
+    <string name="resync_member_unchanged">Ничего не изменилось. Попробуйте позже.</string>
+    <string name="toast_couldnt_resync_member">Не удалось синхронизировать участника заново</string>
+    <string name="toast_resync_member_sending">Отправка нового приглашения. Его нужно будет принять.</string>
+    <string name="toast_resync_member_partial">Снова добавлен на %1$d из %2$d устройств</string>
+    <string name="toast_resync_member_not_readded">Удален, но еще не добавлен снова</string>
     <string name="make_admin_question">Назначить %1$s администратором?</string>
     <string name="remove_admin_question">Отозвать права администратора у %1$s?</string>
     <string name="remove_member_question">Удалить %1$s из группы?</string>

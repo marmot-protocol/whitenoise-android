@@ -2500,6 +2500,15 @@
     <string name="profile_actions">Profiilin toiminnot</string>
     <string name="group_actions">Ryhmän toiminnot</string>
     <string name="remove_from_group">Poista ryhmästä</string>
+    <string name="resync_member">Synkronoi jäsen uudelleen</string>
+    <string name="resync_member_title">Synkronoidaanko %1$s uudelleen?</string>
+    <string name="resync_member_explanation">Poistaa käyttäjän %1$s ja kutsuu hänet uudelleen, jotta hänen sovelluksensa saa taas uusia viestejä. Hänen täytyy hyväksyä kutsu.</string>
+    <string name="resync_member_confirm">Synkronoi uudelleen</string>
+    <string name="resync_member_unchanged">Mitään ei muutettu. Yritä myöhemmin uudelleen.</string>
+    <string name="toast_couldnt_resync_member">Jäsentä ei voitu synkronoida uudelleen</string>
+    <string name="toast_resync_member_sending">Uutta kutsua lähetetään. Kutsu täytyy hyväksyä.</string>
+    <string name="toast_resync_member_partial">Lisätty takaisin %1$d/%2$d laitteelle</string>
+    <string name="toast_resync_member_not_readded">Poistettu, mutta ei vielä lisätty takaisin</string>
     <string name="make_admin_question">Nimitetäänkö %1$s ylläpitäjäksi?</string>
     <string name="remove_admin_question">Poistetaanko käyttäjän %1$s ylläpitäjän oikeudet?</string>
     <string name="remove_member_question">Poistetaanko %1$s ryhmästä?</string>

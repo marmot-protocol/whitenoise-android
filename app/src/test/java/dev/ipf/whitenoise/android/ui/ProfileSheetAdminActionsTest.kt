@@ -110,4 +110,61 @@ class ProfileSheetAdminActionsTest {
             ),
         )
     }
+
+    @Test
+    fun resyncSitsBeforeRemoveForAdminViewer() {
+        assertEquals(
+            listOf(
+                GroupMemberMenuAction.RevokeAdmin,
+                GroupMemberMenuAction.ResyncMember,
+                GroupMemberMenuAction.RemoveMember,
+            ),
+            profileSheetAdminActions(
+                viewerIsMember = true,
+                viewerIsAdmin = true,
+                targetIsMember = true,
+                targetIsSelf = false,
+                targetIsAdmin = true,
+                canResync = true,
+            ),
+        )
+    }
+
+    @Test
+    fun resyncNeverReachesSelfNonAdminOrNonMember() {
+        val cases =
+            listOf(
+                Triple(true, false, false), // self
+                Triple(false, true, false), // viewer not admin
+                Triple(false, false, true), // target not a member
+            )
+        cases.forEach { (targetIsSelf, viewerNotAdmin, targetNotMember) ->
+            assertFalse(
+                GroupMemberMenuAction.ResyncMember in
+                    profileSheetAdminActions(
+                        viewerIsMember = true,
+                        viewerIsAdmin = !viewerNotAdmin,
+                        targetIsMember = !targetNotMember,
+                        targetIsSelf = targetIsSelf,
+                        targetIsAdmin = false,
+                        canResync = true,
+                    ),
+            )
+        }
+    }
+
+    @Test
+    fun resyncHiddenWhenControllerCannotResync() {
+        assertEquals(
+            listOf(GroupMemberMenuAction.GrantAdmin, GroupMemberMenuAction.RemoveMember),
+            profileSheetAdminActions(
+                viewerIsMember = true,
+                viewerIsAdmin = true,
+                targetIsMember = true,
+                targetIsSelf = false,
+                targetIsAdmin = false,
+                canResync = false,
+            ),
+        )
+    }
 }

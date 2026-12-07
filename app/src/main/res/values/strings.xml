@@ -2606,6 +2606,15 @@
     <string name="profile_actions">Profile actions</string>
     <string name="group_actions">Group actions</string>
     <string name="remove_from_group">Remove from group</string>
+    <string name="resync_member">Re-sync member</string>
+    <string name="resync_member_title">Re-sync %1$s?</string>
+    <string name="resync_member_explanation">Removes and re-invites %1$s so their app gets new messages again. They\'ll need to accept.</string>
+    <string name="resync_member_confirm">Re-sync</string>
+    <string name="resync_member_unchanged">Nothing changed. Try again later.</string>
+    <string name="toast_couldnt_resync_member">Couldn\'t re-sync member</string>
+    <string name="toast_resync_member_sending">Sending new invitation. They\'ll need to accept.</string>
+    <string name="toast_resync_member_partial">Added back on %1$d of %2$d devices</string>
+    <string name="toast_resync_member_not_readded">Removed, but not added back yet</string>
     <string name="make_admin_question">Make %1$s an admin?</string>
     <string name="remove_admin_question">Remove %1$s as an admin?</string>
     <string name="remove_member_question">Remove %1$s from the group?</string>

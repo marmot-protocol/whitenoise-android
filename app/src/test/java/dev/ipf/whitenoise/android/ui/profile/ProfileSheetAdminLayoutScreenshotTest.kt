@@ -5,10 +5,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.group.GroupMemberMenuAction
@@ -65,16 +67,49 @@ class ProfileSheetAdminLayoutScreenshotTest {
             fontScale = 2f,
         )
 
+    @Test
+    fun resyncNonAdmin() =
+        capture(
+            name = "profile_sheet_admin_layout_resync_non_admin_dark",
+            actions = resyncActions(GroupMemberMenuAction.GrantAdmin),
+        )
+
+    @Test
+    fun resyncAdminLight() =
+        capture(
+            name = "profile_sheet_admin_layout_resync_admin_light",
+            actions = resyncActions(GroupMemberMenuAction.RevokeAdmin),
+            darkTheme = false,
+        )
+
+    @Test
+    fun pendingResyncRtlAtLargeFontScale() =
+        capture(
+            name = "profile_sheet_admin_layout_pending_resync_rtl_large_font_dark",
+            actions = resyncActions(GroupMemberMenuAction.GrantAdmin),
+            pendingAction = GroupMemberMenuAction.ResyncMember,
+            fontScale = 2f,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+
+    private fun resyncActions(roleAction: GroupMemberMenuAction) =
+        listOf(roleAction, GroupMemberMenuAction.ResyncMember, GroupMemberMenuAction.RemoveMember)
+
     private fun capture(
         name: String,
         actions: List<GroupMemberMenuAction>,
         pendingAction: GroupMemberMenuAction? = null,
         fontScale: Float = 1f,
+        darkTheme: Boolean = true,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
+            WhiteNoiseTheme(darkTheme = darkTheme) {
                 val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, fontScale),
+                    LocalLayoutDirection provides layoutDirection,
+                ) {
                     Surface(modifier = Modifier.width(320.dp).testTag(SCREENSHOT_TAG)) {
                         ProfileSheetAdminActionRows(
                             actions = actions,

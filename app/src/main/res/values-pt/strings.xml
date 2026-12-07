@@ -2410,6 +2410,15 @@
     <string name="profile_actions">Ações do perfil</string>
     <string name="group_actions">Ações do grupo</string>
     <string name="remove_from_group">Remover do grupo</string>
+    <string name="resync_member">Ressincronizar membro</string>
+    <string name="resync_member_title">Ressincronizar %1$s?</string>
+    <string name="resync_member_explanation">Remove e convida %1$s de novo para que o app volte a receber novas mensagens. Será preciso aceitar.</string>
+    <string name="resync_member_confirm">Ressincronizar</string>
+    <string name="resync_member_unchanged">Nada foi alterado. Tente novamente mais tarde.</string>
+    <string name="toast_couldnt_resync_member">Não foi possível ressincronizar o membro</string>
+    <string name="toast_resync_member_sending">Enviando novo convite. Será preciso aceitá-lo.</string>
+    <string name="toast_resync_member_partial">Adicionado de novo em %1$d de %2$d dispositivos</string>
+    <string name="toast_resync_member_not_readded">Removido, mas ainda não adicionado de novo</string>
     <string name="make_admin_question">Tornar %1$s admin?</string>
     <string name="remove_admin_question">Remover %1$s como admin?</string>
     <string name="remove_member_question">Remover %1$s do grupo?</string>

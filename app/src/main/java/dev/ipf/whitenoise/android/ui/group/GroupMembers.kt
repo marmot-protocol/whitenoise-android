@@ -57,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 internal enum class GroupMemberMenuAction {
     GrantAdmin,
     RevokeAdmin,
+    ResyncMember,
     RemoveMember,
     StepDownAsAdmin,
 }

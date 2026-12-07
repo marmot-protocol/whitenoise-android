@@ -2403,6 +2403,15 @@
     <string name="profile_actions">Profil işlemleri</string>
     <string name="group_actions">Grup işlemleri</string>
     <string name="remove_from_group">Gruptan çıkar</string>
+    <string name="resync_member">Üyeyi yeniden eşitle</string>
+    <string name="resync_member_title">%1$s yeniden eşitlensin mi?</string>
+    <string name="resync_member_explanation">%1$s kişisini çıkarıp yeniden davet eder, böylece uygulaması yeniden yeni mesajlar alır. Daveti kabul etmesi gerekir.</string>
+    <string name="resync_member_confirm">Yeniden eşitle</string>
+    <string name="resync_member_unchanged">Hiçbir şey değişmedi. Daha sonra tekrar deneyin.</string>
+    <string name="toast_couldnt_resync_member">Üye yeniden eşitlenemedi</string>
+    <string name="toast_resync_member_sending">Yeni davet gönderiliyor. Kabul edilmesi gerekecek.</string>
+    <string name="toast_resync_member_partial">%2$d cihazdan %1$d tanesine yeniden eklendi</string>
+    <string name="toast_resync_member_not_readded">Çıkarıldı, ancak henüz yeniden eklenmedi</string>
     <string name="make_admin_question">%1$s yönetici yapılsın mı?</string>
     <string name="remove_admin_question">%1$s yöneticilikten çıkarılsın mı?</string>
     <string name="remove_member_question">%1$s gruptan çıkarılsın mı?</string>

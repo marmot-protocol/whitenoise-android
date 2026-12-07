@@ -22,7 +22,9 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canResyncMembers
 import dev.ipf.whitenoise.android.state.removeMember
+import dev.ipf.whitenoise.android.state.resyncMember
 import dev.ipf.whitenoise.android.state.setMemberAdmin
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
@@ -36,13 +38,17 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 
-/** Group admin actions the viewer may take on this profile's member; empty when the target is not a member. */
+/**
+ * Group admin actions the viewer may take on this profile's member; empty when the target is not a member.
+ * [canResync] offers Re-sync member, before Remove, only where removal is offered too.
+ */
 internal fun profileSheetAdminActions(
     viewerIsMember: Boolean,
     viewerIsAdmin: Boolean,
     targetIsMember: Boolean,
     targetIsSelf: Boolean,
     targetIsAdmin: Boolean,
+    canResync: Boolean = false,
 ): List<GroupMemberMenuAction> {
     if (!targetIsMember) return emptyList()
     return groupMemberMenuActions(
@@ -51,6 +57,13 @@ internal fun profileSheetAdminActions(
         targetIsSelf = targetIsSelf,
         targetIsAdmin = targetIsAdmin,
     ).filter { it != GroupMemberMenuAction.StepDownAsAdmin }
+        .flatMap { action ->
+            if (canResync && action == GroupMemberMenuAction.RemoveMember) {
+                listOf(GroupMemberMenuAction.ResyncMember, action)
+            } else {
+                listOf(action)
+            }
+        }
 }
 
 /** Test tag for the profile sheet row that runs [action]. */
@@ -85,7 +98,7 @@ internal fun runProfileSheetAdminMutation(
 
 /**
  * The group-scoped half of a member profile: a labelled Group Actions section whose rows promote,
- * demote, or remove the member. Only an admin viewing someone else receives any [actions] at all.
+ * demote, re-sync or remove the member. Only an admin viewing someone else receives any [actions] at all.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -96,6 +109,7 @@ internal fun ProfileSheetAdminActionRows(
     onGrantAdmin: () -> Unit,
     onRevokeAdmin: () -> Unit,
     onRemoveMember: () -> Unit,
+    onResyncMember: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().testTag(PROFILE_SHEET_ADMIN_ACTIONS_TAG)) {
         SettingsSection(stringResource(R.string.group_actions))
@@ -124,6 +138,18 @@ internal fun ProfileSheetAdminActionRows(
                                 inProgress = pendingAction == action,
                                 enabled = !busy,
                                 onClick = onRevokeAdmin,
+                            )
+                        }
+                    GroupMemberMenuAction.ResyncMember ->
+                        row(action.name) { rowContext ->
+                            ProfileSheetAdminActionRow(
+                                context = rowContext,
+                                action = action,
+                                title = stringResource(R.string.resync_member),
+                                icon = R.drawable.ic_refresh,
+                                inProgress = pendingAction == action,
+                                enabled = !busy,
+                                onClick = onResyncMember,
                             )
                         }
                     GroupMemberMenuAction.RemoveMember ->
@@ -223,8 +249,7 @@ internal fun ProfileSheetAdminActions(
     // Keep the initiated action stable until its coroutine completes. Detailed
     // MDK state can land one frame before the local pending flag clears.
     var pendingAction by remember(controller, targetHex) { mutableStateOf<GroupMemberMenuAction?>(null) }
-    var confirmRemove by remember(controller, targetHex) { mutableStateOf(false) }
-    var confirmRoleChange by remember(controller, targetHex) { mutableStateOf<GroupMemberMenuAction?>(null) }
+    var confirming by remember(controller, targetHex) { mutableStateOf<GroupMemberMenuAction?>(null) }
     val targetMember =
         remember(controller.presentedMembers, targetHex) {
             controller.presentedMembers.firstOrNull { it.memberIdHex.equals(targetHex, ignoreCase = true) }
@@ -244,6 +269,7 @@ internal fun ProfileSheetAdminActions(
             targetIsMember = targetMember != null,
             targetIsSelf = targetIsSelf,
             targetIsAdmin = actionTargetIsAdmin,
+            canResync = controller.canResyncMembers(),
         )
     if (targetMember == null || actions.isEmpty()) return
 
@@ -278,9 +304,10 @@ internal fun ProfileSheetAdminActions(
         actions = actions,
         pendingAction = pendingAction,
         busy = busy,
-        onGrantAdmin = { if (isCurrent()) confirmRoleChange = GroupMemberMenuAction.GrantAdmin },
-        onRevokeAdmin = { if (isCurrent()) confirmRoleChange = GroupMemberMenuAction.RevokeAdmin },
-        onRemoveMember = { if (isCurrent()) confirmRemove = true },
+        onGrantAdmin = { if (isCurrent()) confirming = GroupMemberMenuAction.GrantAdmin },
+        onRevokeAdmin = { if (isCurrent()) confirming = GroupMemberMenuAction.RevokeAdmin },
+        onRemoveMember = { if (isCurrent()) confirming = GroupMemberMenuAction.RemoveMember },
+        onResyncMember = { if (isCurrent()) confirming = GroupMemberMenuAction.ResyncMember },
     )
 
     val groupAvatar = rememberConversationGroupAvatar(appState, controller)
@@ -298,45 +325,69 @@ internal fun ProfileSheetAdminActions(
             controller.memberDisplayName(targetMember),
             appState.npubForDisplay(targetHex),
         )
-    confirmRoleChange?.let { roleChange ->
-        val promoting = roleChange == GroupMemberMenuAction.GrantAdmin
+    confirming?.let { action ->
+        val copy = profileSheetConfirmCopy(action, reviewMember.displayName)
         ProfileSheetModerationConfirmDialog(
             appState = appState,
             group = reviewGroup,
             member = reviewMember,
             busy = busy,
-            title = stringResource(if (promoting) R.string.make_admin else R.string.remove_admin),
-            confirmLabel = stringResource(if (promoting) R.string.make_admin else R.string.remove_admin),
-            description = if (promoting) null else stringResource(R.string.group_action_revoke_explanation),
+            title = copy.title,
+            confirmLabel = copy.confirmLabel,
+            description = copy.description,
             onConfirm = {
-                confirmRoleChange = null
-                runMutation(roleChange) {
-                    controller.setMemberAdmin(targetMember, admin = promoting)
+                confirming = null
+                runMutation(action) {
+                    when (action) {
+                        GroupMemberMenuAction.GrantAdmin -> controller.setMemberAdmin(targetMember, admin = true)
+                        GroupMemberMenuAction.RevokeAdmin -> controller.setMemberAdmin(targetMember, admin = false)
+                        GroupMemberMenuAction.ResyncMember -> controller.resyncMember(targetMember)
+                        GroupMemberMenuAction.RemoveMember -> controller.removeMember(targetMember)
+                        GroupMemberMenuAction.StepDownAsAdmin -> Unit
+                    }
                 }
             },
-            onDismiss = { confirmRoleChange = null },
-        )
-    }
-
-    if (confirmRemove) {
-        ProfileSheetModerationConfirmDialog(
-            appState = appState,
-            group = reviewGroup,
-            member = reviewMember,
-            busy = busy,
-            title = stringResource(R.string.remove_from_group),
-            confirmLabel = stringResource(R.string.remove_from_group),
-            onConfirm = {
-                confirmRemove = false
-                runMutation(GroupMemberMenuAction.RemoveMember) {
-                    controller.removeMember(targetMember)
-                }
-            },
-            onDismiss = { confirmRemove = false },
-            destructive = true,
+            onDismiss = { confirming = null },
+            destructive = action == GroupMemberMenuAction.RemoveMember,
         )
     }
 }
+
+/** The confirmation wording for one profile sheet moderation [action] on the member called [name]. */
+private data class ProfileSheetConfirmCopy(
+    val title: String,
+    val confirmLabel: String,
+    val description: String? = null,
+)
+
+@Composable
+private fun profileSheetConfirmCopy(
+    action: GroupMemberMenuAction,
+    name: String,
+): ProfileSheetConfirmCopy =
+    when (action) {
+        GroupMemberMenuAction.GrantAdmin ->
+            ProfileSheetConfirmCopy(stringResource(R.string.make_admin), stringResource(R.string.make_admin))
+        GroupMemberMenuAction.RevokeAdmin ->
+            ProfileSheetConfirmCopy(
+                stringResource(R.string.remove_admin),
+                stringResource(R.string.remove_admin),
+                stringResource(R.string.group_action_revoke_explanation),
+            )
+        GroupMemberMenuAction.ResyncMember ->
+            ProfileSheetConfirmCopy(
+                stringResource(R.string.resync_member_title, name),
+                stringResource(R.string.resync_member_confirm),
+                stringResource(R.string.resync_member_explanation, name),
+            )
+        GroupMemberMenuAction.RemoveMember,
+        GroupMemberMenuAction.StepDownAsAdmin,
+        ->
+            ProfileSheetConfirmCopy(
+                stringResource(R.string.remove_from_group),
+                stringResource(R.string.remove_from_group),
+            )
+    }
 
 /** Reviews the public member and destination before the existing scoped mutation runs. */
 @Composable

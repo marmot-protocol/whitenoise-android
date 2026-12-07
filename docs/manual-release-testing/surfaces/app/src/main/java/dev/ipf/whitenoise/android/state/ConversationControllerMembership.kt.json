@@ -122,14 +122,6 @@
         "test_ids": [
           "GRP-034"
         ]
-      },
-      {
-        "surface": "setting:toast_couldnt_add_members",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMembership.kt",
-        "anchor": "R.string.toast_couldnt_add_members",
-        "test_ids": [
-          "GRP-005"
-        ]
       }
     ],
     "source_coverage": [

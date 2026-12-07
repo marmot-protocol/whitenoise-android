@@ -84,6 +84,7 @@ internal fun ConversationController.presentAdminCommitOutcome(
 internal fun ConversationController.presentInviteFailure(
     throwable: Throwable,
     refs: List<String>,
+    @StringRes title: Int = R.string.toast_couldnt_add_members,
 ): Boolean {
     val rawMessage = throwable.message.orEmpty()
     return if (isDuplicateSignatureKeyError(rawMessage)) {
@@ -96,7 +97,7 @@ internal fun ConversationController.presentInviteFailure(
         val name = duplicateSignatureKeyDisplayName(refs, appState::displayName)
         val friendly = copy.couldntAddMemberDuplicate(name)
         recordMutationFailure(
-            R.string.toast_couldnt_add_members,
+            title,
             "GROUP_INVITE_DUPLICATE_MEMBER",
             throwable,
             AppText.Plain(friendly),
@@ -104,7 +105,7 @@ internal fun ConversationController.presentInviteFailure(
         false
     } else {
         recordMutationFailure(
-            R.string.toast_couldnt_add_members,
+            title,
             "GROUP_INVITE_MEMBER",
             throwable,
             inviteFailureDetail(
@@ -143,15 +144,14 @@ internal suspend fun ConversationController.publishInitialAdminInviteResult(
 internal fun ConversationController.presentInviteAccepted(
     skipped: AppText?,
     acceptance: InviteAcceptance,
+    presentation: InvitePresentation = InvitePresentation(),
 ) {
     val account = conversationAccountRef ?: return
     if (skipped == null) {
-        appState.presentConversationTransient(
-            account,
-            group.groupIdHex,
-            acceptance.singleInviteTitle(),
-            kind = acceptance.noticeKind(),
-        )
+        val notice =
+            presentation.sendingNotice?.takeIf { acceptance == InviteAcceptance.SENDING }?.invoke()
+                ?: InviteNotice(AppText.Resource(acceptance.singleInviteTitle()), acceptance.noticeKind())
+        appState.presentConversationTransient(account, group.groupIdHex, notice.title, kind = notice.kind)
     } else {
         appState.presentConversationTransient(
             account,

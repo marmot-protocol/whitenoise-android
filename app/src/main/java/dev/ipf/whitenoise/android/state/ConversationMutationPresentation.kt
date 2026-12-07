@@ -3,6 +3,10 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Main-confined, transient action presentation for one pinned conversation.
@@ -61,6 +65,7 @@ internal class ConversationMutationPresentation(
         defaultValue: T,
         block: suspend () -> T,
     ): T {
+        if (currentCoroutineContext()[ChainedAction]?.owner === this) return block()
         if (inFlight) return defaultValue
         inFlight = true
         return try {
@@ -68,5 +73,20 @@ internal class ConversationMutationPresentation(
         } finally {
             inFlight = false
         }
+    }
+
+    /**
+     * Admits [block] like [runIfIdle] and holds the admission for all of it, so actions it runs in turn join this
+     * one instead of being refused, and no other action can start between them.
+     */
+    suspend fun <T> runChainIfIdle(
+        defaultValue: T,
+        block: suspend () -> T,
+    ): T = runIfIdle(defaultValue) { withContext(ChainedAction(this)) { block() } }
+
+    private class ChainedAction(
+        val owner: ConversationMutationPresentation,
+    ) : AbstractCoroutineContextElement(ChainedAction) {
+        companion object Key : CoroutineContext.Key<ChainedAction>
     }
 }

@@ -17,7 +17,8 @@
         "anchor": "fun ProfileSheetAdminActionRows(",
         "test_ids": [
           "GRP-006",
-          "GRP-007"
+          "GRP-007",
+          "GRP-054"
         ]
       },
       {
@@ -25,7 +26,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
         "anchor": "fun ProfileSheetAdminActions(",
         "test_ids": [
-          "PRO-001"
+          "PRO-001",
+          "GRP-054"
         ]
       },
       {
@@ -34,7 +36,8 @@
         "anchor": "fun ProfileSheetModerationConfirmDialog(",
         "test_ids": [
           "ACC-007",
-          "GRP-034"
+          "GRP-034",
+          "GRP-054"
         ]
       }
     ],
@@ -101,6 +104,38 @@
         "anchor": "R.string.group_action_revoke_explanation",
         "test_ids": [
           "GRP-034"
+        ]
+      },
+      {
+        "surface": "string:resync_member",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
+        "anchor": "R.string.resync_member",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "string:resync_member_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
+        "anchor": "R.string.resync_member_title",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "string:resync_member_explanation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
+        "anchor": "R.string.resync_member_explanation",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "string:resync_member_confirm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
+        "anchor": "R.string.resync_member_confirm",
+        "test_ids": [
+          "GRP-054"
         ]
       }
     ],

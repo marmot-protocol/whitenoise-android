@@ -51,6 +51,14 @@
         "test_ids": [
           "GRP-050"
         ]
+      },
+      {
+        "surface": "Add member failure title: toast_couldnt_add_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteAcceptance.kt",
+        "anchor": "R.string.toast_couldnt_add_members",
+        "test_ids": [
+          "GRP-005"
+        ]
       }
     ]
   },

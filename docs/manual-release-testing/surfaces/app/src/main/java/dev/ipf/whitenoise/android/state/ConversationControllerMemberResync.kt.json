@@ -1,0 +1,49 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberResync.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Re-sync member result: toast_couldnt_resync_member",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberResync.kt",
+        "anchor": "R.string.toast_couldnt_resync_member",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "Re-sync member result: resync_member_unchanged",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberResync.kt",
+        "anchor": "R.string.resync_member_unchanged",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "Re-sync member result: toast_resync_member_sending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberResync.kt",
+        "anchor": "R.string.toast_resync_member_sending",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "Re-sync member result: toast_resync_member_partial",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberResync.kt",
+        "anchor": "R.string.toast_resync_member_partial",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "Re-sync member result: toast_resync_member_not_readded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberResync.kt",
+        "anchor": "R.string.toast_resync_member_not_readded",
+        "test_ids": [
+          "GRP-054"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
