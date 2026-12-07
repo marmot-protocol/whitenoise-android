@@ -97,6 +97,7 @@ internal class OffWindowActionFixture(
                 activeAccountRef = ACTION_ACCOUNT,
                 initialMarmotRuntime = AppMarmotRuntime("unread-actions-test", native()),
                 marmotIoDispatcher = ioDispatcher,
+                notificationCardCancellationDispatcher = StandardTestDispatcher(scope.testScheduler),
             )
         state.liveSubscriptionOverrides.chatList =
             ChatListLiveSubscriptions(

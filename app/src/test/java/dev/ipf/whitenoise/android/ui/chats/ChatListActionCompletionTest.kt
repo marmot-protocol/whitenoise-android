@@ -41,7 +41,7 @@ class ChatListActionCompletionTest {
             withFixture { scope, fixture ->
                 val present = AtomicBoolean(true)
                 val owner = fixture.controller.captureChatListActionOwner(present::get)!!
-                val item = fixture.controller.resolveChatListActionItem(ACTION_TARGET, owner)!!
+                val item = scope.now { fixture.controller.resolveChatListActionItem(ACTION_TARGET, owner) }!!
                 val result = scope.async(start = CoroutineStart.UNDISPATCHED) { command.commit(fixture, item, owner) }
                 assertTrue("the IO dispatcher must still hold the unstarted command", fixture.calls.isEmpty())
                 present.set(false)
@@ -64,7 +64,7 @@ class ChatListActionCompletionTest {
                     }
                 scope.testScheduler.runCurrent()
                 assertTrue("the archive command must be admitted", entered.isCompleted)
-                retire(fixture, retirement, present)
+                retire(scope, fixture, retirement, present)
                 release.complete(Unit)
                 assertEquals(if (retirement == Retirement.PRESENTATION) 1 else 0, scope.complete(result))
                 assertTrue("the admitted native command committed", fixture.row.get().archived)
@@ -103,7 +103,7 @@ class ChatListActionCompletionTest {
                     val present = AtomicBoolean(true)
                     val owner = fixture.controller.captureChatListActionOwner(present::get)!!
                     val committed = AtomicInteger()
-                    fixture.duringNative = { retire(fixture, retirement, present) }
+                    fixture.duringNative = { retire(scope, fixture, retirement, present) }
                     fixture.state.setConversationMuted(
                         ACTION_TARGET,
                         muted,
@@ -152,10 +152,10 @@ class ChatListActionCompletionTest {
             withFixture { scope, fixture ->
                 val present = AtomicBoolean(true)
                 val owner = fixture.controller.captureChatListActionOwner(present::get)!!
-                val item = fixture.controller.resolveChatListActionItem(ACTION_TARGET, owner)!!
+                val item = scope.now { fixture.controller.resolveChatListActionItem(ACTION_TARGET, owner) }!!
                 var before = Long.MAX_VALUE
                 fixture.duringNative = {
-                    retire(fixture, retirement, present)
+                    retire(scope, fixture, retirement, present)
                     ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
                     before = fixture.controller.forwardTargetsRevision
                 }
@@ -178,47 +178,52 @@ class ChatListActionCompletionTest {
     }
 
     private fun retire(
+        scope: TestScope,
         fixture: OffWindowActionFixture,
         retirement: Retirement,
         present: AtomicBoolean,
-    ) = when (retirement) {
-        Retirement.PRESENTATION -> present.set(false)
-        Retirement.ACCOUNT -> fixture.replaceAccount()
-        Retirement.RUNTIME -> fixture.replaceRuntimeGeneration()
-        Retirement.BINDING -> fixture.controller.bind(null)
+    ) {
+        when (retirement) {
+            Retirement.PRESENTATION -> present.set(false)
+            Retirement.ACCOUNT -> fixture.replaceAccount()
+            Retirement.RUNTIME -> fixture.replaceRuntimeGeneration()
+            Retirement.BINDING -> scope.now { fixture.controller.bind(null) }
+        }
     }
 
     /** Runs [block] against a fresh fixture whose IO turns run only on its own test scheduler, then drains it. */
     private fun withFixture(block: (TestScope, OffWindowActionFixture) -> Unit) {
         val scope = TestScope()
         val fixture = OffWindowActionFixture(scope)
+        val job = fixture.state.mutationsScope.coroutineContext[Job]!!
         try {
             block(scope, fixture)
         } finally {
             fixture.releaseArchive?.complete(Unit)
             fixture.state.mutationsScope.cancel()
-            val job = fixture.state.mutationsScope.coroutineContext[Job]!!
-            try {
-                drainUntil(scope) { job.isCompleted }
-                assertTrue("AppState mutation jobs must drain", job.isCompleted)
-            } finally {
-                fixture.controller.onCleared()
-                scope.cancel()
-            }
+            drainUntil(scope) { job.isCompleted }
+            fixture.controller.onCleared()
+            scope.cancel()
         }
+        assertTrue("AppState mutation jobs must drain: ${job.children.toList()}", job.isCompleted)
     }
 
-    /** Alternates IO turns and Android Main until [done], within a fixed number of turns. */
+    /** Advances the IO scheduler and Android Main together until [done], within a fixed virtual-time budget. */
     private fun drainUntil(
         scope: TestScope,
         done: () -> Boolean,
     ) {
         repeat(DRAIN_TURNS) {
             if (done()) return
+            scope.testScheduler.advanceTimeBy(DRAIN_STEP_MILLIS)
             scope.testScheduler.runCurrent()
-            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
+            ShadowLooper.idleMainLooper(DRAIN_STEP_MILLIS, TimeUnit.MILLISECONDS)
         }
     }
+
+    /** Starts [block] on this scope and runs the IO turns it needs. */
+    private fun <T> TestScope.now(block: suspend () -> T): T =
+        complete(async(start = CoroutineStart.UNDISPATCHED) { block() })
 
     /** Runs the IO turns the command needs and returns its result. */
     private fun <T> TestScope.complete(result: Deferred<T>): T {
@@ -256,6 +261,7 @@ class ChatListActionCompletionTest {
     }
 
     private companion object {
-        const val DRAIN_TURNS = 50
+        const val DRAIN_TURNS = 250
+        const val DRAIN_STEP_MILLIS = 20L
     }
 }
