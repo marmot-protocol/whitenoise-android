@@ -120,13 +120,15 @@ internal class VoiceDraftAccountTeardownTest : ExternalSignerSignOutFixture() {
 
         /**
          * Lets the recovery's read finish with an unreadable index. If no recovery ever opened the pipe, opens its
-         * read end here so the writer thread is not left blocked.
+         * read end on a daemon thread so the writer is not left blocked, and the opener cannot block this one if the
+         * writer has already closed. Every wait here is bounded.
          */
         fun release() {
             if (released.count == 0L) return
             released.countDown()
-            if (!isOpened) runCatching { FileInputStream(pipe).close() }
+            val reader = thread(isDaemon = true) { if (!isOpened) runCatching { FileInputStream(pipe).close() } }
             writer.join(SIGNAL_TIMEOUT_MILLIS)
+            reader.join(SIGNAL_TIMEOUT_MILLIS)
         }
     }
 
