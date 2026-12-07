@@ -738,6 +738,7 @@ class AppStateSendLockCoverageTest {
         require(braceStart >= 0) { "Missing body for $functionName" }
         val body = source.kotlinBlockFrom(braceStart, "function $functionName")
         return if (includeDeclaration) source.substring(start, braceStart) + body else body
+    }
 
     internal fun controllerFunctionBody(
         functionName: String,
@@ -759,6 +760,7 @@ class AppStateSendLockCoverageTest {
         val braceStart = source.indexOf('{', start)
         require(braceStart >= 0) { "Missing body for $functionName" }
         return source.kotlinBlockFrom(braceStart, "function $functionName")
+    }
 
     internal fun controllersSource(): File =
         listOf(
@@ -875,4 +877,5 @@ class AppStateSendLockCoverageTest {
         }
 
         error("Unterminated block for $description")
+    }
 }

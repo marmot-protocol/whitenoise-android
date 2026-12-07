@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import kotlin.coroutines.cancellation.CancellationException
 
+@Suppress("LargeClass") // Cache lifecycle scenarios share one disk fixture; split by topic from a larger suite.
 internal class DiskByteCacheTest : DiskByteCacheTestBase() {
     @Test
     fun memoizedFileNamesAreDroppedByClear() {

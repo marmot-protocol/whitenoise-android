@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
+@Suppress("LargeClass") // Publication races share one cache-directory fixture and parked-thread helpers.
 class AttachmentCachePublicationTest {
     private lateinit var dir: File
 

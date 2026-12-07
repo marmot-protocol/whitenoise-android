@@ -127,7 +127,7 @@ class AvStreamSourceOwnershipTest {
     }
 
     // Source acquisition, account retirement and synthetic capability teardown share one fixture.
-    @Suppress("LongMethod")
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
     private fun exercise(
         staged: Boolean,
         fails: Boolean,
