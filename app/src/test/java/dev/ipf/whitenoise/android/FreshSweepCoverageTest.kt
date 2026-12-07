@@ -208,16 +208,16 @@ class FreshSweepCoverageTest {
         assertTrue(resolver.contains("diagnostic?.failed(DmCreationPhase.RECIPIENTS, throwable)"))
         assertTrue(resolver.contains("throwable.rethrowIfCancellation()"))
         assertTrue(resolver.contains("recordMutationFailure("))
+        val failureTitle = "presentation.failureTitle"
         assertTrue(
             invite.contains(
-                "resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: " +
-                    "return@withMutationLockResult false",
+                "resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve, $failureTitle)\n" +
+                    "                    ?: return@withMutationLockResult false",
             ),
         )
-        assertTrue(
-            invite.contains("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve) ?: return@track false"),
-        )
-        val adminResolution = invite.indexOf("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve)")
+        val adminRefs = "resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve, $failureTitle)"
+        assertTrue(invite.contains("$adminRefs\n                        ?: return@track false"))
+        val adminResolution = invite.indexOf(adminRefs)
         val recipientSuccess = "DmCreationPhase.RECIPIENTS, DmCreationOutcome.SUCCESS"
         val acceptedRecipients = invite.indexOf(recipientSuccess, adminResolution)
         assertTrue(adminResolution >= 0)
