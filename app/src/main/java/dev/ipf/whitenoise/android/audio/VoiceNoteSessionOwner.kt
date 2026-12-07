@@ -62,6 +62,9 @@ internal class VoiceNoteSessionOwner(
     /** Chats whose recovery is still on disk: they cannot record yet, and eviction reads their draft as unknown. */
     private val recoveries = mutableStateMapOf<VoiceNoteKey, PendingRecovery>()
 
+    /** The draft each chat's recovery published: it existed before this process, so it is not a new capture. */
+    private val restoredFiles = mutableMapOf<VoiceNoteKey, File>()
+
     /** Chat directories holding an earlier process's draft; null until the current index load publishes. */
     private var persisted by mutableStateOf<Set<String>?>(null)
     private var indexLoad: Job? = null
@@ -157,16 +160,30 @@ internal class VoiceNoteSessionOwner(
         return recorder?.isFinalizing == true || activity(key) != VoiceNoteActivity.None || persistedDraft(key) == null
     }
 
-    /** Captures the current recorder, start request and saved take so a delayed eviction cannot retire a newer one. */
+    /**
+     * Captures the current recorder, start request and saved take so a delayed eviction cannot retire a newer one. A
+     * recovery pending at capture may later publish the chat's existing draft; that is the same take, not a newer one.
+     */
     fun captureTargetIsCurrent(key: VoiceNoteKey): () -> Boolean {
         val recorder = controllers[key]
         val generation = recorder?.captureGeneration
         val file = drafts[key]?.file
+        val recovering = key in recoveries
         return {
             controllers[key] === recorder &&
                 recorder?.captureGeneration == generation &&
-                drafts[key]?.file == file
+                savedTakeIsCurrent(key, file, recovering)
         }
+    }
+
+    /** The saved take is still [file], or a recovery pending at capture has since published the chat's old draft. */
+    private fun savedTakeIsCurrent(
+        key: VoiceNoteKey,
+        file: File?,
+        recovering: Boolean,
+    ): Boolean {
+        val current = drafts[key]?.file
+        return current == file || (recovering && file == null && current == restoredFiles[key])
     }
 
     /** Commits Discard for exactly the published draft [file] before clearing its presentation. */
@@ -203,6 +220,7 @@ internal class VoiceNoteSessionOwner(
     /** Deletes only this account's saved takes after it has been removed. */
     fun purgeAccountDrafts(accountRef: String): Boolean {
         recoveries.keys.filter { it.accountRef == accountRef }.forEach(::supersedeRecovery)
+        restoredFiles.keys.removeAll { it.accountRef == accountRef }
         drafts.keys.removeAll { it.accountRef == accountRef }
         lost.removeAll { it.accountRef == accountRef }
         return store.purgeAccount(accountRef).also { reloadDraftIndex() }
@@ -218,6 +236,7 @@ internal class VoiceNoteSessionOwner(
         if (key in permissionRequests) bindingVersions[key] = bindingVersion(key) + 1
         forget(key)
         supersedeRecovery(key)
+        restoredFiles.remove(key)
         drafts.remove(key)
         lost.remove(key)
         recovered.add(key)
@@ -306,7 +325,10 @@ internal class VoiceNoteSessionOwner(
                 }
             if (!pending.stale) {
                 when (recovery) {
-                    is VoiceDraftRecovery.Ready -> drafts[key] = recovery.draft
+                    is VoiceDraftRecovery.Ready -> {
+                        restoredFiles[key] = recovery.draft.file
+                        drafts[key] = recovery.draft
+                    }
                     VoiceDraftRecovery.Lost -> lost += key
                     VoiceDraftRecovery.None -> Unit
                 }

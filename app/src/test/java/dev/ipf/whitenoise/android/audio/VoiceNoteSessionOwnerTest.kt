@@ -478,6 +478,29 @@ class VoiceNoteSessionOwnerTest {
             }
         }
 
+    /** Publishing a recovered draft is not a new capture: an eviction guard taken before or after it stays current. */
+    @Test
+    fun publishingTheRecoveredDraftKeepsEvictionGuardsCurrent() =
+        runTest {
+            val draft = leaveDraft(chat)
+            val io = HeldDispatcher()
+            val restarted = Fixture(this, io = io)
+            val recorder = restarted.owner.bind(chat) { true }
+            runCurrent()
+            val takenDuringRecovery = restarted.owner.captureTargetIsCurrent(chat)
+            loadIndex(io)
+            val takenAfterPublish = restarted.owner.captureTargetIsCurrent(chat)
+
+            assertEquals(draft, restarted.owner.draft(chat))
+            assertTrue("publishing the restored draft invalidated a guard", takenDuringRecovery())
+            assertTrue(takenAfterPublish())
+            assertTrue(restarted.owner.consume(chat, draft.file))
+            assertTrue(recorder.start())
+            assertFalse("a new recording must invalidate the guard", takenDuringRecovery())
+            assertFalse(takenAfterPublish())
+            restarted.release()
+        }
+
     /** Discard removes only the draft the owner has published, never a file it has not shown in review. */
     @Test
     fun discardRemovesOnlyThePublishedDraft() =
