@@ -27,7 +27,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendLimits
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -76,6 +75,8 @@ import java.util.zip.ZipOutputStream
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DocumentUploadPrivacyCoverageTest {
+    private var fileSeq = 0
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val text = "Meeting notes: bring the WNPrivate agenda and the Ghostscript manual.\n".toByteArray()
 
@@ -363,7 +364,7 @@ class DocumentUploadPrivacyCoverageTest {
     /** A tagged PDF shared into the app is imported to a private file and read through Files clean. */
     @Test
     fun incomingSharedPdfIsCleaned() =
-        runBlocking {
+        runTest {
             val source = fixture("ghostscript")
             val files = PrivateShareFiles(context)
             val importer =
@@ -573,7 +574,7 @@ class DocumentUploadPrivacyCoverageTest {
         bytes: ByteArray,
         declaredSize: Long,
     ): Uri {
-        val file = File(context.cacheDir, "provider-${System.nanoTime()}-$name").apply { writeBytes(bytes) }
+        val file = File(context.cacheDir, "provider-${fileSeq++}-$name").apply { writeBytes(bytes) }
         ScriptedPickProvider.picks[name] = ScriptedPick(file, mediaType, declaredSize)
         return Uri.parse("content://$AUTHORITY/$name")
     }

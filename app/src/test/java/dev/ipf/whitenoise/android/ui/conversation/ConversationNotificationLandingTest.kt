@@ -729,7 +729,6 @@ class ConversationNotificationLandingTest {
             repeat(SETTLE_PUMPS) {
                 composeRule.waitForIdle()
                 ShadowLooper.idleMainLooper()
-                Thread.sleep(POLL_MILLIS)
             }
             composeRule.waitForIdle()
         }

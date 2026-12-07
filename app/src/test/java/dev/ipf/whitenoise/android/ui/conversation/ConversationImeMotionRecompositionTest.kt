@@ -295,7 +295,6 @@ class ConversationImeMotionRecompositionTest {
     private fun settleCompositions() {
         var quiet = 0
         repeat(MAX_SETTLE_FRAMES) {
-            Thread.sleep(SETTLE_PAUSE_MS)
             val runs =
                 countCompositions {
                     composeRule.runOnIdle { }
@@ -352,6 +351,5 @@ class ConversationImeMotionRecompositionTest {
         const val ANIMATION_MS = 250L
         const val QUIET_FRAMES = 4
         const val MAX_SETTLE_FRAMES = 80
-        const val SETTLE_PAUSE_MS = 25L
     }
 }

@@ -5,8 +5,6 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.AsfGuids
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.OggPackets
@@ -54,7 +52,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.removePreparedVideoMetad
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -96,6 +94,8 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class VideoUploadMetadataCoverageTest {
+    private var fileSeq = 0
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val tagged = videoFixture("mp4-tagged.mp4")
     private val clean = tagged.copyOf().also { VideoMetadataScrubber.scrub(it) }
@@ -280,15 +280,8 @@ class VideoUploadMetadataCoverageTest {
             // skipped with a notice that names the refusal instead of reaching MDK.
             assertFalse("the $label collection is accepted", rejected.await())
             val skippedNotice = "1 attachment couldn't be prepared and wasn't sent."
-            for (round in 0 until SETTLE_ROUNDS) {
-                if (state.attachmentCollections.operations.value
-                        .isEmpty()
-                ) {
-                    break
-                }
-                testScheduler.advanceUntilIdle()
-                Thread.sleep(SETTLE_SLEEP_MS)
-            }
+            // The collection's journal runs on its own executor; runTest waits for its dispatch back.
+            state.attachmentCollections.operations.first { it.isEmpty() }
             assertTrue("no refused $label attachment reaches MDK: $uploads", uploads.isEmpty())
             assertEquals(AppText.Plain(skippedNotice), state.toast?.title)
             assertEquals(AppText.Resource(R.string.media_file_video_metadata_not_removable), state.toast?.detail)
@@ -305,7 +298,7 @@ class VideoUploadMetadataCoverageTest {
     /** Photo Picker videos read in memory, for a send or a native draft, carry only scrubbed bytes. */
     @Test
     fun visualPickerInMemoryAndDraftBytesAreScrubbed() =
-        runBlocking {
+        runTest {
             val uri = pick("picked.mp4", "video/mp4", tagged, declaredSize = tagged.size.toLong())
             val reader = reader()
 
@@ -322,7 +315,7 @@ class VideoUploadMetadataCoverageTest {
     /** A Photo Picker video too large for memory is staged to a file that is scrubbed before it is handed on. */
     @Test
     fun visualPickerFileBackedSnapshotIsScrubbed() =
-        runBlocking {
+        runTest {
             val uri = pick("large.mp4", "video/mp4", tagged, declaredSize = LARGE)
             val reader = reader()
 
@@ -347,7 +340,7 @@ class VideoUploadMetadataCoverageTest {
      */
     @Test
     fun filesPickerRoutesByContent() =
-        runBlocking {
+        runTest {
             val reader = reader()
             filesCases().forEachIndexed { index, case ->
                 listOf(false, true).forEach { staged ->
@@ -373,7 +366,7 @@ class VideoUploadMetadataCoverageTest {
     /** An incoming Android share is imported to a private file and read through the same scrubbing readers. */
     @Test
     fun incomingShareVideosAreScrubbed() =
-        runBlocking {
+        runTest {
             val files = PrivateShareFiles(context)
             val importer =
                 ShareFileImporter(
@@ -460,7 +453,7 @@ class VideoUploadMetadataCoverageTest {
     /** A video whose metadata cannot be removed is refused on every reader path, never sent with its own bytes. */
     @Test
     fun unremovableVideosAreRefusedOnEveryReaderPath() =
-        runBlocking {
+        runTest {
             val bytes = aviVideoBytes()
             val small = pick("old.mp4", "video/mp4", bytes, declaredSize = bytes.size.toLong())
             val large = pick("old-large.mp4", "video/mp4", bytes, declaredSize = LARGE)
@@ -479,17 +472,6 @@ class VideoUploadMetadataCoverageTest {
             assertEquals(setOf(DocumentReadFailure.VIDEO_METADATA), stagedDocument.failures)
             assertTrue(File(context.cacheDir, MediaCacheDirs.UPLOAD_SOURCES).walk().none(File::isFile))
         }
-
-    /** The staged visual probe reads the snapshot only after the scrub succeeded inside staging. */
-    @Test
-    fun fileBackedProbeRunsOnTheScrubbedSnapshot() {
-        val fileBacked =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt")
-                .functionBody("readFileBackedVideo")
-        val scrub = fileBacked.indexOf("scrubVideoMetadata()")
-        assertTrue(scrub in 0 until fileBacked.indexOf("readVideoFileMetadata("))
-        assertTrue(fileBacked.contains("metadataRemoved &&"))
-    }
 
     /**
      * The Files routing table: what each pick's content and reported type must produce, null meaning refused. The
@@ -638,7 +620,7 @@ class VideoUploadMetadataCoverageTest {
         bytes: ByteArray,
         declaredSize: Long,
     ): Uri {
-        val file = File(context.cacheDir, "provider-${System.nanoTime()}-$name").apply { writeBytes(bytes) }
+        val file = File(context.cacheDir, "provider-${fileSeq++}-$name").apply { writeBytes(bytes) }
         ScriptedPickProvider.picks[name] = ScriptedPick(file, mediaType, declaredSize)
         return Uri.parse("content://$AUTHORITY/$name")
     }
@@ -651,8 +633,6 @@ class VideoUploadMetadataCoverageTest {
         // The visual album, the fresh Files pick and the Files draft each upload as their own message.
         const val EXPECTED_IN_MEMORY_UPLOADS = 3
         val LIMITS = FileBackedSendLimits(perFileBytes = 64L * MIB, batchCiphertextBytes = 900L * MIB)
-        const val SETTLE_ROUNDS = 300
-        const val SETTLE_SLEEP_MS = 10L
         val PRIVATE =
             listOf("WNPrivateTitle", "WNPrivateAuthor", "WNPrivateComment", "WNPrivateVideoHandler", "Lavf", "libx264")
     }

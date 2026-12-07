@@ -287,7 +287,6 @@ class ConversationDraftRecompositionTest {
     private fun settleCompositions(source: String) {
         var quiet = 0
         repeat(MAX_SETTLE_FRAMES) {
-            Thread.sleep(SETTLE_PAUSE_MS)
             val runs =
                 countCompositions(source) {
                     composeRule.runOnIdle { }
@@ -342,7 +341,6 @@ class ConversationDraftRecompositionTest {
         const val SCREEN_SOURCE = "(ConversationScreen.kt:"
         const val QUIET_FRAMES = 4
         const val MAX_SETTLE_FRAMES = 80
-        const val SETTLE_PAUSE_MS = 25L
     }
 }
 

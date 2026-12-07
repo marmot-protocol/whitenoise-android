@@ -58,6 +58,8 @@ import java.io.File
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ConversationImportedShareExitTest {
+    private var fileSeq = 0
+
     private val fixtureApps = mutableListOf<WhiteNoiseAppState>()
 
     /** Saved native slots whose cache copies survive process death do not duplicate when prepared before restore. */
@@ -598,7 +600,7 @@ class ConversationImportedShareExitTest {
     private fun tempShareRoot(
         context: Context,
         prefix: String,
-    ): File = File(context.cacheDir, "$prefix-${System.nanoTime()}").apply { mkdirs() }
+    ): File = File(context.cacheDir, "$prefix-${fileSeq++}").apply { mkdirs() }
 
     private fun nativeAttachment(
         id: String,
@@ -616,7 +618,7 @@ class ConversationImportedShareExitTest {
     )
 
     private fun createTempPhotoUri(context: Context): Uri {
-        val image = File(context.cacheDir, "surviving-photo-${System.nanoTime()}.png")
+        val image = File(context.cacheDir, "surviving-photo-${fileSeq++}.png")
         val bitmap = Bitmap.createBitmap(160, 100, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.rgb(64, 128, 144))
         image.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
