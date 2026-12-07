@@ -75,7 +75,7 @@ internal class AndroidPinnedShortcutPlatform(
 
     /** Updates existing IDs in place without requesting approval or creating a new pin. */
     override fun update(shortcuts: List<ShortcutInfoCompat>): Boolean =
-        ShortcutManagerCompat.updateShortcuts(
+        ConversationShortcutWrites.update(
             context,
             shortcuts,
         )
@@ -177,11 +177,13 @@ internal class PinnedConversationShortcuts(
 
     /**
      * Current labels come from source projections; omitted valid pins retain only current-privacy presentations.
-     * Obsolete refreshes cannot publish after waiting for the lock.
+     * Obsolete refreshes cannot publish after waiting for the lock. With a [receipt], a refresh that would write
+     * exactly what it last wrote, to the same pins, with no other pin write since, leaves the launcher alone (#4847).
      */
     fun refresh(
         accountRef: String,
         presentations: Map<String, PinnedConversationPresentation>,
+        receipt: ShortcutPublicationReceipt? = null,
         isCurrent: () -> Boolean = { true },
     ): Boolean =
         synchronized(UserEventNotificationGroup.mutationLock) {
@@ -189,6 +191,7 @@ internal class PinnedConversationShortcuts(
             val pinned = platform.shortcuts().filter { it.isPinned && pinCapability(it)?.accountRef == accountRef }
             if (pinned.isEmpty()) return@synchronized true
             val revoked = mutableListOf<String>()
+            val pictures = HashMap<String, Bitmap?>()
             val prepared =
                 pinned.mapNotNull { original ->
                     val capability = checkNotNull(pinCapability(original))
@@ -202,7 +205,9 @@ internal class PinnedConversationShortcuts(
                         genericNotificationShortcut(context, original)
                     } else {
                         runCatching {
-                            build(capability, presentation.title, null, presentation.avatar, presentation, original)
+                            pictures[original.id] = presentation.avatar
+                            val recording = presentation.recordingPicture { pictures[original.id] = it }
+                            build(capability, presentation.title, null, presentation.avatar, recording, original)
                         }.getOrElse { genericNotificationShortcut(context, original) }
                     }
                 }
@@ -212,10 +217,18 @@ internal class PinnedConversationShortcuts(
                 platform.disable(revoked)
                 return@synchronized true
             }
-            val updated =
-                runCatching { platform.update(prepared) }.getOrDefault(false) ||
-                    (isCurrent() && runCatching { platform.update(generic) }.getOrDefault(false))
+            val fingerprint =
+                listOf(
+                    pinned.map { it.id to it.isEnabled },
+                    revoked.toList(),
+                    prepared.map { shortcutFingerprint(it, pictures[it.id]) },
+                )
+            if (receipt?.matches(fingerprint) == true) return@synchronized true
+            receipt?.record(null)
+            val written = runCatching { platform.update(prepared) }.getOrDefault(false)
+            val updated = written || (isCurrent() && runCatching { platform.update(generic) }.getOrDefault(false))
             platform.disable(revoked)
+            if (written) receipt?.record(fingerprint)
             updated
         }
 
@@ -388,6 +401,13 @@ class PinnedConversationPinReceiver : BroadcastReceiver() {
         const val APPROVAL_REFRESH_TIMEOUT_MS = 2_000L
     }
 }
+
+/** This presentation with each picture read reported to [onPicture], so a refresh knows which pixels it drew. */
+private fun PinnedConversationPresentation.recordingPicture(onPicture: (Bitmap?) -> Unit) =
+    copy(
+        currentPicture = currentPicture?.let { read -> { read().also { onPicture(it.bitmap) } } },
+        currentAvatar = currentAvatar?.let { read -> { read().also(onPicture) } },
+    )
 
 /** The group's base, reaction and pinned shortcuts currently known to the platform. */
 private fun PinnedShortcutPlatform.groupShortcuts(

@@ -51,7 +51,7 @@ internal fun redactNotificationShortcuts(context: Context): Boolean =
     runCatching {
         val shortcuts = notificationShortcuts(context).filterNot(::shortcutPreviewHidden)
         shortcuts.isEmpty() ||
-            ShortcutManagerCompat.updateShortcuts(
+            ConversationShortcutWrites.update(
                 context,
                 shortcuts.map { genericNotificationShortcut(context, it) },
             )
@@ -67,13 +67,13 @@ internal fun redactNotificationShortcut(
         val original = notificationShortcuts(context).firstOrNull { it.id == id }
         if (original == null) {
             val captured = prepared?.takeIf { it.id == id } ?: return@runCatching false
-            return@runCatching ShortcutManagerCompat.pushDynamicShortcut(
+            return@runCatching ConversationShortcutWrites.push(
                 context,
                 genericNotificationShortcut(context, captured),
             )
         }
         shortcutPreviewHidden(original) ||
-            ShortcutManagerCompat.updateShortcuts(
+            ConversationShortcutWrites.update(
                 context,
                 listOf(genericNotificationShortcut(context, original)),
             )

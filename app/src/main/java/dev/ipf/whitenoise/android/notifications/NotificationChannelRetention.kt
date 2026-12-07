@@ -206,7 +206,7 @@ private fun removeDepartedShortcuts(
     val pinned = shortcuts.filter { it.isPinned }
     if (pinned.isNotEmpty()) {
         val redacted = pinned.map { genericNotificationShortcut(appContext, it) }
-        check(ShortcutManagerCompat.updateShortcuts(appContext, redacted)) { "Could not redact retired shortcuts" }
+        check(ConversationShortcutWrites.update(appContext, redacted)) { "Could not redact retired shortcuts" }
         ShortcutManagerCompat.disableShortcuts(appContext, pinned.map { it.id }, "")
     }
     ShortcutManagerCompat.removeDynamicShortcuts(appContext, ids)

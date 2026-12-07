@@ -145,7 +145,7 @@ internal open class ContactPictureShortcutPlatform(
 
     /** Android retains properties omitted from an update, including group-owned icons. */
     open fun update(shortcuts: List<ShortcutInfoCompat>) {
-        ShortcutManagerCompat.updateShortcuts(context, shortcuts)
+        ConversationShortcutWrites.update(context, shortcuts)
     }
 }
 

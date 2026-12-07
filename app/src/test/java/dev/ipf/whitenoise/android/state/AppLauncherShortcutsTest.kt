@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
@@ -23,6 +25,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowShortcutManager
 import java.io.File
 import java.util.Collections
 import javax.crypto.spec.SecretKeySpec
@@ -32,7 +37,7 @@ import javax.crypto.spec.SecretKeySpec
  * captured at the request, and a newer request replaces one still queued. Android's shortcut service is real.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(sdk = [36], qualifiers = "en", shadows = [CountingShortcutManager::class])
 class AppLauncherShortcutsTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val host = RecordingHost()
@@ -175,6 +180,49 @@ class AppLauncherShortcutsTest {
             assertEquals(listOf("Second"), pinnedLabels())
         }
 
+    /**
+     * #4847: a pinned chat outside the eight Direct Share targets is relabelled by its own refresh while the
+     * unchanged Direct Share set is not replaced again.
+     */
+    @Test
+    fun pinOutsideTheShareTargetsIsRefreshedWhileDirectShareIsUnchanged() =
+        runTest {
+            host.mutationsScope = this
+            pin("Old title")
+            publishAndJoin(recentChats() + chat(GROUP, pending = false, name = "First"))
+            val dynamicSetWrites = CountingShortcutManager.dynamicSetWrites
+
+            publishAndJoin(recentChats() + chat(GROUP, pending = false, name = "Second"))
+
+            assertEquals("Direct Share set replaced", dynamicSetWrites, CountingShortcutManager.dynamicSetWrites)
+            assertEquals(listOf("Second"), pinnedLabels())
+        }
+
+    /** #4847: a pin whose presentation has not changed since this process last wrote it is not written again. */
+    @Test
+    fun unchangedPinIsNotRewritten() =
+        runTest {
+            host.mutationsScope = this
+            pin("Old title")
+            val chats = recentChats() + chat(GROUP, pending = false, name = "First")
+            publishAndJoin(chats)
+            val updates = CountingShortcutManager.updates
+
+            publishAndJoin(chats)
+
+            assertEquals("pin rewritten", updates, CountingShortcutManager.updates)
+            assertEquals(listOf("First"), pinnedLabels())
+        }
+
+    /** Publishes Direct Share and pin presentation for [chats] and waits for both to finish. */
+    private suspend fun publishAndJoin(chats: List<ChatListItem>) {
+        shortcuts.publishShareShortcuts(chats)
+        shortcuts.shareShortcutPublishJob?.join()
+    }
+
+    /** Eight recent chats that fill every Direct Share slot ahead of [GROUP]. */
+    private fun recentChats() = (1..8).map { chat("%032x".format(it), pending = false) }
+
     /** Pins [GROUP] for [ACCOUNT] through the production request path, which Robolectric's launcher approves. */
     private fun pin(title: String) {
         val capability = checkNotNull(PinnedConversationTokens.create(context).issue(ACCOUNT, GROUP))
@@ -241,5 +289,43 @@ class AppLauncherShortcutsTest {
         val ACCOUNT_ID = "a".repeat(64)
         val GROUP = "ab".repeat(16)
         val OLDER_GROUP = "cd".repeat(16)
+    }
+}
+
+/**
+ * Robolectric's shortcut service, counting the dynamic-set replacements and in-place updates it receives. Android keeps
+ * a pin pinned when the app updates it, while Robolectric files the update without the pinned flag, so this shadow
+ * restores it and a second refresh still sees the pin.
+ */
+@Implements(ShortcutManager::class)
+class CountingShortcutManager : ShadowShortcutManager() {
+    /** Counts one replacement of the dynamic set, then applies it. */
+    @Implementation
+    override fun setDynamicShortcuts(shortcutInfoList: List<ShortcutInfo>): Boolean {
+        dynamicSetWrites++
+        return super.setDynamicShortcuts(shortcutInfoList)
+    }
+
+    /** Counts one in-place update, then applies it, keeping an updated pin pinned as Android does. */
+    @Implementation
+    override fun updateShortcuts(shortcutInfoList: List<ShortcutInfo>): Boolean {
+        updates++
+        val pinned = getPinnedShortcuts().map { it.id }.toSet()
+        shortcutInfoList.filter { it.id in pinned }.forEach { addFlags.invoke(it, FLAG_PINNED) }
+        return super.updateShortcuts(shortcutInfoList)
+    }
+
+    companion object {
+        /** `ShortcutInfo.FLAG_PINNED`, hidden from the SDK stubs. */
+        private const val FLAG_PINNED = 2
+
+        /** `ShortcutInfo.addFlags`, hidden from the SDK stubs but present at runtime. */
+        private val addFlags = ShortcutInfo::class.java.getMethod("addFlags", Int::class.javaPrimitiveType)
+
+        @Volatile
+        var dynamicSetWrites = 0
+
+        @Volatile
+        var updates = 0
     }
 }

@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
 import dev.ipf.whitenoise.android.notifications.genericNotificationShortcut
 import dev.ipf.whitenoise.android.widget.ConversationWidgets
 
@@ -43,7 +44,7 @@ private fun removeEveryShortcut(context: Context) {
     val pinned = shortcuts.filter { it.isPinned }
     if (pinned.isNotEmpty()) {
         val redacted = pinned.map { genericNotificationShortcut(context, it) }
-        runCatching { ShortcutManagerCompat.updateShortcuts(context, redacted) }
+        runCatching { ConversationShortcutWrites.update(context, redacted) }
         ShortcutManagerCompat.disableShortcuts(context, pinned.map { it.id }, "")
     }
     ShortcutManagerCompat.removeAllDynamicShortcuts(context)

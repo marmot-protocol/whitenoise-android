@@ -163,7 +163,7 @@ internal fun clearRevokedConversationShortcutsForAccount(
                 .map { genericNotificationShortcut(context, it) }
         val redacted =
             relabeled.isEmpty() ||
-                runCatching { ShortcutManagerCompat.updateShortcuts(context, relabeled) }.getOrDefault(false)
+                runCatching { ConversationShortcutWrites.update(context, relabeled) }.getOrDefault(false)
         if (!channelsCleared) return@synchronized
         // A pinned shortcut keeps its label on the launcher, so it is touched only once redacted. When redaction
         // fails, the pinned copies stay for the launcher scan in retention to retry, and the rest still go now.
