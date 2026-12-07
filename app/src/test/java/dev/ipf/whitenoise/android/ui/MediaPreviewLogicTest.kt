@@ -51,27 +51,19 @@ class MediaPreviewLogicTest {
     }
 
     @Test
-    fun removingBeforeTheCursorShiftsItLeft() {
-        assertEquals(1, previewIndexAfterRemoval(removedIndex = 0, currentIndex = 2, remainingCount = 3))
-    }
-
-    @Test
-    fun removingTheCursorItemKeepsItsSlot() {
-        assertEquals(1, previewIndexAfterRemoval(removedIndex = 1, currentIndex = 1, remainingCount = 3))
-    }
-
-    @Test
-    fun removingTheLastItemClampsToTheNewEnd() {
-        assertEquals(1, previewIndexAfterRemoval(removedIndex = 2, currentIndex = 2, remainingCount = 2))
-    }
-
-    @Test
-    fun removingAfterTheCursorLeavesItInPlace() {
-        assertEquals(0, previewIndexAfterRemoval(removedIndex = 2, currentIndex = 0, remainingCount = 2))
-    }
-
-    @Test
-    fun emptyingTheListResetsTheCursor() {
-        assertEquals(0, previewIndexAfterRemoval(removedIndex = 0, currentIndex = 0, remainingCount = 0))
+    fun removalKeepsThePreviewCursorOnAValidNeighbour() {
+        // removed, current, remaining -> expected
+        val cases =
+            listOf(
+                "removing before the cursor shifts it left" to listOf(0, 2, 3, 1),
+                "removing the cursor item keeps its slot" to listOf(1, 1, 3, 1),
+                "removing the last item clamps to the new end" to listOf(2, 2, 2, 1),
+                "removing after the cursor leaves it in place" to listOf(2, 0, 2, 0),
+                "emptying the list resets the cursor" to listOf(0, 0, 0, 0),
+            )
+        for ((label, case) in cases) {
+            val (removed, current, remaining, expected) = case
+            assertEquals(label, expected, previewIndexAfterRemoval(removed, current, remaining))
+        }
     }
 }

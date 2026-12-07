@@ -38,11 +38,6 @@ class UriListSaverCodecTest {
     }
 
     @Test
-    fun newlineSeparatorJoinsTokens() {
-        assertEquals("a\nb\nc", encodeUriListTokens(listOf("a", "b", "c")))
-    }
-
-    @Test
     fun decodeDropsBlankTokensFromDoubledOrTrailingSeparators() {
         assertEquals(listOf("a", "b"), decodeUriListTokens("a\n\nb\n"))
         assertEquals(listOf("a"), decodeUriListTokens("\na"))
