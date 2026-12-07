@@ -38,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Jump to newest against a history page already in flight (#4863). A page request that is still running answers
@@ -206,6 +207,10 @@ class ConversationJumpToNewestPagingCoverageTest {
      * Queues a tap's walk to the newest edge ahead of an older page on the held window guard, then lets MDK leave the
      * tap's first return unanswered while the page is held in flight. The tap goes on after the wait only while
      * [wanted] holds, and [onPageAnswer] runs as the page answers. Returns once the tap is shown waiting for the page.
+     *
+     * The tap asks [wanted] first under the guard for its return, then once more before paging newer. Nothing between
+     * that second ask and the wait suspends, so the second ask is the checkpoint: a caller that changes [wanted] after
+     * this returns changes it for the check that follows the wait.
      */
     private fun holdPageBehindJump(
         conversation: ConversationController,
@@ -222,14 +227,20 @@ class ConversationJumpToNewestPagingCoverageTest {
             releasePage.await()
             onPageAnswer()
         }
+        val asks = AtomicInteger()
+        val reachedWait = CompletableDeferred<Unit>()
+        val checkpointed = {
+            wanted().also { if (asks.incrementAndGet() == 2) reachedWait.complete(Unit) }
+        }
         val guard = conversation.timelineSubscriptionActiveCallMutex
         runBlocking { guard.lock() }
         // Undispatched, each runs until it waits on the held guard, so the tap's return queues ahead of the page.
-        val jump = scope.async(start = UNDISPATCHED) { conversation.loadToNewestEdge(stillWanted = wanted) }
+        val jump = scope.async(start = UNDISPATCHED) { conversation.loadToNewestEdge(stillWanted = checkpointed) }
         val page = scope.launch(Dispatchers.Main, UNDISPATCHED) { conversation.loadOlderTimelinePage() }
         check(conversation.isLoadingPage && guard.isLocked) { "the page must be queued behind the tap" }
         guard.unlock()
-        awaitConversationCondition { pageHeld.isCompleted && subscription.returnToLatestCallCount == 1 }
+        awaitConversationCondition { pageHeld.isCompleted && reachedWait.isCompleted }
+        assertEquals(1, subscription.returnToLatestCallCount)
         settle()
         assertFalse("the tap must wait for the page in flight, not give up", jump.isCompleted)
         return HeldJump(jump, page, releasePage)
