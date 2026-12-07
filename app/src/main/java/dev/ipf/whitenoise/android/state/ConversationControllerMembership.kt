@@ -49,14 +49,16 @@ suspend fun ConversationController.inviteMembers(
                 resolved.getOrPut(ref) { appState.resolveAccountIdHex(ref) }
             }
             val refs =
-                resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: return@withMutationLockResult false
+                resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve, presentation.failureTitle)
+                    ?: return@withMutationLockResult false
             if (refs.isEmpty()) {
                 diagnostic.record(DmCreationPhase.RECIPIENTS, DmCreationOutcome.SUCCESS)
                 return@withMutationLockResult false
             }
             optimisticGroupRosterMutation.track(OptimisticGroupRosterMutation.Invite(refs)) {
                 val adminTargets =
-                    resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve) ?: return@track false
+                    resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve, presentation.failureTitle)
+                        ?: return@track false
                 diagnostic.record(DmCreationPhase.RECIPIENTS, DmCreationOutcome.SUCCESS)
                 val activityId = pendingMembershipActivity?.id
                 var nativeInvoked = false
@@ -88,12 +90,7 @@ suspend fun ConversationController.inviteMembers(
                                 inviteResult.invite.memberOutcomes.skippedGroupMembersDetail(appState::displayName)
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                             diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
-                            publishInitialAdminInviteResult(
-                                account,
-                                inviteResult,
-                                authorityEpoch,
-                                runtimeGeneration,
-                            )
+                            publishInitialAdminInviteResult(account, inviteResult, authorityEpoch, runtimeGeneration)
                             diagnostic.projectionFinished(
                                 appState.runtimeGeneration == runtimeGeneration && ownsInviteAcceptanceResult,
                             )

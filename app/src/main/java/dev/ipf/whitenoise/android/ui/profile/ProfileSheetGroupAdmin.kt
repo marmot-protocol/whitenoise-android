@@ -89,6 +89,21 @@ private fun rememberAdminTargetMember(
     return current ?: lastSeen[0]?.takeIf { pendingAction == GroupMemberMenuAction.ResyncMember }
 }
 
+/** The target's admin state for the action rows, held at its pre-re-sync value while a re-sync runs. */
+@Composable
+private fun rememberActionTargetIsAdmin(
+    controller: ConversationController,
+    targetHex: String,
+    targetMember: AppGroupMemberRecordFfi?,
+    pendingAction: GroupMemberMenuAction?,
+): Boolean {
+    val live = targetMember?.let { controller.isAuthoritativeAdmin(it) } == true
+    // A plain holder, like the member above: holding the value must not recompose on its own.
+    val beforeResync = remember(controller, targetHex) { BooleanArray(1) }
+    if (pendingAction != GroupMemberMenuAction.ResyncMember) beforeResync[0] = live
+    return stableAdminActionTargetIsAdmin(live, pendingAction, adminWhenResyncStarted = beforeResync[0])
+}
+
 /** Test tag for the profile sheet row that runs [action]. */
 internal fun adminActionRowTag(action: GroupMemberMenuAction): String = "profile-admin-action-${action.name}"
 
@@ -216,10 +231,13 @@ private val ProfileAdminGlyphSize = 24.dp
 internal fun stableAdminActionTargetIsAdmin(
     authoritativeAdmin: Boolean,
     pendingAction: GroupMemberMenuAction?,
+    adminWhenResyncStarted: Boolean = authoritativeAdmin,
 ): Boolean =
     when (pendingAction) {
         GroupMemberMenuAction.GrantAdmin -> false
         GroupMemberMenuAction.RevokeAdmin -> true
+        // The member is briefly removed during a re-sync; keep the role row they had.
+        GroupMemberMenuAction.ResyncMember -> adminWhenResyncStarted
         else -> authoritativeAdmin
     }
 
@@ -255,8 +273,7 @@ internal fun ProfileSheetAdminActions(
     val targetMember = rememberAdminTargetMember(controller, targetHex, pendingAction)
     // Keep the action label stable while the optimistic badge changes. The row
     // remains disabled until MDK reconciles, then switches to the inverse action.
-    val targetWasAuthoritativelyAdmin = targetMember?.let { controller.isAuthoritativeAdmin(it) } == true
-    val actionTargetIsAdmin = stableAdminActionTargetIsAdmin(targetWasAuthoritativelyAdmin, pendingAction)
+    val actionTargetIsAdmin = rememberActionTargetIsAdmin(controller, targetHex, targetMember, pendingAction)
     val targetIsSelf =
         targetMember?.let {
             GroupProjector.isActiveAccountMember(it, appState.activeAccount?.accountIdHex)

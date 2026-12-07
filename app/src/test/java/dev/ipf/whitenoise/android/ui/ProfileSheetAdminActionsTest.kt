@@ -26,6 +26,24 @@ class ProfileSheetAdminActionsTest {
     }
 
     @Test
+    fun pendingResyncKeepsTheRoleTheMemberHadWhileTheyAreBrieflyRemoved() {
+        assertTrue(
+            stableAdminActionTargetIsAdmin(
+                authoritativeAdmin = false,
+                pendingAction = GroupMemberMenuAction.ResyncMember,
+                adminWhenResyncStarted = true,
+            ),
+        )
+        assertFalse(
+            stableAdminActionTargetIsAdmin(
+                authoritativeAdmin = false,
+                pendingAction = null,
+                adminWhenResyncStarted = true,
+            ),
+        )
+    }
+
+    @Test
     fun adminViewerGetsGrantAndRemoveForOtherNonAdminMember() {
         assertEquals(
             listOf(GroupMemberMenuAction.GrantAdmin, GroupMemberMenuAction.RemoveMember),

@@ -45,13 +45,14 @@ internal suspend fun ConversationController.resolveCanonicalInviteRefs(
     memberRefs: List<String>,
     diagnostic: DmCreationAttempt? = null,
     resolve: suspend (String) -> String? = appState::resolveAccountIdHex,
+    @StringRes failureTitle: Int = R.string.toast_couldnt_add_members,
 ): List<String>? =
     try {
         canonicalGroupInviteRefs(memberRefs, resolve)
     } catch (throwable: Throwable) {
         diagnostic?.failed(DmCreationPhase.RECIPIENTS, throwable)
         throwable.rethrowIfCancellation()
-        recordMutationFailure(R.string.toast_couldnt_add_members, "GROUP_INVITE_RESOLVE", throwable)
+        recordMutationFailure(failureTitle, "GROUP_INVITE_RESOLVE", throwable)
         null
     }
 

@@ -2417,7 +2417,7 @@
     <string name="resync_member_unchanged">Rien n’a été modifié. Réessayez plus tard.</string>
     <string name="toast_couldnt_resync_member">Impossible de resynchroniser le membre</string>
     <string name="toast_resync_member_sending">Envoi d’une nouvelle invitation. Elle devra être acceptée.</string>
-    <string name="toast_resync_member_partial">Réajouté sur %1$d appareils sur %2$d</string>
+    <string name="toast_resync_member_partial">Réajouté sur %1$d des %2$d appareils</string>
     <string name="toast_resync_member_not_readded">Retiré, mais pas encore réajouté</string>
     <string name="make_admin_question">Nommer %1$s admin ?</string>
     <string name="remove_admin_question">Retirer le rôle admin à %1$s ?</string>
