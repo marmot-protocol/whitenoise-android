@@ -102,15 +102,19 @@ internal object ConversationWidgets {
             synchronized(drawLock) { shown.clear() }
             return@withContext
         }
-        synchronized(drawLock) { shown.keys.retainAll(ids.toSet()) }
         val manager = AppWidgetManager.getInstance(context)
-        val epoch = refreshEpoch.incrementAndGet()
-        if (redactFirst) redactWidgets(context, manager, ids)
+        // Refreshes overlap off Main, so taking the epoch and blanking are one step: a later refresh's draw always
+        // lands after this blanking, never before it.
+        val epoch =
+            synchronized(drawLock) {
+                shown.keys.retainAll(ids.toSet())
+                refreshEpoch.incrementAndGet().also { if (redactFirst) redactWidgets(context, manager, ids) }
+            }
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         val generation = state?.runtimeGeneration
         val accounts = availableAccounts(state, keyguard)
         if (state == null || generation == null || accounts == null) {
-            redactWidgets(context, manager, ids)
+            redactWhile(context, manager, ids) { refreshEpoch.get() == epoch }
             return@withContext
         }
         val refresh =
@@ -138,6 +142,14 @@ internal object ConversationWidgets {
             }
         }
     }
+
+    /** Blanks [ids] only if [owns] still holds under the draw lock, so a newer refresh's draw is never erased. */
+    private inline fun redactWhile(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        owns: () -> Boolean,
+    ) = synchronized(drawLock) { if (owns()) redactWidgets(context, manager, ids) }
 
     /** Account labels the widget may read, or null when locked, slow or failing. Cancellation propagates. */
     internal suspend fun availableAccounts(
@@ -173,14 +185,14 @@ internal object ConversationWidgets {
         if (!refreshContextCurrent(refresh)) return
         if (choice == null || !canRefresh(id, choice, refresh)) {
             // Forgetting a departed choice suspends, and a newer refresh may have drawn this widget meanwhile.
-            if (refreshContextCurrent(refresh)) redactWidgets(context, refresh.manager, intArrayOf(id))
+            redactWhile(context, refresh.manager, intArrayOf(id)) { refreshContextCurrent(refresh) }
             return
         }
         val accounts = refresh.accounts
         val result = readWidgetRows(refresh.state, choice, accounts)
         currentCoroutineContext().ensureActive()
-        if (result == null && refreshEpoch.get() == refresh.epoch) {
-            redactWidgets(context, refresh.manager, intArrayOf(id))
+        if (result == null) {
+            redactWhile(context, refresh.manager, intArrayOf(id)) { refreshEpoch.get() == refresh.epoch }
         }
         if (result != null && refreshCurrent(id, choice, refresh)) {
             val height =

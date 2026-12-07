@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -25,6 +26,9 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAppWidgetManager
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Records, for each [AppWidgetManager] Binder call, whether it ran on the main thread. */
 @Implements(AppWidgetManager::class)
@@ -121,6 +125,51 @@ class ConversationWidgetBinderCallsTest {
             val afterRedact = updates()
             draw(rows.map { it.copy(title = "Renamed") })
             assertEquals("a blanked widget is drawn again", afterRedact + 1, updates())
+        }
+
+    /** A refresh whose slow account read a redaction superseded never blanks the newer draw that followed (#4905). */
+    @Test fun supersededRefreshLeavesANewerDrawShowing() =
+        runBlocking {
+            val id =
+                application.awaitApplicationWork {
+                    shadowOf(manager).createWidget(ConversationWidgetProvider::class.java, R.layout.conversation_widget)
+                }
+            val armed = AtomicBoolean(false)
+            val reading = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val state =
+                context.widgetTestState(accounts = {
+                    if (armed.getAndSet(false)) {
+                        reading.countDown()
+                        release.await(5, TimeUnit.SECONDS)
+                        error("the slow account read failed")
+                    }
+                    listOf(testAccount(ACCOUNT, "b".repeat(64)))
+                })
+            armed.set(true)
+            val stale = launch(Dispatchers.Default) { ConversationWidgets.refresh(context, state, redactFirst = false) }
+            assertTrue("the stale refresh reached its account read", reading.await(5, TimeUnit.SECONDS))
+
+            ConversationWidgets.redact(context)
+            val refresh =
+                ConversationWidgets.WidgetRefresh(
+                    manager,
+                    ConversationWidgetConfiguration(context),
+                    context.getSystemService(KeyguardManager::class.java),
+                    state,
+                    setOf(ACCOUNT),
+                    ConversationWidgets.currentEpoch(),
+                    state.runtimeGeneration,
+                )
+            val rows = listOf(ConversationWidgetRow(ACCOUNT, "group", "Conversation", true))
+            val shown = ConversationWidgets.ShownWidget(ConversationWidgetChoice(ACCOUNT), rows)
+            ConversationWidgets.draw(context, id, shown, refresh)
+            fun updates() = calls.count { it.first == "updateAppWidget" }
+            val afterDraw = updates()
+
+            release.countDown()
+            stale.join()
+            assertEquals("the superseded refresh pushed nothing", afterDraw, updates())
         }
 
     private companion object {

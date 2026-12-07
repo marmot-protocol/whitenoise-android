@@ -14,20 +14,25 @@ internal class NoPinnedConversations(
     private val windowMillis: Long = NO_PINS_WINDOW_MILLIS,
     private val elapsedMillis: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    private val receipt = ShortcutPublicationReceipt<String>(ConversationShortcutWrites::pins)
+    /** The account and the time of one empty answer, swapped as a single value. */
+    private data class EmptyAnswer(
+        val accountRef: String,
+        val recordedAt: Long,
+    )
 
-    @Volatile private var recordedAt = 0L
+    private val receipt = ShortcutPublicationReceipt<EmptyAnswer>(ConversationShortcutWrites::pins)
 
-    fun holds(accountRef: String): Boolean =
-        receipt.matches(accountRef) && elapsedMillis() - recordedAt in 0 until windowMillis
+    fun holds(accountRef: String): Boolean {
+        val answer = receipt.current() ?: return false
+        return answer.accountRef == accountRef && elapsedMillis() - answer.recordedAt in 0 until windowMillis
+    }
 
+    /** Called under [UserEventNotificationGroup.mutationLock], with the pin write count seen before the query. */
     fun record(
         accountRef: String,
         writesSeen: Long,
-    ) {
-        recordedAt = elapsedMillis()
-        receipt.record(accountRef, writesSeen)
-    }
+    ) = receipt.record(EmptyAnswer(accountRef, elapsedMillis()), writesSeen)
 
+    /** Called under [UserEventNotificationGroup.mutationLock]. */
     fun forget() = receipt.forget()
 }

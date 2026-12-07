@@ -180,13 +180,12 @@ internal class PinnedConversationShortcuts(
         noPins: NoPinnedConversations? = null,
     ): Boolean {
         if (noPins?.holds(accountRef) == true) return false
-        val writesSeen = ConversationShortcutWrites.pins()
-        val has =
-            synchronized(UserEventNotificationGroup.mutationLock) {
-                platform.shortcuts().any { it.isPinned && pinCapability(it)?.accountRef == accountRef }
-            }
-        if (has) noPins?.forget() else noPins?.record(accountRef, writesSeen)
-        return has
+        return synchronized(UserEventNotificationGroup.mutationLock) {
+            val writesSeen = ConversationShortcutWrites.pins()
+            val has = platform.shortcuts().any { it.isPinned && pinCapability(it)?.accountRef == accountRef }
+            if (has) noPins?.forget() else noPins?.record(accountRef, writesSeen)
+            has
+        }
     }
 
     /**
