@@ -68,7 +68,7 @@ internal class VoiceNoteSessionOwner(
     /** The draft each chat's recovery published: it existed before this process, so it is not a new capture. */
     private val restoredFiles = mutableMapOf<VoiceNoteKey, File>()
 
-    /** Accounts whose purge has begun: no recovery starts in their chats until it ends. */
+    /** Accounts whose purge has begun: no recovery or recording starts in their chats until it ends. */
     private val purgingAccounts = mutableSetOf<String>()
 
     /** Chat directories holding an earlier process's draft; null until the current index load publishes. */
@@ -392,9 +392,11 @@ internal class VoiceNoteSessionOwner(
     /**
      * Waits for the chat's recovery, which deletes unfinished recorder files, and for the user to send or discard the
      * take it restored, then honors the visible chat's send gate before requesting permission or opening a new file.
+     * An account whose drafts are being purged cannot start a take, since the purge is about to delete its directory.
      */
     private fun prepareRecording(key: VoiceNoteKey): Boolean =
-        key !in recoveries &&
+        key.accountRef !in purgingAccounts &&
+            key !in recoveries &&
             !restoredTakeWaits(key) &&
             store.canRecord(key) &&
             (permissionRequests[key]?.invoke() ?: hasMicrophonePermission()) &&

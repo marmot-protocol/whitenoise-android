@@ -560,6 +560,31 @@ class VoiceNoteSessionOwnerTest {
             restarted.release()
         }
 
+    /** While an account purge waits on one chat's recovery, another chat of that account cannot start recording. */
+    @Test
+    fun aChatCannotRecordWhileItsAccountPurgeWaitsForARecovery() =
+        runTest {
+            val io = HeldDispatcher()
+            val fixture = Fixture(this, io = io)
+            try {
+                fixture.owner.bind(chat) { true }
+                runCurrent()
+                val purge = async { fixture.owner.purgeAccountDrafts(chat.accountRef) }
+                runCurrent()
+                val recorder = fixture.owner.bind(otherChat) { true }
+                val startedDuringPurge = recorder.start()
+                runCurrent()
+                loadIndex(io)
+
+                assertFalse("a take started in an account whose drafts were being purged", startedDuringPurge)
+                assertTrue(purge.await())
+                assertFalse(recorder.isRecording)
+            } finally {
+                fixture.release()
+                loadIndex(io)
+            }
+        }
+
     /** A take cut off more than a day ago is still reported lost: nothing else deletes it before recovery lists it. */
     @Test
     fun anOldCutOffTakeIsReportedLostWhenTheChatFirstBinds() =
