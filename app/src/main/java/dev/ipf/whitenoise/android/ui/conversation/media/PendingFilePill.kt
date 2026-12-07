@@ -8,7 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.FileUploadProgress
@@ -71,7 +71,7 @@ internal fun PendingFilePill(
                         failed && timestampText != null -> statusLabel
                         progressText != null -> progressText
                         sizeBytes < 0L -> ""
-                        else -> formatFileSize(sizeBytes.toULong(), LocalConfiguration.current.locales[0])
+                        else -> formatFileSize(LocalContext.current, sizeBytes)
                     },
                 metadataIsError = failed && timestampText != null,
                 // The size line already names the upload step while bytes are known, so it is not repeated here.

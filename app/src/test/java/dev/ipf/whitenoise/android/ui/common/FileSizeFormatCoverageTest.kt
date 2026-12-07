@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * UI code never spells a file size's unit itself: every size label goes through [formatFileSize] (or Android's own
- * formatter on the settings screens), so digits and units follow the UI locale and the steps match across screens.
+ * UI code never spells a file size's unit itself: a stored size goes through [formatFileSize], Android's own formatter
+ * that Manage storage also uses, and transfer progress through ICU, so digits and units follow the UI locale.
  */
 class FileSizeFormatCoverageTest {
     /** No UI source holds a string literal that writes a size unit such as "MB", "KB" or "$bytes B". */
@@ -49,13 +49,18 @@ class FileSizeFormatCoverageTest {
         clean.forEach { snippet -> assertEquals(snippet, emptyList<String>(), hardCodedSizeUnits(snippet)) }
     }
 
-    /** The shared formatter spells no unit itself: ICU supplies the locale's names for every step. */
+    /**
+     * Static sizes come from Android's own formatter, the one Manage storage uses, and transfer progress takes its unit
+     * names from ICU: neither spells a unit itself.
+     */
     @Test
-    fun sharedFormatterTakesItsUnitsFromIcu() {
-        val formatter = appModuleSource("$UI_ROOT/common/FileSizeFormatting.kt")
+    fun formattersTakeTheirUnitsFromThePlatform() {
+        val static = appModuleSource("$UI_ROOT/common/FileSizeFormatting.kt")
+        val progress = appModuleSource("$UI_ROOT/conversation/media/AttachmentProgressSize.kt")
 
-        assertTrue(formatter.functionBody("formatFileSize").contains(".unit(FileSizeUnits[unit])"))
-        assertEquals(emptyList<String>(), hardCodedSizeUnits(formatter))
+        assertTrue(static.contains("Formatter.formatShortFileSize(context, "))
+        assertTrue(progress.functionBody("formatAttachmentProgressSize").contains(".unit(ProgressSizeUnits[unit])"))
+        assertEquals(emptyList<String>(), hardCodedSizeUnits(static) + hardCodedSizeUnits(progress))
     }
 
     /** Every Kotlin file under `ui/`, keyed by its path below it. */

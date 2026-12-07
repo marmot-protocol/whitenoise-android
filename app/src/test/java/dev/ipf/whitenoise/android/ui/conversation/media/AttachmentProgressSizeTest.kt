@@ -31,7 +31,7 @@ class AttachmentProgressSizeTest {
     @Test
     fun unitsKeepLocalizedNumbers() {
         assertEquals(isolated("1,5 MB"), formatAttachmentProgressSize(1_572_864uL, Locale.GERMANY))
-        assertEquals(isolated("1,5 Mo"), formatAttachmentProgressSize(1_572_864uL, Locale.FRANCE))
+        assertEquals(isolated("1,5\u202FMo"), formatAttachmentProgressSize(1_572_864uL, Locale.FRANCE))
     }
 
     /** Native unsigned sizes above Long.MAX_VALUE remain positive and do not overflow. */
@@ -41,5 +41,5 @@ class AttachmentProgressSizeTest {
     }
 
     /** [text] isolated as the shared formatter returns it, so it keeps its order inside right-to-left text. */
-    private fun isolated(text: String): String = "⁨$text⁩"
+    private fun isolated(text: String): String = "\u2068$text\u2069"
 }

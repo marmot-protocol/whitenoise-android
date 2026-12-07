@@ -14,7 +14,7 @@
       {
         "surface": "Pending file size line",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/PendingFilePill.kt",
-        "anchor": "formatFileSize(sizeBytes.toULong()",
+        "anchor": "formatFileSize(LocalContext.current, sizeBytes)",
         "test_ids": [
           "MED-025"
         ]
