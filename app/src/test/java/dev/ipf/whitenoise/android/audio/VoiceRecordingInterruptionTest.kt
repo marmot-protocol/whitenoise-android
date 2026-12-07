@@ -5,6 +5,7 @@ import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -319,6 +320,43 @@ class VoiceRecordingInterruptionTest {
             }
         }
 
+    /**
+     * A discarded take's native close finishes before a replacement take opens a recorder, and the close then
+     * leaves the microphone lease to the newer take (#3707).
+     */
+    @Test
+    fun discardedTakeCloseFinishesBeforeAReplacementTakeOpensARecorder() =
+        runTest {
+            val recorderThread = TestCoroutineScheduler()
+            withRecording(recorderScheduler = recorderThread) {
+                controller.start()
+                runCurrent()
+                recorderThread.runCurrent()
+                runCurrent()
+                val discarded = sessions.single()
+                assertTrue(controller.isRecording)
+
+                controller.cancel()
+                assertTrue(controller.start())
+                runCurrent()
+                assertEquals("no recorder opens while the discarded one is closing", 1, sessions.size)
+                assertEquals(0, discarded.cancels)
+
+                recorderThread.runCurrent()
+                assertEquals(1, discarded.cancels)
+                runCurrent()
+                recorderThread.runCurrent()
+                runCurrent()
+                assertEquals(2, sessions.size)
+                assertTrue(controller.isRecording)
+                assertTrue("the replacement take keeps the lease", coordinator.isOwnedBy(controller))
+                controller.release()
+                runCurrent()
+                recorderThread.runCurrent()
+                runCurrent()
+            }
+        }
+
     /** Pressing the microphone again while a take closes records a new take and still delivers the old one. */
     @Test
     fun restartDuringClosingRecordsAgainAndClosingClears() =
@@ -341,9 +379,10 @@ class VoiceRecordingInterruptionTest {
     /** Releases the fixture controller and temporary files even when a recording assertion fails. */
     private fun TestScope.withRecording(
         onError: (Throwable) -> Unit = { throw it },
+        recorderScheduler: TestCoroutineScheduler = testScheduler,
         block: Fixture.() -> Unit,
     ) {
-        val fixture = Fixture(this, onError)
+        val fixture = Fixture(this, onError, recorderScheduler)
         try {
             fixture.block()
         } finally {
@@ -357,6 +396,7 @@ class VoiceRecordingInterruptionTest {
     private class Fixture(
         scope: TestScope,
         onError: (Throwable) -> Unit,
+        recorderScheduler: TestCoroutineScheduler,
     ) {
         val output: File = Files.createTempDirectory("voice-interruption").toFile()
         val coordinator = MicrophoneCaptureCoordinator()
@@ -375,7 +415,7 @@ class VoiceRecordingInterruptionTest {
                 microphoneCaptures = coordinator,
                 recorderFactory = { _, file, _ -> Session(file).also(sessions::add) },
                 mainDispatcher = dispatcher,
-                recorderDispatcher = StandardTestDispatcher(scope.testScheduler, name = "voice-recorder-io"),
+                recorderDispatcher = StandardTestDispatcher(recorderScheduler, name = "voice-recorder-io"),
                 elapsedRealtime = { scope.testScheduler.currentTime },
                 onAutomaticStop = reasons::add,
             )
@@ -390,6 +430,7 @@ class VoiceRecordingInterruptionTest {
         var onStop: (() -> Unit)? = null
         var pauses = 0
         var resumes = 0
+        var cancels = 0
 
         /** Creates deterministic captured bytes without invoking the platform encoder. */
         override fun start() = file.writeText("captured audio")
@@ -415,6 +456,7 @@ class VoiceRecordingInterruptionTest {
 
         /** Deletes an unfinished fake capture while leaving an already finalized result to its owner. */
         override fun cancel() {
+            cancels++
             if (stops == 0) file.delete()
         }
     }

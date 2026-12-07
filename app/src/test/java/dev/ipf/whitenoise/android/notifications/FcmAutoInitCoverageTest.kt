@@ -33,13 +33,5 @@ class FcmAutoInitCoverageTest {
 
     private companion object {
         const val AUTO_INIT_KEY = "firebase_messaging_auto_init_enabled"
-        const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
-        const val STATE = "src/main/java/dev/ipf/whitenoise/android/state"
-        const val SYNC = "$STATE/NotificationDeliveryControllerNativePushSync.kt"
-        const val SELECTION = "$STATE/NotificationDeliveryControllerModeSelection.kt"
-        const val AUTO_INIT = "$STATE/NotificationDeliveryControllerFcmAutoInit.kt"
-        const val PUSH_CLEARS = "$STATE/NotificationDeliveryControllerPushClears.kt"
-        const val MODE_OWNERSHIP = "$STATE/NotificationDeliveryControllerModeOwnership.kt"
-        const val ADMISSION = "$STATE/NotificationDeliveryControllerFcmAutoInitAdmission.kt"
     }
 }

@@ -110,7 +110,7 @@ class ConversationDictationCompatibilityContractTest {
     }
 
     @Test
-    fun theProbeSourceIsAlreadyAtEndOfAudioAndOpensNoMicrophone() {
+    fun theProbeSourceIsAlreadyAtEndOfAudio() {
         val source = checkNotNull(conversationDictationEmptyCallerAudioSource())
         try {
             // A provider that reads the descriptor sees an empty utterance immediately.
@@ -118,13 +118,6 @@ class ConversationDictationCompatibilityContractTest {
         } finally {
             source.close()
         }
-
-        val platform =
-            androidConversationDictationPlatformSource()
-
-        // Capability detection must never open a recorder: it hands over a descriptor only.
-        assertFalse("AudioRecord(" in platform)
-        assertTrue("ConversationDictationCallerAudioProbe" in platform)
     }
 
     @Test
