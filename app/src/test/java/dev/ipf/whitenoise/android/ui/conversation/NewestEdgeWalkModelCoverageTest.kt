@@ -52,7 +52,10 @@ class NewestEdgeWalkModelCoverageTest {
         assertTrue("the graph is not trivial", replays > 100)
     }
 
-    private fun replay(graph: ModelGraph, path: List<Int>) {
+    private fun replay(
+        graph: ModelGraph,
+        path: List<Int>,
+    ) {
         val root = graph.edges[path.first()].from
         val window = ModelWindow(graph.state(root).getValue("distance") as Int, graph.constants.getInt("MaxDistance"))
         val trace = mutableListOf("init ${graph.state(root)}")
@@ -69,7 +72,11 @@ class NewestEdgeWalkModelCoverageTest {
         }
     }
 
-    private fun check(expected: Map<String, Any>, actual: Map<String, Any>, trace: List<String>) {
+    private fun check(
+        expected: Map<String, Any>,
+        actual: Map<String, Any>,
+        trace: List<String>,
+    ) {
         if (expected != actual) {
             val differs = expected.keys.filter { expected[it] != actual[it] }.associateWith { actual[it] }
             fail("walk left the model at $differs\n" + trace.joinToString("\n"))
@@ -79,7 +86,12 @@ class NewestEdgeWalkModelCoverageTest {
 
 private const val GRAPH_RESOURCE = "/formal/NewestEdgeWalk.graph.json.gz"
 
-private class ModelEdge(val from: Int, val action: String, val parameter: Any?, val to: Int)
+private class ModelEdge(
+    val from: Int,
+    val action: String,
+    val parameter: Any?,
+    val to: Int,
+)
 
 private class ModelGraph(
     val constants: JSONObject,
@@ -125,8 +137,10 @@ private class ModelGraph(
     }
 
     /** The shortest run from an initial state to [state]. */
-    fun prefix(state: Int): List<Int> =
-        generateSequence(reachedBy[state]) { reachedBy[edges[it].from] }.toList().reversed()
+    fun prefix(state: Int): List<Int> {
+        val path = generateSequence(reachedBy[state]) { reachedBy[edges[it].from] }
+        return path.toList().reversed()
+    }
 
     /** A shortest run from [from] until the walk is done. */
     fun continuation(from: Int): List<Int> =
@@ -141,13 +155,14 @@ private class ModelGraph(
             val json = JSONObject(GZIPInputStream(stream).bufferedReader().use { it.readText() })
             val fields = json.getJSONArray("fields").let { a -> List(a.length()) { a.getString(it) } }
             val initial = json.getJSONArray("initial").let { a -> List(a.length()) { a.getInt(it) } }
-            val edges = json.getJSONArray("edges").let { a ->
-                List(a.length()) {
-                    val edge = a.getJSONArray(it)
-                    val parameter = edge.get(2).takeUnless { p -> p == JSONObject.NULL }
-                    ModelEdge(edge.getInt(0), edge.getString(1), parameter, edge.getInt(3))
+            val edges =
+                json.getJSONArray("edges").let { a ->
+                    List(a.length()) {
+                        val edge = a.getJSONArray(it)
+                        val parameter = edge.get(2).takeUnless { p -> p == JSONObject.NULL }
+                        ModelEdge(edge.getInt(0), edge.getString(1), parameter, edge.getInt(3))
+                    }
                 }
-            }
             return ModelGraph(json.getJSONObject("constants"), fields, json.getJSONArray("states"), initial, edges)
         }
     }
@@ -159,7 +174,10 @@ private class ModelGraph(
  * and every page and return runs under the one window guard. MDK's answers are deferreds the replay completes.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-private class ModelWindow(private var distance: Int, private val maxDistance: Int) : NewestEdgePaging {
+private class ModelWindow(
+    private var distance: Int,
+    private val maxDistance: Int,
+) : NewestEdgePaging {
     private val scheduler = TestCoroutineScheduler()
     private val scope = CoroutineScope(StandardTestDispatcher(scheduler) + SupervisorJob())
     private val guard = Mutex()
@@ -214,7 +232,10 @@ private class ModelWindow(private var distance: Int, private val maxDistance: In
     }
 
     /** Applies one model action. Completions run the walk to its next suspension; others only change the world. */
-    fun apply(action: String, parameter: Any?) {
+    fun apply(
+        action: String,
+        parameter: Any?,
+    ) {
         when (action) {
             "Tap" -> walk = scope.async { walkToNewestEdge(this@ModelWindow, stillWanted = { wanted }) }
             "ReturnOk" -> {
@@ -234,7 +255,10 @@ private class ModelWindow(private var distance: Int, private val maxDistance: In
     }
 
     // Events from outside the walk. A coroutine they wake is only dispatched; the model's Resume runs it.
-    private fun changeWorld(action: String, parameter: Any?) {
+    private fun changeWorld(
+        action: String,
+        parameter: Any?,
+    ) {
         when (action) {
             "ForeignBegin" -> beginForeignPage()
             "ForeignDone" -> {
@@ -269,43 +293,55 @@ private class ModelWindow(private var distance: Int, private val maxDistance: In
 
     /** The model's variables as far as the walk and its world reveal them. */
     fun project(): Map<String, Any> {
-        val walk = walk
-        val pc = when {
-            walk == null -> "Idle"
-            walk.isCompleted -> "Done"
-            walkReturn != null -> "ReturnFfi"
-            walkPage != null -> "PageFfi"
-            awaited != null -> if (awaited!!.isCompleted) "AwaitWake" else "AwaitWait"
-            page == "walk" -> "PageWait"
-            foreignHoldsGuard -> "ReturnWait"
-            guard.isLocked -> "ReturnWake"
-            else -> "suspended elsewhere"
-        }
-        val holder = when {
-            foreignHoldsGuard -> "foreign"
-            walkPage != null -> "walkPage"
-            pc == "ReturnFfi" || pc == "ReturnWake" -> "walkReturn"
-            else -> "free"
-        }
+        val pc = pc()
+        val holder = holder(pc)
         return mapOf(
             "pc" to pc,
             "distance" to distance,
             "latest" to latest,
             "page" to page,
             "guard" to if ((holder != "free") == guard.isLocked) holder else "inconsistent with the mutex",
-            "waiter" to when {
-                foreignQueued -> "foreign"
-                pc == "ReturnWait" -> "walkReturn"
-                pc == "PageWait" -> "walkPage"
-                else -> "none"
-            },
+            "waiter" to waiter(pc),
             "wanted" to wanted,
-            "result" to (pc == "Done" && walk!!.getCompleted()),
+            "result" to (walk?.takeIf { it.isCompleted }?.getCompleted() == true),
             "ghostPageAfterTakeover" to pagedAfterTakeover,
             "ghostReturnAfterTakeover" to returnedAfterTakeover,
             "ghostWaitAfterTakeover" to waitedAfterTakeover,
         )
     }
+
+    // Where the walk is suspended, read from the call it is suspended in.
+    private fun pc(): String {
+        val walk = walk
+        val awaited = awaited
+        return when {
+            walk == null -> "Idle"
+            walk.isCompleted -> "Done"
+            walkReturn != null -> "ReturnFfi"
+            walkPage != null -> "PageFfi"
+            awaited != null -> if (awaited.isCompleted) "AwaitWake" else "AwaitWait"
+            page == "walk" -> "PageWait"
+            foreignHoldsGuard -> "ReturnWait"
+            guard.isLocked -> "ReturnWake"
+            else -> "suspended elsewhere"
+        }
+    }
+
+    private fun holder(pc: String): String =
+        when {
+            foreignHoldsGuard -> "foreign"
+            walkPage != null -> "walkPage"
+            pc == "ReturnFfi" || pc == "ReturnWake" -> "walkReturn"
+            else -> "free"
+        }
+
+    private fun waiter(pc: String): String =
+        when {
+            foreignQueued -> "foreign"
+            pc == "ReturnWait" -> "walkReturn"
+            pc == "PageWait" -> "walkPage"
+            else -> "none"
+        }
 
     fun close() = scope.cancel()
 }
