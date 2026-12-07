@@ -131,7 +131,7 @@ internal const val OLDER_PAGE_PREFETCH_ROWS = 25
 internal const val NEWER_PAGE_PREFETCH_ROWS = 25
 
 // How many pages already in flight one jump waits out before it gives the tap back (#4863).
-private const val CONVERSATION_TAIL_BUSY_WAITS = 3
+internal const val CONVERSATION_TAIL_BUSY_WAITS = 3
 
 /**
  * Restore a bounded timeline to its physical newest edge before a jump-to-bottom.
