@@ -9,12 +9,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -22,9 +20,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotificationJobSlotTest {
@@ -141,28 +138,19 @@ class NotificationJobSlotTest {
     fun startIfInactiveStartsOnlyOneJobAcrossConcurrentCallers() {
         val slot = NotificationJobSlot()
         val started = AtomicInteger(0)
-        val ready = CountDownLatch(32)
         val go = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(32)
-
-        try {
-            val futures =
-                (1..32).map {
-                    pool.submit {
-                        ready.countDown()
-                        assertTrue("workers did not line up", go.await(2, TimeUnit.SECONDS))
-                        slot.startIfInactive {
-                            started.incrementAndGet()
-                            Job()
-                        }
+        val workers =
+            List(32) {
+                thread {
+                    go.await()
+                    slot.startIfInactive {
+                        started.incrementAndGet()
+                        Job()
                     }
                 }
-            assertTrue("workers did not start", ready.await(2, TimeUnit.SECONDS))
-            go.countDown()
-            futures.forEach { it.get(2, TimeUnit.SECONDS) }
-        } finally {
-            pool.shutdownNow()
-        }
+            }
+        go.countDown()
+        workers.forEach { it.join() }
 
         assertEquals(1, started.get())
     }
@@ -173,27 +161,29 @@ class NotificationJobSlotTest {
      */
     @Test
     fun cancellationReservesTheSlotUntilTheOwnedJobHasStopped() =
-        runBlocking {
+        runTest {
             val slot = NotificationJobSlot()
-            val cancellationEntered = CompletableDeferred<Unit>()
+            var cancellationEntered = false
             val releaseCancellation = CompletableDeferred<Unit>()
             val listener =
                 launch {
                     try {
                         awaitCancellation()
                     } finally {
-                        cancellationEntered.complete(Unit)
+                        cancellationEntered = true
                         withContext(NonCancellable) {
                             releaseCancellation.await()
                         }
                     }
                 }
             slot.startIfInactive { listener }
+            runCurrent()
 
             val cancellation = launch { slot.cancelAndJoin() }
             var replacementStarts = 0
             try {
-                withTimeout(SLOT_BOUND_MS) { cancellationEntered.await() }
+                runCurrent()
+                assertTrue(cancellationEntered)
 
                 val duringCancellation =
                     slot.currentOrStart {
@@ -205,7 +195,7 @@ class NotificationJobSlotTest {
             } finally {
                 // Release the NonCancellable teardown even when an assertion failed, so the scope can finish.
                 releaseCancellation.complete(Unit)
-                withTimeout(SLOT_BOUND_MS) { cancellation.join() }
+                cancellation.join()
             }
 
             val afterCancellation =
@@ -217,9 +207,4 @@ class NotificationJobSlotTest {
             assertEquals(1, replacementStarts)
             slot.cancelAndJoin()
         }
-
-    private companion object {
-        /** Real-time bound for the parked teardown to be reached and released. */
-        const val SLOT_BOUND_MS = 5_000L
-    }
 }
