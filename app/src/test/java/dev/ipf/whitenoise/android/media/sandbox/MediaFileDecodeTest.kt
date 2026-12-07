@@ -111,7 +111,9 @@ class MediaFileDecodeTest {
             val again = first.copyTo(File(folder.root, "lease-2"))
             assertNull("the same content is still quarantined", decodeIn(transport, again, A))
             assertEquals("a quarantined file starts no worker", 1, context.bindings.size)
-            assertNotNull("other content still decodes", decodeIn(transport, file("other", 6), A))
+            val other = file("other", 4)
+            assertFalse("same length, other content", first.readBytes().contentEquals(other.readBytes()))
+            assertNotNull("other content of the same length still decodes", decodeIn(transport, other, A))
         } finally {
             context.dieAll()
             transport.close()
