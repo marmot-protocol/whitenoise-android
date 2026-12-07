@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-/** One chat's first-bind recovery while its disk work runs; a removal, purge or Discard makes its result stale. */
+/** One chat's first-bind recovery while its disk work runs; a removal or purge makes its result stale. */
 private class PendingRecovery {
     var stale = false
 }
@@ -169,14 +169,13 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
-    /** Commits Discard for exactly [file] before clearing its presentation. */
+    /** Commits Discard for exactly the published draft [file] before clearing its presentation. */
     fun consume(
         key: VoiceNoteKey,
         file: File,
     ): Boolean {
-        if (!store.delete(key, file)) return false
-        supersedeRecovery(key)
-        if (drafts[key]?.file == file) drafts.remove(key)
+        if (drafts[key]?.file != file || !store.delete(key, file)) return false
+        drafts.remove(key)
         return true
     }
 
@@ -291,8 +290,8 @@ internal class VoiceNoteSessionOwner(
 
     /**
      * Restores the chat's draft on [io], after checking the main-thread eviction fence. Recording waits until the disk
-     * work ends, even after a removal, purge or Discard has made its result stale, because it deletes unfinished
-     * recorder files in the chat's directory.
+     * work ends, even after a removal or purge has made its result stale, because it deletes unfinished recorder files
+     * in the chat's directory.
      */
     private fun recover(key: VoiceNoteKey) {
         if (!store.canRecord(key)) return
@@ -315,7 +314,7 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
-    /** A removal, purge or Discard committed after the chat's recovery read the disk, so it must not publish. */
+    /** A removal or purge committed after the chat's recovery read the disk, so it must not publish. */
     private fun supersedeRecovery(key: VoiceNoteKey) {
         recoveries[key]?.stale = true
     }

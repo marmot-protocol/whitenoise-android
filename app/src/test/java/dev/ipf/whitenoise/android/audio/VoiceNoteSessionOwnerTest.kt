@@ -451,25 +451,24 @@ class VoiceNoteSessionOwnerTest {
             }
         }
 
-    /** A recovery that read the draft before a removal, purge or Discard committed never publishes that draft. */
+    /** A recovery that read the draft before a removal or purge committed never publishes that draft. */
     @Test
-    fun aRecoveryOvertakenByRemovalPurgeOrDiscardNeverPublishes() =
+    fun aRecoveryOvertakenByRemovalOrPurgeNeverPublishes() =
         runTest {
             val overtakes =
-                mapOf<String, (VoiceNoteSessionOwner, VoiceDraft) -> Unit>(
-                    "removal" to { owner, _ -> owner.onTargetRemoved(chat.accountRef, chat.groupIdHex) },
-                    "purge" to { owner, _ -> owner.purgeAccountDrafts(chat.accountRef) },
-                    "discard" to { owner, draft -> assertTrue(owner.consume(chat, draft.file)) },
+                mapOf<String, (VoiceNoteSessionOwner) -> Unit>(
+                    "removal" to { owner -> owner.onTargetRemoved(chat.accountRef, chat.groupIdHex) },
+                    "purge" to { owner -> owner.purgeAccountDrafts(chat.accountRef) },
                 )
             overtakes.forEach { (name, overtake) ->
-                val draft = leaveDraft(chat)
+                leaveDraft(chat)
                 val io = HeldDispatcher()
                 val restarted = Fixture(this, io = io)
                 restarted.owner.bind(chat) { true }
                 runCurrent()
                 // The recovery has read the draft and now waits for the main thread to publish it.
                 io.runHeld()
-                overtake(restarted.owner, draft)
+                overtake(restarted.owner)
                 runCurrent()
                 val published = restarted.owner.draft(chat)
                 io.runHeld()
@@ -477,6 +476,26 @@ class VoiceNoteSessionOwnerTest {
                 assertNull("a recovery overtaken by $name published its draft", published)
                 restarted.release()
             }
+        }
+
+    /** Discard removes only the draft the owner has published, never a file it has not shown in review. */
+    @Test
+    fun discardRemovesOnlyThePublishedDraft() =
+        runTest {
+            val draft = leaveDraft(chat)
+            val io = HeldDispatcher()
+            val restarted = Fixture(this, io = io)
+            restarted.owner.bind(chat) { true }
+            runCurrent()
+            val discardedUnpublished = restarted.owner.consume(chat, draft.file)
+            loadIndex(io)
+
+            assertFalse("Discard removed a take the owner had not published", discardedUnpublished)
+            assertTrue(draft.file.isFile)
+            assertEquals(draft, restarted.owner.draft(chat))
+            assertTrue(restarted.owner.consume(chat, draft.file))
+            assertFalse(draft.file.exists())
+            restarted.release()
         }
 
     /** While a chat's recovery runs, eviction cannot treat its draft as absent, even with the index loaded. */
