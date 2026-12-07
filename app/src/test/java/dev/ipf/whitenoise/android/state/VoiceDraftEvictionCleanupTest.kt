@@ -275,6 +275,8 @@ class VoiceDraftEvictionCleanupTest {
             assertTrue(staged.await())
 
             val completed = async(start = CoroutineStart.UNDISPATCHED) { cleanup.complete(chat) }
+            assertTrue(cleanup.stage(chat, confirmed = false))
+            assertFalse("a membership readback never lowers the confirmed fence", cleanup.draftStore.canRecord(chat))
             val restaged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
             assertFalse("the new record is not written yet", restaged.isCompleted)
             runWorker(worker)
@@ -283,6 +285,43 @@ class VoiceDraftEvictionCleanupTest {
 
             assertTrue(restaged.await())
             assertTrue(cleanup.contains(chat))
+            assertEquals(mapOf(chat to true), VoiceDraftEvictionJournal(journalRoot).pending())
+        }
+
+    /** A retry's record write queued behind a completion finds its request gone and leaves no record to restore. */
+    @Test
+    fun aRetryQueuedBehindACompletionNeverWritesTheRecordBack() =
+        runTest {
+            val journalRoot = folder.newFolder("evictions")
+            val worker = TestCoroutineScheduler()
+            val cleanup = heldCleanup(journalRoot, worker)
+            val staged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
+            val completed = async(start = CoroutineStart.UNDISPATCHED) { cleanup.completeAccount(chat.accountRef) }
+            cleanup.resume()
+            advanceTimeBy(1_000L)
+            runCurrent()
+
+            repeat(4) { runWorker(worker) }
+
+            assertTrue(staged.await())
+            completed.await()
+            assertFalse(cleanup.contains(chat))
+            assertTrue(VoiceDraftEvictionJournal(journalRoot).pending().isEmpty())
+        }
+
+    /** A removal that finishes after a later one for the same chat leaves the later fence and record in place. */
+    @Test
+    fun completingAnEarlierRemovalLeavesTheLaterOne() =
+        runTest {
+            val journalRoot = folder.newFolder("evictions")
+            val cleanup = rejoinedCleanup(journalRoot, folder.newFolder("voice"), backgroundScope, disk())
+            val earlier = cleanup.stageRequest(chat, confirmed = true)
+            assertTrue(cleanup.stage(chat, confirmed = true))
+
+            cleanup.complete(chat, earlier)
+
+            assertTrue(cleanup.contains(chat))
+            assertFalse(cleanup.draftStore.canRecord(chat))
             assertEquals(mapOf(chat to true), VoiceDraftEvictionJournal(journalRoot).pending())
         }
 

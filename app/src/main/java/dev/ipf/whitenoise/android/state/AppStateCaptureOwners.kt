@@ -121,17 +121,18 @@ internal suspend fun WhiteNoiseAppState.retireCaptureTarget(
     withContext(NonCancellable) {
         val key = VoiceNoteKey(account, groupIdHex)
         conversationDictation.onTargetRemoved(account, groupIdHex)
+        var staged: VoiceDraftEvictionCleanup.Request? = null
         var journaled = false
         val purged =
             voiceNotes.onTargetRemoved(account, groupIdHex) {
-                journaled = voiceDraftEvictions.stage(key, confirmed = true)
+                staged = voiceDraftEvictions.stageRequest(key, confirmed = true).also { journaled = it.persisted }
             }
         val retired =
             if (purged) {
-                voiceDraftEvictions.complete(key)
+                voiceDraftEvictions.complete(key, staged)
                 true
             } else {
-                voiceDraftEvictions.isolate(key)
+                voiceDraftEvictions.isolate(key, staged)
             }
         if (!purged || voiceDraftEvictions.contains(key)) voiceDraftEvictions.resume()
         retired || journaled
