@@ -37,8 +37,11 @@ import java.io.File
 /** Longest edge a row thumbnail decodes to: a 40 dp tile at the densest screens, with headroom for cropping. */
 private const val STORED_THUMBNAIL_EDGE_PX = 192
 
+/** How many rows load at once. */
+internal const val STORED_THUMBNAIL_LOAD_SLOTS = 2
+
 /** Rows decode a few at a time, so opening a long list never queues dozens of reads at once. */
-private val StoredThumbnailLoads = Semaphore(permits = 2)
+internal val StoredThumbnailLoads = Semaphore(permits = STORED_THUMBNAIL_LOAD_SLOTS)
 
 /** Rows the list remembers at once; at the decode edge that is under 8 MB of pixels. */
 private const val STORED_THUMBNAIL_CACHE_ROWS = 48

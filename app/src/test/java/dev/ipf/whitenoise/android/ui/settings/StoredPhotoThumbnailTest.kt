@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,6 +27,7 @@ import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -142,51 +144,55 @@ class StoredPhotoThumbnailTest {
     @Test
     fun anOverBudgetPhotoWithoutThumbhashReadsHistoryOnce() {
         val native = StoredPhotoNative(PHOTO)
-        scrollBack(native)
+        val cache = scrollBack(native)
         assertEquals("only the first appearance reads history", 1, native.historyPages())
+        assertNotNull("the found absence of a thumbhash is kept", cache[PHOTO_KEY])
     }
 
     /** A thumbhash lookup that failed is not kept, so the row looks again when it scrolls back. */
     @Test
     fun aFailedThumbhashLookupRetriesOnScrollBack() {
         val native = StoredPhotoNative(PHOTO, historyAvailable = false)
-        scrollBack(native)
+        val cache = scrollBack(native)
         assertEquals("the failed lookup is tried again", 2, native.historyPages())
+        assertNull("a failed lookup is not kept", cache[PHOTO_KEY])
     }
 
     /**
-     * Shows an over-budget photo row under one list cache until its first history read has settled, then scrolls it
-     * out and back in, and lets a second read happen if the row makes one.
+     * Shows an over-budget photo row under one list cache until its first history read has finished, scrolls it out
+     * and back in, and returns the cache once the returning row's own load, if it starts one, has finished too.
+     *
+     * Nothing here waits on time: a load holds one of the rows' load slots from before its history read until after
+     * it has stored its result, on Main, so every slot being free again after a read means that load has finished.
+     * An effect composed after the row runs after the row's own producer has started, so seeing it run again proves
+     * the returning row has either taken its cached result or taken a slot.
      */
-    private fun scrollBack(native: StoredPhotoNative) {
+    private fun scrollBack(native: StoredPhotoNative): StoredThumbnailCache {
         val appState = native.install(emptyAppState())
         val cache = StoredThumbnailCache()
         val row = photo(OVERSIZED_BYTES)
-        val key = mediaCacheKey(ACCOUNT_REF, STORED_PHOTO_GROUP, STORED_PHOTO_MESSAGE, 0)
         var shown by mutableStateOf(true)
+        var appearances = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalStoredThumbnails provides cache) {
-                if (shown) rememberStoredAttachmentThumbnail(appState, row, StoredAttachmentKind.Photo)
+                if (shown) {
+                    rememberStoredAttachmentThumbnail(appState, row, StoredAttachmentKind.Photo)
+                    LaunchedEffect(Unit) { appearances++ }
+                }
             }
         }
-        idleUntil { native.historyPages() == 1 }
-        settle { cache[key] != null }
+        idleUntil { native.historyPages() == 1 && loadsFinished() }
         shown = false
         composeRule.waitForIdle()
         shown = true
-        settle { native.historyPages() > 1 }
+        idleUntil { appearances == 2 }
+        idleUntil(::loadsFinished)
         assertEquals("every native call names this attachment", emptyList<String>(), native.unexpected)
+        return cache
     }
 
-    /** Idles the main looper until [done] or for [SETTLE_MS], for an outcome that may rightly never come. */
-    private fun settle(done: () -> Boolean) {
-        runCatching {
-            composeRule.waitUntil(SETTLE_MS) {
-                shadowOf(Looper.getMainLooper()).idle()
-                done()
-            }
-        }
-    }
+    /** Whether no row holds a load slot, so every load that started has stored its result. */
+    private fun loadsFinished(): Boolean = StoredThumbnailLoads.availablePermits == STORED_THUMBNAIL_LOAD_SLOTS
 
     /** Idles the main looper until [done], failing after the test's timeout. */
     private fun idleUntil(done: () -> Boolean) =
@@ -269,10 +275,10 @@ class StoredPhotoThumbnailTest {
 
     private companion object {
         const val TIMEOUT_MS = 5_000L
-        const val SETTLE_MS = 1_000L
         const val DECODED_WIDTH = 3
         const val OVERSIZED_BYTES = 33L * 1024L * 1024L
         val PHOTO = ByteArray(2_500) { it.toByte() }
+        val PHOTO_KEY = mediaCacheKey(ACCOUNT_REF, STORED_PHOTO_GROUP, STORED_PHOTO_MESSAGE, 0)
 
         /** A listing row for this fixture's photo, declaring [bytes]. */
         fun photo(bytes: Long) =
