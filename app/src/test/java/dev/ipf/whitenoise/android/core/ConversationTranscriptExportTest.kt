@@ -16,7 +16,7 @@ import dev.ipf.marmotkit.TimelineReactionEmojiFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
 import dev.ipf.whitenoise.android.media.legacySharedPlaintextPrefix
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,7 +136,7 @@ class ConversationTranscriptExportTest {
 
     @Test
     fun fetchAllMessagesPaginatesByOldestMessageAndSortsChronologically() =
-        runBlocking {
+        runTest {
             val newestId = "33".repeat(32)
             val middleId = "22".repeat(32)
             val oldestId = "11".repeat(32)
@@ -182,7 +182,7 @@ class ConversationTranscriptExportTest {
 
     @Test
     fun fetchAllMessagesDeduplicatesOverlappingPageBoundary() =
-        runBlocking {
+        runTest {
             val newestId = "33".repeat(32)
             val boundaryId = "22".repeat(32)
             val oldestId = "11".repeat(32)
@@ -230,7 +230,7 @@ class ConversationTranscriptExportTest {
 
     @Test
     fun fetchAllMessagesStopsWithoutDuplicatingWhenCursorStalls() =
-        runBlocking {
+        runTest {
             val newestId = "44".repeat(32)
             val oldestId = "22".repeat(32)
             val page =
@@ -262,7 +262,7 @@ class ConversationTranscriptExportTest {
 
     @Test
     fun fetchAllMessagesKeepsUniqueRowsFromStalledCursorPage() =
-        runBlocking {
+        runTest {
             val newestId = "44".repeat(32)
             val lateUniqueId = "33".repeat(32)
             val stalledOldestId = "22".repeat(32)

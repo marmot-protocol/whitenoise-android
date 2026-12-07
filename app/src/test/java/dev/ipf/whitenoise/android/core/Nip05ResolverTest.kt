@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -14,7 +14,7 @@ import org.junit.Test
 class Nip05ResolverTest {
     @Test
     fun rejectsMalformedIdentifiersWithoutNetwork() =
-        runBlocking {
+        runTest {
             assertNull(Nip05Resolver.resolve(""))
             assertNull(Nip05Resolver.resolve("   "))
             assertNull(Nip05Resolver.resolve("alice"))
@@ -32,7 +32,7 @@ class Nip05ResolverTest {
 
     @Test
     fun rejectsPrivateAndLoopbackDomainsWithoutNetwork() =
-        runBlocking {
+        runTest {
             // Domain still needs a dot to be a NIP-05 shape; these have one and
             // resolve to private/loopback addresses, so HostSafety blocks them.
             assertNull(Nip05Resolver.resolve("alice@127.0.0.1"))
@@ -44,7 +44,7 @@ class Nip05ResolverTest {
 
     @Test
     fun rejectsUrlAuthorityDelimitersWithoutNetwork() =
-        runBlocking {
+        runTest {
             // NIP-05 well-known is served on the implicit HTTPS port. Any
             // explicit port, path, query, or backslash is a URL delimiter, not
             // a hostname character, and is rejected before URL construction or

@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.notifications.setEnabled
 import dev.ipf.whitenoise.android.notifications.stampShortcutPreview
 import dev.ipf.whitenoise.android.state.ChatListItem
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -179,7 +180,7 @@ class ShareShortcutPublisherTest {
      */
     @Test
     fun publicationDuringRemovalCannotRestoreShortcuts() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             val published = mutableListOf<List<ShortcutInfoCompat>>()
             val publisher =
@@ -309,7 +310,7 @@ class ShareShortcutPublisherTest {
 
     @Test
     fun publishWithPreviewsOffNeverRestoresPrivateShareMetadata() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             assertTrue(NotificationPreviewPreferences.setEnabled(context, false, scrub = { true }))
             var result = emptyList<ShortcutInfoCompat>()
@@ -329,7 +330,7 @@ class ShareShortcutPublisherTest {
 
     @Test
     fun publishPreparedBeforeOffThenOnStaysGeneric() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             assertTrue(NotificationPreviewPreferences.setEnabled(context, true, scrub = { true }))
             var result = emptyList<ShortcutInfoCompat>()
@@ -542,7 +543,7 @@ class ShareShortcutPublisherTest {
     /** A retained shortcut is redacted to the generic label like any other entry once previews are off. */
     @Test
     fun publish_redactsARetainedShortcutWhilePreviewsAreOff() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             val card = cardShortcut("other", "pending-group", "Private title")
             assertTrue(NotificationPreviewPreferences.setEnabled(context, false, scrub = { true }))
@@ -559,7 +560,7 @@ class ShareShortcutPublisherTest {
     /** A retained shortcut captured before previews were turned off and on again must still end up generic. */
     @Test
     fun publish_retainedShortcutCapturedBeforeOffThenOnStaysGeneric() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             assertTrue(NotificationPreviewPreferences.setEnabled(context, true, scrub = { true }))
             val card = cardShortcut("other", "pending-group", "Private title")

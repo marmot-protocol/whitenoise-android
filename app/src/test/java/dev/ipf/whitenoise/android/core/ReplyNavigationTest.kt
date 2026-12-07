@@ -7,7 +7,7 @@ import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineReplyPreviewFfi
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -95,7 +95,7 @@ class ReplyNavigationTest {
 
     @Test
     fun loadScrollNavigationTargetRetargetsReactionFoundAfterSourcePagination() =
-        runBlocking {
+        runTest {
             var sourceLoaded = false
             val loads = mutableListOf<Pair<String, Int>>()
 
@@ -238,7 +238,7 @@ class ReplyNavigationTest {
     /** Poll discussion retains the original typed id even when its parent is outside the window. */
     @Test
     fun pollParentOutsideWindowUsesOneBoundedTargetLookup() =
-        runBlocking {
+        runTest {
             val reply = timelineRecord(replyPreviewMessageId = "poll-parent")
             val id = checkNotNull(ReplyNavigation.targetMessageId(message(), reply))
             val loads = mutableListOf<Pair<String, Int>>()
@@ -258,7 +258,7 @@ class ReplyNavigationTest {
     /** Unavailable poll parents preserve navigation identity and stop within the normal bound. */
     @Test
     fun unavailablePollParentDoesNotExpandHistoryBudget() =
-        runBlocking {
+        runTest {
             val reply = timelineRecord(replyPreviewMessageId = null, replyToMessageIdHex = "poll-parent")
             val targetId = checkNotNull(ReplyNavigation.targetMessageId(message(), reply))
             var calls = 0

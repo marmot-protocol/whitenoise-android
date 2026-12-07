@@ -13,7 +13,7 @@ import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -69,7 +69,7 @@ class QrShareCardTest {
     /** Staged cards use the reviewed image-share contract and contain no plaintext account metadata. */
     @Test
     fun stagedCardIsPngWithFallbackTextReadGrantAndNoHiddenAccountMetadata() =
-        runBlocking {
+        runTest {
             val privateHex = "0123456789abcdef".repeat(4)
             val staged =
                 QrShareCardRenderer.stage(
