@@ -243,6 +243,12 @@ class DurableLocalSendsTest {
                             "selectedMessageDraft" -> selectedDraft(withLargeDocument = draftBacked)
                             "uploadMediaWithClientToken", "uploadMediaFilesWithClientToken" -> {
                                 val fileUpload = args[2] is MediaFileUploadRequestFfi
+                                val send =
+                                    when (val request = args[2]) {
+                                        is MediaFileUploadRequestFfi -> request.send
+                                        else -> (request as MediaUploadRequestFfi).send
+                                    }
+                                assertEquals("composer uploads never ask the upload to admit", false, send)
                                 assertEquals("logical-token", args[if (fileUpload) 4 else 3])
                                 if (fileUpload) assertTrue("the caller's control reaches the call", args[3] === control)
                                 MediaUploadSubmissionFfi(MediaUploadResultFfi(emptyList(), null), null)
