@@ -13,7 +13,7 @@ activityCompose = "1.13.0"
 androidxWindow = "1.5.0"
 appcompat = "1.8.0"
 fragment = "1.9.1"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 jazzer = "0.30.0"
 junitJupiter = "6.1.3"
 # Official RectList alignment/reuse fix (#2647), released October 7, 2026.
