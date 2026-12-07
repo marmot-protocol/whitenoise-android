@@ -6,18 +6,21 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
 import dev.ipf.whitenoise.android.notifications.InFlightConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
+import dev.ipf.whitenoise.android.notifications.clearRevokedConversationShortcutsForAccount
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.setEnabled
 import dev.ipf.whitenoise.android.state.ChatListItem
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.lang.ref.WeakReference
 
 /**
  * #4847: every settled chat-list change asks for a Direct Share publication, so a publication whose shortcuts match
@@ -37,7 +40,7 @@ class ShareShortcutUnchangedPublicationTest {
             setDynamicShortcuts = platform::set,
             avatarOverride = { _, _ -> (picture != null) to picture },
             existingShortcuts = { platform.held },
-            dynamicShortcuts = { platform.held },
+            dynamicShortcuts = platform::read,
             cardShortcutIds = { platform.cards },
         )
 
@@ -96,10 +99,60 @@ class ShareShortcutUnchangedPublicationTest {
         platform.held += card
         platform.cards = setOf(card.id)
         publish(chats("g1"))
+        val readsBeforeSkip = platform.reads
+        publish(chats("g1"))
+        assertEquals("one dynamic-set read serves retention and the skip", 1, platform.reads - readsBeforeSkip)
         platform.cards = emptySet()
         publish(chats("g1"))
 
         assertEquals(3, platform.writes)
+    }
+
+    /** A write Android rejects, as a rate-limited one, is not remembered, so the next refresh retries it. */
+    @Test
+    fun rejectedWriteIsRetriedByTheNextRefresh() {
+        publish(chats("g1"))
+        platform.accepts = false
+        publish(listOf(chat("g1", pending = false, name = "Renamed")))
+        platform.accepts = true
+        publish(listOf(chat("g1", pending = false, name = "Renamed")))
+
+        assertEquals(3, platform.writes)
+        assertEquals("Renamed", platform.held.single().longLabel)
+    }
+
+    /** A dynamic shortcut this process did not publish, added by another path, is replaced by the next refresh. */
+    @Test
+    fun extraShortcutOnThePlatformPublishesAgain() {
+        publish(chats("g1"))
+        platform.held += cardShortcut("other-group")
+        publish(chats("g1"))
+
+        assertEquals(2, platform.writes)
+    }
+
+    /** An account switch or a sign-out forgets what was published, so the next identical refresh publishes again. */
+    @Test
+    fun accountSwitchAndSignOutForgetThePublication() {
+        publish(chats("g1"))
+        InFlightConversationShortcuts.forgetAllPublished()
+        publish(chats("g1"))
+        clearRevokedConversationShortcutsForAccount(context, ACCOUNT, includeUnscopedLegacy = false)
+        publish(chats("g1"))
+
+        assertEquals(3, platform.writes)
+    }
+
+    /** What the publisher remembers never keeps a chat's decoded picture alive once nothing else holds it. */
+    @Test
+    fun rememberedPublicationDoesNotRetainThePicture() {
+        val retained = publishWithDiscardedPicture()
+        platform.held = emptyList()
+
+        repeat(GC_ATTEMPTS) {
+            if (retained.get() != null) System.gc()
+        }
+        assertNull("the decoded picture is still reachable", retained.get())
     }
 
     /** A preview-policy change publishes again, so hidden previews turn the shortcuts generic. */
@@ -136,6 +189,15 @@ class ShareShortcutUnchangedPublicationTest {
         assertEquals(2, platform.writes)
     }
 
+    /** Publishes one chat drawn with a fresh picture, then drops the test's own reference to that picture. */
+    private fun publishWithDiscardedPicture(): WeakReference<Bitmap> {
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        picture = bitmap
+        publish(chats("g1"))
+        picture = null
+        return WeakReference(bitmap)
+    }
+
     /** Publishes [chats] for [ACCOUNT] with each chat's group name as its title. */
     private fun publish(chats: List<ChatListItem>) = publisher.publish(ACCOUNT, chats) { it.group.name }
 
@@ -152,20 +214,30 @@ class ShareShortcutUnchangedPublicationTest {
             ),
         )
 
-    /** Android's dynamic shortcut inventory as the publisher sees it, counting each replacement of the set. */
+    /** Android's dynamic shortcut inventory as the publisher sees it, counting each read and replacement. */
     private class FakeDynamicShortcuts {
         var held = emptyList<ShortcutInfoCompat>()
         var cards = emptySet<String>()
+        var accepts = true
         var writes = 0
+        var reads = 0
 
-        /** Replaces the held set, as `setDynamicShortcuts` does. */
-        fun set(shortcuts: List<ShortcutInfoCompat>) {
+        /** Replaces the held set, as `setDynamicShortcuts` does, unless Android is rejecting writes. */
+        fun set(shortcuts: List<ShortcutInfoCompat>): Boolean {
             writes++
-            held = shortcuts
+            if (accepts) held = shortcuts
+            return accepts
+        }
+
+        /** Reads the held set, as `getDynamicShortcuts` does. */
+        fun read(): List<ShortcutInfoCompat> {
+            reads++
+            return held
         }
     }
 
     private companion object {
         const val ACCOUNT = "acct"
+        const val GC_ATTEMPTS = 20
     }
 }

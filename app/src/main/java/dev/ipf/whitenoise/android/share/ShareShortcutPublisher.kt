@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.notifications.InFlightConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewToken
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
+import dev.ipf.whitenoise.android.notifications.ShortcutFingerprint
 import dev.ipf.whitenoise.android.notifications.ShortcutPublicationReceipt
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.notifications.conversationShortcutAccountExtras
@@ -296,7 +297,7 @@ class ShareShortcutPublisher(
     private val maxShortcutCount: () -> Int = {
         ShortcutManagerCompat.getMaxShortcutCountPerActivity(context).coerceAtLeast(0)
     },
-    private val setDynamicShortcuts: (List<ShortcutInfoCompat>) -> Unit = { shortcuts ->
+    private val setDynamicShortcuts: (List<ShortcutInfoCompat>) -> Boolean = { shortcuts ->
         ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
     },
     private val avatarOverride: (String, ChatListItem) -> Pair<Boolean, Bitmap?> = { _, _ -> false to null },
@@ -311,7 +312,7 @@ class ShareShortcutPublisher(
     },
     private val cardShortcutIds: () -> Set<String> = { liveCardShortcutIds(context) },
 ) {
-    private val receipt = ShortcutPublicationReceipt(ConversationShortcutWrites::shared)
+    private val receipt = ShortcutPublicationReceipt<List<ShortcutFingerprint>>(ConversationShortcutWrites::shared)
 
     /**
      * Publish recent-chat Direct Share targets for the active account only.
@@ -375,41 +376,47 @@ class ShareShortcutPublisher(
             if (!isCurrent()) return@synchronized
             if (!PinnedConversationTokens.isPublicationCurrent(publicationGeneration)) return@synchronized
             // Card posts hold this lock while they publish a shortcut, so the live-card read cannot miss one.
-            val plan = planShareShortcuts(candidates, cardBackedShortcuts(), maxShortcuts)
+            val dynamic = lazy(LazyThreadSafetyMode.NONE) { dynamicShortcuts() }
+            val plan = planShareShortcuts(candidates, cardBackedShortcuts(dynamic), maxShortcuts)
             val targetShortcuts = targetShortcuts(accountRef, plan.targets, existingById, previewToken)
             val retainedShortcuts =
                 plan.retained.mapIndexed { index, shortcut ->
                     retainCardBackedShortcut(context, shortcut, targetShortcuts.size + index, previewToken)
                 }
-            publishUnlessUnchanged(currentPublicationShortcuts(accountRef, chats, targetShortcuts + retainedShortcuts))
+            val publication = currentPublicationShortcuts(accountRef, chats, targetShortcuts + retainedShortcuts)
+            publishUnlessUnchanged(publication, dynamic)
         }
     }
 
     /**
-     * Replaces the dynamic set with [publication] unless this process last published exactly it, every shortcut is
-     * still dynamic, and no other path has rewritten a shortcut since. The caller holds the publication lock, which
+     * Replaces the dynamic set with [publication] unless this process last published exactly it, Android's dynamic
+     * set still holds exactly those ids, and no other path has rewritten a shortcut since. Only a write Android
+     * accepts is remembered, so a rate-limited one is retried. The caller holds the publication lock, which
      * notification posts take to push their shortcuts, so no push can land between the check and the write.
      */
-    private fun publishUnlessUnchanged(publication: List<PicturedShortcut>) {
+    private fun publishUnlessUnchanged(
+        publication: List<PicturedShortcut>,
+        dynamic: Lazy<List<ShortcutInfoCompat>>,
+    ) {
         val fingerprint = publication.map { shortcutFingerprint(it.shortcut, it.picture) }
         val unchanged =
             receipt.matches(fingerprint) &&
-                dynamicShortcuts().map { it.id }.toSet().containsAll(fingerprint.map { it.id })
+                dynamic.value.mapTo(HashSet()) { it.id } == fingerprint.mapTo(HashSet()) { it.id }
         if (unchanged) return
         val writeCount = ConversationShortcutWrites.shared()
-        receipt.record(null)
-        setDynamicShortcuts(publication.map { it.shortcut })
-        receipt.record(fingerprint, writeCount)
+        receipt.forget()
+        if (setDynamicShortcuts(publication.map { it.shortcut })) receipt.record(fingerprint, writeCount)
     }
 
     /**
      * Dynamic conversation shortcuts that still back a live card, or that the presenter published for a card it is
-     * about to post, which replacing the dynamic set must not delete. Both are read under the shared publication lock.
+     * about to post, which replacing the dynamic set must not delete. Both are read under the shared publication lock,
+     * and [dynamic] is read only when a card needs it.
      */
-    private fun cardBackedShortcuts(): List<ShortcutInfoCompat> {
+    private fun cardBackedShortcuts(dynamic: Lazy<List<ShortcutInfoCompat>>): List<ShortcutInfoCompat> {
         val cards = cardShortcutIds() + InFlightConversationShortcuts.ids()
         if (cards.isEmpty()) return emptyList()
-        return dynamicShortcuts().filter { it.id in cards && isConversationShortcutId(it.id) }
+        return dynamic.value.filter { it.id in cards && isConversationShortcutId(it.id) }
     }
 
     /**

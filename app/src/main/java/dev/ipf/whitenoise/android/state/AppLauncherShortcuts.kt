@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
+import dev.ipf.whitenoise.android.notifications.PinRefreshFingerprint
 import dev.ipf.whitenoise.android.notifications.PinnedConversationCapability
 import dev.ipf.whitenoise.android.notifications.PinnedConversationPicture
 import dev.ipf.whitenoise.android.notifications.PinnedConversationPresentation
@@ -78,7 +79,8 @@ internal class AppLauncherShortcuts(
     internal val pinnedShortcutPresentationRevision = AtomicLong()
 
     /** What the broad pin refresh last wrote, apart from Direct Share, since pins can sit outside its top eight. */
-    private val pinnedShortcutReceipt = ShortcutPublicationReceipt(ConversationShortcutWrites::pins)
+    private val pinnedShortcutReceipt =
+        ShortcutPublicationReceipt<PinRefreshFingerprint>(ConversationShortcutWrites::pins)
 
     /** Publishes Direct Share, then refreshes pinned labels, replacing any earlier publication still in flight. */
     fun publishShareShortcuts(chats: List<ChatListItem>) {

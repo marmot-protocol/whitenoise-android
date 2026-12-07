@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.PersistableBundle
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -17,6 +20,7 @@ import java.util.concurrent.atomic.AtomicLong
 internal object ConversationShortcutWrites {
     private val sharedWrites = AtomicLong()
     private val pinWrites = AtomicLong()
+    private val receipts = Collections.newSetFromMap(WeakHashMap<ShortcutPublicationReceipt<*>, Boolean>())
 
     /** Writes that may have rewritten a dynamic or cached conversation shortcut. */
     fun shared(): Long = sharedWrites.get()
@@ -42,6 +46,19 @@ internal object ConversationShortcutWrites {
         return ShortcutManagerCompat.updateShortcuts(context, shortcuts)
     }
 
+    /** Keeps [receipt] reachable for [forgetPublications] without keeping it alive. */
+    fun register(receipt: ShortcutPublicationReceipt<*>) {
+        synchronized(UserEventNotificationGroup.mutationLock) { receipts += receipt }
+    }
+
+    /**
+     * Forgets what every refresh last wrote, when the published shortcuts are hidden or removed on an account switch,
+     * sign-out, removal or wipe, so no label outlives them and the next refresh writes again.
+     */
+    fun forgetPublications() {
+        synchronized(UserEventNotificationGroup.mutationLock) { receipts.forEach { it.forget() } }
+    }
+
     /** Bumps the count of each kind of shortcut among [shortcuts]. */
     private fun count(shortcuts: List<ShortcutInfoCompat>) {
         if (shortcuts.any { isPinnedConversationShortcutId(it.id) }) pinWrites.incrementAndGet()
@@ -57,8 +74,7 @@ private const val PINNED_SHORTCUT_ID_MARKER = "-pin-"
 
 /**
  * What one written shortcut showed: every field the platform keeps that a publisher sets, plus the [picture] its icon
- * was drawn from. The picture is a `Bitmap` or a kept `ShortcutInfoCompat`, neither of which overrides `equals`, so
- * it compares by identity, since the platform cannot read an icon back.
+ * was drawn from, which the platform cannot read back.
  */
 internal data class ShortcutFingerprint(
     val id: String,
@@ -72,8 +88,32 @@ internal data class ShortcutFingerprint(
     val intents: List<String>,
     val activity: String?,
     val excludedFromSurfaces: Int,
-    val picture: Any?,
+    val picture: PictureIdentity,
 )
+
+/**
+ * The object an icon was drawn from, a decoded `Bitmap` or a kept `ShortcutInfoCompat`, held weakly so a remembered
+ * publication never keeps a decoded picture alive outside the avatar cache's budget. Two identities match when
+ * neither had a picture, or both still reach the same object; a collected picture matches nothing, so the next
+ * refresh writes again.
+ */
+internal class PictureIdentity(
+    picture: Any?,
+) {
+    private val hadPicture = picture != null
+    private val reference = picture?.let(::WeakReference)
+    private val hash = System.identityHashCode(picture)
+
+    /** Whether [other] names the same still-reachable picture, or no picture as this does. */
+    override fun equals(other: Any?): Boolean {
+        if (other !is PictureIdentity || other.hadPicture != hadPicture) return false
+        val current = reference?.get()
+        return !hadPicture || (current != null && current === other.reference?.get())
+    }
+
+    /** The picture's identity hash, taken while it was reachable, so equal identities hash alike. */
+    override fun hashCode(): Int = hash
+}
 
 /** Fingerprints [shortcut] as it is about to be written, with [picture] as the source of its icon. */
 internal fun shortcutFingerprint(
@@ -92,7 +132,7 @@ internal fun shortcutFingerprint(
         intents = shortcut.intents.map { it.toUri(0) },
         activity = shortcut.activity?.flattenToString(),
         excludedFromSurfaces = shortcut.excludedFromSurfaces,
-        picture = picture,
+        picture = PictureIdentity(picture),
     )
 
 /** A comparable copy of a persistable value, nested bundles and arrays included. */
@@ -110,24 +150,33 @@ private fun bundleValue(value: Any?): Any? =
 
 /**
  * What a refresh last wrote, kept in memory for this process only, and the write count it saw then. It is read and
- * written under [UserEventNotificationGroup.mutationLock]. After process death it is empty, so the first refresh
- * writes.
+ * written under [UserEventNotificationGroup.mutationLock]. After process death or [forget] it is empty, so the next
+ * refresh writes.
  */
-internal class ShortcutPublicationReceipt(
+internal class ShortcutPublicationReceipt<T : Any>(
     private val writes: () -> Long,
 ) {
-    private var fingerprint: Any? = null
+    private var fingerprint: T? = null
     private var writeCount = 0L
 
-    /** Whether [fingerprint] is what was last written and nothing else has rewritten those shortcuts since. */
-    fun matches(fingerprint: Any): Boolean = this.fingerprint == fingerprint && writeCount == writes()
+    init {
+        ConversationShortcutWrites.register(this)
+    }
 
-    /** Records a write of [fingerprint] that saw [writeCount] other writes, or forgets it when it is null. */
+    /** Whether [fingerprint] is what was last written and nothing else has rewritten those shortcuts since. */
+    fun matches(fingerprint: T): Boolean = this.fingerprint == fingerprint && writeCount == writes()
+
+    /** Records an accepted write of [fingerprint] that saw [writeCount] other writes. */
     fun record(
-        fingerprint: Any?,
+        fingerprint: T,
         writeCount: Long = writes(),
     ) {
         this.fingerprint = fingerprint
         this.writeCount = writeCount
+    }
+
+    /** Forgets the last write, before a write whose outcome is unknown or once its shortcuts are gone. */
+    fun forget() {
+        fingerprint = null
     }
 }

@@ -115,7 +115,7 @@ internal fun accountConversationShortcutCleanupPlan(
 
 /**
  * Removes platform shortcuts and owned notification channels after the caller has durably revoked
- * and fenced account credentials.
+ * and fenced account credentials, and forgets what the Direct Share and pin refreshes last wrote.
  */
 internal fun clearRevokedConversationShortcutsForAccount(
     context: Context,
@@ -125,6 +125,7 @@ internal fun clearRevokedConversationShortcutsForAccount(
     knownGroupIds: Collection<String> = emptySet(),
 ) {
     synchronized(UserEventNotificationGroup.mutationLock) {
+        ConversationShortcutWrites.forgetPublications()
         val shortcuts =
             runCatching {
                 ShortcutManagerCompat.getShortcuts(

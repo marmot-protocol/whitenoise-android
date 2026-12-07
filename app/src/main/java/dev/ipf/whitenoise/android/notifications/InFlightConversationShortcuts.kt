@@ -109,9 +109,15 @@ internal object InFlightConversationShortcuts {
         synchronized(UserEventNotificationGroup.mutationLock) { published.remove(shortcutId) }
     }
 
-    /** Forgets every kept publication, when the presenter forgets all of its snapshots. */
+    /**
+     * Forgets every kept publication, when the presenter forgets all of its snapshots, together with what the Direct
+     * Share and pin refreshes last wrote.
+     */
     fun forgetAllPublished() {
-        synchronized(UserEventNotificationGroup.mutationLock) { published.clear() }
+        synchronized(UserEventNotificationGroup.mutationLock) {
+            published.clear()
+            ConversationShortcutWrites.forgetPublications()
+        }
     }
 
     /**

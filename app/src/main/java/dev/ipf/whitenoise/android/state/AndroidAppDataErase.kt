@@ -34,8 +34,12 @@ internal fun clearPlatformSurfaces(context: Context) {
     runCatching { deleteEveryNotificationChannel(context) }
 }
 
-/** Redacts and disables pinned shortcuts, which only the launcher can remove, and drops every other shortcut. */
+/**
+ * Redacts and disables pinned shortcuts, which only the launcher can remove, and drops every other shortcut, after
+ * forgetting what the Direct Share and pin refreshes last wrote.
+ */
 private fun removeEveryShortcut(context: Context) {
+    ConversationShortcutWrites.forgetPublications()
     val flags =
         ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or
             ShortcutManagerCompat.FLAG_MATCH_CACHED or

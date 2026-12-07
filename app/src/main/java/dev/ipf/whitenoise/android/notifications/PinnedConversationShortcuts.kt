@@ -183,7 +183,7 @@ internal class PinnedConversationShortcuts(
     fun refresh(
         accountRef: String,
         presentations: Map<String, PinnedConversationPresentation>,
-        receipt: ShortcutPublicationReceipt? = null,
+        receipt: ShortcutPublicationReceipt<PinRefreshFingerprint>? = null,
         isCurrent: () -> Boolean = { true },
     ): Boolean =
         synchronized(UserEventNotificationGroup.mutationLock) {
@@ -211,22 +211,21 @@ internal class PinnedConversationShortcuts(
                         }.getOrElse { genericNotificationShortcut(context, original) }
                     }
                 }
-            val generic = prepared.map { genericNotificationShortcut(context, it) }
             if (!isCurrent()) return@synchronized false
             if (prepared.isEmpty()) {
                 platform.disable(revoked)
                 return@synchronized true
             }
             val fingerprint =
-                listOf(
+                PinRefreshFingerprint(
                     pinned.map { it.id to it.isEnabled },
                     revoked.toList(),
                     prepared.map { shortcutFingerprint(it, pictures[it.id]) },
                 )
             if (receipt?.matches(fingerprint) == true) return@synchronized true
-            receipt?.record(null)
+            receipt?.forget()
             val written = runCatching { platform.update(prepared) }.getOrDefault(false)
-            val updated = written || (isCurrent() && runCatching { platform.update(generic) }.getOrDefault(false))
+            val updated = written || platform.updateGeneric(context, prepared, isCurrent)
             platform.disable(revoked)
             if (written) receipt?.record(fingerprint)
             updated
@@ -401,6 +400,24 @@ class PinnedConversationPinReceiver : BroadcastReceiver() {
         const val APPROVAL_REFRESH_TIMEOUT_MS = 2_000L
     }
 }
+
+/** Builds and writes generic presentations of [prepared] only after Android rejected them, while still current. */
+private fun PinnedShortcutPlatform.updateGeneric(
+    context: Context,
+    prepared: List<ShortcutInfoCompat>,
+    isCurrent: () -> Boolean,
+): Boolean =
+    isCurrent() &&
+        prepared
+            .map { genericNotificationShortcut(context, it) }
+            .let { generic -> runCatching { update(generic) }.getOrDefault(false) }
+
+/** What one broad pin refresh wrote: each pin's id and enabled state, the revoked pins, and the shortcuts written. */
+internal data class PinRefreshFingerprint(
+    val pins: List<Pair<String, Boolean>>,
+    val revoked: List<String>,
+    val shortcuts: List<ShortcutFingerprint>,
+)
 
 /** This presentation with each picture read reported to [onPicture], so a refresh knows which pixels it drew. */
 private fun PinnedConversationPresentation.recordingPicture(onPicture: (Bitmap?) -> Unit) =
