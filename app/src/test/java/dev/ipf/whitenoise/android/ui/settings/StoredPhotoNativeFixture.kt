@@ -25,12 +25,13 @@ private const val RETAINED_PHOTO = "retained-photo"
  * MarmotKit as a Manage storage photo row sees it: the retained copy of one photo, readable in chunks, and a chat
  * history holding that photo's message with [thumbhash]. Every native call is recorded, so a test can tell whether
  * the row paged the history, and a call naming any other account, chat, message or slot is recorded in [unexpected]
- * and answered as if nothing were retained. [beforeRead] runs on the native call's thread before each chunk is read,
- * so a test can hold the lease open part way.
+ * and answered as if nothing were retained. Without [historyAvailable] every history page read fails. [beforeRead]
+ * runs on the native call's thread before each chunk is read, so a test can hold the lease open part way.
  */
 internal class StoredPhotoNative(
     private val photo: ByteArray,
     private val thumbhash: String? = null,
+    private val historyAvailable: Boolean = true,
     private val beforeRead: () -> Unit = {},
 ) {
     val calls = CopyOnWriteArrayList<String>()
@@ -38,6 +39,9 @@ internal class StoredPhotoNative(
 
     /** The history reads the row made, in order. */
     fun historyCalls(): List<String> = calls.filter { it.startsWith("attachmentHistory") }
+
+    /** How many history pages the row asked for, one per lookup of the photo's message. */
+    fun historyPages(): Int = calls.count { it == "attachmentHistoryPage" }
 
     /** Puts this boundary behind [state]'s MarmotKit runtime and returns [state]. */
     fun install(state: WhiteNoiseAppState): WhiteNoiseAppState {
@@ -61,6 +65,7 @@ internal class StoredPhotoNative(
             "attachmentHistoryVersion" -> nativeHandleStub(FakeAttachmentVersion::class.java)
             "attachmentHistoryPage" -> {
                 expect(name, args[0] == ACCOUNT_REF && args[1] == STORED_PHOTO_GROUP)
+                check(historyAvailable) { "history unavailable" }
                 val version = nativeHandleStub(FakeAttachmentVersion::class.java)
                 AttachmentPageReadFfi.Page(AttachmentPageFfi(listOf(entry()), version, null, false))
             }

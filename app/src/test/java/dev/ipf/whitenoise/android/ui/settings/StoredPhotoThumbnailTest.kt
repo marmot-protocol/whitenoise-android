@@ -2,6 +2,10 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.graphics.Bitmap
 import android.os.Looper
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -16,6 +20,8 @@ import dev.ipf.whitenoise.android.media.sandbox.MediaFileDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaFileSource
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.StoredAttachment
+import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -132,6 +138,56 @@ class StoredPhotoThumbnailTest {
         }
     }
 
+    /** An over-budget photo whose history entry has no thumbhash resolves once, so a scroll-back reads no history. */
+    @Test
+    fun anOverBudgetPhotoWithoutThumbhashReadsHistoryOnce() {
+        val native = StoredPhotoNative(PHOTO)
+        scrollBack(native)
+        assertEquals("only the first appearance reads history", 1, native.historyPages())
+    }
+
+    /** A thumbhash lookup that failed is not kept, so the row looks again when it scrolls back. */
+    @Test
+    fun aFailedThumbhashLookupRetriesOnScrollBack() {
+        val native = StoredPhotoNative(PHOTO, historyAvailable = false)
+        scrollBack(native)
+        assertEquals("the failed lookup is tried again", 2, native.historyPages())
+    }
+
+    /**
+     * Shows an over-budget photo row under one list cache until its first history read has settled, then scrolls it
+     * out and back in, and lets a second read happen if the row makes one.
+     */
+    private fun scrollBack(native: StoredPhotoNative) {
+        val appState = native.install(emptyAppState())
+        val cache = StoredThumbnailCache()
+        val row = photo(OVERSIZED_BYTES)
+        val key = mediaCacheKey(ACCOUNT_REF, STORED_PHOTO_GROUP, STORED_PHOTO_MESSAGE, 0)
+        var shown by mutableStateOf(true)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalStoredThumbnails provides cache) {
+                if (shown) rememberStoredAttachmentThumbnail(appState, row, StoredAttachmentKind.Photo)
+            }
+        }
+        idleUntil { native.historyPages() == 1 }
+        settle { cache[key] != null }
+        shown = false
+        composeRule.waitForIdle()
+        shown = true
+        settle { native.historyPages() > 1 }
+        assertEquals("every native call names this attachment", emptyList<String>(), native.unexpected)
+    }
+
+    /** Idles the main looper until [done] or for [SETTLE_MS], for an outcome that may rightly never come. */
+    private fun settle(done: () -> Boolean) {
+        runCatching {
+            composeRule.waitUntil(SETTLE_MS) {
+                shadowOf(Looper.getMainLooper()).idle()
+                done()
+            }
+        }
+    }
+
     /** Idles the main looper until [done], failing after the test's timeout. */
     private fun idleUntil(done: () -> Boolean) =
         composeRule.waitUntil(TIMEOUT_MS) {
@@ -213,6 +269,7 @@ class StoredPhotoThumbnailTest {
 
     private companion object {
         const val TIMEOUT_MS = 5_000L
+        const val SETTLE_MS = 1_000L
         const val DECODED_WIDTH = 3
         const val OVERSIZED_BYTES = 33L * 1024L * 1024L
         val PHOTO = ByteArray(2_500) { it.toByte() }

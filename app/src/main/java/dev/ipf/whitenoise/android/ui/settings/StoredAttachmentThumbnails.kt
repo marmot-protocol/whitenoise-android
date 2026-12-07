@@ -43,10 +43,14 @@ private val StoredThumbnailLoads = Semaphore(permits = 2)
 /** Rows the list remembers at once; at the decode edge that is under 8 MB of pixels. */
 private const val STORED_THUMBNAIL_CACHE_ROWS = 48
 
-/** What a row has to draw so far: the sender's thumbhash first, then pixels from the copy on this device. */
+/**
+ * What a row has to draw so far: the sender's thumbhash first, then pixels from the copy on this device. [settled]
+ * marks a row resolved to draw no more than this, such as a photo too large to decode whose message has no thumbhash.
+ */
 internal data class StoredThumbnail(
     val thumbhash: String? = null,
     val bitmap: ImageBitmap? = null,
+    val settled: Boolean = false,
 )
 
 /**
@@ -60,12 +64,15 @@ internal class StoredThumbnailCache {
     /** The last result kept for [key], or null when the row has to load again. */
     operator fun get(key: String): StoredThumbnail? = entries.get(key)
 
-    /** Keeps [thumbnail] for [key] only when it has something to draw, so a row that drew nothing tries again. */
+    /**
+     * Keeps [thumbnail] for [key] only when it has something to draw or is settled, so a row that drew nothing after a
+     * miss that may pass tries again.
+     */
     operator fun set(
         key: String,
         thumbnail: StoredThumbnail,
     ) {
-        if (thumbnail.bitmap != null || thumbnail.thumbhash != null) entries.put(key, thumbnail)
+        if (thumbnail.bitmap != null || thumbnail.thumbhash != null || thumbnail.settled) entries.put(key, thumbnail)
     }
 }
 
@@ -108,7 +115,7 @@ internal fun rememberStoredAttachmentThumbnail(
             loadStoredVideoThumbnail(appState, context, account, attachment, publish)
         }
         // Kept only once the attempt finished, thumbhash alone included: a row cancelled mid-decode, or one that drew
-        // nothing, tries again when it scrolls back rather than settling for its placeholder.
+        // nothing without being settled, tries again when it scrolls back rather than settling for its placeholder.
         if (current()) cache?.set(key, value)
     }
     val hash = rememberThumbhashImage(loaded.thumbhash)
@@ -129,7 +136,8 @@ private suspend fun storedAttachmentReference(
  * A photo row's thumbnail, handed to [publish]. Its pixels decode from the listing's own target and never wait on, or
  * depend on, a history scan. Only a photo that yields no pixels, one over the presentation budget or one that does not
  * decode, then looks up its message reference for the thumbhash placeholder: a separate step that queues for a load
- * slot again, behind the rows already waiting to decode.
+ * slot again, behind the rows already waiting to decode. A photo over the budget never decodes, so once its message is
+ * found the row is settled, thumbhash or not.
  */
 private suspend fun loadStoredPhotoThumbnail(
     appState: WhiteNoiseAppState,
@@ -137,16 +145,23 @@ private suspend fun loadStoredPhotoThumbnail(
     attachment: StoredAttachment,
     publish: (StoredThumbnail) -> Boolean,
 ) {
+    val overBudget = attachment.bytes > ATTACHMENT_PRESENTATION_MAX_BYTES
     val bitmap =
-        StoredThumbnailLoads.withPermit {
-            runCatchingCancellable { decodeStoredPhoto(appState, account, attachment) }.getOrNull()
+        if (overBudget) {
+            null
+        } else {
+            StoredThumbnailLoads.withPermit {
+                runCatchingCancellable { decodeStoredPhoto(appState, account, attachment) }.getOrNull()
+            }
         }
     if (bitmap != null) {
         publish(StoredThumbnail(bitmap = bitmap.asImageBitmap()))
     } else {
         // MarmotKit's storage listing carries no thumbhash, so the placeholder still comes from the chat's history.
         val reference = StoredThumbnailLoads.withPermit { storedAttachmentReference(appState, account, attachment) }
-        reference?.thumbhash?.let { publish(StoredThumbnail(thumbhash = it)) }
+        if (reference != null && (reference.thumbhash != null || overBudget)) {
+            publish(StoredThumbnail(thumbhash = reference.thumbhash, settled = overBudget))
+        }
     }
 }
 
@@ -215,8 +230,7 @@ private suspend fun decodeStoredPhoto(
     attachment: StoredAttachment,
 ): Bitmap? {
     // One session covers every wait after this: the native open, the digest, lane admission and the worker claim.
-    val decoder = IsolatedMediaDecoder.fileDecoder()
-    if (attachment.bytes > ATTACHMENT_PRESENTATION_MAX_BYTES || decoder == null) return null
+    val decoder = IsolatedMediaDecoder.fileDecoder() ?: return null
     val request = attachment.transferRequest(account)
     val domain = MediaTrustDomain.conversation(account, attachment.groupIdHex)
     return appState.useRetainedAttachment(
