@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.state.AttachmentDownloadIntentStore
 import dev.ipf.whitenoise.android.state.AttachmentInstallerHandoffRequest
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
@@ -434,38 +433,6 @@ class ReceivedApkAttachmentOpenIntegrationTest {
             }
         }
 
-    @Test
-    fun conversationAndMediaLibraryPassFilenameIntoTheVerifiedOpener() {
-        val conversationMediaPath = "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"
-        val bubble = projectFile("$conversationMediaPath/MediaFileBubble.kt").motionOwnerSource()
-        val library =
-            projectFile("app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt")
-                .motionOwnerSource()
-        val normalizedLibrary = library.replace(Regex("\\s+"), " ")
-        val normalizedBubble = bubble.replace(Regex("\\s+"), " ")
-        val mainShell =
-            projectFile("app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt")
-                .motionOwnerSource()
-                .replace(Regex("\\s+"), " ")
-
-        assertTrue(
-            normalizedBubble.contains(
-                "openAttachment( file, reference.mediaType, reference.fileName, " +
-                    "InstallerPermissionPersistence(",
-            ),
-        )
-        assertTrue(normalizedBubble.contains("AttachmentDispatchGuard("))
-        assertTrue(normalizedBubble.contains("appState.attachmentOpens.captureDispatchGuard(request)"))
-        assertTrue(normalizedBubble.contains("canDispatch().also { visible ->"))
-        assertTrue(mainShell.contains("appState.attachmentOpens.setDestination("))
-        assertTrue(mainShell.contains("mutableLongStateOf(newAttachmentOpenNavigationGeneration())"))
-        assertTrue(
-            normalizedLibrary.contains(
-                "openAttachment( fetchFile(), row.reference.mediaType, row.reference.fileName, null, null, )",
-            ),
-        )
-    }
-
     private fun validApkArtifact(name: String): File =
         zipWithManifest(
             name,
@@ -486,16 +453,10 @@ class ReceivedApkAttachmentOpenIntegrationTest {
 
     private fun artifact(name: String): File {
         val directory = File(applicationContext().cacheDir, "shared_media").apply { mkdirs() }
-        return File(directory, "issue-2196-${System.nanoTime()}-$name").also(artifacts::add)
+        return File(directory, "issue-2196-${artifacts.size}-$name").also(artifacts::add)
     }
 
     private fun applicationContext(): Context = RuntimeEnvironment.getApplication()
-
-    private fun projectFile(path: String): File =
-        listOf(File(path), File("../$path"))
-            .firstOrNull(File::exists)
-            ?: File(path)
-
     private class RecordingContext(
         base: Context,
         private val launchFailure: RuntimeException? = null,

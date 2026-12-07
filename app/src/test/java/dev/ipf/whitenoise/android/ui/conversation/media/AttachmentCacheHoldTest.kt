@@ -6,7 +6,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +40,7 @@ class AttachmentCacheHoldTest {
     /** Save and Share read a materialized video under a hold, so a trim meanwhile keeps it, and later evicts it. */
     @Test
     fun aMaterializedFileIsHeldWhileItIsUsed() =
-        runBlocking {
+        runTest {
             val file = File(directory, "clip.mp4").apply { writeBytes(ByteArray(8)) }
 
             val keptDuringUse =
@@ -57,7 +57,7 @@ class AttachmentCacheHoldTest {
     /** A file evicted before the hold took it is materialized again, so its user never reads a missing file. */
     @Test
     fun aFileEvictedBeforeTheHoldIsMaterializedAgain() =
-        runBlocking {
+        runTest {
             val file = File(directory, "clip.mp4")
             var materializations = 0
 
@@ -78,7 +78,7 @@ class AttachmentCacheHoldTest {
     /** Should a republished file land on another path, the hold and the user follow it to that file. */
     @Test
     fun aRepublicationOnAnotherPathIsHeldAndUsed() =
-        runBlocking {
+        runTest {
             val evicted = File(directory, "evicted.mp4")
             val republished = File(directory, "republished.mp4")
             var materializations = 0

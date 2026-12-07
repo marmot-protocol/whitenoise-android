@@ -59,6 +59,7 @@ import dev.ipf.whitenoise.android.state.hideMessageForMe
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -290,7 +291,7 @@ class DeletedMessageLocalRemovalTest {
 
     @Test
     fun controllerReloadAndRecreationKeepTheTombstoneLocallyHiddenWithoutOpeningMarmot() =
-        runBlocking {
+        runTest {
             val runtimeOpens = AtomicInteger()
             val page = TimelinePageFfi(messages = listOf(deletedRecord()), hasMoreBefore = true, hasMoreAfter = true)
             val firstState = integrationAppState(ACCOUNT_REF, ACCOUNT_ID, runtimeOpens)

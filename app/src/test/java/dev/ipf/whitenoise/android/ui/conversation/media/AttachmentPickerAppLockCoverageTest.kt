@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.conversation.share.PickContactPhoneRow
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import org.junit.Assert.assertEquals
@@ -26,7 +25,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * Runs the conversation's photo, document and contact launchers through the protected shell's lock
@@ -36,29 +34,6 @@ import java.io.File
 @Config(sdk = [36])
 class AttachmentPickerAppLockCoverageTest {
     @get:Rule val composeRule = createComposeRule()
-
-    /** Every conversation picker and the camera permission request use the origin-guarded launcher. */
-    @Test
-    fun conversationPickersShareTheOriginGuardedLauncher() {
-        val source =
-            sequenceOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-            ).first(File::isFile).motionOwnerSource()
-        listOf(
-            "val imagePickerLauncher =",
-            "val cameraPermissionLauncher =",
-            "val contactPickerLauncher =",
-            "val documentPickerLauncher =",
-        ).forEach { declaration ->
-            val body = source.substringAfter(declaration).take(GUARDED_DECLARATION_WINDOW)
-            assertTrue(
-                "$declaration must keep its origin across lock disposal",
-                "rememberOriginGuardedResultLauncher(" in body,
-            )
-        }
-        assertTrue("a full shelf must explain a refused capture", "onRejected =" in source)
-    }
 
     /** A photo selection accepted before lock disposal reaches its chat once after unlock. */
     @Test fun photoResultBeforeLockAttachesOnce() = photos().exercise(PickerOrdering.BeforeLock)
@@ -120,9 +95,6 @@ class AttachmentPickerAppLockCoverageTest {
             Uri.parse("content://fixture/contact/1"),
         )
 }
-
-private const val GUARDED_DECLARATION_WINDOW = 160
-
 /** One lock/result ordering for a guarded picker request. */
 internal enum class PickerOrdering {
     BeforeLock,

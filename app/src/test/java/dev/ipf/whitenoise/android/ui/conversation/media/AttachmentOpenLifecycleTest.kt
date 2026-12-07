@@ -161,7 +161,7 @@ class AttachmentOpenLifecycleTest {
 
     @Test
     fun pendingOpenWaitsUntilTheOwningLifecycleResumes() =
-        runBlocking {
+        runTest {
             val owner = AttachmentLifecycleOwner().apply { moveTo(Lifecycle.Event.ON_START) }
             val resumed =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -175,7 +175,7 @@ class AttachmentOpenLifecycleTest {
 
     @Test
     fun destroyingTheOwningLifecycleDoesNotDispatchTheOpen() =
-        runBlocking {
+        runTest {
             val owner = AttachmentLifecycleOwner().apply { moveTo(Lifecycle.Event.ON_START) }
             val resumed =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -189,7 +189,7 @@ class AttachmentOpenLifecycleTest {
     /** A download intent is retired exactly once across recreated owners, and nothing is opened either time. */
     @Test
     fun aDownloadIntentIsRetiredOnceAcrossRecreatedOwners() =
-        runBlocking {
+        runTest {
             var intentAvailable = true
 
             suspend fun settle(): Boolean =
@@ -206,7 +206,7 @@ class AttachmentOpenLifecycleTest {
     /** A download intent stays pending until the bytes are ready in place, then is retired. */
     @Test
     fun aDownloadIntentIsRetiredOnlyOnceTheBytesAreReady() =
-        runBlocking {
+        runTest {
             val ready = CompletableDeferred<Unit>()
             var consumeCount = 0
             val settling =
@@ -231,7 +231,7 @@ class AttachmentOpenLifecycleTest {
     /** Once the bytes are ready, a leaving owner's cancellation cannot strand the intent mid-retirement. */
     @Test
     fun cancellationAfterReadinessStillRetiresTheDownloadIntent() =
-        runBlocking {
+        runTest {
             val consumeStarted = CompletableDeferred<Unit>()
             val releaseConsume = CompletableDeferred<Unit>()
             var consumed = false
@@ -258,7 +258,7 @@ class AttachmentOpenLifecycleTest {
     /** A failed launch of an explicitly opened file restores its claimed intent for a later owner. */
     @Test
     fun failedDispatchRestoresTheClaimedIntentForALaterOwner() =
-        runBlocking {
+        runTest {
             var intentAvailable = true
             var restoreCount = 0
 
@@ -282,7 +282,7 @@ class AttachmentOpenLifecycleTest {
     /** A reported launch failure restores the intent without escaping the effect. */
     @Test
     fun reportedDispatchFailureRestoresTheIntentWithoutEscapingTheEffect() =
-        runBlocking {
+        runTest {
             var intentAvailable = true
             var reportedFailure: Throwable? = null
 
@@ -302,7 +302,7 @@ class AttachmentOpenLifecycleTest {
     /** An explicit open of a file evicted since its download waits out durable work, then launches exactly once. */
     @Test
     fun foregroundFailureThenDurableCompletionDispatchesThePendingOpenExactlyOnce() =
-        runBlocking {
+        runTest {
             val transferState = MutableStateFlow(AttachmentTransferState.Failed)
             val freshAvailability = Channel<Unit>(Channel.RENDEZVOUS)
             var materializeAttempts = 0
@@ -399,7 +399,7 @@ class AttachmentOpenLifecycleTest {
 
     @Test
     fun terminalDurableFailureSettlesPendingOpenInsteadOfWaitingForUnavailableBytes() =
-        runBlocking {
+        runTest {
             val neverAvailable = CompletableDeferred<Unit>()
             val workerFinished = CompletableDeferred<Unit>()
             var materializeAttempts = 0
@@ -434,7 +434,7 @@ class AttachmentOpenLifecycleTest {
 
     @Test
     fun terminalWorkEventRechecksCacheBeforeReportingFailure() =
-        runBlocking {
+        runTest {
             val neverAvailable = CompletableDeferred<Unit>()
             val workerFinished = CompletableDeferred<Unit>()
             var materializeAttempts = 0
@@ -467,7 +467,7 @@ class AttachmentOpenLifecycleTest {
      */
     @Test
     fun durableCompletionRestartsVisualMaterializationAndRetiresTheDownloadIntent() =
-        runBlocking {
+        runTest {
             val transferState = MutableStateFlow(AttachmentTransferState.Failed)
             val ready = MutableStateFlow(false)
             var ensureCount = 0

@@ -3,13 +3,11 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.content.pm.PackageManager
 import dev.ipf.whitenoise.android.BuildConfig
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -29,20 +27,9 @@ class ReceivedApkFlavorContractTest {
         )
     }
 
+    /** Only the Zapstore distribution may self-update; Play must never request package installs. */
     @Test
-    fun distributionBuildFlagsMatchTheManifestPolicy() {
-        val buildScript = projectFile("app/build.gradle.kts").readText()
-        val distributionBlock =
-            buildScript.substringAfter("create(\"zapstore\")").substringBefore("buildTypes {")
-
-        assertTrue(
-            distributionBlock.contains("buildConfigField(\"boolean\", \"SELF_UPDATE_ENABLED\", \"true\")"),
-        )
-        assertTrue(distributionBlock.substringAfter("create(\"play\")").contains("\"SELF_UPDATE_ENABLED\", \"false\""))
+    fun onlyZapstoreBuildsSelfUpdate() {
+        assertEquals(BuildConfig.FLAVOR.endsWith("Zapstore"), BuildConfig.SELF_UPDATE_ENABLED)
     }
-
-    private fun projectFile(path: String): File =
-        listOf(File(path), File("../$path"))
-            .firstOrNull(File::exists)
-            ?: File(path)
 }

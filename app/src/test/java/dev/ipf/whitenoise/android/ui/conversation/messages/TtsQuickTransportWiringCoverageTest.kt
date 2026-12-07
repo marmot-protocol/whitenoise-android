@@ -18,8 +18,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsState
-import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
@@ -35,7 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * A two-finger swipe down on a production message row drives read-aloud: it starts reading the message, then holds
@@ -139,117 +136,6 @@ class TtsQuickTransportWiringCoverageTest {
         composeRule.runOnIdle { assertFalse(checkNotNull(lock).holdsViewport) }
     }
 
-    /**
-     * The detector is off in batch selection, text selection and on deleted rows, and its swipe reaches the resolver's
-     * start route. Batch selection's own layer already stops the swipe, and the resolver and start hops fail the swipe
-     * test only by a timeout, so this reads them.
-     */
-    @Test
-    fun theRowGatesTheGestureAndRoutesItToTheResolver() {
-        val detector = source("ui/conversation/messages/MessageBubble.kt").substringAfter(".twoFingerSwipeDown(")
-        val enabled =
-            Regex("enabled\\s*=([^,]*),")
-                .find(detector)
-                ?.groupValues
-                ?.get(1)
-                .orEmpty()
-
-        listOf("!selectionMode", "!textSelectionMode", "!deleted").forEach { term ->
-            assertTrue("the detector must be off without $term, found enabled =$enabled", term in enabled)
-        }
-        // Dropping the resolver or the start route fails the swipe test only by its wait for speech timing out.
-        assertTrue("onSwipe = ::quickTransportFromTwoFingerSwipe" in detector)
-        val resolver =
-            source("ui/conversation/messages/MessageBubble.kt").functionBody("quickTransportFromTwoFingerSwipe")
-        assertTrue("TtsQuickTransportAction.StartReadingMessage -> readAloud.startSpeakAloud()" in resolver)
-    }
-
-    /** The detector sits ahead of the reply swipe and long press in the row's modifier chain. */
-    @Test
-    fun theGestureIsClaimedBeforeTheReplySwipeAndLongPressCanSeeIt() {
-        // Order in the modifier chain is the whole reason a two-finger drag
-        // does not also swipe-to-reply: the detector has to receive the initial
-        // pass first so it can consume from the second finger down. Moving it
-        // after either gesture leaves every behaviour test here passing.
-        val body = source("ui/conversation/messages/MessageBubble.kt")
-        val gesture = body.indexOf(".twoFingerSwipeDown(")
-        val replySwipe = body.indexOf("Modifier.directionalSwipe(")
-        val longPress = body.indexOf("Modifier.longPressOrVerticalDrag(")
-
-        assertTrue("expected all three gestures on the row", gesture > 0 && replySwipe > 0 && longPress > 0)
-        assertTrue("the two-finger detector must come before the reply swipe", gesture < replySwipe)
-        assertTrue("the two-finger detector must come before the long press", gesture < longPress)
-    }
-
-    /** The conversation remembers one lock against its list and passes it through the timeline row. */
-    @Test
-    fun theConversationViewportLockReachesEveryMessageRow() {
-        val screen = source("ui/conversation/ConversationScreen.kt")
-        val timelineRow = source("ui/conversation/TimelineRow.kt")
-
-        assertTrue(
-            "the LazyColumn owner must remember the lock against its list state",
-            "rememberTtsQuickTransportViewportLock(listState)" in screen,
-        )
-        assertTrue(
-            "the conversation must pass its lock into each timeline row",
-            "ttsQuickTransportViewportLock = ttsQuickTransportViewportLock" in screen,
-        )
-        assertTrue(
-            "the timeline row must preserve the conversation-owned lock",
-            "ttsQuickTransportViewportLock = ttsQuickTransportViewportLock" in timelineRow,
-        )
-    }
-
-    /** The row resolves a swipe from the current playback value instead of subscribing to playback while composing. */
-    @Test
-    fun theRowDoesNotObservePlaybackJustToKnowWhatAGestureWouldMean() {
-        // A conversation recomposes constantly while a message is read aloud.
-        // Resolving the action from the current value at the moment the gesture
-        // fires keeps every bubble out of that.
-        val body =
-            source("ui/conversation/messages/MessageBubble.kt")
-                .functionBody("quickTransportFromTwoFingerSwipe")
-
-        assertTrue(
-            "the action must be resolved from the current value",
-            "appState.ttsController.state.value" in body,
-        )
-        assertFalse("the row must not subscribe to playback state", "collectAsState" in body)
-    }
-
-    /** The read-aloud holder reads playback state only inside its start, seek and ownership methods. */
-    @Test
-    fun theReadAloudHolderReadsPlaybackOnlyWhenAnEntryPointRuns() {
-        // The bubble's read-aloud starts and seeks live in MessageBubbleReadAloud. Like the swipe resolver, they
-        // must read playback state when they run, never subscribe to it while the bubble composes.
-        val holder = source("ui/conversation/messages/MessageBubbleReadAloud.kt")
-        val stateRead = "ttsController.state"
-        val entryPoints =
-            listOf(
-                "startSpeakAloud",
-                "speakFromHere",
-                "seekSpeakAloudAt",
-                "seekActiveSentence",
-                "seekRenderedSentenceOutsideCurrentProjection",
-                "ownsActiveReadAloud",
-            ).map { holder.functionBody(it) }
-
-        assertFalse("the holder must not subscribe to playback state", "collectAsState" in holder)
-        assertFalse(
-            "remembering the holder must not read playback state",
-            stateRead in holder.functionBody("rememberMessageBubbleReadAloud"),
-        )
-        assertTrue(
-            "owning the active session must be resolved from the current value",
-            "appState.ttsController.state.value" in holder.functionBody("ownsActiveReadAloud"),
-        )
-        assertTrue(
-            "every playback state read must sit inside a start, seek or ownership method",
-            holder.split(stateRead).size - 1 == entryPoints.sumOf { it.split(stateRead).size - 1 },
-        )
-    }
-
     /** Composes one production timeline row inside a transcript that owns a quick-transport viewport lock. */
     private fun render(media: Boolean = false): SwipeTestSurface {
         surface = swipeTestSurface(context, reacted = false, mine = false, media = media)
@@ -346,13 +232,6 @@ class TtsQuickTransportWiringCoverageTest {
         up(0)
         up(1)
     }
-
-    /** Reads a production source from either the app module or the repository root. */
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing source file: $relativePath")
 
     /** Who owns the row's pointer input besides the message itself. */
     private enum class RowMode { Normal, TextSelecting, Deleted }

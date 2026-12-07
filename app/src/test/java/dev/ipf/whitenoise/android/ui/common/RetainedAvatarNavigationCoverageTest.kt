@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
-import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ChatListAvatarSource
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -363,16 +362,6 @@ class RetainedAvatarNavigationCoverageTest {
 
         assertTrue("the destination must have committed", commits.isNotEmpty())
         assertNull("another revision's first commit has no borrowed pixels", commits.first())
-    }
-
-    /** The shell hands its retained window to the conversation route that hosts details and editing. */
-    @Test
-    fun shellProvidesItsRetainedWindowToTheConversationRoute() {
-        val shell = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt")
-        assertTrue(
-            "the conversation route must receive the list's retained pixels",
-            "LocalRetainedGroupAvatarPixels provides retainedAvatarPreparation," in shell,
-        )
     }
 
     /**

@@ -5,7 +5,7 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.core.MessageProjector
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -93,7 +93,7 @@ class MessageBubbleSpeakGatingTest {
 
     @Test
     fun speakFromHereSkipsCaptionlessAttachmentsAndContinuesWithText() =
-        runBlocking {
+        runTest {
             val emptyDocument =
                 MarkdownDocumentFfi(
                     truncated = false,

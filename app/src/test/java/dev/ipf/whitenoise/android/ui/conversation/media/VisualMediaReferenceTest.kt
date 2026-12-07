@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,7 +11,7 @@ import org.junit.Test
 class VisualMediaReferenceTest {
     @Test
     fun incomingEpochZeroReferenceIsUpgradedBeforeTransfer() =
-        runBlocking {
+        runTest {
             val fallback = reference(sourceEpoch = 0uL)
             val authoritative = reference(sourceEpoch = 7uL)
             var resolverCalled = false
@@ -28,7 +28,7 @@ class VisualMediaReferenceTest {
 
     @Test
     fun authoritativeAndOwnReferencesBypassResolution() =
-        runBlocking {
+        runTest {
             var resolverCalled = false
             val incoming = reference(sourceEpoch = 7uL)
             val ownOptimistic = reference(sourceEpoch = 0uL)

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
-import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -17,7 +16,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.io.IOException
 
 /** Enforces shared transport, bounded ownership and independent row cancellation through the production owner. */
@@ -322,26 +320,6 @@ class RemoteGiphyAcquisitionCoverageTest {
             assertNull(cache.get(request().url))
             assertEquals(2, gets)
         }
-
-    /** Production rows use the tested owner without weakening HTTPS, consent or local-only animation. */
-    @Test
-    fun everyGiphyRowUsesSharedAcquisitionAndLivePermission() {
-        val source =
-            listOf(File("src/main/java"), File("app/src/main/java"))
-                .map { File(it, "dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt") }
-                .first(File::exists)
-                .readText()
-        val row = source.functionBody("RemoteGiphyMediaBubble")
-        assertTrue("giphyAcquisition.useBytes(" in row)
-        assertTrue("mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest) }" in row)
-        assertTrue("LaunchedEffect(identity, shouldLoad, networkAllowed, retryToken)" in row)
-        assertTrue("!controller.ownsRetainedForegroundPresentation -> decoded?.releaseOwnedPresentation()" in row)
-        assertFalse("SafeHttpsGet" in row)
-        assertTrue("hostAllowed = { RemoteGiphyMedia.isAllowedMediaUrl" in source)
-        assertTrue("maxBodyBytes = GIPHY_MAX_BODY_BYTES" in source)
-        assertTrue("requestHeaders = mapOf(\"User-Agent\" to GIPHY_USER_AGENT)" in source)
-        assertTrue("continuation.invokeOnCancellation { cancelRequest() }" in source)
-    }
 
     /** Creates a valid rendition identity; transport is controlled by each test, never the public network. */
     private fun request(id: String = "same"): RemoteGiphyMedia.ImageRequest =

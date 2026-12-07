@@ -6,7 +6,7 @@ import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -26,7 +26,7 @@ class ChatSvgAttachmentDecodeTest {
      */
     @Test
     fun positivelyValidatedOriginalSvgRendersWhateverItsAdvertisedMime() =
-        runBlocking {
+        runTest {
             IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
             val source =
                 (
@@ -50,7 +50,7 @@ class ChatSvgAttachmentDecodeTest {
      */
     @Test
     fun refusedAnimationNeverFallsThroughToStillOrSvgCodec() =
-        runBlocking {
+        runTest {
             var stills = 0
             var vectors = 0
             val transport =
@@ -89,7 +89,7 @@ class ChatSvgAttachmentDecodeTest {
     /** Uses SVG MIME with unsafe or malformed bytes to prove the advertised type alone grants no renderer access. */
     @Test
     fun svgMimeDoesNotAdmitActiveOrMalformedSource() =
-        runBlocking {
+        runTest {
             IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
             val unsafe =
                 (

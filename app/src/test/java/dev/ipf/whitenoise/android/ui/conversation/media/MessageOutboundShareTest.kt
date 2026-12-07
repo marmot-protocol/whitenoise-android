@@ -22,7 +22,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -47,6 +46,8 @@ import java.io.IOException
 import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -76,7 +77,7 @@ class MessageOutboundShareTest {
     /** A pending file-backed item has no in-memory copy, so its message is shareable only once confirmed. */
     @Test
     fun pendingFileBackedItemIsShareableOnlyAfterConfirmation() {
-        val directory = File(context.cacheDir, "share-gate-${System.nanoTime()}")
+        val directory = File(context.cacheDir, "share-gate")
         val read = readStagedDocument(directory, 4) { java.io.ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)) }
         val source = (read as StagedDocumentRead.Success).source
         try {
@@ -398,6 +399,7 @@ class MessageOutboundShareTest {
                     retained = emptyList(),
                 )
             val firstChunk = CompletableDeferred<Unit>()
+            val cancelled = CountDownLatch(1)
             var chunks = 0
             val chunk = ByteArray(64 * 1024)
             val endless =
@@ -408,8 +410,9 @@ class MessageOutboundShareTest {
                         repeat((size / chunk.size).toInt()) {
                             output.write(chunk)
                             chunks++
-                            firstChunk.complete(Unit)
-                            Thread.sleep(1L)
+                            if (firstChunk.complete(Unit)) {
+                                check(cancelled.await(10, TimeUnit.SECONDS)) { "share was never cancelled" }
+                            }
                         }
                     }
 
@@ -421,9 +424,11 @@ class MessageOutboundShareTest {
                     stageMessageShareStreams(context, "account", sources) { endless }
                 }
             firstChunk.await()
-            share.cancelAndJoin()
+            share.cancel()
+            cancelled.countDown()
+            share.join()
 
-            assertTrue(chunks < 1024)
+            assertTrue("copying must stop at the chunk after cancellation", chunks <= 2)
             assertTrue(sharedFiles().isEmpty())
         }
 

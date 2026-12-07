@@ -4,7 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.wipeSharedPlaintext
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -26,7 +26,7 @@ class DocumentAttachmentArtifactTest {
 
     @Test
     fun materializationPublishesOnceAndReusesTheCompleteArtifact() =
-        runBlocking {
+        runTest {
             val payload = ByteArray(1024) { (it % 251).toByte() }
             var loads = 0
             val reference = reference()
@@ -49,7 +49,7 @@ class DocumentAttachmentArtifactTest {
 
     @Test
     fun incompleteLegacyHashesCannotAliasDifferentMessages() =
-        runBlocking {
+        runTest {
             val reference =
                 reference().copy(
                     plaintextSha256 = "",
@@ -73,7 +73,7 @@ class DocumentAttachmentArtifactTest {
     /** A grant surviving eviction cannot point at a later copy staged after the account wipe. */
     @Test
     fun evictedDocumentIsRestagedUnderADifferentUriAfterWipe() =
-        runBlocking {
+        runTest {
             val messageId = "ab".repeat(32)
             val reference = reference()
             val earlier = materializeDocumentAttachment(context, "account", messageId, 0, reference) { byteArrayOf(1) }

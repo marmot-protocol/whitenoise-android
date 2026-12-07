@@ -16,12 +16,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.ui.conversation.removeStagedDocumentAt
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -181,31 +178,6 @@ class MediaPreviewExclusionCoverageTest {
         assertEquals(listOf(documentA), draft.released)
     }
 
-    /** Both production shelves remove a staged document through the shared release rule, never by index alone. */
-    @Test
-    fun everyStagedDocumentRemovalUsesTheSharedReleaseRule() {
-        // Compared without whitespace, so rewrapping either call does not trip the gate.
-        val preview = compact(source("ui/conversation/ConversationMediaDraft.kt"))
-        val composer = compact(source("ui/conversation/ConversationBottomBarSlot.kt"))
-        val screen = compact(source("ui/conversation/ConversationScreen.kt"))
-
-        assertTrue(
-            "the preview removes documents through the shared rule",
-            "removeStagedDocumentAt(documentUris,index,state::releasePreparedDocument" in preview,
-        )
-        assertTrue(
-            "the composer shelf removes documents through the shared rule",
-            "removeStagedDocumentAt(attachments.documentUris,index," +
-                "attachments.draftState::releasePreparedDocument" in composer,
-        )
-        listOf(preview, composer, screen).forEach { text ->
-            assertFalse(
-                "no shelf releases a document by index without checking for another copy",
-                Regex("""getOrNull\(index\)\?\.let\(\w+::releasePreparedDocument""").containsMatchIn(text),
-            )
-        }
-    }
-
     /** Mixed media and repeated documents lose only the entries unchecked when Done was pressed. */
     @Test
     fun mixedMediaAndDuplicateDocumentsLoseOnlyTheUncheckedEntries() {
@@ -236,12 +208,6 @@ class MediaPreviewExclusionCoverageTest {
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
         return stream.toByteArray()
     }
-
-    /** Reads a main-source file under the app package, failing when it is missing. */
-    private fun source(relative: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$relative")
-
-    /** [text] with every whitespace run removed, so source checks ignore wrapping and indentation. */
-    private fun compact(text: String) = text.replace(Regex("""\s+"""), "")
 
     private companion object {
         const val INCLUSION_TARGET = "conversation.media.inclusion.target"

@@ -64,7 +64,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventImagePane
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -378,7 +378,7 @@ class ConversationMediaViewerProductionPathTest {
     /** Account teardown retires a foreign-chat export before viewer disposal or a binding change. */
     @Test
     fun crossChatExportRejectsItsSourceAccountTeardown() =
-        runBlocking {
+        runTest {
             val fixture = fixture(DIRECT_MESSAGE_ID)
             val account = checkNotNull(fixture.controller.boundAccountRef)
             val owner =

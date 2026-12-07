@@ -6,7 +6,7 @@ import dev.ipf.whitenoise.android.state.TeamReportOutcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,7 +33,7 @@ class MessageReportSendTest {
     /** A completed copy stays mounted for the caller's exit; a failed copy never starts that exit. */
     @Test
     fun onlyACompletedReportRequestsAnimatedExit() =
-        runBlocking {
+        runTest {
             teamAnswers += listOf(FAILED, ACCEPTED)
             var exits = 0
             val finish = {
@@ -59,7 +59,7 @@ class MessageReportSendTest {
     /** A locked retry after a failed team copy sends only the copy, and the report then finishes. */
     @Test
     fun aLockedRetrySendsOnlyTheTeamCopy() =
-        runBlocking {
+        runTest {
             teamAnswers += listOf(FAILED, ACCEPTED)
 
             send(ReportAudience.GroupAndTeam)
@@ -78,7 +78,7 @@ class MessageReportSendTest {
     /** Dismissing after a failed copy, then failing again from the reopened sheet, never reports to the group twice. */
     @Test
     fun aReopenedSheetThatFailsAgainStaysTeamOnly() =
-        runBlocking {
+        runTest {
             teamAnswers += listOf(FAILED, FAILED, ACCEPTED)
 
             send(ReportAudience.GroupAndTeam)
@@ -98,7 +98,7 @@ class MessageReportSendTest {
     /** When the group refuses the report, the team copy still goes, and one notice says what each audience got. */
     @Test
     fun aGroupRefusalStillSendsTheTeamCopy() =
-        runBlocking {
+        runTest {
             teamAnswers += ACCEPTED
             val refused =
                 MessageReportSends(
@@ -117,7 +117,7 @@ class MessageReportSendTest {
     /** A failed group report with an accepted team copy gives one notice saying both, replacing the controller's. */
     @Test
     fun aGroupFailureWithAnAcceptedTeamCopySaysBoth() =
-        runBlocking {
+        runTest {
             teamAnswers += ACCEPTED
             surfaces.sendReport(ReportTeamChoice(ReportAudience.GroupAndTeam), failingGroup())
 
@@ -127,7 +127,7 @@ class MessageReportSendTest {
     /** A failed group report and a failed team copy keep the controller's own notice, with the copy's error inline. */
     @Test
     fun aGroupFailureWithAFailedTeamCopyKeepsTheControllersNotice() =
-        runBlocking {
+        runTest {
             teamAnswers += FAILED
             surfaces.sendReport(ReportTeamChoice(ReportAudience.GroupAndTeam), failingGroup())
 
@@ -138,7 +138,7 @@ class MessageReportSendTest {
     /** After the group refuses for good and the copy fails, the retry goes to the White Noise team alone. */
     @Test
     fun aRefusedGroupIsNotAskedAgainOnRetry() =
-        runBlocking {
+        runTest {
             var groupAsks = 0
             val refusing =
                 MessageReportSends(
@@ -163,7 +163,7 @@ class MessageReportSendTest {
     /** After dismissal, a late team failure is shown alone when the controller already showed the group failure. */
     @Test
     fun aLateTeamFailureAfterAShownGroupFailureIsShownAlone() =
-        runBlocking {
+        runTest {
             teamAnswers += FAILED
             val closing =
                 MessageReportSends(
@@ -183,7 +183,7 @@ class MessageReportSendTest {
     /** A group-only report the controller already reported as failed adds no second notice. */
     @Test
     fun aGroupOnlyFailureIsNotShownTwice() =
-        runBlocking {
+        runTest {
             val failed =
                 MessageReportSends(
                     group = { GroupAnswer(R.string.report_message_failed, took = false, alreadyShown = true) },
@@ -199,7 +199,7 @@ class MessageReportSendTest {
     /** A remembered group report outlives this bubble's state, so a new bubble for the message sends only the copy. */
     @Test
     fun aGroupReportOutlivesTheBubbleThatSentIt() =
-        runBlocking {
+        runTest {
             teamAnswers += listOf(FAILED, ACCEPTED)
             surfaces.sendReport(ReportTeamChoice(ReportAudience.GroupAndTeam), sends)
             surfaces.closeReport()
@@ -216,7 +216,7 @@ class MessageReportSendTest {
     /** While the team copy is still sending, a recreated bubble sees the report in flight and the group's answer. */
     @Test
     fun aBubbleRecreatedMidSendCannotReportToTheGroupAgain() =
-        runBlocking {
+        runTest {
             val teamAnswer = CompletableDeferred<TeamReportOutcome>()
             val slowTeam =
                 MessageReportSends(group = sends.group, team = { teamAnswer.await() }, present = sends.present)
@@ -238,7 +238,7 @@ class MessageReportSendTest {
     /** A team copy that fails after the reader dismissed the sheet is shown in one notice with the group's answer. */
     @Test
     fun aFailureAfterDismissalIsShownWithTheGroupAnswer() =
-        runBlocking {
+        runTest {
             teamAnswers += FAILED
             val slowTeam =
                 MessageReportSends(

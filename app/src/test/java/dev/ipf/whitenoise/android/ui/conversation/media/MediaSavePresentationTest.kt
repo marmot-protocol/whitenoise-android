@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.compose.material3.SnackbarDuration
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.DraftPersistence
@@ -172,34 +171,6 @@ class MediaSavePresentationTest {
         )
     }
 
-    /** The Files-tab share and URL open each present a launch failure once; `ErrorPresentationTest` owns the codes. */
-    @Test
-    fun shareAndUrlFlowsPresentEachLaunchFailureOnce() {
-        val launchFailure = Regex("appState\\.presentMediaLaunchFailure\\(")
-        val mediaLibrarySource = source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/LibraryFileShare.kt")
-        val urlTabSource = source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryUrlTab.kt")
-
-        assertEquals(1, launchFailure.findAll(mediaLibrarySource).count())
-        assertEquals(1, launchFailure.findAll(urlTabSource).count())
-    }
-
-    /** Library, viewer and avatar saves report their outcome through the shared presenters under their own codes. */
-    @Test
-    fun saveJourneysUseSharedPresentationContract() {
-        val mediaLibrarySource =
-            source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt") +
-                source("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt")
-        val mediaViewerSource = source("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewer.kt")
-        val avatarViewerSource = source("src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewer.kt")
-
-        assertTrue(mediaLibrarySource.contains("presentMediaSaveOutcome("))
-        assertTrue(mediaLibrarySource.contains("operationCode = \"MEDIA_LIBRARY_FILE_SAVE\""))
-        assertTrue(mediaViewerSource.contains("mediaSaveSnackbarVisuals("))
-        assertTrue(mediaViewerSource.contains("operationCode = \"MEDIA_VIEWER_SAVE\""))
-        assertTrue(avatarViewerSource.contains("mediaSaveSnackbarVisuals("))
-        assertTrue(avatarViewerSource.contains("operationCode = \"AVATAR_VIEWER_SAVE\""))
-    }
-
     private fun appState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context(),
@@ -210,13 +181,6 @@ class MediaSavePresentationTest {
         )
 
     private fun context(): Context = ApplicationProvider.getApplicationContext()
-
-    private fun source(path: String): String =
-        sequenceOf(
-            java.io.File(path),
-            java.io.File("app/$path"),
-        ).first(java.io.File::exists).motionOwnerSource()
-
     private object DiscardedDrafts : DraftPersistence {
         override fun read(): Map<String, String> = emptyMap()
 

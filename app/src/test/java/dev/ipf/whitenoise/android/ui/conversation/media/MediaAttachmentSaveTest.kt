@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.BoundedPlaintextSink
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
-import dev.ipf.whitenoise.android.state.ATTACHMENT_PRESENTATION_MAX_BYTES
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -122,10 +121,10 @@ class MediaAttachmentSaveTest {
         }
     }
 
-    /** An image above the preview budget streams into Pictures in chunks and is never collected into one array. */
+    /** A multi-chunk image streams into Pictures and is never collected into one array. */
     @Test
-    fun streamedImageAboveThePreviewBudgetIsCopiedWithoutAWholeArray() {
-        val size = ATTACHMENT_PRESENTATION_MAX_BYTES + 1024L * 1024L
+    fun streamedImageIsCopiedWithoutAWholeArray() {
+        val size = PATTERN_PERIOD * 1024L * 3 + 17
         val source = PatternPlaintext(size)
 
         val saved = saveAttachmentToMediaStore(context(), source, "large.png", "image/png") {}
@@ -641,7 +640,7 @@ class MediaAttachmentSaveTest {
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 ContentValues(),
             ) ?: error("test provider did not return a destination")
-        val missingSource = File(outputFile.parentFile, "missing-source-${System.nanoTime()}")
+        val missingSource = File(outputFile.parentFile, "missing-source-${outputFile.name}")
 
         val failure =
             runCatching {

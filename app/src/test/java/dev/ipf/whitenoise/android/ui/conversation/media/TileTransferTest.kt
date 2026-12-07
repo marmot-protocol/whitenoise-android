@@ -24,7 +24,7 @@ import dev.ipf.whitenoise.android.state.NativeAttachmentTerminalException
 import dev.ipf.whitenoise.android.state.attachmentFilePresentationState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -135,7 +135,7 @@ class TileTransferTest {
     /** A parked surface loads again as soon as MDK resumes the body, so it shows progress and Cancel, not storage. */
     @Test
     fun aParkedSurfaceLoadsAgainOnceTheBodyResumes() =
-        runBlocking {
+        runTest {
             val parked = progress(0, 4, phase = AttachmentTransferStateFfi.STORAGE_BLOCKED)
             val resumed = progress(2, 4)
 
@@ -147,7 +147,7 @@ class TileTransferTest {
     /** A different failure after the park also moves the surface on, so the new failure is classified afresh. */
     @Test
     fun aDifferentFailureAfterTheParkIsClassifiedAfresh() =
-        runBlocking {
+        runTest {
             val parked = progress(0, 4, phase = AttachmentTransferStateFfi.STORAGE_BLOCKED)
             val failed = progress(0, 4, phase = AttachmentTransferStateFfi.FAILED)
 
@@ -225,7 +225,7 @@ class TileTransferTest {
     /** Observation that ends while the body is still parked asks for nothing, so nothing loops. */
     @Test
     fun observationEndingWhileParkedAsksForNothing() =
-        runBlocking {
+        runTest {
             val parked = progress(0, 4, phase = AttachmentTransferStateFfi.STORAGE_BLOCKED)
 
             assertFalse(awaitStorageReadmission(flowOf(null, parked, null)))

@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.AnimatedImageDrawable
 import dev.ipf.whitenoise.android.core.twoFrameGif
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,7 +21,7 @@ import java.io.ByteArrayOutputStream
 class AttachmentAnimationIntentTest {
     @Test
     fun admittedGifKeepsFirstFrameUntilTheViewerCanAnimate() =
-        runBlocking<Unit> {
+        runTest {
             val bytes = twoFrameGif()
             val still = decodeMessageAttachmentImage(bytes, "image/png", 128) as DecodedAttachmentPresentation.Static
             try {
@@ -38,7 +38,7 @@ class AttachmentAnimationIntentTest {
     /** An inline grant uses the bounded animated path; malformed input cannot reach either fallback. */
     @Test
     fun inlineGrantPromotesOnlyAnAdmittedAnimation() =
-        runBlocking<Unit> {
+        runTest {
             val animation = decodeInlineAttachmentAnimation(twoFrameGif())
             try {
                 assertTrue(animation is android.graphics.drawable.Animatable)
@@ -51,7 +51,7 @@ class AttachmentAnimationIntentTest {
 
     @Test
     fun staticPhotoNeverRequestsPromotionEvenWithMisleadingMime() =
-        runBlocking<Unit> {
+        runTest {
             val source = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
             val bytes =
                 try {

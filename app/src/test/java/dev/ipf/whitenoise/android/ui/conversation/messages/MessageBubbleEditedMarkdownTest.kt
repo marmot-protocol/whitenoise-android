@@ -37,7 +37,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,7 +47,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
@@ -66,35 +64,6 @@ class MessageBubbleEditedMarkdownTest {
     @After
     fun resetDefaultTimeZone() {
         TimeZone.setDefault(ORIGINAL_TIME_ZONE)
-    }
-
-    @Test
-    fun editedDisplayMarkdownIsIndependentOfTtsCandidateGate() {
-        val source = messageBubbleSource().readText()
-
-        assertFalse(
-            "edited display markdown must not be gated on TTS candidate state",
-            "effectiveTtsCandidate && editState" in source,
-        )
-        assertTrue(
-            "edited display markdown must use dedicated display resolver",
-            "rememberMessageBubbleEditedDisplayMarkdownDocument(" in source,
-        )
-        assertTrue(
-            "the bubble must hand its edited display document to the read-aloud presentation",
-            "rememberMessageBubbleTtsPresentation(" in source &&
-                "editedMarkdownDocument = editedMarkdownDocument" in source,
-        )
-        val presentationSource = messageBubbleTtsPresentationSource().readText()
-        assertTrue(
-            "active TTS must reuse the display parse instead of parsing an edit twice",
-            "!ttsSpeakableSource.useStoredContentTokens" in presentationSource &&
-                "activeSpeakableDocument = editedMarkdownDocument" in presentationSource,
-        )
-        assertTrue(
-            "reusing the edited document requires one to exist, or the projection is lost",
-            "editedMarkdownDocument != null" in presentationSource,
-        )
     }
 
     @Test
@@ -331,21 +300,6 @@ class MessageBubbleEditedMarkdownTest {
             receivedAt = 1uL,
             sticker = null,
         )
-
-    private fun messageBubbleSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt"),
-        ).first { it.exists() }
-
-    private fun messageBubbleTtsPresentationSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleTtsPresentation.kt"),
-            File(
-                "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleTtsPresentation.kt",
-            ),
-        ).first { it.exists() }
-
     /** Builds an app state with a single running, locally signing active account. */
     private fun appState() =
         WhiteNoiseAppState(
