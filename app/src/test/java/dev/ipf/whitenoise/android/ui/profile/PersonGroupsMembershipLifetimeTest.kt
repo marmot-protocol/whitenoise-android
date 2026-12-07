@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -98,7 +98,7 @@ class PersonGroupsMembershipLifetimeTest {
 
     @Test
     fun committedRemovalRefreshesParentAfterChildRetiresWithoutChildFeedback() =
-        runBlocking {
+        runTest {
             val state = MembershipVisitState(PersonProfileOwner { true })
             state.busy = true
             state.owner.dispose()

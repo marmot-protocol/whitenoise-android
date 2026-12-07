@@ -16,7 +16,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -50,7 +49,7 @@ class ProfileQrGallerySaveTest {
     /** Decode the actual MediaStore output, including an avatar, instead of checking a callback payload. */
     @Test
     fun publishedGalleryPngContainsTheProfileQrAndAvatar() =
-        runBlocking {
+        runTest {
             val provider = ProfileQrGalleryProvider(context)
             ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
             val avatar = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }

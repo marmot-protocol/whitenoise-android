@@ -6,7 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -81,7 +81,7 @@ class ConversationTranscriptSaveTest {
     /** Saves exact native file off main and removes its temporary directory. */
     @Test
     fun savesExactNativeFileOffMainAndRemovesItsTemporaryDirectory() =
-        runBlocking {
+        runTest {
             val caller = Thread.currentThread()
             val output = ByteArrayOutputStream()
             val owner =
@@ -101,7 +101,7 @@ class ConversationTranscriptSaveTest {
     /** Owner change during native export never opens the destination. */
     @Test
     fun ownerChangeDuringNativeExportNeverOpensTheDestination() =
-        runBlocking {
+        runTest {
             var opened = false
             lateinit var owner: TranscriptSaveOwner
             owner =
@@ -121,7 +121,7 @@ class ConversationTranscriptSaveTest {
     /** Cancellation during native preparation cleans even an unreturned file. */
     @Test
     fun cancellationDuringNativePreparationCleansEvenAnUnreturnedFile() =
-        runBlocking {
+        runTest {
             val prepared = CompletableDeferred<Unit>()
             val owner =
                 TranscriptSaveOwner(current = { true }, export = { directory ->
@@ -141,7 +141,7 @@ class ConversationTranscriptSaveTest {
     /** Null native export fails and cleans the destination without opening it. */
     @Test
     fun nullNativeExportFailsAndCleansTheDestinationWithoutOpeningIt() =
-        runBlocking {
+        runTest {
             var discarded = false
             val owner = TranscriptSaveOwner(current = { true }, export = { null })
             expectIoFailure {
@@ -160,7 +160,7 @@ class ConversationTranscriptSaveTest {
     /** Null output stream fails and deletes temporary plaintext. */
     @Test
     fun nullOutputStreamFailsAndDeletesTemporaryPlaintext() =
-        runBlocking {
+        runTest {
             var discarded = false
             expectIoFailure {
                 saveConversationTranscript(temporary.root, "account-a", fileOwner(), { null }, { discarded = true })
@@ -172,7 +172,7 @@ class ConversationTranscriptSaveTest {
     /** Failed write closes and discards partial output and temporary plaintext. */
     @Test
     fun failedWriteClosesAndDiscardsPartialOutputAndTemporaryPlaintext() =
-        runBlocking {
+        runTest {
             var closed = false
             var discarded = false
             val output =
@@ -196,7 +196,7 @@ class ConversationTranscriptSaveTest {
     /** Owner change during write discards already written bytes and stops the next chunk. */
     @Test
     fun ownerChangeDuringWriteDiscardsAlreadyWrittenBytesAndStopsTheNextChunk() =
-        runBlocking {
+        runTest {
             var written = 0
             var discarded = false
             val owner = fileOwner(content = "x".repeat(DEFAULT_BUFFER_SIZE * 3))

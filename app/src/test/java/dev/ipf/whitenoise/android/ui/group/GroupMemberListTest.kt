@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -51,28 +51,27 @@ class GroupMemberListTest {
     }
 
     @Test
-    fun readsKindZeroNamesOncePerDistinctMember() {
-        val loaded = mutableListOf<String>()
-        val profiles =
-            mapOf(
-                "aa" to profile(name = " alice ", displayName = "Alice"),
-                "bb" to profile(name = null, displayName = "Bob"),
-            )
-        val members = listOf(member("aa"), member("bb"), member("AA"), member("cc"))
+    fun readsKindZeroNamesOncePerDistinctMember() =
+        runTest {
+            val loaded = mutableListOf<String>()
+            val profiles =
+                mapOf(
+                    "aa" to profile(name = " alice ", displayName = "Alice"),
+                    "bb" to profile(name = null, displayName = "Bob"),
+                )
+            val members = listOf(member("aa"), member("bb"), member("AA"), member("cc"))
 
-        val text =
-            runBlocking {
+            val text =
                 groupMemberListText(
                     groupTitle = "Crew",
                     members = members,
                     loadProfile = { id -> profiles[id].also { loaded += id } },
                     npubOf = { id -> "npub1$id" },
                 )
-            }
 
-        assertEquals("Crew\n\nAlice\nnpub1aa\n\nBob\nnpub1bb\n\nnpub1cc\n", text)
-        assertEquals(listOf("aa", "bb", "cc"), loaded)
-    }
+            assertEquals("Crew\n\nAlice\nnpub1aa\n\nBob\nnpub1bb\n\nnpub1cc\n", text)
+            assertEquals(listOf("aa", "bb", "cc"), loaded)
+        }
 
     private fun member(id: String) = AppGroupMemberRecordFfi(memberIdHex = id, account = id, local = false)
 

@@ -9,7 +9,6 @@ import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.media.GroupImageDraftProcessor
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -33,7 +32,7 @@ class GroupAvatarUploadAttemptTest {
     /** Real JPEG and PNG picks prepare to the same bytes upload receives, survive a refusal and retry to success. */
     @Test
     fun realJpegAndPngPreparationReachUploadUnchangedAfterRefusal() =
-        runBlocking {
+        runTest {
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
             for (format in listOf(Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.PNG)) {
                 val source = rasterBytes(format)

@@ -13,7 +13,6 @@ import dev.ipf.whitenoise.android.state.timelineRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -170,7 +169,7 @@ class TtsDestinationNavigationTest {
      * anchor.
      */
     @Test fun pendingVoiceSourceReturnsToConversationWithoutInventingAMessageAnchor() =
-        runBlocking {
+        runTest {
             val source = VoicePlaybackSource("account-a", "group-a", "local-uuid", "Maya", focusMessage = false)
             val voice = VoiceConversationDestination(source, 7)
             assertNull(voice.navigationFocusMessageId)
@@ -186,7 +185,7 @@ class TtsDestinationNavigationTest {
 
     /** An old source is validated by its exact account/group/message identity, independently of recent history. */
     @Test fun retainedSourceLookupUsesExactOwnerAndClosesItsWindow() =
-        runBlocking {
+        runTest {
             val row = timelineRecord(destination.messageIdHex, 1uL).copy(groupIdHex = destination.groupIdHex)
             val probe = SourceProbe(timelinePage(row).copy(hasMoreBefore = true, hasMoreAfter = true))
             assertTrue(
@@ -200,7 +199,7 @@ class TtsDestinationNavigationTest {
 
     /** Missing, deleted, invalidated, and mismatched rows cannot authorize source navigation. */
     @Test fun unavailableSourceRowsAreRejectedBeforeRouting() =
-        runBlocking {
+        runTest {
             val row = timelineRecord(destination.messageIdHex, 1uL).copy(groupIdHex = destination.groupIdHex)
             val pages =
                 listOf(
@@ -220,7 +219,7 @@ class TtsDestinationNavigationTest {
 
     /** Cancellation remains cancellation, while the temporary native window is always released. */
     @Test fun cancelledSourceReadReleasesWindowWithoutBecomingMissing() =
-        runBlocking {
+        runTest {
             val probe = SourceProbe(null, snapshotFailure = CancellationException("cancelled lookup"))
             try {
                 retainedPlaybackSource(destination) { probe }
@@ -265,7 +264,7 @@ class TtsDestinationNavigationTest {
 
     /** Native cancellation failure cannot bypass final handle release. */
     @Test fun failingSourceWindowCancellationStillClosesTheHandle() =
-        runBlocking {
+        runTest {
             val probe = SourceProbe(null, cancelFailure = IllegalStateException("cancel unavailable"))
             try {
                 retainedPlaybackSource(destination) { probe }
