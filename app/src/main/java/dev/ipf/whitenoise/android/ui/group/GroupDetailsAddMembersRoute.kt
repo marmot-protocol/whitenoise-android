@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.group
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -41,7 +43,11 @@ internal fun GroupDetailsAddMembersRoute(
     // Back returns to where the picker was opened from. An accepted invitation always returns to the chat (via the
     // details onBack) so the user can keep talking while it commits. Details then leave composition with the picker
     // still showing, so its body never flashes and the picker cannot reopen by itself.
+    // This picker's own exit, so a reservation landing after Back cannot close a details screen opened since.
+    val exited = remember { mutableStateOf(false) }
+
     fun leaveAddMembers(toChat: Boolean = addMemberAutoOpened) {
+        exited.value = true
         addReviewOpen.value = false
         if (toChat) onBack() else showAddMember = false
     }
@@ -61,7 +67,7 @@ internal fun GroupDetailsAddMembersRoute(
             },
             onConfirm = {
                 if (canAdministerMembers && rosterReady) {
-                    actions.submitSelectedInvites(inputs) { leaveAddMembers(toChat = true) }
+                    actions.submitSelectedInvites(inputs) { if (!exited.value) leaveAddMembers(toChat = true) }
                 }
             },
             reviewDescription =
@@ -77,6 +83,8 @@ internal fun GroupDetailsAddMembersRoute(
             // needs the authoritative roster: hold the confirm busy until it
             // lands instead of letting a tap hit the controller's gate silently.
             busy = adding || controller.mutationInFlight || !rosterReady,
+            // Leaving never interrupts a background invitation, so Back stays available while Confirm waits.
+            backEnabled = true,
             autoSelectResolvedIdentifier = true,
             excludeAccountIdHexes =
                 (controller.presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs).toSet(),
@@ -86,22 +94,22 @@ internal fun GroupDetailsAddMembersRoute(
 }
 
 /**
- * Submits the currently staged, normalized recipients and calls [onAccepted] to leave the picker as soon as the
- * invitation is accepted. The commit continues in the background behind the group's commit lock while the
- * conversation shows it as pending, so the user can keep chatting. The staged selection stays until the roster
- * shows it, so a failed invitation can be retried from the picker.
+ * Submits the currently staged, normalized recipients and calls [onReserved] to leave the picker once the invitation
+ * holds the group's commit lock. Recipients resolve first, and messages sent after the picker closes then commit
+ * after the invitation, so the new members can read them. The commit continues in the background while the
+ * conversation shows it as pending. The staged selection stays until the roster shows it, so a failed invitation
+ * can be retried from the picker.
  */
 private fun GroupDetailsActions.submitSelectedInvites(
     inputs: GroupDetailsSheetInputs,
-    onAccepted: () -> Unit,
+    onReserved: () -> Unit,
 ) {
     val refs = inputs.addMember.addSelection.map { it.accountIdHex }
     val selectedAdmins = inputs.addMember.addAdminSelection.toList()
     val admins = refs.filter { id -> selectedAdmins.any { it.equals(id, ignoreCase = true) } }
     runMutation(
         action = GroupMutationAction.InviteMember,
-        mutation = { inputs.controller.inviteMembers(refs, initialAdminRefs = admins) },
-        onAccepted = onAccepted,
+        mutation = { inputs.controller.inviteMembers(refs, initialAdminRefs = admins, onCommitReserved = onReserved) },
     )
 }
 

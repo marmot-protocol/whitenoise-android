@@ -231,6 +231,8 @@ internal fun ConversationScreen(
     }
     productObservationEffect()
     WindowSecureFlag(enabled = !appState.allowChatScreenshotsInChats)
+    // Above the lock return: App Lock must not drop the staged recipients a failed invitation retries with.
+    val addMemberDraft = rememberGroupAddMemberDraft(controller, appState.activeAccountRef)
     // Protected windows and decorative pixels must disappear in the lock-producing frame.
     if (appState.appLock.screenVisible) return
     conversationImagePriorityEffect(controller)
@@ -2243,7 +2245,6 @@ internal fun ConversationScreen(
     val writeComposerDraft =
         rememberComposerDraftWriter(appState, controller, composerDictationRevision, composerAutoFocusConsumed)
 
-    val addMemberDraft = rememberGroupAddMemberDraft(controller, appState.activeAccountRef)
     ConversationSettingsPage(settingsMotion, routedAwayIme) { route ->
         when (route) {
             ConversationSettingsRoute.Details ->

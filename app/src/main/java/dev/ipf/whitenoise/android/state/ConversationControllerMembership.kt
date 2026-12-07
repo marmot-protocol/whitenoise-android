@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.diagnostics.CreationOperation
+import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationFailure
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
 import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
@@ -17,7 +18,8 @@ import dev.ipf.whitenoise.android.diagnostics.traceInvitation
  * [initialAdminRefs] must be a subset of [memberRefs]; its default preserves the older all-admin
  * [addAsAdmin] option while ordinary invitations default to members. Authority is rechecked inside
  * the group commit lock. An uncertain reply may be confirmed by a fresh authoritative read, but
- * never triggers another invitation or a separate promotion commit.
+ * never triggers another invitation or a separate promotion commit. [onCommitReserved] runs once the invitation
+ * holds the group commit lock, so anything that takes the lock afterwards, such as a send, commits after it.
  */
 @Suppress(
     "LongMethod", // One captured role selection, native commit and authoritative reconciliation.
@@ -27,6 +29,7 @@ suspend fun ConversationController.inviteMembers(
     memberRefs: List<String>,
     addAsAdmin: Boolean = false,
     initialAdminRefs: List<String> = if (addAsAdmin) memberRefs else emptyList(),
+    onCommitReserved: () -> Unit = {},
 ): Boolean {
     val diagnostic = DmCreationInteraction(operation = CreationOperation.GROUP_INVITE).nextAttempt()
     return diagnostic.traceInvitation {
@@ -68,6 +71,7 @@ suspend fun ConversationController.inviteMembers(
                     }
                     val outcome =
                         appState.withGroupCommitLock(account, group.groupIdHex) {
+                            onCommitReserved()
                             if (!canAdministerMembersFromAuthoritativeRoster()) {
                                 return@withGroupCommitLock GroupAdministrationCommitOutcome.ROSTER_CHANGED
                             }
@@ -100,13 +104,7 @@ suspend fun ConversationController.inviteMembers(
                             GroupAdministrationCommitOutcome.COMMITTED
                         }
                     if (outcome == GroupAdministrationCommitOutcome.ROSTER_CHANGED) {
-                        diagnostic.record(
-                            DmCreationPhase.ROSTER,
-                            DmCreationOutcome.FAILURE,
-                            DmCreationFailure.UNKNOWN,
-                        )
-                        presentRosterChanged(R.string.toast_couldnt_add_members)
-                        return@track false
+                        return@track inviteRosterChanged(diagnostic)
                     }
                     presentInviteAccepted(skippedMembers, acceptance)
                     true
@@ -394,3 +392,10 @@ suspend fun ConversationController.transferAdmin(member: AppGroupMemberRecordFfi
             }
         }.getOrDefault(false)
     }
+
+/** Reports an invitation stopped by a roster change inside the commit lock. Always false: nothing was committed. */
+private fun ConversationController.inviteRosterChanged(diagnostic: DmCreationAttempt): Boolean {
+    diagnostic.record(DmCreationPhase.ROSTER, DmCreationOutcome.FAILURE, DmCreationFailure.UNKNOWN)
+    presentRosterChanged(R.string.toast_couldnt_add_members)
+    return false
+}
