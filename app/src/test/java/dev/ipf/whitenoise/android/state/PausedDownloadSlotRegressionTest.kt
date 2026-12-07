@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
@@ -162,6 +163,30 @@ class PausedDownloadSlotRegressionTest {
             paused.succeed(bytes(paused.reference.fileName))
             assertArrayEquals(bytes(reference(0).fileName), tapped.await())
             (visible + waiting).awaitAll()
+        }
+
+    /**
+     * A download waiting out MDK's retry backoff does no network work, so it gives its slot to the next download and
+     * finishes once it gets a slot again (#4901). Four such downloads must not stall every other download.
+     */
+    @Test
+    fun aDownloadWaitingOutARetryFreesItsSlot() =
+        runTest(dispatcher) {
+            val visible = (0 until 4).map { index -> async { download(index) } }
+            val held = List(4) { fixture.entered.receive() }
+            val waiting = async { download(4) }
+            runCurrent()
+
+            val retrying = held.first()
+            retrying.pause(AttachmentTransferStateFfi.RETRY_SCHEDULED)
+            val next = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
+            assertEquals("the retrying download's slot went to the next one", reference(4), next.reference)
+
+            (held.drop(1) + next).forEach { it.succeed(bytes(it.reference.fileName)) }
+            retrying.succeed(bytes(retrying.reference.fileName))
+            (visible + waiting).awaitAll().forEachIndexed { index, result ->
+                assertArrayEquals(bytes(reference(index).fileName), result)
+            }
         }
 
     /** The app's download gate, owned by the attachment downloads owner. */

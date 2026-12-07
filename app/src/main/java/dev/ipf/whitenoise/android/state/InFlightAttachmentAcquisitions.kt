@@ -13,8 +13,22 @@ internal class InFlightAttachmentAcquisitions(
     private val lock = Any()
     private val entries = mutableMapOf<String, Deferred<AttachmentAcquisitionOutcome>>()
 
+    // Keys whose current owner a deliberate tap escalated, until that owner finishes (#4901).
+    private val escalated = mutableSetOf<String>()
+
     /** Identifies a joined automatic owner so a deliberate tap can upgrade its native demand. */
     fun isActive(cacheKey: String): Boolean = synchronized(lock) { entries[cacheKey]?.isActive == true }
+
+    /**
+     * Marks the active owner of [cacheKey] as the user's own download, so it asks MDK explicitly when its demand runs
+     * and no longer gives up on a lasting pause. Does nothing when no owner is active.
+     */
+    fun escalate(cacheKey: String) {
+        synchronized(lock) { if (entries[cacheKey]?.isActive == true) escalated += cacheKey }
+    }
+
+    /** Whether a tap escalated the active owner of [cacheKey]. */
+    fun isEscalated(cacheKey: String): Boolean = synchronized(lock) { cacheKey in escalated }
 
     /**
      * Joins active work without choosing a second network path. Interactive demand promotes the queued owner, and a
@@ -41,6 +55,7 @@ internal class InFlightAttachmentAcquisitions(
                     synchronized(lock) {
                         if (entries[cacheKey] !== deferred) return@synchronized
                         entries.remove(cacheKey)
+                        escalated.remove(cacheKey)
                         // An owner settled from a cache never registers, so its visible joins' demand ends here.
                         gate.forgetForeground(cacheKey)
                     }
@@ -64,6 +79,7 @@ internal class InFlightAttachmentAcquisitions(
             synchronized(lock) {
                 // Completion handlers skip cleared entries, so drop their unconsumed visible demand here.
                 entries.keys.forEach(gate::forgetForeground)
+                escalated.clear()
                 entries.values.toList().also { entries.clear() }
             }
         owners.forEach { it.cancel() }

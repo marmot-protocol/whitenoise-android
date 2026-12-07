@@ -164,8 +164,16 @@ internal class MediaDownloadIntegrationFixture(
         @Volatile var paused = false
         internal val pausedSignal = CompletableDeferred<Unit>()
 
-        /** Holds the job paused, as MDK does when the host revokes its automatic permission mid-transfer. */
-        fun pause() {
+        /** The state a held job reports: PAUSED, or RETRY_SCHEDULED for a job sleeping on its retry backoff. */
+        @Volatile var heldState = AttachmentTransferStateFfi.PAUSED
+
+        /**
+         * Holds the job without network work, as MDK does when the host revokes its automatic permission mid-transfer
+         * ([AttachmentTransferStateFfi.PAUSED]) or while a failed attempt waits out its backoff
+         * ([AttachmentTransferStateFfi.RETRY_SCHEDULED]).
+         */
+        fun pause(state: AttachmentTransferStateFfi = AttachmentTransferStateFfi.PAUSED) {
+            heldState = state
             paused = true
             pausedSignal.complete(Unit)
         }
@@ -400,7 +408,7 @@ internal class MediaDownloadIntegrationFixture(
                     call.bytes != null -> AttachmentTransferStateFfi.READY
                     call.failure != null -> AttachmentTransferStateFfi.FAILED
                     call.result.isCancelled -> AttachmentTransferStateFfi.CANCELLED
-                    call.paused -> AttachmentTransferStateFfi.PAUSED
+                    call.paused -> call.heldState
                     else -> AttachmentTransferStateFfi.DOWNLOADING
                 }
         return AttachmentTransferStatusFfi(if (call == null) null else key, state, 0u, 0u, null, null)

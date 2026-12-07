@@ -195,11 +195,19 @@ internal class AppAttachmentDownloads(
     @Suppress("MaxLineLength") // Kept as an expression body by ktlint's formatter.
     internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = inFlightAttachmentAcquisitions.isActive(cacheKey)
 
-    /** Promotes a queued owner and reports whether native work is already admitted for that identity. */
+    /**
+     * Promotes a queued owner, marks it escalated so its own demand asks MDK explicitly once it runs, and reports
+     * whether native work is already admitted for that identity.
+     */
     internal fun promoteAdmittedAttachmentAcquisition(cacheKey: String): Boolean {
+        // Marked before the admission read, so an owner admitted in between still sees the tap when its demand runs.
+        inFlightAttachmentAcquisitions.escalate(cacheKey)
         attachmentDownloadGate.promote(cacheKey)
         return attachmentDownloadGate.isAdmitted(cacheKey)
     }
+
+    /** Whether a tap escalated the active acquisition of [cacheKey]. */
+    internal fun acquisitionEscalated(cacheKey: String): Boolean = inFlightAttachmentAcquisitions.isEscalated(cacheKey)
 
     /**
      * Cancels one account-scoped memoized source attempt after its forwarding

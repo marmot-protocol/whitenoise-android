@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Attachment observation and opening for one immutable account/group binding.
@@ -107,7 +108,9 @@ internal class ConversationAttachmentPresentation(
     /**
      * Request one controller-owned transfer. Auto-download and tap-to-open
      * callers receive the same [Deferred], while truthful post-load probing
-     * decides whether the result survived in either local cache tier.
+     * decides whether the result survived in either local cache tier. A tap
+     * that joins a running automatic transfer escalates it, so MDK is asked
+     * for the attachment explicitly (#4901).
      */
     fun requestAttachmentTransfer(
         messageIdHex: String,
@@ -122,6 +125,9 @@ internal class ConversationAttachmentPresentation(
                 attachmentRequest(account, messageIdHex, attachmentIndex),
                 priority,
             )
+            if (priority == AttachmentDownloadPriority.Interactive) {
+                escalateRunningDownload(account, messageIdHex, attachmentIndex)
+            }
         }
         return transfers.request(
             key = attachmentTransferSlotKey(messageIdHex, attachmentIndex),
@@ -134,6 +140,28 @@ internal class ConversationAttachmentPresentation(
                     hasCachedAttachmentAfterHydration(messageIdHex, attachmentIndex)
             },
         )
+    }
+
+    /**
+     * A tap on an attachment whose download already runs, as an automatic one, asks MDK for it explicitly; joining
+     * the running transfer alone would leave the automatic request, which MDK can refuse or pause (#4901).
+     */
+    private fun escalateRunningDownload(
+        account: String,
+        messageIdHex: String,
+        attachmentIndex: Int,
+    ) {
+        val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
+        if (!appState.hasActiveAttachmentAcquisition(cacheKey)) return
+        val request = attachmentRequest(account, messageIdHex, attachmentIndex)
+        scope.launch {
+            appState.promoteActiveAttachmentAcquisition(
+                cacheKey,
+                request,
+                AttachmentDownloadPriority.Interactive,
+                AttachmentDemandIntent.Join,
+            )
+        }
     }
 
     /**

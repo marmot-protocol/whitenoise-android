@@ -223,7 +223,9 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
             val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
             val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
             if (!hasNativeAttachment(qualifiedRequest)) {
-                acquireNativeAttachment(qualifiedRequest, priority, demandIntent, diagnostics)
+                acquireNativeAttachment(qualifiedRequest, priority, demandIntent, diagnostics) {
+                    downloads.acquisitionEscalated(cacheKey)
+                }
             }
             AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)
         }.await()
@@ -236,8 +238,11 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     )
 }
 
-/** Promotes an existing automatic native job without resetting its retry budget or backoff. */
-private suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
+/**
+ * Promotes an existing automatic native job without resetting its retry budget or backoff. A file bubble tapped while
+ * its automatic download runs calls this too, so the tap asks MDK explicitly instead of only joining (#4901).
+ */
+internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     cacheKey: String,
     request: AttachmentTransferRequest,
     priority: AttachmentDownloadPriority,
@@ -249,9 +254,8 @@ private suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
             hasActiveAttachmentAcquisition(cacheKey)
     if (!shouldPromote) return
     val admitted = promoteAdmittedAttachmentAcquisition(cacheKey)
-    // A registered owner can still be waiting behind the bounded host gate.
-    // Promoting that waiter is sufficient; native has no acquisition to
-    // escalate until the waiter owns a permit and begins its demand call.
+    // A registered owner can still be waiting behind the bounded host gate. Promotion moves it to the front and marks
+    // it escalated, so its own demand asks MDK explicitly once it owns a permit; native has nothing to escalate yet.
     if (!admitted) return
     resolveNativeAttachmentTarget(request)?.let { target ->
         // Promotion is advisory. The joined automatic owner remains authoritative
