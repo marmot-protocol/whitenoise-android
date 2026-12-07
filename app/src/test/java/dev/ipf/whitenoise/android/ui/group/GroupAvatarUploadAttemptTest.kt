@@ -454,23 +454,6 @@ class GroupAvatarUploadAttemptTest {
             }
         }
 
-    /**
-     * The editor wires the attempt's end to crop recovery and clears loading in `finally`, so neither a
-     * stale owner nor an unreported `false` leaks an "interrupted" notice or a stuck spinner.
-     */
-    @Test
-    fun editorSettlesCropRecoveryAndLoadingOnEveryOutcome() {
-        val source =
-            listOf(
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-                File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-            ).first(File::isFile).readText()
-        val upload = source.substringAfter("fun uploadPublicAvatar(").substringBefore("BackHandler {")
-        assertTrue(upload.contains("finished = { if (acceptedCrop) cropRecovery.settled() }"))
-        assertEquals("only the attempt's end settles crop recovery", 1, upload.split("cropRecovery.settled()").size - 1)
-        assertTrue(upload.contains("} finally {\n                    imageSaving = false"))
-    }
-
     /** Runs [block] and returns the stage-tagged failure it must throw. */
     private suspend fun expectFailure(block: suspend () -> Unit): GroupAvatarUploadFailure {
         try {

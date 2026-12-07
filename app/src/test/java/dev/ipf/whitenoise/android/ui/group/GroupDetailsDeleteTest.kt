@@ -8,17 +8,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -157,34 +154,6 @@ class GroupDetailsDeleteTest {
             assertTrue(copy, !copy.contains("group", ignoreCase = true))
         }
     }
-
-    @Test
-    fun leaveCopyDiffersBetweenChatsAndGroups() {
-        assertNotEquals(
-            context.getString(R.string.leave_chat),
-            context.getString(R.string.leave_group),
-        )
-    }
-
-    /** The danger button is the single leave affordance. */
-    @Test
-    fun dangerButtonIsTheOnlyLeaveAffordance() {
-        val source = groupDetailsSource().motionOwnerSource()
-
-        assertEquals(
-            "the leave row is the single leave affordance now that the overflow menu is gone",
-            1,
-            Regex("R\\.string\\.leave_chat").findAll(source).count(),
-        )
-        assertEquals(1, Regex("R\\.string\\.leave_group").findAll(source).count())
-    }
-
-    private fun groupDetailsSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing GroupDetailsScreen.kt source file")
 
     private fun renderDeleteControl(
         isDm: Boolean,

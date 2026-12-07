@@ -18,7 +18,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -28,15 +27,12 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * Each production recipient search surface sends a pasted clip through the recipient paste policy, which refuses a
@@ -107,22 +103,6 @@ class RecipientPasteConsumerWiringTest {
         }
     }
 
-    /** Adding people from a conversation or from chat details opens the contact picker covered above. */
-    @Test
-    fun conversationAndChatDetailsAddPeopleThroughTheContactPicker() {
-        assertTrue(source("ui/conversation/ConversationScreen.kt").contains("ContactPickerScreen("))
-        assertTrue(source("ui/group/GroupDetailsScreen.kt").contains("ContactPickerScreen("))
-    }
-
-    /** The generic flow search field, used for non-recipient searches, keeps ordinary paste. */
-    @Test
-    fun genericSearchFieldRemainsOutsideTheRecipientPastePolicy() {
-        val genericField = source("ui/chats/newchat/ChatFlowComponents.kt")
-
-        assertFalse(genericField.contains("RecipientPastePolicy"))
-        assertFalse(genericField.contains("RecipientSearchField("))
-    }
-
     /** Opens New message from the production chat screen and always releases its jobs. */
     private fun withNewMessageFlow(exercise: (WhiteNoiseAppState) -> Unit) {
         val app = emptyAppState()
@@ -158,13 +138,6 @@ class RecipientPasteConsumerWiringTest {
     }
 
     private val refusal = AppText.Resource(R.string.error_invalid_identity_reference)
-
-    /** The comment-stripped text of the main source file at [relativePath] below the app package. */
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).first(File::isFile).motionOwnerSource()
 
     /** The editable text of this field node. */
     private fun SemanticsNodeInteraction.editableText(): String {

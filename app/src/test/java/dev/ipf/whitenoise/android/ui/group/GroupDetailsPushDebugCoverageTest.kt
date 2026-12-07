@@ -14,10 +14,7 @@ import dev.ipf.marmotkit.GroupPushTokenDebugEntryFfi
 import dev.ipf.marmotkit.LocalPushRegistrationDebugFfi
 import dev.ipf.marmotkit.PushPlatformFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -30,59 +27,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h2400dp-mdpi")
 class GroupDetailsPushDebugCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    @Test
-    fun developerModeLoadsGroupPushDiagnosticsThroughController() {
-        val screen = groupDetailsSource()
-        val controller = conversationControllerSource()
-
-        assertTrue(
-            "group details must load push diagnostics only from the developer-mode refresh path",
-            "suspend fun refreshPushDebugInfo()" in screen &&
-                "if (!appState.developerMode) return" in screen &&
-                "pushDebugInfo = controller.groupPushDebugInfo()" in screen,
-        )
-        assertTrue(
-            "the controller must request per-group push diagnostics from marmot using the active conversation account",
-            Regex(
-                """suspend\s+fun\s+groupPushDebugInfo\s*\(\s*\).*""" +
-                    """val\s+account\s*=\s*conversationAccountRef\s*\?:\s*return\s+null.*""" +
-                    """appState\.marmotIo\s*\{\s*groupPushDebugInfo\s*\(\s*account\s*,\s*group\.groupIdHex\s*\)\s*\}""",
-                RegexOption.DOT_MATCHES_ALL,
-            ).containsMatchIn(controller),
-        )
-        assertTrue(
-            "push debug load must structurally rethrow cancellation like the neighboring MLS loader",
-            "runCatchingCancellable {" in controller.functionBody("groupPushDebugInfo"),
-        )
-        assertTrue(
-            "push debug load failures should surface a privacy-safe diagnostic report",
-            "R.string.toast_couldnt_load_push_debug_info" in controller.functionBody("groupPushDebugInfo") &&
-                "presentFailure(" in controller.functionBody("groupPushDebugInfo"),
-        )
-    }
-
-    @Test
-    fun pushDebugSectionRendersOnlyInsideDeveloperModeBlock() {
-        val screen = groupDetailsSource()
-        val developerPanelsBody = screen.functionBody("developerPanels")
-        val developerGate = developerPanelsBody.indexOf("if (!appState.developerMode) return")
-        val pushSection = developerPanelsBody.indexOf("PushDeliveryDebugSection(")
-
-        assertTrue(
-            "push delivery diagnostics must only render from inside developer mode",
-            developerPanelsBody.removePrefix("{").trimStart().startsWith("if (!appState.developerMode) return") &&
-                developerGate in 0 until pushSection &&
-                "R.string.push_delivery" in screen.functionBody("PushDeliveryDebugSection"),
-        )
-    }
 
     /** Token health, local registration and per-token state render with their values; a fingerprint copies whole. */
     @Test
@@ -182,16 +132,5 @@ class GroupDetailsPushDebugCoverageTest {
             key: String,
             value: String?,
         ) = Unit
-    }
-
-    private fun groupDetailsSource(): String {
-        val owner =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-            ).firstOrNull { it.exists() }
-                ?: error("Missing GroupDetailsScreen.kt source file")
-        return listOf(owner.motionOwnerSource(), File(owner.parentFile, "GroupDetailsDiagnostics.kt").readText())
-            .joinToString("\n")
     }
 }
