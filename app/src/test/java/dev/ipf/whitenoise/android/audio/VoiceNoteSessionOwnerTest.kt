@@ -42,11 +42,13 @@ class VoiceNoteSessionOwnerTest {
     private val chat = VoiceNoteKey("account", "aa".repeat(32))
     private val otherChat = VoiceNoteKey("account", "bb".repeat(32))
 
+    /** Closing a chat keeps a locked take recording and saves an unlocked hold as an interrupted draft. */
     @Test
     fun closingTheChatKeepsALockedTakeRecordingAndTurnsAHoldIntoADraft() =
         runTest {
             val fixture = Fixture(this)
             val locked = fixture.owner.bind(chat) { true }
+            runCurrent()
             locked.start()
             runCurrent()
             locked.lock()
@@ -62,6 +64,7 @@ class VoiceNoteSessionOwnerTest {
             assertEquals(VoiceNoteActivity.Draft, fixture.owner.activity(chat))
 
             val held = fixture.owner.bind(otherChat) { true }
+            runCurrent()
             held.start()
             runCurrent()
             fixture.owner.unbind(otherChat, held)
@@ -72,14 +75,17 @@ class VoiceNoteSessionOwnerTest {
             fixture.release()
         }
 
+    /** A second chat cannot start recording while another holds the microphone, and says why. */
     @Test
     fun aSecondChatCannotTakeTheMicrophoneAndSaysWhy() =
         runTest {
             val fixture = Fixture(this)
             val first = fixture.owner.bind(chat) { true }
+            runCurrent()
             first.start()
             runCurrent()
             val second = fixture.owner.bind(otherChat) { true }
+            runCurrent()
             assertFalse(second.start())
             assertEquals(1, fixture.elsewhere)
             assertTrue(fixture.errors.isEmpty())
@@ -88,11 +94,13 @@ class VoiceNoteSessionOwnerTest {
             fixture.release()
         }
 
+    /** A finished draft is restored by a later process and is deleted only by Send or Discard. */
     @Test
     fun aDraftSurvivesTheProcessAndIsDeletedOnlyBySendOrDiscard() =
         runTest {
             val fixture = Fixture(this)
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             recorder.start()
             runCurrent()
             recorder.stop()
@@ -103,6 +111,7 @@ class VoiceNoteSessionOwnerTest {
 
             val restarted = Fixture(this, folder.root)
             restarted.owner.bind(chat) { true }
+            runCurrent()
             assertEquals(draft, restarted.owner.draft(chat))
             restarted.owner.consume(chat, draft.file)
             assertNull(restarted.owner.draft(chat))
@@ -118,6 +127,7 @@ class VoiceNoteSessionOwnerTest {
             val fixture = Fixture(this)
             val store = VoiceDraftStore(folder.root)
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             recorder.start()
             runCurrent()
             recorder.stop()
@@ -170,6 +180,7 @@ class VoiceNoteSessionOwnerTest {
             val marker = store.directory(chat).resolve("take.consumed")
             assertTrue(marker.mkdir())
             fixture.owner.bind(chat) { true }
+            runCurrent()
             assertEquals(draft, fixture.owner.draft(chat))
 
             assertTrue(fixture.owner.consumeForQueue(chat, draft.file))
@@ -190,6 +201,7 @@ class VoiceNoteSessionOwnerTest {
             val recording = directory.resolve("voice-accepted.m4a").apply { writeText("audio") }
             val draft = checkNotNull(store.commit(chat, recording, 2_000L, stopReason = null))
             fixture.owner.bind(chat) { true }
+            runCurrent()
             assertTrue(directory.setWritable(false))
             try {
                 assertFalse(fixture.owner.consumeForQueue(chat, draft.file))
@@ -201,6 +213,7 @@ class VoiceNoteSessionOwnerTest {
 
             val restarted = Fixture(this)
             restarted.owner.bind(chat) { true }
+            runCurrent()
 
             assertEquals(draft, restarted.owner.draft(chat))
             assertTrue(restarted.owner.consumeForQueue(chat, draft.file))
@@ -216,6 +229,7 @@ class VoiceNoteSessionOwnerTest {
         runTest {
             val fixture = Fixture(this)
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             recorder.start()
             runCurrent()
             recorder.lock()
@@ -227,6 +241,7 @@ class VoiceNoteSessionOwnerTest {
             assertEquals(VoiceNoteActivity.None, fixture.owner.activity(chat))
 
             val other = fixture.owner.bind(otherChat) { true }
+            runCurrent()
             other.start()
             runCurrent()
             other.stop()
@@ -246,6 +261,7 @@ class VoiceNoteSessionOwnerTest {
         runTest {
             val fixture = Fixture(this)
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             assertTrue(recorder.start())
             runCurrent()
             recorder.stop()
@@ -267,6 +283,7 @@ class VoiceNoteSessionOwnerTest {
         runTest {
             val fixture = Fixture(this)
             val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
             val captureIsCurrent = fixture.owner.captureTargetIsCurrent(chat)
 
             assertTrue(captureIsCurrent())
@@ -381,18 +398,129 @@ class VoiceNoteSessionOwnerTest {
             restarted.release()
         }
 
+    /** The first bind leaves every draft-store read and write to the IO dispatcher; the draft publishes after it. */
+    @Test
+    fun theFirstBindRecoversTheDraftOnlyOnTheIoDispatcher() =
+        runTest {
+            val draft = leaveDraft(chat)
+            val unfinished = draft.file.resolveSibling("voice-cut-off.m4a").apply { writeText("audio") }
+            val io = HeldDispatcher()
+            val restarted = Fixture(this, io = io)
+            loadIndex(io)
+
+            restarted.owner.bind(chat) { true }
+            runCurrent()
+            val keptDuringBind = unfinished.isFile
+            val publishedDuringBind = restarted.owner.draft(chat)
+            io.runHeld()
+            runCurrent()
+
+            assertTrue("bind deleted the unfinished take on the main thread", keptDuringBind)
+            assertNull("bind read the draft on the main thread", publishedDuringBind)
+            assertFalse(unfinished.exists())
+            assertEquals(draft, restarted.owner.draft(chat))
+            restarted.release()
+        }
+
+    /** Recovery deletes unfinished recorder files, so the chat records only after that disk work has ended. */
+    @Test
+    fun recordingWaitsUntilTheChatsRecoveryHasFinished() =
+        runTest {
+            val io = HeldDispatcher()
+            val fixture = Fixture(this, io = io)
+            try {
+                val recorder = fixture.owner.bind(chat) { true }
+                runCurrent()
+                val startedDuringRecovery = recorder.start()
+                fixture.owner.onTargetRemoved(chat.accountRef, chat.groupIdHex)
+                val rejoined = fixture.owner.bind(chat) { true }
+                // The removed chat's recovery is stale, yet its disk work can still reach the rejoined directory.
+                val rejoinedDuringRecovery = rejoined.start()
+                io.runHeld()
+                runCurrent()
+
+                assertFalse("recording started while recovery was pending", startedDuringRecovery)
+                assertFalse("the rejoined chat recorded beside a running recovery", rejoinedDuringRecovery)
+                assertTrue(rejoined.start())
+                runCurrent()
+                assertTrue(rejoined.isRecording)
+            } finally {
+                // A running recorder or a held index reload would keep the test from finishing.
+                fixture.release()
+                loadIndex(io)
+            }
+        }
+
+    /** A recovery that read the draft before a removal, purge or Discard committed never publishes that draft. */
+    @Test
+    fun aRecoveryOvertakenByRemovalPurgeOrDiscardNeverPublishes() =
+        runTest {
+            val overtakes =
+                mapOf<String, (VoiceNoteSessionOwner, VoiceDraft) -> Unit>(
+                    "removal" to { owner, _ -> owner.onTargetRemoved(chat.accountRef, chat.groupIdHex) },
+                    "purge" to { owner, _ -> owner.purgeAccountDrafts(chat.accountRef) },
+                    "discard" to { owner, draft -> assertTrue(owner.consume(chat, draft.file)) },
+                )
+            overtakes.forEach { (name, overtake) ->
+                val draft = leaveDraft(chat)
+                val io = HeldDispatcher()
+                val restarted = Fixture(this, io = io)
+                restarted.owner.bind(chat) { true }
+                runCurrent()
+                // The recovery has read the draft and now waits for the main thread to publish it.
+                io.runHeld()
+                overtake(restarted.owner, draft)
+                runCurrent()
+                val published = restarted.owner.draft(chat)
+                io.runHeld()
+                runCurrent()
+                assertNull("a recovery overtaken by $name published its draft", published)
+                restarted.release()
+            }
+        }
+
+    /** While a chat's recovery runs, eviction cannot treat its draft as absent, even with the index loaded. */
+    @Test
+    fun evictionTreatsARecoveringChatsDraftAsUnknown() =
+        runTest {
+            val io = HeldDispatcher()
+            val fixture = Fixture(this, io = io)
+            loadIndex(io)
+            val absentBeforeBind = !fixture.owner.hasCaptureOrDraft(chat)
+
+            fixture.owner.bind(chat) { true }
+            runCurrent()
+            val unknownDuringRecovery = fixture.owner.hasCaptureOrDraft(chat)
+            io.runHeld()
+            runCurrent()
+
+            assertTrue("the loaded index has no draft for the chat", absentBeforeBind)
+            assertTrue("a pending recovery may still restore a draft", unknownDuringRecovery)
+            assertFalse("the finished recovery found nothing", fixture.owner.hasCaptureOrDraft(chat))
+            fixture.release()
+        }
+
+    /** Publishes the startup draft index from [io] before the test binds a chat. */
+    private fun TestScope.loadIndex(io: HeldDispatcher) {
+        runCurrent()
+        io.runHeld()
+        runCurrent()
+    }
+
     /** Records and stops a take in [key], leaving its finished draft on disk for a later process. */
-    private fun TestScope.leaveDraft(key: VoiceNoteKey) {
+    private fun TestScope.leaveDraft(key: VoiceNoteKey): VoiceDraft {
         val fixture = Fixture(this)
         val recorder = fixture.owner.bind(key) { true }
+        runCurrent()
         recorder.start()
         runCurrent()
         recorder.stop()
         advanceTimeBy(VoiceRecordingController.RECORDING_TAIL_MS)
         runCurrent()
         fixture.owner.unbind(key, recorder)
-        checkNotNull(fixture.owner.draft(key))
+        val draft = checkNotNull(fixture.owner.draft(key))
         fixture.release()
+        return draft
     }
 
     private inner class Fixture(

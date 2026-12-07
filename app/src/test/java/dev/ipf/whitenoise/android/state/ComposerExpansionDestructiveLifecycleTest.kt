@@ -47,8 +47,10 @@ import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -909,7 +911,7 @@ class ComposerExpansionDestructiveLifecycleTest {
             assertFalse(removedTranscript.active)
             assertTrue(otherTranscript.active)
             assertTrue(replacement.isFile)
-            assertEquals(replacement, appState.voiceNotes.draft(key)?.file)
+            assertEquals(replacement, appState.awaitRestoredVoiceDraft(key))
             assertEquals(intent, journal.find(ACCOUNT_REF, GROUP_ID))
         }
 
@@ -943,7 +945,7 @@ class ComposerExpansionDestructiveLifecycleTest {
             assertFalse(removedTranscript.active)
             assertTrue(otherTranscript.active)
             assertTrue(replacement.isFile)
-            assertEquals(replacement, appState.voiceNotes.draft(key)?.file)
+            assertEquals(replacement, appState.awaitRestoredVoiceDraft(key))
             assertTrue(appState.localGroupDeleteCleanupJournal.hasPending())
         }
 
@@ -981,6 +983,8 @@ class ComposerExpansionDestructiveLifecycleTest {
             assertEquals(SelfMembershipFfi.MEMBER, rejoined?.selfMembership)
             restarted.reconcilePendingLocalGroupDeleteCleanups()
             restarted.voiceNotes.bind(key) { true }
+            // The fence is checked before recovery starts, so no recovery is pending that could publish later.
+            assertFalse(restarted.voiceNotes.hasCaptureOrDraft(key))
             assertNull(restarted.voiceNotes.draft(key))
             assertTrue(take.isFile)
             assertTrue(restarted.voiceDraftEvictions.contains(key))
@@ -1056,8 +1060,20 @@ class ComposerExpansionDestructiveLifecycleTest {
             readback.join()
 
             assertTrue(replacement.isFile)
-            assertEquals(replacement, appState.voiceNotes.draft(key)?.file)
+            assertEquals(replacement, appState.awaitRestoredVoiceDraft(key))
             assertTrue(appState.voiceDraftEvictions.contains(key))
+        }
+
+    /** Idles the main looper until the first bind's off-main recovery publishes the chat's draft, and returns it. */
+    private suspend fun WhiteNoiseAppState.awaitRestoredVoiceDraft(key: VoiceNoteKey): File =
+        withTimeout(5_000L) {
+            var draft = voiceNotes.draft(key)
+            while (draft == null) {
+                delay(1L)
+                shadowOf(Looper.getMainLooper()).idle()
+                draft = voiceNotes.draft(key)
+            }
+            draft.file
         }
 
     /** Seeds a finished take using the actual private voice draft format. */
