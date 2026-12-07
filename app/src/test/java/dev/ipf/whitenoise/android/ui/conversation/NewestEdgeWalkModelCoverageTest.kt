@@ -24,8 +24,9 @@ import java.util.zip.GZIPInputStream
 /**
  * Replays every transition of `formal/conversation-window/NewestEdgeWalk.tla` against [walkToNewestEdge] and
  * [returnToLatestUnderGuard], with a real [Mutex] as the window guard. The model checker explored every interleaving
- * of the walk with pages started elsewhere, new messages, unanswered returns and a reader taking over; this test
- * drives the production walk through each of them and compares the projected state after every step. A change to
+ * of the walk with pages started elsewhere, new messages, unanswered returns and a reader taking over. This test
+ * replays every transition of the exported graph, which joins the points where the walk is suspended, through a
+ * shortest prefix and continuation, and compares the projected state at each of those points. A change to
  * the walk the model does not describe fails here; a change to the model regenerates the graph (see the README).
  */
 @OptIn(ExperimentalCoroutinesApi::class)

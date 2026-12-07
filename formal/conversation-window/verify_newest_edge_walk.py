@@ -71,7 +71,7 @@ def sha256(path: Path) -> str:
 
 def tla_jar(explicit: str | None) -> Path:
     if explicit:
-        jar = Path(explicit)
+        jar = Path(explicit).resolve()
         if not jar.is_file():
             sys.exit(f"error: TLA2TOOLS_JAR does not exist: {jar}")
         return jar

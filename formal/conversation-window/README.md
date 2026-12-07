@@ -24,9 +24,9 @@ the Kotlin test replays. `--check` fails when the committed graph is stale.
 
 | Property | Meaning |
 | --- | --- |
-| `NoSilentDrop` | A wanted walk whose own pages answer reaches the newest edge. A page in flight is waited out, not read as a finished page (#4863, #4887). |
-| `NoPageAfterTakeover` | Once the reader takes over, the walk starts no page. |
-| `NoReturnAfterTakeover` | A return queued on the window guard during a takeover leaves the window alone. |
+| `NoSilentDrop` | A wanted walk whose own pages answer reaches the newest edge, provided at most `BusyWaits` pages start elsewhere or at most `BusyWaits` returns go unanswered. A page in flight is waited out, not read as a finished page (#4863, #4887). |
+| `NoPageAfterTakeover` | Once the reader takes over, the walk admits no page. A page admitted before the takeover still runs. |
+| `NoReturnAfterTakeover` | A return that holds the window guard after a takeover leaves the window alone. A return already past that check still completes. |
 | `TruthfulResult` | The walk reports the newest edge only when it reached it. |
 | `LatestAtEdge`, `GuardConsistent`, `TypeOK` | The window follows the latest only at the edge; one page at a time; the guard has one holder. |
 | `Terminates` | Every walk ends, under weak fairness for the walk and for MDK's answers. |
@@ -84,7 +84,7 @@ The replay test drives the real `walkToNewestEdge`,
 check and guard use of `loadNewerPageInternal` and `awaitPageInFlight`, so a
 change to those functions needs a matching change to the fakes and the model.
 
-Not modeled: the controller's subscription lookup and teardown, the window's
+Not modeled: other holders of the window guard, such as parking or anchoring, which can delay an admitted page until after a takeover; the controller's subscription lookup and teardown, the window's
 generation and revision cursor, cancellation of the walk's coroutine, and
 `snapshotFlow` conflating a page that ends and another that starts before
 `awaitPageInFlight` resumes.

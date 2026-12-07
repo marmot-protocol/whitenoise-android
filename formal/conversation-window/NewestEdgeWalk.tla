@@ -326,7 +326,8 @@ GuardConsistent ==
     /\ waiter # "none" => guard # "free"
     /\ waiter # guard
 
-\* Follow-up 1 of #4887: a walk whose reader took over starts no page.
+\* Follow-up 1 of #4887: a walk whose reader took over admits no page. A
+\* page admitted before the takeover still runs once it holds the guard.
 NoPageAfterTakeover == ~ghostPageAfterTakeover
 
 \* Follow-up 2 of #4887: a return queued on the guard during a takeover
@@ -355,7 +356,7 @@ Terminates == <>(pc = "Done")
 
 \* Reachability witnesses: each must be violated (found) by TLC.
 WitnessBusyWait == ~(pc = "AwaitWait" /\ wanted)
-WitnessQueuedTakeover == ~(pc = "ReturnCheck" /\ ~wanted)
+WitnessQueuedTakeover == ~(pc = "ReturnWait" /\ ~wanted)
 WitnessPageTakeover == ~(pc = "PageFfi" /\ ~wanted)
 WitnessReachedAfterWait == ~(pc = "Done" /\ result /\ busy > 0)
 =============================================================================

@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "The walk to the newest edge pages, waits out a page in flight and returns the window only while its owner still wants it",
+        "surface": "The walk to the newest edge pages and returns the window only while its owner still wants it, and waits out a page in flight",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/NewestEdgeWalk.kt",
         "anchor": "internal suspend fun walkToNewestEdge(",
         "test_ids": [
