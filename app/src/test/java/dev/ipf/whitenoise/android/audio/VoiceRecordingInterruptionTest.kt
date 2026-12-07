@@ -345,16 +345,16 @@ class VoiceRecordingInterruptionTest {
 
                 recorderThread.runQueued()
                 assertEquals(1, discarded.cancels)
+                // The close's bookkeeping runs on main, then the discard job finishes on the recorder thread.
                 runCurrent()
                 recorderThread.runQueued()
                 runCurrent()
                 assertEquals(2, sessions.size)
-                assertTrue(controller.isRecording)
-                assertTrue("the replacement take keeps the lease", coordinator.isOwnedBy(controller))
-                controller.release()
-                runCurrent()
+                // The replacement's native start.
                 recorderThread.runQueued()
                 runCurrent()
+                assertTrue(controller.isRecording)
+                assertTrue("the replacement take keeps the lease", coordinator.isOwnedBy(controller))
             }
         }
 
@@ -389,6 +389,13 @@ class VoiceRecordingInterruptionTest {
         } finally {
             fixture.controller.release()
             runCurrent()
+            // Work parked on a held recorder thread must finish, or runTest waits on it forever.
+            (recorderDispatcher as? HeldDispatcher)?.let { held ->
+                while (held.hasQueued) {
+                    held.runQueued()
+                    runCurrent()
+                }
+            }
             AudioFocusOwner.release(AudioFocusOwner.Owner.Tts)
             fixture.output.deleteRecursively()
         }
@@ -416,7 +423,8 @@ class VoiceRecordingInterruptionTest {
                 microphoneCaptures = coordinator,
                 recorderFactory = { _, file, _ -> Session(file).also(sessions::add) },
                 mainDispatcher = dispatcher,
-                recorderDispatcher = recorderDispatcher ?: StandardTestDispatcher(scope.testScheduler, name = "voice-recorder-io"),
+                recorderDispatcher =
+                    recorderDispatcher ?: StandardTestDispatcher(scope.testScheduler, name = "voice-recorder-io"),
                 elapsedRealtime = { scope.testScheduler.currentTime },
                 onAutomaticStop = reasons::add,
             )
@@ -425,6 +433,9 @@ class VoiceRecordingInterruptionTest {
     /** Stands in for the recorder thread: queued work runs only when the test releases it. */
     private class HeldDispatcher : CoroutineDispatcher() {
         private val queued = ArrayDeque<Runnable>()
+
+        val hasQueued: Boolean
+            get() = queued.isNotEmpty()
 
         override fun dispatch(
             context: CoroutineContext,
