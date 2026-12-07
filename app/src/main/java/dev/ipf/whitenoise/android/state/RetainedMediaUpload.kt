@@ -38,10 +38,6 @@ internal class RetainedMediaUpload(
     val admitsPreparedMedia: Boolean
         get() = draftHandling != RetainedDraftHandling.LEGACY
 
-    /** Prepared sends and captured replies defer admission until their references are available. */
-    val uploadsBeforeAdmission: Boolean
-        get() = admitsPreparedMedia || replyRevision != null
-
     // The draft a send of stored draft files may consume on admission: the one it uploaded from, while that draft
     // said exactly what it sends.
     var draftUploadRevision: MessageDraftRevisionFfi? = null
@@ -87,7 +83,7 @@ internal class RetainedMediaUpload(
 
     /**
      * Registers how to stop the file-backed transfer now running for this send; null once it has returned.
-     * A Cancel recorded while the send was still waiting for the commit lock stops the transfer as it registers.
+     * A Cancel recorded before the transfer registered stops it as it registers.
      */
     fun attachTransferCancel(cancel: (() -> Unit)?) {
         transferCancel = cancel
@@ -95,8 +91,8 @@ internal class RetainedMediaUpload(
     }
 
     /**
-     * Records the user's Cancel for this send and stops a running file-backed transfer now, without waiting
-     * for the group commit lock it holds. A transfer that has not started yet is stopped as it registers.
+     * Records the user's Cancel for this send and stops a running file-backed transfer now, so its native work ends
+     * instead of uploading bytes nobody will send. A transfer that has not started yet is stopped as it registers.
      */
     fun requestTransferCancel() {
         transferCancelRequested = true

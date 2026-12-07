@@ -226,67 +226,30 @@ class DurableLocalSendsTest {
         }
 
     /**
-     * File-backed composer media follows the byte path's admission rule: a matching non-reply draft keeps
-     * the upload upload-only, and otherwise the same native call admits the send under the caller's token.
+     * Composer uploads, in memory or from files, never admit a message and never read the draft, even one that
+     * describes them exactly: admission is a separate step under the commit lock (#4900).
      */
     @Test
-    fun fileBackedComposerMediaKeepsTheDraftAndTokenAdmissionRule() =
-        runTest {
-            for (draftBacked in listOf(false, true)) {
-                val sends = mutableListOf<Boolean>()
-                val control = MediaFileTransferControlFfi(NoPointer)
-                val engine =
-                    nativeBoundary { method, args ->
-                        when (method) {
-                            "localSendStatus" -> null
-                            "selectedMessageDraft" -> selectedDraft(withLargeDocument = draftBacked)
-                            "uploadMediaFilesWithClientToken" -> {
-                                val request = args[2] as MediaFileUploadRequestFfi
-                                assertTrue("the caller's control reaches the native call", args[3] === control)
-                                assertEquals("logical-token", args[4])
-                                sends += request.send
-                                val acceptance =
-                                    if (request.send) LocalSendAcceptanceFfi("logical-token", "33".repeat(32)) else null
-                                MediaUploadSubmissionFfi(MediaUploadResultFfi(emptyList(), null), acceptance)
-                            }
-                            else -> error(method)
-                        }
-                    }
-
-                val result =
-                    engine.uploadOrAdmitComposerMediaFilesWithToken(
-                        "account",
-                        "group",
-                        largeDocumentRequest(),
-                        control,
-                        "logical-token",
-                    )
-
-                assertEquals(listOf(!draftBacked), sends)
-                assertEquals(!draftBacked, result.acceptance != null)
-                assertEquals(false, result.recoveredWithoutUpload)
-            }
-        }
-
-    /** Both collection upload forms bypass native draft selection and never admit early. */
-    @Test
-    fun collectionUploadsDoNotSelectOrConsumeDraft() =
+    fun composerUploadsNeverAdmitOrReadTheDraft() =
         runTest {
             val methods = mutableListOf<String>()
+            val control = MediaFileTransferControlFfi(NoPointer)
             val engine =
                 nativeBoundary { method, args ->
+                    methods += method
                     when (method) {
-                        "localSendStatus" -> null
+                        "selectedMessageDraft" -> selectedDraft(withLargeDocument = true)
                         "uploadMediaWithClientToken", "uploadMediaFilesWithClientToken" -> {
-                            val request = args[2]
                             val send =
-                                when (request) {
+                                when (val request = args[2]) {
                                     is MediaUploadRequestFfi -> request.send
                                     is MediaFileUploadRequestFfi -> request.send
                                     else -> error("unexpected media request")
                                 }
+                            val fileUpload = args[2] is MediaFileUploadRequestFfi
                             assertEquals(false, send)
-                            methods += method
+                            assertEquals("logical-token", args[if (fileUpload) 4 else 3])
+                            if (fileUpload) assertTrue("the caller's control reaches the call", args[3] === control)
                             MediaUploadSubmissionFfi(MediaUploadResultFfi(emptyList(), null), null)
                         }
                         else -> error(method)
@@ -294,16 +257,18 @@ class DurableLocalSendsTest {
                 }
 
             val body = MediaUploadRequestFfi(emptyList(), "original", send = false, blossomServer = null)
-            engine.uploadOrAdmitComposerMediaWithToken("account", "group", body, "first", forceUploadOnly = true)
-            engine.uploadOrAdmitComposerMediaFilesWithToken(
-                "account",
-                "group",
-                largeDocumentRequest(),
-                MediaFileTransferControlFfi(NoPointer),
-                "later",
-                forceUploadOnly = true,
-            )
+            val inMemory = engine.uploadComposerMediaWithToken("account", "group", body, "logical-token")
+            val files =
+                engine.uploadComposerMediaFilesWithToken(
+                    "account",
+                    "group",
+                    largeDocumentRequest(),
+                    control,
+                    "logical-token",
+                )
+
             assertEquals(listOf("uploadMediaWithClientToken", "uploadMediaFilesWithClientToken"), methods)
+            assertEquals(listOf(null, null), listOf(inMemory.acceptance, files.acceptance))
         }
 
     /** Only a chunk's captured caption and stable token reach native admission. */

@@ -19,6 +19,14 @@
         "test_ids": [
           "MSG-017"
         ]
+      },
+      {
+        "surface": "File-backed, stored-draft and owned-copy composer uploads run outside the commit lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSend.kt",
+        "anchor": "internal suspend fun ConversationController.uploadFileBackedRetained(",
+        "test_ids": [
+          "MED-083"
+        ]
       }
     ],
     "composable_surfaces": [

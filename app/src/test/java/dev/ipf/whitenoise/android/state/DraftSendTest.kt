@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotInterface
@@ -135,9 +136,12 @@ class DraftSendTest {
             assertFalse("sendMediaAttachments" in engine.calls)
         }
 
-    /** Tokenized retries fail closed when their draft is missing instead of publishing a duplicate. */
+    /**
+     * A tokenized send whose draft no longer matches, or whose draft save loses a race, is admitted as its own snapshot
+     * under the same token, so MDK's duplicate check still holds; it never falls back to the unkeyed send (#4900).
+     */
     @Test
-    fun tokenizedMediaRetryNeverFallsBackToUnkeyedSend() =
+    fun tokenizedMediaSendWithoutItsDraftAdmitsUnderTheSameToken() =
         runBlocking {
             for (engine in listOf(
                 ScriptedEngine(draft = content("cap", attachments = listOf(jpeg("b.jpg")))),
@@ -146,19 +150,17 @@ class DraftSendTest {
                     conflictOnSave = true,
                 ),
             )) {
-                val failure =
-                    runCatching {
-                        engine.marmot.sendComposerMedia(
-                            "acct",
-                            "group",
-                            listOf(reference("a.jpg", "image/jpeg")),
-                            "changed caption",
-                            clientToken = "stable-token",
-                        )
-                    }.exceptionOrNull()
+                engine.marmot.sendComposerMedia(
+                    "acct",
+                    "group",
+                    listOf(reference("a.jpg", "image/jpeg")),
+                    "changed caption",
+                    clientToken = "stable-token",
+                )
 
-                assertTrue(failure is IllegalStateException)
+                assertTrue("sendPrepared:stable-token:no draft" in engine.calls)
                 assertFalse("sendMediaAttachments" in engine.calls)
+                assertFalse("sendMessageDraft" in engine.calls)
             }
         }
 
@@ -259,6 +261,19 @@ private class ScriptedEngine private constructor() : Marmot(NoPointer) {
         attachments: List<MediaAttachmentReferenceFfi>,
         caption: String?,
     ): SendSummaryFfi = record("sendMediaAttachments")
+
+    /** Records a token-bound snapshot admission, and whether it would consume a draft, under its token. */
+    override suspend fun sendPreparedMediaWithClientToken(
+        accountRef: String,
+        groupIdHex: String,
+        attachments: List<MediaAttachmentReferenceFfi>,
+        caption: String?,
+        clientToken: String,
+        consumingDraft: MessageDraftRevisionFfi?,
+    ): LocalSendAcceptanceFfi {
+        calls += "sendPrepared:$clientToken:" + if (consumingDraft == null) "no draft" else "draft"
+        return LocalSendAcceptanceFfi(clientToken, "prepared")
+    }
 
     private fun record(source: String): SendSummaryFfi {
         calls += source

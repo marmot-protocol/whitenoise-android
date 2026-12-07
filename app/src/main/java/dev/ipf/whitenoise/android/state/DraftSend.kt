@@ -103,7 +103,9 @@ private fun WhiteNoiseAppState.settleDetachedDictationSend(
 /**
  * Submits a captured reply revision unchanged, or a matching non-reply composer draft.
  * A captured reply conflict is terminal for that revision; it never falls back to an unrelated send.
- * Captured reply ownership, matching drafts, and legacy sends are distinct outcomes.
+ * A token-bound send with no matching draft, a draft-less voice note or contact card or one whose draft changed during
+ * its upload, is admitted as its own snapshot under that token and leaves the draft alone.
+ * Only a send without a token uses the unkeyed legacy send.
  */
 @Suppress("ReturnCount", "LongParameterList")
 internal suspend fun MarmotInterface.sendComposerMedia(
@@ -137,8 +139,14 @@ internal suspend fun MarmotInterface.sendComposerMedia(
                 }
         if (submitted != null) return submitted
     }
-    check(clientToken == null) { "client-token media send requires a matching draft revision" }
-    return sendMediaAttachments(accountRef, groupIdHex, references, caption)
+    return if (clientToken == null) {
+        sendMediaAttachments(accountRef, groupIdHex, references, caption)
+    } else {
+        // Ownership was probed above, so a retry of the same token reaches MDK's own duplicate check only.
+        admitLocalSend(accountRef, groupIdHex, clientToken, probeExistingAdmission = false) {
+            sendPreparedMediaWithClientToken(accountRef, groupIdHex, references, caption, clientToken, null)
+        }
+    }
 }
 
 /** Whether the selected draft's attachment descriptors line up one-to-one with the prepared references. */
@@ -149,16 +157,6 @@ internal fun draftDescribes(
     draft.mediaAttachments.size == references.size &&
         draft.mediaAttachments.zip(references).all { (descriptor, reference) ->
             descriptor.fileName == reference.fileName && descriptor.mediaType == reference.mediaType
-        }
-
-/** Whether an upload's ordered (file name, media type) descriptors are exactly those the selected draft owns. */
-internal fun draftDescribesUpload(
-    draft: SelectedMessageDraftContentFfi,
-    descriptors: List<Pair<String, String>>,
-): Boolean =
-    draft.mediaAttachments.size == descriptors.size &&
-        draft.mediaAttachments.zip(descriptors).all { (descriptor, upload) ->
-            descriptor.fileName == upload.first && descriptor.mediaType == upload.second
         }
 
 @Suppress("SwallowedException") // Each caller handles an unavailable selected draft at its send boundary.

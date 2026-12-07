@@ -186,29 +186,11 @@ internal suspend fun ConversationController.performMediaUpload(
                                 uploadFileBackedRetained(account, key, tempId, retained, startedAtMs)
                             } else {
                                 mediaUploader?.invoke(account, group.groupIdHex, request)
-                                    ?: appState
-                                        .withGroupCommitLock(account, group.groupIdHex) {
-                                            requireOptimisticSendNotCancelled(key)
-                                            val outcome =
-                                                appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
-                                                    uploadOrAdmitComposerMediaWithToken(
-                                                        account,
-                                                        group.groupIdHex,
-                                                        request,
-                                                        tempId,
-                                                        forceUploadOnly = retained.uploadsBeforeAdmission,
-                                                    )
-                                                }
-                                            outcome.acceptance?.let { recordOptimisticSendAcceptance(key, it) }
-                                            outcome
-                                        }.also { outcome ->
-                                            outcome.captureForRetry(
-                                                retained,
-                                                diagnostics,
-                                                tempId,
-                                                startedAtMs,
-                                            )
-                                        }.upload
+                                    ?: uploadComposerSend(account, key, tempId, retained, startedAtMs) {
+                                        appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
+                                            uploadComposerMediaWithToken(account, group.groupIdHex, request, tempId)
+                                        }
+                                    }
                             }.attachments.map { it.reference }
                         diagnostics.finishMediaUpload(tempId, startedAtMs)
                         uploaded
