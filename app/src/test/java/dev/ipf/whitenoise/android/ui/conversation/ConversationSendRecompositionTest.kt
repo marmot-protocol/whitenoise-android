@@ -7,11 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
@@ -218,7 +216,7 @@ class ConversationSendRecompositionTest {
         repeat(frames) {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
-            composeRule.onRoot().captureToImage()
+            composeRule.drawFrame()
         }
     }
 

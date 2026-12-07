@@ -325,7 +325,7 @@ class ConversationAcceptedSendRouteScreenshotTest {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
             // Drive the actual production Canvas at this clock frame through native View.draw.
-            composeRule.onRoot().captureToImage()
+            composeRule.drawFrame()
             if (receiveDuringFlight && index >= 10) assertPaintedTailSeparation(frames, index)
             if (formattedHydration && index >= 6) assertEquals(null, frames.motionOwner?.activePresentationId)
             if (restorePlainAfterInvalidation && index in listOf(6, 8, 10)) {
@@ -452,7 +452,7 @@ class ConversationAcceptedSendRouteScreenshotTest {
             // FollowingTail is the initial navigation intent, before reveal/layout gates have settled.
             // Keep driving frames until the real route admits motion, then freeze the send itself.
             composeRule.waitUntil(5_000) {
-                composeRule.onRoot().captureToImage()
+                composeRule.drawFrame()
                 frames.motionOwner?.enabled == true
             }
             frames.boundaries += "before-send ${frames.motionOwner?.diagnosticState}"

@@ -678,14 +678,14 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         composeRule.waitForIdle()
         // Initial transcript admission commits after a real draw, then a queued frame.
         // Keep auto advancement enabled until that normal route gate has settled.
-        composeRule.onRoot().captureToImage()
+        composeRule.drawFrame()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Ready when you are.").assertIsDisplayed()
         composeRule
             .onNodeWithTag(messageBubbleRowTestTag(peerRecord.messageIdHex), useUnmergedTree = true)
             .assertIsDisplayed()
-        composeRule.onRoot().captureToImage()
+        composeRule.drawFrame()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         composeRule.runOnIdle {
@@ -950,7 +950,7 @@ class ConversationComposerExpansionRetentionScreenshotTest {
         source: ComposerSendSource?,
         rows: MutableList<String>,
     ) {
-        composeRule.onRoot().captureToImage()
+        composeRule.drawFrame()
         val canonical =
             composeRule
                 .onAllNodesWithTag(

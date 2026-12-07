@@ -20,12 +20,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectContent
 import dev.ipf.whitenoise.android.ui.settings.shareConnectFixture
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -39,12 +37,6 @@ import org.robolectric.annotation.GraphicsMode
 class ShareConnectScreenScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    /** Restores the platform font scale that the large-text menu capture raises. */
-    @After
-    fun restorePlatformFontScale() {
-        RuntimeEnvironment.setFontScale(1f)
-    }
 
     /** Light theme, resting state. */
     @Test
@@ -105,11 +97,13 @@ class ShareConnectScreenScreenshotTest {
         composeRule.onNodeWithTag("share_connect.share").assertIsNotEnabled()
     }
 
-    /** RTL at 200 % keeps the last menu entry, Save to gallery, displayed. */
+    /**
+     * RTL at 200 % keeps the last menu entry, Save to gallery, displayed. The popup window reads the platform font
+     * scale, not the composition's density override, so the platform scale is set before launch as well.
+     */
+    @Config(fontScale = 2f)
     @Test
     fun shareConnectMenuRtlLargeFont() {
-        // The popup window reads the platform font scale, not the composition's density override, so set both.
-        RuntimeEnvironment.setFontScale(2f)
         render(darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
         composeRule.onNodeWithTag("share_connect.share").performClick()
         composeRule.onNode(isPopup()).assertExists()

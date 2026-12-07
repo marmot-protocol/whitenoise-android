@@ -212,7 +212,7 @@ class ComposerSendingIdentityDismissCoverageTest {
 
     /** Before Android 13 the popup's BackHandler owns Back, and the activity dispatcher closes it first. */
     @Test
-    @Config(sdk = [32])
+    @Config(sdk = [30])
     fun preTiramisuBackClosesTheConfirmation() {
         render()
         tapAt(centerOf("composer-sending-identity"))
@@ -228,7 +228,7 @@ class ComposerSendingIdentityDismissCoverageTest {
      * closes the confirmation itself and keeps the draft focused; the next Back dismisses the keyboard as before.
      */
     @Test
-    @Config(sdk = [32])
+    @Config(sdk = [30])
     fun preTiramisuPreImeBackClosesOnlyTheConfirmation() {
         render()
         tapAt(centerOf("composer-sending-identity"))

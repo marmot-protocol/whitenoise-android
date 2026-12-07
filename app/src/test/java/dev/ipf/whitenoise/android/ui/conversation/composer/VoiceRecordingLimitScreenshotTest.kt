@@ -192,7 +192,8 @@ class VoiceRecordingLimitScreenshotTest {
                         override val lifecycle: Lifecycle get() = registry
                     }
                 lateinit var view: View
-                composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.RESUMED }
+                // Set on the test thread: before setContent, Compose idling would wait out its root timeout.
+                owner.registry.currentState = Lifecycle.State.RESUMED
                 composeRule.setContent {
                     CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                         val currentView = LocalView.current

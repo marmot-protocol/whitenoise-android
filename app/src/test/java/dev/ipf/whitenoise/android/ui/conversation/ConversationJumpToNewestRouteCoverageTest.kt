@@ -5,7 +5,6 @@ import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -13,7 +12,6 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -347,7 +345,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         repeat(frames) {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
-            composeRule.onRoot().captureToImage()
+            composeRule.drawFrame()
             observer?.invoke(frameCounter)
             frameCounter++
         }

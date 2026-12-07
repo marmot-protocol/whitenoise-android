@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.graphics.Bitmap
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
@@ -107,7 +109,8 @@ class MediaTileLifecycleTest {
         awaitTilesShown()
 
         scenario.moveToState(Lifecycle.State.CREATED)
-        composeRule.waitForIdle()
+        // A stopped activity's Compose root is not resumed, so Compose idling would wait out its root timeout.
+        shadowOf(Looper.getMainLooper()).idle()
         scenario.moveToState(Lifecycle.State.RESUMED)
         awaitTilesShown()
 

@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,6 +75,12 @@ class ComposerToolbarDictationTest {
     private val platform = ListeningPlatform()
     private var cameraCalls = 0
     private var leaves = 0
+
+    /** Starts each test without a keyboard height another test in this JVM remembered for the same window. */
+    @Before
+    fun clearRememberedKeyboardHeight() {
+        composerImePaneHeightMemory.clear()
+    }
 
     /** A tall row keeps every mandatory dictation outcome reachable beside the full optional toolbar. */
     @Test fun activeControlsSurviveManyActionsAndARemovedLauncher() = assertActiveControls(360)

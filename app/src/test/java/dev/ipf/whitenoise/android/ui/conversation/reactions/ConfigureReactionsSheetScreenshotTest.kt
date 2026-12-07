@@ -12,13 +12,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -29,12 +27,6 @@ import org.robolectric.annotation.GraphicsMode
 class ConfigureReactionsSheetScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    /** Restores the platform font scale that the large-text capture raises. */
-    @After
-    fun restorePlatformFontScale() {
-        RuntimeEnvironment.setFontScale(1f)
-    }
 
     /** With six choices the add slot asks the caller to fill the seventh slot from the current draft. */
     @Test
@@ -107,9 +99,9 @@ class ConfigureReactionsSheetScreenshotTest {
     }
 
     /** RTL at a large font scale wraps every slot, the remove buttons and the add slot inside the sheet. */
+    @Config(fontScale = LARGE_FONT_SCALE)
     @Test
     fun sevenChoicesRtlLargeFont() {
-        RuntimeEnvironment.setFontScale(LARGE_FONT_SCALE)
         render(
             current = EIGHT_CHOICES.take(7),
             fontScale = LARGE_FONT_SCALE,

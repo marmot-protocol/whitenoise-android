@@ -452,16 +452,15 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
     /** Mirrors the successful upload handoff that publishes every own attachment before its canonical bridge. */
     private fun cacheCanonicalOwnFiles(item: TimelineMessage) {
         val attachmentCount = requireNotNull(item.projected).media.size
-        composeRule.runOnIdle {
-            repeat(attachmentCount) { attachmentIndex ->
-                assertTrue(
-                    "canonical own file must be retained before projection",
-                    appState.cacheMediaPlaintext(
-                        mediaCacheKey(ACCOUNT_REF, GROUP_ID, item.record.messageIdHex, attachmentIndex),
-                        byteArrayOf(1, 2, 3, 4),
-                    ),
-                )
-            }
+        // Runs on the test's main thread directly: before setContent, Compose idling would wait out its root timeout.
+        repeat(attachmentCount) { attachmentIndex ->
+            assertTrue(
+                "canonical own file must be retained before projection",
+                appState.cacheMediaPlaintext(
+                    mediaCacheKey(ACCOUNT_REF, GROUP_ID, item.record.messageIdHex, attachmentIndex),
+                    byteArrayOf(1, 2, 3, 4),
+                ),
+            )
         }
     }
 

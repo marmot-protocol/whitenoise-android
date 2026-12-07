@@ -89,8 +89,11 @@ class AttachmentExportOwnerCoverageTest {
             root
                 .walkTopDown()
                 .filter { it.isFile && it.extension == "kt" }
-                .filter { file -> EXPORT_CALL.containsMatchIn(file.readText()) }
-                .map { it.relativeTo(root).invariantSeparatorsPath }
+                .filter { file ->
+                    // A plain substring check skips most sources before the regex runs over them.
+                    val text = file.readText()
+                    EXPORT_ENTRY_POINTS.any { it in text } && EXPORT_CALL.containsMatchIn(text)
+                }.map { it.relativeTo(root).invariantSeparatorsPath }
                 .filterNot { it in EXPORT_PLUMBING }
                 .toSet()
 
@@ -329,12 +332,18 @@ class AttachmentExportOwnerCoverageTest {
         val OTHER_ACCOUNT_HEX = "b0".repeat(32)
         val PAYLOAD = "own image bytes".toByteArray()
 
-        /** A call, not a declaration, of an export entry point that publishes a MediaStore entry. */
-        val EXPORT_CALL =
-            Regex(
-                """(?<!fun )\b(saveDocumentToDownloads|saveDocumentWithFallback|saveAttachmentToMediaStore|""" +
-                    """saveImageToGallery|saveVideoToGallery)\(""",
+        /** Export entry points that publish a MediaStore entry. */
+        val EXPORT_ENTRY_POINTS =
+            listOf(
+                "saveDocumentToDownloads",
+                "saveDocumentWithFallback",
+                "saveAttachmentToMediaStore",
+                "saveImageToGallery",
+                "saveVideoToGallery",
             )
+
+        /** A call, not a declaration, of an export entry point. */
+        val EXPORT_CALL = Regex("""(?<!fun )\b(${EXPORT_ENTRY_POINTS.joinToString("|")})\(""")
 
         /** The publisher itself, which threads each caller's check through to the finalize boundary. */
         val EXPORT_PLUMBING =

@@ -487,10 +487,10 @@ class PlaybackTransportOwnershipTest {
                 TextAttachmentCandidate("notes.txt", "text/plain", TextAttachmentFormat.PlainText),
                 "Obsolete attachment speech.",
             )
-        rule.runOnIdle {
-            kotlinx.coroutines.runBlocking {
-                appState.speakTextAttachment(preview, "sender", "Maya", "obsolete", 0, actions)
-            }
+        // Nothing is composed here, so Compose idling would wait out its root timeout; drain the main looper instead.
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        kotlinx.coroutines.runBlocking {
+            appState.speakTextAttachment(preview, "sender", "Maya", "obsolete", 0, actions)
         }
         callbackFailure?.let { throw AssertionError("Replacement service callback failed", it) }
         val failure = appState.ttsController.lastStartFailure

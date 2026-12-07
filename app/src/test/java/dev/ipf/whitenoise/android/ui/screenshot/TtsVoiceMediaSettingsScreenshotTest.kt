@@ -106,8 +106,13 @@ class TtsVoiceMediaSettingsScreenshotTest {
     @Test
     fun rateDialogLateRateDark() = rateDialog("tts_rate_dialog_late_rate_dark", rateOverride = 2.5f, dark = true)
 
-    /** A custom rate selected, mirrored with 200 % text, so Custom opens in view despite the taller rows. */
+    /**
+     * A custom rate selected, mirrored with 200 % text, so Custom opens in view despite the taller rows. The dialog
+     * window reads its font scale from the configuration, not a LocalDensity override; setting it before launch avoids
+     * the activity recreation that `RuntimeEnvironment.setFontScale` causes.
+     */
     @Test
+    @Config(fontScale = 2f)
     fun rateDialogCustomRtlLargeFont() {
         rateDialog("tts_rate_dialog_custom_rtl_large_font", rateOverride = 1.8f, rtlLarge = true)
     }
@@ -145,28 +150,28 @@ class TtsVoiceMediaSettingsScreenshotTest {
         dark: Boolean = false,
         rtlLarge: Boolean = false,
     ) {
-        // The dialog window takes its font scale from the configuration, not from a LocalDensity override.
-        RuntimeEnvironment.setFontScale(if (rtlLarge) 2f else 1f)
-        try {
-            composeRule.setContent {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    WhiteNoiseTheme(darkTheme = dark) {
-                        SpeechChoiceDialog(
-                            title = stringResource(R.string.tts_settings_rate_title),
-                            choices = speechRateChoices(rateOverride, Locale.US, onPick = {}, onCustom = {}),
-                            onDismiss = {},
-                        )
-                    }
+        // The caller's @Config sets the platform font scale the dialog window reads.
+        val platformScale =
+            RuntimeEnvironment
+                .getApplication()
+                .resources.configuration.fontScale
+        check(rtlLarge == (platformScale == 2f)) { "rtlLarge needs @Config(fontScale = 2f)" }
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                WhiteNoiseTheme(darkTheme = dark) {
+                    SpeechChoiceDialog(
+                        title = stringResource(R.string.tts_settings_rate_title),
+                        choices = speechRateChoices(rateOverride, Locale.US, onPick = {}, onCustom = {}),
+                        onDismiss = {},
+                    )
                 }
             }
-            composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
-            composeRule.waitForIdle()
-            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
-        } finally {
-            RuntimeEnvironment.setFontScale(1f)
         }
+        composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
+        composeRule.waitForIdle()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
     /** Renders [SpeechChoicePage] with fixed voices and captures its page window. */

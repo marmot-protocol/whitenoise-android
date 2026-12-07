@@ -16,14 +16,12 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -38,12 +36,6 @@ import org.robolectric.annotation.GraphicsMode
 class MessageActionReactionRailLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    /** Restores the platform font scale that the system-text case raises. */
-    @After
-    fun restorePlatformFontScale() {
-        RuntimeEnvironment.setFontScale(1f)
-    }
 
     /** Every configured reaction is on screen at the compact width, not behind a horizontal scroll. */
     @Test
@@ -122,9 +114,9 @@ class MessageActionReactionRailLayoutTest {
     }
 
     /** A larger system font, alone or on top of the largest app text size, keeps two full rows of 48 dp targets. */
+    @Config(fontScale = LARGE_SYSTEM_FONT_SCALE)
     @Test
     fun largerSystemAndAppTextKeepTwoFullRows() {
-        RuntimeEnvironment.setFontScale(LARGE_SYSTEM_FONT_SCALE)
         renderReactionMenu(fontScale = 2f, layoutDirection = LayoutDirection.Ltr, quickReactionEmojis = EIGHT_CHOICES)
 
         assertTrue("targets keep their minimum", targetBounds(EIGHT_CHOICES).all { it.height >= TOUCH_TARGET_PX })
