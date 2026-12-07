@@ -33,7 +33,8 @@ class MediaWorkerResidencyTest {
         val context = BindingFixture(ApplicationProvider.getApplicationContext(), validReplyAt = { true })
         val transport = IsolatedMediaTransport(context, "images", spares = 0)
         try {
-            MediaTrustScope.within(A) { transport.decode(byteArrayOf(1), 1, false, MediaDecodePolicy.DECODE) }
+            MediaTrustScope
+                .within(A) { transport.decode(byteArrayOf(1), 1, false, MediaDecodePolicy.DECODE) }
                 ?.recycle()
         } finally {
             context.dieAll()
