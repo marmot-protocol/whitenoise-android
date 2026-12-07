@@ -11,7 +11,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -207,6 +209,7 @@ class ChatListActionCompletionTest {
             fixture.releaseArchive?.complete(Unit)
             fixture.state.mutationsScope.cancel()
             drainUntil(scope) { job.isCompleted }
+            drainOnRealTime(scope, job)
             fixture.controller.onCleared()
             scope.cancel()
         }
@@ -223,6 +226,22 @@ class ChatListActionCompletionTest {
             scope.testScheduler.advanceTimeBy(DRAIN_STEP_MILLIS)
             scope.testScheduler.runCurrent()
             ShadowLooper.idleMainLooper(DRAIN_STEP_MILLIS, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /**
+     * Lets a cancelled child that finishes off the test scheduler (a real dispatcher thread) complete. Each step still
+     * runs the scheduler and the main looper, which that child may resume on; the bound only stops a hung run.
+     */
+    private fun drainOnRealTime(
+        scope: TestScope,
+        job: Job,
+    ) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REAL_DRAIN_BOUND_MILLIS)
+        while (!job.isCompleted && System.nanoTime() < deadline) {
+            runBlocking { withTimeoutOrNull(1L) { job.join() } }
+            scope.testScheduler.runCurrent()
+            ShadowLooper.idleMainLooper()
         }
     }
 
@@ -270,5 +289,6 @@ class ChatListActionCompletionTest {
     private companion object {
         const val DRAIN_TURNS = 250
         const val DRAIN_STEP_MILLIS = 20L
+        const val REAL_DRAIN_BOUND_MILLIS = 5_000L
     }
 }
