@@ -28,8 +28,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 internal const val ACTION_ACCOUNT = "unread-actions-account"
@@ -55,8 +53,9 @@ internal class OffWindowActionFixture(
     var releaseLookup: CompletableDeferred<Unit>? = null
     var archiveEntered: CompletableDeferred<Unit>? = null
     var releaseArchive: CompletableDeferred<Unit>? = null
-    var nativeEntered: CountDownLatch? = null
-    var releaseNative: CountDownLatch? = null
+
+    /** Runs inside each read, pin or mute native command, after its admission and before its authoritative return. */
+    var duringNative: (() -> Unit)? = null
     var archiveFails = false
     var loseMuteReadback = false
     var targetReadUnavailable = false
@@ -223,8 +222,7 @@ internal class OffWindowActionFixture(
     }
 
     private fun holdNativeCommand() {
-        nativeEntered?.countDown()
-        check(releaseNative?.await(5, TimeUnit.SECONDS) != false) { "Native command gate timed out" }
+        duringNative?.invoke()
     }
 
     private fun native(): MarmotInterface =

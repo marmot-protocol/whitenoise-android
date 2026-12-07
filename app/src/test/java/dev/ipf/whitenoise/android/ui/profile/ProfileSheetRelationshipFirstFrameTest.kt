@@ -28,8 +28,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -38,9 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The profile sheet's Follow and Block rows open on the answer the app already holds in memory: the active account's
@@ -55,12 +52,11 @@ class ProfileSheetRelationshipFirstFrameTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var app: WhiteNoiseAppState? = null
 
-    private var native: HeldFollowRead? = null
+    private val io = QueuedIo()
 
     @After
     fun stopMirror() {
         app?.runtimeMirrors?.blocks?.stop()
-        native?.stop()
     }
 
     /** A followed person's sheet offers Remove contact, enabled and without a spinner, on its first frame. */
@@ -81,17 +77,19 @@ class ProfileSheetRelationshipFirstFrameTest {
     /** While the confirmation read is still inside the binding, the seeded row stays usable and spinner-free. */
     @Test
     fun followedPersonKeepsRemoveContactWhileTheReadIsOut() {
-        val held = HeldFollowRead().also { native = it }
-        show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = held)
+        val runtime = FollowReadRuntime()
+        val followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION)
+        show(followed = followed, native = runtime)
 
         composeRule.mainClock.advanceTimeByFrame()
-        idleMainUntil { held.readEntered }
+        shadowOf(Looper.getMainLooper()).idle()
+        check(io.hasPending) { "The confirmation read never left the main thread" }
         // Draw a frame with the read out, so a loading state set when it started would show here.
         composeRule.mainClock.advanceTimeByFrame()
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
-        held.release()
         settle()
+        check(runtime.readEntered) { "The held IO turn was not the follow read" }
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
     }
 
@@ -166,20 +164,13 @@ class ProfileSheetRelationshipFirstFrameTest {
             .let { check(it.isEmpty()) { "$rowTag shows a spinner on its first frame" } }
     }
 
-    /** Runs main-looper work, but no frame, until [condition] holds. */
-    private fun idleMainUntil(condition: () -> Boolean) {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MIRROR_TIMEOUT_MILLIS)
-        while (!condition()) {
-            check(System.nanoTime() < deadline) { "Condition not reached" }
-            Thread.sleep(IDLE_POLL_MILLIS)
-            shadowOf(Looper.getMainLooper()).idle()
-        }
-    }
-
     /** Lets the background confirmation and every later frame run. */
     private fun settle() {
         composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
+        do {
+            io.runAll()
+            composeRule.waitForIdle()
+        } while (io.hasPending)
     }
 
     /**
@@ -190,7 +181,7 @@ class ProfileSheetRelationshipFirstFrameTest {
     private fun show(
         followed: FollowedPeople,
         blocked: Boolean? = null,
-        native: HeldFollowRead? = null,
+        native: FollowReadRuntime? = null,
     ) {
         val state =
             WhiteNoiseAppState(
@@ -200,7 +191,7 @@ class ProfileSheetRelationshipFirstFrameTest {
                 accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, SELF_HEX, true, false, false, true, false)),
                 activeAccountRef = ACCOUNT_REF,
                 initialMarmotRuntime = native?.let { AppMarmotRuntime("profile-follow-read-test", it.marmot) },
-                marmotIoDispatcher = native?.dispatcher ?: Dispatchers.IO,
+                marmotIoDispatcher = io,
             )
         app = state
         if (blocked != null) {
@@ -236,15 +227,31 @@ class ProfileSheetRelationshipFirstFrameTest {
         override suspend fun next(): BlockListSnapshotFfi? = null
     }
 
-    /** A runtime whose follow read stays inside the binding until [release]; any other call fails as if unstarted. */
-    private class HeldFollowRead {
-        private val pool = Executors.newCachedThreadPool()
-        private val released = CountDownLatch(1)
+    /**
+     * Runs the binding's IO turns on the test thread only when asked, so a read can stay out across frames without a
+     * worker thread.
+     */
+    private class QueuedIo : CoroutineDispatcher() {
+        private val tasks = ArrayDeque<Runnable>()
 
-        @Volatile var readEntered = false
+        val hasPending get() = tasks.isNotEmpty()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            tasks.add(block)
+        }
+
+        fun runAll() {
+            while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        }
+    }
+
+    /** A runtime that answers the follow read as following; any other call fails as if unstarted. */
+    private class FollowReadRuntime {
+        var readEntered = false
             private set
-
-        val dispatcher = pool.asCoroutineDispatcher()
 
         val marmot: MarmotInterface =
             Proxy.newProxyInstance(
@@ -254,24 +261,16 @@ class ProfileSheetRelationshipFirstFrameTest {
                 when (method.name.substringBefore('-')) {
                     "isFollowing" -> {
                         readEntered = true
-                        check(released.await(MIRROR_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Read held too long" }
                         true
                     }
                     "isUserBlocked", "moderationReportingAvailable" -> false
                     "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED
-                    "toString" -> "HeldFollowRead"
+                    "toString" -> "FollowReadRuntime"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.firstOrNull()
                     else -> throw IllegalArgumentException("Marmot is not initialized")
                 }
             } as MarmotInterface
-
-        fun release() = released.countDown()
-
-        fun stop() {
-            released.countDown()
-            dispatcher.close()
-        }
     }
 
     private object EmptyDraftPersistence : DraftPersistence {
@@ -290,8 +289,6 @@ class ProfileSheetRelationshipFirstFrameTest {
         const val CURRENT_REVISION = 0L
         const val STALE_REVISION = CURRENT_REVISION - 1
         const val PUBLIC_KEY = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
-        const val MIRROR_TIMEOUT_MILLIS = 5_000L
-        const val IDLE_POLL_MILLIS = 5L
         val SELF_HEX = "11".repeat(32)
         val TARGET_HEX = "aa".repeat(32)
     }

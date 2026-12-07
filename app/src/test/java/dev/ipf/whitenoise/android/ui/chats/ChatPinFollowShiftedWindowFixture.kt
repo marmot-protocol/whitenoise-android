@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.emptyGroupRecord
 import dev.ipf.whitenoise.android.state.emptyTimelinePage
 import dev.ipf.whitenoise.android.state.noChatRowActions
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import java.lang.reflect.Proxy
@@ -161,7 +162,8 @@ internal class ChatPinFollowShiftedWindowFixture {
 /**
  * Starts [SHIFT][ChatPinFollowShiftedWindowFixture.SHIFT] rows below the head. After a pin, each backward
  * page moves the window up by [PAGE_ROWS] rows without reaching the head, and [returnToTop] answers only
- * after the controller's projection debounce, so a page published during the return races the head frame.
+ * once the test releases it after the controller's projection debounce, so a page published during the
+ * return races the head frame.
  */
 internal class ShiftedPinWindow(
     private val fixture: ChatPinFollowShiftedWindowFixture,
@@ -174,6 +176,10 @@ internal class ShiftedPinWindow(
     /** Whether a return to top has been asked for. */
     @Volatile var returnedToTop = false
         private set
+
+    /** Completes when the controller asks for the head window; the answer waits for [releaseReturnToTop]. */
+    val returnToTopEntered = CompletableDeferred<Unit>()
+    val releaseReturnToTop = CompletableDeferred<Unit>()
 
     /** The current native order minus its first rows, with earlier rows retained by MDK. */
     private fun shifted(sequence: ULong): ChatListWindowSnapshotFfi {
@@ -227,9 +233,10 @@ internal class ShiftedPinWindow(
         groupIdHex: String,
     ): ChatListWindowSnapshotFfi = frame
 
-    /** Installs the true head window, pinned block first, answering later than the projection debounce. */
+    /** Installs the true head window, pinned block first, once the test releases the answer. */
     override suspend fun returnToTop(sequence: ULong): ChatListWindowSnapshotFfi {
-        Thread.sleep(RETURN_TO_TOP_LATENCY_MILLIS)
+        returnToTopEntered.complete(Unit)
+        releaseReturnToTop.await()
         returnedToTop = true
         frame = frame(fixture.headOrder, frame.sequence + 1uL)
         return frame
@@ -243,9 +250,6 @@ internal class ShiftedPinWindow(
     private companion object {
         /** Rows one backward page moves the window by. */
         const val PAGE_ROWS = 2
-
-        /** Longer than the controller's 16 ms projection debounce, so a page can publish first. */
-        const val RETURN_TO_TOP_LATENCY_MILLIS = 60L
     }
 }
 

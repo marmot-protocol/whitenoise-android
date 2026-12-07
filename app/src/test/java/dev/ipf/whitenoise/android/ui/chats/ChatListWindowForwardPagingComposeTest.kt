@@ -133,14 +133,25 @@ class ChatListWindowForwardPagingComposeTest {
             listState.layoutInfo.visibleItemsInfo.map { rowIndex(it.key as String) }
         }
 
-    /** Waits until no further window command lands, so a settle's anchor report and any page it triggers are in. */
+    /** Waits until no window command is in flight and an idle pass issues no further one. */
     private fun awaitWindowCommandsSettled() {
-        var last = -1
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        do {
+            val before = model.commandCount
+            composeRule.waitUntil(timeoutMillis = 10_000) { pendingCommands == 0 }
             composeRule.waitForIdle()
-            val now = model.commandCount
-            Thread.sleep(SETTLE_PROBE_MS)
-            (now == last).also { last = now }
+        } while (model.commandCount != before || pendingCommands != 0)
+    }
+
+    /** Window commands issued by the effects whose main-thread continuation has not run yet. */
+    @Volatile
+    private var pendingCommands = 0
+
+    private suspend fun <T> tracked(command: suspend () -> T): T {
+        pendingCommands++
+        try {
+            return command()
+        } finally {
+            pendingCommands--
         }
     }
 
@@ -152,7 +163,7 @@ class ChatListWindowForwardPagingComposeTest {
             rowHeightPx = with(LocalDensity.current) { ROW_HEIGHT.toPx() }
             LaunchedEffect(listState) {
                 collectChatListForwardPaging(listState = listState) {
-                    windows.pageForward(ChatListViewFfi.CHATS)?.also { publish() } != null
+                    tracked { windows.pageForward(ChatListViewFfi.CHATS) }?.also { publish() } != null
                 }
             }
             LaunchedEffect(listState) {
@@ -160,7 +171,9 @@ class ChatListWindowForwardPagingComposeTest {
                     listState = listState,
                     searchActive = { false },
                     chatRowKey = { key -> key as? String },
-                ) { rowId -> if (windows.setVisibleAnchor(ChatListViewFfi.CHATS, rowId) != null) publish() }
+                ) { rowId ->
+                    if (tracked { windows.setVisibleAnchor(ChatListViewFfi.CHATS, rowId) } != null) publish()
+                }
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().height(VIEWPORT_HEIGHT)) {
                 items(rows, key = { it }) { id -> Box(Modifier.fillMaxWidth().height(ROW_HEIGHT)) { Text(id) } }
@@ -214,7 +227,6 @@ class ChatListWindowForwardPagingComposeTest {
         const val MAX_PAGE_COMMANDS = 16
         const val SLOW_GESTURE_ROWS = 8
         const val MAX_SLOW_GESTURES = 120
-        const val SETTLE_PROBE_MS = 40L
         const val PUBLISH_LAG_FRAMES = 2
         val ROW_HEIGHT = 48.dp
         val VIEWPORT_HEIGHT = 480.dp

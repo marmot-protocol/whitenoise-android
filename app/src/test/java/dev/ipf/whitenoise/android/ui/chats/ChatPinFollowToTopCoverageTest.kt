@@ -174,6 +174,11 @@ class ChatPinFollowToTopCoverageTest {
             awaitInteractive(target)
             swipe(target)
             awaitProgress { "pin:true:$target" in shifted.calls }
+            awaitProgress { shifted.window.returnToTopEntered.isCompleted }
+            // Answer only after the controller's 16 ms projection debounce, so a page can publish first.
+            ShadowLooper.idleMainLooper(60, TimeUnit.MILLISECONDS)
+            rule.waitForIdle()
+            shifted.window.releaseReturnToTop.complete(Unit)
             awaitProgress {
                 shifted.window.returnedToTop && controller.items.size == ChatPinFollowShiftedWindowFixture.ROW_COUNT
             }
