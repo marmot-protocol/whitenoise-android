@@ -6,21 +6,29 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
 import dev.ipf.whitenoise.android.notifications.InFlightConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
+import dev.ipf.whitenoise.android.notifications.PictureIdentity
+import dev.ipf.whitenoise.android.notifications.ShortcutFingerprint
+import dev.ipf.whitenoise.android.notifications.ShortcutPublicationReceipt
 import dev.ipf.whitenoise.android.notifications.clearRevokedConversationShortcutsForAccount
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.setEnabled
+import dev.ipf.whitenoise.android.notifications.shortcutFingerprint
 import dev.ipf.whitenoise.android.state.ChatListItem
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.lang.ref.Reference
 import java.lang.ref.WeakReference
+import java.lang.reflect.Modifier
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * #4847: every settled chat-list change asks for a Direct Share publication, so a publication whose shortcuts match
@@ -143,16 +151,33 @@ class ShareShortcutUnchangedPublicationTest {
         assertEquals(3, platform.writes)
     }
 
-    /** What the publisher remembers never keeps a chat's decoded picture alive once nothing else holds it. */
+    /** A remembered picture whose reference is cleared, as a collected one's is, never matches again. */
     @Test
-    fun rememberedPublicationDoesNotRetainThePicture() {
-        val retained = publishWithDiscardedPicture()
-        platform.held = emptyList()
+    fun clearedPictureReferenceForcesARepublish() {
+        val receipt = ShortcutPublicationReceipt<ShortcutFingerprint>(ConversationShortcutWrites::shared)
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        val shortcut = cardShortcut("g1")
+        val reference = WeakReference<Any>(bitmap)
+        receipt.record(shortcutFingerprint(shortcut, null).copy(picture = PictureIdentity(reference)))
+        assertTrue("the same live picture matches", receipt.matches(shortcutFingerprint(shortcut, bitmap)))
 
-        repeat(GC_ATTEMPTS) {
-            if (retained.get() != null) System.gc()
-        }
-        assertNull("the decoded picture is still reachable", retained.get())
+        reference.clear()
+
+        assertFalse("a cleared picture matches nothing", receipt.matches(shortcutFingerprint(shortcut, bitmap)))
+    }
+
+    /**
+     * What the publisher remembers holds only plain values, reaching a chat's decoded picture through nothing but a
+     * weak reference, so it never keeps the picture or any shortcut alive outside the avatar cache's budget.
+     */
+    @Test
+    fun rememberedPublicationHoldsNoPictureOrPlatformObject() {
+        picture = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        publish(chats("g1"))
+
+        val receipt = ShareShortcutPublisher::class.java.getDeclaredField("receipt").apply { isAccessible = true }
+        val strong = strongPlatformObjects(receipt.get(publisher))
+        assertEquals("objects the receipt keeps alive", emptyList<String>(), strong)
     }
 
     /** A preview-policy change publishes again, so hidden previews turn the shortcuts generic. */
@@ -189,14 +214,34 @@ class ShareShortcutUnchangedPublicationTest {
         assertEquals(2, platform.writes)
     }
 
-    /** Publishes one chat drawn with a fresh picture, then drops the test's own reference to that picture. */
-    private fun publishWithDiscardedPicture(): WeakReference<Bitmap> {
-        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
-        picture = bitmap
-        publish(chats("g1"))
-        picture = null
-        return WeakReference(bitmap)
-    }
+    /**
+     * Android and AndroidX objects [root] reaches through strong references, walking this app's classes, collections,
+     * maps and arrays but never into a `java.lang.ref.Reference`.
+     */
+    private fun strongPlatformObjects(
+        root: Any?,
+        seen: MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap()),
+    ): List<String> =
+        when {
+            root == null || root is Reference<*> || !seen.add(root) -> emptyList()
+            root.javaClass.name.startsWith("android") -> listOf(root.javaClass.name)
+            else -> strongChildren(root).flatMap { strongPlatformObjects(it, seen) }
+        }
+
+    /** The values [root] holds directly: elements, keys and values, or the instance fields of this app's classes. */
+    private fun strongChildren(root: Any): List<Any?> =
+        when {
+            root is Collection<*> -> root.toList()
+            root is Map<*, *> -> root.keys.toList() + root.values
+            root is Array<*> -> root.toList()
+            root.javaClass.name.startsWith("dev.ipf.") || root is Pair<*, *> ->
+                generateSequence<Class<*>>(root.javaClass) { it.superclass }
+                    .flatMap { it.declaredFields.asSequence() }
+                    .filterNot { Modifier.isStatic(it.modifiers) }
+                    .map { field -> field.apply { isAccessible = true }.get(root) }
+                    .toList()
+            else -> emptyList()
+        }
 
     /** Publishes [chats] for [ACCOUNT] with each chat's group name as its title. */
     private fun publish(chats: List<ChatListItem>) = publisher.publish(ACCOUNT, chats) { it.group.name }
@@ -238,6 +283,5 @@ class ShareShortcutUnchangedPublicationTest {
 
     private companion object {
         const val ACCOUNT = "acct"
-        const val GC_ATTEMPTS = 20
     }
 }

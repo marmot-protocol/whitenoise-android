@@ -11,7 +11,10 @@ import org.junit.Test
  * shortcut write in production code must therefore go through it.
  */
 class ConversationShortcutWriteFunnelCoverageTest {
-    /** No production source outside the funnel calls `pushDynamicShortcut` or `updateShortcuts`, by any receiver. */
+    /**
+     * No production source outside the funnel calls `pushDynamicShortcut`, `updateShortcuts` or `requestPinShortcut`,
+     * by any receiver.
+     */
     @Test
     fun inPlaceShortcutWritesGoThroughTheFunnel() {
         val bypasses =
@@ -22,12 +25,13 @@ class ConversationShortcutWriteFunnelCoverageTest {
         assertEquals(emptySet<String>(), bypasses)
     }
 
-    /** The funnel itself still makes both platform calls, so the scan above cannot pass against a moved funnel. */
+    /** The funnel itself still makes every platform call, so the scan above cannot pass against a moved funnel. */
     @Test
-    fun theFunnelMakesBothPlatformWrites() {
+    fun theFunnelMakesEveryPlatformWrite() {
         val funnel = checkNotNull(mainSources()[FUNNEL]) { "Missing $FUNNEL" }
         assertTrue(funnel.contains("ShortcutManagerCompat.pushDynamicShortcut("))
         assertTrue(funnel.contains("ShortcutManagerCompat.updateShortcuts("))
+        assertTrue(funnel.contains("ShortcutManagerCompat.requestPinShortcut("))
     }
 
     /** Every production Kotlin source, keyed by its path below the app package. */
@@ -42,6 +46,6 @@ class ConversationShortcutWriteFunnelCoverageTest {
 
     private companion object {
         const val FUNNEL = "notifications/ConversationShortcutWrites.kt"
-        val IN_PLACE_WRITE = Regex("""\b(?:pushDynamicShortcut|updateShortcuts)\s*\(""")
+        val IN_PLACE_WRITE = Regex("""\b(?:pushDynamicShortcut|updateShortcuts|requestPinShortcut)\s*\(""")
     }
 }
