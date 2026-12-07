@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -459,5 +460,22 @@ class GroupAvatarUploadAttemptTest {
             return failure
         }
         error("expected upload failure")
+    }
+
+    /**
+     * The editor wires the attempt's end to crop recovery and clears loading in `finally`, so neither a
+     * stale owner nor an unreported `false` leaks an "interrupted" notice or a stuck spinner.
+     */
+    @Test
+    fun editorSettlesCropRecoveryAndLoadingOnEveryOutcome() {
+        val source =
+            listOf(
+                File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
+                File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
+            ).first(File::isFile).readText()
+        val upload = source.substringAfter("fun uploadPublicAvatar(").substringBefore("BackHandler {")
+        assertTrue(upload.contains("finished = { if (acceptedCrop) cropRecovery.settled() }"))
+        assertEquals("only the attempt's end settles crop recovery", 1, upload.split("cropRecovery.settled()").size - 1)
+        assertTrue(upload.contains("} finally {\n                    imageSaving = false"))
     }
 }

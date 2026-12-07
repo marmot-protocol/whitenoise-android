@@ -17,8 +17,10 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
@@ -722,6 +724,34 @@ class AccountWipeMemberMuteRetentionTest {
         const val MEMBER = "11aa22bb"
         const val PAUSED_READ_TIMEOUT_MS = 10_000L
         const val HANDLER_POLL_MS = 10L
+    }
+
+    /**
+     * Sign out and wipe in Settings retires the unlinked notice as well. Both removal routes do it in a finally
+     * after their wipe attempt, so cleanup that throws once the removal is published cannot leave the notice up.
+     */
+    @Test
+    fun bothRemovalRoutesRetireTheUnlinkedNoticeEvenWhenTheWipeThrows() {
+        val settings =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt")
+                .functionBody("launchAccountWipe")
+        val removal =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/UnlinkedAccountRemoval.kt")
+                .functionBody("removeUnlinkedAccountForOutcome")
+        val routes =
+            listOf(
+                Triple(settings, "signOutAndWipeActiveAccount()", "retireDeviceUnlinkedNotice(requested)"),
+                Triple(removal, "signOutAndWipeActiveAccountLocked(", "retireDeviceUnlinkedNotice(label)"),
+            )
+
+        for ((body, attempt, retire) in routes) {
+            val attempted = body.indexOf(attempt)
+            val guarded = body.indexOf("} finally {", attempted)
+            assertTrue(attempted >= 0 && guarded > attempted)
+            // Neither finally body nests a block, so its first closing brace ends it.
+            val finallyBody = body.substring(guarded + "} finally {".length).substringBefore("}")
+            assertTrue(retire in finallyBody)
+        }
     }
 }
 

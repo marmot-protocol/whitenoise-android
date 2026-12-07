@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.state.MessageAvailability
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -13,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("LargeClass") // Scenarios share one coordinator fixture; split by topic from a larger suite.
@@ -804,6 +807,173 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     }
 
     @Test
+    fun conversationScreenStartsReplyHighlightBeforeLoadingAndScrolling() {
+        val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
+        val replyNavigation = screen.functionBody("navigateToReplyTarget")
+        val highlight = replyNavigation.indexOf("targetHighlight.highlightWhile(targetMessageId)")
+        val load = replyNavigation.indexOf("loadMessageAvailability", startIndex = highlight)
+        val center = replyNavigation.indexOf("centerTimelineItemAt", startIndex = load)
+
+        assertTrue("reply target highlighting must start before paging", highlight >= 0 && load > highlight)
+        assertTrue("the same highlight owner must span the scroll", center > load)
+        assertTrue(screen.contains("targetHighlight.clear()"))
+    }
+
+    @Test
+    fun conversationScreenRejectsSupersededReplyAndSearchNavigationAtPagingBoundaries() {
+        val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
+        val replyNavigation = screen.functionBody("navigateToReplyTarget")
+        val searchNavigation =
+            screen
+                .substringAfter("fun scrollToSearchMatch(match: ConversationSearchMatch)")
+                .substringBefore("fun closeSearch()")
+        val searchCallbacks =
+            screen
+                .substringAfter("onSearchQueryChange = {")
+                .substringBefore("onCloseSearch = headerInputs.closeSearch")
+
+        assertTrue(
+            "reply navigation must register with the shared owner",
+            "targetNavigation.begin()" in replyNavigation,
+        )
+        assertTrue(
+            "reply navigation must re-check ownership after paging and before centering",
+            replyNavigation.indexOf("val availability = controller.loadMessageAvailability") <
+                replyNavigation.lastIndexOf("if (!navigationRequest.isCurrent())") &&
+                replyNavigation.lastIndexOf("if (!navigationRequest.isCurrent())") <
+                replyNavigation.indexOf("centerTimelineItemAt"),
+        )
+        assertEquals(2, Regex("targetNavigation.begin\\(\\)").findAll(searchNavigation).count())
+        assertEquals(
+            2,
+            Regex("if \\(!available \\|\\| !navigationRequest.isCurrent\\(\\)\\)")
+                .findAll(searchNavigation)
+                .count(),
+        )
+        assertEquals(2, Regex("targetNavigation.cancel\\(\\)").findAll(searchCallbacks).count())
+    }
+
+    /** Expanding a message cancels a reply or search jump still loading before it captures the reading position. */
+    @Test
+    fun messageExpansionCancelsPendingTargetNavigation() {
+        val expansion =
+            sourceFile("ConversationScreen.kt").motionOwnerSource().functionBody("preserveReadingPositionOnExpansion")
+        val cancel = expansion.indexOf("navigationState.targetNavigation.cancel()")
+        assertTrue("expansion must cancel pending reply and search navigation", cancel >= 0)
+        assertTrue(
+            "the cancellation must come before the expansion captures its anchor",
+            cancel < expansion.indexOf("currentScrollAnchor()"),
+        )
+    }
+
+    @Test
+    fun conversationScreenHighlightsOnlyCompletedCenteringCommands() {
+        val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
+
+        assertEquals(1, Regex("if \\(!centered \\|\\| !navigationRequest.isCurrent\\(\\)\\)").findAll(screen).count())
+        // A loaded search row and a kept message each highlight only after a centering that still owns navigation.
+        assertEquals(2, Regex("if \\(centered && navigationRequest.isCurrent\\(\\)\\)").findAll(screen).count())
+        val mention =
+            screen
+                .substringAfter("fun jumpToNextUnreadMention()")
+                .substringBefore("/** Remembers the jump")
+        val positioned = mention.indexOf("val reached = approachMention(targetMessageId, navigationRequest)")
+        val guard = mention.indexOf("if (!reached || !navigationRequest.isCurrent()) return@launch")
+        val read = mention.indexOf("controller.markReadUpTo(targetMessageId)")
+        val highlight = mention.indexOf("showTransientMessageHighlight(targetMessageId)")
+        assertTrue(positioned >= 0 && guard > positioned && read > guard && highlight > read)
+        val approach =
+            screen
+                .substringAfter("private suspend fun approachMention(")
+                .substringBefore("fun jumpToNextUnreadMention()")
+        assertTrue(approach.contains("scrollCoordinator.jumpToMentionReadingStart("))
+        assertTrue(approach.contains("resolveTargetIndex = { currentTimelineListIndex(targetMessageId) }"))
+    }
+
+    /** Failed speech targets restart through the localized Retry; search landings: ConversationHistorySearchTest. */
+    @Test
+    fun failedFocusTargetSharesExistingLocalizedRetryActions() {
+        val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
+        val recoveryEffect =
+            "searchTargetRetryRecoveryEffect(navigationState.focusTargetRetry, controller.error != null)"
+        val focus = screen.substringAfter(recoveryEffect).substringBefore("// A settled visible anchor")
+        assertTrue("explicit Retry must restart the focus effect", "focusTargetRetry.generation" in focus)
+        assertTrue(
+            "a newer focus must acquire navigation ownership, which clears the earlier failed request",
+            "navigationState.targetNavigation.begin()" in focus &&
+                "MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)" in screen,
+        )
+        assertTrue(
+            "speech failures share the focus retry state",
+            "if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)" in focus,
+        )
+        assertTrue(recoveryEffect in screen)
+        assertTrue(
+            "unavailable speech targets keep the existing localized notice",
+            "toast_original_message_unavailable" in focus,
+        )
+    }
+
+    @Test
+    fun conversationScreenReResolvesMessageBackedTargetsBeforeTheFinalAnimation() {
+        val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
+
+        assertTrue(
+            screen.contains(
+                """animateScrollToItem(targetIndex, animatedOffset) {
+                    currentTimelineListIndex(targetMessageId) ?: targetIndex
+                }""",
+            ),
+        )
+    }
+
+    @Test
+    fun conversationScreenUsesOneForegroundTransactionWithoutFrameDelayedRestore() {
+        // The pause/resume machinery lives in ConversationForegroundRestoreEffects.kt,
+        // hoisted out of the screen body so the debug dex stays within what ART's
+        // bytecode verifier accepts.
+        val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
+        val effects = sourceFile("ConversationForegroundRestoreEffects.kt").motionOwnerSource()
+        val owner = sourceFile("ConversationViewportRestorationOwner.kt").motionOwnerSource()
+        val presentation = sourceFile("ConversationForegroundPresentation.kt").motionOwnerSource()
+
+        val binding = sourceFile("ConversationForegroundRestoreBinding.kt").motionOwnerSource()
+        assertTrue(effects.contains("ConversationForegroundRestoreBinding.begin("))
+        assertTrue(effects.contains("pausedRestore?.resume(scrollCoordinator)"))
+        assertTrue(binding.contains("owner.beginForegroundRestore(snapshot)"))
+        assertTrue(effects.contains("scrollCoordinator.completeForegroundRestore("))
+        assertTrue(screen.contains("ConversationViewportRestorationEffects("))
+        assertTrue(screen.contains("ConversationViewportStructureEffect("))
+        assertTrue(owner.contains("coordinator.foregroundRestorePending"))
+        assertTrue(effects.contains("ConversationForegroundDrawGateEffect"))
+        assertTrue(effects.contains("foregroundPreDrawSignals"))
+        assertTrue(effects.contains("awaitConversationForegroundPresentation("))
+        assertTrue(effects.contains("WindowInsets.imeAnimationTarget"))
+        assertTrue(effects.contains("expectedImeVisible = restoreToken.expectedImeVisible || restoreFocus"))
+        assertTrue(presentation.contains("it.isSettled(expectedImeVisible)"))
+        assertTrue(presentation.contains("it.isGeometrySettled()"))
+        assertFalse(screen.contains("RESUME_IME_SETTLE_MAX_FRAMES"))
+        assertFalse(effects.contains("RESUME_IME_SETTLE_MAX_FRAMES"))
+        assertFalse(screen.contains("scrollCoordinator.restoreViewport("))
+        assertFalse(effects.contains("scrollCoordinator.restoreViewport("))
+    }
+
+    @Test
+    fun conversationScreenRoutesEveryLazyListWriteThroughTheCoordinator() {
+        val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
+        val coordinator =
+            sourceFile("ConversationScrollCoordinator.kt").motionOwnerSource() +
+                sourceFile("ConversationScrollWriter.kt").motionOwnerSource()
+
+        assertFalse(
+            "ConversationScreen must not mutate LazyListState directly",
+            Regex("listState\\.(?:scrollToItem|animateScrollToItem|requestScrollToItem)\\(").containsMatchIn(screen),
+        )
+        assertTrue(coordinator.contains("listState.scrollToItem(index, scrollOffset)"))
+        assertTrue(coordinator.contains("listState.animateScrollToItem(index, scrollOffset)"))
+    }
+
+    @Test
     fun followingTailResumeAppliesOneCorrectionForChangedGeometry() =
         runTest {
             val writer = RecordingScrollWriter()
@@ -925,4 +1095,11 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             assertEquals(frame + 1, writer.writes.size)
             assertTrue(writer.writes.all { it == ScrollWrite.Snap(0, 0) })
         }
+
+    private fun sourceFile(name: String): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/$name"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/$name"),
+        ).firstOrNull { it.exists() }
+            ?: error("Missing conversation source file: $name")
 }

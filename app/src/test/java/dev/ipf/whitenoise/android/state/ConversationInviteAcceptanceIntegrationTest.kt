@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.GROUP_ID
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.LATE_ACCEPTED_NAME
@@ -15,6 +16,7 @@ import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.group
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.memberRoster
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.memberSnapshot
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.removedRoster
+import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.source
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -585,4 +587,22 @@ class ConversationInviteAcceptanceIntegrationTest {
         accept: InviteAcceptor,
         roster: suspend (String, String) -> GroupRosterFfi = { _, _ -> memberRoster() },
     ) = owners.controller(appState, accept, roster)
+
+    /** The conversation Join action passes its rendered group and Welcome generation to the controller. */
+    @Test
+    fun conversationJoinFencesItsRenderedWelcomeGeneration() {
+        val source =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBottomBar.kt")
+        assertTrue("Join entry must capture the rendered group", "renderedInviteGroupIdHex" in source)
+        assertTrue("Join entry must capture the rendered Welcome", "renderedInviteWelcomeMessageIdHex" in source)
+        assertTrue(
+            "Join entry must pass the group fence",
+            "renderedGroupIdHex = renderedInviteGroupIdHex" in source,
+        )
+        assertTrue(
+            "Join entry must pass the Welcome fence",
+            "renderedWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex" in source,
+        )
+    }
+
 }

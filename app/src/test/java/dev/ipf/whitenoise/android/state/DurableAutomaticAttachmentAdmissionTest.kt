@@ -5,6 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.NetworkType
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
@@ -499,6 +502,32 @@ class DurableAutomaticAttachmentAdmissionTest {
     ): Boolean {
         val request = qualifiedRequest(0).copy(accountRef = account)
         return fixture.state.downloadAttachmentForDurableWork(request, priority)
+    }
+
+    /** A settle timeout's in-flight check and its refresh share one lock, so concurrent timeouts start one. */
+    @Test
+    fun aSettleTimeoutChecksAndStartsItsRefreshUnderOneLock() {
+        val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppAttachmentPermissionRefresh.kt")
+
+        fun lockedBody(functionName: String): String {
+            val body = source.functionBody(functionName)
+            val lockStart = body.indexOf("synchronized(permissionRefreshLock) {")
+            assertTrue("$functionName holds the permission refresh lock", lockStart >= 0)
+            return body.kotlinBlockFrom(body.indexOf('{', lockStart), "$functionName lock")
+        }
+
+        val timeout = lockedBody("refreshAfterSettleTimeout")
+        assertTrue("the in-flight check holds the lock", "permissions.refreshInFlight(currentRuntime())" in timeout)
+        assertTrue("the refresh starts under the lock", "refreshPermissions(widenWaiting = false" in timeout)
+        val lock = lockedBody("refreshPermissions")
+        assertTrue(
+            "the refresh invalidates under the same lock",
+            "permissions.invalidate(runtime)" in lock,
+        )
+        assertTrue(
+            "a network refresh begins under the same lock",
+            "permissions.beginNetworkRefresh(" in lock,
+        )
     }
 
     /** The fixture state's permission coordinator, which owns the approval wait. */
