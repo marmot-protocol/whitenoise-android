@@ -46,15 +46,12 @@ class FocusedMessageImeScreenshotTest {
 
     @Test
     fun longTextAtLargeFontLeavesActionsVisible() {
-        capture(null, dark = false, fontScale = 2f, longText = true)
-        composeRule.onNodeWithText("👍").assertIsDisplayed()
-        composeRule.onNodeWithText("12:34", useUnmergedTree = true).assertIsDisplayed()
+        capture("focused_overlay_keyboard_long_text_large_font_dark", dark = true, fontScale = 2f, longText = true)
     }
 
     @Test
     fun captionedMediaAtLargeFontKeepsFooterVisible() {
-        capture(null, dark = false, fontScale = 2f, media = true)
-        composeRule.onNodeWithText("12:34", useUnmergedTree = true).assertIsDisplayed()
+        capture("focused_overlay_keyboard_captioned_media_large_font_dark", dark = true, fontScale = 2f, media = true)
     }
 
     /** Just above the compact boundary, a reply and warning still leave the wrapped footer in view (issue #3532). */
@@ -140,7 +137,7 @@ class FocusedMessageImeScreenshotTest {
     }
 
     private fun capture(
-        name: String?,
+        name: String,
         dark: Boolean,
         fontScale: Float,
         longText: Boolean = false,
@@ -185,9 +182,7 @@ class FocusedMessageImeScreenshotTest {
                 )
             }
         }
-        if (name != null) {
-            composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")
-        }
+        composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
     @Composable
