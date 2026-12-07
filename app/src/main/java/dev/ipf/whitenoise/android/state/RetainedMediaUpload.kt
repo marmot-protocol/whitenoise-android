@@ -38,6 +38,13 @@ internal class RetainedMediaUpload(
     val admitsPreparedMedia: Boolean
         get() = draftHandling != RetainedDraftHandling.LEGACY
 
+    /** Prepared sends and captured replies admit on their own terms, never by matching the selected draft. */
+    val uploadsBeforeAdmission: Boolean
+        get() = admitsPreparedMedia || replyRevision != null
+
+    // No draft described this send's upload as it started, so admission leaves every draft alone (#4900).
+    var admitsWithoutDraft: Boolean = false
+
     // The draft a send of stored draft files may consume on admission: the one it uploaded from, while that draft
     // said exactly what it sends.
     var draftUploadRevision: MessageDraftRevisionFfi? = null

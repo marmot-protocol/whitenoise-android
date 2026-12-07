@@ -109,49 +109,69 @@ internal suspend fun MarmotInterface.admitLocalSend(
     }
 }
 
-/** Upload outcome plus any token-bound admission completed by the same native call. */
+/** Upload outcome, or the send MDK already owns under the send's token. */
 internal data class DurableComposerMediaUpload(
     val upload: MediaUploadResultFfi,
     val acceptance: SendSummaryFfi?,
     val recoveredWithoutUpload: Boolean,
     // The draft revision stored draft files uploaded under; their admission must use it.
     val draftRevision: MessageDraftRevisionFfi? = null,
+    // No draft described this upload as it started, so its admission leaves every draft alone.
+    val admitsWithoutDraft: Boolean = false,
 )
 
 /**
  * Uploads a composer send's attachments under [token] and admits nothing. Admission is a separate, short call under
  * the group commit lock once the references exist, so the network transfer never holds that lock (#4900). MarmotKit
- * accepts the message only after its upload either way, so the separate call loses no durability.
+ * accepts the message only after its upload either way, so the separate call loses no durability. Unless the send has
+ * [preparedAdmission], a prepared selection or a captured reply, the upload notes as it starts whether a non-reply
+ * draft describes it: only then may its admission consume a draft, so a draft saved during the upload is never taken.
  */
 internal suspend fun MarmotInterface.uploadComposerMediaWithToken(
     account: String,
     group: String,
     request: MediaUploadRequestFfi,
     token: String,
+    preparedAdmission: Boolean,
 ): DurableComposerMediaUpload {
     require(!request.send) { "composer uploads admit separately" }
-    return uploadOnly(uploadMediaWithClientToken(account, group, request, token))
+    val descriptors = request.attachments.map { it.fileName to it.mediaType }
+    val draftless = !preparedAdmission && !draftDescribesComposerUpload(account, group, descriptors)
+    return uploadOnly(uploadMediaWithClientToken(account, group, request, token), draftless)
 }
 
 /**
- * File-backed twin of [uploadComposerMediaWithToken]. MDK snapshots every source path before its first upload, and
- * [control] cancels that work. Captured replies never reach this path: native reply drafts hold attachment bytes.
+ * File-backed twin of [uploadComposerMediaWithToken], with the same draft rule. MDK snapshots every source path before
+ * its first upload, and [control] cancels that work. Captured replies never reach this path: native reply drafts hold
+ * attachment bytes.
  */
+@Suppress("LongParameterList") // The cancellable file transfer and its admission rule travel with the token.
 internal suspend fun MarmotInterface.uploadComposerMediaFilesWithToken(
     account: String,
     group: String,
     request: MediaFileUploadRequestFfi,
     control: MediaFileTransferControlFfi,
     token: String,
+    preparedAdmission: Boolean,
 ): DurableComposerMediaUpload {
     require(!request.send) { "composer uploads admit separately" }
-    return uploadOnly(uploadMediaFilesWithClientToken(account, group, request, control, token))
+    val descriptors = request.attachments.map { it.fileName to it.mediaType }
+    val draftless = !preparedAdmission && !draftDescribesComposerUpload(account, group, descriptors)
+    return uploadOnly(uploadMediaFilesWithClientToken(account, group, request, control, token), draftless)
 }
 
 /** The upload of [submission], which must not have admitted a message. */
-private fun uploadOnly(submission: MediaUploadSubmissionFfi): DurableComposerMediaUpload {
+private fun uploadOnly(
+    submission: MediaUploadSubmissionFfi,
+    admitsWithoutDraft: Boolean,
+): DurableComposerMediaUpload {
     check(submission.acceptance == null) { "upload-only media preparation unexpectedly admitted a message" }
-    return DurableComposerMediaUpload(upload = submission.upload, acceptance = null, recoveredWithoutUpload = false)
+    return DurableComposerMediaUpload(
+        upload = submission.upload,
+        acceptance = null,
+        recoveredWithoutUpload = false,
+        admitsWithoutDraft = admitsWithoutDraft,
+    )
 }
 
 /** A send MDK already owns under [token], as the upload outcome its retry records, or null when there is none. */

@@ -89,9 +89,16 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
     ) { request ->
         mediaFileUploader?.invoke(account, group.groupIdHex, request, retained::attachTransferCancel)
             ?: uploadComposerSend(account, key, tempId, retained, startedAtMs) {
-                retained.boundedFileTransfer { control ->
+                retained.boundedTransfer { control ->
                     appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
-                        uploadComposerMediaFilesWithToken(account, group.groupIdHex, request, control, tempId)
+                        uploadComposerMediaFilesWithToken(
+                            account,
+                            group.groupIdHex,
+                            request,
+                            control,
+                            tempId,
+                            preparedAdmission = retained.admitsPreparedMedia,
+                        )
                     }
                 }
             }
@@ -121,7 +128,7 @@ private suspend fun ConversationController.uploadDraftStoredRetained(
         onOwned = { recordRecoveredStoredDraft(key, it) },
     ) {
         try {
-            retained.boundedFileTransfer { control ->
+            retained.boundedTransfer { control ->
                 appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
                     uploadComposerDraftFiles(
                         account,
@@ -135,12 +142,13 @@ private suspend fun ConversationController.uploadDraftStoredRetained(
         } catch (
             @Suppress("TooGenericExceptionCaught") failure: Throwable,
         ) {
+            // The copy follows a draft that moves meanwhile and keeps nothing if the draft loses a file, so like the
+            // upload it runs without the commit lock: copying a large file never holds up the chat.
             if (failure !is CancellationException &&
                 failure !is UnverifiedStoredDraftPdf &&
                 !retained.isTransferCancelRequested
             ) {
-                // Copied under the lock, so another send's admission cannot change the draft while it is read.
-                appState.withGroupCommitLock(account, group.groupIdHex) { keepDraftFiles(account, retained) }
+                keepDraftFiles(account, retained)
             }
             throw failure
         }
@@ -193,7 +201,7 @@ private suspend fun ConversationController.uploadOwnedDraftCopies(
             recover = { recoveredDraftFilesSend(account, group.groupIdHex, upload, tempId) },
             onOwned = { recordRecoveredStoredDraft(key, it) },
         ) {
-            retained.boundedFileTransfer { control ->
+            retained.boundedTransfer { control ->
                 appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
                     uploadOwnedDraftCopyFiles(account, group.groupIdHex, request, control)
                 }

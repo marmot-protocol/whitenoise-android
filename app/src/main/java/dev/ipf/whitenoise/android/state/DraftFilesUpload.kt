@@ -57,7 +57,7 @@ internal suspend fun MarmotInterface.uploadComposerDraftFiles(
     throw checkNotNull(moved)
 }
 
-/** One attempt of [uploadComposerDraftFilesWithToken] against the draft as it is selected now. */
+/** One attempt of [uploadComposerDraftFiles] against the draft as it is selected now. */
 private suspend fun MarmotInterface.uploadSelectedDraftFiles(
     account: String,
     group: String,
@@ -115,8 +115,8 @@ internal fun MarmotInterface.recoveredDraftFilesSend(
 /**
  * Publishes a retained send. A stored-file send can consume its unchanged, fully matching upload revision.
  * An exact inline selection can consume its matching revision only while it still owns the caption.
- * Partial composer selections and collection chunks admit independently of the native draft.
- * Captured replies and callers without explicit composer ownership keep their existing admission paths.
+ * Partial composer selections, collection chunks and sends no draft described as they uploaded admit independently
+ * of the native draft. Captured replies and draft-matched legacy sends keep their existing admission paths.
  */
 internal suspend fun MarmotInterface.publishRetainedMedia(
     account: String,
@@ -146,6 +146,11 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                     admission.token,
                     consumingDraft = consuming,
                 )
+            }
+        // A draft-less voice note or contact card is its own snapshot; a draft saved during its upload stays.
+        retained.admitsWithoutDraft ->
+            admitLocalSend(account, group, admission.token) {
+                sendPreparedMediaWithClientToken(account, group, references, retained.caption, admission.token, null)
             }
         else ->
             sendComposerMedia(

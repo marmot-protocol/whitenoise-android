@@ -14,7 +14,7 @@
       {
         "surface": "A composer file transfer that never starts fails after a bound so Retry can upload again",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ComposerUploadCommitLock.kt",
-        "anchor": "internal suspend fun <T> RetainedMediaUpload.boundedFileTransfer(",
+        "anchor": "internal suspend fun <T> RetainedMediaUpload.boundedTransfer(",
         "test_ids": [
           "MED-083"
         ]

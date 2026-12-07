@@ -16,7 +16,10 @@ import org.junit.Test
  * they take the same route.
  */
 class ComposerUploadCommitLockCoverageTest {
-    /** Each composer upload enters the shared funnel before its native transfer, and takes no commit lock before it. */
+    /**
+     * Each composer upload enters the shared funnel before its native transfer. The file uploads take no commit lock
+     * at all, not even to keep a failed send's files; the in-memory send takes it only to admit, after its upload.
+     */
     @Test
     fun everyComposerUploadRunsOutsideTheCommitLock() {
         UPLOADS.forEach { upload ->
@@ -27,24 +30,37 @@ class ComposerUploadCommitLockCoverageTest {
             val lock = body.indexOf("withGroupCommitLock(")
             assertTrue("${upload.function} no longer calls ${upload.nativeCall}", transfer >= 0)
             assertTrue("${upload.function} must upload through the funnel", funnel != null && funnel < transfer)
-            assertTrue("${upload.function} takes the commit lock before its upload", lock < 0 || lock > transfer)
+            if (upload.fileTransfer) {
+                assertTrue("${upload.function} must not take the commit lock", lock < 0)
+            } else {
+                assertTrue("${upload.function} takes the commit lock before its upload", lock < 0 || lock > transfer)
+            }
         }
     }
 
-    /** The native composer uploads have no other caller that could hold the lock around them. */
+    /**
+     * The composer upload wrappers, and the native upload calls they make, have no other caller that could hold the
+     * lock around them. Forwards upload through MDK's upload-only calls, which this does not cover.
+     */
     @Test
     fun nativeComposerUploadsHaveNoOtherCaller() {
-        val calls =
+        val lines =
             appModuleFile(MAIN_SOURCES)
                 .walkTopDown()
                 .filter { it.extension == "kt" }
-                .flatMap { file ->
-                    file.readLines().filter { line ->
-                        "fun " !in line && UPLOADS.any { Regex("""\b${it.nativeCall}\(""").containsMatchIn(line) }
-                    }
-                }.toList()
-        assertEquals("one call site per composer upload: $calls", UPLOADS.size, calls.size)
+                .flatMap { file -> file.readLines().map { line -> file.name to line } }
+                .filter { (_, line) -> "fun " !in line }
+                .toList()
+        val wrappers = lines.filter { (_, line) -> UPLOADS.any { line.calls(it.nativeCall) } }
+        assertEquals("one call site per composer upload: $wrappers", UPLOADS.size, wrappers.size)
+        NATIVE_UPLOADS.forEach { (call, owner) ->
+            val callers = lines.filter { (_, line) -> line.calls(call) }.map { it.first }
+            assertEquals("$call must be called once, from $owner", listOf(owner), callers)
+        }
     }
+
+    /** Whether this line calls [function] by name, as `name(` with no identifier character before it. */
+    private fun String.calls(function: String): Boolean = Regex("""\b$function\(""").containsMatchIn(this)
 
     /** The funnel's locked step checks Cancel and ownership only; the upload itself runs after the lock is released. */
     @Test
@@ -63,11 +79,11 @@ class ComposerUploadCommitLockCoverageTest {
     fun fileTransfersAreBoundedUntilTheyStart() {
         UPLOADS.filter { it.fileTransfer }.forEach { upload ->
             val body = appModuleSource(upload.path).functionBody(upload.function)
-            assertTrue("${upload.function} must bound its transfer", "boundedFileTransfer" in body)
+            assertTrue("${upload.function} must bound its transfer", "boundedTransfer" in body)
         }
         val source = appModuleSource(FUNNEL_FILE)
-        val declaration = source.indexOf("fun <T> RetainedMediaUpload.boundedFileTransfer(")
-        assertTrue("boundedFileTransfer moved; update the gate", declaration >= 0)
+        val declaration = source.indexOf("fun <T> RetainedMediaUpload.boundedTransfer(")
+        assertTrue("boundedTransfer moved; update the gate", declaration >= 0)
         val next = source.indexOf("\n/**", declaration).takeIf { it >= 0 } ?: source.length
         val transfer = source.substring(declaration, next)
         assertTrue("the bounded transfer must use the start watchdog", "withUploadStartWatchdog(" in transfer)
@@ -86,6 +102,12 @@ class ComposerUploadCommitLockCoverageTest {
         const val STATE = "src/main/java/dev/ipf/whitenoise/android/state"
         const val FUNNEL_FILE = "$STATE/ComposerUploadCommitLock.kt"
         val FUNNELS = listOf("uploadComposerSend", "uploadOutsideCommitLock")
+        val NATIVE_UPLOADS =
+            listOf(
+                "uploadMediaWithClientToken" to "DurableLocalSends.kt",
+                "uploadMediaFilesWithClientToken" to "DurableLocalSends.kt",
+                "uploadMessageDraftAttachments" to "DraftFilesUpload.kt",
+            )
         const val MEDIA = "$STATE/ConversationControllerMedia.kt"
         const val SEND = "$STATE/ConversationControllerSend.kt"
         val UPLOADS =

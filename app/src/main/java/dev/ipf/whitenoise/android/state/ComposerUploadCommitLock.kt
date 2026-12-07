@@ -59,9 +59,7 @@ internal suspend fun ConversationController.uploadComposerSend(
  * started within [FORWARD_UPLOAD_START_MILLIS], still waiting for the account worker or a shared transfer slot, is
  * abandoned as [ForwardUploadStalledException], as a forward's is, so the send fails and Retry uploads again.
  */
-internal suspend fun <T> RetainedMediaUpload.boundedFileTransfer(
-    upload: suspend (MediaFileTransferControlFfi) -> T,
-): T =
+internal suspend fun <T> RetainedMediaUpload.boundedTransfer(upload: suspend (MediaFileTransferControlFfi) -> T): T =
     withNativeTransferControl(::attachTransferCancel, onProgress = ::reportTransferProgress) { control ->
         withUploadStartWatchdog(
             startMillis = FORWARD_UPLOAD_START_MILLIS,
