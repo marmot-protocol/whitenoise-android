@@ -227,7 +227,10 @@ class ChatListActionCompletionTest {
     }
 
     /** Starts [block] on this scope and runs the IO turns it needs. */
-    private fun <T> TestScope.now(block: suspend () -> T): T = complete(async(start = CoroutineStart.UNDISPATCHED) { block() })
+    private fun <T> TestScope.now(block: suspend () -> T): T =
+        complete(
+            async(start = CoroutineStart.UNDISPATCHED) { block() },
+        )
 
     /** Runs the IO turns the command needs and returns its result. */
     private fun <T> TestScope.complete(result: Deferred<T>): T {

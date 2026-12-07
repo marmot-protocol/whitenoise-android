@@ -286,4 +286,9 @@ internal fun documentHistoryRuntime(): dev.ipf.whitenoise.android.state.AppMarmo
         .AppMarmotRuntime("documents-test", runtime)
 }
 
-private fun defaultDetailsMembers() = listOf(detailsMember(DETAILS_SELF_HEX, local = true), detailsMember("member-b"), detailsMember("member-c"))
+private fun defaultDetailsMembers() =
+    listOf(
+        detailsMember(DETAILS_SELF_HEX, local = true),
+        detailsMember("member-b"),
+        detailsMember("member-c"),
+    )

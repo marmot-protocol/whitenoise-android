@@ -269,5 +269,9 @@ class NotificationCandidateReadCoordinatorTest {
             assertEquals("the waiter wakes at the holders' expiry, not its own", 1_000L, testScheduler.currentTime)
         }
 
-    private fun TestScope.newCoordinator() = NotificationCandidateReadCoordinator(backgroundScope, StandardTestDispatcher(testScheduler))
+    private fun TestScope.newCoordinator() =
+        NotificationCandidateReadCoordinator(
+            backgroundScope,
+            StandardTestDispatcher(testScheduler),
+        )
 }
