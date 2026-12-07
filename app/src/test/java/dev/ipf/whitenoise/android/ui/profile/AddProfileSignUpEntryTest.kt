@@ -77,6 +77,9 @@ class AddProfileSignUpEntryTest {
     private val entryVisible = mutableStateOf(true)
     private var shell: MainShellStateHolder? = null
 
+    /** Whether the case set any content; without a compose root, waiting for idle only times out after 2 s. */
+    private var composed = false
+
     /** Opening and editing the shared form preserves Alice; Back discards without any native operation. */
     @Test fun existingAccountEntryFormAndBackCreatesNothingAndRevokesOldSubmit() {
         val app = app()
@@ -237,6 +240,7 @@ class AddProfileSignUpEntryTest {
         pending.submit(SignUpProfileDraft("Bob", ""))
         waitFor { creates.get() == 1 }
         changeActiveAccount(app, "carol")
+        composed = true
         composeRule.setContent {
             WhiteNoiseTheme {
                 if (visible.value && entryVisible.value) AddIdentitySheet(app) { entryVisible.value = false }
@@ -255,6 +259,10 @@ class AddProfileSignUpEntryTest {
     /** Complete pending bounded IO before removing the real app root at test teardown. */
     @After fun close() {
         createRelease.countDown()
+        if (!composed) {
+            shadowOf(Looper.getMainLooper()).idle()
+            return
+        }
         composeRule.runOnIdle {
             visible.value = false
             shell?.release()
@@ -283,6 +291,7 @@ class AddProfileSignUpEntryTest {
             ),
         )
         shell = MainShellStateHolder(app, SavedStateHandle())
+        composed = true
         composeRule.setContent {
             WhiteNoiseTheme {
                 if (visible.value) {

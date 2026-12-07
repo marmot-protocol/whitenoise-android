@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ChatListBatchCommand
 import dev.ipf.whitenoise.android.state.ChatListBatchOutcome
 import dev.ipf.whitenoise.android.state.ChatListBatchResult
+import dev.ipf.whitenoise.android.ui.navigation.awaitFrames
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -173,7 +174,7 @@ class ChatPinFollowToTopTest {
         val issued = ChatPinFollowRequest(1L, setOf("row-0"), dataset, 0L)
         issue { request = issued }
         awaitConsumed(consumed)
-        composeRule.waitUntil(5_000) { rows == head }
+        composeRule.awaitFrames { rows == head }
         composeRule.waitForIdle()
         assertEquals(listOf(issued), consumed)
         assertEquals(1, windowReturns)
@@ -311,7 +312,7 @@ class ChatPinFollowToTopTest {
         }
         composeRule.waitForIdle()
         issue { request = ChatPinFollowRequest(1L, setOf("row-0"), dataset, 0L) }
-        composeRule.waitUntil(5_000) {
+        composeRule.awaitFrames {
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             pastEveryBound
         }
@@ -467,7 +468,7 @@ class ChatPinFollowToTopTest {
 
     /** Drives frames and Android Main until the effect reports a consumed request. */
     private fun awaitConsumed(consumed: List<ChatPinFollowRequest>) {
-        composeRule.waitUntil(5_000) {
+        composeRule.awaitFrames {
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             consumed.isNotEmpty()
         }

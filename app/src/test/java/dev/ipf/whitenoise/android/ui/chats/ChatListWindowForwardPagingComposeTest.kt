@@ -27,7 +27,9 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.state.ChatListWindowHandle
 import dev.ipf.whitenoise.android.state.ChatListWindowSet
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.navigation.awaitFrames
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -55,7 +57,8 @@ class ChatListWindowForwardPagingComposeTest {
     private val model = ModelChatListWindow(ChatListViewFfi.CHATS, totalRows = TOTAL_ROWS)
     private val windows =
         runBlocking {
-            ChatListWindowSet.open("acct") { _, view ->
+            // Window commands answer inline, so every command lands within the frame that issued it.
+            ChatListWindowSet.open("acct", ioDispatcher = Dispatchers.Unconfined) { _, view ->
                 if (view == ChatListViewFfi.CHATS) model else ModelChatListWindow(view, totalRows = 0)
             }
         }
@@ -72,13 +75,13 @@ class ChatListWindowForwardPagingComposeTest {
     fun parkedForwardDemandResumesAfterTheSettledAnchorAndReachesEveryChat() {
         mount()
         val fling = fling(steps = FLING_STEPS)
-        composeRule.waitUntil(timeoutMillis = 20_000) { fling.isCompleted }
+        composeRule.awaitFrames { fling.isCompleted }
         composeRule.waitForIdle()
         assertEquals(CAPPED_ROWS, composeRule.runOnIdle { rows.size })
         assertTrue(windows.hasMoreAfter(ChatListViewFfi.CHATS))
 
         // No further user input: the anchor report after the fling settles is the only fresh state.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        composeRule.awaitFrames {
             composeRule.runOnIdle { rows.contains(rowId(CAPPED_ROWS + 49)) }
         }
 
@@ -87,7 +90,7 @@ class ChatListWindowForwardPagingComposeTest {
             attempts += 1
             val reachedBefore = composeRule.runOnIdle { rows.last() }
             val jump = scrollToLastRow()
-            composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.awaitFrames {
                 jump.isCompleted && composeRule.runOnIdle { rows.last() } != reachedBefore
             }
         }
@@ -112,7 +115,7 @@ class ChatListWindowForwardPagingComposeTest {
         while (previous.last() < TOTAL_ROWS - 1 && gestures < MAX_SLOW_GESTURES) {
             gestures += 1
             val drag = fling(steps = SLOW_GESTURE_ROWS)
-            composeRule.waitUntil(timeoutMillis = 10_000) { drag.isCompleted }
+            composeRule.awaitFrames { drag.isCompleted }
             awaitWindowCommandsSettled()
             val visible = visibleRowIndices()
             assertTrue(
@@ -137,7 +140,7 @@ class ChatListWindowForwardPagingComposeTest {
     private fun awaitWindowCommandsSettled() {
         do {
             val before = model.commandCount
-            composeRule.waitUntil(timeoutMillis = 10_000) { pendingCommands == 0 }
+            composeRule.awaitFrames { pendingCommands == 0 }
             composeRule.waitForIdle()
         } while (model.commandCount != before || pendingCommands != 0)
     }

@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -84,6 +85,7 @@ internal data class ChatListFrame(
 internal class ChatListWindowSet private constructor(
     private val handles: OpenedWindows,
     initial: InitialReplacements,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val cursors = initial.mapValues { (_, snapshot) -> ChatListWindowCursor(snapshot) }
     private val installed = initial.toMutableMap()
@@ -266,7 +268,7 @@ internal class ChatListWindowSet private constructor(
     ) {
         val cursor = cursors.getValue(key)
         while (!closed && currentCoroutineContextIsActive()) {
-            val update = withContext(Dispatchers.IO) { lifetime.withHandle(key) { it.next() } } ?: return
+            val update = withContext(ioDispatcher) { lifetime.withHandle(key) { it.next() } } ?: return
             if (closed || cursor.requiresReopen(update)) return
             if (install(key, update)) onReplacement(key.view, update)
         }
@@ -285,7 +287,7 @@ internal class ChatListWindowSet private constructor(
         commands.withLock {
             val result =
                 try {
-                    withContext(Dispatchers.IO) {
+                    withContext(ioDispatcher) {
                         lifetime.withHandle(key) { handle ->
                             val sequence = synchronized(frameLock) { cursors.getValue(key).sequence }
                             block(handle, sequence)
@@ -338,17 +340,19 @@ internal class ChatListWindowSet private constructor(
          * fails. When MarmotKit refuses the windows and [openFallback] is given, the set is built from that
          * single whole-list handle instead, so the account still gets a live chat list. The refusal is
          * logged as a release-safe marker because it is exactly the evidence a field report needs.
+         * [ioDispatcher] runs the native window calls; tests may pass one they drive.
          */
         @Suppress("TooGenericExceptionCaught") // Any failure while opening must release the handles opened so far.
         suspend fun open(
             account: String,
             openFallback: (suspend (account: String) -> ChatListWindowHandle)? = null,
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
             openWindow: suspend (account: String, view: ChatListViewFfi) -> ChatListWindowHandle,
         ): ChatListWindowSet {
             val handles = LinkedHashMap<ChatListWindowKey, ChatListWindowHandle>()
             try {
                 for (view in CHAT_LIST_WINDOW_VIEWS) handles[ChatListWindowKey(view)] = openWindow(account, view)
-                return ChatListWindowSet(handles, initialReplacements(handles))
+                return ChatListWindowSet(handles, initialReplacements(handles, ioDispatcher), ioDispatcher)
             } catch (refused: MarmotKitException) {
                 handles.values.forEach { handle -> runCatching { handle.close() } }
                 val fallback = openFallback ?: throw refused
@@ -402,9 +406,12 @@ internal class ChatListWindowSet private constructor(
                 throw failure
             }
 
-        private suspend fun initialReplacements(handles: OpenedWindows): InitialReplacements =
+        private suspend fun initialReplacements(
+            handles: OpenedWindows,
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ): InitialReplacements =
             handles.mapValues { (key, handle) ->
-                withContext(Dispatchers.IO) { handle.snapshot() }.requireChatListWindowSnapshot().also { snapshot ->
+                withContext(ioDispatcher) { handle.snapshot() }.requireChatListWindowSnapshot().also { snapshot ->
                     snapshot.logWindowFrame(key.view, if (key.folder) "folder initial" else "initial")
                 }
             }

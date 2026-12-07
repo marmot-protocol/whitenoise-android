@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Application
-import android.graphics.Bitmap
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -347,7 +346,7 @@ class SettingsTopLevelBubbleMotionTest {
 
     /** Bounds of the light outline pixels outside both cards in [rows] (the stand-ins are otherwise dark). */
     private fun outlineBounds(
-        frame: Bitmap,
+        frame: Frame,
         cards: List<Rect>,
         rows: (Float) -> Boolean = { true },
     ): Rect? {
@@ -373,14 +372,17 @@ class SettingsTopLevelBubbleMotionTest {
 
     /** Green pixels may belong to either native portrait, with no travelling portrait between them. */
     private fun assertStationaryPortraits(
-        frame: Bitmap,
+        frame: Frame,
         label: String,
     ) {
         val home = AVATAR.inflate(2f)
         val settings = TARGET.inflate(2f)
         for (y in 0 until frame.height) {
             for (x in 0 until frame.width) {
-                val (r, g, b) = channels(frame.getPixel(x, y))
+                val color = frame.getPixel(x, y)
+                val r = color shr 16 and 0xFF
+                val g = color shr 8 and 0xFF
+                val b = color and 0xFF
                 if (g > r + GREEN_MARGIN && g > b + GREEN_MARGIN) {
                     val at = Offset(x + 0.5f, y + 0.5f)
                     assertTrue(
@@ -408,9 +410,9 @@ class SettingsTopLevelBubbleMotionTest {
 
     private fun assertBetween(
         label: String,
-        frame: Bitmap,
-        from: Bitmap,
-        to: Bitmap,
+        frame: Frame,
+        from: Frame,
+        to: Frame,
     ) {
         val at = frame.getPixel(FAR_X, FAR_Y)
         val ok =
@@ -424,8 +426,11 @@ class SettingsTopLevelBubbleMotionTest {
     }
 
     private fun lightGrey(color: Int): Boolean {
-        val values = channels(color)
-        return values.min() > LIGHT && values.max() - values.min() < GREY_SPREAD
+        val r = color shr 16 and 0xFF
+        val g = color shr 8 and 0xFF
+        val b = color and 0xFF
+        val min = minOf(r, g, b)
+        return min > LIGHT && maxOf(r, g, b) - min < GREY_SPREAD
     }
 
     private fun near(
@@ -447,7 +452,25 @@ class SettingsTopLevelBubbleMotionTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun frame(): Bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+    /** Captures the root once and reads its pixels in one call; per-pixel bitmap reads dominate a frame scan. */
+    private fun frame(): Frame {
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return Frame(bitmap.width, bitmap.height, pixels)
+    }
+
+    /** One captured frame's ARGB pixels in row order. */
+    private class Frame(
+        val width: Int,
+        val height: Int,
+        private val pixels: IntArray,
+    ) {
+        fun getPixel(
+            x: Int,
+            y: Int,
+        ): Int = pixels[y * width + x]
+    }
 
     private fun update(block: () -> Unit) {
         rule.runOnUiThread {

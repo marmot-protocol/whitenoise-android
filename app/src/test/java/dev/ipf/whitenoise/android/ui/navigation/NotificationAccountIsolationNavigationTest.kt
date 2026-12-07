@@ -531,7 +531,7 @@ class NotificationAccountIsolationNavigationTest {
 
             appState.setActiveConversationFromUi(SOURCE_ACCOUNT, SHARED_GROUP)
 
-            awaitCondition {
+            awaitCondition(composed = false) {
                 val activeKeys = activeUserCardKeys()
                 sourceKeys.none { it in activeKeys }
             }
@@ -732,15 +732,19 @@ class NotificationAccountIsolationNavigationTest {
                 },
             ).build()
 
-    /** Idles Compose and the main looper between real-time polls until [condition] holds, else fails with a message. */
+    /**
+     * Idles Compose and the main looper between real-time polls until [condition] holds, else fails with a message.
+     * A case that sets no content passes [composed] false: without a compose root, waiting for Compose only times out.
+     */
     private fun awaitCondition(
         failureMessage: (() -> String)? = null,
+        composed: Boolean = true,
         condition: () -> Boolean,
     ) {
         val deadlineNanos =
             System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ROUTE_TIMEOUT_MILLIS)
         while (System.nanoTime() <= deadlineNanos) {
-            composeRule.waitForIdle()
+            if (composed) composeRule.waitForIdle()
             ShadowLooper.idleMainLooper()
             if (condition()) return
             // The route also uses real Dispatchers.IO/Default workers. Give
