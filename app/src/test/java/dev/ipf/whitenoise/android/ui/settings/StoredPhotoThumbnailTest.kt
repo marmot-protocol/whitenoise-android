@@ -162,8 +162,9 @@ class StoredPhotoThumbnailTest {
      * Shows an over-budget photo row under one list cache until its first history read has finished, scrolls it out
      * and back in, and returns the cache once the returning row's own load, if it starts one, has finished too.
      *
-     * Nothing here waits on time: a load holds one of the rows' load slots from before its history read until after
-     * it has stored its result, on Main, so every slot being free again after a read means that load has finished.
+     * Nothing here waits on time: a load holds one of the rows' load slots from before its history read until the read
+     * returns, then frees it on Main and publishes and stores its result in that same turn, with no suspension in
+     * between, so every slot being free again after a read means that load has finished.
      * An effect composed after the row runs after the row's own producer has started, so seeing it run again proves
      * the returning row has either taken its cached result or taken a slot.
      */

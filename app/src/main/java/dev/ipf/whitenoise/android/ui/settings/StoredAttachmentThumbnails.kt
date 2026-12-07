@@ -159,7 +159,9 @@ private suspend fun loadStoredPhotoThumbnail(
         }
     if (bitmap != null) {
         publish(StoredThumbnail(bitmap = bitmap.asImageBitmap()))
-    } else {
+    } else if (publish(StoredThumbnail())) {
+        // Publishing the empty start value draws nothing new, it only asks whether the row still wants a result: a
+        // row whose account or runtime changed during the decode takes no second slot and scans no history.
         // MarmotKit's storage listing carries no thumbhash, so the placeholder still comes from the chat's history.
         val reference = StoredThumbnailLoads.withPermit { storedAttachmentReference(appState, account, attachment) }
         if (reference != null && (reference.thumbhash != null || overBudget)) {

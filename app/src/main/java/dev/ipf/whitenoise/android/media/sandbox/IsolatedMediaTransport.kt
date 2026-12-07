@@ -340,9 +340,9 @@ internal class IsolatedMediaTransport(
     override fun fileDecoder(): MediaFileDecoder? {
         val selected = session ?: return null
         return MediaFileDecoder { file, edge ->
+            val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@MediaFileDecoder null
             file.takeIf { !closed && session?.epoch == selected.epoch }?.let(MediaFileSource::of)?.let { source ->
                 serialized(MediaTrustScope.current(), selected) { ticket ->
-                    val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@serialized null
                     val spec = MediaDecodeRequest(edge, false, MediaDecodePolicy.DECODE)
                     request(ticket, source, spec, "media-pixels", capacity) { result, output ->
                         copyPixels(ticket, result, output, edge)
