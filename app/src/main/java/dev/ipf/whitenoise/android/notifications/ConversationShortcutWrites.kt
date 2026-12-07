@@ -167,15 +167,16 @@ private fun bundleValue(value: Any?): Any? =
     }
 
 /**
- * What a refresh last wrote, kept in memory for this process only, and the write count it saw then. It is read and
- * written under [UserEventNotificationGroup.mutationLock]. After process death or [forget] it is empty, so the next
+ * What a refresh last wrote, kept in memory for this process only, and the write count it saw then. It is written under
+ * [UserEventNotificationGroup.mutationLock]; a lock-free [matches] only ever errs toward writing again. After process death or [forget] it is empty, so the next
  * refresh writes.
  */
 internal class ShortcutPublicationReceipt<T : Any>(
     private val writes: () -> Long,
 ) {
-    private var fingerprint: T? = null
-    private var writeCount = 0L
+    @Volatile private var fingerprint: T? = null
+
+    @Volatile private var writeCount = 0L
 
     init {
         ConversationShortcutWrites.register(this)

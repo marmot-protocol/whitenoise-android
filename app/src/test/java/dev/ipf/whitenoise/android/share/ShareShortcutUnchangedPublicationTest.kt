@@ -50,6 +50,7 @@ class ShareShortcutUnchangedPublicationTest {
             existingShortcuts = { platform.held },
             dynamicShortcuts = platform::read,
             cardShortcutIds = { platform.cards },
+            unchangedInputWindowMillis = 0,
         )
 
     /** Leaves no platform shortcut or kept card publication behind for the next scenario. */

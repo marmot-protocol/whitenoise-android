@@ -201,12 +201,27 @@ class MainThreadConfinementCoverageTest {
     @Test
     fun widgetRefreshReadsNothingWithoutAPlacedWidgetOrAnAccount() {
         val refresh = widgetSource("ConversationWidgets.kt").functionBody("refresh")
-        val noWidget = refresh.indexOf("if (ids.isEmpty()) return@withContext")
+        val noWidget = refresh.indexOf("if (ids.isEmpty()) {")
         val lookup = refresh.indexOf("availableAccounts(")
         val noAccount = refresh.indexOf("return@withContext", lookup)
         val store = refresh.indexOf("ConversationWidgetConfiguration(")
         assertTrue("an unplaced refresh must return before the account lookup", noWidget in 0 until lookup)
         assertTrue("a cold or locked refresh must return before opening the store", noAccount in lookup until store)
+    }
+
+    /**
+     * #4905: every `AppWidgetManager` Binder call of a refresh runs off Main, and an unchanged widget is not pushed
+     * again: the only `updateAppWidget` calls besides blanking sit behind the shown-content comparison.
+     */
+    @Test
+    fun widgetRefreshBinderCallsStayOffMainAndSkipUnchangedContent() {
+        val source = widgetSource("ConversationWidgets.kt")
+        val refresh = source.functionBody("refresh")
+        assertTrue("refresh must hop to IO", "withContext(Dispatchers.IO)" in refresh)
+        assertFalse("refresh must not run on Main", "Dispatchers.Main" in refresh)
+        val draw = source.functionBody("draw")
+        val skip = draw.indexOf("shown[id] == content")
+        assertTrue("draw must skip identical content", skip in 0 until draw.indexOf("updateAppWidget"))
     }
 
     /**

@@ -171,11 +171,23 @@ internal class PinnedConversationShortcuts(
             previewAllowed && contactOwned
         }
 
-    /** Queries launcher ownership off-main before the caller prepares titles or cached avatar pixels. */
-    fun hasPinnedConversations(accountRef: String): Boolean =
-        synchronized(UserEventNotificationGroup.mutationLock) {
-            platform.shortcuts().any { it.isPinned && pinCapability(it)?.accountRef == accountRef }
-        }
+    /**
+     * Queries launcher ownership off-main before the caller prepares titles or cached avatar pixels. A remembered
+     * empty answer in [noPins] skips the lock and the launcher query.
+     */
+    fun hasPinnedConversations(
+        accountRef: String,
+        noPins: NoPinnedConversations? = null,
+    ): Boolean {
+        if (noPins?.holds(accountRef) == true) return false
+        val writesSeen = ConversationShortcutWrites.pins()
+        val has =
+            synchronized(UserEventNotificationGroup.mutationLock) {
+                platform.shortcuts().any { it.isPinned && pinCapability(it)?.accountRef == accountRef }
+            }
+        if (has) noPins?.forget() else noPins?.record(accountRef, writesSeen)
+        return has
+    }
 
     /**
      * Current labels come from source projections; omitted valid pins retain only current-privacy presentations.

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.PersistableBundle
+import android.os.SystemClock
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -39,6 +40,7 @@ import dev.ipf.whitenoise.android.state.readyStoredAvatarBitmap
 
 internal const val MAX_SHARE_SHORTCUTS = 8
 private const val SHARE_SHORTCUT_SHORT_LABEL_MAX = 24
+private const val UNCHANGED_INPUT_WINDOW_MILLIS = 30_000L
 
 data class ShareShortcutTarget(
     val accountRef: String,
@@ -311,8 +313,19 @@ class ShareShortcutPublisher(
         ShortcutManagerCompat.getDynamicShortcuts(context)
     },
     private val cardShortcutIds: () -> Set<String> = { liveCardShortcutIds(context) },
+    private val unchangedInputWindowMillis: Long = UNCHANGED_INPUT_WINDOW_MILLIS,
+    private val elapsedMillis: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val receipt = ShortcutPublicationReceipt<List<ShortcutFingerprint>>(ConversationShortcutWrites::shared)
+
+    /**
+     * The in-memory inputs of the last publication that was verified against Android, and when. An identical input
+     * inside [unchangedInputWindowMillis] returns before any platform read, bitmap render or lock; the window bounds
+     * how long a change only Android can see, as a dismissed card or an evicted shortcut, goes unnoticed.
+     */
+    private val inputReceipt = ShortcutPublicationReceipt<ShareInputSignature>(ConversationShortcutWrites::shared)
+
+    @Volatile private var inputVerifiedAt = 0L
 
     /**
      * Publish recent-chat Direct Share targets for the active account only.
@@ -358,7 +371,6 @@ class ShareShortcutPublisher(
         if (accountRef.isBlank() || !isCurrent()) return
         if (!PinnedConversationTokens.isPublicationCurrent(publicationGeneration)) return
         val previewToken = NotificationPreviewPreferences.capture(context)
-        val maxShortcuts = maxShortcutCount().coerceAtLeast(0)
         val chatsByGroup = chats.associateBy { it.group.groupIdHex }
         val candidates =
             selectShareShortcutTargets(accountRef, chats, MAX_SHARE_SHORTCUTS, displayTitle).map { target ->
@@ -366,6 +378,13 @@ class ShareShortcutPublisher(
                 val (changed, bitmap) = avatarOverride(accountRef, item)
                 if (changed) target.copy(avatarBitmap = bitmap, avatarUrl = null, localContactAvatar = true) else target
             }
+        val signature = shareInputSignature(accountRef, previewToken, candidates, chatsByGroup)
+        if (unchangedInputWindowMillis > 0 && inputReceipt.matches(signature) &&
+            elapsedMillis() - inputVerifiedAt in 0 until unchangedInputWindowMillis
+        ) {
+            return
+        }
+        val maxShortcuts = maxShortcutCount().coerceAtLeast(0)
         val existingById = existingShortcuts().associateBy { it.id }
         val readbackLabels =
             existingById.values.mapNotNull { shortcut ->
@@ -375,6 +394,7 @@ class ShareShortcutPublisher(
         synchronized(UserEventNotificationGroup.mutationLock) {
             if (!isCurrent()) return@synchronized
             if (!PinnedConversationTokens.isPublicationCurrent(publicationGeneration)) return@synchronized
+            val writesSeen = ConversationShortcutWrites.shared()
             // Card posts hold this lock while they publish a shortcut, so the live-card read cannot miss one.
             val dynamic = lazy(LazyThreadSafetyMode.NONE) { dynamicShortcuts() }
             val plan = planShareShortcuts(candidates, cardBackedShortcuts(dynamic), maxShortcuts)
@@ -384,7 +404,12 @@ class ShareShortcutPublisher(
                     retainCardBackedShortcut(context, shortcut, targetShortcuts.size + index, previewToken)
                 }
             val publication = currentPublicationShortcuts(accountRef, chats, targetShortcuts + retainedShortcuts)
-            publishUnlessUnchanged(publication, dynamic)
+            if (publishUnlessUnchanged(publication, dynamic)) {
+                inputReceipt.record(signature, writesSeen)
+                inputVerifiedAt = elapsedMillis()
+            } else {
+                inputReceipt.forget()
+            }
         }
     }
 
@@ -392,20 +417,22 @@ class ShareShortcutPublisher(
      * Replaces the dynamic set with [publication] unless this process last published exactly it, Android's dynamic
      * set still holds exactly those ids, and no other path has rewritten a shortcut since. Only a write Android
      * accepts is remembered, so a rate-limited one is retried. The caller holds the publication lock, which
-     * notification posts take to push their shortcuts, so no push can land between the check and the write.
+     * notification posts take to push their shortcuts, so no push can land between the check and the write. Returns whether Android now holds [publication].
      */
     private fun publishUnlessUnchanged(
         publication: List<PicturedShortcut>,
         dynamic: Lazy<List<ShortcutInfoCompat>>,
-    ) {
+    ): Boolean {
         val fingerprint = publication.map { shortcutFingerprint(it.shortcut, it.picture) }
         val unchanged =
             receipt.matches(fingerprint) &&
                 dynamic.value.mapTo(HashSet()) { it.id } == fingerprint.mapTo(HashSet()) { it.id }
-        if (unchanged) return
+        if (unchanged) return true
         val writeCount = ConversationShortcutWrites.shared()
         receipt.forget()
-        if (setDynamicShortcuts(publication.map { it.shortcut })) receipt.record(fingerprint, writeCount)
+        val accepted = setDynamicShortcuts(publication.map { it.shortcut })
+        if (accepted) receipt.record(fingerprint, writeCount)
+        return accepted
     }
 
     /**
