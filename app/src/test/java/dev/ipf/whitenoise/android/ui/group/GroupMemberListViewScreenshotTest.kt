@@ -83,6 +83,10 @@ class GroupMemberListViewScreenshotTest {
         composeRule.onNodeWithTag(MEMBER_LIST_VIEW_BUTTON_TAG).assert(selected(true))
         composeRule.onNodeWithContentDescription("Sort and filter, 2 active").assertExists()
         composeRule.onNodeWithContentDescription("Remove filter: Admins").assertExists()
+        // Closing the menu hands focus back to the button; settle its focus and press indication before capturing.
+        composeRule.runOnIdle { focusManager.clearFocus() }
+        composeRule.mainClock.advanceTimeBy(INDICATION_SETTLE_MS)
+        composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_member_list_view_admins_amoled.png")
         composeRule.onNodeWithTag(MEMBER_LIST_VIEW_CLEAR_TAG).performClick()
         composeRule.onNodeWithTag(MEMBER_LIST_VIEW_CHIPS_TAG).assertDoesNotExist()
@@ -334,6 +338,7 @@ class GroupMemberListViewScreenshotTest {
     private companion object {
         const val SEARCH = "chat_info.member_search"
         const val ROW_TAG_PREFIX = "chat_info.member."
+        const val INDICATION_SETTLE_MS = 1_000L
         val SELF = "%064x".format(1)
         val ADA = "%064x".format(2)
         val ZED = "%064x".format(3)
