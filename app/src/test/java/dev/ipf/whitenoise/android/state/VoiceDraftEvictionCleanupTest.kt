@@ -209,24 +209,18 @@ class VoiceDraftEvictionCleanupTest {
                     releaseEvictedTarget = {},
                     io = StandardTestDispatcher(worker),
                 )
-            fun TestScope.runWorker() {
-                runCurrent()
-                worker.runCurrent()
-                runCurrent()
-            }
-
             val staged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
             assertFalse("the fence lands before any file work", cleanup.draftStore.canRecord(chat))
             assertTrue("the journal was written on the caller", journal.pending().isEmpty())
-            runWorker()
+            runWorker(worker)
             assertTrue(staged.await())
             assertEquals(mapOf(chat to true), journal.pending())
 
             val isolated = async(start = CoroutineStart.UNDISPATCHED) { cleanup.isolate(chat) }
             assertTrue("the directory was renamed on the caller", directory.isDirectory)
-            runWorker()
+            runWorker(worker)
             assertFalse("the fence lifts only after the record is removed", cleanup.draftStore.canRecord(chat))
-            runWorker()
+            runWorker(worker)
             assertTrue(isolated.await())
             assertFalse(directory.exists())
             assertTrue(journal.pending().isEmpty())
@@ -239,8 +233,57 @@ class VoiceDraftEvictionCleanupTest {
             advanceTimeBy(1_000L)
             runCurrent()
             assertTrue("the retry loop swept on the caller", retired.exists())
-            runWorker()
+            runWorker(worker)
             assertFalse(retired.exists())
+        }
+
+    /**
+     * A retry's isolation queued behind a completing purge finds the fence gone when it gets the disk, so it leaves the
+     * take recorded after the chat was rejoined.
+     */
+    @Test
+    fun anIsolationQueuedBehindACompletionLeavesARejoinedTake() =
+        runTest {
+            val worker = TestCoroutineScheduler()
+            val cleanup = heldCleanup(folder.newFolder("evictions"), worker)
+            val staged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
+            runWorker(worker)
+            assertTrue(staged.await())
+
+            val completed = async(start = CoroutineStart.UNDISPATCHED) { cleanup.complete(chat) }
+            val isolated = async(start = CoroutineStart.UNDISPATCHED) { cleanup.isolate(chat) }
+            runWorker(worker)
+            completed.await()
+            assertTrue("the purge lifted the fence", cleanup.draftStore.canRecord(chat))
+            val replacement = saveTake(cleanup.draftStore, "rejoined")
+            runWorker(worker)
+
+            assertTrue("no request was left to isolate", isolated.await())
+            assertTrue(replacement.file.isFile)
+            assertEquals(VoiceDraftRecovery.Ready(replacement), cleanup.draftStore.recover(chat))
+        }
+
+    /** A removal staged while the previous record is being deleted writes its own record, so it survives a restart. */
+    @Test
+    fun aRemovalStagedDuringACompletionWritesItsOwnRecord() =
+        runTest {
+            val journalRoot = folder.newFolder("evictions")
+            val worker = TestCoroutineScheduler()
+            val cleanup = heldCleanup(journalRoot, worker)
+            val staged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
+            runWorker(worker)
+            assertTrue(staged.await())
+
+            val completed = async(start = CoroutineStart.UNDISPATCHED) { cleanup.complete(chat) }
+            val restaged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
+            assertFalse("the new record is not written yet", restaged.isCompleted)
+            runWorker(worker)
+            runWorker(worker)
+            completed.await()
+
+            assertTrue(restaged.await())
+            assertTrue(cleanup.contains(chat))
+            assertEquals(mapOf(chat to true), VoiceDraftEvictionJournal(journalRoot).pending())
         }
 
     /** A sign-out cut off between moving the account aside and deleting it is finished by the next start. */
@@ -265,6 +308,19 @@ class VoiceDraftEvictionCleanupTest {
 
     /** The disk dispatcher for tests that do not hold file work back: it runs as the test scheduler advances. */
     private fun TestScope.disk() = StandardTestDispatcher(testScheduler, name = "voice-disk")
+
+    /** Runs the file work queued on [worker] and then whatever it resumed on the caller. */
+    private fun TestScope.runWorker(worker: TestCoroutineScheduler) {
+        runCurrent()
+        worker.runCurrent()
+        runCurrent()
+    }
+
+    /** A confirmed cleanup whose file work waits on [worker], which the test advances by hand. */
+    private fun TestScope.heldCleanup(
+        journalRoot: File,
+        worker: TestCoroutineScheduler,
+    ) = rejoinedCleanup(journalRoot, folder.newFolder("voice"), backgroundScope, StandardTestDispatcher(worker))
 
     /** A confirmed eviction has no need to re-read membership or revoke a rejoined chat's owners. */
     private fun rejoinedCleanup(

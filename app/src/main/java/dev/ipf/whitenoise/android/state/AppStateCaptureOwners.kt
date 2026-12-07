@@ -111,29 +111,31 @@ internal fun WhiteNoiseAppState.releaseCaptureTarget(
 /**
  * Stops both capture owners and durably retires the removed chat's voice directory after native confirmation, with
  * every journal write, rename and delete on the IO dispatcher. Must start on the main thread, so the in-memory release
- * and the recovery fence land before the first suspension.
+ * and the recovery fence land before the first suspension. Once started it finishes even if the caller is cancelled,
+ * so no fence or purge is left half applied.
  */
 internal suspend fun WhiteNoiseAppState.retireCaptureTarget(
     account: String,
     groupIdHex: String,
-): Boolean {
-    val key = VoiceNoteKey(account, groupIdHex)
-    conversationDictation.onTargetRemoved(account, groupIdHex)
-    var journaled = false
-    val purged =
-        voiceNotes.onTargetRemoved(account, groupIdHex) {
-            journaled = voiceDraftEvictions.stage(key, confirmed = true)
-        }
-    val retired =
-        if (purged) {
-            voiceDraftEvictions.complete(key)
-            true
-        } else {
-            voiceDraftEvictions.isolate(key)
-        }
-    if (!purged || voiceDraftEvictions.contains(key)) voiceDraftEvictions.resume()
-    return retired || journaled
-}
+): Boolean =
+    withContext(NonCancellable) {
+        val key = VoiceNoteKey(account, groupIdHex)
+        conversationDictation.onTargetRemoved(account, groupIdHex)
+        var journaled = false
+        val purged =
+            voiceNotes.onTargetRemoved(account, groupIdHex) {
+                journaled = voiceDraftEvictions.stage(key, confirmed = true)
+            }
+        val retired =
+            if (purged) {
+                voiceDraftEvictions.complete(key)
+                true
+            } else {
+                voiceDraftEvictions.isolate(key)
+            }
+        if (!purged || voiceDraftEvictions.contains(key)) voiceDraftEvictions.resume()
+        retired || journaled
+    }
 
 /** Maps recorder failures to localized, privacy-safe user presentation. */
 internal fun WhiteNoiseAppState.presentVoiceRecordingFailure(throwable: Throwable) {

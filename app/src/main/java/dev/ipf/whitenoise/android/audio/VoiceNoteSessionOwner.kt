@@ -69,7 +69,7 @@ internal class VoiceNoteSessionOwner(
     private val restoredFiles = mutableMapOf<VoiceNoteKey, File>()
 
     /** Accounts whose purge has begun: no recovery or recording starts in their chats until it ends. */
-    private val purgingAccounts = mutableSetOf<String>()
+    private val purgingAccounts = mutableListOf<String>()
 
     /** Removed chats whose directory a worker is deleting, once per running removal; the same rule applies. */
     private val purgingChats = mutableListOf<VoiceNoteKey>()
@@ -242,9 +242,10 @@ internal class VoiceNoteSessionOwner(
             lost.removeAll { it.accountRef == accountRef }
             invalidateDraftIndex()
             recovering.values.forEach { it.job.join() }
-            return withContext(io) { store.purgeAccount(accountRef) }.also { reloadDraftIndex() }
+            return withContext(io) { store.purgeAccount(accountRef) }
         } finally {
             purgingAccounts -= accountRef
+            reloadDraftIndex()
         }
     }
 
@@ -269,9 +270,10 @@ internal class VoiceNoteSessionOwner(
         purgingChats += key
         try {
             beforePurge()
-            return withContext(io) { store.purge(key) }.also { reloadDraftIndex() }
+            return withContext(io) { store.purge(key) }
         } finally {
             purgingChats.remove(key)
+            reloadDraftIndex()
         }
     }
 
@@ -323,10 +325,12 @@ internal class VoiceNoteSessionOwner(
      * overtaken, and a cancelled `withContext` never returns its result, so only a walk started after the latest
      * purge publishes. A restored eviction isolates its directory and lifts its fence without telling this owner, so
      * a walk that overlapped an isolation is run again. The eviction fence is main-thread state, so it filters the
-     * walked chats back on the main thread, as it stands when the index publishes.
+     * walked chats back on the main thread, as it stands when the index publishes. While any purge runs the index
+     * stays empty, and the last purge to end walks again.
      */
     private fun reloadDraftIndex() {
         invalidateDraftIndex()
+        if (purgingAccounts.isNotEmpty() || purgingChats.isNotEmpty()) return
         indexLoad =
             scope.launch {
                 var walked: Set<String>

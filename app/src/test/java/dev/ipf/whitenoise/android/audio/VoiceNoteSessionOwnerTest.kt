@@ -656,6 +656,33 @@ class VoiceNoteSessionOwnerTest {
             }
         }
 
+    /** A purge cancelled while its files are being deleted still walks the store again once it ends. */
+    @Test
+    fun aCancelledPurgeStillReloadsTheDraftIndex() =
+        runTest {
+            leaveDraft(chat)
+            val io = HeldDispatcher()
+            val fixture = Fixture(this, io = io)
+            try {
+                loadIndex(io)
+                assertFalse(fixture.owner.hasCaptureOrDraft(otherChat))
+
+                val removal =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.owner.onTargetRemoved(chat.accountRef, chat.groupIdHex)
+                    }
+                assertTrue("the index is unknown while the purge runs", fixture.owner.hasCaptureOrDraft(otherChat))
+                removal.cancel()
+                drain(io)
+
+                assertTrue(removal.isCancelled)
+                assertFalse("the index loaded again", fixture.owner.hasCaptureOrDraft(otherChat))
+            } finally {
+                fixture.release()
+                drain(io)
+            }
+        }
+
     /** A take cut off more than a day ago is still reported lost: nothing else deletes it before recovery lists it. */
     @Test
     fun anOldCutOffTakeIsReportedLostWhenTheChatFirstBinds() =
