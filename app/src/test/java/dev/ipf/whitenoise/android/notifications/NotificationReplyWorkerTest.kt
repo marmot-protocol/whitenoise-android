@@ -13,6 +13,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -26,7 +27,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Executes [NotificationReplyWorker.doWork] through the WorkManager test
@@ -211,7 +211,7 @@ class NotificationReplyWorkerTest {
                     fixture.appState.setAppLockScreenVisibleForTest(false)
                     unlocked.countDown()
                 }
-                check(unlocked.await(5L, TimeUnit.SECONDS))
+                unlocked.awaitSignal()
             }
             val worker = buildWorker(inputData = encryptedInput(workId), id = workId)
 

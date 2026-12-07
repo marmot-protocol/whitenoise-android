@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,7 +66,7 @@ class NotificationTapTokensTest {
                         tokenStore.tokenFor("new-conversation", ACCOUNT)
                     }
                 }
-            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            ready.awaitSignal()
             start.countDown()
             val returned = futures.map { it.get(5, TimeUnit.SECONDS) }.toSet()
 

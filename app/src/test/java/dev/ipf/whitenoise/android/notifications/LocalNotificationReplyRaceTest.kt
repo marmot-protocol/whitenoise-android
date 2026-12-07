@@ -12,6 +12,7 @@ import androidx.core.app.Person
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -26,7 +27,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -84,7 +84,7 @@ class LocalNotificationReplyRaceTest {
                         notificationId == conversation.id
                     ) {
                         replyReadCardA.countDown()
-                        check(allowReplyWrite.await(5, TimeUnit.SECONDS))
+                        allowReplyWrite.awaitSignal()
                     }
                 }
 
@@ -113,7 +113,7 @@ class LocalNotificationReplyRaceTest {
                 replyFinished.countDown()
             }
         }.start()
-        assertTrue(replyReadCardA.await(5, TimeUnit.SECONDS))
+        replyReadCardA.awaitSignal()
 
         Thread {
             try {
@@ -131,11 +131,11 @@ class LocalNotificationReplyRaceTest {
                 showFinished.countDown()
             }
         }.start()
-        assertTrue(showAwaitingLock.await(5, TimeUnit.SECONDS))
+        showAwaitingLock.awaitSignal()
 
         allowReplyWrite.countDown()
-        assertTrue(replyFinished.await(5, TimeUnit.SECONDS))
-        assertTrue(showFinished.await(5, TimeUnit.SECONDS))
+        replyFinished.awaitSignal()
+        showFinished.awaitSignal()
         replyFailure.get()?.let { throw it }
         showFailure.get()?.let { throw it }
 
@@ -178,7 +178,7 @@ class LocalNotificationReplyRaceTest {
                     ) {
                         showBHoldingAfterRead.set(true)
                         showBReadCarried.countDown()
-                        check(allowShowBContinue.await(5, TimeUnit.SECONDS))
+                        allowShowBContinue.awaitSignal()
                         showBHoldingAfterRead.set(false)
                     }
                 }
@@ -215,7 +215,7 @@ class LocalNotificationReplyRaceTest {
                 showBFinished.countDown()
             }
         }.start()
-        assertTrue(showBReadCarried.await(5, TimeUnit.SECONDS))
+        showBReadCarried.awaitSignal()
 
         Thread {
             try {
@@ -233,11 +233,11 @@ class LocalNotificationReplyRaceTest {
                 showCFinished.countDown()
             }
         }.start()
-        assertTrue(showCAwaitingLock.await(5, TimeUnit.SECONDS))
+        showCAwaitingLock.awaitSignal()
 
         allowShowBContinue.countDown()
-        assertTrue(showBFinished.await(5, TimeUnit.SECONDS))
-        assertTrue(showCFinished.await(5, TimeUnit.SECONDS))
+        showBFinished.awaitSignal()
+        showCFinished.awaitSignal()
         showBFailure.get()?.let { throw it }
         showCFailure.get()?.let { throw it }
 
@@ -278,7 +278,7 @@ class LocalNotificationReplyRaceTest {
                         notificationId == conversation.id
                     ) {
                         cancelReadCardA.countDown()
-                        check(allowCancel.await(5, TimeUnit.SECONDS))
+                        allowCancel.awaitSignal()
                     }
                 }
 
@@ -306,7 +306,7 @@ class LocalNotificationReplyRaceTest {
                 cancelFinished.countDown()
             }
         }.start()
-        assertTrue(cancelReadCardA.await(5, TimeUnit.SECONDS))
+        cancelReadCardA.awaitSignal()
 
         Thread {
             try {
@@ -324,11 +324,11 @@ class LocalNotificationReplyRaceTest {
                 showFinished.countDown()
             }
         }.start()
-        assertTrue(showAwaitingLock.await(5, TimeUnit.SECONDS))
+        showAwaitingLock.awaitSignal()
 
         allowCancel.countDown()
-        assertTrue(cancelFinished.await(5, TimeUnit.SECONDS))
-        assertTrue(showFinished.await(5, TimeUnit.SECONDS))
+        cancelFinished.awaitSignal()
+        showFinished.awaitSignal()
         cancelFailure.get()?.let { throw it }
         showFailure.get()?.let { throw it }
 
@@ -360,7 +360,7 @@ class LocalNotificationReplyRaceTest {
                 ) {
                     if (op == ConversationCardOp.SHOW_NOTIFY && barrier == ConversationCardBarrier.AFTER_REGISTER) {
                         showRegistered.countDown()
-                        check(releaseShow.await(5, TimeUnit.SECONDS))
+                        releaseShow.awaitSignal()
                     }
                 }
             }
@@ -383,11 +383,11 @@ class LocalNotificationReplyRaceTest {
             }
         }.start()
 
-        assertTrue(showRegistered.await(5, TimeUnit.SECONDS))
+        showRegistered.awaitSignal()
         postEpoch.advance()
         postEpoch.advance()
         releaseShow.countDown()
-        assertTrue(showFinished.await(5, TimeUnit.SECONDS))
+        showFinished.awaitSignal()
         showFailure.get()?.let { throw it }
         assertFalse(showResult.get())
         assertTrue(manager.activeNotifications.isEmpty())
@@ -420,7 +420,7 @@ class LocalNotificationReplyRaceTest {
                         notificationId == conversation.id
                     ) {
                         showBeforeWrite.countDown()
-                        check(allowShowWrite.await(5, TimeUnit.SECONDS))
+                        allowShowWrite.awaitSignal()
                     }
                 }
 
@@ -455,7 +455,7 @@ class LocalNotificationReplyRaceTest {
                 showFinished.countDown()
             }
         }.start()
-        assertTrue(showBeforeWrite.await(5, TimeUnit.SECONDS))
+        showBeforeWrite.awaitSignal()
 
         Thread {
             try {
@@ -466,11 +466,11 @@ class LocalNotificationReplyRaceTest {
                 dismissFinished.countDown()
             }
         }.start()
-        assertTrue(dismissAwaitingLock.await(5, TimeUnit.SECONDS))
+        dismissAwaitingLock.awaitSignal()
 
         allowShowWrite.countDown()
-        assertTrue(showFinished.await(5, TimeUnit.SECONDS))
-        assertTrue(dismissFinished.await(5, TimeUnit.SECONDS))
+        showFinished.awaitSignal()
+        dismissFinished.awaitSignal()
         showFailure.get()?.let { throw it }
         dismissFailure.get()?.let { throw it }
         assertTrue(manager.activeNotifications.isEmpty())
@@ -503,7 +503,7 @@ class LocalNotificationReplyRaceTest {
                     ) {
                         if (notificationTag == conversation.tag && notificationId == conversation.id) {
                             showAfterWrite.countDown()
-                            check(allowShowToFinish.await(5, TimeUnit.SECONDS))
+                            allowShowToFinish.awaitSignal()
                         }
                     }
                 }
@@ -539,7 +539,7 @@ class LocalNotificationReplyRaceTest {
                 showFinished.countDown()
             }
         }.start()
-        assertTrue(showAfterWrite.await(5, TimeUnit.SECONDS))
+        showAfterWrite.awaitSignal()
 
         Thread {
             try {
@@ -550,11 +550,11 @@ class LocalNotificationReplyRaceTest {
                 dismissFinished.countDown()
             }
         }.start()
-        assertTrue(dismissAwaitingLock.await(5, TimeUnit.SECONDS))
+        dismissAwaitingLock.awaitSignal()
 
         allowShowToFinish.countDown()
-        assertTrue(showFinished.await(5, TimeUnit.SECONDS))
-        assertTrue(dismissFinished.await(5, TimeUnit.SECONDS))
+        showFinished.awaitSignal()
+        dismissFinished.awaitSignal()
         showFailure.get()?.let { throw it }
         dismissFailure.get()?.let { throw it }
         assertFalse(showResult.get())
@@ -583,7 +583,7 @@ class LocalNotificationReplyRaceTest {
                 groupReconciliation = {},
                 notificationPoster = { _, tag, id, notification ->
                     refreshReadyToWrite.countDown()
-                    check(allowRefreshWrite.await(5, TimeUnit.SECONDS))
+                    allowRefreshWrite.awaitSignal()
                     manager.notify(tag, id, notification)
                 },
                 dismissalRetryDelay = {},
@@ -595,7 +595,7 @@ class LocalNotificationReplyRaceTest {
                     ) {
                         dismissalReadStartedAtMs.set(System.currentTimeMillis())
                         dismissalReadStarted.countDown()
-                        check(allowDismissalRead.await(5, TimeUnit.SECONDS))
+                        allowDismissalRead.awaitSignal()
                         manager.activeNotifications
                             .map { live ->
                                 StatusBarNotification(
@@ -626,7 +626,7 @@ class LocalNotificationReplyRaceTest {
                 refreshFinished.countDown()
             }
         }.start()
-        assertTrue(refreshReadyToWrite.await(5, TimeUnit.SECONDS))
+        refreshReadyToWrite.awaitSignal()
 
         Thread {
             try {
@@ -637,12 +637,12 @@ class LocalNotificationReplyRaceTest {
                 dismissFinished.countDown()
             }
         }.start()
-        assertTrue(dismissalReadStarted.await(5, TimeUnit.SECONDS))
+        dismissalReadStarted.awaitSignal()
         while (System.currentTimeMillis() <= dismissalReadStartedAtMs.get()) Thread.yield()
         allowRefreshWrite.countDown()
-        assertTrue(refreshFinished.await(5, TimeUnit.SECONDS))
+        refreshFinished.awaitSignal()
         allowDismissalRead.countDown()
-        assertTrue(dismissFinished.await(5, TimeUnit.SECONDS))
+        dismissFinished.awaitSignal()
         refreshFailure.get()?.let { throw it }
         dismissFailure.get()?.let { throw it }
 
@@ -675,7 +675,7 @@ class LocalNotificationReplyRaceTest {
                         notificationId == conversation.id
                     ) {
                         showRegistered.countDown()
-                        check(allowShowToContinue.await(5, TimeUnit.SECONDS))
+                        allowShowToContinue.awaitSignal()
                     }
                 }
             }
@@ -696,12 +696,12 @@ class LocalNotificationReplyRaceTest {
                 showFinished.countDown()
             }
         }.start()
-        assertTrue(showRegistered.await(5, TimeUnit.SECONDS))
+        showRegistered.awaitSignal()
 
         assertTrue(runBlocking { presenter.dismissConversationMessages(ACCOUNT, GROUP) })
         allowShowToContinue.countDown()
 
-        assertTrue(showFinished.await(5, TimeUnit.SECONDS))
+        showFinished.awaitSignal()
         showFailure.get()?.let { throw it }
         assertTrue(!showResult.get())
         assertTrue(manager.activeNotifications.isEmpty())
@@ -732,7 +732,7 @@ class LocalNotificationReplyRaceTest {
                         notificationTag == invite.notificationKey
                     ) {
                         showRegistered.countDown()
-                        check(allowShowToContinue.await(5, TimeUnit.SECONDS))
+                        allowShowToContinue.awaitSignal()
                     }
                 }
             }
@@ -750,12 +750,12 @@ class LocalNotificationReplyRaceTest {
                 showFinished.countDown()
             }
         }.start()
-        assertTrue(showRegistered.await(5, TimeUnit.SECONDS))
+        showRegistered.awaitSignal()
 
         assertTrue(runBlocking { presenter.dismissConversationMessages(ACCOUNT, GROUP) })
         allowShowToContinue.countDown()
 
-        assertTrue(showFinished.await(5, TimeUnit.SECONDS))
+        showFinished.awaitSignal()
         showFailure.get()?.let { throw it }
         assertFalse(showResult.get())
         assertTrue(manager.activeNotifications.isEmpty())

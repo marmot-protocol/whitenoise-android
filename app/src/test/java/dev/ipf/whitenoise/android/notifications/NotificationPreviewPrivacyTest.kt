@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -372,7 +373,7 @@ class NotificationPreviewPrivacyTest {
                 ) {
                     if (barrier == ConversationCardBarrier.BEFORE_PLATFORM_WRITE) {
                         prepared.countDown()
-                        check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                        release.awaitSignal()
                     }
                 }
             }
@@ -392,14 +393,14 @@ class NotificationPreviewPrivacyTest {
             }
         thread.start()
         try {
-            assertTrue(prepared.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            prepared.awaitSignal()
             runBlocking {
                 assertTrue(NotificationPreviewPreferences.setEnabled(context, false))
                 assertTrue(NotificationPreviewPreferences.setEnabled(context, true))
             }
         } finally {
             release.countDown()
-            assertTrue(completed.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            completed.awaitSignal()
             ConversationCardPostSynchronizer.testHook = null
         }
         failure.get()?.let { throw it }

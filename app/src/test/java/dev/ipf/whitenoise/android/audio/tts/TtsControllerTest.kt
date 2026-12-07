@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio.tts
 
 import android.speech.tts.TextToSpeech
+import dev.ipf.whitenoise.android.audio.awaitSignal
+import dev.ipf.whitenoise.android.audio.heldUntilReleased
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,7 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
@@ -759,13 +760,13 @@ class TtsControllerTest {
                     concurrentEstimate.set(controller.estimatedMessageRemainingSeconds())
                     returned.countDown()
                 }
-            assertTrue(entered.await(1, TimeUnit.SECONDS))
-            assertFalse(
+            entered.awaitSignal()
+            assertTrue(
                 "estimate must share the controller's synchronized state boundary",
-                returned.await(100, TimeUnit.MILLISECONDS),
+                heldUntilReleased(reader, returned),
             )
         }
-        assertTrue(returned.await(1, TimeUnit.SECONDS))
+        returned.awaitSignal()
         reader.join()
         assertEquals(initial, concurrentEstimate.get())
 

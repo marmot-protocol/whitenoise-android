@@ -17,7 +17,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
@@ -210,7 +209,7 @@ class AudioFocusOwnerHandoffTest {
                 onFocusLoss = {},
                 onOwnerSurrender = {
                     callbackStarted.countDown()
-                    allowCallbackToReturn.await(2, TimeUnit.SECONDS)
+                    allowCallbackToReturn.awaitSignal()
                 },
             ),
         )
@@ -218,7 +217,7 @@ class AudioFocusOwnerHandoffTest {
             Thread {
                 handoffResult.set(acquireTts(onFocusLoss = {}, onOwnerSurrender = {}))
             }.apply { start() }
-        assertTrue(callbackStarted.await(2, TimeUnit.SECONDS))
+        callbackStarted.awaitSignal()
 
         assertFalse(
             AudioFocusOwner.acquire(
@@ -278,7 +277,7 @@ class AudioFocusOwnerHandoffTest {
                 focusGain = AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
                 onFocusLoss = {
                     callbackStarted.countDown()
-                    allowCallbackToReturn.await(2, TimeUnit.SECONDS)
+                    allowCallbackToReturn.awaitSignal()
                 },
                 onOwnerSurrender = {},
             ),
@@ -287,7 +286,7 @@ class AudioFocusOwnerHandoffTest {
             Thread {
                 focusListener().onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
             }.apply { start() }
-        assertTrue(callbackStarted.await(2, TimeUnit.SECONDS))
+        callbackStarted.awaitSignal()
 
         assertFalse(
             AudioFocusOwner.acquire(

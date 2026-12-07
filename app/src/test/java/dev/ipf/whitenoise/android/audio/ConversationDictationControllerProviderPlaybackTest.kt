@@ -1,39 +1,26 @@
 package dev.ipf.whitenoise.android.audio
 
-import android.content.ContextWrapper
-import android.content.Intent
-import android.content.pm.ServiceInfo
-import android.os.Looper
 import android.speech.SpeechRecognizer
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationRecovery
-import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureRecovery
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class ConversationDictationControllerChunkCTest : ConversationDictationControllerHarness() {
+class ConversationDictationControllerProviderPlaybackTest : ConversationDictationControllerHarness() {
     @Test
     fun disappearanceOfPinnedProviderRejectsItsLateResultVisibly() {
         val platform = FakePlatform()
@@ -459,16 +446,20 @@ class ConversationDictationControllerChunkCTest : ConversationDictationControlle
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun detachedNonReplyPasteBypassesRemoteValidationWhileSendStillFailsClosed() =
+    fun nonReplyPasteBypassesRemoteValidationWhileSendStillFailsClosed() =
         runTest {
-            listOf(
-                ConversationDictationTargetValidation.DefinitelyRemoved,
-                ConversationDictationTargetValidation.Indeterminate,
-            ).forEach { validation ->
+            val validations =
+                listOf(
+                    ConversationDictationTargetValidation.DefinitelyRemoved,
+                    ConversationDictationTargetValidation.Indeterminate,
+                )
+            // Detached (reply availability unknown) and attached origins behave the same.
+            val replyAvailability: List<(String?) -> Boolean?> = listOf({ null }, { true })
+            validations.flatMap { v -> replyAvailability.map { v to it } }.forEach { (validation, replyAvailable) ->
                 val pasted =
                     fixture(
                         draft = TextFieldValue("Keep", TextRange(4)),
-                        targetReplyAvailable = { null },
+                        targetReplyAvailable = replyAvailable,
                         targetValidator = { _, _ -> validation },
                         targetValidationScope = this,
                     )
@@ -485,57 +476,7 @@ class ConversationDictationControllerChunkCTest : ConversationDictationControlle
                 val sent =
                     fixture(
                         draft = TextFieldValue("Keep", TextRange(4)),
-                        targetReplyAvailable = { null },
-                        targetValidator = { _, _ -> validation },
-                        targetValidationScope = this,
-                    )
-                sent.controller.requestStart(ACCOUNT, GROUP, sent.drafts.getValue(key()))
-                sent.platform.listener.onReady()
-                sent.controller.send()
-                sent.platform.listener.onResult("recover me")
-                advanceUntilIdle()
-
-                val removed = validation == ConversationDictationTargetValidation.DefinitelyRemoved
-                assertEquals(if (removed) "Keep" else "Keep recover me", sent.drafts.getValue(key()).text)
-                assertEquals(if (removed) 0 else 1, sent.writes)
-                if (removed) {
-                    assertEquals(
-                        "recover me",
-                        (sent.controller.state as ConversationDictationState.Failed).retainedTranscript,
-                    )
-                } else {
-                    assertTrue(sent.controller.state is ConversationDictationState.Idle)
-                }
-            }
-        }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun attachedNonReplyPasteBypassesRemoteValidationWhileSendStillFailsClosed() =
-        runTest {
-            listOf(
-                ConversationDictationTargetValidation.DefinitelyRemoved,
-                ConversationDictationTargetValidation.Indeterminate,
-            ).forEach { validation ->
-                val pasted =
-                    fixture(
-                        draft = TextFieldValue("Keep", TextRange(4)),
-                        targetValidator = { _, _ -> validation },
-                        targetValidationScope = this,
-                    )
-                pasted.controller.requestStart(ACCOUNT, GROUP, pasted.drafts.getValue(key()))
-                pasted.platform.listener.onReady()
-                pasted.controller.paste()
-                pasted.platform.listener.onResult("recover me")
-                advanceUntilIdle()
-
-                assertEquals("Keep recover me", pasted.drafts.getValue(key()).text)
-                assertEquals(1, pasted.writes)
-                assertTrue(pasted.controller.state is ConversationDictationState.Idle)
-
-                val sent =
-                    fixture(
-                        draft = TextFieldValue("Keep", TextRange(4)),
+                        targetReplyAvailable = replyAvailable,
                         targetValidator = { _, _ -> validation },
                         targetValidationScope = this,
                     )

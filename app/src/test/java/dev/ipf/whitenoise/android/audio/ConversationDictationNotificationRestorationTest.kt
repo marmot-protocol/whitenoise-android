@@ -289,10 +289,9 @@ internal class ConversationDictationNotificationRestorationTest : ConversationDi
             BackgroundConnectionPreferences.setEnabled(context, false)
             assertTrue(NotificationStreamForegroundService.start(context, ForegroundStartTrigger.UserToggle))
             service.onStartCommand(shadowOf(context).nextStartedService, 0, 2)
-            val deadline = System.nanoTime() + 2_000_000_000L
-            while (service.foreground.connectionServiceType != 0 && System.nanoTime() < deadline) {
-                Thread.sleep(10L)
+            awaitCondition {
                 shadowOf(Looper.getMainLooper()).idle()
+                service.foreground.connectionServiceType == 0
             }
             assertEquals(0, service.foreground.connectionServiceType)
             assertTrue(harness.conversationDictation.hasDurableSession)

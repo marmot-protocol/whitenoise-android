@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.acceptPushWakeRecovery
@@ -92,7 +93,7 @@ class NotificationPushWakeCatchUpTest {
                     calls++
                     if (calls == 1) {
                         started.complete(Unit)
-                        check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                        release.awaitSignal()
                     }
                 })
             try {
@@ -129,7 +130,7 @@ class NotificationPushWakeCatchUpTest {
                 NotificationBootstrapTestFixture(context, emitStartupNotification = false, onCatchUpAccounts = {
                     calls.incrementAndGet()
                     started.complete(Unit)
-                    check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                    release.awaitSignal()
                     fixture.emitNotification()
                 })
             try {
@@ -241,7 +242,7 @@ class NotificationPushWakeCatchUpTest {
                             ) {
                                 storageDispatcher.dispatch(context) {
                                     storageEntered.countDown()
-                                    check(releaseStorage.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                                    releaseStorage.awaitSignal()
                                     block.run()
                                 }
                             }
@@ -367,11 +368,11 @@ class NotificationPushWakeCatchUpTest {
                                         !nativeReturned.get() -> Unit
                                         postNativeDispatches.incrementAndGet() == 2 -> {
                                             clearQueued.countDown()
-                                            check(releaseClear.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                                            releaseClear.awaitSignal()
                                         }
                                         postNativeDispatches.get() == 3 -> {
                                             restoreQueued.countDown()
-                                            check(releaseRestore.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                                            releaseRestore.awaitSignal()
                                         }
                                     }
                                     block.run()
@@ -672,7 +673,7 @@ class NotificationPushWakeCatchUpTest {
                                             postNativeDispatches.incrementAndGet() == heldPostNativeDispatch
                                     if (shouldHold) {
                                         settlementEntered.countDown()
-                                        check(releaseSettlement.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                                        releaseSettlement.awaitSignal()
                                     }
                                     block.run()
                                 }
@@ -724,7 +725,7 @@ class NotificationPushWakeCatchUpTest {
                     val committed = editor.commit()
                     if (clearingObservedGeneration) {
                         clearCommitted.countDown()
-                        check(releaseClear.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                        releaseClear.awaitSignal()
                     }
                     return committed
                 }

@@ -1,39 +1,25 @@
 package dev.ipf.whitenoise.android.audio
 
-import android.content.ContextWrapper
-import android.content.Intent
-import android.content.pm.ServiceInfo
-import android.os.Looper
-import android.speech.SpeechRecognizer
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationRecovery
-import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureAction
-import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureRecovery
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class ConversationDictationControllerChunkITest : ConversationDictationControllerHarness() {
+class ConversationDictationControllerDispatchPromotionTest : ConversationDictationControllerHarness() {
     /** Provider segment processing is still capture; only an accepted completion action owns a button spinner. */
     @Test
     fun providerSegmentProcessingAcceptsSendWithoutPretendingToPaste() {
