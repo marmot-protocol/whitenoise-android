@@ -8,6 +8,8 @@ import dev.ipf.whitenoise.android.notifications.ProfileNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationOverride
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationOverridePreferences
+import dev.ipf.whitenoise.android.notifications.defaultConversationNotificationSettingsTrace
+import dev.ipf.whitenoise.android.notifications.launchNotificationSettingsIntent
 import dev.ipf.whitenoise.android.notifications.notificationChannelSettingsIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -151,7 +153,9 @@ internal class ProfileNotificationOverrideController(
                     }
                 if (writeAllowed()) {
                     mutableState.value = mutableState.value.copy(selection = selection, effectiveVibration = vibration)
-                    if (channel != null) context.startActivity(notificationChannelSettingsIntent(context, channel))
+                    // The save has succeeded, so a page Android cannot open is reported on its own, never as a
+                    // failed save.
+                    if (channel != null) openSavedChannelSettings(channel)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -161,6 +165,17 @@ internal class ProfileNotificationOverrideController(
                 if (current()) mutableState.value = mutableState.value.copy(busy = false)
             }
         }
+    }
+
+    /** Opens the saved profile channel through the shared fallback chain, which never throws. */
+    private fun openSavedChannelSettings(channel: String) {
+        val trace = defaultConversationNotificationSettingsTrace
+        launchNotificationSettingsIntent(
+            context,
+            notificationChannelSettingsIntent(context, channel),
+            trace.clickReceived(),
+            trace,
+        )
     }
 
     /** Checks both entry disposal and the live account/profile owner before any queued side effect. */

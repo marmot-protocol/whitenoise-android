@@ -50,6 +50,9 @@ internal class ConversationTimelineViewport(
     private var measuredNativeLayout: LazyListLayoutInfo? = null
     val senderGapMeasurements = ConversationSenderGapMeasurements()
 
+    /** Whether a drag, fling or programmatic scroll is still moving the transcript. */
+    val scrollInProgress: Boolean get() = listState.isScrollInProgress
+
     /** A committed controller page is presentable only after its matching composition has measured. */
     fun hasMeasuredTimeline(publication: List<TimelineMessage>): Boolean = measuredTimelinePublication === publication
 
@@ -260,14 +263,12 @@ internal fun Modifier.measureConversationTimelinePadding(
     basePadding: Dp,
     foregroundOverlap: Dp,
     timelinePublication: List<TimelineMessage>,
-    floatingTailPadding: ConversationFloatingTailPadding? = null,
 ): Modifier =
     layout { measurable, constraints ->
-        val tailClearance = floatingTailPadding?.measure(constraints.maxHeight, foregroundOverlap, this) ?: 0.dp
         val placeable =
             traceConversationUiSection(ConversationUiTrace.TRANSCRIPT_MEASURE) { measurable.measure(constraints) }
         // Match the native list's rounding of the combined padding before separating the composer overlap.
-        val totalPaddingPx = (basePadding + foregroundOverlap + tailClearance).roundToPx()
+        val totalPaddingPx = (basePadding + foregroundOverlap).roundToPx()
         val overlapPx = foregroundOverlap.roundToPx()
         viewport.onPaddingMeasured(totalPaddingPx - overlapPx, overlapPx)
         viewport.onTimelineMeasured(timelinePublication)

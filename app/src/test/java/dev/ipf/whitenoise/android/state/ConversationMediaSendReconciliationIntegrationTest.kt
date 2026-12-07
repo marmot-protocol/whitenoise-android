@@ -48,6 +48,7 @@ import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
@@ -94,6 +95,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -599,6 +601,53 @@ class ConversationMediaSendReconciliationIntegrationTest {
             assertFalse(optimisticKey in appState.activeUploadKeys(ACCOUNT_REF, GROUP_ID))
             assertEquals(CONFIRMED_MESSAGE_ID, confirmedPreview?.messageIdHex)
             assertEquals(ChatListMessageDeliveryStateFfi.DELIVERED, confirmedPreview?.deliveryState)
+        }
+
+    /** A composer media send records its accepted, upload and publish phases in the local performance trace. */
+    @Test
+    fun composerMediaSendRecordsItsUploadAndPublishPhases() =
+        runTest {
+            PerformanceDiagnostics.stop()
+            assumeTrue(PerformanceDiagnostics.start().active)
+            try {
+                val reference = mediaReference()
+                val controller =
+                    ConversationController(
+                        appState = mediaSendReconciliationAppState(),
+                        initialGroup = group(),
+                        initialMemberSnapshot = memberSnapshot(),
+                        groupRosterReader = { _, _ -> authoritativeRoster() },
+                        mediaUploader = { _, _, _ -> uploadResult(reference) },
+                        mediaImetaTagsBuilder = { _, _, _ -> listOf(mediaImetaTag()) },
+                        mediaPublisher = { _, _, _, _ -> acceptedPendingSummary() },
+                    )
+
+                controller.retryMembers()
+                controller.sendAttachments(
+                    attachments = listOf(PendingAttachment(byteArrayOf(1, 2, 3, 4), "image/jpeg", "photo.jpg")),
+                    caption = null,
+                )
+
+                val phases =
+                    PerformanceDiagnostics
+                        .exportLines()
+                        .filter { " op=media_send " in it }
+                        .map { it.substringAfter(" phase=").substringBefore(' ') }
+                // The send's own phases, before the acceptance bookkeeping that follows them.
+                assertEquals(
+                    listOf(
+                        "accepted",
+                        "optimistic_shown",
+                        "media_upload_start",
+                        "media_upload_return",
+                        "media_publish_start",
+                        "media_publish_return",
+                    ),
+                    phases.take(6),
+                )
+            } finally {
+                PerformanceDiagnostics.stop()
+            }
         }
 
     /**
@@ -1924,7 +1973,8 @@ class ConversationFileBackedMediaSendTest {
                     preparedImageAttachments = mapOf("photo" to draftPhoto()),
                 )
 
-                assertEquals(listOf("clip.mp4"), uploaded.first.await())
+                val videoName = uploaded.first.await().single()
+                assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
                 val photoState = awaitPhotoQueuedOrSettled(state)
                 assertTrue("the photo is not left out", photoState != CollectionItemState.SKIPPED)
                 assertNull("no pick is refused or left out", state.toast)
@@ -1979,7 +2029,8 @@ class ConversationFileBackedMediaSendTest {
                     preparedImageAttachments = mapOf("photo" to draftPhoto()),
                 )
 
-                assertEquals(listOf("clip.mp4"), uploaded.first.await())
+                val videoName = uploaded.first.await().single()
+                assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
                 val photoState = awaitPhotoQueuedOrSettled(state)
                 assertTrue("the photo is not left out", photoState != CollectionItemState.SKIPPED)
                 assertNull("no pick is refused or left out", state.toast)
@@ -2030,7 +2081,8 @@ class ConversationFileBackedMediaSendTest {
                     caption = "",
                 )
 
-                assertEquals(listOf("clip.mp4"), uploaded.first.await())
+                val videoName = uploaded.first.await().single()
+                assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
                 assertEquals(1, uploaded.second.await().size)
                 assertNull("no pick is refused or left out", state.toast)
             } finally {

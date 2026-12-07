@@ -136,3 +136,39 @@ internal class ProfileAccountRevisions(
         profileAccountRevisionOrder.clear()
     }
 }
+
+/** Global and per-account profile revisions that Compose reads to invalidate profile projections. */
+internal class ProfileRevisions(
+    maxAccounts: Int,
+) {
+    // staleness-exempt: observable profile versions invalidate narrowly keyed Compose projections.
+    var global by mutableIntStateOf(0)
+        private set
+    private val accounts = ProfileAccountRevisions(maxAccounts)
+
+    val epoch: Int get() = accounts.epoch
+
+    fun forAccount(accountIdHex: String): ProfileAccountRevision = accounts.revision(accountIdHex)
+
+    /** Advances the global revision so every profile-reading projection recomposes. */
+    fun bumpGlobal() {
+        global += 1
+    }
+
+    fun bumpAccount(accountIdHex: String) = accounts.bump(accountIdHex)
+
+    /** One profile changed: advances the global revision and that account's revision. */
+    fun bump(accountIdHex: String) {
+        global += 1
+        accounts.bump(accountIdHex)
+    }
+
+    /** Invalidates every profile-keyed projection after a cache or nickname reset. */
+    fun resetAccounts() = accounts.reset()
+
+    /** Cross-account cache invalidation: advances the global revision and drops per-account revisions. */
+    fun invalidateAll() {
+        global += 1
+        accounts.reset()
+    }
+}

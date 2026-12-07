@@ -166,6 +166,36 @@ class GroupDetailsAbandonmentTest {
         composeRule.onNodeWithText(app.getString(title)).assertIsDisplayed()
     }
 
+    /** A failed forget shows its error inside the review, since the review's dialog hides the screen's banner. */
+    @Test
+    fun failedAbandonmentShowsItsErrorInTheReview() {
+        render(isDm = true)
+        composeRule.onNodeWithTag("chat_info.abandon").performScrollTo().performClick()
+        composeRule.onNodeWithTag("group.abandon.confirm").performClick()
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodes(hasTestTag("group.abandon.error")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("group.abandon.error.detail", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("group.abandon.error.copy").assertIsDisplayed()
+    }
+
+    /** The leave-blocked notice withdraws its abandonment offer once MDK confirms the group is gone. */
+    @Test
+    fun leaveBlockedNoticeFollowsTheSharedAbandonmentRule() {
+        val (_, controller) = render(isDm = false)
+        composeRule.onNodeWithText(app.getString(R.string.leave_group)).performScrollTo().performClick()
+        composeRule.waitUntil(WAIT_MS) { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodes(hasTestTag(NOTICE_TAG)).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.runOnIdle { controller.applyGroupStateForTest(controller.group.copy(disbanded = true)) }
+        composeRule.waitForIdle()
+
+        assertTrue(composeRule.onAllNodes(hasTestTag(NOTICE_TAG)).fetchSemanticsNodes().isEmpty())
+    }
+
     /** A disbanded group still listing this account withdraws Reset, so Details offers the local delete instead. */
     @Test
     fun disbandedGroupOffersLocalDeleteInsteadOfReset() {

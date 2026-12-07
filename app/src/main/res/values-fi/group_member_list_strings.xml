@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_member_list">Kopioi jäsenluettelo</string>
+    <plurals name="copy_member_list_detail">
+        <item quantity="one">%1$d jäsen, nimi ja npub</item>
+        <item quantity="other">%1$d jäsentä, nimet ja npubit</item>
+    </plurals>
+</resources>

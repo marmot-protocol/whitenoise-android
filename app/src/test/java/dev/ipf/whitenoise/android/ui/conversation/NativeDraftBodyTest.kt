@@ -22,11 +22,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * Pins that a send names the native draft row it came from by the body the draft holds, whatever send preparation
  * did to the bytes it uploads, so the accepted original can be recognized and removed from the draft.
  */
+@RunWith(RobolectricTestRunner::class)
 class NativeDraftBodyTest {
     @get:Rule val folder = TemporaryFolder()
 

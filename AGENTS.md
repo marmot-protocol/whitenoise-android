@@ -1,7 +1,7 @@
 # White Noise Android agent guide
 
-Read [README.md](README.md) for build commands and repository conventions.
-`CLAUDE.md` points here; keep specialized procedures in their linked guides.
+Use the [task guide](.agents/README.md) when you need specialized instructions.
+`CLAUDE.md` points here. See [README.md](README.md) for build commands.
 
 ## Architecture: minimal Android display layer
 
@@ -39,15 +39,14 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   actual debugging/human-test candidate. All CI-covered compilation, tests,
   lint and preview builds run on GitHub; do not duplicate them locally. Required
   scoped screenshot baseline regeneration remains local where CI cannot produce it.
-- Preserve unrelated changes and active owners; check live assignees and related
-  PRs before issue implementation. Follow workspace signing/review/publication gates.
+- Preserve unrelated changes and active owners. Check live ownership with
+  [issue intake](.agents/skills/issue-intake/SKILL.md) before implementing an issue.
+  Follow repository signing, review and publication requirements.
 - Follow existing Kotlin/Compose patterns; close subscriptions, cancel screen jobs,
   and reject late results after account/chat changes.
-- Inspect source, run necessary non-compiling preflight checks, and require
-  exact-head PR CI. Docs-only changes still need the successful classifier,
-  applicable validators and required aggregate, plus non-compiling link/path checks
-  and `git diff --check`. State-wiping connected tests
-  require explicit authorization.
+- Follow [change validation](.agents/skills/change-validation/SKILL.md) for
+  non-compiling preflight and exact-head CI, including docs-only changes.
+  State-wiping connected tests require explicit authorization.
 - Before sending any preview for human testing, record two successful smoke tests
   on its exact signed APK: an in-place upgrade over a populated install using the
   latest production runtime, then a full process stop and cold restart with that same
@@ -77,8 +76,8 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   (cannot alter the reported behavior). Register every `*CoverageTest.kt`; the `Invariant gate` CI enforces both.
 - Datawav PRs open draft until the draft fast lane passes, conflicts are absent
   and findings are addressed; marking ready runs the applicable ready lanes, which must
-  also pass. In activated queue mode this remains a precheck unless full preflight
-  is selected; full integration and independent authorization remain mandatory.
+  also pass. An active queue precheck still needs full integration and any
+  separate authorization enforced by the live rules.
   Recheck discussion before marking ready. Pending checks alone do not
   justify demoting a ready PR; readiness never authorizes merging.
 

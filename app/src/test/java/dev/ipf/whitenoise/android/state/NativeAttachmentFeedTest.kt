@@ -4,7 +4,6 @@ import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -18,7 +17,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -227,22 +225,6 @@ class NativeAttachmentFeedTest {
 
             assertTrue(feed.closed.get())
         }
-
-    /** Acquisition reads the snapshot once, before demand, and never polls it beside the feed. */
-    @Test
-    fun `acquisition does not poll the snapshot while it waits`() {
-        val acquisition = source().readText().functionBody("WhiteNoiseAppState.acquireNativeAttachment")
-
-        assertEquals(1, Regex("""attachmentTransferSnapshot\(""").findAll(acquisition).count())
-        assertTrue(acquisition.indexOf("attachmentTransferSnapshot(") < acquisition.indexOf("awaitNativeAttachment("))
-    }
-
-    /** Locates the production transfer owner in root- and module-scoped test layouts. */
-    private fun source(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentTransfers.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentTransfers.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing NativeAttachmentTransfers.kt")
 
     private companion object {
         /** Builds one transfer status fixture. */

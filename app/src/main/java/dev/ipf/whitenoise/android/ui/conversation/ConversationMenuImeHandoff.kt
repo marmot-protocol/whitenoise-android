@@ -134,9 +134,54 @@ internal fun conversationMenuImeBackdrop(
             handoff.releaseBackdrop()
         }
     }
+    MenuImeRestoreEffects(
+        handoff = handoff,
+        openActionMenuIdState = openActionMenuIdState,
+        controller = controller,
+        navigationState = navigationState,
+        composerFocus = composerFocus,
+        routeTransitionInProgress = routeTransitionInProgress,
+        transcriptRoutedAway = transcriptRoutedAway,
+        suppressRestore = suppressRestore,
+    )
+    val scope = rememberCoroutineScope()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (menuIme.resumeRestoreCancelled) {
+            scope.launch {
+                // Let every resume observer consume the cancellation before a later
+                // user focus can establish the next ordinary foreground session.
+                withFrameNanos { }
+                menuIme.resumeConsumed()
+            }
+        }
+    }
+    return displayedBottom
+}
+
+/**
+ * The restore and hand-back effects keyed on the open menu. They read the menu state in their own restart
+ * scope, so opening or closing the menu restarts these effects without recomposing the conversation.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+@Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
+private fun MenuImeRestoreEffects(
+    handoff: ConversationMenuImeHandoff,
+    openActionMenuIdState: MutableState<String?>,
+    controller: ConversationController,
+    navigationState: ConversationNavigationState,
+    composerFocus: FocusRequester,
+    routeTransitionInProgress: Boolean,
+    transcriptRoutedAway: Boolean,
+    suppressRestore: Boolean,
+) {
+    val imeInsets = WindowInsets.ime
+    val density = LocalDensity.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val openActionMenuId = openActionMenuIdState.value
     LaunchedEffect(openActionMenuId, routeTransitionInProgress, transcriptRoutedAway, suppressRestore) {
         if (routeTransitionInProgress || transcriptRoutedAway) {
-            menuIme.cancel()
+            handoff.policy.cancel()
             handoff.releaseBackdrop()
         } else if (openActionMenuId == null) {
             handoff.restoreAfterClose(controller, suppressRestore, navigationState, composerFocus, keyboardController)
@@ -157,16 +202,4 @@ internal fun conversationMenuImeBackdrop(
             handoff.backdropReturning = true
         }
     }
-    val scope = rememberCoroutineScope()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (menuIme.resumeRestoreCancelled) {
-            scope.launch {
-                // Let every resume observer consume the cancellation before a later
-                // user focus can establish the next ordinary foreground session.
-                withFrameNanos { }
-                menuIme.resumeConsumed()
-            }
-        }
-    }
-    return displayedBottom
 }

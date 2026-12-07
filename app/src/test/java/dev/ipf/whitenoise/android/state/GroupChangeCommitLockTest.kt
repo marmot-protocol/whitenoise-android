@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -222,6 +223,22 @@ class GroupChangeCommitLockTest {
             assertSame(refusal, failure)
             assertNull(state.groupChangeConfirmations.pending)
         }
+
+    /** A change the user chose to wait on is reported nowhere, while any other failure is shown. */
+    @Test
+    fun aDeclinedChangeIsNeverPresentedAsAFailure() {
+        val state = appState()
+
+        state.presentFailure(
+            R.string.group_action_add_members,
+            "GROUP_CHANGE",
+            GroupChangeDeclinedException(MarmotKitException.GroupCatchingUp(GROUP)),
+        )
+        assertNull(state.toast)
+
+        state.presentFailure(R.string.group_action_add_members, "GROUP_CHANGE", IllegalStateException("refused"))
+        assertEquals(AppText.Resource(R.string.group_action_add_members), state.toast?.title)
+    }
 
     /** Answers the owed-commit read with no owed commit; any other native call is unexpected. */
     private fun nothingOwed(name: String): Any? {

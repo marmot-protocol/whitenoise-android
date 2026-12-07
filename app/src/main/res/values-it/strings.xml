@@ -252,7 +252,7 @@
     <string name="start_chat_not_on_white_noise">Questa persona non è ancora su White Noise</string>
     <string name="start_chat_not_on_white_noise_detail">Inviale un invito. Quando avrà installato e aperto White Noise, riprova.</string>
     <string name="send_invite">Invia invito</string>
-    <string name="invite_message_personal">Sono %1$s su White Noise, un’app di messaggistica privata che non richiede un numero di telefono. Apri il mio invito per scrivermi: %3$s\nLa mia chiave pubblica: %2$s</string>
+    <string name="invite_message_personal">Sono %1$s su White Noise, un’app di messaggistica privata che non richiede un numero di telefono. Installala, tocca Nuova chat e incolla la mia chiave per scrivermi: %2$s\nScarica: https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">Quel destinatario non è una chiave pubblica Nostr valida. Utilizza un npub, un collegamento al profilo o una chiave pubblica hex.</string>
     <string name="error_group_create_failed_retry">Si è verificato un problema durante la configurazione della chat crittografata. Controlla la connessione e riprova.</string>
     <string name="error_no_group_members_selected">Non è stato possibile aggiungere nessuna delle persone selezionate. Chiedi loro di controllare la configurazione della chat oppure modifica la selezione.</string>
@@ -333,7 +333,7 @@
     <string name="profile_add_nickname_and_notes">Aggiungi soprannome e note</string>
     <string name="profile_contact_name_hint">Nome</string>
     <string name="profile_contact_notes_hint">Note</string>
-    <string name="profile_contact_editor_private_hint">I soprannomi e le note restano su questo dispositivo e sono visibili solo a te. Svuota il soprannome per mostrare di nuovo il nome del profilo. I soprannomi possono contenere fino a 80 caratteri.</string>
+    <string name="profile_contact_editor_private_hint">I soprannomi vengono salvati per questo profilo su questo dispositivo. Possono apparire nelle notifiche Android, anche quando le notifiche vengono duplicate sui dispositivi associati. Le note restano su questo dispositivo e sono visibili solo a te. Svuota il soprannome per mostrare di nuovo il nome del profilo. I soprannomi possono contenere fino a 80 caratteri.</string>
     <string name="dismiss">Chiudi</string>
     <string name="edit">Modifica</string>
     <string name="edit_group_info_title">Modifica gruppo</string>
@@ -550,8 +550,8 @@
     <string name="delete_for_me">Elimina per me</string>
     <string name="delete_for_everyone">Elimina per tutti</string>
     <string name="delete_message_title">Eliminare il messaggio?</string>
-    <string name="delete_message_scope_choice">Rimuovi questo messaggio solo da questo dispositivo oppure eliminalo per tutti in questa chat. L\'eliminazione per tutti non può essere annullata.</string>
-    <string name="delete_message_local_only">«Elimina per me» rimuove il contenuto selezionato da questo dispositivo.</string>
+    <string name="delete_message_scope_choice">Nascondi questo messaggio dalla vista della chat per questo profilo su questo dispositivo o eliminalo per tutti nella chat. L’eliminazione per tutti non può essere annullata.</string>
+    <string name="delete_message_local_only">«Elimina per me» nasconde questo elemento dalla vista della chat per questo profilo su questo dispositivo.</string>
     <string name="confirm_delete_member_message_title">Eliminare il messaggio di %1$s?</string>
     <string name="confirm_delete_member_message_message">Il messaggio verrà eliminato per tutti nel gruppo. Questa azione non può essere annullata.</string>
     <string name="sent">Inviato</string>
@@ -1057,10 +1057,11 @@
         <item quantity="one">Eliminare %1$d messaggio?</item>
         <item quantity="other">Eliminare %1$d messaggi?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Rimuovi questi messaggi solo da questo dispositivo oppure eliminali per tutti in questa chat. L\'eliminazione per tutti non può essere annullata.</string>
+    <string name="batch_delete_scope_choice">Nascondi questi messaggi dalla vista della chat per questo profilo su questo dispositivo o eliminali per tutti nella chat. L’eliminazione per tutti non può essere annullata.</string>
+    <string name="batch_delete_mixed_scope">«Elimina per me» nasconde tutti i messaggi selezionati dalla vista della chat per questo profilo su questo dispositivo. «Elimina per tutti» ne elimina %1$d per tutti e ne nasconde %2$d da questa vista. L’eliminazione per tutti non può essere annullata.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Questo rimuove %1$d messaggio solo da questo dispositivo. Le altre persone possono ancora vederlo.</item>
-        <item quantity="other">Questo rimuove %1$d messaggi solo da questo dispositivo. Le altre persone possono ancora vederli.</item>
+        <item quantity="one">Questo nasconde %1$d messaggio dalla vista della chat per questo profilo su questo dispositivo. Le altre persone possono ancora vederlo.</item>
+        <item quantity="other">Questo nasconde %1$d messaggi dalla vista della chat per questo profilo su questo dispositivo. Le altre persone possono ancora vederli.</item>
     </plurals>
     <string name="batch_delete_complete">Messaggi selezionati rimossi</string>
     <string name="batch_delete_failure_progress">Rimossi %1$d messaggi selezionati su %2$d</string>

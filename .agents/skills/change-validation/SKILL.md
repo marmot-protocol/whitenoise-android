@@ -1,0 +1,34 @@
+---
+name: change-validation
+description: Choose and report White Noise Android verification for a specific change. Use for code, documentation, resources, screenshots, dependencies and candidate devices. Use pr-review for independent review of a pull request.
+---
+
+# Verify a change
+
+Identify the changed behavior, real entry point, current base and candidate commit. Read the
+[CI request policy](../../../docs/ci-request-policy.md) for exact-head checks, test selection, retries and previews.
+Run applicable non-compiling preflight such as patch whitespace and checked links. Hosted CI runs compilation,
+tests, lint and APK builds. Record the actual classifier result, applicable tooling and documentation validators,
+and required aggregate even for docs-only changes. Regular allowlisted guidance can qualify as docs-only. Skill
+files, symlink adapters and workflows use the classifier's conservative path.
+
+Load the policy for the part of the change that needs it.
+
+- Bug fixes use a [registered invariant or supported exemption](../../../docs/invariant-gates.md).
+- Update the [permanent manual scenario and source fragments](../../../docs/manual-release-testing/README.md) for user-visible behavior.
+  Rendering changes also use [screenshot coverage](../../../README.md#screenshot-tests). Commit intentional
+  baseline updates and verify both distributions. English changes need [every shipped locale](../../../docs/translating.md#keep-shipped-locales-current).
+- Native artifacts follow the [MarmotKit guide](../../../docs/updating-marmotkit.md). Dependency changes use the
+  [dependency security guide](../../../docs/dependency-security.md).
+
+Request a preview only when the exact candidate needs device evidence and an existing signed APK cannot cover it.
+Follow the [pinned request policy](../../../docs/ci-request-policy.md#request-preview-apks-when-needed). For an
+eligible PR, provide the reviewed head and expected workflow revision. For a fork, share the PR link and exact
+head with a maintainer so they can decide whether to prepare a reviewed branch in this repository.
+After the APK is built and signed, record the populated upgrade and retained-data cold restart before sharing it
+with a human tester. Record the feature checks separately.
+
+Batch known fixes. Preserve matching active runs and repeat failed jobs only when there is evidence of a transient
+runner problem. Report what passed at the reviewed revision and any unverified acceptance conditions. For queued
+PRs, verify full integration of the reviewed head and current base. Verify separate authorization when the live
+rules require it.

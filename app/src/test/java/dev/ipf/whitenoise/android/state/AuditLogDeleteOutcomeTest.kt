@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AuditLogDeleteResultFfi
@@ -16,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.lang.reflect.Proxy
 
 /** Clearing diagnostic logs reports success only when every listed native log was deleted (#3705). */
@@ -61,10 +63,75 @@ class AuditLogDeleteOutcomeTest {
             assertNull("a full deletion raises no failure notice", state.toast)
         }
 
-    /** A runtime listing two logs whose deletion fails for the paths in [failing]. */
+    /** A failed cleanup of staged exports is reported when there are no native logs, never as nothing to delete. */
+    @Test
+    fun failedExportCleanupWithoutNativeLogsIsReported() =
+        runBlocking {
+            val state = appState(native(mutableListOf(), failing = emptySet(), listed = emptyList()))
+
+            withUndeletableStagedExport {
+                assertFalse(state.deleteAuditLogs())
+            }
+
+            assertEquals(AppText.Resource(R.string.toast_couldnt_delete_audit_logs), state.toast?.title)
+        }
+
+    /** A failed cleanup of staged exports is reported even after every native log was deleted. */
+    @Test
+    fun failedExportCleanupIsReportedAfterEveryNativeLogWasDeleted() =
+        runBlocking {
+            val deleted = mutableListOf<String>()
+            val state = appState(native(deleted, failing = emptySet()))
+
+            withUndeletableStagedExport {
+                assertFalse(state.deleteAuditLogs())
+            }
+
+            assertEquals(listOf(FIRST, SECOND), deleted)
+            assertEquals(AppText.Resource(R.string.toast_couldnt_delete_audit_logs), state.toast?.title)
+        }
+
+    /** Deleting staged exports cannot turn a failed native deletion into a cleared result. */
+    @Test
+    fun deletedStagedExportsCannotMaskAFailedNativeDeletion() =
+        runBlocking {
+            val deleted = mutableListOf<String>()
+            val state = appState(native(deleted, failing = setOf(SECOND)))
+            val staged = stagedExport()
+
+            assertFalse(state.deleteAuditLogs())
+
+            assertFalse(staged.exists())
+            assertEquals(listOf(FIRST), deleted)
+            assertEquals(AppText.Resource(R.string.toast_couldnt_delete_audit_logs), state.toast?.title)
+        }
+
+    /** Stages one export file under the app's export directory and returns that directory. */
+    private fun stagedExport(): File {
+        val root = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, AUDIT_LOG_SHARE_DIRECTORY)
+        File(root, "session").mkdirs()
+        File(root, "session/audit.zip").writeText("staged")
+        return root
+    }
+
+    /** Runs [block] while the staged export cannot be deleted, then makes it deletable and removes it. */
+    private inline fun withUndeletableStagedExport(block: () -> Unit) {
+        val root = stagedExport()
+        val session = File(root, "session")
+        check(session.setWritable(false))
+        try {
+            block()
+        } finally {
+            session.setWritable(true)
+            root.deleteRecursively()
+        }
+    }
+
+    /** A runtime listing [listed] logs whose deletion fails for the paths in [failing]. */
     private fun native(
         deleted: MutableList<String>,
         failing: Set<String>,
+        listed: List<String> = listOf(FIRST, SECOND),
     ): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -73,7 +140,7 @@ class AuditLogDeleteOutcomeTest {
             when (method.name) {
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === arguments?.firstOrNull()
-                "auditLogFiles" -> listOf(file(FIRST), file(SECOND))
+                "auditLogFiles" -> listed.map(::file)
                 "deleteAuditLogFile" -> {
                     val path = arguments!!.first() as String
                     if (path in failing) throw MarmotKitException.Io("permission denied")

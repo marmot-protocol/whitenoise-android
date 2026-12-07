@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Developer tools row in a chat's details. Copies the chat title and a readable list of every member's profile name and npub. -->
+    <string name="copy_member_list">Copy member list</string>
+    <!-- Subtitle of the Copy member list row. %1$d is the member count. Keep "npub". -->
+    <plurals name="copy_member_list_detail">
+        <item quantity="one">%1$d member with name and npub</item>
+        <item quantity="other">%1$d members with names and npubs</item>
+    </plurals>
+</resources>

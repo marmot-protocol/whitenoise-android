@@ -20,6 +20,14 @@
         "test_ids": [
           "MED-067"
         ]
+      },
+      {
+        "surface": "Gallery photos and videos are renamed; Files documents keep their names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt",
+        "anchor": "keepProviderName: Boolean = false,",
+        "test_ids": [
+          "MED-082"
+        ]
       }
     ]
   },

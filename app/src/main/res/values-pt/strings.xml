@@ -252,7 +252,7 @@
     <string name="start_chat_not_on_white_noise">Esta pessoa ainda não está no White Noise</string>
     <string name="start_chat_not_on_white_noise_detail">Envie um convite. Quando a pessoa tiver instalado e aberto o White Noise, tente novamente.</string>
     <string name="send_invite">Enviar convite</string>
-    <string name="invite_message_personal">Sou %1$s no White Noise, um mensageiro privado que não precisa de número de telefone. Abra meu convite para falar comigo: %3$s\nMinha chave pública: %2$s</string>
+    <string name="invite_message_personal">Sou %1$s no White Noise, um mensageiro privado que não precisa de número de telefone. Instale o app, toque em Novo chat e cole minha chave para falar comigo: %2$s\nBaixe aqui: https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">Esse destinatário não é uma chave pública Nostr válida. Use um npub, link de perfil ou chave pública hex.</string>
     <string name="error_group_create_failed_retry">Algo deu errado ao configurar a conversa criptografada. Verifique sua conexão e tente novamente.</string>
     <string name="error_no_group_members_selected">Não foi possível adicionar nenhuma das pessoas selecionadas. Peça que verifiquem a configuração da conversa ou altere sua seleção.</string>
@@ -333,7 +333,7 @@
     <string name="profile_add_nickname_and_notes">Adicionar apelido e notas</string>
     <string name="profile_contact_name_hint">Nome</string>
     <string name="profile_contact_notes_hint">Notas</string>
-    <string name="profile_contact_editor_private_hint">Os apelidos e as notas ficam neste dispositivo e só você os vê. Limpe o apelido para mostrar o nome do perfil novamente. Os apelidos podem ter até 80 caracteres.</string>
+    <string name="profile_contact_editor_private_hint">Os apelidos são salvos para este perfil neste dispositivo. Eles podem aparecer nas notificações do Android, inclusive quando as notificações são espelhadas em dispositivos pareados. As notas ficam neste dispositivo e só você pode vê-las. Limpe o apelido para mostrar o nome do perfil novamente. Os apelidos podem ter até 80 caracteres.</string>
     <string name="dismiss">Fechar</string>
     <string name="edit">Editar</string>
     <string name="edit_group_info_title">Editar grupo</string>
@@ -550,8 +550,8 @@
     <string name="delete_for_me">Excluir para mim</string>
     <string name="delete_for_everyone">Excluir para todos</string>
     <string name="delete_message_title">Apagar mensagem?</string>
-    <string name="delete_message_scope_choice">Remova esta mensagem apenas deste dispositivo ou apague-a para todos nesta conversa. Apagar para todos não pode ser desfeito.</string>
-    <string name="delete_message_local_only">«Eliminar para mim» remove o conteúdo selecionado deste dispositivo.</string>
+    <string name="delete_message_scope_choice">Oculte esta mensagem da conversa para este perfil neste dispositivo ou exclua-a para todos na conversa. A exclusão para todos não pode ser desfeita.</string>
+    <string name="delete_message_local_only">«Excluir para mim» oculta este item da conversa para este perfil neste dispositivo.</string>
     <string name="confirm_delete_member_message_title">Excluir a mensagem de %1$s?</string>
     <string name="confirm_delete_member_message_message">Isso excluirá a mensagem para todos no grupo. Esta ação não pode ser desfeita.</string>
     <string name="sent">Enviado</string>
@@ -1057,10 +1057,11 @@
         <item quantity="one">Excluir %1$d mensagem?</item>
         <item quantity="other">Excluir %1$d mensagens?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Remova estas mensagens apenas deste dispositivo ou apague-as para todos nesta conversa. Apagar para todos não pode ser desfeito.</string>
+    <string name="batch_delete_scope_choice">Oculte estas mensagens da conversa para este perfil neste dispositivo ou exclua-as para todos na conversa. A exclusão para todos não pode ser desfeita.</string>
+    <string name="batch_delete_mixed_scope">“Excluir para mim” oculta todas as mensagens selecionadas da conversa para este perfil neste dispositivo. “Excluir para todos” exclui %1$d para todos e oculta %2$d nesta conversa. A exclusão para todos não pode ser desfeita.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Isto remove %1$d mensagem apenas deste dispositivo. As outras pessoas ainda podem vê-la.</item>
-        <item quantity="other">Isto remove %1$d mensagens apenas deste dispositivo. As outras pessoas ainda podem vê-las.</item>
+        <item quantity="one">Isso oculta %1$d mensagem da conversa para este perfil neste dispositivo. As outras pessoas ainda podem vê-la.</item>
+        <item quantity="other">Isso oculta %1$d mensagens da conversa para este perfil neste dispositivo. As outras pessoas ainda podem vê-las.</item>
     </plurals>
     <string name="batch_delete_complete">Mensagens selecionadas removidas</string>
     <string name="batch_delete_failure_progress">%1$d de %2$d mensagens selecionadas removidas</string>

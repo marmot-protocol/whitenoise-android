@@ -11,17 +11,21 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -33,22 +37,21 @@ class ConversationTranscriptActionsScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Available actions light deliver each native callback once. */
+    /** The history scope is visible before either native export action. */
     @Test
-    fun availableActionsLightDeliverEachNativeCallbackOnce() {
+    fun availableActionsLightShowScopeAndInvokeBothCallbacks() {
         var shares = 0
         var saves = 0
         showActions(onShare = { shares++ }, onSave = { saves++ })
-        composeRule
-            .onNodeWithTag("chat_info.share_transcript")
-            .assertIsDisplayed()
-            .assertIsEnabled()
-            .performClick()
-        composeRule
-            .onNodeWithTag("chat_info.save_transcript")
-            .assertIsDisplayed()
-            .assertIsEnabled()
-            .performClick()
+        val disclosure = RuntimeEnvironment.getApplication().getString(R.string.conversation_transcript_scope)
+        val scope = composeRule.onNodeWithText(disclosure).assertIsDisplayed()
+        val share = composeRule.onNodeWithTag("chat_info.share_transcript").assertIsDisplayed().assertIsEnabled()
+        val save = composeRule.onNodeWithTag("chat_info.save_transcript").assertIsDisplayed().assertIsEnabled()
+        val scopeBottom = scope.fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue(scopeBottom <= share.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(scopeBottom <= save.fetchSemanticsNode().boundsInRoot.top)
+        share.performClick()
+        save.performClick()
         assertEquals(1, shares)
         assertEquals(1, saves)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_transcript_actions_available_light.png")

@@ -286,6 +286,16 @@ class MainTest(unittest.TestCase):
                     write('Big.kt', FUNCTION_BUDGET + 10)  # growth new in the release still fails
                     self.assertEqual(main(['--base', master, '--develop', 'develop']), 1)
                     git('checkout', '-q', '--', '.')
+                    # develop moves on and back-merges master: HEAD and develop now share two best
+                    # merge bases, and the develop one must still be chosen.
+                    git('switch', '-q', 'develop')
+                    Path(repo, 'later.txt').write_text('later develop work')
+                    git('add', '.')
+                    git('commit', '-qm', 'later develop work')
+                    git('merge', '-q', '--no-edit', master)
+                    git('switch', '-q', 'release')
+                    self.assertEqual(len(git('merge-base', '--all', 'HEAD', 'develop').split()), 2)
+                    self.assertEqual(main(['--base', master, '--develop', 'develop']), 0)
                     git('switch', '-qc', 'hotfix', master)
                     self.assertEqual(comparison_base(master, 'develop'), master)
             finally:

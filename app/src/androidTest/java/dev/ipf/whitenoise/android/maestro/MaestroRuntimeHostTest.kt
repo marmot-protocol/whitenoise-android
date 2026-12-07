@@ -235,7 +235,10 @@ class MaestroRuntimeHostTest {
                                 marmotRuntimeFactory = { AppMarmotRuntime(root.absolutePath, native) },
                                 schedulePushWakeRecovery = { false },
                                 preferences = context.getSharedPreferences(directory.name, Context.MODE_PRIVATE),
-                            ).also { state = it }
+                            ).also {
+                                state = it
+                                it.settleShareFixtureNotificationChoice(fixture)
+                            }
                         }
                     (context.applicationContext as MaestroFixtureApplication).fixtureState = app
                     app.bootstrap()
@@ -568,6 +571,11 @@ private suspend fun loadMaestroPresentation(
             null
         }
     return MaestroPresentationFixture(scenario, actions, peerAccountIdHex, nativeChat)
+}
+
+/** Inbound-share fixtures start after the one-time notification choice. */
+private fun WhiteNoiseAppState.settleShareFixtureNotificationChoice(fixture: String) {
+    if (fixture.startsWith("share-")) markDefaultNotificationsEnableAttempted()
 }
 
 /** The outer setup deadline remains authoritative; each member also has a bounded diagnostic retry. */

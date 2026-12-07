@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Color
+import dev.ipf.whitenoise.android.GatedPreferenceCommits
+import dev.ipf.whitenoise.android.readWithoutWaiting
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -273,6 +275,79 @@ class ContactPictureStoreTest {
         assertEquals(listOf(false, true), lockHeldAtChecks)
         assertNotEquals(old, store.reference("a", "contact"))
         assertEquals(1, root.walkTopDown().count(File::isFile))
+    }
+
+    /** A reader never waits on a commit in flight, and sees its cleared picture and name only once it succeeds. */
+    @Test fun readersSkipABlockedCommitAndSeeItOnlyAfterItSucceeds() {
+        val (old, during, after) = readAroundBlockedClear(succeeds = true)
+        assertEquals(PictureReads(old, old, "Saved name"), during)
+        assertEquals(PictureReads(null, null, "New name"), after)
+    }
+
+    /** A commit that fails after blocking leaves readers on the old picture and name throughout. */
+    @Test fun readersKeepTheOldSelectionWhenABlockedCommitFails() {
+        val (old, during, after) = readAroundBlockedClear(succeeds = false)
+        assertEquals(PictureReads(old, old, "Saved name"), during)
+        assertEquals(PictureReads(old, old, "Saved name"), after)
+    }
+
+    /**
+     * Saves a picture, then clears it through a commit that waits after Android's memory-first write. Returns the
+     * old reference and what one store reads while that commit waits and after it reports [succeeds].
+     */
+    private fun readAroundBlockedClear(succeeds: Boolean): Triple<ContactPictureReference, PictureReads, PictureReads> {
+        save("a", "contact", Color.RED)
+        val old = checkNotNull(store.reference("a", "contact"))
+        val gate = GatedPreferenceCommits(preferences)
+        val gated = ContactPictureStore(gate.preferences, root)
+        val read = {
+            PictureReads(gated.current(old), gated.reference("a", "contact"), gated.records.nickname("a", "contact"))
+        }
+        val writer = thread { gated.save("a", "contact", "New name", "New note", ContactPictureChange.Clear) { true } }
+        try {
+            assertTrue(gate.entered.await(5, TimeUnit.SECONDS))
+            val during = readWithoutWaiting(read)
+            gate.finish(succeeds)
+            writer.join(5_000)
+            return Triple(old, during, read())
+        } finally {
+            gate.finish(succeeds)
+            writer.join(5_000)
+        }
+    }
+
+    /** What composition resolves for a captured handle, for the account/contact pair and for its nickname. */
+    private data class PictureReads(
+        val current: ContactPictureReference?,
+        val reference: ContactPictureReference?,
+        val nickname: String?,
+    )
+
+    /** The first composition read after startup does not wait behind the orphan walk, which holds the lock. */
+    @Test fun aFirstReadDoesNotWaitBehindTheStartupOrphanWalk() {
+        save("a", "contact", Color.RED)
+        val walking = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val walked =
+            object : SharedPreferences by preferences {
+                /** Holds the walk's record read, made under the lock, until the test releases it. */
+                override fun getAll(): Map<String, *> {
+                    if (Thread.currentThread().stackTrace.any { it.methodName == "unreferencedLocked" }) {
+                        walking.countDown()
+                        check(release.await(5, TimeUnit.SECONDS)) { "the held walk was never released" }
+                    }
+                    return preferences.all
+                }
+            }
+        val cleaning = ContactPictureStore(walked, root)
+        val cleanup = thread { cleaning.cleanOrphans() }
+        try {
+            assertTrue("the walk holds the lock", walking.await(5, TimeUnit.SECONDS))
+            assertEquals("Saved name", readWithoutWaiting { cleaning.records.nickname("a", "contact") })
+        } finally {
+            release.countDown()
+            cleanup.join(5_000)
+        }
     }
 
     /** A failing durable commit during teardown is reported, not thrown, so sign-out and wipe keep running. */

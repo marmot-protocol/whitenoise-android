@@ -85,7 +85,7 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerDeparture.kt",
-        "surface": "Chat-list successor retry names the combined transfer and departure",
+        "surface": "Chat-list successor retry names the combined transfer and departure and expires after a rebind",
         "anchor": "R.string.group_action_transfer_and_leave",
         "test_ids": [
           "GRP-034"

@@ -84,7 +84,7 @@ internal fun TtsTransportBar(
         onPreviousMessage = { chosenOn -> appState.ttsHistorySession.previousMessage(chosenOn) },
         onNextMessage = { chosenOn -> appState.ttsHistorySession.nextMessage(chosenOn) },
         onRateSelected = appState::setTtsRateOverride,
-        onStop = { appState.stopSpeaking() },
+        onStop = { appState.stopSpeaking(byReader = true) },
         remainingSeconds = remainingSeconds,
         modifier = modifier,
         historyEdge = historyEdge,

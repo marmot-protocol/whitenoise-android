@@ -333,6 +333,17 @@ class NotificationStartupOrderingTest {
             }
         }
 
+    /** Rejects a late correction once an account wipe suppresses notification recovery before the write. */
+    @Test
+    fun accountTeardownAtTheFinalWriteBoundaryRejectsLateCorrection() =
+        runBlocking {
+            assertLateCorrectionRejectedAtFinalWrite(
+                accounts = listOf(signingAccount("account-a", "self")),
+            ) { fixture ->
+                fixture.appState.networkNotificationRecoverySuppressed = true
+            }
+        }
+
     /** Rejects a late correction after account-scoped profile caches are cleared. */
     @Test
     fun accountCacheLifetimeChangeAtTheFinalWriteBoundaryRejectsLateCorrection() =

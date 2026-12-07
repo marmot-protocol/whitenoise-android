@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.state.AppPhase
@@ -36,6 +39,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -47,7 +51,12 @@ class ConversationSearchFirstFrameAndroidTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun olderSearchHitIsVisibleInFirstTranscriptDraw() {
+    fun olderSearchHitIsVisibleInFirstTranscriptDraw() = assertFirstDrawAtHit(pauseDuringPlacement = false)
+
+    @Test
+    fun olderSearchHitSurvivesPauseDuringFirstPlacement() = assertFirstDrawAtHit(pauseDuringPlacement = true)
+
+    private fun assertFirstDrawAtHit(pauseDuringPlacement: Boolean) {
         val activity = composeRule.activity
         val fixture = composeRule.runOnUiThread { OlderSearchHitFixture() }
         val mounted = mutableStateOf(true)
@@ -58,21 +67,7 @@ class ConversationSearchFirstFrameAndroidTest {
             composeRule.runOnUiThread { ConversationTranscriptDrawProbe.observer = fixture::recordFirstDraw }
             composeRule.setContent {
                 if (mounted.value) {
-                    fixture.ObserveRootDraws()
-                    WhiteNoiseTheme {
-                        Box(Modifier.fillMaxSize().padding(bottom = searchChromeInset.value)) {
-                            ConversationScreen(
-                                appState = fixture.appState,
-                                chat = fixture.chat,
-                                controller = fixture.controller,
-                                onBack = {},
-                                focusMessageId = fixture.targetId,
-                                focusFromSearch = true,
-                                chatListOpen = true,
-                                routeTransitionInProgress = routeInMotion.value,
-                            )
-                        }
-                    }
+                    fixture.RenderConversation(searchChromeInset.value, routeInMotion.value)
                 }
             }
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.jumpRequested.isCompleted }
@@ -86,6 +81,15 @@ class ConversationSearchFirstFrameAndroidTest {
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.targetWindowReady }
             awaitRootDraw(activity, fixture)
             assertTrue("the transcript stays hidden while the destination is moving", fixture.firstDraw.get() == null)
+
+            if (pauseDuringPlacement) {
+                composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.placementActive.get() }
+                composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+                composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { !fixture.placementActive.get() }
+                composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+                composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.placementActive.get() }
+                assertTrue("the transcript stays hidden during restoration", fixture.firstDraw.get() == null)
+            }
 
             // Let the measured viewport grow after the older page arrives, as when the search keyboard closes.
             composeRule.runOnUiThread {
@@ -126,7 +130,7 @@ class ConversationSearchFirstFrameAndroidTest {
 private const val DRAW_TIMEOUT_MS = 10_000L
 
 /** The recent page excludes the hit and the exact jump returns enough newer rows to require scrolling. */
-private class OlderSearchHitFixture {
+private class OlderSearchHitFixture : ConversationScrollEvidenceSink {
     private val group = conversationTimelineTestGroup()
     private val members = conversationTimelineMemberSnapshot()
     private val rows =
@@ -150,7 +154,7 @@ private class OlderSearchHitFixture {
             }
         }
     private val liveSubscriptions = ScriptedConversationLiveSubscriptions(listOf(window), group).subscriptions
-    val appState =
+    private val appState =
         conversationTimelineTestAppState(liveSubscriptions).also {
             WhiteNoiseAppState::class.java
                 .getDeclaredMethod("setPhase", AppPhase::class.java)
@@ -164,7 +168,7 @@ private class OlderSearchHitFixture {
             hasUnread = false,
             firstUnreadMessageIdHex = null,
         )
-    val chat = ChatListItem(group, null, null, 1, members, projection = chatRow)
+    private val chat = ChatListItem(group, null, null, 1, members, projection = chatRow)
     val controller =
         ConversationController(
             appState,
@@ -184,13 +188,45 @@ private class OlderSearchHitFixture {
         private set
     val completedRootDraws = AtomicInteger()
     val firstDraw = AtomicReference<ConversationTranscriptDraw?>()
+    val placementActive = AtomicBoolean()
+
+    override fun onViewport(snapshot: ConversationViewportEvidence) {
+        val jump = snapshot.mode as? ConversationScrollMode.ProgrammaticJump
+        placementActive.set(jump?.reason == ConversationScrollReason.FocusMessage && jump.targetMessageId == targetId)
+    }
+
+    override fun onWrite(write: ConversationScrollWriteEvidence) = Unit
 
     fun recordFirstDraw(frame: ConversationTranscriptDraw) {
         if (frame.controller === controller) firstDraw.compareAndSet(null, frame)
     }
 
     @Composable
-    fun ObserveRootDraws() {
+    fun RenderConversation(
+        searchChromeInset: Dp,
+        routeInMotion: Boolean,
+    ) {
+        ObserveRootDraws()
+        CompositionLocalProvider(LocalConversationScrollEvidenceSink provides this) {
+            WhiteNoiseTheme {
+                Box(Modifier.fillMaxSize().padding(bottom = searchChromeInset)) {
+                    ConversationScreen(
+                        appState = appState,
+                        chat = chat,
+                        controller = controller,
+                        onBack = {},
+                        focusMessageId = targetId,
+                        focusFromSearch = true,
+                        chatListOpen = true,
+                        routeTransitionInProgress = routeInMotion,
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ObserveRootDraws() {
         val view = LocalView.current
         DisposableEffect(view) {
             val observer = view.viewTreeObserver

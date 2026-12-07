@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_member_list">複製成員清單</string>
+    <plurals name="copy_member_list_detail">
+        <item quantity="other">%1$d 位成員，含名稱和 npub</item>
+    </plurals>
+</resources>

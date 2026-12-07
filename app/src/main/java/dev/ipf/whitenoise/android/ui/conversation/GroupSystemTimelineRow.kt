@@ -16,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -29,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageActions
 import dev.ipf.whitenoise.android.ui.conversation.reactions.CompleteReactionDetailsSheet
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionMotion
+import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsSummaryClearance
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillFlow
 import dev.ipf.whitenoise.android.ui.conversation.reactions.localReactionOverlay
 import dev.ipf.whitenoise.android.ui.conversation.reactions.rememberLocalReactionMotion
@@ -105,16 +108,7 @@ internal fun GroupSystemTimelineRow(
                 } else {
                     null
                 },
-            reactionContent = {
-                if (actions.tallies.isNotEmpty()) {
-                    ReactionPillFlow(
-                        actions.tallies,
-                        surface::openDetails,
-                        onReact = { surface.pickerOpen = true }.takeIf { actions.canReact },
-                        localMotion = motion,
-                    )
-                }
-            },
+            reactionContent = { GroupSystemReactions(actions, surface, motion, react) },
         )
         if (isActionMenuOpen && (actions.canReact || actions.canDelete)) {
             GroupSystemFocusedActions(actions, surface, quickReactionEmojis, onActionMenuOpenChange, motion)
@@ -214,7 +208,7 @@ private fun GroupSystemFocusedActions(
     )
 }
 
-/** Uses the shared picker and live reactor details, keeping read-only history inspectable. */
+/** Opens the shared emoji picker for the activity. */
 @Composable
 private fun GroupSystemReactionSheets(
     actions: GroupSystemRowActions,
@@ -234,6 +228,31 @@ private fun GroupSystemReactionSheets(
             },
         )
     }
+}
+
+/**
+ * The activity's reaction pills with their live reactor details composed just below them, where the details card
+ * anchors as it does under a message. Details stay open while the last reaction goes, keeping history inspectable.
+ */
+@Composable
+private fun GroupSystemReactions(
+    actions: GroupSystemRowActions,
+    surface: GroupSystemActionSurface,
+    motion: LocalReactionMotion,
+    react: (String) -> Unit,
+) {
+    val density = LocalDensity.current
+    // The chips can wrap onto several rows, so a card opening upward clears their measured height.
+    var pillsHeight by remember { mutableStateOf(ReactionDetailsSummaryClearance) }
+    if (actions.tallies.isNotEmpty()) {
+        ReactionPillFlow(
+            actions.tallies,
+            surface::openDetails,
+            onReact = { surface.pickerOpen = true }.takeIf { actions.canReact },
+            localMotion = motion,
+            modifier = Modifier.onSizeChanged { pillsHeight = with(density) { it.height.toDp() } },
+        )
+    }
     if (surface.detailsOpen && !actions.hidden) {
         CompleteReactionDetailsSheet(
             item = actions.currentItem,
@@ -242,6 +261,7 @@ private fun GroupSystemReactionSheets(
             onRemoveOwnReaction = react.takeIf { actions.canReact },
             onDismissRequest = { surface.detailsOpen = false },
             initialEmoji = surface.detailsEmoji,
+            summaryClearance = pillsHeight,
         )
     }
 }

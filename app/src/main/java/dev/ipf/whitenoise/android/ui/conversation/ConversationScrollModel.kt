@@ -48,6 +48,18 @@ internal enum class ConversationScrollReason {
     Send,
 }
 
+internal val ConversationScrollReason.defersDuringForegroundRestore: Boolean
+    get() =
+        when (this) {
+            ConversationScrollReason.ImeTransition,
+            ConversationScrollReason.ViewportChange,
+            ConversationScrollReason.NewMessage,
+            ConversationScrollReason.ReactionLayout,
+            ConversationScrollReason.BottomInput,
+            -> true
+            else -> false
+        }
+
 internal enum class ConversationJumpToNewestOutcome {
     UnreadStart,
     Tail,

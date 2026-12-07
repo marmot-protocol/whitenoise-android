@@ -250,7 +250,7 @@
     <string name="start_chat_not_on_white_noise">Bu kişi henüz White Noise’da değil</string>
     <string name="start_chat_not_on_white_noise_detail">Bir davet gönderin. Kişi White Noise’u yükleyip açtığında tekrar deneyin.</string>
     <string name="send_invite">Davet gönder</string>
-    <string name="invite_message_personal">White Noise’da adım %1$s. White Noise, telefon numarası gerektirmeyen özel bir mesajlaşma uygulaması. Bana yazmak için davetimi aç: %3$s\nAçık anahtarım: %2$s</string>
+    <string name="invite_message_personal">White Noise’da adım %1$s. White Noise, telefon numarası gerektirmeyen özel bir mesajlaşma uygulaması. Uygulamayı yükle, Yeni sohbet’e dokun ve bana yazmak için anahtarımı yapıştır: %2$s\nİndir: https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">Bu alıcı geçerli bir Nostr genel anahtarı değil. Bir npub, profil bağlantısı veya hex genel anahtarı kullanın.</string>
     <string name="error_group_create_failed_retry">Şifreli sohbet ayarlanırken bir şeyler ters gitti. Bağlantınızı kontrol edip tekrar deneyin.</string>
     <string name="error_no_group_members_selected">Seçtiğiniz kişilerden hiçbiri eklenemedi. Sohbet ayarlarını kontrol etmelerini isteyin veya seçiminizi değiştirin.</string>
@@ -331,7 +331,7 @@
     <string name="profile_add_nickname_and_notes">Takma ad ve not ekle</string>
     <string name="profile_contact_name_hint">Ad</string>
     <string name="profile_contact_notes_hint">Notlar</string>
-    <string name="profile_contact_editor_private_hint">Takma adlar ve notlar bu cihazda kalır ve yalnızca siz görürsünüz. Profil adını yeniden göstermek için takma adı temizleyin. Takma adlar en fazla 80 karakter olabilir.</string>
+    <string name="profile_contact_editor_private_hint">Takma adlar bu cihazda bu profil için kaydedilir. Android bildirimleri eşleştirilmiş cihazlara yansıtıldığında da takma adlar görünebilir. Notlar bu cihazda kalır ve yalnızca siz görürsünüz. Profil adını yeniden göstermek için takma adı temizleyin. Takma adlar en fazla 80 karakter olabilir.</string>
     <string name="dismiss">Kapat</string>
     <string name="edit">Düzenle</string>
     <string name="edit_group_info_title">Grubu düzenle</string>
@@ -548,8 +548,8 @@
     <string name="delete_for_me">Benim için sil</string>
     <string name="delete_for_everyone">Herkes için sil</string>
     <string name="delete_message_title">Mesaj silinsin mi?</string>
-    <string name="delete_message_scope_choice">Bu mesajı yalnızca bu cihazdan kaldırın veya bu sohbetteki herkes için silin. Herkes için silme geri alınamaz.</string>
-    <string name="delete_message_local_only">Benim İçin Sil, seçilen içeriği bu cihazdan kaldırır.</string>
+    <string name="delete_message_scope_choice">Bu mesajı bu cihazda bu profilin sohbet akışından gizleyin veya sohbetteki herkes için silin. Herkes için silme geri alınamaz.</string>
+    <string name="delete_message_local_only">Benim için sil, bu öğeyi bu cihazda bu profilin sohbet akışından gizler.</string>
     <string name="confirm_delete_member_message_title">%1$s adlı üyenin mesajı silinsin mi?</string>
     <string name="confirm_delete_member_message_message">Bu işlem mesajı gruptaki herkes için siler ve geri alınamaz.</string>
     <string name="sent">Gönderildi</string>
@@ -1055,10 +1055,11 @@
         <item quantity="one">%1$d mesaj silinsin mi?</item>
         <item quantity="other">%1$d mesaj silinsin mi?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Bu mesajları yalnızca bu cihazdan kaldırın veya bu sohbetteki herkes için silin. Herkes için silme geri alınamaz.</string>
+    <string name="batch_delete_scope_choice">Bu mesajları bu cihazda bu profilin sohbet akışından gizleyin veya sohbetteki herkes için silin. Herkes için silme geri alınamaz.</string>
+    <string name="batch_delete_mixed_scope">“Benim için sil” seçili tüm mesajları bu cihazda bu profilin sohbet akışından gizler. “Herkes için sil” %1$d mesajı herkes için siler ve %2$d mesajı bu akıştan gizler. Herkes için silme geri alınamaz.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Bu, %1$d mesajı yalnızca bu cihazdan kaldırır. Diğer kişiler mesajı görmeye devam edebilir.</item>
-        <item quantity="other">Bu, %1$d mesajı yalnızca bu cihazdan kaldırır. Diğer kişiler mesajları görmeye devam edebilir.</item>
+        <item quantity="one">Bu, %1$d mesajı bu cihazda bu profilin sohbet akışından gizler. Diğer kişiler mesajı görmeye devam edebilir.</item>
+        <item quantity="other">Bu, %1$d mesajı bu cihazda bu profilin sohbet akışından gizler. Diğer kişiler mesajları görmeye devam edebilir.</item>
     </plurals>
     <string name="batch_delete_complete">Seçili mesajlar kaldırıldı</string>
     <string name="batch_delete_failure_progress">Seçilen %2$d mesajdan %1$d tanesi kaldırıldı</string>

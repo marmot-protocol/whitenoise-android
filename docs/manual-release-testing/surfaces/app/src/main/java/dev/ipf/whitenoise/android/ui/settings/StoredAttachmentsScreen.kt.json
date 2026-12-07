@@ -54,6 +54,14 @@
         ]
       },
       {
+        "surface": "Stored attachments screen security",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentsScreen.kt",
+        "anchor": "WindowSecureFlag(enabled = !appState.allowChatScreenshotsInChats)",
+        "test_ids": [
+          "SET-048"
+        ]
+      },
+      {
         "surface": "StoredAttachmentsRoute",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentsScreen.kt",
         "anchor": "fun StoredAttachmentsRoute(",

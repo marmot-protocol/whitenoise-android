@@ -1,8 +1,13 @@
 package dev.ipf.whitenoise.android
 
+import android.app.Activity
+import android.os.Build
 import android.view.Window
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.ui.common.releaseSecureFlag
 import dev.ipf.whitenoise.android.ui.common.retainSecureFlag
 
@@ -58,3 +63,41 @@ internal fun AppLockBackgroundSecureFlagRelease(
         onPauseOrDispose { }
     }
 }
+
+/**
+ * App Lock's Recents protection for the Activity's content: releases [flag] when the lock cover clears, and turns the
+ * Recents task snapshot off while App Lock is enabled ([applyRecentsScreenshotPolicy]). Composition re-applies the
+ * snapshot policy before the first frame and whenever the setting changes.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun AppLockRecentsProtection(
+    flag: AppLockBackgroundSecureFlag,
+    appLock: AppLockController,
+) {
+    AppLockBackgroundSecureFlagRelease(flag) { appLock.screenVisible }
+    val activity = LocalActivity.current
+    val required = appLock.required
+    SideEffect { activity?.applyRecentsScreenshotPolicy(required) }
+}
+
+/**
+ * Keeps the Recents task snapshot free of conversation content under App Lock without holding `FLAG_SECURE` in the
+ * foreground, so deliberate screenshots stay allowed. On API 33+ the platform skips the snapshot outright, which
+ * covers launchers that request it before the transition and before [AppLockBackgroundSecureFlag] can act.
+ *
+ * On API 30-32 no such switch exists, so the pause and stop `FLAG_SECURE` reference above is the only protection
+ * there. A launcher that snapshots earlier than `onPause` can still capture content on those versions.
+ */
+internal fun applyRecentsScreenshotPolicy(
+    appLockRequired: Boolean,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    setRecentsScreenshotEnabled: (Boolean) -> Unit,
+) {
+    if (sdkInt >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!appLockRequired)
+}
+
+internal fun Activity.applyRecentsScreenshotPolicy(appLockRequired: Boolean) =
+    applyRecentsScreenshotPolicy(appLockRequired) { enabled ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(enabled)
+    }

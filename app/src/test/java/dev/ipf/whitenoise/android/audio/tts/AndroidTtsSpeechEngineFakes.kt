@@ -9,6 +9,8 @@ import org.robolectric.RuntimeEnvironment
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -65,9 +67,15 @@ internal class CountingVoiceTextToSpeech(
     var listener: UtteranceProgressListener? = null
         private set
 
-    /** When true, each accepted utterance ends at once, as a very short sentence would. */
+    /** When true, each accepted utterance ends at once on a callback thread, as Android's binder callbacks do. */
     @Volatile
     var finishAtOnce = true
+
+    /** Delivers fake utterance callbacks off [speak]'s thread, matching Android's oneway binder contract. */
+    private val callbacks =
+        ThreadPoolExecutor(0, 1, 5L, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
+            Thread(task, "tts-fake-callback").apply { isDaemon = true }
+        }
 
     /** Captures the listener without a framework connection. */
     override fun setOnUtteranceProgressListener(listener: UtteranceProgressListener?): Int {
@@ -133,7 +141,9 @@ internal class CountingVoiceTextToSpeech(
         events += utteranceId
         spokenRates += rate
         allSpoken.countDown()
-        if (finishAtOnce) listener?.onDone(utteranceId)
+        if (finishAtOnce && listener != null) {
+            callbacks.execute { listener?.onDone(utteranceId) }
+        }
         return TextToSpeech.SUCCESS
     }
 

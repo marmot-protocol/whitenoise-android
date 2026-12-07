@@ -111,15 +111,48 @@ internal class ConversationDictationAudioChunkBuffer(
         return true
     }
 
-    /** Holds the newest boundary until a useful successor exists or capture finishes. */
+    /**
+     * Holds the newest boundary until a useful successor exists or capture finishes. A caller that
+     * declares trailing context also waits until that much following audio exists.
+     */
     @Synchronized
-    fun poll(): ConversationDictationAudioChunk? {
+    fun poll(followingBytes: Int = 0): ConversationDictationAudioChunk? {
         val boundaryHeld = !finished && queued.size == 1 && currentSize < minimumTailBytes
-        return if (inFlight.isNotEmpty() || boundaryHeld) {
+        val contextHeld =
+            !finished &&
+                followingBytes > 0 &&
+                queued.isNotEmpty() &&
+                currentSize + queued.sumOf { it.pcm.size } - queued.first.pcm.size < followingBytes
+        return if (inFlight.isNotEmpty() || boundaryHeld || contextHeld) {
             null
         } else {
             queued.pollFirst()?.also { chunk -> inFlight[chunk.chunkId] = chunk }
         }
+    }
+
+    /**
+     * Copies up to [length] bytes captured contiguously after [chunk], zero-filled at the end. Read
+     * only: the copied audio stays queued as the next request's own input.
+     */
+    @Synchronized
+    fun copyFollowing(
+        chunk: ConversationDictationAudioChunk,
+        length: Int,
+    ): ByteArray {
+        val copy = ByteArray(length)
+        var copied = 0
+        var expected = chunk.lastSampleExclusive
+        for (next in queued) {
+            if (copied == length || next.firstSample != expected) return copy
+            val take = minOf(length - copied, next.pcm.size)
+            next.pcm.copyInto(copy, destinationOffset = copied, endIndex = take)
+            copied += take
+            expected = next.lastSampleExclusive
+        }
+        if (copied < length && nextSample == expected) {
+            current.copyInto(copy, destinationOffset = copied, endIndex = minOf(length - copied, currentSize))
+        }
+        return copy
     }
 
     /** A final chunk is proven only after capture seals and no later PCM can extend its input. */
@@ -130,19 +163,11 @@ internal class ConversationDictationAudioChunkBuffer(
             else -> inFlight.size == 1 && inFlight.containsKey(chunkId)
         }
 
-    /** Releases one successfully transcribed chunk exactly once. */
-    @Synchronized
-    fun acknowledge(chunkId: Long): Boolean {
-        val chunk = inFlight.remove(chunkId) ?: return false
-        requests.cancelContext(chunkId)
-        bufferedBytes -= chunk.pcm.size
-        return true
-    }
-
     /** Returns a failed in-flight chunk to the front without changing byte accounting or identity. */
     @Synchronized
     fun retry(chunkId: Long): Boolean {
         val chunk = inFlight.remove(chunkId) ?: return false
+        requests.cancelContext(chunkId, preserveReplay = true)
         queued.addFirst(chunk)
         return true
     }
@@ -157,7 +182,7 @@ internal class ConversationDictationAudioChunkBuffer(
     @Synchronized
     fun retryWithFollowingAudio(chunkId: Long): Boolean {
         val original = inFlight.remove(chunkId) ?: return false
-        requests.cancelContext()
+        requests.cancelContext(chunkId)
         if (currentSize > 0 && !finished) sealCurrent()
         var merged = original
         while (merged.pcm.size < chunkBytes && queued.isNotEmpty()) {

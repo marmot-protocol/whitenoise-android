@@ -64,8 +64,9 @@ internal class AppReadAloud(
         TtsEngineResolver(appContext, selectedVoice = ttsVoicePreferences::selectedVoice),
 ) {
     internal val ttsRefreshMutex = Mutex()
-    internal val ttsWarningPreferences = TtsWarningPreferences(appContext)
     internal val ttsPlaybackTrust = TtsPlaybackTrustConsent(this) { attachedTtsHandle }
+    internal var ttsLanguageRecheckPending by mutableStateOf(false)
+        private set
 
     /** Reports whether the connected engine still requires playback consent. */
     internal fun ttsEngineNeedsAcknowledgment(): Boolean = ttsPlaybackTrust.needsAcknowledgment()
@@ -365,8 +366,11 @@ internal class AppReadAloud(
         return ttsController.appendSpeech(entry, locale)
     }
 
+    internal var ttsReaderStops = 0L // Reader Stops and declined warnings, not app-made stops or error dismissals.
+
     /** Stops the active speech queue and immediately revokes every transient source-navigation credential. */
-    fun stopSpeaking() {
+    fun stopSpeaking(byReader: Boolean = false) {
+        if (byReader && ttsController.state.value !is TtsState.Error) ttsReaderStops++
         ttsPlaybackTrust.cancel()
         ttsController.stop()
         clearTtsPlaybackOwnership()
@@ -407,6 +411,7 @@ internal class AppReadAloud(
 
     /** Publishes discovery state and atomically replaces the controller's engine adapter. */
     internal fun publishTtsResolution(resolution: TtsResolutionResult?) {
+        if (resolution?.handle != null) ttsLanguageRecheckPending = false
         ttsResolution = resolution
         val handle = resolution?.handle
         // Reattaching the same healthy handle would stop speech and reset its current voice.
@@ -428,6 +433,7 @@ internal class AppReadAloud(
                     onConnectionUncertain = { retireFailedTtsConnection(handle) },
                     voiceCatalogue = handle.voiceCatalogue,
                     connectionHealth = handle.connectionHealth,
+                    providerRouteIsCurrent = handle.providerRouteIsCurrent,
                 ),
                 engineKey = handle.enginePackage,
             )
@@ -465,8 +471,8 @@ internal class AppReadAloud(
 
     val ttsDiscoveryComplete: Boolean
         get() = ttsResolution != null
-    val ttsHasUsableEngine: Boolean
-        get() = ttsResolution?.hasUsableEngine == true
+    val ttsCanOfferPlayback: Boolean
+        get() = !ttsDiscoveryComplete || ttsResolution?.hasUsableEngine == true || ttsLanguageRecheckPending
 
     /** Returns the resolved platform engine list and default used by the settings surface. */
     @Suppress("MaxLineLength")
@@ -488,10 +494,6 @@ internal class AppReadAloud(
             ttsVoicePreferences.setSelectedVoice(enginePackage, voice)
             selectTtsEngineLocked(enginePackage)
         }
-    }
-
-    fun acknowledgeTtsTrustWarning(enginePackage: String) {
-        ttsWarningPreferences.acknowledge(enginePackage)
     }
 
     fun selectTtsEngine(enginePackage: String) {
@@ -526,43 +528,23 @@ internal class AppReadAloud(
     /** Discovers a connection, keeping a healthy same-package handle, and its speech, when its voice report matches. */
     suspend fun refreshTtsAvailability(onlyIfUnresolved: Boolean = false) =
         ttsRefreshMutex.withLock {
-            if (onlyIfUnresolved && ttsDiscoveryComplete) return@withLock
+            if (onlyIfUnresolved && ttsDiscoveryComplete && !ttsLanguageRecheckPending) return@withLock
             val previousHandle = ttsResolution?.handle
             val candidateHandles = mutableListOf<TtsEngineHandle>()
             var adoptedHandle: TtsEngineHandle? = null
             var replacementPublished = false
             try {
-                val bootstrap = resolveTtsOnDispatcher { ttsEngineResolver.resolve(enginePackage = null) }
-                bootstrap.handle?.let(candidateHandles::add)
-                val selectedOverride = ttsEnginePreferences.selectedEngine()
-                val preferredPackage =
-                    ttsEngineResolver.preferredEnginePackage(
-                        engines = bootstrap.engines,
-                        defaultPackage = bootstrap.defaultEnginePackage,
-                        selectedOverride = selectedOverride,
-                    )
-                val replacement =
-                    when {
-                        preferredPackage == null -> bootstrap.copy(handle = null)
-                        preferredPackage == bootstrap.handle?.enginePackage -> bootstrap
-                        else -> {
-                            val selected = resolveTtsOnDispatcher { ttsEngineResolver.resolve(preferredPackage) }
-                            selected.handle?.let(candidateHandles::add)
-                            if (selected.handle?.enginePackage == preferredPackage) {
-                                selected
-                            } else {
-                                bootstrap.copy(handle = null)
-                            }
-                        }
-                    }
-
-                val choiceRequired = preferredPackage == null && bootstrap.hasUsableEngine
-                if (languageRecheckFailed(replacement, choiceRequired)) return@withLock
+                val (replacement, choiceRequired) = resolveReplacement(candidateHandles)
+                val previousRouteIsCurrent =
+                    previousHandle != null && withContext(Dispatchers.IO) { previousHandle.providerRouteIsCurrent() }
+                val recheckFailed = languageRecheckFailed(replacement, choiceRequired)
+                if (recheckFailed && previousRouteIsCurrent) return@withLock
+                ttsLanguageRecheckPending = recheckFailed
                 val published =
-                    if (keepsPreviousHandle(previousHandle, replacement)) {
-                        replacement.copy(handle = previousHandle)
-                    } else {
-                        replacement
+                    when {
+                        previousRouteIsCurrent && keepsPreviousHandle(previousHandle, replacement) ->
+                            replacement.copy(handle = previousHandle)
+                        else -> replacement
                     }
                 adoptedHandle = published.handle
                 publishTtsResolution(published)
@@ -577,9 +559,35 @@ internal class AppReadAloud(
             }
         }
 
+    private suspend fun resolveReplacement(handles: MutableList<TtsEngineHandle>): Pair<TtsResolutionResult, Boolean> {
+        val bootstrap = resolveTtsOnDispatcher { ttsEngineResolver.resolve(enginePackage = null) }
+        bootstrap.handle?.let(handles::add)
+        val preferredPackage =
+            ttsEngineResolver.preferredEnginePackage(
+                engines = bootstrap.engines,
+                defaultPackage = bootstrap.defaultEnginePackage,
+                selectedOverride = ttsEnginePreferences.selectedEngine(),
+            )
+        val replacement =
+            when {
+                preferredPackage == null -> bootstrap.copy(handle = null)
+                preferredPackage == bootstrap.handle?.enginePackage -> bootstrap
+                else -> {
+                    val selected = resolveTtsOnDispatcher { ttsEngineResolver.resolve(preferredPackage) }
+                    selected.handle?.let(handles::add)
+                    if (selected.handle?.enginePackage == preferredPackage) {
+                        selected
+                    } else {
+                        bootstrap.copy(handle = null)
+                    }
+                }
+            }
+        return replacement to (preferredPackage == null && bootstrap.hasUsableEngine)
+    }
+
     /**
      * Whether a refresh keeps [previous], and its speech, in place of [candidate]'s connection: the same engine,
-     * healthy, and the same voice report. A changed report comes from the candidate's own connection, so it wins.
+     * healthy, and the same voice report.
      */
     private fun keepsPreviousHandle(
         previous: TtsEngineHandle?,

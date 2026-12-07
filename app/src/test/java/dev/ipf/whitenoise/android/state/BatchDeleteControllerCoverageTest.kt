@@ -1,78 +1,29 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.conversationControllerSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
+/**
+ * Pins the batch-delete wiring inside the conversation screen that no behavior test drives: per-item results, the
+ * retry state's owner keys, the submission guard and the cancellation path.
+ */
 class BatchDeleteControllerCoverageTest {
     private val source = AppStateSendLockCoverageTest()
 
+    /**
+     * Batch delete keeps each item's structured result without a snackbar per item and builds its retry state from
+     * the whole batch. The controller's delete itself is owned by `ConversationDeleteForEveryoneTest`, and the local
+     * hide wiring by `ConversationPlaceholderDragDeleteTest`.
+     */
     @Test
-    fun deleteMessageAuthorizationGuardPrecedesOptimisticAndFfiMutation() {
-        val body = source.controllerFunctionBody("deleteMessageResult")
-        val authorizationGate = body.indexOf("!deleteCapabilityFor(message).canDeleteForEveryone")
-        val authorizationFailure = body.indexOf("Result.failure", startIndex = authorizationGate)
-        val optimisticMutation = body.indexOf("deletedMessageIds = deletedMessageIds + target")
-        val ffiDelete = body.indexOf("appState.marmotIo { deleteMessage(account, group.groupIdHex, target) }")
-
-        assertTrue(
-            "unauthorized deletes must produce a failure before mutating deletedMessageIds",
-            authorizationGate >= 0 &&
-                authorizationFailure > authorizationGate &&
-                optimisticMutation > authorizationFailure,
-        )
-        assertTrue(
-            "unauthorized deletes must produce a failure before reaching the FFI delete call",
-            ffiDelete > authorizationFailure,
-        )
-    }
-
-    @Test
-    fun deleteMessageReturnsCommitResultAndBatchUsesIt() {
-        val controllers = conversationControllerSource()
-        val body = source.controllerFunctionBody("deleteMessageResult")
+    fun batchDeleteKeepsStructuredResultsForItsRetryState() {
         val conversation = source.conversationScreenSource().readText()
 
         assertTrue(
-            "deleteMessage must expose a Boolean commit result",
-            Regex("""suspend\s+fun\s+deleteMessage\s*\([^)]*\)\s*:\s*Boolean""").containsMatchIn(controllers),
-        )
-        assertTrue(
-            "deleteMessageResult guards must report why no commit occurred",
-            "conversationAccountRef" in body &&
-                "!deleteCapabilityFor(message).canDeleteForEveryone" in body &&
-                "Result.failure" in body,
-        )
-        assertTrue(
-            "deleteMessageResult must report success after the locked commit and failure after rollback",
-            body.indexOf("appState.withGroupCommitLock") < body.indexOf("Result.success(Unit)") &&
-                body.indexOf("deletedMessageIds = deletedMessageIds - target") < body.lastIndexOf("Result.failure"),
-        )
-        assertTrue(
-            "deleteMessage must roll back optimistic deletion before propagating cancellation",
-            body.indexOf("deletedMessageIds = deletedMessageIds - target") <
-                body.indexOf("throwable.rethrowIfCancellation()"),
-        )
-        assertTrue(
             "batch deletion must retain structured commit failures without emitting one snackbar per item",
             "controller.deleteMessageResult(record, presentFailure = false)" in conversation &&
-                "hideLocally = controller::hideMessageForMeResult" in conversation &&
-                "BatchDeleteRetryState.from(result)" in conversation &&
-                "if (presentFailure)" in body &&
-                "record.messageIdHex !in controller.deletedMessageIds" !in conversation,
-        )
-    }
-
-    @Test
-    fun batchLocalHideRejectsMissingConversationOwner() {
-        val body = source.controllerFunctionBody("hideMessageForMeResult")
-
-        assertTrue(
-            "batch local hide must bind to a concrete account before touching preferences or timeline state",
-            body.indexOf("conversationAccountRef") < body.indexOf("appState.hideMessageForMe(account") &&
-                "Result.failure" in body &&
-                "Result.success(Unit)" in body,
+                "BatchDeleteRetryState.from(result)" in conversation,
         )
     }
 

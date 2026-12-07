@@ -49,7 +49,6 @@ internal class ConversationScrollCoordinator(
     private val commandLifetime = StalenessGuard()
     private val intentLifetime = StalenessGuard()
     private var activeCommand: Job? = null
-    private var userGestureInProgress = false
     private val foregroundRestoreLifetime = StalenessGuard()
     private var foregroundSnapshot by mutableStateOf<ConversationForegroundSnapshot?>(null)
 
@@ -58,6 +57,13 @@ internal class ConversationScrollCoordinator(
 
     var foregroundRestoreInProgress by mutableStateOf(false)
         private set
+
+    /** From a reader gesture's first touch until its fling comes to rest; observable, so parking can wait for it. */
+    var userGestureInProgress by mutableStateOf(false)
+        private set
+
+    /** Host pauses and snapshot captures that a search placement must outlast. */
+    val hostInterruptions = ConversationHostInterruptions()
 
     val isFollowingTail: Boolean
         get() = settledMode is ConversationScrollMode.FollowingTail
@@ -98,9 +104,10 @@ internal class ConversationScrollCoordinator(
 
     /** Opens a latest-wins foreground correction transaction for [snapshot]. */
     fun beginForegroundRestore(snapshot: ConversationForegroundSnapshot): ConversationForegroundRestoreToken {
+        val restoreRevision = foregroundRestoreLifetime.advance()
+        hostInterruptions.interrupt()
         invalidateActiveCommand()
         mode = settledMode
-        val restoreRevision = foregroundRestoreLifetime.advance()
         foregroundSnapshot = snapshot
         foregroundRestoreInProgress = true
         return ConversationForegroundRestoreToken(
@@ -208,10 +215,9 @@ internal class ConversationScrollCoordinator(
         get() = foregroundSnapshot != null
 
     /**
-     * Opens the freshness draw gate while keeping the
-     * captured snapshot, so the next settled geometry can still apply the one
-     * deferred correction. User intent, navigation, and disposal discard the
-     * retained snapshot through the existing cancellation paths.
+     * Opens the freshness draw gate while keeping the captured snapshot, so the next settled geometry can still apply
+     * the one deferred correction. User intent, navigation, and disposal discard the retained snapshot through the
+     * existing cancellation paths.
      */
     fun releaseForegroundRestoreGate(token: ConversationForegroundRestoreToken) {
         if (!foregroundRestoreLifetime.isCurrent(token.revision)) return
@@ -243,13 +249,11 @@ internal class ConversationScrollCoordinator(
     /**
      * Commits the durable tail or history intent selected by a completed user gesture.
      *
-     * The gesture now settles only once its fling has come to rest, so a command the reader
-     * started while the transcript was still coasting, a send, the jump button or a reply quote,
-     * may already own the list. That command supersedes the gesture: it settles its own mode when
-     * it completes, and cancelling it here would discard the reader's later, deliberate action.
-     * Where the gesture ended is still recorded as the durable intent, so a command that fails
-     * falls back to it rather than to the anchor captured when the finger first landed, but the
-     * command's transient mode is left untouched so nothing re-anchors underneath it.
+     * The gesture settles only once its fling has come to rest, so a command the reader started while the transcript
+     * was still coasting (a send, the jump button or a reply quote) may already own the list. That command supersedes
+     * the gesture: it settles its own mode when it completes, and cancelling it would discard the reader's later,
+     * deliberate action. Where the gesture ended is still the durable intent a failed command falls back to, rather
+     * than where the finger first landed, while the command's transient mode stays so nothing re-anchors under it.
      */
     fun onUserGestureSettled(
         anchor: ConversationScrollAnchor,
@@ -723,15 +727,3 @@ private fun ConversationScrollMode.requireSettled(): ConversationScrollMode {
     }
     return this
 }
-
-private val ConversationScrollReason.defersDuringForegroundRestore: Boolean
-    get() =
-        when (this) {
-            ConversationScrollReason.ImeTransition,
-            ConversationScrollReason.ViewportChange,
-            ConversationScrollReason.NewMessage,
-            ConversationScrollReason.ReactionLayout,
-            ConversationScrollReason.BottomInput,
-            -> true
-            else -> false
-        }

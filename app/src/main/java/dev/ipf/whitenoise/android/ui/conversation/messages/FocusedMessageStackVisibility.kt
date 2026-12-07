@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
+import dev.ipf.whitenoise.android.ui.common.interactionUsefulDraw
 import kotlinx.coroutines.delay
 
 private const val MENU_KEYBOARD_HIDE_TIMEOUT_MILLIS = 1_500L
@@ -44,5 +46,10 @@ internal fun Modifier.focusedStackInputGuard(visible: Boolean): Modifier =
         },
     )
 
-/** Hides or reveals the lifted stack without changing its layout geometry. */
-internal fun Modifier.focusedStackAlpha(visible: Boolean): Modifier = graphicsLayer { alpha = if (visible) 1f else 0f }
+/**
+ * Hides or reveals the lifted stack without changing its layout geometry. The stack's first visible draw is an open
+ * `message_menu_open` interaction's useful frame; the stack lives in a popup window.
+ */
+internal fun Modifier.focusedStackAlpha(visible: Boolean): Modifier =
+    interactionUsefulDraw(PerformanceInteraction.MESSAGE_MENU_OPEN, enabled = visible, popupWindow = true)
+        .graphicsLayer { alpha = if (visible) 1f else 0f }

@@ -1250,6 +1250,51 @@ class WorkflowBoundaryTests(unittest.TestCase):
         self.assertNotIn('push:', public)
         self.assertNotIn('workflow_run:', public)
 
+    def test_staging_signer_is_limited_to_the_develop_environment(self):
+        """Only develop jobs in the protected environment may decode the staging signer."""
+        workflow = (ROOT / '.github/workflows/android-staging-apk.yml').read_text()
+        jobs_text = workflow.split('\njobs:\n', 1)[1]
+        jobs = dict(re.findall(r'^  ([a-z][a-z0-9-]*):\n((?:(?:    .*)?\n)*)', jobs_text, re.M))
+        self.assertIn('build', jobs)
+        signer = re.compile(r'secrets\.WHITENOISE_STAGING_KEY(?:STORE)?_[A-Z_]+')
+        signing_jobs = sorted(name for name, body in jobs.items() if signer.search(body))
+        self.assertEqual(['build'], signing_jobs)
+        build = jobs['build']
+        self.assertIn('    environment: android-staging-signing\n', build)
+        condition = build.split('    if: >-\n', 1)[1].split('    name:', 1)[0]
+        self.assertEqual(
+            "github.repository == 'marmot-protocol/whitenoise-android' &&\n"
+            "github.ref == 'refs/heads/develop' &&\n"
+            "(github.event_name == 'schedule' ||\n"
+            "(github.event_name == 'workflow_dispatch' && !inputs.background_fixture"
+            " && inputs.responsiveness_before_sha == ''))",
+            '\n'.join(line.strip() for line in condition.strip().splitlines()),
+        )
+        for name, body in jobs.items():
+            if name != 'build':
+                self.assertNotIn('android-staging-signing', body, name)
+
+    def test_staging_signer_runs_nightly_and_only_for_the_exact_develop_ref(self):
+        """The nightly stays scheduled, and a case variant of develop stops before the signer."""
+        workflow = (ROOT / '.github/workflows/android-staging-apk.yml').read_text()
+        triggers = workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
+        self.assertRegex(triggers, r"^  schedule:\n(?:    #.*\n)*    - cron: '[^']+'\n")
+        self.assertIn('\n  workflow_dispatch:\n', triggers)
+        build = workflow.split('\n  build:\n', 1)[1]
+        steps = build.split('\n    steps:\n', 1)[1]
+        first = steps.split('\n      - name: ', 2)
+        self.assertTrue(first[0].strip().startswith('#') or first[0] == '', first[0])
+        guard = first[1]
+        self.assertTrue(guard.startswith('Require the exact develop ref\n'), guard[:80])
+        self.assertNotIn('secrets.', guard)
+        script = '\n'.join(line[10:] for line in guard.split('        run: |\n', 1)[1].splitlines())
+        for ref, allowed in (('refs/heads/develop', True), ('refs/heads/Develop', False),
+                             ('refs/heads/DEVELOP', False), ('refs/tags/develop', False),
+                             ('refs/heads/develop-next', False)):
+            result = subprocess.run(['bash', '-c', script], env={'GITHUB_REF': ref, 'PATH': os.environ['PATH']},
+                                    capture_output=True, check=False)
+            self.assertEqual(allowed, result.returncode == 0, ref)
+
 
 class ScreenshotTests(unittest.TestCase):
     @staticmethod

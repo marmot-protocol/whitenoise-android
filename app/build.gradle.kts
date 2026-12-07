@@ -385,8 +385,8 @@ android {
         applicationId = "dev.ipf.whitenoise.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 29
-        versionName = "2026.12.4"
+        versionCode = 30
+        versionName = "2026.12.7"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_round"
 
@@ -1295,7 +1295,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.fragment)
-    implementation(libs.osmdroid.android)
+    implementation(libs.maplibre.android)
     implementation(libs.androidsvg)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.navigation3.runtime)

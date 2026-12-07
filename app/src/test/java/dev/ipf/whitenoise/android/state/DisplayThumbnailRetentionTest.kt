@@ -105,6 +105,28 @@ class DisplayThumbnailRetentionTest {
             assertTrue(fixture.calls.isEmpty())
         }
 
+    /** Removing originals by ciphertext tag, or clearing them all, retires the paired derivatives too. */
+    @Test
+    fun tagAndFullOriginalRemovalRetireTheirDerivatives() =
+        runTest(dispatcher) {
+            (0..2).forEach { index ->
+                seed(source(index))
+                val key = qualifiedRequest(index).cacheKey()
+                val tag = source(index).ciphertextTag
+                fixture.disk.put(key, byteArrayOf(1), fixture.disk.capturePublicationToken(), tag)
+            }
+
+            val originals = { (0..2).filter { fixture.disk.contains(qualifiedRequest(it).cacheKey()) } }
+
+            fixture.state.removeMediaDiskCacheTags(setOf(source(0).ciphertextTag))
+            assertEquals("only the tagged original is removed", listOf(1, 2), originals())
+            assertEquals(setOf(source(1), source(2)), fixture.thumbnails.storedSources())
+
+            fixture.state.clearMediaDiskCaches()
+            assertEquals("every original is cleared", emptyList<Int>(), originals())
+            assertEquals(emptySet<DisplayThumbnailSource>(), fixture.thumbnails.storedSources())
+        }
+
     /** A derivative backs a read only while MDK retains the body or this device holds its own original. */
     @Test
     fun onlyARetainedBodyOrOwnOriginalKeepsTheDerivative() {

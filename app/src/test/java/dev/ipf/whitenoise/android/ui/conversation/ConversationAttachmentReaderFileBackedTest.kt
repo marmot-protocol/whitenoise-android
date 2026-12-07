@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
@@ -57,6 +58,7 @@ class ConversationAttachmentReaderFileBackedTest {
     @After
     fun tearDown() {
         ScriptedPickProvider.picks.clear()
+        ScriptedPickProvider.failFirstOpen.clear()
         File(context.cacheDir, MediaCacheDirs.UPLOAD_SOURCES).deleteRecursively()
     }
 
@@ -142,7 +144,7 @@ class ConversationAttachmentReaderFileBackedTest {
             val attachment = outcome.attachments.single()
             assertFalse(outcome.albumOverflowed)
             assertEquals("video/mp4", attachment.mediaType)
-            assertEquals("clip.mp4", attachment.fileName)
+            assertTrue(attachment.fileName, NEUTRAL_MP4.matches(attachment.fileName))
             assertEquals("the poster metadata was read from the snapshot", "0x0", attachment.dim)
             assertEquals(4096L, attachment.byteCount)
             assertNull(attachment.inMemoryBytes)
@@ -160,7 +162,8 @@ class ConversationAttachmentReaderFileBackedTest {
 
             val outcome = reader().readPickedImages(listOf(first, second), budget, inMemoryBytesBudget = 0)
 
-            assertEquals(listOf("first.mp4"), outcome.attachments.map { it.fileName })
+            val videoName = outcome.attachments.single().fileName
+            assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
             assertTrue(outcome.albumOverflowed)
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }
             assertTrue("the refused video leaves no snapshot", uploadSources.list().orEmpty().isEmpty())
@@ -207,7 +210,8 @@ class ConversationAttachmentReaderFileBackedTest {
 
             val outcome = reader().readPickedImages(listOf(large, small), budget, inMemoryBytesBudget = 1024)
 
-            assertEquals(listOf("large.mp4"), outcome.attachments.map { it.fileName })
+            val videoName = outcome.attachments.single().fileName
+            assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
             assertTrue("the small video's 1024 bytes do not fit beside the 4096 still owed", outcome.storageUnavailable)
             assertFalse(outcome.albumOverflowed)
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }
@@ -275,6 +279,58 @@ class ConversationAttachmentReaderFileBackedTest {
             assertEquals(setOf(DocumentReadFailure.VIDEO_METADATA), outcome.failures)
             source.close()
             assertTrue(uploadSources.list().orEmpty().isEmpty())
+        }
+
+    /** A gallery pick goes out under a random neutral name, while the same file picked through Files keeps its own. */
+    @Test
+    fun galleryPicksAreRenamedAndFilesDocumentsKeepTheirNames() =
+        runBlocking {
+            val gif = twoFrameGif()
+            val gallery = pick("PXL_20261205_143022123.gif", "image/gif", gif, declaredSize = null)
+            val document = pick("PXL_20261205_150000000.gif", "image/gif", gif, declaredSize = null)
+
+            val picked = reader().readPickedImages(listOf(gallery)).attachments.single()
+            val filed = reader().readPickedDocuments(listOf(document)).attachments.single()
+
+            assertTrue(picked.fileName, Regex("capture_\\d+\\.gif").matches(picked.fileName))
+            assertEquals("PXL_20261205_150000000.gif", filed.fileName)
+        }
+
+    /** A HEIC or TIFF photo a provider reports as an opaque binary is decoded or refused, never sent raw. */
+    @Test
+    fun opaqueTypedHeicAndTiffDocumentsReachTheImageSanitizer() =
+        runBlocking {
+            val heic =
+                byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
+                    "mif1heic".encodeToByteArray() + ByteArray(64)
+            val tiff = byteArrayOf(0x49, 0x49, 0x2A, 0x00, 8, 0, 0, 0) + ByteArray(64)
+            val uris =
+                listOf(
+                    pick("IMG_0001.heic", "application/octet-stream", heic, declaredSize = null),
+                    pick("IMG_0002.tif", "application/octet-stream", tiff, declaredSize = null),
+                )
+
+            val outcome = reader().readPickedDocuments(uris)
+
+            // A decoder may or may not accept the stub HEIC; either way only a re-encoded JPEG is ever sent.
+            assertTrue(outcome.attachments.all { it.mediaType == "image/jpeg" && it.fileName.endsWith(".jpg") })
+            assertEquals(setOf(DocumentReadFailure.UNPROCESSABLE_IMAGE), outcome.failures)
+        }
+
+    /** A failed inspection read never lets a later successful raw read upload an opaque HEIC unsanitized. */
+    @Test
+    fun uninspectableOpaqueDocumentIsRefusedNotUploadedRaw() =
+        runBlocking {
+            val heic =
+                byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
+                    "mif1heic".encodeToByteArray() + ByteArray(64)
+            val uri = pick("IMG_0003.heic", "application/octet-stream", heic, declaredSize = null)
+            ScriptedPickProvider.failFirstOpen += "IMG_0003.heic"
+
+            val outcome = reader().readPickedDocuments(listOf(uri))
+
+            assertTrue(outcome.attachments.isEmpty())
+            assertEquals(setOf(DocumentReadFailure.UNREADABLE), outcome.failures)
         }
 
     /** [bytes] as the scrubber leaves them. */
@@ -373,6 +429,7 @@ class ScriptedPickProvider : ContentProvider() {
         mode: String,
     ): ParcelFileDescriptor? {
         val pick = picks[uri.lastPathSegment] ?: return null
+        if (failFirstOpen.remove(uri.lastPathSegment)) throw java.io.FileNotFoundException("transient failure")
         return ParcelFileDescriptor.open(pick.file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
@@ -399,11 +456,15 @@ class ScriptedPickProvider : ContentProvider() {
 
     companion object {
         val picks = mutableMapOf<String, ScriptedPick>()
+
+        /** Names whose next open fails, as a provider hiccup would. */
+        val failFirstOpen = mutableSetOf<String>()
     }
 }
 
 private const val AUTHORITY = "dev.ipf.whitenoise.test.largepicks"
 private const val MIB = 1024L * 1024L
+private val NEUTRAL_MP4 = Regex("capture_\\d+\\.mp4")
 
 /** The eight-byte PNG signature, enough for the document path to treat a pick as an image. */
 private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)

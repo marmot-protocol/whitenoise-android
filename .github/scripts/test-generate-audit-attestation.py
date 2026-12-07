@@ -114,7 +114,7 @@ class GenerateAuditAttestationTest(unittest.TestCase):
                 self.assertNotEqual(0, result.returncode)
                 self.assertEqual("", payload)
 
-    def test_manual_branch_dispatch_allows_develop_and_requires_datawav_elsewhere(self) -> None:
+    def test_manual_dispatch_is_limited_to_develop(self) -> None:
         result, payload = self.run_generator(
             {
                 "GITHUB_EVENT_NAME": "workflow_dispatch",
@@ -125,33 +125,18 @@ class GenerateAuditAttestationTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertTrue(payload)
 
-        result, payload = self.run_generator(
-            {
-                "GITHUB_EVENT_NAME": "workflow_dispatch",
-                "GITHUB_REF": "refs/heads/contributor/change",
-                "GITHUB_ACTOR": "contributor",
-            },
-        )
-        self.assertNotEqual(0, result.returncode)
-        self.assertEqual("", payload)
-
-        result, payload = self.run_generator(
-            {
-                "GITHUB_EVENT_NAME": "workflow_dispatch",
-                "GITHUB_REF": "refs/heads/contributor/change",
-            },
-        )
-        self.assertNotEqual(0, result.returncode)
-        self.assertEqual("", payload)
-
-        result, payload = self.run_generator(
-            {
-                "GITHUB_EVENT_NAME": "workflow_dispatch",
-                "GITHUB_REF": "refs/heads/datawav/trusted-staging-audit",
-            },
-        )
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertTrue(payload)
+        for ref in (
+            "refs/heads/contributor/change",
+            "refs/heads/datawav/trusted-staging-audit",
+            "refs/heads/master",
+            "refs/tags/staging/2026.12.04",
+        ):
+            with self.subTest(ref=ref):
+                result, payload = self.run_generator(
+                    {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": ref},
+                )
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual("", payload)
 
 
 if __name__ == "__main__":

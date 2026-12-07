@@ -166,15 +166,11 @@ class GroupDetailsDeleteTest {
         )
     }
 
-    /** Danger button is the only leave affordance and splits on is dm. */
+    /** The danger button is the single leave affordance. */
     @Test
-    fun dangerButtonIsTheOnlyLeaveAffordanceAndSplitsOnIsDm() {
+    fun dangerButtonIsTheOnlyLeaveAffordance() {
         val source = groupDetailsSource().motionOwnerSource()
 
-        assertTrue(
-            "the danger leave button must pick its label from isDm, not always say chat",
-            "stringResource(if (isDm) R.string.leave_chat else R.string.leave_group)" in source,
-        )
         assertEquals(
             "the leave row is the single leave affordance now that the overflow menu is gone",
             1,

@@ -1,52 +1,40 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.kotlinBlockFrom
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.File
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowTextToSpeech
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TtsStartupDiscoveryCoverageTest {
-    /** Ordinary process startup stays unbound while the first playback request can still discover an engine. */
+    /** Creating the app state and bootstrapping to Ready leave text-to-speech undiscovered and unbound. */
     @Test
-    fun startupDoesNotBindTtsAndFirstPlaybackDiscoversIt() {
-        val source = appStateSource().readText()
-        val classBody = source.substringAfter("class WhiteNoiseAppState")
-        val initKeyword = classBody.indexOf("init {")
-        require(initKeyword >= 0) { "Missing WhiteNoiseAppState init block" }
-        val initBody = classBody.kotlinBlockFrom(classBody.indexOf('{', initKeyword), "WhiteNoiseAppState init")
-        val bootstrapBody = source.functionBody("bootstrapLocked")
+    fun startupDoesNotDiscoverTts() =
+        runBlocking {
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = ApplicationProvider.getApplicationContext(),
+                    accounts = listOf(AccountSummaryFfi("self", "11".repeat(32), true, false, false, true, false)),
+                    emitStartupNotification = false,
+                    localDisplayName = null,
+                    onUserProfile = { null },
+                )
+            try {
+                fixture.bootstrap()
 
-        val playback = readAloudSource().readText().functionBody("confirmTtsPlaybackTrust")
-        assertFalse(initBody.contains("refreshTtsAvailability("))
-        assertFalse(bootstrapBody.contains("refreshTtsAvailability("))
-        assertTrue(playback.contains("refreshTtsAvailability(onlyIfUnresolved = true)"))
-    }
-
-    /** Keeps an utterance-locale voice result when discovery reuses the attached engine handle. */
-    @Test
-    fun sameHandleRefreshDoesNotOverwriteTheRuntimeVoiceResolution() {
-        val body = readAloudSource().readText().functionBody("publishTtsResolution")
-
-        val sameHandleReturn = body.indexOf("if (handle === attachedTtsHandle) return")
-        val resolutionPublish = body.indexOf("ttsVoiceResolution = handle?.voiceResolution")
-
-        assertTrue(sameHandleReturn >= 0)
-        assertTrue(resolutionPublish > sameHandleReturn)
-    }
-
-    private fun appStateSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppState.kt source file")
-
-    private fun readAloudSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppReadAloud.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppReadAloud.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppReadAloud.kt source file")
+                assertEquals(AppPhase.Ready, fixture.appState.phase)
+                assertNull("startup must not open a speech engine", ShadowTextToSpeech.getLastTextToSpeechInstance())
+                assertFalse(fixture.appState.readAloud.ttsDiscoveryComplete)
+            } finally {
+                fixture.close()
+            }
+        }
 }

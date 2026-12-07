@@ -9,7 +9,10 @@ import org.junit.Test
 
 /** Original invalidation must never bypass the paired persistent-derivative boundary. */
 class DisplayThumbnailInvalidationCoverageTest {
-    /** Scans every production package, so new cleanup call sites cannot silently omit derivatives. */
+    /**
+     * Scans every production package, so new cleanup call sites cannot silently omit derivatives. That each paired
+     * helper retires both caches is owned by `DisplayThumbnailRetentionTest`.
+     */
     @Test
     fun originalCleanupAlwaysUsesThePairedBoundary() {
         val root = appModuleFile("src/main/java/dev/ipf/whitenoise/android")
@@ -19,11 +22,6 @@ class DisplayThumbnailInvalidationCoverageTest {
                 "Unpaired original-cache invalidation in ${it.name}",
                 directRemoval.containsMatchIn(it.readText()),
             )
-        }
-        val boundary = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/DisplayThumbnailRequest.kt")
-        listOf("remove", "removeByCiphertextTags", "clear").forEach { operation ->
-            assertTrue("Derivative $operation missing", "displayThumbnails.$operation(" in boundary)
-            assertTrue("Original $operation missing", "diskMediaCache.$operation(" in boundary)
         }
     }
 

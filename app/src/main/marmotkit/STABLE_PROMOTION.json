@@ -1,5 +1,5 @@
 {
-  "staging_tag": "staging/2026.12.04",
-  "staging_commit": "af4fa56bfb42033d62bb9d4a04b0c36eaea3140e",
-  "mdk_meta_commit": "e275db378622d619a50a1f5bb6deaa4534a56c28"
+  "staging_tag": "staging/2026.12.07-4b874eb",
+  "staging_commit": "4b874eb0499f3298f117231cb64a0388d151fce1",
+  "mdk_meta_commit": "f5f5047beb2f889a6bad3a1a6ae907f71786800b"
 }

@@ -55,6 +55,10 @@ class ChatAbandonmentEligibilityTest {
         }
         assertFalse("Details reads the same group rule", confirmed.first().group.offersLocalAbandonment())
         assertFalse("disbanded groups too", leftScopeRow("gone").group.copy(disbanded = true).offersLocalAbandonment())
+        val member = leftScopeRow("row-left")
+        val rowOnly = member.copy(projection = member.projection?.copy(selfMembership = SelfMembershipFfi.LEFT))
+        assertTrue("the group record still lists the account", rowOnly.group.offersLocalAbandonment())
+        assertFalse("the row's own confirmation withdraws it", rowOnly.offersLocalAbandonment())
     }
 
     /**

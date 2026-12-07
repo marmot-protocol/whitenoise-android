@@ -31,6 +31,9 @@ internal interface ChatDetailsSubScreens {
     /** The open screen, or null while the details list itself shows. */
     val current: ChatDetailsDestination?
 
+    /** Whether [destination] still owns the live screen, including while outgoing content is retained. */
+    fun isActive(destination: ChatDetailsDestination): Boolean = current == destination
+
     /** Opens [destination] above the details list, replacing any open one. */
     fun open(destination: ChatDetailsDestination)
 

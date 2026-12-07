@@ -276,7 +276,7 @@
     <string name="start_chat_not_on_white_noise">Этого человека ещё нет в White Noise</string>
     <string name="start_chat_not_on_white_noise_detail">Отправьте приглашение. Когда этот человек установит и откроет White Noise, попробуйте снова.</string>
     <string name="send_invite">Отправить приглашение</string>
-    <string name="invite_message_personal">Я %1$s в White Noise — это приватный мессенджер, которому не нужен номер телефона. Открой моё приглашение, чтобы написать мне: %3$s\nМой открытый ключ: %2$s</string>
+    <string name="invite_message_personal">Я %1$s в White Noise — это приватный мессенджер, которому не нужен номер телефона. Установи его, нажми «Новый чат» и вставь мой ключ, чтобы написать мне: %2$s\nСкачать: https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">Этот получатель не является действительным открытым ключом Nostr. Используйте npub, ссылку на профиль или открытый ключ hex.</string>
     <string name="error_group_create_failed_retry">Что-то пошло не так при настройке зашифрованного чата. Проверьте подключение и повторите попытку.</string>
     <string name="error_no_group_members_selected">Не удалось добавить никого из выбранных. Попросите их проверить настройки чата или измените свой выбор.</string>
@@ -357,7 +357,7 @@
     <string name="profile_add_nickname_and_notes">Добавить псевдоним и заметки</string>
     <string name="profile_contact_name_hint">Имя</string>
     <string name="profile_contact_notes_hint">Заметки</string>
-    <string name="profile_contact_editor_private_hint">Псевдонимы и заметки остаются на этом устройстве и видны только вам. Очистите псевдоним, чтобы снова показывать имя из профиля. Длина псевдонима — до 80 символов.</string>
+    <string name="profile_contact_editor_private_hint">Псевдонимы сохраняются для этого профиля на этом устройстве. Они могут появляться в уведомлениях Android, в том числе при дублировании уведомлений на сопряжённых устройствах. Заметки остаются на этом устройстве и видны только вам. Очистите псевдоним, чтобы снова показывать имя из профиля. Длина псевдонима — не более 80 символов.</string>
     <string name="dismiss">Закрыть</string>
     <string name="edit">Изменить</string>
     <string name="edit_group_info_title">Изменить группу</string>
@@ -586,8 +586,8 @@
     <string name="delete_for_me">Удалить у меня</string>
     <string name="delete_for_everyone">Удалить для всех</string>
     <string name="delete_message_title">Удалить сообщение?</string>
-    <string name="delete_message_scope_choice">Удалите это сообщение только с этого устройства или удалите его для всех в этом чате. Удаление для всех нельзя отменить.</string>
-    <string name="delete_message_local_only">Функция «Удалить для меня» удаляет выбранный контент с этого устройства.</string>
+    <string name="delete_message_scope_choice">Скройте это сообщение из ленты чата для этого профиля на этом устройстве или удалите его для всех в чате. Удаление для всех нельзя отменить.</string>
+    <string name="delete_message_local_only">«Удалить у меня» скрывает этот элемент из ленты чата для этого профиля на этом устройстве.</string>
     <string name="confirm_delete_member_message_title">Удалить сообщение от %1$s?</string>
     <string name="confirm_delete_member_message_message">Сообщение будет удалено для всех участников группы. Это действие нельзя отменить.</string>
     <string name="sent">Отправлено</string>
@@ -1097,12 +1097,13 @@
         <item quantity="many">Удалить %1$d сообщений?</item>
         <item quantity="other">Удалить %1$d сообщений?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Удалите эти сообщения только с этого устройства или удалите их для всех в этом чате. Удаление для всех нельзя отменить.</string>
+    <string name="batch_delete_scope_choice">Скройте эти сообщения из ленты чата для этого профиля на этом устройстве или удалите их для всех в чате. Удаление для всех нельзя отменить.</string>
+    <string name="batch_delete_mixed_scope">«Удалить у меня» скрывает все выбранные сообщения из ленты чата для этого профиля на этом устройстве. «Удалить для всех» удаляет %1$d для всех и скрывает %2$d из этой ленты. Удаление для всех нельзя отменить.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">%1$d сообщение будет удалено только с этого устройства. Другие по-прежнему смогут его видеть.</item>
-        <item quantity="few">%1$d сообщения будут удалены только с этого устройства. Другие по-прежнему смогут их видеть.</item>
-        <item quantity="many">%1$d сообщений будет удалено только с этого устройства. Другие по-прежнему смогут их видеть.</item>
-        <item quantity="other">%1$d сообщений будет удалено только с этого устройства. Другие по-прежнему смогут их видеть.</item>
+        <item quantity="one">%1$d сообщение будет скрыто из ленты чата для этого профиля на этом устройстве. Другие по-прежнему смогут его видеть.</item>
+        <item quantity="few">%1$d сообщения будут скрыты из ленты чата для этого профиля на этом устройстве. Другие по-прежнему смогут их видеть.</item>
+        <item quantity="many">%1$d сообщений будет скрыто из ленты чата для этого профиля на этом устройстве. Другие по-прежнему смогут их видеть.</item>
+        <item quantity="other">%1$d сообщений будет скрыто из ленты чата для этого профиля на этом устройстве. Другие по-прежнему смогут их видеть.</item>
     </plurals>
     <string name="batch_delete_complete">Выбранные сообщения убраны</string>
     <string name="batch_delete_failure_progress">Удалено %1$d из %2$d выбранных сообщений</string>

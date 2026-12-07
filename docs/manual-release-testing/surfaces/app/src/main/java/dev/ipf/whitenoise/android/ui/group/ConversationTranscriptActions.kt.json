@@ -1,0 +1,43 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
+  "legacy_sha256": "d96dd471f6180da90fe96bcf39c4317f2977dbb290511270e38a7d34b1f88965",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationTranscriptActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
+        "anchor": "fun ConversationTranscriptActions(",
+        "test_ids": [
+          "GRP-022"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.export_conversation_transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
+        "anchor": "R.string.export_conversation_transcript",
+        "test_ids": [
+          "GRP-022"
+        ]
+      },
+      {
+        "surface": "R.string.save_conversation_transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
+        "anchor": "R.string.save_conversation_transcript",
+        "test_ids": [
+          "GRP-022"
+        ]
+      },
+      {
+        "surface": "Developer transcript history scope",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
+        "anchor": "R.string.conversation_transcript_scope",
+        "test_ids": [
+          "GRP-022"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

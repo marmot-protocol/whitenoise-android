@@ -212,22 +212,6 @@
         "test_ids": [
           "NTF-058"
         ]
-      },
-      {
-        "surface": "intent:http",
-        "source": "app/src/main/AndroidManifest.xml",
-        "anchor": "http",
-        "test_ids": [
-          "SYS-006"
-        ]
-      },
-      {
-        "surface": "intent:https",
-        "source": "app/src/main/AndroidManifest.xml",
-        "anchor": "https",
-        "test_ids": [
-          "SYS-006"
-        ]
       }
     ],
     "manifest_permissions": [
@@ -431,6 +415,14 @@
         "anchor": "dev.ipf.whitenoise.android.WhiteNoiseComponentFactory",
         "test_ids": [
           "NTF-066"
+        ]
+      },
+      {
+        "surface": "Wi-Fi state permission merged from the map renderer is removed",
+        "source": "app/src/main/AndroidManifest.xml",
+        "anchor": "android.permission.ACCESS_WIFI_STATE",
+        "test_ids": [
+          "MED-012"
         ]
       }
     ]

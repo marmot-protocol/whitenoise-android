@@ -252,7 +252,7 @@
     <string name="start_chat_not_on_white_noise">Cette personne n’est pas encore sur White Noise</string>
     <string name="start_chat_not_on_white_noise_detail">Envoyez-lui une invitation. Quand elle aura installé et ouvert White Noise, réessayez.</string>
     <string name="send_invite">Envoyer une invitation</string>
-    <string name="invite_message_personal">Je suis %1$s sur White Noise, une messagerie privée qui ne demande pas de numéro de téléphone. Ouvre mon invitation pour m’écrire : %3$s\nMa clé publique : %2$s</string>
+    <string name="invite_message_personal">Je suis %1$s sur White Noise, une messagerie privée qui ne demande pas de numéro de téléphone. Installe-la, touche Nouveau chat et colle ma clé pour m’écrire : %2$s\nTéléchargement : https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">Ce destinataire n’est pas une clé publique Nostr valide. Utilisez un npub, un lien de profil ou une clé publique hex.</string>
     <string name="error_group_create_failed_retry">Un problème est survenu lors de la configuration de la discussion chiffrée. Vérifiez votre connexion et réessayez.</string>
     <string name="error_no_group_members_selected">Aucune des personnes sélectionnées n’a pu être ajoutée. Demandez-leur de vérifier la configuration de leur discussion ou modifiez votre sélection.</string>
@@ -333,7 +333,7 @@
     <string name="profile_add_nickname_and_notes">Ajouter un surnom et des notes</string>
     <string name="profile_contact_name_hint">Nom</string>
     <string name="profile_contact_notes_hint">Remarques</string>
-    <string name="profile_contact_editor_private_hint">Les surnoms et les notes restent sur cet appareil et vous seul pouvez les voir. Effacez le surnom pour réafficher le nom du profil. Les surnoms peuvent compter jusqu’à 80 caractères.</string>
+    <string name="profile_contact_editor_private_hint">Les surnoms sont enregistrés pour ce profil sur cet appareil. Ils peuvent apparaître dans les notifications Android, y compris lorsqu’elles sont dupliquées sur des appareils associés. Les notes restent sur cet appareil et vous seul pouvez les voir. Effacez le surnom pour réafficher le nom du profil. Un surnom peut comporter jusqu’à 80 caractères.</string>
     <string name="dismiss">Fermer</string>
     <string name="edit">Modifier</string>
     <string name="edit_group_info_title">Modifier le groupe</string>
@@ -550,8 +550,8 @@
     <string name="delete_for_me">Supprimer pour moi</string>
     <string name="delete_for_everyone">Supprimer pour tout le monde</string>
     <string name="delete_message_title">Supprimer le message ?</string>
-    <string name="delete_message_scope_choice">Retirez ce message uniquement de cet appareil, ou supprimez-le pour tout le monde dans cette discussion. La suppression pour tout le monde est irréversible.</string>
-    <string name="delete_message_local_only">« Supprimer pour moi » retire le contenu sélectionné de cet appareil.</string>
+    <string name="delete_message_scope_choice">Masquez ce message dans la discussion pour ce profil sur cet appareil ou supprimez-le pour tout le monde. La suppression pour tout le monde est irréversible.</string>
+    <string name="delete_message_local_only">« Supprimer pour moi » masque cet élément dans la discussion pour ce profil sur cet appareil.</string>
     <string name="confirm_delete_member_message_title">Supprimer le message de %1$s ?</string>
     <string name="confirm_delete_member_message_message">Ce message sera supprimé pour tous les membres du groupe. Cette action est irréversible.</string>
     <string name="sent">Envoyé</string>
@@ -1057,10 +1057,11 @@
         <item quantity="one">Supprimer %1$d message ?</item>
         <item quantity="other">Supprimer %1$d messages ?</item>
     </plurals>
-    <string name="batch_delete_scope_choice">Retirez ces messages uniquement de cet appareil, ou supprimez-les pour tout le monde dans cette discussion. La suppression pour tout le monde est irréversible.</string>
+    <string name="batch_delete_scope_choice">Masquez ces messages dans la discussion pour ce profil sur cet appareil ou supprimez-les pour tout le monde. La suppression pour tout le monde est irréversible.</string>
+    <string name="batch_delete_mixed_scope">« Supprimer pour moi » masque tous les messages sélectionnés dans la discussion pour ce profil sur cet appareil. « Supprimer pour tout le monde » en supprime %1$d pour tout le monde et en masque %2$d dans cette discussion. La suppression pour tout le monde est irréversible.</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="one">Cela retire %1$d message uniquement de cet appareil. Les autres peuvent toujours le voir.</item>
-        <item quantity="other">Cela retire %1$d messages uniquement de cet appareil. Les autres peuvent toujours les voir.</item>
+        <item quantity="one">Cela masque %1$d message dans la discussion pour ce profil sur cet appareil. Les autres peuvent toujours le voir.</item>
+        <item quantity="other">Cela masque %1$d messages dans la discussion pour ce profil sur cet appareil. Les autres peuvent toujours les voir.</item>
     </plurals>
     <string name="batch_delete_complete">Messages sélectionnés retirés</string>
     <string name="batch_delete_failure_progress">%1$d messages sélectionnés sur %2$d ont été retirés</string>

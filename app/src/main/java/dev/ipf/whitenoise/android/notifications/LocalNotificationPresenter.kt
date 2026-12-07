@@ -606,6 +606,7 @@ class LocalNotificationPresenter(
 
                     builder.addExtras(contactPictureAccountExtras(update.accountRef))
                     var messagingPost: MessagingPostContext? = null
+                    var textReactionChoices: (() -> Unit)? = null
                     var reactorIdentity: NotificationIdentityImage? = null
                     when (val style = decision.style) {
                         // Reactions get their own self-contained card (own tag/id on the
@@ -685,8 +686,7 @@ class LocalNotificationPresenter(
                             }
                             if (redactContent) {
                                 builder.addExtras(Bundle().apply { putBoolean(EXTRA_CONTENT_REDACTED, true) })
-                            }
-                            if (!redactContent) {
+                            } else {
                                 val quickReactions =
                                     if (decision.actions.contains(NotificationActionKind.REPLY)) {
                                         withContext(Dispatchers.Default) {
@@ -698,12 +698,13 @@ class LocalNotificationPresenter(
                                 NotificationActions
                                     .targetFromUpdate(update, notificationContent.notificationTag, notificationContent.notificationId)
                                     ?.let { actionTarget ->
-                                        interactions.addMessageActions(
-                                            builder,
-                                            actionTarget,
-                                            decision.actions,
-                                            quickReactions,
-                                        )
+                                        textReactionChoices =
+                                            interactions.addMessageActions(
+                                                builder,
+                                                actionTarget,
+                                                decision.actions,
+                                                quickReactions,
+                                            )
                                     }
                             }
                             messagingPost =
@@ -887,7 +888,7 @@ class LocalNotificationPresenter(
                                             )
                                             if (carried.isNullOrEmpty() &&
                                                 emojiArtifact == null &&
-                                                !notification.extras.containsKey(EXTRA_QUICK_REACTION_CHIPS)
+                                                textReactionChoices == null
                                             ) {
                                                 false
                                             } else {
@@ -905,8 +906,7 @@ class LocalNotificationPresenter(
                                                         messageIdHex = update.messageIdHex,
                                                     ),
                                                 )
-                                                builder.extras.remove(EXTRA_QUICK_REACTION_CHIPS)
-                                                builder.extras.remove(EXTRA_QUICK_REACTION_TARGET)
+                                                textReactionChoices?.invoke()
                                                 val cleanNotification = buildSettled(true)
                                                 val retryResult =
                                                     publisher.postNotificationSafely(

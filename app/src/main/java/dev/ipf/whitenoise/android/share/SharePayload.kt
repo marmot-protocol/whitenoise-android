@@ -27,10 +27,15 @@ data class SharePayload(
 /** Returns a supported share payload, or null for empty/malformed/unsupported intents. */
 fun parseShareIntent(intent: Intent?): SharePayload? {
     intent ?: return null
-    return when (intent.action) {
-        Intent.ACTION_SEND -> parseSendIntent(intent)
-        Intent.ACTION_SEND_MULTIPLE -> parseSendMultipleIntent(intent)
-        else -> null
+    return try {
+        when (intent.action) {
+            Intent.ACTION_SEND -> parseSendIntent(intent)
+            Intent.ACTION_SEND_MULTIPLE -> parseSendMultipleIntent(intent)
+            else -> null
+        }
+    } catch (_: RuntimeException) {
+        // Foreign extras that fail to unparcel (BadParcelableException, ClassCastException) are not a share.
+        null
     }
 }
 
@@ -74,10 +79,12 @@ private fun Intent.extractSingleStream(): List<Uri> {
 
 /** Uses typed stream extras or ClipData fallback, dropping empty duplicates while preserving first occurrence order. */
 private fun Intent.extractMultipleStreams(): List<Uri> {
-    val streamUris = IntentCompat.getParcelableArrayListExtra(this, Intent.EXTRA_STREAM, Uri::class.java)
+    // Below API 34 the typed getter does not check elements, so read untyped and keep only Uri entries.
+    @Suppress("DEPRECATION")
+    val streamItems = extras?.get(Intent.EXTRA_STREAM) as? List<*>
     val fromExtra =
-        streamUris
-            ?.mapNotNull { uri -> uri.takeIf { !it.toString().isBlank() } }
+        streamItems
+            ?.mapNotNull { item -> (item as? Uri)?.takeIf { !it.toString().isBlank() } }
             .orEmpty()
     val clip = clipData
     return when {

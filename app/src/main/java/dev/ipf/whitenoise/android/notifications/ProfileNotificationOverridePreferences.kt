@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.whitenoise.android.state.CommittedPreferenceSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
@@ -26,29 +27,31 @@ internal class ProfileNotificationOverridePreferences(
     private val revision = MutableStateFlow(0L)
     val state = revision.asStateFlow()
 
-    /** Read the shared memory-backed preferences so another adapter's changes are immediately visible. */
+    /**
+     * Reads the committed choices every adapter over these preferences shares, so another adapter's saved change is
+     * immediately visible and composition never waits on a commit in flight.
+     */
     fun get(
         accountRef: String?,
         author: String?,
-    ): ProfileNotificationOverride =
-        synchronized(mutationLock) {
-            val key = key(accountRef, author) ?: return@synchronized ProfileNotificationOverride()
-            val fields = preferences.getString(key, null)?.split('|').orEmpty()
-            ProfileNotificationOverride(
-                mode =
-                    ProfileNotificationMode.entries.firstOrNull { it.name == fields.getOrNull(0) }
-                        ?: ProfileNotificationMode.DEFAULT,
-                vibration =
-                    ConversationVibrationPattern.entries.firstOrNull { it.name == fields.getOrNull(1) }
-                        ?: ConversationVibrationPattern.SYSTEM_DEFAULT,
-            )
-        }
+    ): ProfileNotificationOverride {
+        val key = key(accountRef, author) ?: return ProfileNotificationOverride()
+        val fields = committed.read(preferences)[key]?.split('|').orEmpty()
+        return ProfileNotificationOverride(
+            mode =
+                ProfileNotificationMode.entries.firstOrNull { it.name == fields.getOrNull(0) }
+                    ?: ProfileNotificationMode.DEFAULT,
+            vibration =
+                ConversationVibrationPattern.entries.firstOrNull { it.name == fields.getOrNull(1) }
+                    ?: ConversationVibrationPattern.SYSTEM_DEFAULT,
+        )
+    }
 
     /** A stored choice may have dormant channels whose mutable labels still need to follow a rename. */
     fun hasChoice(
         accountRef: String,
         author: String,
-    ): Boolean = synchronized(mutationLock) { key(accountRef, author)?.let(preferences::contains) == true }
+    ): Boolean = key(accountRef, author)?.let(committed.read(preferences)::containsKey) == true
 
     /** Commit off-main before reporting success; a failed save must not pretend routing changed durably. */
     fun set(
@@ -61,10 +64,9 @@ internal class ProfileNotificationOverridePreferences(
             if (!canWrite()) return@synchronized false
             val key = key(accountRef, author) ?: return@synchronized false
             val previous = preferences.getString(key, null)
+            committed.loadLocked(preferences)
             val saved = preferences.edit().putString(key, "${selection.mode.name}|${selection.vibration.name}").commit()
-            if (!saved) restoreInMemory(mapOf(key to previous))
-            if (saved) revision.value += 1
-            saved
+            publishOrRestore(saved, mapOf(key to previous))
         }
 
     /** Account removal preserves other owners and restores retryable choices after failed or thrown writes. */
@@ -75,6 +77,7 @@ internal class ProfileNotificationOverridePreferences(
                 preferences.all.keys
                     .filter { it.startsWith(prefix) }
                     .associateWith { preferences.getString(it, null) }
+            committed.loadLocked(preferences)
             val editor = preferences.edit()
             previous.keys.forEach(editor::remove)
             val saved =
@@ -82,9 +85,7 @@ internal class ProfileNotificationOverridePreferences(
                     runCatching { restoreInMemory(previous) }
                     throw error
                 }
-            if (!saved) restoreInMemory(previous)
-            if (saved) revision.value += 1
-            saved
+            publishOrRestore(saved, previous)
         }
 
     /**
@@ -102,6 +103,7 @@ internal class ProfileNotificationOverridePreferences(
                     .filter { key -> retained.none(key::startsWith) }
                     .associateWith { preferences.getString(it, null) }
             if (previous.isEmpty()) return@synchronized true
+            committed.loadLocked(preferences)
             val editor = preferences.edit()
             previous.keys.forEach(editor::remove)
             val saved =
@@ -109,15 +111,30 @@ internal class ProfileNotificationOverridePreferences(
                     runCatching { restoreInMemory(previous) }
                     throw error
                 }
-            if (!saved) restoreInMemory(previous)
-            if (saved) revision.value += 1
-            saved
+            publishOrRestore(saved, previous)
         }
     }
 
     /**
-     * Android mutates its memory map before commit reports a failed disk write. Roll it back while
-     * readers hold the same lock; even a failed rollback flush still restores the old in-memory policy.
+     * After a commit, under [mutationLock]: a successful one becomes what readers see, and a failed one is rolled
+     * back in memory while readers keep the previous choices. Returns [saved].
+     */
+    private fun publishOrRestore(
+        saved: Boolean,
+        previous: Map<String, String?>,
+    ): Boolean {
+        if (saved) {
+            committed.publishLocked(preferences)
+            revision.value += 1
+        } else {
+            restoreInMemory(previous)
+        }
+        return saved
+    }
+
+    /**
+     * Android mutates its memory map before commit reports a failed disk write. Roll it back before the next
+     * writer or snapshot load; even a failed rollback flush still restores the old in-memory policy.
      */
     private fun restoreInMemory(previous: Map<String, String?>) {
         val editor = preferences.edit()
@@ -136,6 +153,10 @@ internal class ProfileNotificationOverridePreferences(
     companion object {
         private const val PREFERENCES_NAME = "whitenoise.profile_notification_overrides"
         private val mutationLock = Any()
+
+        /** The choices readers see, shared by every adapter over the same preferences instance. */
+        private val committed = CommittedPreferenceSnapshot(mutationLock) { true }
+
         private val authorPattern = Regex("[0-9a-f]{64}")
 
         /** Strict canonical author identity prevents malformed updates from selecting someone else's override. */

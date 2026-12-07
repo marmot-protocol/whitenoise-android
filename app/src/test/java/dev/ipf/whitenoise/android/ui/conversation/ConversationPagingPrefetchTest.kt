@@ -70,6 +70,61 @@ class ConversationPagingPrefetchTest {
         assertFalse(prefetch(olderPageBlocked = true))
     }
 
+    /**
+     * A window parked at the first unread message, or by paging, already ending at the newest message returns to the
+     * latest once the reader sees that message, so later sends and arrivals join it live (#4805).
+     */
+    @Test
+    fun aParkedWindowReturnsToTheLatestOnceTheNewestMessageIsOnScreen() {
+        assertTrue(returnToLatest())
+    }
+
+    /**
+     * Nothing returns a window that already follows the latest, one still missing newer rows, one the reader left for
+     * history, one mid-page, or one before the transcript's first placement.
+     */
+    @Test
+    fun returnToTheLatestWaitsForEveryCondition() {
+        assertFalse(returnToLatest(windowFollowsLatest = true))
+        assertFalse(returnToLatest(hasMoreAfter = true))
+        assertFalse(returnToLatest(newestMessageVisible = false))
+        assertFalse(returnToLatest(pageInFlight = true))
+        assertFalse(returnToLatest(anchored = false))
+    }
+
+    /** A window that follows the latest parks once the reader settles in history away from the newest message. */
+    @Test
+    fun aFollowingWindowParksWhenTheReaderSettlesInHistory() {
+        assertTrue(park())
+    }
+
+    /**
+     * Nothing parks a window already parked, a reader still on the newest message, a tail follower whose newest row
+     * is briefly off screen, a page in flight, or a transcript before its first placement.
+     */
+    @Test
+    fun parkingWaitsForEveryCondition() {
+        assertFalse(park(windowFollowsLatest = false))
+        assertFalse(park(newestMessageVisible = true))
+        assertFalse(park(readingHistory = false))
+        assertFalse(park(pageInFlight = true))
+        assertFalse(park(anchored = false))
+    }
+
+    /**
+     * A confirmed send keeps its local list key, so the park resolves keys through their rows: the newest visible row
+     * that maps to a retained message id wins, and rows that map to none, such as day headers, are skipped.
+     */
+    @Test
+    fun theParkAnchorResolvesListKeysThroughTheirRows() {
+        val retained = mapOf("local-send" to MESSAGE_ID, "msg:$OTHER_ID" to OTHER_ID)
+        val confirmedSendFirst = listOf("day:today", "local-send", "msg:$OTHER_ID")
+        assertEquals(MESSAGE_ID, newestVisibleRetainedMessageId(confirmedSendFirst, retained::get))
+        val pendingFirst = listOf(null, "pending-local", "msg:$OTHER_ID")
+        assertEquals(OTHER_ID, newestVisibleRetainedMessageId(pendingFirst, retained::get))
+        assertNull(newestVisibleRetainedMessageId(listOf("day:today"), retained::get))
+    }
+
     /** An ordinary message row yields its id, so MDK can place the page against the reader's row. */
     @Test
     fun messageRowKeyYieldsItsAnchorId() {
@@ -126,8 +181,39 @@ class ConversationPagingPrefetchTest {
         oldestMessageListIndex = OLDEST_ROW,
     )
 
+    /** Evaluates the return-to-latest predicate with one field varied from a ready baseline. */
+    private fun returnToLatest(
+        anchored: Boolean = true,
+        hasMoreAfter: Boolean = false,
+        pageInFlight: Boolean = false,
+        windowFollowsLatest: Boolean = false,
+        newestMessageVisible: Boolean = true,
+    ) = shouldReturnToLatestWindow(
+        anchored = anchored,
+        hasMoreAfter = hasMoreAfter,
+        pageInFlight = pageInFlight,
+        windowFollowsLatest = windowFollowsLatest,
+        newestMessageVisible = newestMessageVisible,
+    )
+
+    /** Evaluates the parking predicate with one field varied from a ready baseline. */
+    private fun park(
+        anchored: Boolean = true,
+        pageInFlight: Boolean = false,
+        windowFollowsLatest: Boolean = true,
+        readingHistory: Boolean = true,
+        newestMessageVisible: Boolean = false,
+    ) = shouldParkFollowingWindow(
+        anchored = anchored,
+        pageInFlight = pageInFlight,
+        windowFollowsLatest = windowFollowsLatest,
+        readingHistory = readingHistory,
+        newestMessageVisible = newestMessageVisible,
+    )
+
     private companion object {
         const val OLDEST_ROW = 40
         val MESSAGE_ID = "ab".repeat(32)
+        val OTHER_ID = "cd".repeat(32)
     }
 }

@@ -13,8 +13,6 @@ import androidx.core.content.pm.PackageInfoCompat
 
 internal enum class ConversationDictationSurfaceKind { Service, Activity, Keyboard }
 
-internal const val OFFLINE_SPEECH_TO_TEXT_PACKAGE = "app.offlinespeechtotext"
-
 internal enum class ConversationDictationProviderCapability { InApp, Activity, KeyboardOnly, Unknown }
 
 internal data class ConversationDictationSurface(
@@ -35,8 +33,10 @@ internal data class ConversationDictationProviderChoice(
     val activity: ComponentName? = null,
     val keyboard: ComponentName? = null,
     val callerAudio: ConversationDictationCallerAudioRequirement = ConversationDictationCallerAudioRequirement.Unknown,
+    val offlineInstallation: SpeechProviderInstallation? = null,
 ) {
     val component: ComponentName get() = requireNotNull(service ?: activity ?: keyboard)
+    val verifiedOffline: Boolean get() = offlineInstallation != null
     val capability: ConversationDictationProviderCapability
         get() =
             when {
@@ -162,10 +162,13 @@ internal fun discoverConversationDictationProviders(context: Context): List<Conv
     val prefs = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
     val verdicts = ConversationDictationCallerAudioVerdicts({ prefs.getString(it, null) }, { _, _ -> })
     return conversationDictationProviders(services + activities + keyboards).map { provider ->
+        val offlineInstallation =
+            if (provider.packageName == OFFLINE_SPEECH_TO_TEXT_PACKAGE) pm.verifiedOfflineSpeechProvider() else null
         provider.copy(
             choices =
                 provider.choices.map { choice ->
                     choice.copy(
+                        offlineInstallation = offlineInstallation?.takeIf { it.versionCode == choice.versionCode },
                         callerAudio =
                             choice.service?.let { verdicts.recorded(it, choice.versionCode) }
                                 ?: ConversationDictationCallerAudioRequirement.Unknown,

@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.os.SystemClock
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
@@ -82,6 +84,7 @@ internal class AppPerformanceTrace(
         val tracked = switchingAccounts && host.activeAccountRef != null
         val performance =
             if (tracked) {
+                InteractionPerformance.begin(PerformanceInteraction.ACCOUNT_SWITCH)
                 PerformanceDiagnostics.begin(PerformanceOperation.ACCOUNT_SWITCH)
             } else {
                 null
@@ -181,6 +184,8 @@ internal class AppPerformanceTrace(
         val trace = pendingAccountSwitchTrace ?: return
         if (trace.accountRef != accountRef) return
         pendingAccountSwitchTrace = null
+        // The chat list drew two Choreographer callbacks ago, so its frame precedes the current one.
+        InteractionPerformance.usefulFrame(PerformanceInteraction.ACCOUNT_SWITCH, previousFrame = true)
         val elapsedMs = (SystemClock.elapsedRealtime() - trace.startedAtMs).coerceAtLeast(0L)
         recordAccountSwitchPerformance(trace.performance, "first-local-frame", elapsedMs, rowCount)
         appStateDebug { "account-switch first-local-frame +${elapsedMs}ms rows=$rowCount" }

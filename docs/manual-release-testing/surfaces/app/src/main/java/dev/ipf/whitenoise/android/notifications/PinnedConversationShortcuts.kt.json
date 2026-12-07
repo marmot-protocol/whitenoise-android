@@ -27,6 +27,14 @@
           "SYS-012",
           "STB-006"
         ]
+      },
+      {
+        "surface": "Pinned shortcut removal keeps a pin enabled for retry until its label is replaced: fun removeRevokedGroup(",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/PinnedConversationShortcuts.kt",
+        "anchor": "fun removeRevokedGroup(",
+        "test_ids": [
+          "SYS-012"
+        ]
       }
     ]
   },

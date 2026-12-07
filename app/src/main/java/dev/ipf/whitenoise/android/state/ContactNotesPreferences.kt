@@ -8,7 +8,7 @@ import java.util.Locale
  * pubkey. These are user-authored UI preferences, not cached protocol data.
  */
 internal object ContactNotesPreferences {
-    private const val KeyPrefix = "contact_notes:"
+    const val KeyPrefix = "contact_notes:"
 
     /** Rejects incomplete ownership and combines a length-prefixed account scope with a normalized contact key. */
     fun preferenceKey(
@@ -69,7 +69,7 @@ internal object ContactNotesPreferences {
     }
 
     /** Removes outer whitespace while preserving internal lines; empty notes remove the local override. */
-    private fun normalizedNotes(notes: String?): String? =
+    fun normalizedNotes(notes: String?): String? =
         notes
             ?.trim()
             ?.takeIf { it.isNotEmpty() }

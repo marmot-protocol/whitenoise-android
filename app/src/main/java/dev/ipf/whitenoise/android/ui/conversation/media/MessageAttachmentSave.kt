@@ -8,7 +8,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Saves every accepted attachment under its protocol index; one failure does not stop the rest. */
+/**
+ * Saves every accepted attachment under its protocol index; one failure does not stop the rest. Retiring the
+ * conversation's account cancels the batch, removing an entry still being written and keeping completed saves.
+ */
 internal suspend fun saveMessageMediaAttachments(
     context: Context,
     controller: ConversationController,
@@ -16,37 +19,39 @@ internal suspend fun saveMessageMediaAttachments(
     attachments: List<IndexedAttachment>,
     mine: Boolean,
     documentSaveFallback: DocumentSaveFallback? = null,
-): MessageAttachmentSaveSummary {
-    var savedCount = 0
-    var firstFailure: Throwable? = null
-    val saveContext =
-        MessageAttachmentSaveContext(
-            androidContext = context,
-            controller = controller,
-            messageIdHex = messageIdHex,
-            mine = mine,
-            documentSaveFallback = documentSaveFallback,
+): MessageAttachmentSaveSummary =
+    trackAttachmentSave(controller.conversationAccountRef) {
+        var savedCount = 0
+        var firstFailure: Throwable? = null
+        val saveContext =
+            MessageAttachmentSaveContext(
+                androidContext = context,
+                controller = controller,
+                messageIdHex = messageIdHex,
+                mine = mine,
+                documentSaveFallback = documentSaveFallback,
+                requireOwner = controller.attachmentExportOwnerCheck(),
+            )
+        attachments.forEach { (attachmentIndex, reference) ->
+            val result =
+                runCatching<Boolean> {
+                    saveMessageMediaAttachment(saveContext, attachmentIndex, reference)
+                }.mapCatching { saved ->
+                    check(saved) { "MediaStore save returned false" }
+                    true
+                }.onFailure {
+                    it.rethrowParentCancellation()
+                }
+            val saved = result.getOrDefault(false)
+            if (saved) savedCount += 1
+            if (!saved && firstFailure == null) firstFailure = result.exceptionOrNull()
+        }
+        MessageAttachmentSaveSummary(
+            savedCount = savedCount,
+            totalCount = attachments.size,
+            firstFailure = firstFailure,
         )
-    attachments.forEach { (attachmentIndex, reference) ->
-        val result =
-            runCatching<Boolean> {
-                saveMessageMediaAttachment(saveContext, attachmentIndex, reference)
-            }.mapCatching { saved ->
-                check(saved) { "MediaStore save returned false" }
-                true
-            }.onFailure {
-                it.rethrowParentCancellation()
-            }
-        val saved = result.getOrDefault(false)
-        if (saved) savedCount += 1
-        if (!saved && firstFailure == null) firstFailure = result.exceptionOrNull()
     }
-    return MessageAttachmentSaveSummary(
-        savedCount = savedCount,
-        totalCount = attachments.size,
-        firstFailure = firstFailure,
-    )
-}
 
 internal fun Throwable.rethrowParentCancellation() {
     when (this) {
@@ -61,6 +66,7 @@ private data class MessageAttachmentSaveContext(
     val messageIdHex: String,
     val mine: Boolean,
     val documentSaveFallback: DocumentSaveFallback?,
+    val requireOwner: () -> Unit,
 )
 
 private suspend fun saveMessageMediaAttachment(
@@ -68,6 +74,7 @@ private suspend fun saveMessageMediaAttachment(
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
 ): Boolean {
+    context.requireOwner()
     val resolvedReference =
         if (context.mine) {
             reference
@@ -108,6 +115,7 @@ private suspend fun saveMessageVideoAttachment(
                     source = file,
                     fileName = reference.fileName,
                     mediaType = reference.mediaType,
+                    beforePublish = context.requireOwner,
                 )
             }
         }
@@ -136,6 +144,7 @@ private suspend fun saveMessageImageAttachment(
                 source = source,
                 fileName = reference.fileName,
                 mediaType = reference.mediaType,
+                beforePublish = context.requireOwner,
             )
         }
     }
@@ -173,5 +182,6 @@ private suspend fun saveMessageDocumentAttachment(
         fileName = reference.fileName,
         mediaType = reference.mediaType,
         fallback = context.documentSaveFallback,
+        beforePublish = context.requireOwner,
     )
 }

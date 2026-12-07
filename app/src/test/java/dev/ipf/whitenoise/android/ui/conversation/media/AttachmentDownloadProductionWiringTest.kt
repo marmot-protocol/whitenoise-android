@@ -9,8 +9,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
+/**
+ * Attachment download wiring that no behavior test drives yet. Behavior tests own the rest:
+ * `VideoCacheAvailabilityTest` and `VideoTileCacheProbeReadinessTest` (video cache probing), `DownloadNeverOpensTest`
+ * and `ConversationVoiceDownloadAnchorScreenshotTest` (image and voice download promotion), `MediaTileLifecycleTest`
+ * (the opening label), `MediaDownloadHostRegressionTest` and `CachedAttachmentPlaintextBoundedReadTest` (read
+ * budgets), and `MediaImageBubbleLatencyTest` (durable source leases).
+ */
 class AttachmentDownloadProductionWiringTest {
-    /** Both epoch probing and retained-file disk validation must finish before returning to Main. */
+    /** Retained-file disk validation runs inside the cache probe's IO context, before returning to Main. */
     @Test
     fun videoCacheEffectValidatesRetainedFilesOnIo() {
         val effect =
@@ -20,15 +27,9 @@ class AttachmentDownloadProductionWiringTest {
                 .normalized()
 
         assertTrue(
-            "The cache probe and retained-file validation must share the IO context",
-            "val (file, retained) = withContext(Dispatchers.IO) { " +
-                "val probed = probe(context, messageIdHex, attachmentIndex, reference)" in effect,
-        )
-        assertTrue("probe: VideoAttachmentCacheProbe = ::cachedVideoAttachmentFile" in effect)
-        assertTrue(
-            "Retained-file validation must run before IO exits and Compose state is published",
-            "probed to validatedAttachmentCacheFile(expectedFile) }" in effect &&
-                "publishVideoAttachmentCacheProbe(cachedFile, expectedFile, file ?: retained)" in effect,
+            "Retained-file validation must run before IO exits",
+            "withContext(Dispatchers.IO) { val probed = probe(context, messageIdHex, attachmentIndex, reference) " +
+                "probed to validatedAttachmentCacheFile(expectedFile) }" in effect,
         )
     }
 
@@ -61,9 +62,8 @@ class AttachmentDownloadProductionWiringTest {
     }
 
     /**
-     * Verifies every visual-media tap on an attachment that is not on the device promotes an in-place download that
-     * never opens it, and that each surface restores a download MDK still holds parked for storage when its chat is
-     * reopened.
+     * Video taps promote their download, image intents survive a sourceEpoch upgrade, and each surface
+     * restores only the reader's own download that MDK still holds parked for storage when its chat is reopened.
      */
     @Test
     fun visibleMediaPromotesAnAutomaticTransferWhenTheUserTapsIt() {
@@ -71,38 +71,20 @@ class AttachmentDownloadProductionWiringTest {
         val video = mediaVideoSources().normalized()
         val voice = source("MediaVoice.kt").normalized()
 
-        // The image surfaces share one holder, so each wiring call appears once there and both composables call it.
-        assertEquals(1, occurrences(image, "afterInteractiveRequest()"))
-        val imageSource = source("MediaImageBubbles.kt")
-        val bubble = imageSource.functionBody("MediaImageBubble")
-        val tile = imageSource.functionBody("MediaImageGridTile")
-        assertTrue("rememberImageLoadState(" in bubble)
-        assertTrue("rememberImageLoadState(" in tile)
-        // Each surface keeps its own failure log line and an intent identity that a sourceEpoch upgrade cannot reset.
-        assertTrue("failureLogTag = \"MediaImageBubble\"" in bubble)
-        assertTrue("failureLogMessage = \"image_auto_download_failed\"" in bubble)
+        val bubble = source("MediaImageBubbles.kt").functionBody("MediaImageBubble")
         assertTrue("intentIdentity = \"\$key#\$attachmentIndex\"" in bubble)
         assertTrue("decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch)" in bubble)
-        assertTrue("failureLogTag = \"MediaImageGridTile\"" in tile)
-        assertTrue("failureLogMessage = \"image_tile_auto_download_failed\"" in tile)
+        val tile = source("MediaImageBubbles.kt").functionBody("MediaImageGridTile")
         assertTrue("intentIdentity = \"\$messageIdHex#\$attachmentIndex\"" in tile)
         assertEquals(4, occurrences(video, "afterInteractiveRequest()"))
-        assertEquals(1, occurrences(voice, "afterInteractiveRequest()"))
-        assertEquals(1, occurrences(image, "persistedAttachmentDownloadEffect("))
-        // Reopening a chat restores a download MDK still holds parked for storage, once per surface.
+        assertEquals(2, occurrences(video, "persistedAttachmentDownloadEffect("))
         assertEquals(1, occurrences(image, "restoreParkedDownloadOnEntry("))
         assertEquals(2, occurrences(video, "restoreParkedDownloadOnEntry("))
         assertEquals(1, occurrences(voice, "restoreParkedDownloadOnEntry("))
-        // Only the reader's own download is restored, so an automatic one never becomes an explicit request.
         val readerPark = "parkedByReader = failed && storageFailed && materializationIntent.readerRequested,"
         assertEquals(1, occurrences(image, readerPark))
         assertEquals(2, occurrences(video, readerPark))
         assertEquals(1, occurrences(voice, readerPark))
-        assertEquals(2, occurrences(video, "persistedAttachmentDownloadEffect("))
-        assertEquals(1, occurrences(voice, "persistedAttachmentDownloadEffect("))
-        assertTrue(occurrences(image, "requestAttachmentDownload(") >= 5)
-        assertTrue(occurrences(video, "requestAttachmentDownload(") >= 2)
-        assertTrue(occurrences(voice, "requestAttachmentDownload(") >= 3)
     }
 
     @Test
@@ -119,10 +101,7 @@ class AttachmentDownloadProductionWiringTest {
         assertEquals(1, occurrences(voice, "afterProducerCancellation("))
     }
 
-    /**
-     * Reading an image already on the device announces opening and keeps its accessible viewer action, while a
-     * download in progress announces downloading and offers no open.
-     */
+    /** Only an image already on the device keeps its accessible viewer action; a download offers no open. */
     @Test
     fun clickableImageLoadingProgressHasAnAccessibleName() {
         val image = source("MediaImageBubbles.kt").normalized()
@@ -165,39 +144,24 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue("appState.present(couldntLoadMessage)" in file)
     }
 
-    /** Guards foreground enqueueing, source single-flight, budgeted byte reads, and terminal durable cleanup wiring. */
+    /** Interactive downloads enqueue durable work through one acquisition owner; terminal failure clears priority. */
     @Test
     fun everyInteractiveControllerDownloadHasDurableTerminalCleanup() {
         val controller = conversationControllerSource().normalized()
         val presentation = projectSource("state/ConversationAttachmentPresentation.kt").normalized()
-        val sourceController = projectSource("state/AttachmentControllerCache.kt").normalized()
-        val appState = projectSource("state/AppState.kt").normalized()
         val worker = projectSource("state/AttachmentDownloadWorker.kt").normalized()
 
         assertTrue("attachmentPresentation.requestAttachmentTransfer(" in controller)
         assertTrue("attachmentPresentation.downloadAttachment(" in controller)
         assertTrue("appState.enqueueAttachmentDownload(request, priority)" in presentation)
-        assertTrue("return appState.downloadAttachmentPlaintext(" in presentation)
         val resolver = projectSource("state/AttachmentPlaintextResolver.kt").normalized()
         val byteDownload =
             resolver
                 .substringAfter("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(")
                 .substringBefore("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(")
-        assertTrue(
-            "Every byte-returning consumer must pass through the native-aware source resolver",
-            "downloadAttachmentPlaintextSource(" in byteDownload && ".use" in byteDownload,
-        )
-        assertFalse("downloadMedia(" in byteDownload)
-        assertTrue(
-            "A byte-returning read must hand its budget to the native open, so an oversized body is never copied",
-            "nativeReadBudget = maxBytes" in byteDownload,
-        )
-        assertFalse(
-            "Both native opens in the resolver must carry the caller's budget",
-            "::openNativeAttachment" in resolver || "openNativeAttachment(request)" in resolver,
-        )
+        assertFalse("Byte reads must not bypass the native-aware source resolver", "downloadMedia(" in byteDownload)
         val sourceDownload =
-            sourceController.substringAfter(
+            projectSource("state/AttachmentControllerCache.kt").substringAfter(
                 "internal suspend fun ConversationController.downloadAttachmentSource(",
             )
         assertTrue(
@@ -206,7 +170,8 @@ class AttachmentDownloadProductionWiringTest {
                 "memoizedAttachmentAcquisition(" in resolver,
         )
         val durableDownload =
-            appState
+            projectSource("state/AppState.kt")
+                .normalized()
                 .substringAfter("internal suspend fun downloadAttachmentForDurableWork(")
                 .substringBefore("suspend fun bootstrap()")
         assertTrue(
@@ -244,12 +209,8 @@ class AttachmentDownloadProductionWiringTest {
     /** The native draft, not a screen-owned URI list, owns unsent attachment bytes. */
     @Test
     fun conversationAttachmentDraftSurvivesScreenDisposal() {
-        val draftSource = projectSource("ui/conversation/ConversationMediaDraft.kt")
-
-        assertTrue(draftSource.contains("restorePersistedAttachments"))
-        assertTrue(draftSource.contains("stageGenericAttachment"))
         val disposal =
-            draftSource
+            projectSource("ui/conversation/ConversationMediaDraft.kt")
                 .substringAfter("fun dispose()")
                 .substringBefore("private suspend fun preparePhoto")
         assertFalse(
@@ -258,7 +219,7 @@ class AttachmentDownloadProductionWiringTest {
         )
     }
 
-    /** A cache-only image render reads host copies first, then MDK's retention, and never starts a transfer. */
+    /** A cache-only render tries host copies first, reads MDK's retention through the guarded helper, never fetches. */
     @Test
     fun cacheOnlyImageRenderFallsBackToMdkRetentionWithoutATransfer() {
         val local = source("MediaImageCacheMaterialization.kt").normalized().substringAfter("if (allowNetwork)")
@@ -271,10 +232,6 @@ class AttachmentDownloadProductionWiringTest {
                 .normalized()
                 .substringAfter("fun ConversationController.retainedNativeAttachmentBytes(")
                 .substringBefore("/** Reconcile presentation state")
-        assertTrue(
-            "the read must be a local open carrying the budget, so an oversized body is never copied",
-            "appState.openNativeAttachment(request, maxBytes)" in read,
-        )
         assertTrue("the read must go through the guarded off-main helper", "readRetainedAttachmentBytes(" in read)
         val transferStarts = listOf("downloadAttachment", "acquireNativeAttachment", "enqueue", "requestAttachment")
         assertFalse("a cache-only read must never start a transfer", transferStarts.any { it in read })

@@ -30,8 +30,11 @@ reproduction run automatically before publishing a `v*` GitHub Release.
 | **Android Zapstore - PUBLIC Publication** | Publish the reviewed APK and listing publicly. This has no private/internal track. | Separate manual dispatch, version-specific typed confirmation, and `zapstore-production` approval |
 | **Android Zapstore - PUBLIC Legacy App Deletion** | One-time NIP-09 deletion of the retired `org.parres.whitenoise` listing and its two releases/assets. It cannot target the current app. | Exact app-specific typed confirmation and `zapstore-production` approval |
 
-All signing and store workflows run from `master`. Keep required reviewers and the
-`master` branch restriction enabled on all three environments, and keep the tag
+All production signing and store workflows run from `master`. Keep required reviewers and the
+`master` branch restriction enabled on all three environments. The staging signer
+lives in the separate `android-staging-signing` environment, restricted to `develop`
+without required reviewers so the nightly build runs unattended. Do not store it as
+a repository secret, which every branch can read. Keep the tag
 protection rulesets enabled on `staging/*`, `v*`, and `android-v*`. Never give an
 automatic build, tag, or internal distribution workflow access to the Zapstore
 signing environment. Do not add a `workflow_run`, push, or tag trigger to the

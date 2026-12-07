@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
@@ -16,6 +17,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -29,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -355,6 +358,81 @@ class MediaDownloadHostRegressionTest {
             assertNull(withContext(Dispatchers.IO) { fixture.disk.get(request.cacheKey()) })
         }
 
+    /**
+     * A fetch of either priority reads the native snapshot only before its demand and never polls it while the
+     * transfer runs. An interactive demand's own admission check reads it once more on each side of its request.
+     */
+    @Test
+    fun fetchReadsTheNativeSnapshotOnceBeforeItsDemand() =
+        runTest(dispatcher) {
+            val automatic = AttachmentDownloadPriority.Automatic
+            assertEquals(listOf(0), demandsAtEachSnapshot(fixture, automatic) { download(0, automatic) })
+            val interactive = AttachmentDownloadPriority.Interactive
+            assertEquals(listOf(0, 0, 1), demandsAtEachSnapshot(fixture, interactive) { download(1, interactive) })
+        }
+
+    /** A production fetch records its request, the native pre-demand snapshot and each later transfer update. */
+    @Test
+    fun productionFetchRecordsItsRequestAndNativeTransferUpdates() =
+        runTest(dispatcher) {
+            PerformanceDiagnostics.stop()
+            assumeTrue(PerformanceDiagnostics.start().active)
+            try {
+                val fetched = async { download(0) }
+                val call = fixture.entered.receive()
+                call.observed.await()
+                call.succeed(bytes(call.reference.fileName))
+                fetched.await()
+
+                val phases =
+                    PerformanceDiagnostics
+                        .exportLines()
+                        .filter { " op=attachment_fetch " in it }
+                        .map { line ->
+                            line.substringAfter(" phase=").substringBefore(' ') +
+                                line.substringAfter(" attachment_state=", "").let { if (it.isEmpty()) "" else ":$it" }
+                        }
+                // The pre-demand snapshot and the feed's opening snapshot each report the state they read.
+                assertEquals(
+                    listOf(
+                        "attachment_requested",
+                        "attachment_memory_lookup",
+                        "attachment_disk_lookup",
+                        "attachment_acquisition_start",
+                        "attachment_native_snapshot",
+                        "attachment_transfer_update:not_requested",
+                        "attachment_transfer_update:not_requested",
+                        "attachment_native_demand",
+                        "attachment_transfer_update:downloading",
+                        "attachment_transfer_update:ready",
+                        "attachment_plaintext_ready",
+                    ),
+                    phases,
+                )
+            } finally {
+                PerformanceDiagnostics.stop()
+            }
+        }
+
+    /** Session teardown stops observing in-flight fetches of either priority without cancelling their native jobs. */
+    @Test
+    fun sessionTeardownLeavesTheNativeJobRunning() =
+        runTest(dispatcher) {
+            val automatic = async { runCatching { download(0) } }
+            val automaticCall = fixture.entered.receive()
+            automaticCall.observed.await()
+            val interactive = async { runCatching { download(1, AttachmentDownloadPriority.Interactive) } }
+            val interactiveCall = fixture.entered.receive()
+            interactiveCall.observed.await()
+
+            fixture.state.downloads.cancelAll()
+
+            listOf(automatic, interactive).forEach {
+                assertTrue(it.await().exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            }
+            assertFalse("teardown cancelled a native job", fixture.cancellationObserved.isCompleted)
+        }
+
     /** Timeout and integrity failures terminate once, leave both caches empty, and allow a later explicit retry. */
     @Test
     fun failedNativeOperationDoesNotPublishOrLoopBeforeAnExplicitRetry() =
@@ -621,4 +699,23 @@ class MediaDownloadHostRegressionTest {
         /** A small explicit budget keeps the boundary tests fast while exercising the production read path. */
         const val SMALL_BUDGET_BYTES = 4 * 1024
     }
+}
+
+/** Runs [fetch] to completion through [fixture] and returns [priority]'s demand count at each native snapshot read. */
+private suspend fun TestScope.demandsAtEachSnapshot(
+    fixture: MediaDownloadIntegrationFixture,
+    priority: AttachmentDownloadPriority,
+    fetch: suspend () -> Unit,
+): List<Int> {
+    val demands =
+        if (priority == AttachmentDownloadPriority.Automatic) fixture.automaticDemands else fixture.explicitDemands
+    val counts = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    fixture.onNativeSnapshot = { counts += demands.get() }
+    val fetched = async { fetch() }
+    val call = fixture.entered.receive()
+    call.observed.await()
+    call.succeed(ByteArray(1024) { it.toByte() })
+    fetched.await()
+    fixture.onNativeSnapshot = {}
+    return counts.toList()
 }

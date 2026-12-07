@@ -5,6 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.NetworkType
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
@@ -363,28 +366,26 @@ class DurableAutomaticAttachmentAdmissionTest {
     /** A settle timeout's in-flight check and its refresh share one lock, so concurrent timeouts start one. */
     @Test
     fun aSettleTimeoutChecksAndStartsItsRefreshUnderOneLock() {
-        val source =
-            listOf(
-                java.io.File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-                java.io.File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            ).first(java.io.File::isFile).readText()
-        val timeout = source.substringAfter("private fun refreshAfterSettleTimeout()").substringBefore("\n    }\n")
-        assertTrue("the check holds the refresh lock", "synchronized(permissionRefreshLock)" in timeout)
-        val refresh =
-            source
-                .substringAfter("private fun refreshNativeAttachmentPermissions(", missingDelimiterValue = "")
-                .substringBefore("\n    }\n", missingDelimiterValue = "")
-        val lock =
-            refresh
-                .substringAfter("synchronized(permissionRefreshLock) {", missingDelimiterValue = "")
-                .substringBefore("\n        }", missingDelimiterValue = "")
+        val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppAttachmentPermissionRefresh.kt")
+
+        fun lockedBody(functionName: String): String {
+            val body = source.functionBody(functionName)
+            val lockStart = body.indexOf("synchronized(permissionRefreshLock) {")
+            assertTrue("$functionName holds the permission refresh lock", lockStart >= 0)
+            return body.kotlinBlockFrom(body.indexOf('{', lockStart), "$functionName lock")
+        }
+
+        val timeout = lockedBody("refreshAfterSettleTimeout")
+        assertTrue("the in-flight check holds the lock", "permissions.refreshInFlight(currentRuntime())" in timeout)
+        assertTrue("the refresh starts under the lock", "refreshPermissions(widenWaiting = false" in timeout)
+        val lock = lockedBody("refreshPermissions")
         assertTrue(
             "the refresh invalidates under the same lock",
-            "nativeAttachmentPermissions.invalidate(runtime)" in lock,
+            "permissions.invalidate(runtime)" in lock,
         )
         assertTrue(
             "a network refresh begins under the same lock",
-            "nativeAttachmentPermissions.beginNetworkRefresh(" in lock,
+            "permissions.beginNetworkRefresh(" in lock,
         )
     }
 
@@ -530,11 +531,7 @@ class DurableAutomaticAttachmentAdmissionTest {
     }
 
     /** The fixture state's permission coordinator, which owns the approval wait. */
-    private fun permissions(): NativeAttachmentPermissions =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("nativeAttachmentPermissions")
-            .apply { isAccessible = true }
-            .get(fixture.state) as NativeAttachmentPermissions
+    private fun permissions(): NativeAttachmentPermissions = fixture.state.attachmentPermissionRefresh.permissions
 
     /** The fixture state's settings-commit lock, which a permission evaluation waits on. */
     private fun hostPreferenceCommits(): kotlinx.coroutines.sync.Mutex =
@@ -595,10 +592,7 @@ class DurableAutomaticAttachmentAdmissionTest {
 
     /** Asks for a coalesced network-triggered permission refresh, as a network callback does. */
     private fun requestNetworkRefresh() {
-        WhiteNoiseAppState::class.java
-            .getDeclaredMethod("requestNetworkPermissionRefresh")
-            .apply { isAccessible = true }
-            .invoke(fixture.state)
+        fixture.state.attachmentPermissionRefresh.requestNetworkPermissionRefresh()
     }
 
     /** The fixture's account, signed in, so the permission refresh applies an approval for it. */

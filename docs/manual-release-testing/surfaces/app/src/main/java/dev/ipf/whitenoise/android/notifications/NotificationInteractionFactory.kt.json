@@ -52,6 +52,22 @@
           "CHL-008",
           "NTF-042"
         ]
+      },
+      {
+        "surface": "quick-reaction picture chips on Android's conversation card react to the exact message and choice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationInteractionFactory.kt",
+        "anchor": "private fun reactionChipAction(",
+        "test_ids": [
+          "NTF-034"
+        ]
+      },
+      {
+        "surface": "Mark read requires unlock on a locked device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationInteractionFactory.kt",
+        "anchor": ".setAuthenticationRequired(true)",
+        "test_ids": [
+          "NTF-030"
+        ]
       }
     ]
   }

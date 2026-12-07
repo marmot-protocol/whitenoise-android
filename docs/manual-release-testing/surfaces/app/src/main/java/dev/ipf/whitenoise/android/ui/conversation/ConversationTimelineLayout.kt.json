@@ -15,7 +15,7 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineLayout.kt",
-        "surface": "Timeline content padding preserves the composer tail gap and adds measured floating dictation clearance",
+        "surface": "Timeline content padding preserves the composer tail gap while the floating dictation capsule overlays the transcript",
         "anchor": "bottom = CONVERSATION_TIMELINE_TAIL_GAP + foregroundOverlap",
         "test_ids": [
           "CON-032",

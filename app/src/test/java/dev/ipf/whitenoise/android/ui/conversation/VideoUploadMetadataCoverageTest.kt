@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.media.concat
 import dev.ipf.whitenoise.android.media.containsAscii
 import dev.ipf.whitenoise.android.media.cr3ShapedPhoto
 import dev.ipf.whitenoise.android.media.dvShapedVideo
-import dev.ipf.whitenoise.android.media.heicShapedImage
 import dev.ipf.whitenoise.android.media.isoBox
 import dev.ipf.whitenoise.android.media.m4aWithId3v1Tag
 import dev.ipf.whitenoise.android.media.matroskaRefusedBeforeTracks
@@ -341,9 +340,10 @@ class VideoUploadMetadataCoverageTest {
      * cannot clean is refused whatever its type when its content proves video (AVI and DV, even reported as generic
      * files, or an Ogg Theora reported as `audio/ogg`) or its streams cannot be read (a truncated WMA). TypeScript
      * reported as `video/mp2t`, Ogg Vorbis and Opus and an audio-only WMA reported as audio or as generic files, an
-     * audio-only MP4, and a Canon CR3 raw photo, an AVIF sequence and a HEIC image reported as generic files all
-     * arrive byte-for-byte. So do audio-only files with trailing bytes after a complete track list (an `.m4a` with a
-     * trailer or an ID3v1 tag, an audio WebM with stray bytes), which are refused only when reported as video.
+     * audio-only MP4, and a Canon CR3 raw photo and an AVIF sequence reported as generic files all arrive
+     * byte-for-byte. So do audio-only files with trailing bytes after a complete track list (an `.m4a` with a
+     * trailer or an ID3v1 tag, an audio WebM with stray bytes), which are refused only when reported as video. A
+     * HEIC still reported as a generic file goes to the image sanitizer (DocumentUploadPrivacyCoverageTest).
      */
     @Test
     fun filesPickerRoutesByContent() =
@@ -548,7 +548,6 @@ class VideoUploadMetadataCoverageTest {
             FilesCase("tape.bin", "application/octet-stream", dvShapedVideo(), null),
             FilesCase("IMG_0001.CR3", "application/octet-stream", cr3ShapedPhoto(), cr3ShapedPhoto()),
             FilesCase("sequence.avifs", "application/octet-stream", avifSequenceShaped(), avifSequenceShaped()),
-            FilesCase("photo.heic", "application/octet-stream", heicShapedImage(), heicShapedImage()),
         )
     }
 

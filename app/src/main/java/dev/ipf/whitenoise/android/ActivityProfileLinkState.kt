@@ -7,56 +7,18 @@ import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.savedstate.SavedStateRegistry
-import dev.ipf.whitenoise.android.core.PersonalInviteLink
 
-/** Holds the current profile link and saves only still-pending, valid personal invitations. */
+/** Holds the Activity's current profile or chat link until it settles. */
 internal class ActivityProfileLinkState {
-    private var link by mutableStateOf<PendingLink?>(null)
-    val payload: String? get() = link?.payload
-    val receivingAccount: String? get() = link?.receivingAccount
+    var payload by mutableStateOf<String?>(null)
+        private set
 
-    fun attach(registry: SavedStateRegistry) {
-        registry.consumeRestoredStateForKey(SAVED_STATE_KEY)?.let { saved ->
-            val pending = saved.getString(PAYLOAD_KEY)?.takeIf(::isValidInvite)
-            if (pending != null) link = PendingLink(pending, saved.getString(ACCOUNT_KEY))
-        }
-        registry.registerSavedStateProvider(SAVED_STATE_KEY) {
-            Bundle().apply {
-                link?.takeIf { isValidInvite(it.payload) }?.let { pendingLink ->
-                    putString(PAYLOAD_KEY, pendingLink.payload)
-                    putString(ACCOUNT_KEY, pendingLink.receivingAccount)
-                }
-            }
-        }
-    }
-
-    fun replace(
-        payload: String?,
-        activeAccount: String?,
-    ) {
-        link =
-            payload?.let {
-                val receivingAccount = activeAccount.takeIf { PersonalInviteLink.isInviteUrl(payload) }
-                PendingLink(payload, receivingAccount)
-            }
+    fun replace(payload: String?) {
+        this.payload = payload
     }
 
     fun handled(payload: String) {
-        if (link?.payload == payload) link = null
-    }
-
-    private data class PendingLink(
-        val payload: String,
-        val receivingAccount: String?,
-    )
-
-    private companion object {
-        const val SAVED_STATE_KEY = "activity_profile_link"
-        const val PAYLOAD_KEY = "pending_personal_invite"
-        const val ACCOUNT_KEY = "pending_personal_invite_account"
-
-        fun isValidInvite(payload: String): Boolean = PersonalInviteLink.npub(payload) != null
+        if (this.payload == payload) this.payload = null
     }
 }
 
@@ -69,18 +31,12 @@ internal class ProfileIntentData(
     restoring: Boolean,
     pendingLink: String? = null,
 ) {
-    private val isPersonalInvite = raw?.let(PersonalInviteLink::isInviteUrl) == true
     private val hasLink = raw != null
 
-    // Every link is one-shot. After recreation only saved pending state can represent it: the personal invitation, or
-    // the pending link, never the stored or launch intent, which may hold a link that settled or that a newer route or
-    // in-app link superseded and would discard a chooser restored since (#4186).
-    val payload =
-        when {
-            restoring && isPersonalInvite -> null
-            restoring -> pendingLink
-            else -> raw
-        }
+    // Every link is one-shot. After recreation only the saved pending link can represent it, never the stored or launch
+    // intent, which may hold a link that settled or that a newer route or in-app link superseded and would discard a
+    // chooser restored since (#4186).
+    val payload = if (restoring) pendingLink else raw
 
     /** Whether to clear the stored intent after routing, so Activity recreation cannot replay a one-shot route. */
     fun isOneShot(
@@ -93,7 +49,7 @@ internal class ProfileIntentData(
  * The intent an Activity routes on create: when it is recreated ([savedState] is non-null) with a saved [pendingLink]
  * that still waits to settle, that link as a fresh delivery, else the [stored] intent. After process death Android
  * hands back the task's launch intent, which may be an older link or notification tap that would otherwise replace
- * the newer link (#4186).
+ * the newer link (#4186). A stored intent whose extras cannot be read is dropped ([readableInboundIntent]).
  */
 internal fun restoredLaunchIntent(
     context: Context,
@@ -104,4 +60,4 @@ internal fun restoredLaunchIntent(
     pendingLink
         ?.takeIf { savedState != null }
         ?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it), context, MainActivity::class.java) }
-        ?: stored
+        ?: readableInboundIntent(stored)

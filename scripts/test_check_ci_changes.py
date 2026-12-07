@@ -52,6 +52,24 @@ def supplemental_campaigns(event, base, head):
 
 
 class CiChangesTest(unittest.TestCase):
+    def test_agent_guidance_and_adapters_keep_conservative_classification(self):
+        documentation = entry("README.md")
+        self.assertEqual("true", cli_outputs("pull_request", "", [], documentation)["docs_only"])
+        guidance = (
+            entry(".agents/skills/change-validation/SKILL.md"),
+            entry(".github/copilot-instructions.md"),
+            entry(".claude/skills", old="120000", new="120000"),
+            entry("README.md", new="100755"),
+            entry("unknown.txt"),
+        )
+        for raw in guidance:
+            for diff in (raw, documentation + raw):
+                with self.subTest(diff=diff):
+                    values = cli_outputs("pull_request", "merge-queue", [], diff)
+                    self.assertEqual("false", values["docs_only"])
+                    self.assertEqual("full", values["ci_mode"])
+        self.assertEqual("full", validation_mode("merge_group", "merge-queue", [], documentation))
+
     def test_native_build_inputs_keep_full_supplemental_and_tooling_validation(self):
         """Native build inputs keep full supplemental and tooling validation."""
         for path in ('native/media-decoder/media_decoder.cpp', 'native/media-decoder/lock.json',

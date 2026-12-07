@@ -49,11 +49,30 @@ grep -Fq 'workflow_dispatch:' "$build"
 reject '  pull_request:' "$build"
 reject '  push:' "$build"
 grep -Fq 'Resolve exact current internal PR head' "$build"
-grep -Fq "github.event_name == 'workflow_dispatch' ||" "$build"
+grep -Fq "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||" "$build"
 grep -Fq 'github.event.pull_request.head.repo.full_name == github.repository' "$build"
-grep -Fq 'Resolve exact candidate provenance and current PR' "$workflow"
-grep -Fq 'stable_pr=$(provenance_value "$stable" pr_number)' "$workflow"
-grep -Fq -- '--name pr-preview-isolated' "$workflow"
+# The PR, head and channels come from the builder's request job, which runs no
+# PR code, and never from provenance files written next to PR code.
+grep -Fq 'Bind candidates to the trusted request and current PR' "$workflow"
+grep -Fq 'checks: read' "$workflow"
+grep -Fq 'sparse-checkout: .github/scripts' "$workflow"
+grep -Fq 'python3 -I "$verifier" select-job "$RUNNER_TEMP/builder-jobs.jsonl" "$BUILD_RUN_ATTEMPT"' "$workflow"
+grep -Fq 'python3 -I "$verifier" verify "$RUNNER_TEMP/request-annotations.jsonl"' "$workflow"
+# No record, no signature: there is no fallback to candidate provenance.
+reject 'master-builder.yml' "$workflow"
+reject '|| status=$?' "$workflow"
+grep -Fq 'python3 -I .github/scripts/verify-pr-preview-request.py candidates "$BUILD_RUN_NUMBER" candidates' "$workflow"
+reject 'provenance_value' "$workflow"
+grep -Fq '    name: Resolve preview request' "$build"
+grep -Fq "printf '::%s title=%s::%s\\n' notice pr-preview-request \"\$record\"" "$build"
+grep -Fq '    needs: request' "$build"
+reject '::notice title=pr-preview-request' "$build"
+python3 .github/scripts/test-verify-pr-preview-request.py
+# The verifier finds each candidate by its build job's matrix name and upload name.
+grep -Fq '    name: Build untrusted preview candidates' "$build"
+grep -Fq '          name: pr-preview-${{ matrix.channel }}' "$build"
+grep -Fq 'BUILD_JOB = "Build untrusted preview candidates ({})"' .github/scripts/verify-pr-preview-request.py
+grep -Fq 'ARTIFACT = "pr-preview-{}"' .github/scripts/verify-pr-preview-request.py
 reject 'branches: [master]' "$build"
 grep -Fq 'Update PR description with preview links' "$workflow"
 grep -Fq '.github/scripts/update-pr-preview-links.js' "$workflow"
@@ -75,14 +94,14 @@ if grep -Eq '^[[:space:]]+HEAD_SHA: \$\{\{ github\.event\.workflow_run\.head_sha
   exit 1
 fi
 grep -Fq 'headSha.slice(0, 12)' .github/scripts/update-pr-preview-links.js
-grep -Fq 'ref: ${{ steps.resolve.outputs.head_sha }}' "$build"
+grep -Fq 'ref: ${{ needs.request.outputs.head_sha }}' "$build"
 grep -Fq 'restore missing preview links' "$build"
 grep -Fq -- '--min-sdk-version 34' .github/scripts/sign-pr-preview-candidates.sh
 grep -Fq 'cancel-in-progress: false' "$workflow"
 grep -Fq 'needs: prepare' "$workflow"
 grep -Fq 'group: android-pr-preview-publish-pr-${{ needs.prepare.outputs.pr_number }}' "$workflow"
 reject 'group: android-pr-preview-publish-${{ github.event.workflow_run.head_repository.full_name }}' "$workflow"
-grep -Fq '[[ "$stable_pr" == "$PR_NUMBER" && "$stable_sha" == "$HEAD_SHA" ]]' "$workflow"
+grep -Fq 'bound=$(printf '"'"'pr_number=%s\nhead_sha=%s\nchannels=%s'"'"' "$PR_NUMBER" "$HEAD_SHA" "$CHANNELS")' "$workflow"
 grep -Fq 'Verify signed previews' "$workflow"
 grep -Fq '.github/scripts/stage-signed-pr-preview-candidates.sh signed candidates signed-check' "$workflow"
 grep -Fq 'PR_PREVIEW_CERT_SHA256: ${{ secrets.PR_PREVIEW_CERT_SHA256 }}' "$workflow"
@@ -110,16 +129,31 @@ grep -Fq '.github/scripts/pr-preview-release-assets.sh prune' "$cleanup"
 grep -Fq '.github/scripts/pr-preview-release-assets.sh check-capacity "${channels[@]}"' "$workflow"
 bash .github/scripts/test-pr-preview-release-assets.sh
 
-# Both the pre-checkout prepare job and the post-checkout publish job must bind
-# artifact downloads explicitly to this repository. Without --repo, gh fails
-# before checkout with "not a git repository" and no preview links are posted.
-candidate_downloads=$(grep -Fc 'gh run download "$BUILD_RUN_ID"' "$workflow")
-scoped_candidate_downloads=$(grep -Fc 'gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY"' "$workflow")
-[[ "$candidate_downloads" -eq 4 ]]
-[[ "$scoped_candidate_downloads" -eq "$candidate_downloads" ]]
-[[ $(grep -Fc 'gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-stable' "$workflow") -eq 2 ]]
+# Candidates are downloaded by the immutable artifact IDs that prepare selected
+# for the triggering attempt, never by name: a rerun can leave several
+# same-named artifacts in one run.
+reject 'gh run download' "$workflow"
+# A retried publisher for a superseded builder attempt refuses in prepare and
+# again just before upload, so the newest attempt's APK stays published.
+[[ $(grep -Fc '[[ "$latest_attempt" == "$BUILD_RUN_ATTEMPT" ]] || {' "$workflow") -eq 2 ]]
+[[ $(grep -Fc 'BUILD_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}' "$workflow") -eq 2 ]]
+grep -Fq 'python3 -I "$verifier" select-artifacts "$RUNNER_TEMP/builder-jobs.jsonl"' "$workflow"
+grep -Fq '"$RUNNER_TEMP/builder-artifacts.jsonl" "$BUILD_RUN_ID" "$BUILD_RUN_ATTEMPT"' "$workflow"
+grep -Fq 'trusted/.github/scripts/download-pr-preview-candidates.sh "$artifacts" candidates' "$workflow"
+grep -Fq 'run: .github/scripts/download-pr-preview-candidates.sh "$ARTIFACTS" candidates' "$workflow"
+grep -Fq 'ARTIFACTS: ${{ needs.prepare.outputs.artifacts }}' "$workflow"
+grep -Fq 'actions/artifacts/${artifact%%:*}/zip' .github/scripts/download-pr-preview-candidates.sh
+grep -Fq 'python3 -I "$verifier" extract' .github/scripts/download-pr-preview-candidates.sh
+for selection in '' 'isolated=1:sha256:'"$(printf '0%.0s' {1..64})" 'stable=1:sha256:abc' \
+  'stable=1:sha256:'"$(printf '0%.0s' {1..64})"',debug=2:sha256:'"$(printf '0%.0s' {1..64})"; do
+  if GITHUB_REPOSITORY=example/example .github/scripts/download-pr-preview-candidates.sh "$selection" "$(mktemp -d)/c" 2>/dev/null; then
+    printf 'Candidate download accepted a malformed selection: %s\n' "$selection" >&2
+    exit 1
+  fi
+done
 # Stable remains the default; an explicitly requested isolated candidate is also signed and published.
-grep -Fq 'channel: ${{ fromJSON(inputs.include_isolated && '"'"'["stable","isolated"]'"'"' || '"'"'["stable"]'"'"') }}' "$build"
+grep -Fq 'channel: ${{ fromJSON(needs.request.outputs.channels) }}' "$build"
+grep -Fq "INCLUDE_ISOLATED: \${{ inputs.include_isolated && 'true' || 'false' }}" "$build"
 grep -Fq 'include_isolated:' "$build"
 
 # The public link must be a stable, per-PR APK asset and publication must fail

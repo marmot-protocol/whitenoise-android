@@ -186,7 +186,6 @@ class MainActivity : AppCompatActivity() {
         )
         notificationTapTokens = NotificationTapTokens.create(this)
         registerAmberSignerLauncher()
-        profileLinks.attach(savedStateRegistry)
         // After process death Android hands back the launch intent; route it only if its route was saved pending.
         val launch = intent.takeIf { launchReplay.attach(savedStateRegistry, savedInstanceState) }
         consumeIntent(
@@ -263,7 +262,7 @@ class MainActivity : AppCompatActivity() {
             }
             val notificationPending = inboundRouteOwnsForeground()
             SideEffect { syncHostReadiness(notificationPending) }
-            AppLockBackgroundSecureFlagRelease(appLockBackgroundSecureFlag) { state.appLock.screenVisible }
+            AppLockRecentsProtection(appLockBackgroundSecureFlag, state.appLock)
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
                 amoled = state.themeMode.isAmoled,
@@ -279,7 +278,6 @@ class MainActivity : AppCompatActivity() {
                         warmResumeTraceToken = warmResumeTraceToken,
                         warmResumeEpoch = warmResumeEpoch,
                         inboundProfilePayload = profileLinks.payload,
-                        personalInviteAccountRef = profileLinks.receivingAccount,
                         onProfilePayloadHandled = profileLinks::handled,
                         inboundNotificationTarget = inboundNotificationTarget,
                         inboundNotificationRequestId = inboundNotificationRequestId,
@@ -477,7 +475,7 @@ class MainActivity : AppCompatActivity() {
             appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
-        if (hasNewRoute) profileLinks.replace(routing.profilePayload, appState.activeAccountRef)
+        if (hasNewRoute) profileLinks.replace(routing.profilePayload)
         inboundShareRequest = routing.shareRequest
     }
 
@@ -573,7 +571,7 @@ class MainActivity : AppCompatActivity() {
         if (
             BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS &&
             intent.action != NotificationNavigation.ACTION_OPEN &&
-            intent.getBooleanExtra(BENCHMARK_RECREATE_ACTIVITY_EXTRA, false)
+            readableInboundIntent(intent)?.getBooleanExtra(BENCHMARK_RECREATE_ACTIVITY_EXTRA, false) == true
         ) {
             setIntent(Intent(this, MainActivity::class.java))
             recreate()
@@ -581,7 +579,7 @@ class MainActivity : AppCompatActivity() {
         }
         setIntent(intent)
         consumeIntent(
-            intent,
+            readableInboundIntent(intent),
             lifecycleClass = notificationTapLifecycle(warmResumeLifecycleClass, deliveredToRunningActivity = true),
             deliveredToRunningActivity = true,
         )

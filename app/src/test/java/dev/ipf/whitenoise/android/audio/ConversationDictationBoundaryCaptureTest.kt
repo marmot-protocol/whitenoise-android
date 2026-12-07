@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
+import android.content.ComponentName
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,6 +18,56 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationBoundaryCaptureTest {
+    /** Retiring an allocated generation before listening leaves the pending audio available for its successor. */
+    @Test
+    fun retiringUnstartedSessionReleasesStreamWithoutDiscardingPendingAudio() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clock = ConversationDictationCallerAudioTest.FakeElapsedRealtime()
+        val device = ConversationDictationCallerAudioTest.QuietGapCaptureDevice(clock)
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 10L)
+        assertTrue(buffer.append(byteArrayOf(1, 0, 2, 0), 4, hasSpeech = true))
+        buffer.finish()
+        val capture = ConversationDictationCallerAudio(device, buffer, elapsedRealtime = clock::now)
+        try {
+            for (cancelFirst in listOf(false, true)) {
+                val stream = checkNotNull(capture.openProviderStream())
+                val session =
+                    AndroidConversationDictationPlatformSession(
+                        context,
+                        ComponentName(context.packageName, "TestRecognitionService"),
+                        stream,
+                        object : ConversationDictationRecognitionListener {
+                            override fun onReady() = Unit
+
+                            override fun onEndOfSpeech() = Unit
+
+                            override fun onResult(transcript: String?) = Unit
+
+                            override fun onError(error: ConversationDictationFailure) = Unit
+                        },
+                        waitForProvider = true,
+                        providerIsCurrent = { true },
+                    )
+                try {
+                    if (cancelFirst) {
+                        session.cancel()
+                        val successor = checkNotNull(capture.openProviderStream())
+                        successor.cancel()
+                        successor.closeProviderEnd()
+                    }
+                } finally {
+                    session.destroy()
+                }
+                val successor = checkNotNull(capture.openProviderStream())
+                successor.cancel()
+                successor.closeProviderEnd()
+                assertEquals(4, buffer.bufferedBytes)
+            }
+        } finally {
+            capture.discard {}
+        }
+    }
+
     /** Stop after a quiet boundary includes the native drain in the same contextual provider request. */
     @Test
     fun finishJustAfterQuietBoundaryFeedsOneContextualRequestIncludingNativeDrain() {

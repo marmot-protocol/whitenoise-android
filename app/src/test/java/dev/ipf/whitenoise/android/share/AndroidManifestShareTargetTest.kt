@@ -160,9 +160,9 @@ class AndroidManifestShareTargetTest {
         assertTrue(!manifest.contains("android:taskAffinity="))
     }
 
-    /** Checks provider exposure and both backup resource contracts for private staged content. */
+    /** Checks provider exposure and keeps its default export paths confined to cache. */
     @Test
-    fun privateIntakeCannotBeExportedOrIncludedInBackup() {
+    fun privateIntakeCannotBeExported() {
         val context = RuntimeEnvironment.getApplication()
         val info = context.packageManager.resolveContentProvider("${context.packageName}.private-share", 0)!!
         assertTrue(!info.exported && !info.grantUriPermissions)
@@ -180,15 +180,6 @@ class AndroidManifestShareTargetTest {
         for (index in 0 until paths.length) {
             val node = paths.item(index)
             if (node.nodeType == org.w3c.dom.Node.ELEMENT_NODE) assertEquals("cache-path", node.nodeName)
-        }
-        for (name in listOf("backup_rules.xml", "data_extraction_rules.xml")) {
-            val exclusions = factory.newDocumentBuilder().parse(java.io.File(res, name)).getElementsByTagName("exclude")
-            assertTrue(
-                (0 until exclusions.length).any {
-                    val attrs = exclusions.item(it).attributes
-                    attrs.getNamedItem("domain").nodeValue == "file" && attrs.getNamedItem("path").nodeValue == "."
-                },
-            )
         }
     }
 

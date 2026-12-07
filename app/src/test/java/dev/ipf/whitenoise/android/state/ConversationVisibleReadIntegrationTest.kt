@@ -192,6 +192,28 @@ internal class ConversationVisibleReadIntegrationTest : ConversationVisibleReadT
             }
         }
 
+    /** A muted chat's visible read clears its chat-list attention too, since mute only silences alerts (#1251). */
+    @Test
+    fun mutedChatVisibleReadStillClearsTheChatListRow() =
+        runBlocking {
+            val reminder = reminderRow().copy(muted = true)
+            val read = reminder.copy(manuallyMarkedUnread = false, hasUnread = false)
+            val fixture = fixture(reminder) { read }
+            try {
+                fixture.bootstrap()
+                val chats = attachChats(fixture.appState, reminder)
+                chats.setChatListVisible(false)
+                controller(fixture.appState, reminder).markReadUpTo(MESSAGE_ID)
+                chats.setChatListVisible(true)
+                val returned = chats.items.single().projection!!
+                assertEquals(1, fixture.markReadCalls.get())
+                assertFalse(returned.manuallyMarkedUnread)
+                assertFalse(returned.hasUnread)
+            } finally {
+                closeFixture(fixture)
+            }
+        }
+
     /** Verifies the first failed acknowledgement of a stored watermark can be retried during the same visit. */
     @Test
     fun failedFirstVisibleReadCanRetryTheSavedWatermark() =

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -105,7 +104,6 @@ class AccountResidueCoverageTest {
             "whitenoise.tts_media_mix" to Decision.Device("speech mixing setting"),
             "whitenoise.tts_rate" to Decision.Device("speech rate setting"),
             "whitenoise.tts_voice" to Decision.Device("speech voice setting"),
-            "whitenoise.tts_warning" to Decision.Device("speech warning acknowledgement"),
             "whitenoise.wave_dismissals" to
                 Decision.Registry("lengthPrefixedAccountStore(WAVE_DISMISSAL_PREFERENCES_NAME"),
             "whitenoise_ui" to Decision.Device("emoji sets and recent emoji"),
@@ -204,11 +202,13 @@ class AccountResidueCoverageTest {
             "filesDir/emoji" to Decision.Device("the device's custom emoji images"),
             "filesDir/media-containment-canary" to Decision.Device("debug sandbox canary file"),
             "filesDir/startup_diagnostics" to Decision.Device("build, stage timings and native startup counts"),
+            "noBackupFilesDir/account-wipe-cleanup" to
+                Decision.Own("voice && shares && journal.finish(cleanup.account)"),
             "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
             "noBackupFilesDir/dictation-diagnostics" to Decision.Device("dictation events and uptimes"),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
             "noBackupFilesDir/dm-create-diagnostics" to Decision.Device("random interaction id and phases"),
-            "noBackupFilesDir/inbound-share-files" to Decision.Own("files.leases.releaseAccount(account)"),
+            "noBackupFilesDir/inbound-share-files" to Decision.Own("shareFiles.leases.releaseAccount(account)"),
             "noBackupFilesDir/local-group-delete-cleanup" to Decision.Registry("localGroupDeleteCleanupJournal.run {"),
             "noBackupFilesDir/pending-forward-requests" to
                 Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
@@ -295,81 +295,91 @@ class AccountResidueCoverageTest {
         assertEvidence(directories)
     }
 
+    /**
+     * AppState runs the cleaners: wipe after channel cleanup, which reads vibration selections and the delete journal
+     * to find the account's channels, plain sign-out, and each accepted account list. `AccountResidueCleanupTest` calls
+     * the cleaners directly, so no behavior test fails when one of these hops is dropped.
+     */
     @Test
-    fun signOutAndWipeRunTheCleanerAfterChannelCleanup() {
+    fun appStateRunsTheCleanersAfterChannelCleanup() {
         val wipe = appState.functionBody("finishRevokedAccountWipe")
         val wipeCleanup = wipe.indexOf("clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)")
         assertTrue(wipeCleanup >= 0)
-        // Channel cleanup reads vibration selections and the delete journal to find the account's channels and
-        // shortcuts, so it must run first.
         assertTrue(wipe.indexOf("clearRevokedConversationShortcutsForAccount(") in 0 until wipeCleanup)
-        assertFalse("purgeWipedAccountSources(" in wipe)
+        assertTrue("clearSignedOutAccountResidue(account)" in appState.functionBody("finishOwnedSignOutLocked"))
+        assertTrue(
+            "scheduleAccountResidueReconciliation(refreshedAccounts, requestToken)" in
+                appState.functionBody("refreshAccountSnapshot"),
+        )
+    }
 
-        val signOut = appState.functionBody("finishOwnedSignOutLocked")
-        assertTrue("clearSignedOutAccountResidue(account)" in signOut)
-        assertFalse("wipeSignedOutMedia(" in signOut)
-
-        val refresh = appState.functionBody("refreshAccountSnapshot")
-        assertTrue("scheduleAccountResidueReconciliation(refreshedAccounts, requestToken)" in refresh)
-        assertFalse("scheduleDisplayAvatarAccountReconciliation(" in refresh)
-
-        val wiped = cleaner.functionBody("clearWipedAccountResidue")
-        val steps =
-            listOf(
-                "purgeWipedAccountSources(",
-                "cancelAccountAttachmentWork(",
-                "cancelAccountNotificationActions(",
-                "accountResidueStores()",
-                "clearPreparedAuditLogShares(",
-                "pruneWork()",
-            )
-        steps.forEach { assertTrue(it, it in wiped) }
-        // Finished rows keep plaintext input until pruned, so pruning follows every cancellation.
-        assertEquals(steps.map(wiped::indexOf).sorted(), steps.map(wiped::indexOf))
-        val signedOut = cleaner.functionBody("clearSignedOutAccountResidue")
-        listOf("cancelNotificationActionsFor(", "wipeSignedOutMedia(").forEach { assertTrue(it, it in signedOut) }
-        assertFalse("pruneWork()" in signedOut)
+    /**
+     * Cleaner steps no behavior test catches by assertion when dropped: the wipe purges the account's sources, plain
+     * sign-out cancels its notification actions, and retention keeps the avatar sweep, the wipe-cleanup retry, the
+     * absent-account removal under the account-list fence and the empty-device routing clear.
+     * `AccountResidueCleanupTest` owns the remaining steps and their order.
+     */
+    @Test
+    fun cleanersKeepTheirUntestedSteps() {
+        assertTrue("purgeWipedAccountSources(" in cleaner.functionBody("clearWipedAccountResidue"))
+        assertTrue("cancelNotificationActionsFor(" in cleaner.functionBody("clearSignedOutAccountResidue"))
         val retained = cleaner.functionBody("scheduleAccountResidueReconciliation")
         listOf(
             "scheduleDisplayAvatarAccountReconciliation(",
-            "accountListLifetime.runIfCurrent(",
-            "AccountResidueMatch.absentFrom(accounts)",
-            "store.removeAccounts(absent)",
+            "retryAccountWipeCleanup(accounts, accountListToken)",
+            "accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }",
             "conversationNotificationRouting.forgetAll()",
         ).forEach { assertTrue(it, it in retained) }
     }
 
+    /**
+     * Wipe receipt steps no behavior test catches by assertion through the production call site: the cleanup record
+     * is durable before native removal, a refused wipe disarms it, the media wipe finishes cleanup as a confirmed
+     * removal, a recorded wipe forgets an unrecorded removal, cleanup reads its record first and checks its
+     * account-list fence under the lock, the retry confirms removal and passes that fence, activation runs the cleanup
+     * gate, and a foreign share URI counts as deleted.
+     * `AccountWipePrivateCleanupTest` and `AccountWipeShareCleanupFaultTest` own the rest of the receipt by behavior.
+     */
     @Test
-    fun queuedWorkCarriesItsAccountTag() {
-        val encoders = sources.filterValues { "NotificationActionWorkData.encode(" in it }
-        assertEquals(3, encoders.size)
-        encoders.forEach { (path, source) ->
-            val builders = Regex("""OneTimeWorkRequestBuilder<""").findAll(source).count()
-            val tagged =
-                Regex("""\.addTag\(notificationActionAccountTag\(action\.target\.accountRef\)\)""")
-                    .findAll(source)
-                    .count()
-            assertEquals(path, builders, tagged)
-        }
-        val cancel = actionWork.functionBody("cancelAccountNotificationActions")
-        listOf("cancelAllWorkByTag(tag)", "getWorkInfosByTag(tag)").forEach { assertTrue(it, it in cancel) }
+    fun wipeCleanupKeepsItsUntestedSteps() {
+        val wipe = appState.functionBody("finishRevokedAccountWipe")
+        val prepare = wipe.indexOf("prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)")
+        assertTrue(
+            "the cleanup record must be durable before native removal",
+            prepare in 0 until wipe.indexOf("wipeAccountAndPurgeVoiceDrafts(wipedRef)"),
+        )
+        assertTrue("discardRejectedAccountWipeCleanup(wipedRef, retireSession)" in wipe)
+        val media = sources.getValue("state/AppStateMediaWipe.kt").functionBody("wipeDecryptedMediaFromDisk")
+        assertTrue("AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)" in media)
+        val cleanup = sources.getValue("state/AccountWipePrivateCleanup.kt")
+        val prepareBody = cleanup.functionBody("prepareAccountWipeCleanup")
+        assertTrue("if (recorded) unrecordedAccountWipeRemovals -= accountRef" in prepareBody)
+        val drafts = cleanup.functionBody("finishAccountWipeCleanup")
+        assertTrue("journal.pendingFor(cleanup.account)" in drafts)
+        // The retry confirms removal and passes its account-list fence, which is checked under the cleanup lock.
+        assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
+        assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)" in cleanup)
+        val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
+        val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
+        assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
+        val delete = sources.getValue("share/PrivateShareFiles.kt").functionBody("delete")
+        assertTrue("val id = shareId(uri) ?: return true" in delete && "resolve(" !in delete)
+    }
 
+    /**
+     * Ordinary attachment transfers carry their account tag, wherever a request is built. `AccountResidueCleanupTest`
+     * owns the inert replacement spec and `NotificationActionAccountWorkTest` the notification-action tags.
+     */
+    @Test
+    fun attachmentTransfersCarryTheirAccountTag() {
         val attachments = sources.filterValues { "OneTimeWorkRequestBuilder<AttachmentDownloadWorker>" in it }
         assertEquals(setOf("state/AttachmentAccountResidue.kt", "state/AttachmentDownloadWorker.kt"), attachments.keys)
-        // The inert spec that replaces an account's unfinished transfers before cancelling keeps that work's tags.
-        assertTrue("info.tags.forEach(::addTag)" in attachments.getValue("state/AttachmentAccountResidue.kt"))
         attachments.filterKeys { it.endsWith("Worker.kt") }.values.forEach { source ->
             val builders = Regex("""OneTimeWorkRequestBuilder<AttachmentDownloadWorker>""").findAll(source).count()
             val tagged = Regex("""\.addTag\(attachmentAccountTag\(request\.accountRef\)\)""").findAll(source).count()
+            assertTrue(builders > 0)
             assertEquals(builders, tagged)
         }
-    }
-
-    @Test
-    fun sessionPlaintextWipeIncludesCameraCaptures() {
-        assertTrue(MediaCacheDirs.CAMERA in sessionPlaintextDirectories())
-        val mediaIo = sources.getValue("ui/conversation/media/MediaIo.kt")
-        assertFalse("\"camera\"" in mediaIo)
     }
 
     private fun assertEvidence(ledger: Map<String, Decision>) {

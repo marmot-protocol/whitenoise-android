@@ -3,9 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineHandle
-import dev.ipf.whitenoise.android.audio.tts.requiresTtsTrustWarning
 import kotlinx.coroutines.CompletableDeferred
 
 /** One visible consent request, used on the main thread by the dialog and playback. */
@@ -15,6 +13,10 @@ internal class TtsPlaybackTrustRequest(
     private val answer = CompletableDeferred<Boolean>()
     private var dismissed = false
 
+    /** True when the reader dismissed the question, not when the app retired it. */
+    var declined = false
+        private set
+
     /** Rejects dismissed questions and questions whose playback owner has retired. */
     fun isCurrent(): Boolean = !dismissed && ownerIsCurrent()
 
@@ -22,6 +24,12 @@ internal class TtsPlaybackTrustRequest(
     fun respond(proceed: Boolean) {
         if (!proceed) dismissed = true
         answer.complete(proceed && isCurrent())
+    }
+
+    /** The reader's own refusal; it counts as a Stop, so auto-read does not ask again for every arrival. */
+    fun decline() {
+        if (!answer.isCompleted) declined = true
+        respond(false)
     }
 
     /** Checks that an affirmative answer still belongs to the current playback owner. */
@@ -33,8 +41,8 @@ internal class TtsPlaybackTrustConsent(
     private val readAloud: AppReadAloud,
     private val attachedHandle: () -> TtsEngineHandle?,
 ) {
-    private var approvedUnverifiedHandle: TtsEngineHandle? = null
-    private var approvedUnverifiedGeneration: Long? = null
+    private var approvedHandle: TtsEngineHandle? = null
+    private var approvedGeneration: Long? = null
 
     var pending by mutableStateOf<TtsPlaybackTrustRequest?>(null)
         private set
@@ -42,22 +50,15 @@ internal class TtsPlaybackTrustConsent(
     /** Reports whether the attached connection can receive text without a new prompt. */
     fun needsAcknowledgment(): Boolean = attachedHandle()?.let(::needsAcknowledgment) == true
 
-    /** Skips consent for local connections and uses saved approval only for a verified package. */
+    /** Android does not attest the playback publisher. Approval is limited to this connection and account. */
     private fun needsAcknowledgment(handle: TtsEngineHandle): Boolean =
-        if (handle.trust == EngineTrust.Local) {
-            false
-        } else if (handle.connectedPackageVerified) {
-            requiresTtsTrustWarning(handle.enginePackage, handle.trust, readAloud.ttsWarningPreferences)
-        } else {
-            // Approval covers one connection within one account session; any account switch revokes it.
-            approvedUnverifiedHandle !== handle ||
-                approvedUnverifiedGeneration?.let(readAloud.host.accountSwitchHandoff::isCurrent) != true
-        }
+        approvedHandle !== handle ||
+            approvedGeneration?.let(readAloud.host.accountSwitchHandoff::isCurrent) != true
 
     /** A replacement connection cannot inherit consent from an inferred package. */
     fun onHandleReplaced() {
-        approvedUnverifiedHandle = null
-        approvedUnverifiedGeneration = null
+        approvedHandle = null
+        approvedGeneration = null
         cancel()
     }
 
@@ -93,14 +94,11 @@ internal class TtsPlaybackTrustConsent(
         pending = question
         return try {
             if (!question.awaitApproval()) {
+                if (question.declined) readAloud.ttsReaderStops++
                 false
             } else {
-                if (handle.connectedPackageVerified) {
-                    readAloud.acknowledgeTtsTrustWarning(handle.enginePackage)
-                } else {
-                    approvedUnverifiedHandle = handle
-                    approvedUnverifiedGeneration = accountGeneration
-                }
+                approvedHandle = handle
+                approvedGeneration = accountGeneration
                 true
             }
         } finally {

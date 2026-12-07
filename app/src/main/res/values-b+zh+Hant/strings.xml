@@ -237,7 +237,7 @@
     <string name="start_chat_not_on_white_noise">此人尚未加入 White Noise</string>
     <string name="start_chat_not_on_white_noise_detail">傳送邀請給對方。對方安裝並開啟 White Noise 後，請再試一次。</string>
     <string name="send_invite">傳送邀請</string>
-    <string name="invite_message_personal">我是 White Noise 上的 %1$s。這是一款不需要手機號碼的私密通訊應用程式。開啟我的邀請即可傳訊息給我：%3$s\n我的公鑰：%2$s</string>
+    <string name="invite_message_personal">我是 White Noise 上的 %1$s，這是一款不需要手機號碼的私密通訊應用程式。安裝後點選「新聊天」，貼上我的公鑰即可傳訊息給我：%2$s\n下載：https://www.whitenoise.chat/download</string>
     <string name="error_invalid_identity_reference">該收件者不是有效的 Nostr 公鑰。使用 npub、設定檔連結或 hex 公鑰。</string>
     <string name="error_group_create_failed_retry">設定加密聊天時發生問題。請檢查連線，然後再試一次。</string>
     <string name="error_no_group_members_selected">無法加入任何選取的聯絡人。請對方檢查聊天設定，或變更你的選擇。</string>
@@ -318,7 +318,7 @@
     <string name="profile_add_nickname_and_notes">新增暱稱與備註</string>
     <string name="profile_contact_name_hint">名稱</string>
     <string name="profile_contact_notes_hint">備註</string>
-    <string name="profile_contact_editor_private_hint">暱稱與備註只會保留在此裝置上，而且只有你看得到。清除暱稱即可恢復顯示對方的個人檔案名稱。暱稱最多 80 個字元。</string>
+    <string name="profile_contact_editor_private_hint">暱稱會儲存在此裝置上的目前個人檔案中。暱稱可能出現在 Android 通知中，包括鏡像到已配對裝置的通知。備註只會儲存在此裝置上，而且只有你看得到。清除暱稱即可恢復顯示對方的個人檔案名稱。暱稱最多 80 個字元。</string>
     <string name="dismiss">關閉</string>
     <string name="edit">編輯</string>
     <string name="edit_group_info_title">編輯群組</string>
@@ -533,8 +533,8 @@
     <string name="delete_for_me">僅為我刪除</string>
     <string name="delete_for_everyone">為所有人刪除</string>
     <string name="delete_message_title">刪除訊息？</string>
-    <string name="delete_message_scope_choice">僅從此裝置移除這則訊息，或為此聊天中的所有人刪除它。為所有人刪除後無法復原。</string>
-    <string name="delete_message_local_only">「為我刪除」會從此裝置上移除所選內容。</string>
+    <string name="delete_message_scope_choice">在此裝置上目前個人檔案的聊天介面中隱藏這則訊息，或為聊天中的所有人刪除它。為所有人刪除後無法復原。</string>
+    <string name="delete_message_local_only">「僅為我刪除」會在此裝置上目前個人檔案的聊天介面中隱藏這項內容。</string>
     <string name="confirm_delete_member_message_title">刪除 %1$s 的訊息？</string>
     <string name="confirm_delete_member_message_message">此操作會為群組中的所有人刪除該訊息，且無法復原。</string>
     <string name="sent">已傳送</string>
@@ -1039,9 +1039,10 @@
     <plurals name="batch_delete_title">
         <item quantity="other">刪除 %1$d 則訊息？</item>
     </plurals>
-    <string name="batch_delete_scope_choice">僅從此裝置移除這些訊息，或為此聊天中的所有人刪除它們。為所有人刪除後無法復原。</string>
+    <string name="batch_delete_scope_choice">在此裝置上目前個人檔案的聊天介面中隱藏這些訊息，或為聊天中的所有人刪除它們。為所有人刪除後無法復原。</string>
+    <string name="batch_delete_mixed_scope">「僅為我刪除」會在此裝置上目前個人檔案的聊天介面中隱藏所有選取的訊息。「為所有人刪除」會為所有人刪除 %1$d 則訊息，並在此聊天介面中隱藏 %2$d 則。為所有人刪除後無法復原。</string>
     <plurals name="batch_delete_local_only">
-        <item quantity="other">這只會從此裝置移除 %1$d 則訊息。其他人仍然可以看到它們。</item>
+        <item quantity="other">這會在此裝置上目前個人檔案的聊天介面中隱藏 %1$d 則訊息。其他人仍可看到。</item>
     </plurals>
     <string name="batch_delete_complete">已移除所選訊息</string>
     <string name="batch_delete_failure_progress">已移除 %2$d 則所選訊息中的 %1$d 則</string>

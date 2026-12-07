@@ -9,7 +9,10 @@ import org.junit.Test
 import java.io.File
 
 class ChatsScreenSelectionActionsCoverageTest {
-    /** Behavioral coverage also lives in GlobalSearchAnchorRestorationTest and GlobalSearchStagedViewportTest. */
+    /**
+     * Behavioral coverage also lives in GlobalSearchAnchorRestorationTest and GlobalSearchStagedViewportTest, which
+     * owns committed loading retiring the restoration.
+     */
     @Test
     fun pendingBodySearchProtectsDeepAnchorsWithoutHidingFreshLocalNames() {
         val source = chatsScreenSource().readText()
@@ -26,10 +29,6 @@ class ChatsScreenSelectionActionsCoverageTest {
         assertTrue("the dataset owns restoration", "rememberSearchBodyAnchorRestoration(" in source)
         val stage = File(chatsScreenSource().parentFile, "GlobalSearchAnchorRestoration.kt").readText()
         assertTrue("restoration survives request-only retry", "remember(datasetKey)" in stage)
-        assertTrue(
-            "committed loading retires restoration",
-            "SideEffect { restoration.observeLoading(loading) }" in stage,
-        )
         val deepAnchor = preserveSearchBodyAnchor(sameDataset = true, firstVisibleIndex = 40, firstVisibleOffset = 9)
         assertTrue(
             "pending deep restoration cannot measure a shortened list",
@@ -216,6 +215,11 @@ class ChatsScreenSelectionActionsCoverageTest {
         assertTrue("single callbacks retain their selection dismissal", "clearSelection()" in helper)
     }
 
+    /**
+     * The batch runner keeps its stale-owner admission, native projection, copied targets and per-target results.
+     * Shared single-flight admission is owned by
+     * `ChatsControllerBatchActionsTest#otherBatchActionsAreRejectedWhileNativeLookupIsSuspended`.
+     */
     @Test fun batchRunnerRetainsNativeAuthorityAndSingleFlightAcrossFilterRemoval() {
         val source = File(chatsScreenSource().parentFile, "../../state/ChatListBatchActions.kt").readText()
         val batch =
@@ -226,10 +230,9 @@ class ChatsScreenSelectionActionsCoverageTest {
         val admissionStart = source.indexOf("private inline fun <T> runExclusive(")
         require(admissionStart >= 0) { "Missing batch admission helper" }
         val admission = source.kotlinBlockFrom(admissionStart, "runExclusive body", searchForOpening = true)
-        assertTrue("batch uses shared admission", "runExclusive(owner, null)" in batch)
         assertTrue(
-            "admission rejects concurrent work and stale owners",
-            "if (inProgress || !controller.chatListActionIsCurrent(owner)) return unavailable" in admission,
+            "admission rejects stale owners",
+            "!controller.chatListActionIsCurrent(owner)) return unavailable" in admission,
         )
         assertTrue("targets are copied before suspension", "val targets = ids.map" in batch)
         assertTrue(

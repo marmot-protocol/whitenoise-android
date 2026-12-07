@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
+import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
+import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
@@ -57,6 +59,7 @@ internal class ChatListNavigation(
         focusMessageId: String?,
         justCreated: Boolean,
     ) {
+        InteractionPerformance.begin(PerformanceInteraction.CHAT_OPEN)
         onOpenGroup(item, focusMessageId, justCreated, visibleReturnHead())
     }
 

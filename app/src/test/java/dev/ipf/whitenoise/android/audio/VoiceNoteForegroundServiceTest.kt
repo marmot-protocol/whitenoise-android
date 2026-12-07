@@ -490,6 +490,7 @@ class VoiceNoteForegroundServiceTest {
                     startedTokens += token
                     true
                 },
+                scope = scope,
             )
 
         /** Releases every controller created during the test. */

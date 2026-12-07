@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -18,6 +19,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +38,7 @@ import java.util.Collections
 @Config(sdk = [36])
 class ProfileGroupInviteWaitTest {
     private val invites = Collections.synchronizedList(mutableListOf<String>())
+    private val promotions = Collections.synchronizedList(mutableListOf<String>())
 
     /** A is invited, the user waits on B, and C is still invited, with a toast that says the rest wait. */
     @Test
@@ -84,6 +87,42 @@ class ProfileGroupInviteWaitTest {
             assertNull(state.currentPartialNotice())
         }
 
+    /** A group whose invite MDK only queued keeps that acceptance in the fan-out's result beside a published one. */
+    @Test
+    fun queuedGroupAcceptanceReachesTheFanOutResult() =
+        runBlocking {
+            val state = appState(queued = setOf(GROUP_A))
+            val invite = start { state.inviteProfileToGroups(INVITEE, listOf(GROUP_A, GROUP_C)) }
+            awaitWithMainLooper { invite.isCompleted }
+
+            assertTrue(invite.await())
+            assertEquals(listOf(GROUP_A, GROUP_C), invites)
+            assertEquals(AppText.Resource(R.string.toast_invitations_started_for_groups), state.transientNotice?.title)
+            assertEquals(AppText.Resource(R.string.invite_note_some_queued), state.transientNotice?.detail)
+        }
+
+    /** A profile-sheet admin promotion confirms inside the promoted group's conversation, not app-wide. */
+    @Test
+    fun adminPromotionConfirmationIsScopedToTheMutatedConversation() =
+        runBlocking {
+            val state = appState()
+            state.presentTransient("Probe")
+            val probeId = checkNotNull(state.transientNotice).id
+            state.clearTransientNotice()
+            val promotion = start { state.promoteProfileInGroup(INVITEE, GROUP_A) }
+            awaitWithMainLooper { promotion.isCompleted }
+
+            val notice = checkNotNull(promotion.await())
+            assertEquals(AppText.Resource(R.string.toast_admin_added), notice.title)
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            assertTrue("the promoting account's group", notice.isForConversation(account, GROUP_A))
+            assertFalse("another group", notice.isForConversation(account, GROUP_B))
+            assertEquals("promotion publishes exactly one notice", probeId + 1, notice.id)
+            assertSame("the confirmation must not escape to the app-global host", notice, state.transientNotice)
+            assertEquals(listOf(GROUP_A), promotions)
+            assertNull(state.toast)
+        }
+
     /** Starts [block] outside runBlocking's children, so a fan-out that ignores cancellation fails, not hangs. */
     private fun <T> start(block: suspend () -> T): Deferred<T> {
         val scope = CoroutineScope(Job())
@@ -101,7 +140,7 @@ class ProfileGroupInviteWaitTest {
     }
 
     /** One signed-in admin whose runtime invites to every group except B, which it holds back as catching up. */
-    private fun appState() =
+    private fun appState(queued: Set<String> = emptySet()) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
             draftStore = DraftStore(NoDrafts),
@@ -119,11 +158,14 @@ class ProfileGroupInviteWaitTest {
                     ),
                 ),
             activeAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
-            initialMarmotRuntime = AppMarmotRuntime("test", runtime()),
+            initialMarmotRuntime = AppMarmotRuntime("test", runtime(queued)),
         )
 
-    /** Records each invitation by group and refuses B's as catching up; anything else is unexpected. */
-    private fun runtime(): MarmotInterface =
+    /**
+     * Records each invitation and promotion by group and refuses B's invite as catching up, reporting the [queued]
+     * groups' commits as queued; anything else is unexpected.
+     */
+    private fun runtime(queued: Set<String>): MarmotInterface =
         Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
             _,
             method,
@@ -138,9 +180,20 @@ class ProfileGroupInviteWaitTest {
                     if (group == GROUP_B) {
                         failSuspendedNativeCall(arguments, MarmotKitException.GroupCatchingUp(group))
                     } else {
-                        testGroupMutationResult(listOf(ConversationTimelineTestIds.ACCOUNT_ID, INVITEE), MEMBERS_ADMINS)
-                            .asTestInviteResult(listOf(INVITEE))
+                        val members = listOf(ConversationTimelineTestIds.ACCOUNT_ID, INVITEE)
+                        val result = testGroupMutationResult(members, MEMBERS_ADMINS)
+                        val summary =
+                            result.summary.takeUnless { group in queued }
+                                ?: result.summary.copy(acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING)
+                        result.copy(summary = summary).asTestInviteResult(listOf(INVITEE))
                     }
+                }
+                "promoteAdminDetailed" -> {
+                    promotions += arguments?.get(1) as String
+                    testGroupMutationResult(
+                        listOf(ConversationTimelineTestIds.ACCOUNT_ID, INVITEE),
+                        MEMBERS_ADMINS + INVITEE,
+                    )
                 }
                 else -> error("Unexpected native call: $name")
             }

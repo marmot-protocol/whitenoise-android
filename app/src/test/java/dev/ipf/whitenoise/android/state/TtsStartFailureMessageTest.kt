@@ -99,7 +99,7 @@ class TtsStartFailureMessageTest {
             )
         }
 
-    /** Publishes a finished discovery of [engines] with the first as Android's default and no attached connection. */
+    /** Publishes available engines with no configured system default or attached connection. */
     private fun publishEngines(
         appState: WhiteNoiseAppState,
         vararg engines: TtsEngineInfo,
@@ -108,7 +108,7 @@ class TtsStartFailureMessageTest {
             TtsResolutionResult(
                 status = TextToSpeech.SUCCESS,
                 engines = engines.toList(),
-                defaultEnginePackage = engines.first().packageName,
+                defaultEnginePackage = null,
                 handle = null,
             ),
         )

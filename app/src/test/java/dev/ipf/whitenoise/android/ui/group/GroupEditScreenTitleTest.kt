@@ -1,8 +1,19 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
 /**
@@ -11,9 +22,14 @@ import java.io.File
  * The edit screen previously rendered the bare generic "Edit" (R.string.edit)
  * in its TopAppBar, which is ambiguous navigation copy. The screen must use a
  * dedicated descriptive title (edit_group_info_title) in the default locale
- * and every shipped locale, and the screen source must reference it.
+ * and every shipped locale, and the editor frame must show it.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class GroupEditScreenTitleTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
     private val resDir =
         listOf(File("app/src/main/res"), File("src/main/res"))
             .firstOrNull(File::isDirectory) ?: error("Missing Android resources")
@@ -65,21 +81,14 @@ class GroupEditScreenTitleTest {
         )
     }
 
-    /** Group edit frame uses dedicated title. */
+    /** The editor frame shows the dedicated title and never the bare generic "Edit". */
     @Test
-    fun groupEditFrameUsesDedicatedTitle() {
-        val topBarBody = functionBody("GroupEditScaffold")
+    fun groupEditFrameShowsTheDedicatedTitle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.setContent { WhiteNoiseTheme { GroupEditScaffold(onBack = {}) } }
 
-        assertTrue(
-            "GroupEditScaffold title must use edit_group_info_title",
-            Regex("""title\s*=\s*stringResource\s*\(\s*R\.string\.edit_group_info_title""")
-                .containsMatchIn(topBarBody),
-        )
-        assertTrue(
-            "GroupEditScaffold title must not use the bare generic edit resource",
-            !Regex("""title\s*=\s*stringResource\s*\(\s*R\.string\.edit\s*\)""")
-                .containsMatchIn(topBarBody),
-        )
+        composeRule.onNodeWithText(context.getString(R.string.edit_group_info_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.edit)).assertDoesNotExist()
     }
 
     /** Body of the named function in the source under test. */

@@ -56,6 +56,7 @@ class ConversationVoiceCaptureBindingTest {
                 presentError = { throw it },
                 presentElsewhere = { error("unexpected microphone owner") },
                 hasMicrophonePermission = { true },
+                scope = scope,
             )
 
         compose.setContent {

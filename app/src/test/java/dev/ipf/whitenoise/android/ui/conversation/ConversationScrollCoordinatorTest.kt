@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.state.MessageAvailability
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -332,6 +334,177 @@ class ConversationScrollCoordinatorTest {
 
             assertTrue(restored)
             assertEquals(listOf(ScrollWrite.Snap(42, 0)), writer.writes)
+        }
+
+    @Test
+    fun searchRetriesWhenForegroundRestoreFinishesBeforeTheCancelledCommandReturns() {
+        assertSearchAfterFastForegroundRestore(userTookOver = false)
+    }
+
+    @Test
+    fun searchYieldsToReadingIntentWhenForegroundRestoreFinishesFirst() {
+        assertSearchAfterFastForegroundRestore(userTookOver = true)
+    }
+
+    private fun assertSearchAfterFastForegroundRestore(userTookOver: Boolean) =
+        runTest {
+            val writer = RecordingScrollWriter()
+            val coordinator = ConversationScrollCoordinator(writer)
+            val before = anchor(messageId = "paused", listIndex = 18)
+            val geometry = ConversationForegroundGeometry(720, 0, 96)
+            val originalIntent = coordinator.intentToken.revision
+            var attempts = 0
+
+            fun ownsSearch() = coordinator.intentToken.revision == originalIntent
+
+            val search =
+                async {
+                    coordinator.placeSearchResultAcrossForegroundRestore(::ownsSearch) {
+                        val completed =
+                            coordinator.programmaticJump("hit", ConversationScrollReason.FocusMessage) {
+                                if (++attempts == 1) CompletableDeferred<Unit>().await()
+                                scrollToItem(30, 0)
+                            }
+                        if (completed) SearchResultPlacementOutcome.PLACED else SearchResultPlacementOutcome.SUPERSEDED
+                    }
+                }
+            runCurrent()
+            assertEquals(1, attempts)
+
+            val token =
+                coordinator.beginForegroundRestore(
+                    ConversationForegroundSnapshot(coordinator.bookmark(before), geometry),
+                )
+            assertTrue(
+                coordinator.completeForegroundRestore(
+                    token = token,
+                    resumedGeometry = geometry,
+                    resolveAnchorIndex = { 18 },
+                    resolveTailIndex = { 0 },
+                ),
+            )
+            assertFalse(coordinator.foregroundRestorePending)
+            assertFalse(search.isCompleted)
+            if (userTookOver) coordinator.onUserGestureStarted(before)
+
+            if (userTookOver) {
+                assertEquals(SearchResultPlacementOutcome.SUPERSEDED, search.await())
+                assertEquals(1, attempts)
+                assertTrue(writer.writes.isEmpty())
+            } else {
+                assertEquals(SearchResultPlacementOutcome.PLACED, search.await())
+                assertEquals(2, attempts)
+                assertEquals(listOf(ScrollWrite.Snap(30, 0)), writer.writes)
+            }
+        }
+
+    @Test
+    fun searchWaitsForResumeWhenAPauseWithoutSnapshotTimesOutPlacement() =
+        runTest {
+            val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
+            val originalIntent = coordinator.intentToken.revision
+            val settleTimedOut = CompletableDeferred<Unit>()
+            var attempts = 0
+
+            fun ownsSearch() = coordinator.intentToken.revision == originalIntent
+
+            val search =
+                async {
+                    coordinator.placeSearchResultAcrossForegroundRestore(::ownsSearch) {
+                        if (++attempts == 1) {
+                            settleTimedOut.await()
+                            SearchResultPlacementOutcome.RETRY
+                        } else {
+                            SearchResultPlacementOutcome.PLACED
+                        }
+                    }
+                }
+            runCurrent()
+
+            // Before the first anchor a pause captures no snapshot, and the settle timeout runs out without frames.
+            coordinator.hostInterruptions.pause()
+            settleTimedOut.complete(Unit)
+            runCurrent()
+            assertEquals(1, attempts)
+            assertFalse(search.isCompleted)
+
+            coordinator.hostInterruptions.resume()
+            Snapshot.sendApplyNotifications()
+            assertEquals(SearchResultPlacementOutcome.PLACED, search.await())
+            assertEquals(2, attempts)
+        }
+
+    @Test
+    fun searchLoadsTheWindowAgainWhenAPauseLeftItNotReady() =
+        runTest {
+            val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
+            val jumpGaveUp = CompletableDeferred<Unit>()
+            var loads = 0
+
+            val load =
+                async {
+                    coordinator.retryAcrossHostInterruptions(
+                        ownsNavigation = { true },
+                        interruptible = { it == MessageAvailability.RETRYABLE },
+                        superseded = MessageAvailability.RETRYABLE,
+                    ) {
+                        if (++loads == 1) {
+                            jumpGaveUp.await()
+                            MessageAvailability.RETRYABLE
+                        } else {
+                            MessageAvailability.AVAILABLE
+                        }
+                    }
+                }
+            runCurrent()
+
+            // The window jump runs out of ready attempts while the app is in the background.
+            coordinator.hostInterruptions.pause()
+            jumpGaveUp.complete(Unit)
+            runCurrent()
+            assertEquals(1, loads)
+            assertFalse(load.isCompleted)
+
+            coordinator.hostInterruptions.resume()
+            Snapshot.sendApplyNotifications()
+            assertEquals(MessageAvailability.AVAILABLE, load.await())
+            assertEquals(2, loads)
+        }
+
+    @Test
+    fun searchReportsAWindowThatFailsWithoutAPause() =
+        runTest {
+            val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
+            var loads = 0
+
+            val availability =
+                coordinator.retryAcrossHostInterruptions(
+                    ownsNavigation = { true },
+                    interruptible = { it == MessageAvailability.RETRYABLE },
+                    superseded = MessageAvailability.RETRYABLE,
+                ) {
+                    loads++
+                    MessageAvailability.RETRYABLE
+                }
+
+            assertEquals(MessageAvailability.RETRYABLE, availability)
+            assertEquals(1, loads)
+        }
+
+    @Test
+    fun searchReportsRetryWhenPlacementFailsWithoutAPause() =
+        runTest {
+            val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
+            var attempts = 0
+
+            val outcome =
+                coordinator.placeSearchResultAcrossForegroundRestore({ true }) {
+                    attempts++
+                    SearchResultPlacementOutcome.RETRY
+                }
+
+            assertEquals(SearchResultPlacementOutcome.RETRY, outcome)
+            assertEquals(1, attempts)
         }
 
     @Test
