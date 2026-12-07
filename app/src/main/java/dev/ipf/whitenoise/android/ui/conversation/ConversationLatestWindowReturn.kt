@@ -179,8 +179,9 @@ internal fun newestMessageOnScreen(
 /**
  * Brings the transcript to its physical newest edge for Jump to newest, a landing's return to the newest and a send's
  * reveal, paging newer from [origin] when it must. A page already in flight is waited out rather than read as a
- * finished one, so the tap that asked still reaches the edge (#4863). After each wait the walk goes on only while
- * [stillWanted] holds, so a reader who took over during the wait keeps the window where it is.
+ * finished one, so the tap that asked still reaches the edge (#4863). The walk pages, returns the window or waits again
+ * only while [stillWanted] holds, rechecked under the window guard before each return, so a reader who took over keeps
+ * the window where it is.
  */
 internal suspend fun ConversationController.loadToNewestEdge(
     origin: PagingOrigin = PagingOrigin.EXPLICIT,
@@ -188,7 +189,7 @@ internal suspend fun ConversationController.loadToNewestEdge(
 ): Boolean =
     loadConversationTimelineToNewest(
         hasMoreAfter = { hasMoreAfterTimeline },
-        loadNewer = { loadNewerTimelinePage(origin) },
-        returnToLatest = { returnToLatestWindow() },
+        loadNewer = { stillWanted() && loadNewerTimelinePage(origin) },
+        returnToLatest = { returnToLatestWindow(stillWanted) },
         awaitPageInFlight = { awaitPageInFlight() && stillWanted() },
     )

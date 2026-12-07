@@ -65,7 +65,7 @@ class ConversationJumpToNewestPagingCoverageTest {
     @Test
     fun aJumpAheadOfAHistoryPageInFlightStillReachesTheNewestEdge() {
         val (conversation, subscription) = parkedConversation()
-        val held = holdPageBehindJump(conversation, subscription) { true }
+        val held = holdPageBehindJump(conversation, subscription, wanted = { true })
         held.releasePage.complete(Unit)
         held.awaitBoth()
         assertTrue("the same tap must reach the newest edge", held.jump.result())
@@ -88,6 +88,47 @@ class ConversationJumpToNewestPagingCoverageTest {
         held.awaitBoth()
         assertFalse(held.jump.result())
         assertEquals("the window must not move after the reader took over", 1, subscription.returnToLatestCallCount)
+        assertTrue(conversation.hasMoreAfterTimeline)
+    }
+
+    /**
+     * The page in flight brings the window to the newest edge after the reader took over: the walk has nothing left to
+     * page, and its closing return to the latest still leaves the window where the reader is.
+     */
+    @Test
+    fun aPageReachingTheNewestEdgeAfterATakeoverLeavesTheWindowAlone() {
+        val (conversation, subscription) = parkedConversation()
+        val wanted = AtomicBoolean(true)
+        val parked = checkNotNull(subscription.installedWindow)
+        val held =
+            holdPageBehindJump(conversation, subscription, wanted::get) {
+                subscription.installedWindow = parked.copy(page = parked.page.copy(hasMoreAfter = false))
+            }
+        wanted.set(false)
+        held.releasePage.complete(Unit)
+        held.awaitBoth()
+        assertFalse(conversation.hasMoreAfterTimeline)
+        assertEquals("the window must not move after the reader took over", 1, subscription.returnToLatestCallCount)
+        assertFalse(conversation.window.followsLatest)
+    }
+
+    /**
+     * A return still waiting for the window guard when the reader takes over never moves the window once it gets the
+     * guard, and the walk pages nothing either.
+     */
+    @Test
+    fun aReturnWaitingForTheGuardDuringATakeoverLeavesTheWindowAlone() {
+        val (conversation, subscription) = parkedConversation()
+        subscription.latestReplies += latest(checkNotNull(subscription.installedWindow))
+        val wanted = AtomicBoolean(true)
+        val guard = conversation.timelineSubscriptionActiveCallMutex
+        runBlocking { guard.lock() }
+        val jump = scope.async(start = UNDISPATCHED) { conversation.loadToNewestEdge(stillWanted = wanted::get) }
+        wanted.set(false)
+        guard.unlock()
+        awaitConversationCondition { jump.isCompleted }
+        assertFalse(jump.result())
+        assertEquals(listOf(0, 0), listOf(subscription.returnToLatestCallCount, subscription.forwardsCallCount))
         assertTrue(conversation.hasMoreAfterTimeline)
     }
 
@@ -164,12 +205,13 @@ class ConversationJumpToNewestPagingCoverageTest {
     /**
      * Queues a tap's walk to the newest edge ahead of an older page on the held window guard, then lets MDK leave the
      * tap's first return unanswered while the page is held in flight. The tap goes on after the wait only while
-     * [wanted] holds. Returns once the tap is shown waiting for the page.
+     * [wanted] holds, and [onPageAnswer] runs as the page answers. Returns once the tap is shown waiting for the page.
      */
     private fun holdPageBehindJump(
         conversation: ConversationController,
         subscription: ScriptedConversationTimelineSubscription,
         wanted: () -> Boolean,
+        onPageAnswer: () -> Unit = {},
     ): HeldJump {
         subscription.latestReplies += null
         subscription.latestReplies += latest(checkNotNull(subscription.installedWindow))
@@ -178,6 +220,7 @@ class ConversationJumpToNewestPagingCoverageTest {
         subscription.beforeBackwardsReply = {
             pageHeld.complete(Unit)
             releasePage.await()
+            onPageAnswer()
         }
         val guard = conversation.timelineSubscriptionActiveCallMutex
         runBlocking { guard.lock() }
