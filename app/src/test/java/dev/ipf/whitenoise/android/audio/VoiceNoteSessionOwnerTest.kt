@@ -561,6 +561,24 @@ class VoiceNoteSessionOwnerTest {
             restarted.release()
         }
 
+    /** A take cut off more than a day ago is still reported lost: nothing else deletes it before recovery lists it. */
+    @Test
+    fun anOldCutOffTakeIsReportedLostWhenTheChatFirstBinds() =
+        runTest {
+            val store = VoiceDraftStore(folder.root)
+            val unfinished = store.recordingDirectory(chat).resolve("voice-cut-off.m4a").apply { writeText("audio") }
+            assertTrue(unfinished.setLastModified(1L))
+            val io = HeldDispatcher()
+            val restarted = Fixture(this, io = io)
+            restarted.owner.bind(chat) { true }
+            runCurrent()
+            loadIndex(io)
+
+            assertTrue("the cut-off take was deleted before recovery found it", restarted.owner.hasLostTake(chat))
+            assertFalse(unfinished.exists())
+            restarted.release()
+        }
+
     /** Discard removes only the draft the owner has published, never a file it has not shown in review. */
     @Test
     fun discardRemovesOnlyThePublishedDraft() =

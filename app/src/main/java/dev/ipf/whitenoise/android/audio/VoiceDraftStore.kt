@@ -37,7 +37,7 @@ internal sealed interface VoiceDraftRecovery {
 /**
  * Keeps each chat's unsent voice take in private no-backup storage until it is sent or discarded, with no expiry,
  * like a text draft. Recording writes `voice-*.m4a` into the chat's directory; a finished take is renamed to
- * `take-*.m4a` beside `take.json`, so the recorder's 24-hour temp sweep never matches a draft.
+ * `take-*.m4a` beside `take.json`, so recovery's removal of unfinished `voice-*` files never matches a draft.
  */
 @Suppress("TooManyFunctions") // Keep transactions and recovery in one storage owner.
 internal class VoiceDraftStore(
