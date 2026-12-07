@@ -163,9 +163,11 @@ class ConversationWidgetBinderCallsTest {
                 )
             val rows = listOf(ConversationWidgetRow(ACCOUNT, "group", "Conversation", true))
             val shown = ConversationWidgets.ShownWidget(ConversationWidgetChoice(ACCOUNT), rows)
-            ConversationWidgets.draw(context, id, shown, refresh)
             fun updates() = calls.count { it.first == "updateAppWidget" }
+            val beforeDraw = updates()
+            ConversationWidgets.draw(context, id, shown, refresh)
             val afterDraw = updates()
+            assertEquals("the newer refresh drew its rows", beforeDraw + 1, afterDraw)
 
             release.countDown()
             stale.join()
