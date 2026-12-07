@@ -322,7 +322,7 @@ Screenshots were recorded, inspected, and verified on DevZapstore:
 ```
 
 PNG baselines committed for this stage: `dictation_provider_unknown_light.png`,
-`dictation_provider_window_large_rtl_dark.png`, `dictation_provider_empty_light.png`,
+`dictation_provider_empty_light.png`,
 `dictation_provider_loading_light.png`, `dictation_provider_verified_light.png`,
-and `dictation_provider_capabilities_light.png`. Device matrix rows above remain
+and `dictation_provider_capabilities_light.png`; the 200% font RTL window is checked by semantic assertions. Device matrix rows above remain
 pending; JVM or screenshot results must not be described as Android 17 device proof.

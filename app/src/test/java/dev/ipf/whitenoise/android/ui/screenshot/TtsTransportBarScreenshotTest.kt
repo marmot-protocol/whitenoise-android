@@ -74,6 +74,7 @@ class TtsTransportBarScreenshotTest {
         render(paused(), darkTheme = false)
         composeRule.onNodeWithContentDescription(string(R.string.tts_bar_play)).assertExists()
         composeRule.onNodeWithContentDescription(string(R.string.tts_bar_pause)).assertDoesNotExist()
+        capture("tts_transport_bar_paused_light")
     }
 
     @Test
