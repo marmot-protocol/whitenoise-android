@@ -22,7 +22,8 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class ConversationDictationControllerPermissionTest : ConversationDictationControllerHarness() {
+@Suppress("LargeClass") // Kept from ConversationDictationControllerTest: these cases share one controller harness.
+class ConversationDictationControllerTest : ConversationDictationControllerHarness() {
     @Test
     fun firstUseDisclosureAndPermissionAreExplicitGates() {
         var disclosureAccepted = false

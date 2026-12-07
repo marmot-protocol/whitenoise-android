@@ -1,12 +1,15 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.SharedPreferences
+import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import dev.ipf.whitenoise.android.audio.awaitSignal
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -132,6 +135,15 @@ class NotificationTapTokensTest {
     }
 
     @Test
+    fun tokenValidationUsesConstantTimeByteComparison() {
+        val source = notificationTapTokensSource().readText()
+        val validation = source.functionBody("isValid")
+
+        assertTrue("tap tokens must use MessageDigest.isEqual", "MessageDigest.isEqual(" in validation)
+        assertFalse("tap tokens must not use String.equals", "expected ==" in validation)
+    }
+
+    @Test
     fun tokenValidationRejectsUnexpectedSizeAndAlphabetBeforeComparison() {
         val prefs = FakeSharedPreferences()
         val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
@@ -203,7 +215,15 @@ class NotificationTapTokensTest {
         bytes.indices.forEach { bytes[it] = it.toByte() }
     }
 
-    private fun FakeSharedPreferences.tokenEntryCount(): Int = all.keys.count { it.startsWith("tap_") && !it.startsWith("tap_time_") }
+    private fun notificationTapTokensSource(): File =
+        listOf(
+            File("src/main/java/dev/ipf/whitenoise/android/notifications/NotificationTapTokens.kt"),
+            File("app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationTapTokens.kt"),
+        ).firstOrNull(File::exists) ?: error("Missing NotificationTapTokens.kt")
+
+    private fun FakeSharedPreferences.tokenEntryCount(): Int {
+        return all.keys.count { it.startsWith("tap_") && !it.startsWith("tap_time_") }
+    }
 
     private class FakeSharedPreferences : SharedPreferences {
         private val values: MutableMap<String, Any?> = Collections.synchronizedMap(HashMap())
@@ -248,9 +268,9 @@ class NotificationTapTokensTest {
             defValues: MutableSet<String>?,
         ): MutableSet<String>? = defValues
 
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener?) = Unit
 
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener?) = Unit
 
         private inner class FakeEditor : SharedPreferences.Editor {
             private val puts: MutableMap<String, Any?> = HashMap()

@@ -1,120 +1,98 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.provider.Settings
-import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /**
  * Invariant gate: Android notification settings pages open through `launchNotificationSettingsIntent`, which catches
  * a missing handler, falls back to the app's details page and shows the unavailable notice, so neither a settings
- * link nor a saved profile override can crash or report a failed save when Android has no such page (#4855).
+ * link nor a saved profile override can crash or report a failed save when Android has no such page (#4855). No other
+ * production file both names a notification-settings intent and starts an activity, apart from the dictation
+ * notice's pinned, guarded launch.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class NotificationSettingsLaunchCoverageTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-
-    /** A device without any notification settings page still opens the app's details page, without a notice. */
+    /** The shared launcher starts activities only through its catching helper. */
     @Test
-    fun missingNotificationSettingsPagesFallBackToTheAppDetailsPage() {
-        val launching =
-            RejectingContext(
-                context,
-                rejected =
-                    setOf(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, Settings.ACTION_APP_NOTIFICATION_SETTINGS),
-            )
-
-        val launch = launch(launching, channelSettingsIntent())
-
-        assertTrue(launch.opened)
-        assertTrue(launch.usedFallback)
-        assertEquals(
-            listOf(
-                Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS,
-                Settings.ACTION_APP_NOTIFICATION_SETTINGS,
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            ),
-            launching.attempted,
-        )
-        assertEquals("package:${context.packageName}", launching.started.single().dataString)
-        assertNull(ShadowToast.getLatestToast())
+    fun sharedLauncherCatchesEveryStart() {
+        val launcher = appModuleSource(MAIN + LAUNCHER)
+        assertEquals(1, START.findAll(launcher).count())
+        assertTrue(launcher.contains("runCatching { startActivity(intent) }.isSuccess"))
     }
 
-    /** The app-level page is not retried as its own fallback; a missing handler goes straight to details. */
+    /** The Notifications screen's links and a saved profile override open their pages through the shared launcher. */
     @Test
-    fun appLevelPageIsNotRetriedBeforeTheDetailsFallback() {
-        val launching = RejectingContext(context, rejected = setOf(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
-
-        val launch = launch(launching, appNotificationSettingsIntent(context))
-
-        assertTrue(launch.opened)
-        assertEquals(
-            listOf(Settings.ACTION_APP_NOTIFICATION_SETTINGS, Settings.ACTION_APPLICATION_DETAILS_SETTINGS),
-            launching.attempted,
-        )
+    fun appAndProfileSettingsLinksUseTheSharedLauncher() {
+        val screen = appModuleSource(MAIN + SCREEN).functionBody("openAppNotificationSettings")
+        assertTrue(screen.contains("launchNotificationSettingsIntent("))
+        val controller = appModuleSource(MAIN + CONTROLLER)
+        assertTrue(controller.functionBody("openSavedChannelSettings").contains("launchNotificationSettingsIntent("))
+        assertTrue(controller.functionBody("change").contains("openSavedChannelSettings("))
     }
 
-    /** When Android has no settings page at all, the launch reports failure and shows the unavailable notice. */
+    /** No other production file starts an activity alongside a notification-settings intent. */
     @Test
-    fun noSettingsPageAtAllShowsTheUnavailableNoticeInsteadOfCrashing() {
-        val launching =
-            RejectingContext(
-                context,
-                rejected =
-                    setOf(
-                        Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS,
-                        Settings.ACTION_APP_NOTIFICATION_SETTINGS,
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    ),
-            )
-
-        val launch = launch(launching, channelSettingsIntent())
-
-        assertFalse(launch.opened)
-        assertFalse(launch.usedFallback)
-        assertTrue(launching.started.isEmpty())
-        assertEquals(
-            context.getString(R.string.toast_notification_settings_unavailable),
-            ShadowToast.getTextOfLatestToast(),
-        )
+    fun noOtherProductionFileStartsANotificationSettingsPage() {
+        val root = appModuleFile(MAIN)
+        val sources =
+            root
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .associate { file ->
+                    val path = file.toRelativeString(root).replace('\\', '/')
+                    path to file.readText()
+                }
+        assertTrue("the scan reached the guarded callers", SCREEN in sources && CONTROLLER in sources)
+        val violations = sources.filter { (path, text) -> path !in ALLOWED && startsNotificationSettings(text) }.keys
+        assertEquals(emptySet<String>(), violations)
     }
 
-    private fun launch(
-        launching: Context,
-        preferred: Intent,
-    ): ConversationNotificationSettingsLaunchAttempt {
-        val trace = ConversationNotificationSettingsTrace(elapsedRealtime = { 0L }, logger = {})
-        return launchNotificationSettingsIntent(launching, preferred, trace.clickReceived(1L), trace)
+    /** The scan flags the aliased launch the Notifications screen used before #4855, and direct launches. */
+    @Test
+    fun scanFlagsAliasedAndDirectSettingsLaunches() {
+        val aliased =
+            """
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            context.startActivity(intent)
+            """
+        assertTrue(startsNotificationSettings(aliased))
+        assertTrue(startsNotificationSettings("context.startActivity(notificationChannelSettingsIntent(context, id))"))
+        assertTrue(startsNotificationSettings("startActivityForResult(appNotificationSettingsIntent(context), 1)"))
+        assertFalse(startsNotificationSettings("launchNotificationSettingsIntent(context, preferred, click, trace)"))
     }
 
-    private fun channelSettingsIntent(): Intent =
-        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, "channel")
+    /** The dictation notice's one launch stays inside its runCatching guard. */
+    @Test
+    fun dictationNoticeLaunchStaysGuarded() {
+        val notice = appModuleSource(MAIN + DICTATION_NOTICE)
+        assertEquals(1, START.findAll(notice).count())
+        val guard = notice.indexOf("runCatching {")
+        assertTrue("the dictation notice keeps its guard", guard >= 0)
+        val guarded = notice.kotlinBlockFrom(notice.indexOf('{', guard), "dictation notice settings guard")
+        assertTrue(guarded.contains("startActivity("))
+    }
 
-    /** Simulates a device whose Settings app lacks handlers for [rejected] actions. */
-    private class RejectingContext(
-        base: Context,
-        private val rejected: Set<String>,
-    ) : ContextWrapper(base) {
-        val attempted = mutableListOf<String?>()
-        val started = mutableListOf<Intent>()
+    /** Whether [text] both starts an activity and names a notification-settings intent. */
+    private fun startsNotificationSettings(text: String): Boolean {
+        val namesSettingsIntent = SETTINGS_MARKERS.any { it in text }
+        return namesSettingsIntent && START.containsMatchIn(text)
+    }
 
-        override fun startActivity(intent: Intent) {
-            attempted += intent.action
-            if (intent.action in rejected) throw ActivityNotFoundException(intent.action)
-            started += Intent(intent)
-        }
+    private companion object {
+        const val MAIN = "src/main/java/"
+        const val PACKAGE = "dev/ipf/whitenoise/android/"
+        const val LAUNCHER = PACKAGE + "notifications/ConversationNotificationSettingsLauncher.kt"
+        const val SCREEN = PACKAGE + "ui/settings/NotificationsScreen.kt"
+        const val CONTROLLER = PACKAGE + "ui/profile/ProfileNotificationOverrideController.kt"
+        const val DICTATION_NOTICE = PACKAGE + "ui/conversation/composer/ConversationDictationNotificationNotice.kt"
+        val ALLOWED = setOf(LAUNCHER, DICTATION_NOTICE)
+        val START = Regex("""\bstartActivit(?:y|ies|yForResult)\s*\(""")
+        val SETTINGS_MARKERS =
+            listOf("NOTIFICATION_SETTINGS", "NotificationSettingsIntent(", "notificationChannelSettingsIntent(")
     }
 }

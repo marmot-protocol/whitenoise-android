@@ -7,7 +7,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.os.Looper
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
+import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -31,6 +33,12 @@ import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicBoolean
 
+private const val APP_STATE_PATH = "src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"
+private const val DELIVERY_PATH = "src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryController.kt"
+private const val SERVICE_PATH =
+    "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"
+private const val RECORD_PATH = "src/main/java/dev/ipf/whitenoise/android/notifications/ConversationForegroundRecord.kt"
+private const val FALLBACK_RUNTIME_PATH = "src/main/java/dev/ipf/whitenoise/android/state/NativePushFallbackRuntime.kt"
 private const val EXTRA_START_TRIGGER = "dev.ipf.whitenoise.android.notifications.EXTRA_START_TRIGGER"
 private const val EXTRA_FALLBACK_GENERATION =
     "dev.ipf.whitenoise.android.notifications.EXTRA_CAPABILITY_FALLBACK_GENERATION"
@@ -244,6 +252,62 @@ class BackgroundConnectionResumeCoverageTest {
         assertTrue(shadowOf(service as Service).isForegroundStopped)
         assertTrue("a stopped resume must not publish again", publishedTypes.isEmpty())
         assertNull(shadowOf(context).nextStartedService)
+    }
+
+    /** Only app return takes the reuse path; the toggle keeps a real start so #164 rejection reconciles it. */
+    @Test
+    fun onlyForegroundReturnUsesTheResumePath() {
+        val appState = appModuleSource(APP_STATE_PATH)
+        val foreground = appState.functionBody("setAppInForeground")
+        assertTrue("resumeBackgroundConnectionService()" in foreground)
+        assertFalse("startBackgroundConnectionService()" in foreground)
+        val delivery = appModuleSource(DELIVERY_PATH)
+        assertTrue("startBackgroundConnectionService()" in delivery.functionBody("setBackgroundConnectionEnabled"))
+        assertTrue(
+            "NotificationStreamForegroundService.startCapabilityFallback(appContext, requestGeneration)" in
+                appModuleSource(FALLBACK_RUNTIME_PATH),
+        )
+        assertTrue(
+            "NotificationStreamForegroundService.resume(appContext)" in
+                delivery.functionBody("resumeBackgroundConnectionService"),
+        )
+    }
+
+    /** The reuse path never publishes or starts, and replays the start's ownership signals. */
+    @Test
+    fun resumePathReplaysUserOwnedStartWithoutAndroidStartWork() {
+        val body = appModuleSource(SERVICE_PATH).functionBody("reusePublishedConnection")
+        listOf("startForeground", "promoteConnection", "startForegroundService", "startService").forEach {
+            assertFalse("reusePublishedConnection must not call $it", it in body)
+        }
+        listOf(
+            "Looper.getMainLooper()",
+            "activeHost === this",
+            "bootstrapJob?.isActive == true",
+            "foreground.connectionPublished",
+            "capabilityFallbackRequests.register(capabilityFallbackGeneration)",
+            "notifyCapabilityFallbackStarted",
+            "connectionStartEpoch.incrementAndGet()",
+            "pendingUserOwnedStart = true",
+            "ForegroundStartTrigger.UserToggle",
+        ).forEach { assertTrue("reusePublishedConnection must keep $it", it in body) }
+        // The replayed bootstrap cannot publish either: only onStartCommand promotes the connection.
+        val service = appModuleSource(SERVICE_PATH)
+        assertEquals(1, Regex("""\bpromoteConnection\(""").findAll(service).count())
+        assertTrue("foreground.promoteConnection(trigger)" in service.functionBody("onStartCommand"))
+        val record = appModuleSource(RECORD_PATH)
+        val start = record.indexOf("val connectionPublished")
+        assertTrue("ConversationForegroundRecord must declare connectionPublished", start >= 0)
+        val published = record.substring(start, record.indexOf("/**", start))
+        listOf(
+            "isCurrent()",
+            "foregroundPromoted",
+            "!showingDeadlinePlaceholder",
+            "pendingStartDeadlineId == null",
+            "!hasCaptureLease",
+            "publishedServiceType == connectionServiceType",
+            "BackgroundConnectionNotification.NOTIFICATION_ID",
+        ).forEach { assertTrue("connectionPublished must check $it", it in published) }
     }
 
     /** A host whose connection bootstrap has finished: current, promoted, with no job in flight. */

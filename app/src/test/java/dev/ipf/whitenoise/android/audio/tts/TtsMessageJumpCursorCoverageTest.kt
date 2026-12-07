@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -136,6 +138,48 @@ class TtsMessageJumpCursorCoverageTest {
             assertEquals(listOf("m1", "m2", "m3"), harness.controller.queuedMessageIds())
             assertEquals(1, harness.messageIndex())
         }
+
+    @Test
+    fun theTransportMenuAndHistorySessionCarryTheCursorToTheLockedCheck() {
+        val bar = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt")
+        assertTrue(
+            "Previous message hands over the message the menu was chosen on",
+            "onPreviousMessage = { if (canJumpMessage()) onPreviousMessage(TtsMessageCursor.of(state)) }" in bar,
+        )
+        assertTrue(
+            "Next message hands over the message the menu was chosen on",
+            "onNextMessage = { if (canJumpMessage()) onNextMessage(TtsMessageCursor.of(state)) }" in bar,
+        )
+        assertTrue(
+            "the bar routes both jumps through the history session",
+            "onPreviousMessage = { chosenOn -> appState.ttsHistorySession.previousMessage(chosenOn) }" in bar &&
+                "onNextMessage = { chosenOn -> appState.ttsHistorySession.nextMessage(chosenOn) }" in bar,
+        )
+
+        val session = appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsHistorySession.kt")
+        assertTrue("controller.skipNextMessageFrom(from, defer)" in session.functionBody("nextMessage"))
+        assertTrue("controller.skipPreviousMessageFrom(from, defer)" in session.functionBody("previousMessage"))
+
+        val cursor = appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsMessageCursor.kt")
+        for (jump in listOf("skipNextMessageFrom", "skipPreviousMessageFrom")) {
+            val body =
+                cursor
+                    .substringAfter("fun TtsController.$jump(")
+                    .substringBefore("\n\n")
+                    .replace(Regex("\\s+"), " ")
+            assertTrue(
+                "$jump checks the cursor under the controller lock that speech completion holds",
+                "synchronized(this) { if (expected?.matches(state.value) == false) null else" in body,
+            )
+        }
+        val controller = appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsController.kt")
+        for (locked in listOf("fun skipNextMessage(", "fun skipPreviousMessage(", "private fun onDone(")) {
+            assertTrue(
+                "$locked holds the controller monitor the cursor check uses",
+                controller.substringBefore(locked).trimEnd().endsWith("@Synchronized"),
+            )
+        }
+    }
 
     private fun SessionHarness.cursor(): TtsMessageCursor = TtsMessageCursor.of(controller.state.value)
 

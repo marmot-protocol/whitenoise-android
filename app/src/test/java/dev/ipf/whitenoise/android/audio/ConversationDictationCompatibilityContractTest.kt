@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.io.FileInputStream
 
 @RunWith(RobolectricTestRunner::class)
@@ -80,6 +81,41 @@ class ConversationDictationCompatibilityContractTest {
     }
 
     @Test
+    fun manifestKeepsBothAndroidSpeechContractsDiscoverable() {
+        val manifest = projectFile("app/src/main/AndroidManifest.xml").readText()
+
+        assertTrue("android.speech.action.RECOGNIZE_SPEECH" in manifest)
+        assertTrue("android.speech.RecognitionService" in manifest)
+        assertTrue("<package android:name=\"app.offlinespeechtotext\" />" in manifest)
+    }
+
+    @Test
+    fun inboundActivityRouteRevokesMicrophoneRecoveryBeforePublishingRoute() {
+        val activity = projectFile("app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt").readText()
+        val routing = activity.substringAfter("private fun applyInboundRouting(")
+        val revoke = routing.indexOf("appState.conversationDictation.clearMicrophoneRecovery()")
+        val publish = routing.indexOf("notificationInboundState.route(")
+        assertTrue(revoke >= 0 && publish > revoke)
+        assertTrue("target != null || share != null || data != null" in routing.substring(0, publish))
+    }
+
+    @Test
+    fun productionAndPreviewHaveNoTemporaryStartOrderingSelector() {
+        val activity = projectFile("app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt").readText()
+        val controller = conversationDictationControllerSource()
+        val platform =
+            androidConversationDictationPlatformSource()
+
+        assertFalse("DICTATION_START_EXPERIMENT" in activity)
+        assertFalse("ConversationDictationStartExperiment" in controller)
+        assertFalse("checkRecognitionSupport" in controller)
+        assertTrue("event=platform_start_listening" in platform)
+        val listenerRegistration = platform.indexOf("recognizer.setRecognitionListener(")
+        val platformStart = platform.indexOf("recognizer.startListening(intent)")
+        assertTrue(listenerRegistration >= 0 && platformStart > listenerRegistration)
+    }
+
+    @Test
     fun callerAudioSourceDeclaresTheCapturedPcmLayoutAndStaysUnsegmented() {
         val pipe = ParcelFileDescriptor.createPipe()
         try {
@@ -110,7 +146,7 @@ class ConversationDictationCompatibilityContractTest {
     }
 
     @Test
-    fun theProbeSourceIsAlreadyAtEndOfAudio() {
+    fun theProbeSourceIsAlreadyAtEndOfAudioAndOpensNoMicrophone() {
         val source = checkNotNull(conversationDictationEmptyCallerAudioSource())
         try {
             // A provider that reads the descriptor sees an empty utterance immediately.
@@ -118,6 +154,13 @@ class ConversationDictationCompatibilityContractTest {
         } finally {
             source.close()
         }
+
+        val platform =
+            androidConversationDictationPlatformSource()
+
+        // Capability detection must never open a recorder: it hands over a descriptor only.
+        assertFalse("AudioRecord(" in platform)
+        assertTrue("ConversationDictationCallerAudioProbe" in platform)
     }
 
     @Test
@@ -148,4 +191,8 @@ class ConversationDictationCompatibilityContractTest {
         // A count shorter than the array must ignore the untouched tail.
         assertEquals(0f, conversationDictationPeak(shortArrayOf(0, Short.MAX_VALUE), 1), 0f)
     }
+
+    private fun projectFile(relative: String): File =
+        listOf(File(relative), File("../$relative")).firstOrNull(File::exists)
+            ?: error("Missing $relative")
 }
