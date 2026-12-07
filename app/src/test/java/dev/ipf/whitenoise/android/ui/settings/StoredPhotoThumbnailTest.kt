@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaTransport
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.MediaFileDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaFileSource
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
@@ -32,6 +33,7 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A Manage storage photo row decodes its pixels from the listing's own target, without paging the chat's attachment
@@ -88,7 +90,7 @@ class StoredPhotoThumbnailTest {
 
     /**
      * A photo whose lease is still opening when an account reset replaces the image lane's session never reaches a
-     * worker of the new session, and its lease is still deleted.
+     * worker of the new session, is never even read for admission, and its lease is still deleted.
      */
     @Test
     fun aLeaseOpenedAcrossAnAccountResetReachesNoWorker() {
@@ -106,6 +108,8 @@ class StoredPhotoThumbnailTest {
         val leases = File(appState.diskMediaCache.siblingCacheRoot(), MediaCacheDirs.NATIVE_ATTACHMENT_LEASES)
         val row = photo(PHOTO.size.toLong())
         var thumbnail: ImageBitmap? = null
+        val digested = AtomicBoolean(false)
+        MediaFileSource.beforeDigestForTest = { digested.set(true) }
         try {
             composeRule.setContent {
                 thumbnail = rememberStoredAttachmentThumbnail(appState, row, StoredAttachmentKind.Photo)
@@ -119,7 +123,9 @@ class StoredPhotoThumbnailTest {
             idleUntil { thumbnail != null || native.historyCalls().isNotEmpty() }
             assertEquals("the old lease starts no worker", 0, synchronized(workers.bindings) { workers.bindings.size })
             assertFalse("the lease is deleted", lease.exists())
+            assertFalse("the retired decoder never reads the lease", digested.get())
         } finally {
+            MediaFileSource.beforeDigestForTest = null
             resetDone.countDown()
             workers.dieAll()
             lane.close()

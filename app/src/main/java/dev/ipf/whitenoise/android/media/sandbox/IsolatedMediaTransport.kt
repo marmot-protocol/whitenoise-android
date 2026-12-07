@@ -336,11 +336,11 @@ internal class IsolatedMediaTransport(
         }
     }
 
-    /** Decodes files like [decode], digested then lent read-only with a worker, only while this session is current. */
+    /** Decodes files like [decode] while this session is current, never reading one once the session has retired. */
     override fun fileDecoder(): MediaFileDecoder? {
         val selected = session ?: return null
         return MediaFileDecoder { file, edge ->
-            MediaFileSource.of(file)?.let { source ->
+            file.takeIf { !closed && session?.epoch == selected.epoch }?.let(MediaFileSource::of)?.let { source ->
                 serialized(MediaTrustScope.current(), selected) { ticket ->
                     val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@serialized null
                     val spec = MediaDecodeRequest(edge, false, MediaDecodePolicy.DECODE)

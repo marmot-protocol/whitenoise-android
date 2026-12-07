@@ -60,8 +60,7 @@ internal interface MediaDecodeTransport {
 
     /**
      * A decoder for still images the app holds as private files, bound to this lane's session as it is now, so a file
-     * opened after an account reset replaced that session never reaches a later session's worker. A lane without a
-     * file input has none.
+     * opened across an account reset never reaches a later session's worker. A lane without a file input has none.
      */
     fun fileDecoder(): MediaFileDecoder? = null
 
