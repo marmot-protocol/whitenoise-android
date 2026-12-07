@@ -81,10 +81,19 @@ class ConversationCompactHeightTest {
         )
     }
 
+    /** Regular remainders keep half, compact ones get the viable allowance and tiny ones keep all of it. */
     @Test
-    fun regularViewportsKeepTheHalfRemainderCeiling() {
-        assertEquals(300.dp, resolveAutomaticComposerCeiling(600.dp))
-        assertEquals(146.dp, resolveAutomaticComposerCeiling(292.dp))
+    fun defaultCeilingFollowsTheRemainder() {
+        listOf(
+            600.dp to 300.dp,
+            292.dp to 146.dp,
+            150.dp to CompactViableComposerHeight,
+            90.dp to 90.dp,
+            48.dp to 48.dp,
+            30.dp to 30.dp,
+        ).forEach { (remainder, ceiling) ->
+            assertEquals("remainder $remainder", ceiling, resolveAutomaticComposerCeiling(remainder))
+        }
     }
 
     /** Measured line spacing adds five visible lines when the viewport can spare them. */
@@ -116,44 +125,17 @@ class ConversationCompactHeightTest {
         assertEquals(90.dp, resolveAutomaticComposerCeiling(90.dp, measuredEditorLineHeight = 24.dp))
     }
 
+    /** Suppression keys on the resolved ceiling: every remainder clamped to the viable allowance pins the controls. */
     @Test
-    fun compactViewportsGuaranteeAViableComposerInsteadOfHalfOfNothing() {
-        // A 150dp post-IME remainder used to cap automatic growth at 75dp;
-        // banners plus the editor need the viable allowance.
-        assertEquals(CompactViableComposerHeight, resolveAutomaticComposerCeiling(150.dp))
-    }
-
-    @Test
-    fun tinyViewportsUseTheWholeRemainder() {
-        assertEquals(90.dp, resolveAutomaticComposerCeiling(90.dp))
-    }
-
-    @Test
-    fun aRemainderSmallerThanOneLineCannotInventSpace() {
-        assertEquals(30.dp, resolveAutomaticComposerCeiling(30.dp))
-    }
-
-    @Test
-    fun theOneLineFloorHoldsWhenTheRemainderAllowsIt() {
-        assertEquals(48.dp, resolveAutomaticComposerCeiling(48.dp))
-    }
-
-    /**
-     * Suppression keys on the resolved ceiling itself, so any remainder whose
-     * ceiling clamps to the compact viable allowance — including the zone just
-     * above the window-level compact threshold — pins the inline controls.
-     */
-    @Test
-    fun aClampedCeilingSuppressesTheExpandedControlLayout() {
-        assertTrue(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(112.dp)))
-        assertTrue(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(252.dp)))
-        assertTrue(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(264.dp)))
-    }
-
-    @Test
-    fun anUnclampedCeilingKeepsTheExpandedControlLayoutAvailable() {
-        assertFalse(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(266.dp)))
-        assertFalse(composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(600.dp)))
+    fun onlyAClampedCeilingSuppressesTheExpandedControlLayout() {
+        val cases = listOf(112.dp to true, 252.dp to true, 264.dp to true, 266.dp to false, 600.dp to false)
+        cases.forEach { (remainder, suppressed) ->
+            assertEquals(
+                "remainder $remainder",
+                suppressed,
+                composerMultilineControlsSuppressed(resolveAutomaticComposerCeiling(remainder)),
+            )
+        }
     }
 
     /**

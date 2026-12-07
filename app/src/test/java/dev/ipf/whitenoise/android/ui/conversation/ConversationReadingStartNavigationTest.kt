@@ -10,16 +10,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * The reading-start settle shared by the mention button and notification landing, driven through a
  * recording writer so every write, its animation flag and its order are asserted exactly.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], manifest = Config.NONE)
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationReadingStartNavigationTest {
     /** A measured short row is reached in one non-animated write at the signed reading-start offset. */

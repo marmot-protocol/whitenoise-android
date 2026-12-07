@@ -87,20 +87,14 @@ class ConversationJumpToNewestRouteCoverageTest {
         TimeZone.setDefault(originalTimeZone)
     }
 
-    /** A one-line send reveals itself at the tail without the control. */
+    /** A one-line send, then a draft that wraps over several lines, each reveal at the tail without the control. */
     @Test
-    fun sendingOneLineNeverShowsJumpToNewest() {
+    fun sendingOneLineThenAMultiLineDraftNeverShowsJumpToNewest() {
         val context = mountAtLiveTail()
-        val shown = framesShowingJump { sendDraft(context, "One line") }
-        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
-    }
-
-    /** A draft that wraps over several lines grows the tail row without the control. */
-    @Test
-    fun sendingAMultiLineDraftNeverShowsJumpToNewest() {
-        val context = mountAtLiveTail()
-        val shown = framesShowingJump { sendDraft(context, "First\nsecond\nthird\nfourth\nfifth") }
-        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+        listOf("One line", "First\nsecond\nthird\nfourth\nfifth").forEach { draft ->
+            val shown = framesShowingJump { sendDraft(context, draft) }
+            assertEquals("Jump to newest shown for ${draft.lines().size} lines on frames $shown", emptyList<Int>(), shown)
+        }
     }
 
     /** The engine replacing a pending send with its confirmed record keeps the control hidden. */
