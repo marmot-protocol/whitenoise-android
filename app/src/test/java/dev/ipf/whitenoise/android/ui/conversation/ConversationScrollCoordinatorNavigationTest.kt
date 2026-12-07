@@ -14,6 +14,7 @@ import org.junit.Test
 import java.util.concurrent.CancellationException
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // Scenarios share one coordinator fixture; split by topic from a larger suite.
 class ConversationScrollCoordinatorNavigationTest : ConversationScrollCoordinatorTestSupport() {
     /** Resolves a sent row only after an old-date bounded window has returned to newest. */
     @Test

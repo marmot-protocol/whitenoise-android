@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // Scenarios share one coordinator fixture; split by topic from a larger suite.
 class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorTestSupport() {
     @Test
     fun userGestureCancelsNewestPreparationBeforeItCanJump() =

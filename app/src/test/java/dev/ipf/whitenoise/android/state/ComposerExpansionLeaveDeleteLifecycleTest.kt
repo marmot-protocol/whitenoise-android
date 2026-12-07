@@ -31,6 +31,7 @@ import java.util.concurrent.CountDownLatch
 /** Verifies retained composer geometry follows real leave and local-delete commit boundaries. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@Suppress("LargeClass") // Scenarios share one controller fixture; split by topic from a larger suite.
 internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDestructiveLifecycleFixture() {
     @Test
     fun successfulChatListLeaveClearsOnlyTheRemovedConversationGeometry() =

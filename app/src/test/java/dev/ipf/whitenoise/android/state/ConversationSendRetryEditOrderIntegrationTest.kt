@@ -31,6 +31,7 @@ import org.robolectric.annotation.Config
 /** Ordering of late native edit results, echoes and dictation replies against newer revisions (#2016). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@Suppress("LargeClass") // Scenarios share one controller fixture; split by topic from a larger suite.
 internal class ConversationSendRetryEditOrderIntegrationTest : ConversationSendRetryIntegrationFixture() {
     @Test
     @OptIn(ExperimentalCoroutinesApi::class)

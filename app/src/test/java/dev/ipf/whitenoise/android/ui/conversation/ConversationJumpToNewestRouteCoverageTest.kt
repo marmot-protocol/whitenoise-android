@@ -93,7 +93,11 @@ class ConversationJumpToNewestRouteCoverageTest {
         val context = mountAtLiveTail()
         listOf("One line", "First\nsecond\nthird\nfourth\nfifth").forEach { draft ->
             val shown = framesShowingJump { sendDraft(context, draft) }
-            assertEquals("Jump to newest shown for ${draft.lines().size} lines on frames $shown", emptyList<Int>(), shown)
+            assertEquals(
+                "Jump to newest shown for ${draft.lines().size} lines on frames $shown",
+                emptyList<Int>(),
+                shown,
+            )
         }
     }
 

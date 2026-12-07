@@ -45,6 +45,7 @@ import java.util.concurrent.TimeUnit
 /** Integration boundary for optimistic send state plus the shared relay retry policy (#2016). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@Suppress("LargeClass") // Scenarios share one controller fixture; split by topic from a larger suite.
 internal class ConversationSendRetryIntegrationTest : ConversationSendRetryIntegrationFixture() {
     /** Native maintenance cannot delay a later send after fresh admission, readmission or committed retry. */
     @Test

@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 /** Native edit admission, settlement and draft safety through the optimistic send path (#2016). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@Suppress("LargeClass") // Scenarios share one controller fixture; split by topic from a larger suite.
 internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryIntegrationFixture() {
     @Test
     @OptIn(ExperimentalCoroutinesApi::class)
