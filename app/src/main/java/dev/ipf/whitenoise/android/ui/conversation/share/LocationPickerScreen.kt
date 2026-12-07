@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.share
 
 import android.content.Context
-import android.view.MotionEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,11 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
 import dev.ipf.whitenoise.android.ui.common.nativePageFooter
@@ -51,26 +45,9 @@ import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.MyLocation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
-import org.osmdroid.config.Configuration
-import org.osmdroid.events.MapListener
-import org.osmdroid.events.ScrollEvent
-import org.osmdroid.events.ZoomEvent
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.CustomZoomButtonsController
-import org.osmdroid.views.MapView
 
-private const val PICKER_ZOOM = 16.0
-
-// Marker Island, a neutral mid-ocean fallback when no fix is available yet, so
-// the map is never centered on a misleading real place before a locate.
-private val FALLBACK_CENTER = GeoPoint(0.0, 0.0)
-
-private fun configureOsmdroid(context: Context) {
-    // The OSM tile-usage policy requires an identifying User-Agent; osmdroid
-    // reads it from this singleton before any tile request.
-    Configuration.getInstance().userAgentValue = context.packageName
-}
+/** Required credit for the map data, shown beside the controls. */
+internal const val PICKER_MAP_ATTRIBUTION = "OpenFreeMap © OpenMapTiles © OpenStreetMap contributors"
 
 /**
  * Stages a location selection without hiding active playback; source navigation cancels the picker through its
@@ -95,83 +72,41 @@ internal fun LocationPickerScreen(
             ),
     ) {
         val context = LocalContext.current
-        val lifecycleOwner = LocalLifecycleOwner.current
         val scope = rememberCoroutineScope()
         // The picker looks up the device location as soon as it opens, so it starts in progress.
         val lookups = remember(scope) { LocationLookupOwner(scope, initiallyLocating = true) }
         var selectedCenter by remember { mutableStateOf<SharedLocation?>(null) }
-        val mapView =
-            remember {
-                configureOsmdroid(context)
-                MapView(context).apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
-                    setUseDataConnection(useDataConnection)
-                    setMultiTouchControls(true)
-                    zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-                    controller.setZoom(PICKER_ZOOM)
-                    controller.setCenter(FALLBACK_CENTER)
-                }
-            }
-        DisposableEffect(mapView, lifecycleOwner) {
-            var userHasInteracted = false
-            val mapListener =
-                object : MapListener {
-                    override fun onScroll(event: ScrollEvent?): Boolean {
-                        if (userHasInteracted) {
-                            // A manual selection wins over any lookup still in flight.
-                            lookups.retire()
-                            val center = mapView.mapCenter
-                            selectedCenter = SharedLocation(center.latitude, center.longitude, null)
-                        }
-                        return false
-                    }
+        val camera = remember { PickerMapController() }
 
-                    override fun onZoom(event: ZoomEvent?): Boolean = false
-                }
-            mapView.addMapListener(mapListener)
-            mapView.setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> userHasInteracted = true
-                    else -> Unit
-                }
-                false
-            }
-            val lifecycleObserver =
-                LifecycleEventObserver { _, event ->
-                    when (event) {
-                        Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                        Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                        else -> Unit
-                    }
-                }
-            lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
-            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                mapView.onResume()
-            }
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
-                mapView.setOnTouchListener(null)
-                mapView.removeMapListener(mapListener)
-                mapView.onPause()
-                mapView.onDetach()
-            }
+        fun onGestureStart() {
+            // A manual selection wins over any lookup still in flight, from the first touch.
+            lookups.retire()
+        }
+
+        fun onUserPan(center: SharedLocation) {
+            // Mouse-wheel zoom moves the camera without a touch, so a reported pan retires the lookup too.
+            lookups.retire()
+            selectedCenter = center
         }
 
         fun centerOnCurrent() {
-            // Finish any fling or earlier animation first: its scroll frames would otherwise count as a
-            // manual pan and retire this explicit request.
-            mapView.controller.stopPanning()
-            mapView.controller.stopAnimation(false)
+            // Finish any fling or earlier animation first so it cannot retire this explicit request.
+            camera.stopMotion()
             lookups.start(lookup = { locationLookup(context, hasFineGrant) }) { current ->
                 selectedCenter = current
-                mapView.controller.animateTo(GeoPoint(current.latitude, current.longitude))
-                mapView.controller.setZoom(PICKER_ZOOM)
+                camera.moveTo(current)
             }
         }
         LaunchedEffect(Unit) { centerOnCurrent() }
 
         Box(modifier = Modifier.fillMaxSize().nativePageBody()) {
-            AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+            PickerMap(
+                controller = camera,
+                online = useDataConnection,
+                onGestureStart = ::onGestureStart,
+                onUserPan = ::onUserPan,
+                modifier = Modifier.fillMaxSize(),
+            )
 
             // Fixed center pin — the map pans beneath it, and its map coordinate
             // at send time is the picked point (standard map-picker pattern).
@@ -231,7 +166,7 @@ internal fun LocationPickerScreen(
                     shape = CircleShape,
                 ) {
                     Text(
-                        "© OpenStreetMap contributors",
+                        PICKER_MAP_ATTRIBUTION,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -258,14 +193,8 @@ internal fun LocationPickerScreen(
                 }
                 Button(
                     onClick = {
-                        val center = mapView.mapCenter
-                        val picked =
-                            SharedLocation(
-                                latitude = center.latitude,
-                                longitude = center.longitude,
-                                accuracyMeters = null,
-                            )
-                        close { onPick(picked) }
+                        val picked = camera.center() ?: selectedCenter
+                        if (picked != null) close { onPick(picked) }
                     },
                     enabled = selectedCenter != null,
                     modifier = Modifier.fillMaxWidth(),

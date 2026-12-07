@@ -156,6 +156,9 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/AvatarImageLoader.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/GroupAvatarImageLoader.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/PrivateContactAvatarLoader.kt'
+      # The location picker and its map run in LocationPickerDeviceTest.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMap*.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
@@ -178,6 +181,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/DropdownMenuAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNativeForegroundMeasureAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/KeptMediaCardDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/SharedImageViewerPinchDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentSaveRollbackDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/PdfPreparationAndroidTest.kt'

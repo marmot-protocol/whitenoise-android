@@ -1,8 +1,8 @@
 # Retained presentation dependencies
 
-The [map dependency decision proposal](map-dependency-decision.md) records the
-current osmdroid boundary, temporary containment, a maintained replacement
-candidate and the product/privacy and qualification gates for #3258.
+The [map dependency decision](map-dependency-decision.md) records why the
+location picker moved from the archived osmdroid to MapLibre Native, and the
+privacy limits on its tile requests (#3258).
 
 The local icon source set contains the 105 glyphs currently used by production and
 tests plus AndroidX's vector helper from 1.7.8. The two source archives and their
@@ -77,8 +77,9 @@ the native FFmpeg and dav1d builds, the Checker Qual and FindBugs-jsr305
 baseline rows, which stayed after Guava 33.7.2 stopped depending on those jars,
 LobeHub Icons, whose OpenAI and Gemini marks the agent avatar draws, and the
 original Media3 attribution rows for the decoder, extractor, data source and
-ExoPlayer modules removed from the app graph. Their notice rows preserve the
-pinned baseline while the app and benchmark locks exclude those modules.
+ExoPlayer modules removed from the app graph, and the osmdroid row kept after
+the location picker moved to MapLibre. Their notice rows preserve the pinned
+baseline while the app and benchmark locks exclude those modules.
 
 `verify_notice_resources.py` follows the optimized APK's resource table to the
 actual ZIP entries, validates every UTF-8 range, checks the baseline's full notice
