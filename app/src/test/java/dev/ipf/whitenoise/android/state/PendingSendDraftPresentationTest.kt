@@ -71,6 +71,7 @@ class PendingSendDraftPresentationTest {
             val controller = controller(appState, publishStarted, finishPublish)
             var conversationOpen by mutableStateOf(true)
 
+            contentSet = true
             composeRule.setContent {
                 WhiteNoiseTheme {
                     if (conversationOpen) {
@@ -309,6 +310,7 @@ class PendingSendDraftPresentationTest {
         staleNative: SelectedChatPreviewFfi,
         dark: Boolean,
     ) {
+        contentSet = true
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = dark) {
                 fixture.chats.items.singleOrNull()?.let { item ->
@@ -325,8 +327,12 @@ class PendingSendDraftPresentationTest {
 
     private fun settleChatRowRecompute() {
         ShadowLooper.idleMainLooper(32, TimeUnit.MILLISECONDS)
-        composeRule.waitForIdle()
+        // Without content the rule's idle wait first waits seconds for a Compose root; the looper idle settles it.
+        if (contentSet) composeRule.waitForIdle() else ShadowLooper.idleMainLooper()
     }
+
+    /** Whether this test set content, so a settle has a Compose root to wait on. */
+    private var contentSet = false
 
     private fun assertSendPreview(
         stage: String,

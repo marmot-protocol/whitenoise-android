@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -452,7 +453,8 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
 
     @Test(timeout = 10_000)
     fun exhaustedClosedTransportRestoresRowDraftAndGeometry() =
-        runBlocking {
+        // Virtual time skips the retry backoff between the closed-transport attempts.
+        runTest {
             val fixture = fixture(deleteTransportFailures = IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS)
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("still drafting"))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))

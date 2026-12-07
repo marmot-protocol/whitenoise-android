@@ -10,8 +10,8 @@ import dev.ipf.whitenoise.android.ui.chats.abandonmentDepartureCallbacks
 import dev.ipf.whitenoise.android.ui.chats.departureCallbacks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -126,52 +126,41 @@ class LocalGroupDeleteAbandonmentTest {
      */
     @Test
     fun chatListAbandonmentFailureRestoresTheRowAndItsRetryForgetsOnceInAbandonmentWording() =
-        runTest {
-            // The notice's Retry launches on the app's mutation scope, which the test dispatcher then drives.
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture("forgetGroupLocal")
-                assertFalse(fixture.controller.abandonChatFromList(GROUP, isDm = true))
-                testScheduler.advanceTimeBy(ROW_PROJECTION_SETTLE_MS)
-                testScheduler.runCurrent()
-                flushLocalDeleteChatRows()
-                assertTrue("a failed forget restores the row", fixture.controller.items.any { it.id == GROUP })
-                val failure = requireNotNull(fixture.state.toast)
-                assertEquals(AppText.Resource(R.string.toast_couldnt_delete_chat), failure.title)
-                assertEquals(AppText.Resource(R.string.local_delete_retry_detail), failure.detail)
-                fixture.failureMethod.set(null)
-                val forgetsBefore = fixture.calls.count { it == "forgetGroupLocal" }
-                retry(fixture, failure)
-                assertEquals(forgetsBefore + 1, fixture.calls.count { it == "forgetGroupLocal" })
-                assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
-                assertEquals(null, fixture.state.toast)
-                assertEquals(AppText.Resource(R.string.toast_chat_deleted_local), fixture.state.transientNotice?.title)
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture("forgetGroupLocal")
+            assertFalse(fixture.controller.abandonChatFromList(GROUP, isDm = true))
+            testScheduler.advanceTimeBy(ROW_PROJECTION_SETTLE_MS)
+            testScheduler.runCurrent()
+            flushLocalDeleteChatRows()
+            assertTrue("a failed forget restores the row", fixture.controller.items.any { it.id == GROUP })
+            val failure = requireNotNull(fixture.state.toast)
+            assertEquals(AppText.Resource(R.string.toast_couldnt_delete_chat), failure.title)
+            assertEquals(AppText.Resource(R.string.local_delete_retry_detail), failure.detail)
+            fixture.failureMethod.set(null)
+            val forgetsBefore = fixture.calls.count { it == "forgetGroupLocal" }
+            retry(fixture, failure)
+            assertEquals(forgetsBefore + 1, fixture.calls.count { it == "forgetGroupLocal" })
+            assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
+            assertEquals(null, fixture.state.toast)
+            assertEquals(AppText.Resource(R.string.toast_chat_deleted_local), fixture.state.transientNotice?.title)
         }
 
     /** A group's failed reset keeps the reset wording through its notice, and its retry resets the group once. */
     @Test
     fun chatListGroupResetFailureAndRetryKeepTheResetWording() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture("forgetGroupLocal")
-                assertFalse(fixture.controller.abandonChatFromList(GROUP, isDm = false))
-                val failure = requireNotNull(fixture.state.toast)
-                assertEquals(AppText.Resource(R.string.toast_couldnt_reset_group), failure.title)
-                assertEquals(AppText.Resource(R.string.local_reset_retry_detail), failure.detail)
-                fixture.failureMethod.set(null)
-                val forgetsBefore = fixture.calls.count { it == "forgetGroupLocal" }
-                retry(fixture, failure)
-                val forgets = fixture.calls.count { it == "forgetGroupLocal" }
-                assertEquals("the retry resets the group once", forgetsBefore + 1, forgets)
-                assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
-                assertEquals(AppText.Resource(R.string.toast_group_reset_done), fixture.state.transientNotice?.title)
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture("forgetGroupLocal")
+            assertFalse(fixture.controller.abandonChatFromList(GROUP, isDm = false))
+            val failure = requireNotNull(fixture.state.toast)
+            assertEquals(AppText.Resource(R.string.toast_couldnt_reset_group), failure.title)
+            assertEquals(AppText.Resource(R.string.local_reset_retry_detail), failure.detail)
+            fixture.failureMethod.set(null)
+            val forgetsBefore = fixture.calls.count { it == "forgetGroupLocal" }
+            retry(fixture, failure)
+            val forgets = fixture.calls.count { it == "forgetGroupLocal" }
+            assertEquals("the retry resets the group once", forgetsBefore + 1, forgets)
+            assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
+            assertEquals(AppText.Resource(R.string.toast_group_reset_done), fixture.state.transientNotice?.title)
         }
 
     /**
@@ -256,11 +245,14 @@ class LocalGroupDeleteAbandonmentTest {
         failure: ToastMessage,
     ) {
         val notice = requireNotNull(failure.localDeleteNotice) { "the failure keeps a scoped retry" }
+        val mutations = fixture.state.mutationsScope.coroutineContext.job
+        // The failed attempt's cleanup replay waits out real backoff on IO; only the Retry's own work is joined.
+        val earlier = mutations.children.toSet()
         requireNotNull(notice.retry).invoke(notice.groupIds)
-        fixture.state.mutationsScope.coroutineContext[Job]
-            ?.children
-            ?.toList()
-            ?.forEach { it.join() }
+        mutations.children
+            .filterNot { it in earlier }
+            .toList()
+            .forEach { it.join() }
     }
 
     /** A Group Details controller for the fixture row, presented as a direct chat when [isDm]. */

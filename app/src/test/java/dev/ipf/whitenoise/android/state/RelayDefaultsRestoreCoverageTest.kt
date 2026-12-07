@@ -43,7 +43,8 @@ class RelayDefaultsRestoreCoverageTest {
                 .filter { it.isFile && it.extension == "kt" }
                 .flatMap { file ->
                     val text = file.readText()
-                    relayListWrites.flatMap { call ->
+                    // Most sources name none of the writes; skip them before compiling a call-site pattern.
+                    relayListWrites.filter { it in text }.flatMap { call ->
                         text
                             .callSites(call)
                             .filter { (_, arguments) -> projectedDefaults.containsMatchIn(arguments) }

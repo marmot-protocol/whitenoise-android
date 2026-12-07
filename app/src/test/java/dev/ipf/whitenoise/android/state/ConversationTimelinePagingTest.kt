@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -121,7 +122,8 @@ class ConversationTimelinePagingTest {
     /** A not-ready streak cannot consume the separate superseded retry budget. */
     @Test
     fun mixedNotReadyAndSupersededPagesStillAdvance() =
-        runBlocking {
+        // Virtual time skips the not-ready backoff between attempts.
+        runTest {
             val subscription =
                 subscriptionWith(
                     *Array(CONVERSATION_PAGE_NOT_READY_ATTEMPTS - 1) {

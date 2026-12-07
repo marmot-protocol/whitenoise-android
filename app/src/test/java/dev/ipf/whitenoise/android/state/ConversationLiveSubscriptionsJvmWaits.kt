@@ -13,7 +13,7 @@ internal fun awaitConversationCondition(
     while (System.nanoTime() <= deadlineNanos) {
         shadowOf(Looper.getMainLooper()).idle()
         if (condition()) return
-        Thread.sleep(10)
+        Thread.sleep(1)
     }
     throw AssertionError("Condition not met within ${timeoutMs}ms")
 }

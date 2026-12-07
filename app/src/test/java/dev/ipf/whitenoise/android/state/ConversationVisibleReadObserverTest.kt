@@ -135,7 +135,7 @@ class ConversationVisibleReadObserverTest {
         awaitTimeline(controller, subscription)
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.clearActiveConversation()
             }
@@ -181,7 +181,7 @@ class ConversationVisibleReadObserverTest {
         runBlocking { awaitConversationCondition { controller.timelineSubscription === subscription } }
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.clearActiveConversation()
             }
@@ -219,7 +219,7 @@ class ConversationVisibleReadObserverTest {
         awaitTimeline(controller, first)
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.clearActiveConversation()
             }
@@ -264,7 +264,7 @@ class ConversationVisibleReadObserverTest {
         awaitTimeline(controller, subscription)
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.clearActiveConversation()
             }
@@ -323,7 +323,7 @@ class ConversationVisibleReadObserverTest {
         awaitTimeline(controller, subscription)
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.holdConversationReads(true)
                 state.setActiveConversationFromUi(ConversationTimelineTestIds.ACCOUNT_REF, row.groupIdHex)
@@ -341,6 +341,15 @@ class ConversationVisibleReadObserverTest {
             controller.onCleared()
             fixture.close()
         }
+    }
+
+    /**
+     * Runs [block] on the idle main thread before any content is set. The rule's own idle wait first waits seconds
+     * for a Compose root that does not exist yet, so this idles Android directly.
+     */
+    private fun runBeforeContent(block: () -> Unit) {
+        shadowOf(Looper.getMainLooper()).idle()
+        block()
     }
 
     /** Mounts the production composable with a stable anchor and controllable presence in composition. */

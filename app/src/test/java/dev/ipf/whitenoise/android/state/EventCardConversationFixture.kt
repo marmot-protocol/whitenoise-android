@@ -40,6 +40,7 @@ import org.robolectric.Shadows.shadowOf
 import java.lang.reflect.Proxy
 import java.util.Collections
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -122,8 +123,12 @@ internal class EventCardConversationFixture(
             "prepared=${controller.hasPreparedInitialPresentation} " +
             "rows=${controller.timeline.map { it.id.take(2) }} cacheReads=${cacheReads.get()} composed=${composed.size}"
 
+    /** Whether [compose] set content; until then the test rule has no Compose root to wait for. */
+    private var contentSet = false
+
     /** Composes the controller's published rows as the conversation screen does. */
     fun compose() {
+        contentSet = true
         composeRule.setContent {
             WhiteNoiseTheme { PublishedCardRows(appState, controller, composed, composedOrders, composesRow) }
         }
@@ -134,6 +139,11 @@ internal class EventCardConversationFixture(
      * reports this fixture's state, so a hang names the stage it stopped at.
      */
     fun awaitIdleCondition(condition: () -> Boolean) {
+        if (!contentSet) {
+            // The rule's idle waits first wait seconds for a Compose root that never appears; idle Android directly.
+            awaitMainLooperCondition(condition)
+            return
+        }
         try {
             composeRule.waitUntil(WAIT_MILLIS) {
                 shadowOf(Looper.getMainLooper()).idle()
@@ -146,6 +156,20 @@ internal class EventCardConversationFixture(
             throw AssertionError("stalled at ${describeState()}", timeout)
         }
         composeRule.waitForIdle()
+    }
+
+    /** Idles the main looper until [condition] holds, polling the native threads' progress in between. */
+    private fun awaitMainLooperCondition(condition: () -> Boolean) {
+        val looper = shadowOf(Looper.getMainLooper())
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MILLIS)
+        while (true) {
+            looper.idle()
+            Snapshot.sendApplyNotifications()
+            if (condition()) break
+            if (System.nanoTime() > deadline) throw AssertionError("stalled at ${describeState()}")
+            Thread.sleep(1)
+        }
+        looper.idle()
     }
 
     /** Releases the controller, its scripted window and its native threads. */

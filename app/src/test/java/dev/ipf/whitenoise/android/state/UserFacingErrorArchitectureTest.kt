@@ -136,6 +136,8 @@ class UserFacingErrorArchitectureTest {
                 "\\b(?:throwable|exception|cause|it)\\s*\\.\\s*(?:message\\b|javaClass\\b|readableMessage\\s*\\(\\))" +
                     "|\\berror\\s*\\.\\s*(?:message\\b(?!\\s*\\.\\s*resolve)|javaClass\\b|readableMessage\\s*\\(\\))",
             )
+        // Each sink call is a contiguous slice of the source, so a source without raw detail has no violation.
+        if (!rawDetail.containsMatchIn(source)) return emptyList()
         return sink
             .findAll(source)
             .mapNotNull { match ->

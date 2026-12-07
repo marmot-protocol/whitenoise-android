@@ -586,7 +586,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
         }
 
     private companion object {
-        const val AWAIT_ROUNDS = 500
-        const val AWAIT_SLEEP_MS = 10L
+        const val AWAIT_ROUNDS = 5_000
+        const val AWAIT_SLEEP_MS = 1L
     }
 }

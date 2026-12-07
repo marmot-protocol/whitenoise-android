@@ -360,8 +360,13 @@ class ConversationVisibleReadWindowTest {
             }
             check(state, controller, subscription)
         } finally {
-            composeRule.runOnIdle { observing = false }
-            composeRule.waitForIdle()
+            if (observed) {
+                composeRule.runOnIdle { observing = false }
+                composeRule.waitForIdle()
+            } else {
+                // Without content the rule's idle waits first wait seconds for a Compose root; idle Android directly.
+                shadowOf(Looper.getMainLooper()).idle()
+            }
             controller.onCleared()
             fixture.close()
         }
@@ -369,11 +374,15 @@ class ConversationVisibleReadWindowTest {
 
     private var observing = true
 
+    /** Whether [observe] set content, so teardown has a Compose root to wait on. */
+    private var observed = false
+
     /** Mounts the production read observer, settled on B, and gives the conversation visible foreground ownership. */
     private fun observe(
         state: WhiteNoiseAppState,
         controller: ConversationController,
     ) {
+        observed = true
         composeRule.setContent {
             Text("Read observer")
             if (observing) observeConversationVisibleReads(state, controller, ResumedOwner()) { MESSAGE_B }

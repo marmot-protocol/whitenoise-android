@@ -6,7 +6,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.ui.conversation.NEWER_PAGE_PREFETCH_ROWS
 import dev.ipf.whitenoise.android.ui.conversation.OLDER_PAGE_PREFETCH_ROWS
 import dev.ipf.whitenoise.android.ui.conversation.shouldPrefetchNewer
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,7 +29,7 @@ class ConversationForwardPrefetchOriginTest {
     /** A thrown automatic forward page leaves the reader nothing to see and nothing to retry. */
     @Test
     fun automaticForwardFailureIsNotShownToTheReader() =
-        runBlocking {
+        runTest {
             val subscription = subscriptionWith(forwardsOutcomes = mutableListOf(deadline()))
             withController(subscription) { controller ->
                 val load = controller.loadNewerPageInternal(ConversationPagingOrigin.AUTOMATIC)
@@ -43,7 +43,7 @@ class ConversationForwardPrefetchOriginTest {
     /** A newer page in flight blocks an older page until it clears. */
     @Test
     fun aNewerPageInFlightBlocksAnOlderPage() =
-        runBlocking {
+        runTest {
             val subscription = subscriptionWith()
             withController(subscription) { controller ->
                 controller.pageLoadInFlight = ConversationSearchPageDirection.NEWER
@@ -64,7 +64,7 @@ class ConversationForwardPrefetchOriginTest {
     /** A window that stays not-ready is also silent, and its retries stay bounded. */
     @Test
     fun repeatedAutomaticFailuresStopAfterTheRecoveryBudget() =
-        runBlocking {
+        runTest {
             val stuck = MutableList<TimelinePageOutcome>(FORWARD_SCRIPT_SIZE) { notReady() }
             val subscription = subscriptionWith(forwardsOutcomes = stuck)
             withController(subscription) { controller ->
@@ -85,7 +85,7 @@ class ConversationForwardPrefetchOriginTest {
     /** The same failure, asked for deliberately, stays visible and retryable. */
     @Test
     fun explicitForwardFailureKeepsItsRetryAffordance() =
-        runBlocking {
+        runTest {
             val subscription = subscriptionWith(forwardsOutcomes = mutableListOf(deadline()))
             withController(subscription) { controller ->
                 val load = controller.loadNewerPageInternal(ConversationPagingOrigin.EXPLICIT)
@@ -99,7 +99,7 @@ class ConversationForwardPrefetchOriginTest {
     /** A blocked prefetch never stands in the way of the reader's own retry. */
     @Test
     fun explicitRetryProceedsWhileAutomaticPrefetchIsBlocked() =
-        runBlocking {
+        runTest {
             val stuck = MutableList<TimelinePageOutcome>(FORWARD_SCRIPT_SIZE) { notReady() }
             val subscription = subscriptionWith(forwardsOutcomes = stuck)
             withController(subscription) { controller ->
@@ -119,7 +119,7 @@ class ConversationForwardPrefetchOriginTest {
     /** A page that advances releases the block and clears only the newer-page failure. */
     @Test
     fun recoveryReleasesTheBlockAndClearsOnlyTheMatchingFailure() =
-        runBlocking {
+        runTest {
             val subscription =
                 subscriptionWith(
                     forwardsOutcomes = mutableListOf(deadline(), TimelinePageOutcome.Advanced(newerPage())),
@@ -139,7 +139,7 @@ class ConversationForwardPrefetchOriginTest {
     /** An older-page failure the reader can still retry survives a forward recovery. */
     @Test
     fun forwardRecoveryLeavesAnOlderPageFailureAlone() =
-        runBlocking {
+        runTest {
             val subscription =
                 subscriptionWith(
                     backwardsOutcomes = mutableListOf(deadline()),
@@ -158,7 +158,7 @@ class ConversationForwardPrefetchOriginTest {
     /** An authoritative live window is recovery too, so the reader never has to act. */
     @Test
     fun liveWindowReplacementReleasesTheBlock() =
-        runBlocking {
+        runTest {
             val stuck = MutableList<TimelinePageOutcome>(FORWARD_SCRIPT_SIZE) { notReady() }
             val subscription = subscriptionWith(forwardsOutcomes = stuck)
             withController(subscription) { controller ->

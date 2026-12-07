@@ -629,6 +629,6 @@ class AttachmentDownloadInterruptionBackoffTest {
         const val AGED_MS = 6L * 60L * 60L * 1000L
         const val BLOCKING_NAME = "blocking"
         const val EVENTUAL_TIMEOUT_MS = 15_000L
-        const val POLL_MS = 10L
+        const val POLL_MS = 1L
     }
 }

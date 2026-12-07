@@ -234,6 +234,6 @@ class AppReadAloudLanguageRecheckTest {
         const val ENGINE = "test.vendor.reader"
         const val LOCAL_ENGINE = "com.reecedunn.espeak"
         const val START_DEADLINE_MS = 5_000L
-        const val SILENT_INIT_TIMEOUT_MS = 1_000L
+        const val SILENT_INIT_TIMEOUT_MS = 100L
     }
 }
