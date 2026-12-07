@@ -71,7 +71,7 @@ internal class CountingVoiceTextToSpeech(
     @Volatile
     var finishAtOnce = true
 
-    /** Delivers fake utterance callbacks off [speak]'s calling thread so tests match Android's oneway binder contract. */
+    /** Delivers fake utterance callbacks off [speak]'s thread, matching Android's oneway binder contract. */
     private val callbacks =
         ThreadPoolExecutor(0, 1, 5L, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
             Thread(task, "tts-fake-callback").apply { isDaemon = true }
