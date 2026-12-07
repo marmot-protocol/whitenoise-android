@@ -7,6 +7,7 @@ import org.junit.Test
 /** A ghost content Uri restored after process death (#531) resolves to an unknown type instead of crashing. */
 class SafeGetTypeContractTest {
     @Test
+    @Suppress("ThrowsCount") // Each throwing lambda is a resolver failure case, not control flow in the test.
     fun resolverOutcomesCoerceToAMimeOrEmpty() {
         val cases =
             listOf<Triple<String, () -> String?, String>>(

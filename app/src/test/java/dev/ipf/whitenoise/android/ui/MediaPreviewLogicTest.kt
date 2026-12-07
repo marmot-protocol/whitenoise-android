@@ -62,8 +62,7 @@ class MediaPreviewLogicTest {
                 "emptying the list resets the cursor" to listOf(0, 0, 0, 0),
             )
         for ((label, case) in cases) {
-            val (removed, current, remaining, expected) = case
-            assertEquals(label, expected, previewIndexAfterRemoval(removed, current, remaining))
+            assertEquals(label, case[3], previewIndexAfterRemoval(case[0], case[1], case[2]))
         }
     }
 }

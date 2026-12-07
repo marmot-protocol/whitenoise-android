@@ -41,6 +41,7 @@ import kotlin.math.abs
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Suppress("LargeClass") // Expansion scenarios share one composer fixture; split by topic from a larger suite.
 class ComposerExpansionBehaviorTest : ComposerExpansionTestBase() {
     /** A stationary resize-strip tap leaves expansion, draft, selection, and focus unchanged. */
     @Test
