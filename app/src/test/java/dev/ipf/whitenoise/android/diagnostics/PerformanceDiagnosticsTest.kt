@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class PerformanceDiagnosticSchemaTest {
     @Test
@@ -407,6 +408,28 @@ class PerformanceDiagnosticSchemaTest {
     }
 
     @Test
+    fun typedEmitterHasNoStringPayloadOrRemoteSink() {
+        val source = source("src/main/java/dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt")
+        val emitterApi = source.substringAfter("internal class PerformanceDiagnosticEmitter(")
+        val beginSignature = emitterApi.substringAfter("fun begin(").substringBefore(") {")
+        val recordSignature = emitterApi.substringAfter("fun record(").substringBefore(") {")
+
+        assertFalse(beginSignature.contains("String"))
+        assertFalse(recordSignature.contains("String"))
+        listOf(
+            "SharedPreferences",
+            "DataStore",
+            "FileOutputStream",
+            "ClipboardManager",
+            "HttpClient",
+            ".message",
+            "stackTrace",
+        ).forEach { denied -> assertFalse("Unexpected sink/input: $denied", source.contains(denied)) }
+        assertTrue(source.contains("Log.i(LOG_TAG, line)"))
+        assertTrue(source.contains("fileStore?.append(line)"))
+    }
+
+    @Test
     fun denylistedFuzzValuesHaveNoSchemaInputAndNeverAppear() {
         val lines = mutableListOf<String>()
         val emitter = emitter(lines = lines)
@@ -467,5 +490,131 @@ class PerformanceDiagnosticSchemaTest {
         assertNotNull(trace)
         return requireNotNull(trace)
     }
+
+    private fun source(relativePath: String): String =
+        sequenceOf(File(relativePath), File("app/$relativePath"))
+            .firstOrNull(File::isFile)
+            ?.readText()
+            ?: error("Missing $relativePath")
 }
 
+class PerformanceDiagnosticBuildGateTest {
+    @Test
+    fun productionReleaseDefaultsOffWhileApprovedBuildsRemainOptInCapable() {
+        val gradle = source("build.gradle.kts")
+        val defaultConfig = gradle.substringAfter("defaultConfig {").substringBefore("flavorDimensions")
+        val production = gradle.substringAfter("create(\"production\")").substringBefore("create(\"staging\")")
+        val preview = gradle.substringAfter("create(\"preview\")").substringBefore("create(\"production\")")
+        val staging = gradle.substringAfter("create(\"staging\")").substringBefore("create(\"zapstore\")")
+        val dev = gradle.substringAfter("create(\"dev\")").substringBefore("create(\"preview\")")
+        val debug = gradle.substringAfter("debug {").substringBefore("release {")
+
+        assertTrue(defaultConfig.contains("ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS\", \"false"))
+        assertFalse(production.contains("ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS\", \"true"))
+        assertTrue(dev.contains("ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS\", \"true"))
+        assertTrue(preview.contains("ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS\", \"true"))
+        assertTrue(staging.contains("ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS\", \"true"))
+        assertTrue(debug.contains("ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS\", \"true"))
+    }
+
+    @Test
+    fun benchmarkSelectorExplicitlyOptsInAndConsumesTheTypedStartupSchema() {
+        val emitter = source("src/main/java/dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt")
+        val runner = rootSource("scripts/run-performance-benchmarks.sh")
+        val report = rootSource("scripts/package-replacement-startup-report.sh")
+
+        assertTrue(emitter.contains("if (BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS) emitter.start()"))
+        assertTrue(runner.contains("WNPerf:I"))
+        assertTrue(runner.contains("op=app_start phase=system_splash_handoff"))
+        assertFalse(runner.contains("WNStartup"))
+        assertTrue(report.contains("read_phase_value system_splash_handoff elapsed_ms"))
+        assertTrue(report.contains("read_phase_value first_local_frame elapsed_ms"))
+    }
+
+    @Test
+    fun benchmarkRouteMarkersUseExistenceRatherThanVisibleBounds() {
+        val journeys =
+            rootSource(
+                "benchmark/src/main/java/dev/ipf/whitenoise/android/benchmark/WhiteNoiseJourneys.kt",
+            )
+
+        listOf(
+            "MAIN_SHELL_ROUTE_SETTLED",
+            "CONVERSATION_ROUTE_SETTLED",
+            "CONVERSATION_CONTROLLER_RELEASED",
+        ).forEach { marker ->
+            assertFalse(journeys.contains("waitForVisibleTag(PerformanceTags.$marker"))
+            assertTrue(journeys.contains("waitForTag(PerformanceTags.$marker"))
+        }
+    }
+
+    @Test
+    fun benchmarkRunnerForwardsNotificationFixtureArguments() {
+        val runner = rootSource("scripts/run-performance-benchmarks.sh")
+
+        assertTrue(runner.contains("-e notificationTexts"))
+        assertTrue(runner.contains("-e notificationConversationTitles"))
+        assertTrue(runner.contains("-e notificationSourceAccountRef"))
+    }
+
+    /** Guards state restoration, command semantics, and resource cleanup in the device runner. */
+    @Test
+    fun recoveryBenchmarkIsExplicitStatePreservingAndResourceComplete() {
+        val metrics = rootSource("benchmark/src/main/java/dev/ipf/whitenoise/android/benchmark/BenchmarkMetrics.kt")
+        val benchmark =
+            rootSource(
+                "benchmark/src/main/java/dev/ipf/whitenoise/android/benchmark/NetworkRecoveryBenchmark.kt",
+            )
+        val config = rootSource("benchmark/src/main/java/dev/ipf/whitenoise/android/benchmark/BenchmarkConfig.kt")
+        val runner = rootSource("scripts/run-performance-benchmarks.sh")
+
+        listOf("PowerCategory.CPU", "PowerCategory.NETWORK", "PowerCategory.MEMORY").forEach {
+            assertTrue("Missing energy metric $it", it in metrics)
+        }
+        assertTrue("PowerMetric.Type.Energy" in metrics)
+        assertTrue("MemoryUsageMetric.SubMetric.HeapSize" in metrics)
+        assertTrue("MemoryUsageMetric.SubMetric.RssAnon" in metrics)
+        assertTrue("FrameTimingMetric()" in metrics)
+        assertTrue("recoveryMetrics()" in benchmark)
+        assertTrue("BenchmarkConfig.requireNetworkToggle()" in benchmark)
+        assertTrue("cmd connectivity airplane-mode" in benchmark)
+        assertTrue("BenchmarkAirplaneMode.Enabled" in benchmark)
+        assertTrue("BenchmarkAirplaneMode.Disabled" in benchmark)
+        assertTrue(
+            "captured status must be parsed through the matching enum",
+            "BenchmarkAirplaneMode.fromStatusValue(arguments.getString(\"originalAirplaneMode\"))" in config &&
+                "entries.firstOrNull { it.statusValue == value }" in config,
+        )
+        assertTrue("Enabled(\"enabled\", \"enable\")" in config)
+        assertTrue("Disabled(\"disabled\", \"disable\")" in config)
+        assertTrue("device.executeShellCommand(mode.command())" in benchmark)
+        assertFalse("executeShellCommand(\"cmd connectivity airplane-mode " in benchmark)
+        assertTrue("allowNetworkToggle" in config)
+        assertTrue("ALLOW_NETWORK_TOGGLE" in runner)
+        assertTrue("airplane_mode_action_for_status" in runner)
+        assertTrue("enabled) printf '%s\\n' enable" in runner)
+        assertTrue("disabled) printf '%s\\n' disable" in runner)
+        assertTrue("airplane-mode \"\$restore_action\"" in runner)
+        assertFalse("airplane-mode \"\$original_airplane_mode\"" in runner)
+        assertTrue("original_airplane_mode=\"\$(adb_cmd shell cmd connectivity airplane-mode" in runner)
+        assertTrue("airplane_mode_captured=true" in runner)
+        assertTrue("[[ \"\$airplane_mode_captured\" == true ]] && ! restore_airplane_mode" in runner)
+        assertTrue("-e allowNetworkToggle true" in runner)
+        assertTrue("\"\${BENCHMARK_CLASS_FILTER:-}\" != *\"StartupBenchmark\"*" in runner)
+        assertTrue("continuing the recovery-only run with the UI fixture preflight" in runner)
+        assertTrue("resource-id=\"performance.new_message\"" in runner)
+        assertFalse("uninstall" in benchmark.lowercase())
+    }
+
+    private fun source(relativePath: String): String =
+        sequenceOf(File(relativePath), File("app/$relativePath"))
+            .firstOrNull(File::isFile)
+            ?.readText()
+            ?: error("Missing $relativePath")
+
+    private fun rootSource(relativePath: String): String =
+        sequenceOf(File(relativePath), File("../$relativePath"))
+            .firstOrNull(File::isFile)
+            ?.readText()
+            ?: error("Missing $relativePath")
+}

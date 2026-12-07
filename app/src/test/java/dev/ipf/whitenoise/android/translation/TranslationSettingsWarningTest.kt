@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -250,6 +251,13 @@ class TranslationSettingsWarningTest {
             assertTrue(preferences.providerNoticeAccepted())
             assertEquals(1, translated)
         }
+        val actionMenu =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+            )
+        val menuTranslate = actionMenu.substringAfter("onTranslate = {").substringBefore("},\n")
+        assertTrue(menuTranslate, "providerNoticeAccepted() == true" in menuTranslate)
+        assertTrue(menuTranslate, "translationNoticeOpen.value = true" in menuTranslate)
         preferences.close()
     }
 

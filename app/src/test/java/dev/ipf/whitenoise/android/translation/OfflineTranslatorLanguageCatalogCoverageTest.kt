@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.translation
 
+import dev.ipf.whitenoise.android.functionBody
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.Locale
 
 /**
@@ -131,6 +133,62 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         }
     }
 
+    /** Pickers, preferences and both request checks read the catalog; no file keeps its own language list. */
+    @Test
+    fun pickersAndValidationShareTheCatalog() {
+        val settings = source("TranslationSettings.kt")
+        val choices = settings.functionBody("rememberTranslationLanguageChoices")
+        assertTrue("catalog.sources" in choices && "catalog.targets" in choices)
+        assertTrue("rememberTranslationLanguageChoices(" in settings.functionBody("TranslationLanguagePicker"))
+        assertTrue(
+            "OfflineTranslatorLanguageCatalog.requestFailure(" in
+                source("BoundTranslatorRequest.kt").functionBody("translateOnBoundTranslator"),
+        )
+        assertTrue(
+            "OfflineTranslatorLanguageCatalog.supportsRequest(" in
+                source("TranslationEngine.kt").functionBody("validateTranslationInput"),
+        )
+        val controls = source("MessageTranslationControls.kt")
+        val manual = controls.functionBody("ConversationTranslationSession.translateMessage")
+        assertTrue("OfflineTranslatorLanguageCatalog::supportsTarget" in manual)
+        assertTrue("OfflineTranslatorLanguageCatalog.systemTarget()" in manual)
+        val automatic = controls.functionBody("rememberMessageTranslationSource")
+        assertTrue("OfflineTranslatorLanguageCatalog.supportsTarget(" in automatic)
+        val preferences = source("TranslationPreferences.kt")
+        for (writer in listOf("setGlobal", "setTargetOverride")) {
+            assertTrue(writer, "OfflineTranslatorLanguageCatalog.supportsTarget(" in preferences.functionBody(writer))
+        }
+        val reader = preferences.substringAfter("private fun usableTarget(", missingDelimiterValue = "")
+        assertTrue("OfflineTranslatorLanguageCatalog::supportsTarget" in reader)
+        val discovery = source("TranslationEngineDiscovery.kt").functionBody("validateTranslatorPackage")
+        assertTrue("OfflineTranslatorVersion.parseSupported(" in discovery)
+        assertNoPrivateLanguageLists()
+    }
+
+    /** Only the catalog may spell out language codes or versions, and no tag-shaped validator may return. */
+    private fun assertNoPrivateLanguageLists() {
+        val codeList = Regex("""(?:listOf|setOf|arrayOf)\(\s*"[a-z]{2}"\s*,""")
+        val version = Regex(""""0\.8\.\d"""")
+        for (file in translationSources().filter { it.name != "OfflineTranslatorLanguageCatalog.kt" }) {
+            val text = file.readText()
+            assertFalse("${file.name} keeps its own language list", codeList.containsMatchIn(text))
+            assertFalse("${file.name} validates codes by shape", "Regex(\"[a-z]" in text)
+            val allowsZapstoreRecord = file.name == "OfflineTranslatorAcquisition.kt"
+            assertTrue("${file.name} names an engine version", allowsZapstoreRecord || !version.containsMatchIn(text))
+        }
+    }
+
+    /** Reads a production translation source from either Gradle's module directory or the repository root. */
+    private fun source(name: String): String = translationSources().single { it.name == name }.readText()
+
+    /** Lists the production translation adapter sources. */
+    private fun translationSources(): List<File> =
+        listOf(File(SOURCE_DIRECTORY), File("app/$SOURCE_DIRECTORY"))
+            .first { it.isDirectory }
+            .listFiles { file -> file.extension == "kt" }
+            .orEmpty()
+            .toList()
+
     /** The pinned upstream catalogs, parsed with the same derivation the fixture describes. */
     private class UpstreamFixture(
         val upstream: String,
@@ -186,6 +244,7 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
 
     private companion object {
         const val FIXTURE = "/translation/offline-translator-catalogs.json"
+        const val SOURCE_DIRECTORY = "src/main/java/dev/ipf/whitenoise/android/translation"
         val GIT_OBJECT = Regex("[0-9a-f]{40}")
         val INDEX_PATH = Regex("app/src/main/assets/index_v[0-9]+\\.json")
     }

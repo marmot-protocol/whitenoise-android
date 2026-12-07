@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.media.editor
 
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -157,6 +159,37 @@ class ActiveStrokeBufferTest {
         assertFalse(buffer.isEmpty())
     }
 
+    @Test
+    fun editorCanvasAppendsThroughTheBufferWithoutCopyingEachMove() {
+        val screen = appModuleSource("$EDITOR_SOURCES/PhotoEditorScreen.kt")
+
+        assertTrue(screen.contains("ActiveStrokeBuffer("))
+        assertTrue(screen.contains("activeStroke.add("))
+        assertFalse(screen.contains("transientStroke = transientStroke"))
+        assertFalse(screen.contains("strokePoints.toList()"))
+    }
+
+    /** A cancelled drag drops the long gesture: nothing is committed and the next stroke starts clean. */
+    @Test
+    fun cancelledLongGestureIsDiscarded() {
+        val buffer = ActiveStrokeBuffer(limits)
+        buffer.start(point(0))
+        for (index in 1..limits.maxPointsPerStroke * 3) buffer.add(point(index))
+        assertTrue(buffer.exceededPointBudget)
+
+        buffer.clear()
+
+        assertTrue(buffer.isEmpty())
+        assertFalse(buffer.exceededPointBudget)
+        val screen = appModuleSource("$EDITOR_SOURCES/PhotoEditorScreen.kt")
+        val marker = "onDragCancel = {"
+        val markerStart = screen.indexOf(marker)
+        assertTrue("onDragCancel marker missing", markerStart >= 0)
+        val onCancel = screen.kotlinBlockFrom(markerStart + marker.length - 1, "onDragCancel callback")
+        assertTrue(onCancel.contains("activeStroke.clear()"))
+        assertFalse(onCancel.contains("onStroke("))
+    }
+
     /** A raster sweep whose neighbouring samples sit [ROW_LENGTH]ths of the width apart, above the minimum distance. */
     private fun point(index: Int): NormalizedPoint {
         val x = (index % ROW_LENGTH).toFloat() / ROW_LENGTH
@@ -176,6 +209,7 @@ class ActiveStrokeBufferTest {
         )
 
     private companion object {
+        const val EDITOR_SOURCES = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/editor"
         const val ROW_LENGTH = 1_000
         const val ROW_SPACING = 0.02f
         const val JITTER_MOVES = 100

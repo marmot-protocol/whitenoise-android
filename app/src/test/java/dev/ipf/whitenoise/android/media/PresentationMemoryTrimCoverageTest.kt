@@ -9,13 +9,16 @@ import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.AvatarCacheChanges
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
+import dev.ipf.whitenoise.android.functionBody
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** The production callback releases references without bootstrapping MDK or entering teardown paths. */
 @RunWith(RobolectricTestRunner::class)
@@ -49,6 +52,50 @@ class PresentationMemoryTrimCoverageTest {
         assertNull(application.initializedAppState())
         AvatarImageLoader.putCached("fresh", image)
         org.junit.Assert.assertNotSame(published, AvatarCacheChanges.revision.value)
+    }
+
+    /** Every image tier is wired, and trim cannot accidentally become account teardown or disk eviction. */
+    @Test
+    fun productionTrimKeepsTheCacheOwnershipBoundary() {
+        val callback =
+            source("WhiteNoiseApplication.kt")
+                .functionBody("onTrimMemory")
+                .filterNot(Char::isWhitespace)
+        listOf("AvatarImageLoader.trimMemory", "GroupAvatarImageLoader.trimMemory", "trimRemoteGiphyMemory").forEach {
+            assertTrue("missing process-cache trim: $it", callback.contains(it))
+        }
+        assertTrue(callback.contains("initializedAppState()?.trimPresentationMemory(trim)"))
+        val state = source("state/AppState.kt").functionBody("trimPresentationMemory")
+        assertTrue(state.contains("assertMainThread"))
+        val stateTrims =
+            listOf(
+                "mediaPlaintextCache.trimToSize",
+                "mediaThumbnailCache.trimToSize",
+                "publicJpegPreviewLoader.trimMemory",
+            )
+        stateTrims.forEach { assertTrue("missing app-cache trim: $it", state.contains(it)) }
+        val trimBodies =
+            callback + state +
+                source("core/AvatarImageLoader.kt").functionBody("trimMemory") +
+                source("core/GroupAvatarImageLoader.kt").functionBody("trimMemory")
+        val destructiveCalls =
+            listOf(
+                ".clear(",
+                ".recycle(",
+                "resetForAccount",
+                "retireRequests",
+                "diskMediaCache",
+                "retainedMediaUploads",
+            )
+        destructiveCalls.forEach {
+            assertFalse("trim must not retire active or durable ownership: $it", trimBodies.contains(it))
+        }
+    }
+
+    /** Source lookup works from either the repository root or the Gradle app project directory. */
+    private fun source(path: String): String {
+        val relative = "src/main/java/dev/ipf/whitenoise/android/$path"
+        return listOf(File(relative), File("app/$relative")).first { it.isFile }.readText()
     }
 }
 

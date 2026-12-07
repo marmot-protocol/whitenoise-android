@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.media
 
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.lang.reflect.Modifier
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
@@ -42,6 +46,45 @@ class DiskByteCacheLockHygieneCoverageTest {
     @After
     fun tearDown() {
         dir.deleteRecursively()
+    }
+
+    /** Verifies no `synchronized(this)` block or `@Synchronized` method holds disk I/O or publicationLock. */
+    @Test
+    fun indexMonitorNeverHoldsDiskIoOrPublicationLock() {
+        val source = appModuleSource(DISK_BYTE_CACHE_SOURCE)
+        val indexBlocks = synchronizedThisBlocks(source)
+        assertTrue("expected DiskByteCache to guard its index with synchronized(this)", indexBlocks.isNotEmpty())
+        indexBlocks.forEach { block ->
+            FORBIDDEN_INDEX_MONITOR_TOKENS.forEach { token ->
+                assertFalse(
+                    "DiskByteCache synchronized(this) must not invoke $token:\n$block",
+                    block.contains(token),
+                )
+            }
+        }
+
+        val codeOnly = stripComments(source)
+        val synchronizedAnnotations = Regex("""@Synchronized\b""").findAll(codeOnly).toList()
+        assertEquals(
+            "only capturePublicationToken should use @Synchronized on DiskByteCache",
+            1,
+            synchronizedAnnotations.size,
+        )
+        val annotationSlice =
+            codeOnly.substring(synchronizedAnnotations.single().range.first).substringBefore("\n\n")
+        assertTrue(
+            "@Synchronized must remain restricted to capturePublicationToken",
+            annotationSlice.contains("fun capturePublicationToken("),
+        )
+        val putBody = stripComments(source.functionBody("put"))
+        assertFalse("put() must compute envelope size without calling file.length()", putBody.contains(".length("))
+
+        val clearMethods = DiskByteCache::class.java.declaredMethods.filter { it.name == "clear" }
+        assertTrue("expected clear() method on DiskByteCache", clearMethods.isNotEmpty())
+        assertTrue(
+            "clear() must serialize filesystem wipes on publicationLock, not the object monitor",
+            clearMethods.none { Modifier.isSynchronized(it.modifiers) },
+        )
     }
 
     /** Verifies `contains()` returns immediately while `put()` is blocked in `syncCacheDirectory`. */
@@ -472,6 +515,26 @@ class DiskByteCacheLockHygieneCoverageTest {
         return requireNotNull(result.get())
     }
 
+    /** Extracts every `synchronized(this)` block from comment-stripped Kotlin source. */
+    private fun synchronizedThisBlocks(source: String): List<String> {
+        val codeOnly = stripComments(source)
+        return Regex("""\bsynchronized\s*\(\s*this\s*\)""")
+            .findAll(codeOnly)
+            .map { match ->
+                codeOnly.kotlinBlockFrom(
+                    openDelimiter = match.range.last + 1,
+                    description = "synchronized(this) block at ${match.range.first}",
+                    searchForOpening = true,
+                )
+            }.toList()
+    }
+
+    /** Strips Kotlin block and line comments so source gates inspect executable tokens only. */
+    private fun stripComments(source: String): String {
+        val withoutBlocks = source.replace(Regex("""/\*[\s\S]*?\*/"""), "")
+        return withoutBlocks.replace(Regex("""//[^\n]*"""), "")
+    }
+
     /** Directory proxy that pauses `mkdirs()` once armed to test temp-file creation lock hygiene. */
     private class BlockingMkdirsDir(
         delegate: File,
@@ -525,9 +588,26 @@ class DiskByteCacheLockHygieneCoverageTest {
     }
 
     private companion object {
+        const val DISK_BYTE_CACHE_SOURCE = "src/main/java/dev/ipf/whitenoise/android/media/DiskByteCache.kt"
         const val BARRIER_SECONDS = 5L
         const val PROBE_TIMEOUT_MS = 10_000L
         const val JOIN_TIMEOUT_MS = 5_000L
         const val STATE_POLL_NANOS = 1_000_000L
+        val FORBIDDEN_INDEX_MONITOR_TOKENS =
+            listOf(
+                "syncCacheDirectory",
+                "renameFile",
+                ".renameTo(",
+                ".delete(",
+                ".mkdirs(",
+                "FileOutputStream(",
+                "FileInputStream(",
+                ".length(",
+                ".listFiles(",
+                ".exists(",
+                ".isFile",
+                "synchronized(publicationLock)",
+                "synchronized(hydrationLock)",
+            )
     }
 }
