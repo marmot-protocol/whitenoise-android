@@ -3,12 +3,15 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -37,7 +40,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
-import kotlin.math.max
 
 /**
  * The strip mask and the backdrop scrim must paint the same image as the full-viewport offscreen mask they replace.
@@ -77,30 +79,42 @@ class VerticalEdgeFadeEquivalenceTest {
     @Test
     fun overlappingBandsShareTheHeight() = assertEquivalent(Color.Black, top = 300.dp, bottom = 300.dp)
 
+    // 12dp is 29.25px here and the gutter lays out as 29px; the bands must stop there, short of the neighbouring pane.
+    @Test
+    @Config(qualifiers = "w320dp-h480dp-390dpi")
+    fun scrimStopsAtTheRoundedGutterBesideAPane() =
+        assertEquivalent(Color.White, top = 28.dp, bottom = 28.dp, besidePane = true)
+
     private fun assertEquivalent(
         background: Color,
         top: Dp,
         bottom: Dp,
         inset: Dp = 0.dp,
         maxBandFraction: Float = MAX_VIEWPORT_FADE_FRACTION,
+        besidePane: Boolean = false,
     ) {
         rule.setContent {
-            Box(Modifier.fillMaxSize().background(background).testTag(FRAME)) {
-                val current = fade.value ?: return@Box
-                Content(
-                    Modifier
-                        .padding(horizontal = GUTTER, vertical = 40.dp)
-                        .fillMaxSize()
-                        .then(current.modifier(top, bottom, inset, maxBandFraction, background)),
-                )
+            Row(Modifier.fillMaxSize().background(background).testTag(FRAME)) {
+                if (besidePane) Box(Modifier.fillMaxHeight().width(1.dp).background(Color.Black))
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    val current = fade.value ?: return@Box
+                    Content(
+                        Modifier
+                            .padding(horizontal = GUTTER, vertical = 40.dp)
+                            .fillMaxSize()
+                            .then(current.modifier(top, bottom, inset, maxBandFraction, background)),
+                    )
+                }
             }
         }
         val legacy = capture(Fade.Legacy)
-        for (candidate in listOf(Fade.Strip, Fade.Scrim)) {
-            val pixels = capture(candidate)
-            val worst = worstChannelDelta(legacy, pixels)
-            assertTrue("$candidate differs from the full-viewport mask by $worst/255", worst <= TOLERANCE)
-        }
+        val failures =
+            listOf(Fade.Strip, Fade.Scrim).mapNotNull { candidate ->
+                worstDifference(legacy, capture(candidate))
+                    .takeIf { it.delta > TOLERANCE }
+                    ?.let { "$candidate differs from the full-viewport mask by $it" }
+            }
+        assertTrue(failures.joinToString("; "), failures.isEmpty())
     }
 
     private fun capture(variant: Fade): PixelMap {
@@ -109,21 +123,30 @@ class VerticalEdgeFadeEquivalenceTest {
         return rule.onNodeWithTag(FRAME).captureToImage().toPixelMap()
     }
 
-    private fun worstChannelDelta(
+    private fun worstDifference(
         expected: PixelMap,
         actual: PixelMap,
-    ): Int {
-        var worst = 0
+    ): Difference {
+        var worst = Difference(0, 0, 0, Color.Unspecified, Color.Unspecified)
         for (y in 0 until expected.height) {
             for (x in 0 until expected.width) {
                 val a = expected[x, y]
                 val b = actual[x, y]
-                worst = max(worst, channel(a.red, b.red))
-                worst = max(worst, channel(a.green, b.green))
-                worst = max(worst, channel(a.blue, b.blue))
+                val delta = maxOf(channel(a.red, b.red), channel(a.green, b.green), channel(a.blue, b.blue))
+                if (delta > worst.delta) worst = Difference(delta, x, y, a, b)
             }
         }
         return worst
+    }
+
+    private data class Difference(
+        val delta: Int,
+        val x: Int,
+        val y: Int,
+        val expected: Color,
+        val actual: Color,
+    ) {
+        override fun toString() = "$delta/255 at ($x, $y): expected $expected, got $actual"
     }
 
     private fun channel(
@@ -213,7 +236,8 @@ private fun Modifier.legacyEdgeFade(
             drawContent()
             brush?.let {
                 val outset = 30.dp.toPx()
-                drawRect(it, Offset(-outset, 0f), Size(size.width + 2 * outset, size.height), blendMode = BlendMode.DstIn)
+                val area = Size(size.width + 2 * outset, size.height)
+                drawRect(it, Offset(-outset, 0f), area, blendMode = BlendMode.DstIn)
             }
         }
     }

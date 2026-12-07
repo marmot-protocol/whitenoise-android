@@ -198,7 +198,10 @@ class EdgeFadeRenderDeviceTest {
                         .padding(12.dp)
                         .fillMaxWidth()
                         .height(56.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f), RoundedCornerShape(28.dp)),
+                        .background(
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+                            RoundedCornerShape(28.dp),
+                        ),
                 )
             }
         }
@@ -302,6 +305,7 @@ private fun BubbleRow(index: Int) {
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
         horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
     ) {
+        val colors = MaterialTheme.colorScheme
         Text(
             PREVIEWS[index % PREVIEWS.size],
             style = MaterialTheme.typography.bodyLarge,
@@ -309,7 +313,7 @@ private fun BubbleRow(index: Int) {
                 Modifier
                     .widthIn(max = 280.dp)
                     .background(
-                        if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        if (own) colors.primaryContainer else colors.surfaceVariant,
                         RoundedCornerShape(18.dp),
                     ).padding(horizontal = 14.dp, vertical = 9.dp),
         )

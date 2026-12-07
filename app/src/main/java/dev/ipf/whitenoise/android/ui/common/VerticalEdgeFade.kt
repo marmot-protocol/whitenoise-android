@@ -33,7 +33,9 @@ private class VerticalEdgeFadeBands(
     val clear: Float,
     val top: Float,
     val bottom: Float,
-)
+) {
+    fun paintsNothing(heightPx: Float) = top <= 0f && bottom <= 0f && clear >= heightPx
+}
 
 /**
  * The single arithmetic behind both the painted mask and its fully opaque interval.
@@ -208,18 +210,20 @@ private class VerticalEdgeFadeNode(
         val height = size.height
         val bands =
             if (height > 0f) {
-                verticalEdgeFadeBands(height, topFade().toPx(), bottomFade().toPx(), bottomInset().toPx(), maxBandFraction)
+                val top = topFade().toPx()
+                verticalEdgeFadeBands(height, top, bottomFade().toPx(), bottomInset().toPx(), maxBandFraction)
             } else {
                 null
             }
-        if (bands == null || (bands.top <= 0f && bands.bottom <= 0f && bands.clear >= height)) {
+        if (bands == null || bands.paintsNothing(height)) {
             drawContent()
             return
         }
         val color = backdrop?.invoke()
         if (color != null && color.alpha >= 1f) {
             drawContent()
-            drawBackdropBands(bands, color, backdropReach.toPx())
+            // Whole pixels, as padding lays out the gutter this reach must not leave.
+            drawBackdropBands(bands, color, backdropReach.roundToPx().toFloat())
         } else {
             drawMaskedStrips(bands, SCROLL_SHADOW_OUTSET.toPx())
         }
@@ -257,8 +261,9 @@ private class VerticalEdgeFadeNode(
     }
 
     /**
-     * Draws the clear middle straight from one recording and masks only the bands in strip-sized layers. Strip edges
-     * sit on whole pixels inside the fully opaque or fully transparent part of each gradient, so no pixel is drawn twice.
+     * Draws the clear middle straight from one recording and masks only the bands in strip-sized layers. Strip
+     * edges sit on whole pixels inside the fully opaque or fully transparent part of each gradient, so no pixel is
+     * drawn twice.
      */
     private fun ContentDrawScope.drawMaskedStrips(
         bands: VerticalEdgeFadeBands,
@@ -319,11 +324,18 @@ private class BandBrush {
         end: Float,
     ): Brush {
         val cached = brush
-        if (cached != null && from == this.from && to == this.to && start == this.start && end == this.end) return cached
+        if (cached != null && matches(from, to, start, end)) return cached
         this.from = from
         this.to = to
         this.start = start
         this.end = end
         return Brush.verticalGradient(listOf(from, to), startY = start, endY = end).also { brush = it }
     }
+
+    private fun matches(
+        from: Color,
+        to: Color,
+        start: Float,
+        end: Float,
+    ) = from == this.from && to == this.to && start == this.start && end == this.end
 }
