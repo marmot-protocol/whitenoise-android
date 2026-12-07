@@ -250,13 +250,13 @@ internal class VoiceNoteSessionOwner(
     }
 
     /**
-     * Revokes capture and clears the chat's takes before the first suspension, lets confirmed removal journal its work,
-     * then deletes the chat's files on [io].
+     * Revokes capture and clears the chat's takes before the first suspension, then hands the delete of the chat's files
+     * to [purge], which lets confirmed removal journal its work first and runs the delete on [io].
      */
     suspend fun onTargetRemoved(
         accountRef: String,
         groupIdHex: String,
-        beforePurge: suspend () -> Unit = {},
+        purge: suspend (deleteDraft: () -> Boolean) -> Boolean = { withContext(io) { it() } },
     ): Boolean {
         val key = VoiceNoteKey(accountRef, groupIdHex)
         if (key in permissionRequests) bindingVersions[key] = bindingVersion(key) + 1
@@ -269,8 +269,7 @@ internal class VoiceNoteSessionOwner(
         invalidateDraftIndex()
         purgingChats += key
         try {
-            beforePurge()
-            return withContext(io) { store.purge(key) }
+            return purge { store.purge(key) }
         } finally {
             purgingChats.remove(key)
             reloadDraftIndex()

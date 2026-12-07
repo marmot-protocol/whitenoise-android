@@ -191,6 +191,19 @@ internal class VoiceDraftEvictionCleanup(
             isolated
         }
 
+    /**
+     * Deletes the chat's active draft with [deleteDraft] only while the confirmed [request] still fences it, so a
+     * delete queued behind a later removal never reaches a take recorded after that removal lifted the fence.
+     */
+    suspend fun purgeActive(
+        key: VoiceNoteKey,
+        request: Request,
+        deleteDraft: () -> Boolean,
+    ): Boolean =
+        withContext(NonCancellable) {
+            disk.withLock { pending[key] === request && withContext(io) { deleteDraft() } }
+        }
+
     /** Drops [request]'s fence once the live path is clean, or clears a readback that found active membership. */
     suspend fun complete(
         key: VoiceNoteKey,
@@ -207,8 +220,7 @@ internal class VoiceDraftEvictionCleanup(
 
     /**
      * Removes [request]'s record while it still owns [key], then lifts its fence before the disk is released, so
-     * queued file work sees the change. A request staged for the same chat meanwhile stays, and is written again by
-     * the retry.
+     * queued file work sees the change. A request staged for the same chat meanwhile stays and writes its own record.
      */
     private suspend fun finish(
         key: VoiceNoteKey,
@@ -216,13 +228,7 @@ internal class VoiceDraftEvictionCleanup(
     ) = withContext(NonCancellable) {
         disk.withLock {
             if (pending[key] !== request || !withContext(io) { journal.finish(key) }) return@withLock
-            val current = pending[key]
-            if (current === request) {
-                pending.remove(key)
-            } else if (current != null) {
-                current.persisted = false
-                resume()
-            }
+            if (pending[key] === request) pending.remove(key)
         }
     }
 

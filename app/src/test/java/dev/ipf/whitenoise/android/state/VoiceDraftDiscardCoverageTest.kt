@@ -16,6 +16,7 @@ class VoiceDraftDiscardCoverageTest {
         assertTrue("voiceNotes.onTargetRemoved(account, groupIdHex)" in owner)
         assertTrue("voiceDraftEvictions.stageRequest(key, confirmed = true)" in owner)
         assertTrue("voiceDraftEvictions.isolate(key, staged)" in owner)
+        assertTrue("voiceDraftEvictions.purgeActive(key, request, deleteDraft)" in owner)
         assertTrue(
             "mutationsScope.launch(start = CoroutineStart.UNDISPATCHED) { retireCaptureTarget(account, groupIdHex) }" in
                 source("state/AppStateCaptureOwners.kt", "releaseCaptureTarget"),

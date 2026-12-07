@@ -325,6 +325,23 @@ class VoiceDraftEvictionCleanupTest {
             assertEquals(mapOf(chat to true), VoiceDraftEvictionJournal(journalRoot).pending())
         }
 
+    /** A delete from an earlier removal that runs after a later removal lifted the fence leaves the rejoined take. */
+    @Test
+    fun anEarlierRemovalNeverDeletesTheTakeOfARejoin() =
+        runTest {
+            val cleanup = rejoinedCleanup(folder.newFolder("evictions"), folder.newFolder("voice"), backgroundScope, disk())
+            val earlier = cleanup.stageRequest(chat, confirmed = true)
+            val later = cleanup.stageRequest(chat, confirmed = true)
+            assertTrue(cleanup.purgeActive(chat, later) { cleanup.draftStore.purge(chat) })
+            cleanup.complete(chat, later)
+            assertTrue(cleanup.draftStore.canRecord(chat))
+            val take = saveTake(cleanup.draftStore, "rejoined")
+
+            assertFalse(cleanup.purgeActive(chat, earlier) { cleanup.draftStore.purge(chat) })
+
+            assertEquals(VoiceDraftRecovery.Ready(take), cleanup.draftStore.recover(chat))
+        }
+
     /** A sign-out cut off between moving the account aside and deleting it is finished by the next start. */
     @Test
     fun theNextStartFinishesAnInterruptedAccountPurge() =
