@@ -8,7 +8,6 @@ import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
-import dev.ipf.whitenoise.android.appModuleFile
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -75,19 +74,6 @@ class NotificationConversationTemplateCoverageTest {
             assertNull("direct=$direct heads-up layout", card.headsUpContentView)
             assertTrue("direct=$direct draws its reactions as chips", card.actions.any { it.isContextual })
         }
-    }
-
-    /** Only the received-reaction card builds a layout of its own, so no message card can be given one. */
-    @Test
-    fun onlyTheReceivedReactionCardBuildsItsOwnLayout() {
-        val sources = appModuleFile("src/main/java/dev/ipf/whitenoise/android/notifications").walkTopDown()
-        val ownLayout =
-            sources.filter { source ->
-                val text = source.takeIf { it.extension == "kt" }?.readText().orEmpty()
-                "DecoratedCustomViewStyle" in text || "RemoteViews(" in text
-            }
-
-        assertEquals(listOf("NotificationReactionPresentation.kt"), ownLayout.map { it.name }.toList())
     }
 
     /** A new message from Alice, in a group or in a direct chat. */

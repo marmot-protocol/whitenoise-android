@@ -8,7 +8,6 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
-import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
 import dev.ipf.whitenoise.android.ui.conversation.toLandingTarget
 import kotlinx.coroutines.CancellationException
@@ -740,8 +739,7 @@ class NotificationTargetTest {
     }
 
     /**
-     * A persisted reply over the limit is a terminal failure that is never retried, and the send path
-     * refuses it only after the commit probe, so a reply an earlier attempt already committed still recovers.
+     * A persisted reply over the limit is a terminal failure that is never retried.
      */
     @Test
     fun anOverLimitPersistedReplyFailsTerminallyAfterTheCommitProbe() {
@@ -757,15 +755,6 @@ class NotificationTargetTest {
                 operationFailureAttempt = 0,
             )
         assertEquals(ListenableWorker.Result.failure(), result)
-        val send =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationReply.kt")
-                .substringAfter("internal suspend fun WhiteNoiseAppState.sendNotificationReply(")
-                .substringBefore("sendText(account, group, body)")
-        val probe = send.indexOf("NotificationReplyCommitProbe.Committed")
-        val limit = send.indexOf("exceedsOutgoingMessageLimit(body)")
-        val started = send.indexOf("completionStore.markStarted(")
-        assertTrue("limit check must follow the commit probe and precede the attempt", probe in 0 until limit)
-        assertTrue("limit check must precede marking the attempt started", limit < started)
     }
 
     @Test

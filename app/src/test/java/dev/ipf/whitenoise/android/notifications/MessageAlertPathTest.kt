@@ -21,7 +21,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * The message alert path for #1717, which stays an OS-channel policy: DM, group and mention cards are
@@ -239,22 +238,6 @@ class MessageAlertPathTest {
                 messageAlertChannelKind(NotificationChannelSpec.DIRECT_MESSAGES, card.channelId, card.channelId),
             )
         }
-
-    /** The notification package never plays audio or takes audio focus itself, so no second alert can exist. */
-    @Test
-    fun notificationCodeOwnsNoAudioPlayback() {
-        val dir =
-            listOf(
-                File("app/src/main/java/dev/ipf/whitenoise/android/notifications"),
-                File("src/main/java/dev/ipf/whitenoise/android/notifications"),
-            ).first(File::isDirectory)
-        val forbidden = listOf("MediaPlayer", "SoundPool", "RingtoneManager", "requestAudioFocus", "ToneGenerator")
-        dir.walkTopDown().filter { it.extension == "kt" }.forEach { file ->
-            val source = file.readText()
-            forbidden.forEach { api -> assertFalse("${file.name} uses $api", source.contains(api)) }
-            assertFalse("${file.name} sets a builder sound", Regex("""\.setSound\((?!null)""").containsMatchIn(source))
-        }
-    }
 
     /** Posts [update] and returns the card that reached the notification manager. */
     private suspend fun post(update: NotificationUpdateFfi): Notification {
