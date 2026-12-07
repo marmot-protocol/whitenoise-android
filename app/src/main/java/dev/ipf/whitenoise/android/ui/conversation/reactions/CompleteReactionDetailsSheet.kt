@@ -9,12 +9,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ReactionDetailsState
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
-/** Owns an exact-message read for a chat bubble's or group activity's details sheet, opened on [initialEmoji]. */
+/**
+ * Owns an exact-message read for a chat bubble's or group activity's details sheet, opened on [initialEmoji], clearing
+ * [summaryClearance] of reactions when it opens upward.
+ */
 @Composable
 internal fun CompleteReactionDetailsSheet(
     item: TimelineMessage,
@@ -23,6 +27,7 @@ internal fun CompleteReactionDetailsSheet(
     onRemoveOwnReaction: ((String) -> Unit)?,
     onDismissRequest: () -> Unit,
     initialEmoji: String? = null,
+    summaryClearance: Dp = ReactionDetailsSummaryClearance,
 ) {
     val messageId = item.record.messageIdHex
     key(controller, messageId) {
@@ -59,6 +64,7 @@ internal fun CompleteReactionDetailsSheet(
             onRemoveOwnReaction = onRemoveOwnReaction,
             onDismissRequest = onDismissRequest,
             initialEmoji = initialEmoji,
+            summaryClearance = summaryClearance,
         )
     }
 }

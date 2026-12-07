@@ -43,15 +43,32 @@ class ReactionDetailsPopupPlacementTest {
     @Test
     fun opensBelowWhereNoComposerIsReported() = assertEquals(IntOffset(80, 450), position(composerTop = null))
 
-    /** A 200 px card under a 36 px summary whose host sits at y 450 in an 800 px window with a 40 px bottom inset. */
-    private fun position(composerTop: Int?): IntOffset =
+    @Test
+    fun reactionsUnderTheComposerCenterTheCardAboveIt() {
+        // Reactions from 564 to 600 sit under a composer at 520, so opening above them would end the card at 564.
+        assertEquals(180, y(anchorTop = 564, popupHeight = 200, maxBottom = 520))
+    }
+
+    @Test
+    fun aCardOpeningAboveWrappedReactionsClearsEveryRow() {
+        // Two 48 px rows of chips end at the host's y 600; the card ends at 504, where the first row starts.
+        val position = position(composerTop = 620, summaryClearance = 96, hostY = 600)
+        assertEquals(IntOffset(80, 304), position)
+    }
+
+    /** A 200 px card under a [summaryClearance] summary whose host sits at [hostY] in an 800 px window. */
+    private fun position(
+        composerTop: Int?,
+        summaryClearance: Int = 36,
+        hostY: Int = 450,
+    ): IntOffset =
         ReactionDetailsPopupPositionProvider(
             topInsetPx = 40,
             bottomInsetPx = 40,
-            summaryClearancePx = 36,
+            summaryClearancePx = summaryClearance,
             bottomEdgePx = composerTop,
         ).calculatePosition(
-            anchorBounds = IntRect(180, 450, 180, 450),
+            anchorBounds = IntRect(180, hostY, 180, hostY),
             windowSize = IntSize(360, 800),
             layoutDirection = LayoutDirection.Ltr,
             popupContentSize = IntSize(200, 200),

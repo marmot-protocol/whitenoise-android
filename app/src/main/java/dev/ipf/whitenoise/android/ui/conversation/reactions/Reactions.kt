@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -108,6 +109,7 @@ internal data class ReactionDetailsReadState(
 /**
  * Shows every reactor in a compact card beside the tapped reactions, starting on [initialEmoji]'s filter when given
  * and on All otherwise. Like the long-press menu it floats over a dimmed chat instead of covering the composer.
+ * Opening upward, it clears [summaryClearance], the height of the reactions just above its host.
  */
 @Composable
 internal fun ReactionDetailsSheet(
@@ -118,8 +120,9 @@ internal fun ReactionDetailsSheet(
     readState: ReactionDetailsReadState =
         ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
     initialEmoji: String? = null,
+    summaryClearance: Dp = ReactionDetailsSummaryClearance,
 ) {
-    val placement = rememberReactionDetailsPlacement(ReactionDetailsWindowMargin, ReactionDetailsSummaryClearance)
+    val placement = rememberReactionDetailsPlacement(ReactionDetailsWindowMargin, summaryClearance)
     val dismissLabel = stringResource(R.string.dismiss)
     val title = stringResource(R.string.reactions)
     KeyboardSafePopup(
@@ -406,8 +409,8 @@ private val ReactionDetailsWindowMargin = 16.dp
 /** Compact width on phones; tablets keep a menu-sized card instead of a full-width panel. */
 private val ReactionDetailsMaxWidth = 420.dp
 
-/** The summary sits above the anchor; a card opening upward clears it so the tapped reactions stay visible. */
-private val ReactionDetailsSummaryClearance = 36.dp
+/** A message's one-row summary sits above the anchor; a card opening upward clears it to keep the reactions visible. */
+internal val ReactionDetailsSummaryClearance = 36.dp
 
 private val ReactionDetailsCardPadding = 12.dp
 

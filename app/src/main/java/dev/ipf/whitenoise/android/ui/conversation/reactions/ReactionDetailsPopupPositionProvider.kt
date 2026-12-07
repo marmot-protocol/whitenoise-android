@@ -50,8 +50,8 @@ internal class ReactionDetailsPopupPositionProvider(
 }
 
 /**
- * Below [anchorBottom] if the popup fits above [maxBottom], else above [anchorTop] if it fits below [minY],
- * else centered between them, keeping its top at or below [minY] when it is taller than that band.
+ * Below [anchorBottom] if the popup fits above [maxBottom], else above [anchorTop] if it fits between [minY] and
+ * [maxBottom], else centered between them, keeping its top at or below [minY] when it is taller than that band.
  */
 internal fun reactionDetailsPopupY(
     anchorTop: Int,
@@ -63,7 +63,7 @@ internal fun reactionDetailsPopupY(
     val above = anchorTop - popupHeight
     return when {
         anchorBottom + popupHeight <= maxBottom -> anchorBottom
-        above >= minY -> above
+        above >= minY && anchorTop <= maxBottom -> above
         else -> maxOf(minY + (maxBottom - minY - popupHeight) / 2, minY)
     }
 }
