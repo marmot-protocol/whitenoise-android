@@ -28,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A tap on an attachment whose automatic download is already under way, queued or running, asks MDK for it
@@ -187,9 +188,16 @@ class AttachmentDownloadEscalationTest {
                 val tapped = async { runCatching { download(0, AttachmentDownloadPriority.Interactive) } }
                 withContext(Dispatchers.IO) { inDemand.await(5, TimeUnit.SECONDS) }
 
+                val cancelReads = AtomicInteger()
+                fixture.onNativeSnapshot = { cancelReads.incrementAndGet() }
                 fixture.state.cancelAttachmentDownload(qualifiedRequest(0))
                 runCurrent()
+                // A Cancel that does not wait reads MDK within this time; one that waits reads nothing until release.
+                withContext(Dispatchers.Default) { delay(CANCEL_READ_WINDOW_MILLIS) }
+                runCurrent()
+                assertEquals("Cancel reads nothing from MDK while the request is held", 0, cancelReads.get())
                 assertFalse("native cancellation waits for the request", fixture.cancellationObserved.isCompleted)
+                fixture.onNativeSnapshot = {}
 
                 fixture.onExplicitDemand = {}
                 release.countDown()
@@ -205,6 +213,55 @@ class AttachmentDownloadEscalationTest {
                 tapped.await()
             } finally {
                 release.countDown()
+            }
+        }
+
+    /**
+     * A file bubble tapped while MDK is refusing its automatic download by policy still downloads: once the automatic
+     * request is refused, the tap asks MDK itself, explicitly, instead of taking the refusal (#4901).
+     */
+    @Test
+    fun aTapOnADownloadMdkRefusesAutomaticallyStillDownloadsIt() =
+        runTest(dispatcher) {
+            val request = qualifiedRequest()
+            val refusing = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            fixture.automaticPolicyBlocks.set(1)
+            fixture.onAutomaticPolicyBlock = {
+                refusing.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            val presentation =
+                ConversationAttachmentPresentation(
+                    appState = fixture.state,
+                    accountRef = request.accountRef,
+                    groupIdHex = request.groupIdHex,
+                    sourceMessageId = { request.sourceMessageIdHex },
+                )
+            try {
+                val automatic =
+                    presentation.requestAttachmentTransfer(
+                        request.messageIdHex,
+                        0,
+                        reference(0),
+                        priority = AttachmentDownloadPriority.Automatic,
+                    )
+                runCurrent()
+                withContext(Dispatchers.IO) { refusing.await(5, TimeUnit.SECONDS) }
+
+                val tapped = presentation.requestAttachmentTransfer(request.messageIdHex, 0, reference(0))
+                runCurrent()
+                fixture.onAutomaticPolicyBlock = {}
+                release.countDown()
+                val running = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
+                running.succeed(bytes(reference(0).fileName))
+
+                assertArrayEquals(bytes(reference(0).fileName), tapped.await())
+                assertArrayEquals(bytes(reference(0).fileName), automatic.await())
+                assertTrue("the tap asked MDK explicitly", fixture.explicitDemands.get() >= 1)
+            } finally {
+                release.countDown()
+                presentation.dispose()
             }
         }
 
@@ -227,4 +284,9 @@ class AttachmentDownloadEscalationTest {
 
     /** Distinct bounded payloads catch accidental cross-attachment result reuse. */
     private fun bytes(name: String): ByteArray = ByteArray(64 * 1024) { (name.hashCode() + it).toByte() }
+
+    private companion object {
+        /** Real time a Cancel that does not wait has to read MDK while the test holds the tap's request. */
+        const val CANCEL_READ_WINDOW_MILLIS = 300L
+    }
 }

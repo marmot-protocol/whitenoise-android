@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
@@ -218,20 +219,31 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
 ): AttachmentPlaintext {
     // An automatic transfer a tap joined while it probed the caches acquires as the tap's own (#4901).
-    val tapped = currentCoroutineContext()[AttachmentTapSignal]?.joined?.invoke() == true
-    val acquiring = if (tapped) AttachmentDownloadPriority.Interactive else priority
+    val tapSignal = currentCoroutineContext()[AttachmentTapSignal]
+    var acquiring = if (tapSignal?.joined?.invoke() == true) AttachmentDownloadPriority.Interactive else priority
     promoteActiveAttachmentAcquisition(cacheKey, request, acquiring, demandIntent)
-    val resolved =
-        memoizedAttachmentAcquisition(cacheKey, request, acquiring, isForegroundAutomatic(acquiring, demandIntent)) {
+    val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
+        memoizedAttachmentAcquisition(cacheKey, request, asked, isForegroundAutomatic(asked, demandIntent)) {
             val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
             val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
             if (!hasNativeAttachment(qualifiedRequest)) {
-                acquireNativeAttachment(qualifiedRequest, acquiring, demandIntent, diagnostics) {
+                acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics) {
                     downloads.acquisitionEscalated(cacheKey)
                 }
             }
             AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)
         }.await()
+    }
+    val resolved =
+        try {
+            acquire(acquiring)
+        } catch (refused: NativeAttachmentTerminalException) {
+            // A tap that joined an automatic owner MDK refused by policy asks MDK itself, explicitly, once (#4901).
+            val tapped = acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true
+            if (refused.state != AttachmentTransferStateFfi.POLICY_BLOCKED || !tapped) throw refused
+            acquiring = AttachmentDownloadPriority.Interactive
+            acquire(acquiring)
+        }
     return materializeAttachmentAcquisition(
         outcome = resolved,
         openNative = openNative,
