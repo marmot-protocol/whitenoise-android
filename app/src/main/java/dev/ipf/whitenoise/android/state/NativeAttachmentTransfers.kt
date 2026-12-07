@@ -111,10 +111,9 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
     priority: AttachmentDownloadPriority,
     demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
     diagnostics: AttachmentFetchDiagnostics? = null,
-    ticket: Long? = null,
+    ticket: Long,
     escalated: () -> Boolean = { false },
 ): AttachmentTransferRequest {
-    val admissionTicket = ticket ?: attachmentUserActions.ticket()
     val target =
         request.nativeTarget() ?: findNativeAttachment(request)?.target
             ?: throw AttachmentReferenceNotReadyException()
@@ -160,7 +159,7 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
         escalated = escalated,
     ) {
         // Admission runs in the attachment's Cancel/Retry lane, so a Cancel waits for a request already reaching MDK.
-        attachmentUserActions.admit(request.cacheKey(), admissionTicket, currentCoroutineContext().job) {
+        attachmentUserActions.admit(request.cacheKey(), ticket, currentCoroutineContext().job) {
             // A tap made while this owner queued for a slot escalates it: it asks MDK explicitly, as a tap would.
             val automatic = priority == AttachmentDownloadPriority.Automatic
             val intent = if (automatic) AttachmentDemandIntent.Join else demandIntent

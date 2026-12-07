@@ -75,6 +75,8 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     val openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext? =
         { qualified -> openNativeAttachment(qualified, nativeReadBudget) }
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
+    // Taken before the cache probes, so a Cancel made while they run drops this request's native admissions too.
+    val ticket = attachmentUserActions.ticket()
     promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent)
     return diagnostics.recordAttachmentFetchOutcome {
         resolveAttachmentPlaintext(
@@ -129,6 +131,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                         demandIntent = demandIntent,
                         diagnostics = diagnostics,
                         openNative = openNative,
+                        ticket = ticket,
                     )
                 }
             },
@@ -206,7 +209,8 @@ private fun WhiteNoiseAppState.clearInteractiveAttachmentIntentAfterSuccess(
 
 /**
  * Shares network-path selection, then gives each native consumer an independent plaintext lease through its own
- * [openNative], so one consumer's read budget never decides what another consumer receives.
+ * [openNative], so one consumer's read budget never decides what another consumer receives. Every native admission
+ * it makes carries the request's Cancel [ticket].
  */
 private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     cacheKey: String,
@@ -216,20 +220,20 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     demandIntent: AttachmentDemandIntent,
     diagnostics: AttachmentFetchDiagnostics?,
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
+    ticket: Long,
 ): AttachmentPlaintext {
     // An automatic transfer a tap joined while it probed the caches acquires as the tap's own (#4901).
     val tapSignal = currentCoroutineContext()[AttachmentTapSignal]
     var acquiring = if (tapSignal?.joined?.invoke() == true) AttachmentDownloadPriority.Interactive else priority
-    // Native admissions for this request are dropped once the user cancels the attachment after this point.
-    val ticket = attachmentUserActions.ticket()
     promoteActiveAttachmentAcquisition(cacheKey, request, acquiring, demandIntent, ticket)
     val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
         memoizedAttachmentAcquisition(cacheKey, request, asked, isForegroundAutomatic(asked, demandIntent)) {
             val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
             val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
             if (!hasNativeAttachment(qualifiedRequest)) {
+                // A tap that lands as this owner registers counts too, though it found no owner to promote.
                 acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics, ticket) {
-                    downloads.acquisitionEscalated(cacheKey)
+                    downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
                 }
             }
             AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)

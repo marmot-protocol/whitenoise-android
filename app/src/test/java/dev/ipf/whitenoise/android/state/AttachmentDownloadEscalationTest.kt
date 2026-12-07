@@ -220,6 +220,41 @@ class AttachmentDownloadEscalationTest {
         }
 
     /**
+     * A Cancel made while a direct request still probes the caches ends that request: once the probe misses, it never
+     * asks MDK for the download, and a fresh request afterwards still downloads (#4901).
+     */
+    @Test
+    fun aCancelWhileARequestProbesTheCachesEndsIt() =
+        runTest(dispatcher) {
+            val probing = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            fixture.onLocalAssetProbe = {
+                probing.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            try {
+                val direct = async { runCatching { download(0, AttachmentDownloadPriority.Interactive) } }
+                runCurrent()
+                withContext(Dispatchers.IO) { probing.await(5, TimeUnit.SECONDS) }
+                fixture.onLocalAssetProbe = {}
+                fixture.state.cancelAttachmentDownload(qualifiedRequest(0))
+                runCurrent()
+                release.countDown()
+                val outcome = withContext(Dispatchers.Default) { withTimeoutOrNull(5_000L) { direct.await() } }
+
+                assertEquals("the cancelled request asks MDK for nothing", 0, fixture.explicitDemands.get())
+                val failure = outcome?.exceptionOrNull()
+                assertTrue("ended as cancelled: $failure", failure is AttachmentTransferCancelledByUserException)
+                val fresh = async { download(0, AttachmentDownloadPriority.Interactive) }
+                val running = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
+                running.succeed(bytes(reference(0).fileName))
+                assertArrayEquals(bytes(reference(0).fileName), fresh.await())
+            } finally {
+                release.countDown()
+            }
+        }
+
+    /**
      * A file bubble tapped while MDK is refusing its automatic download by policy still downloads: once the automatic
      * request is refused, the tap asks MDK itself, explicitly, instead of taking the refusal (#4901).
      */
