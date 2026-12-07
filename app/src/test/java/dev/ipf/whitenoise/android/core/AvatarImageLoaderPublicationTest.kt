@@ -5,7 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
@@ -35,7 +35,7 @@ class AvatarImageLoaderPublicationTest {
     /** A waiter adopts only its own key's publication, from another consumer's single fetch (#3557). */
     @Test
     fun publicationWakesOnlyTheExactKeyWaiterWithoutAnotherFetch() =
-        runTest {
+        runBlocking {
             val fetches = AtomicInteger()
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 fetches.incrementAndGet()
@@ -61,7 +61,7 @@ class AvatarImageLoaderPublicationTest {
      */
     @Test
     fun waitersOnOneKeyCoalesceIntoOnePublication() =
-        runTest {
+        runBlocking {
             val fetches = AtomicInteger()
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 fetches.incrementAndGet()
@@ -85,7 +85,7 @@ class AvatarImageLoaderPublicationTest {
     /** A banner decode of the same URL is a different variant and cannot satisfy an avatar waiter. */
     @Test
     fun bannerPublicationDoesNotSatisfyAnAvatarWaiter() =
-        runTest {
+        runBlocking {
             AvatarImageLoader.attachProfileImageFetcher { _, _ -> Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64) }
             val url = "https://profiles.example/banner-variant.png"
             val waiter =
@@ -105,7 +105,7 @@ class AvatarImageLoaderPublicationTest {
     /** Clearing the cache, or only its stored entries, retires a waiter before it can adopt later pixels. */
     @Test
     fun cacheLifetimeChangesRetireWaitersWithoutAdopting() =
-        runTest {
+        runBlocking {
             val url = "https://profiles.example/retired.png"
             for (retire in listOf(AvatarImageLoader::clear, AvatarImageLoader::clearStoredAvatars)) {
                 val waiter =
@@ -145,7 +145,7 @@ class AvatarImageLoaderPublicationTest {
     /** An already-published key is read straight away, so a publication made before the wait is not missed. */
     @Test
     fun alreadyCachedPixelsAreReturnedWithoutWaiting() =
-        runTest {
+        runBlocking {
             val url = "https://profiles.example/already.png"
             val image = ImageBitmap(1, 1)
             AvatarImageLoader.putCached(url, image)
