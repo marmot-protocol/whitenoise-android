@@ -193,7 +193,7 @@ class PinnedConversationTrimTest {
 
     /** Seeds only the existing presentation map; no native profile fetch or account creation runs. */
     private fun WhiteNoiseAppState.setPinProfile(url: String) {
-        profiles.profilePresentations.put("peer", ProfilePresentation("Peer", url))
+        profiles.seedPresentationForTest("peer", ProfilePresentation("Peer", url))
     }
 
     /** A matching cache-miss selector cannot retain platform pixels across a notification privacy epoch change. */
