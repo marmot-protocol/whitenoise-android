@@ -1,0 +1,127 @@
+package dev.ipf.whitenoise.android.ui.settings
+
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.whitenoise.android.media.Thumbhash
+import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
+import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
+import dev.ipf.whitenoise.android.state.StoredAttachment
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.share.emptyAppState
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * A Manage storage photo row decodes its pixels from the listing's own target, without paging the chat's attachment
+ * history, and only a photo without pixels still scans history for its thumbhash placeholder (#4848).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class StoredPhotoThumbnailTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    private val decoder = RecordingDecoder()
+
+    /** Routes every still-image decode through the recording transport. */
+    @Before
+    fun installDecoder() = IsolatedMediaDecoder.installTestTransport(decoder)
+
+    /** Puts back the transport the test application installs. */
+    @After
+    fun restoreDecoder() = IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+
+    /** A photo row draws decoded pixels without reading a single page of the chat's attachment history. */
+    @Test
+    fun aPhotoRowDecodesWithoutScanningChatHistory() {
+        val native = StoredPhotoNative(PHOTO)
+        val thumbnail = render(native.install(emptyAppState()), photo(PHOTO.size.toLong()))
+        assertEquals("the row must draw the decoded pixels", DECODED_WIDTH, thumbnail.width)
+        assertEquals("the photo must come from MarmotKit's copy", listOf(PHOTO.size.toLong()), decoder.inputSizes())
+        assertEquals("no history page may be read", emptyList<String>(), native.historyCalls())
+    }
+
+    /** A photo too large to decode here still paints the thumbhash its history entry carries. */
+    @Test
+    fun aPhotoWithoutPixelsStillPaintsItsThumbhash() {
+        val hash = checkNotNull(Thumbhash.encodeBase64(Bitmap.createBitmap(8, 6, Bitmap.Config.ARGB_8888)))
+        val native = StoredPhotoNative(PHOTO, thumbhash = hash)
+        val oversized = photo(OVERSIZED_BYTES)
+        val thumbnail = render(native.install(emptyAppState()), oversized)
+        assertTrue("the placeholder is the thumbhash, not decoded pixels", thumbnail.width != DECODED_WIDTH)
+        assertEquals("nothing over the budget is decoded", emptyList<Long>(), decoder.inputSizes())
+        assertTrue("the thumbhash comes from the history entry", native.historyCalls().isNotEmpty())
+    }
+
+    /** Composes one photo row's thumbnail and waits, idling the main looper, until it draws something. */
+    private fun render(
+        appState: WhiteNoiseAppState,
+        attachment: StoredAttachment,
+    ): ImageBitmap {
+        var thumbnail: ImageBitmap? = null
+        composeRule.setContent {
+            thumbnail = rememberStoredAttachmentThumbnail(appState, attachment, StoredAttachmentKind.Photo)
+        }
+        composeRule.waitUntil(TIMEOUT_MS) {
+            shadowOf(Looper.getMainLooper()).idle()
+            thumbnail != null
+        }
+        return checkNotNull(thumbnail)
+    }
+
+    /** A still-image transport that records what each decode was handed and answers with a fixed bitmap. */
+    private class RecordingDecoder : MediaDecodeTransport {
+        val byteInputs = CopyOnWriteArrayList<Int>()
+
+        /** The size of every input a decode was handed, whatever form it came in. */
+        fun inputSizes(): List<Long> = byteInputs.map(Int::toLong)
+
+        /** Records the size of an in-memory input and returns the fixed bitmap. */
+        override fun decode(
+            bytes: ByteArray,
+            edge: Int,
+            oriented: Boolean,
+            operation: Int,
+        ): Bitmap {
+            byteInputs += bytes.size
+            return decoded()
+        }
+
+        /** Rows never inspect, so no inspection is offered. */
+        override fun inspect(bytes: ByteArray): ImageInspection? = null
+
+        /** The bitmap every decode returns, sized unlike any thumbhash placeholder. */
+        fun decoded(): Bitmap = Bitmap.createBitmap(DECODED_WIDTH, 2, Bitmap.Config.ARGB_8888)
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 5_000L
+        const val DECODED_WIDTH = 3
+        const val OVERSIZED_BYTES = 33L * 1024L * 1024L
+        val PHOTO = ByteArray(2_500) { it.toByte() }
+
+        /** A listing row for this fixture's photo, declaring [bytes]. */
+        fun photo(bytes: Long) =
+            StoredAttachment(
+                groupIdHex = STORED_PHOTO_GROUP,
+                messageIdHex = STORED_PHOTO_MESSAGE,
+                sourceMessageIdHex = STORED_PHOTO_SOURCE,
+                attachmentIndex = 0,
+                bytes = bytes,
+                mediaType = "image/png",
+                receivedAtSeconds = 1_700_000_000L,
+            )
+    }
+}

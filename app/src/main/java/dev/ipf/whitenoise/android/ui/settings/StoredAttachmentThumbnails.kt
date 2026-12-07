@@ -71,11 +71,10 @@ internal class StoredThumbnailCache {
 internal val LocalStoredThumbnails = staticCompositionLocalOf<StoredThumbnailCache?> { null }
 
 /**
- * A photo or video row's thumbnail. A decode the chat or this list already made shows at once; otherwise
- * the row looks up the attachment's message reference, paints its thumbhash, and then decodes the copy on this device
- * in the isolated media decoder: a photo within the presentation budget from its bytes, a video from the app's cached
- * file when there is one. Nothing is downloaded, and a result for another account is never drawn. Null keeps the kind
- * glyph.
+ * A photo or video row's thumbnail. A decode the chat or this list already made shows at once; otherwise the row
+ * decodes the copy on this device in the isolated media decoder: a photo from the listing's own target, see
+ * [loadStoredPhotoThumbnail], a video from the app's cached file, see [loadStoredVideoThumbnail]. Nothing is
+ * downloaded, and a result for another account is never drawn. Null keeps the kind glyph.
  */
 @Composable
 internal fun rememberStoredAttachmentThumbnail(
@@ -99,21 +98,16 @@ internal fun rememberStoredAttachmentThumbnail(
             value = known
             return@produceState
         }
-        StoredThumbnailLoads.withPermit {
-            val reference = storedAttachmentReference(appState, account, attachment) ?: return@withPermit
-            val current = { appState.activeAccountRef == account && appState.runtimeGeneration == generation }
-            if (!current()) return@withPermit
-            value = StoredThumbnail(thumbhash = reference.thumbhash)
-            val video = kind == StoredAttachmentKind.Video
-            val bitmap =
-                runCatchingCancellable {
-                    decodeStoredThumbnail(appState, context, account, attachment, reference, video)
-                }.getOrNull()
-            bitmap?.takeIf { current() }?.let { value = value.copy(bitmap = it.asImageBitmap()) }
-            // Kept only once the attempt finished, thumbhash alone included: a row cancelled mid-decode tries again
-            // when it scrolls back rather than settling for its placeholder.
-            if (current()) cache?.set(key, value)
+        val current = { appState.activeAccountRef == account && appState.runtimeGeneration == generation }
+        val publish = { thumbnail: StoredThumbnail -> current().also { if (it) value = thumbnail } }
+        if (kind == StoredAttachmentKind.Photo) {
+            loadStoredPhotoThumbnail(appState, account, attachment, publish)
+        } else {
+            loadStoredVideoThumbnail(appState, context, account, attachment, publish)
         }
+        // Kept only once the attempt finished, thumbhash alone included: a row cancelled mid-decode tries again when it
+        // scrolls back rather than settling for its placeholder.
+        if (current()) cache?.set(key, value)
     }
     val hash = rememberThumbhashImage(loaded.thumbhash)
     return loaded.bitmap ?: hash
@@ -129,28 +123,67 @@ private suspend fun storedAttachmentReference(
     return runCatchingCancellable { appState.findNativeAttachment(request)?.reference }.getOrNull()
 }
 
-/** Decodes the row's pixels from the device copy, or null when none can be read within the budgets. */
-private suspend fun decodeStoredThumbnail(
+/**
+ * A photo row's thumbnail, handed to [publish]. Its pixels decode from the listing's own target and never wait on, or
+ * depend on, a history scan. Only a photo that yields no pixels, one over the presentation budget or one that does not
+ * decode, then looks up its message reference for the thumbhash placeholder: a separate step that queues for a load
+ * slot again, behind the rows already waiting to decode.
+ */
+private suspend fun loadStoredPhotoThumbnail(
+    appState: WhiteNoiseAppState,
+    account: String,
+    attachment: StoredAttachment,
+    publish: (StoredThumbnail) -> Boolean,
+) {
+    val bitmap =
+        StoredThumbnailLoads.withPermit {
+            runCatchingCancellable { decodeStoredPhoto(appState, account, attachment) }.getOrNull()
+        }
+    if (bitmap != null) {
+        publish(StoredThumbnail(bitmap = bitmap.asImageBitmap()))
+    } else {
+        // MarmotKit's storage listing carries no thumbhash, so the placeholder still comes from the chat's history.
+        val reference = StoredThumbnailLoads.withPermit { storedAttachmentReference(appState, account, attachment) }
+        reference?.thumbhash?.let { publish(StoredThumbnail(thumbhash = it)) }
+    }
+}
+
+/**
+ * A video row's thumbnail, handed to [publish], which says whether the row still wants it. The message reference
+ * locates the app's cached file, so the history scan comes first; its thumbhash paints while the poster decodes.
+ */
+private suspend fun loadStoredVideoThumbnail(
     appState: WhiteNoiseAppState,
     context: Context,
     account: String,
     attachment: StoredAttachment,
-    reference: MediaAttachmentReferenceFfi,
-    video: Boolean,
-): Bitmap? {
-    val domain = MediaTrustDomain.conversation(account, attachment.groupIdHex)
-    return withContext(MediaTrustScope.element(domain)) {
-        if (video) {
-            // Only a video the app already holds as a file has a poster here; copying a large video out just for a
-            // thumbnail would cost more than the row is worth.
-            decodeStoredVideoPoster {
-                cachedVideoAttachmentFile(context, attachment.messageIdHex, attachment.attachmentIndex, reference)
-            }
-        } else {
-            decodeStoredPhoto(appState, account, attachment)
-        }
+    publish: (StoredThumbnail) -> Boolean,
+) {
+    StoredThumbnailLoads.withPermit {
+        val reference = storedAttachmentReference(appState, account, attachment) ?: return@withPermit
+        if (!publish(StoredThumbnail(thumbhash = reference.thumbhash))) return@withPermit
+        val bitmap =
+            runCatchingCancellable {
+                decodeStoredVideoThumbnail(context, account, attachment, reference)
+            }.getOrNull()
+        bitmap?.let { publish(StoredThumbnail(reference.thumbhash, it.asImageBitmap())) }
     }
 }
+
+/** The video's poster from the app's cached file for [reference], or null when the app holds no such file. */
+private suspend fun decodeStoredVideoThumbnail(
+    context: Context,
+    account: String,
+    attachment: StoredAttachment,
+    reference: MediaAttachmentReferenceFfi,
+): Bitmap? =
+    withContext(MediaTrustScope.element(MediaTrustDomain.conversation(account, attachment.groupIdHex))) {
+        // Only a video the app already holds as a file has a poster here; copying a large video out just for a
+        // thumbnail would cost more than the row is worth.
+        decodeStoredVideoPoster {
+            cachedVideoAttachmentFile(context, attachment.messageIdHex, attachment.attachmentIndex, reference)
+        }
+    }
 
 /**
  * The video's poster frame from the app's cached file, held against cache trimming while it is read. [probe] checks
@@ -168,7 +201,10 @@ internal suspend fun decodeStoredVideoPoster(probe: () -> File?): Bitmap? =
         }
     }
 
-/** A photo within the presentation budget, read from MarmotKit's copy and decoded small. */
+/**
+ * A photo within the presentation budget, read from MarmotKit's copy through the listing's own target and decoded
+ * small in the row's conversation domain.
+ */
 private suspend fun decodeStoredPhoto(
     appState: WhiteNoiseAppState,
     account: String,
@@ -181,8 +217,11 @@ private suspend fun decodeStoredPhoto(
                 appState.openNativeAttachment(request, ATTACHMENT_PRESENTATION_MAX_BYTES)
             }
         }
+    val domain = MediaTrustDomain.conversation(account, attachment.groupIdHex)
     return bytes?.let {
-        withContext(Dispatchers.Default) { MediaPipeline.decodeSampledBitmap(it, STORED_THUMBNAIL_EDGE_PX) }
+        withContext(Dispatchers.Default) {
+            MediaPipeline.decodeSampledBitmap(it, STORED_THUMBNAIL_EDGE_PX, domain = domain)
+        }
     }
 }
 
