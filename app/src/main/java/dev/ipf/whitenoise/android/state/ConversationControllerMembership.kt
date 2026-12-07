@@ -95,9 +95,7 @@ suspend fun ConversationController.inviteMembers(
                                 runtimeGeneration,
                             )
                             diagnostic.projectionFinished(
-                                appState.runtimeGeneration == runtimeGeneration &&
-                                    !controllerCleared &&
-                                    !isAccountTeardownRequested(),
+                                appState.runtimeGeneration == runtimeGeneration && ownsInviteAcceptanceResult,
                             )
                             optimisticGroupRosterMutation.settleMembershipActivity(activityId)
                             GroupAdministrationCommitOutcome.COMMITTED
@@ -142,9 +140,15 @@ suspend fun ConversationController.inviteMembers(
     }
 }
 
-/** Says the member was removed when [announce] holds; re-sync passes false and reports the whole action itself. */
-internal fun ConversationController.announceMemberRemoved(announce: Boolean) {
-    if (announce) presentConversationTransient(R.string.toast_member_removed)
+/**
+ * Says the member was removed when [announce] holds and this removal still [owns] its presentation; re-sync passes
+ * false and reports the whole action itself.
+ */
+private fun ConversationController.announceMemberRemoved(
+    announce: Boolean,
+    owns: () -> Boolean,
+) {
+    if (announce && owns()) presentConversationTransient(R.string.toast_member_removed)
 }
 
 /**
@@ -197,7 +201,7 @@ suspend fun ConversationController.removeMember(
                     if (ownsRemovalPresentation()) presentRosterChanged(failureTitle)
                     return@track false
                 }
-                announceMemberRemoved(announceRemoval && ownsRemovalPresentation())
+                announceMemberRemoved(announceRemoval, ::ownsRemovalPresentation)
                 true
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -208,7 +212,7 @@ suspend fun ConversationController.removeMember(
                 // whether this specific target remains in the local roster.
                 refreshMembers()
                 if (members.none { it.memberIdHex.equals(target, ignoreCase = true) }) {
-                    announceMemberRemoved(announceRemoval && ownsRemovalPresentation())
+                    announceMemberRemoved(announceRemoval, ::ownsRemovalPresentation)
                     true
                 } else {
                     if (ownsRemovalPresentation()) {
