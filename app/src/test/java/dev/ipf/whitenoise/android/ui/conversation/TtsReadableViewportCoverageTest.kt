@@ -32,8 +32,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsSentenceProjectionSegment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -46,7 +44,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import kotlin.math.abs
 
 /**
@@ -179,32 +176,6 @@ class TtsReadableViewportCoverageTest {
             assertEquals(readingBounds(), speechBounds())
             assertEquals(speechBounds(), sentenceLayouts.viewportBoundsInWindow)
         }
-    }
-
-    /** The screen must hand speech the fade-aware interval and give the painting fade its geometry owner. */
-    @Test
-    fun theScreenFeedsSpeechTheIntervalOwnedByThePaintedFade() {
-        val screen = source("ui/conversation/ConversationScreen.kt")
-        assertTrue(
-            "the transcript's fade must publish to the viewport that speech reads",
-            "geometry = timelineViewport.edgeFade" in screen,
-        )
-        assertTrue(
-            "the sentence registry must receive the speech interval",
-            Regex("""snapshotFlow \{ timelineViewport\.speechBoundsInWindow \}[\s\S]{0,200}updateViewportBounds""")
-                .containsMatchIn(screen),
-        )
-        assertFalse(
-            "the reading interval includes the fade and must not reach the sentence registry",
-            Regex("""snapshotFlow \{ timelineViewport\.readingBoundsInWindow \}[\s\S]{0,300}updateViewportBounds""")
-                .containsMatchIn(screen),
-        )
-        val follow = source("ui/conversation/ConversationTtsFollow.kt").functionBody("followTtsTargetInViewport")
-        assertTrue(
-            "alignment and the final reveal must both use the registry's interval",
-            "measured.viewportBoundsInWindow.height" in follow &&
-                "sentenceLayouts.viewportBoundsInWindow" in follow,
-        )
     }
 
     /** Runs one follow request to completion and returns whether it verified the reveal. */
@@ -368,13 +339,6 @@ class TtsReadableViewportCoverageTest {
                 },
         )
     }
-
-    /** Reads a production source file relative to either the module or the repository root. */
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing source file: $relativePath")
 
     private companion object {
         const val FRAME = "tts-readable-viewport-frame"

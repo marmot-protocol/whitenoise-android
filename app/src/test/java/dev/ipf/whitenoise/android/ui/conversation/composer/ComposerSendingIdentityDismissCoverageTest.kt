@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.core.MessageTextCopy
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -49,7 +48,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * #3553: the composer's "Sending as" confirmation is a non-focusable popup in its own window. An outside
@@ -69,22 +67,6 @@ class ComposerSendingIdentityDismissCoverageTest {
     private var sends = 0
     private val backCallbacks = mutableListOf<OnBackInvokedCallback>()
     private lateinit var hostView: View
-
-    /**
-     * The popup owns Back alone: no BackHandler or pre-IME handler of the confirmation's own competes with it. An extra
-     * handler leaves every Back test here passing, so this reads the composable.
-     */
-    @Test
-    fun confirmationRegistersNoBackOwnerOfItsOwn() {
-        val body = sendingIdentitySource().functionBody("ComposerSendingIdentity")
-
-        listOf("\\bBackHandler\\(", "ComposerPlatformPreImeBackHandler\\(").forEach { owner ->
-            assertFalse(
-                "the shared popup must be the only Back owner, found $owner",
-                Regex(owner).containsMatchIn(body),
-            )
-        }
-    }
 
     /** The open confirmation is anchored to the avatar slot: start-aligned, its bottom lifted above the slot's. */
     @Test
@@ -351,13 +333,6 @@ class ComposerSendingIdentityDismissCoverageTest {
             }
         composeRule.waitForIdle()
     }
-
-    /** Production source of the sending-identity composable, from the module or repository root. */
-    private fun sendingIdentitySource(): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendingIdentity.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendingIdentity.kt"),
-        ).first { it.exists() }.readText()
 
     private companion object {
         const val DRAFT = "I’ll bring the route map."

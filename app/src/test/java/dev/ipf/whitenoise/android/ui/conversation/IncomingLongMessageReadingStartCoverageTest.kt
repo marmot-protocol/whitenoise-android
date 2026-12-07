@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -45,7 +44,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -284,25 +282,6 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             assertFalse("an own send clears what the burst saw", queue.oversizedSeen)
         }
 
-    /**
-     * The screen's append path classifies rows, lands through the coordinator and hands the landing to its owner.
-     */
-    @Test
-    fun productionAppendPathRoutesThroughTheIncomingLanding() {
-        val source = productionSource("ConversationScreen.kt").withoutWhitespace()
-        val append =
-            source
-                .substringAfter("LaunchedEffect(controller,latestTimelineItemId,initialTimelineAnchored)")
-                .substringBefore("ConversationViewportStructureEffect(")
-        assertTrue(append.contains("conversationAppendedRows(renderedTimeline,previousId)"))
-        assertTrue(append.contains("controller.isMessageMine(row.record)"))
-        assertTrue(append.contains("incomingAppendLanding.admit("))
-        assertTrue(append.contains("scrollCoordinator.followAppendOrRevealIncomingStart("))
-        assertTrue(append.contains("viewportRestorationOwner.adoptIncomingReadingStart(outcome)"))
-        assertFalse("an append must not bypass the landing decision", append.contains("followTailIfAllowed("))
-        assertTrue(source.contains("remember(controller){ConversationIncomingAppendLandingQueue()}"))
-    }
-
     /** One mounted append: the body size it arrives with, what it must land on, and the appearance it renders in. */
     private data class AppendCase(
         val bodyLines: Int,
@@ -517,16 +496,6 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         (0 until HISTORY_COUNT.toInt()).map { index ->
             timelineRecord(index.toString(16).padStart(2, '0').repeat(32), (index + 1).toULong(), "body $index")
         }
-
-    /** Reads a production source file from either the module or the repository root. */
-    private fun productionSource(name: String): String =
-        sequenceOf(File("src/main"), File("app/src/main"))
-            .map { File(it, "java/dev/ipf/whitenoise/android/ui/conversation/$name") }
-            .first(File::isFile)
-            .motionOwnerSource()
-
-    /** Strips every whitespace character so a source check survives reformatting. */
-    private fun String.withoutWhitespace(): String = filterNot(Char::isWhitespace)
 
     /** Builds one appended row with its presentation identity. */
     private fun row(

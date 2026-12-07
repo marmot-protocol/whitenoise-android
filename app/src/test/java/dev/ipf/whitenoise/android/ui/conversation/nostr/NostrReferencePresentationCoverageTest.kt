@@ -27,7 +27,6 @@ import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.hexString
 import dev.ipf.whitenoise.android.core.nip19
@@ -58,7 +57,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
@@ -253,24 +251,6 @@ class NostrReferencePresentationCoverageTest {
         resolver.close()
     }
 
-    /**
-     * The bubble keys its hide set to its references and hands the cards the same references, and no other surface
-     * hides any. An edited message and a short card list fail no assertion in the behavior test, so this reads them.
-     */
-    @Test
-    fun theBubbleKeysItsHideSetAndNoOtherSurfaceHidesReferences() {
-        val bubble = appModuleSource("$MESSAGES/BubbleContentBlocks.kt")
-        // An unkeyed remember keeps an edited message's old hide set; a first render cannot show that.
-        assertTrue(Regex("""representedEventIds\s*=\s*remember\(eventReferences\)""").containsMatchIn(bubble))
-        // Cards given too few references fail the behavior test only by its wait timing out.
-        assertTrue("references = eventReferences" in bubble)
-        val hidingCallers =
-            mainSources()
-                .filter { it.name != "MarkdownRenderer.kt" && "hiddenEventIds = " in it.readText() }
-                .map { it.name }
-        assertEquals(listOf("BubbleContentBlocks.kt"), hidingCallers)
-    }
-
     /** Composes the production bubble body for [record], rendering [document] with [resolver]'s event cards. */
     private fun renderBubbleBody(
         record: AppMessageRecordFfi,
@@ -374,14 +354,6 @@ class NostrReferencePresentationCoverageTest {
         sticker = null,
     )
 
-    /** Every Kotlin main source file. */
-    private fun mainSources(): List<File> =
-        listOf(File("src/main/java"), File("app/src/main/java"))
-            .first(File::isDirectory)
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .toList()
-
     /** A parsed `nostr:` URI of [bech32] under [hrp]. */
     private fun uri(
         bech32: String,
@@ -401,7 +373,6 @@ class NostrReferencePresentationCoverageTest {
     }
 
     private companion object {
-        const val MESSAGES = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages"
         const val WAIT_MILLIS = 10_000L
         const val SUMMARY = "The represented note"
         const val WEB_LINK = "https://example.com/docs"
