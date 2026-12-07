@@ -1,17 +1,18 @@
 package dev.ipf.whitenoise.android.core.nostr
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import okhttp3.OkHttpClient
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,9 +24,6 @@ import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 class NostrRelayQueryClientTest {
     @Test
@@ -49,446 +47,236 @@ class NostrRelayQueryClientTest {
     }
 
     @Test
-    fun endpointCapLimitsOneQueryToFourConfiguredRelays() {
-        val servers = List(5) { eoseRelay() }
-        val httpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
-        try {
-            val result =
-                runBlocking {
-                    NostrRelayQueryClient(httpClient)
-                        .query(
-                            relayUrls = servers.map { it.webSocketUrl() },
-                            filter = JSONObject().put("ids", JSONArray().put("a".repeat(64))),
-                            timeoutMillis = 2_000,
-                        )
-                }
+    fun endpointCapLimitsOneQueryToFourConfiguredRelays() =
+        runTest {
+            val relays = ScriptedRelays(this, List(5) { Relay.Eose })
+
+            val result = NostrRelayQueryClient(relays).query(relays.urls, idsFilter(EVENT_ID), timeoutMillis = 2_000)
 
             assertEquals(4, result.completedRelayCount)
             assertEquals(0, result.failedRelayCount)
-            assertEquals(listOf(1, 1, 1, 1, 0), servers.map { it.requestCount })
-        } finally {
-            httpClient.connectionPool.evictAll()
-            httpClient.dispatcher.executorService.shutdownNow()
-            servers.forEach { it.shutdown() }
+            assertEquals(listOf(1, 1, 1, 1, 0), relays.urls.indices.map(relays::requestCount))
         }
-    }
 
     @Test
-    fun oneFailedRelayDoesNotDiscardACompletedRelay() {
-        val server = eoseRelay()
-        val httpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
-        try {
-            val result =
-                runBlocking {
-                    NostrRelayQueryClient(httpClient)
-                        .query(
-                            relayUrls = listOf(server.webSocketUrl(), "ws://127.0.0.1:1"),
-                            filter = JSONObject().put("kinds", JSONArray().put(1)),
-                            timeoutMillis = 2_000,
-                        )
-                }
+    fun oneFailedRelayDoesNotDiscardACompletedRelay() =
+        runTest {
+            val relays = ScriptedRelays(this, listOf(Relay.Eose, Relay.Unreachable))
+
+            val result = NostrRelayQueryClient(relays).query(relays.urls, KINDS_FILTER, timeoutMillis = 2_000)
 
             assertEquals(1, result.completedRelayCount)
             assertEquals(1, result.failedRelayCount)
             assertEquals(emptyList<NostrEvent>(), result.events)
-        } finally {
-            httpClient.connectionPool.evictAll()
-            httpClient.dispatcher.executorService.shutdownNow()
-            server.shutdown()
         }
-    }
 
     @Test
-    fun eoseWithoutEventsCompletesAndClosesTheSocket() {
-        val server = eoseRelay()
-        val httpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
-        val factory = TrackingWebSocketFactory(httpClient)
-        try {
-            val result =
-                runBlocking {
-                    NostrRelayQueryClient(factory).query(
-                        relayUrls = listOf(server.webSocketUrl()),
-                        filter = JSONObject().put("kinds", JSONArray().put(1)),
-                        timeoutMillis = 2_000,
-                    )
-                }
+    fun eoseWithoutEventsCompletesAndClosesTheSocket() =
+        runTest {
+            val relays = ScriptedRelays(this, listOf(Relay.Eose))
+
+            val result = NostrRelayQueryClient(relays).query(relays.urls, KINDS_FILTER, timeoutMillis = 2_000)
 
             assertTrue(result.events.isEmpty())
             assertEquals(1, result.completedRelayCount)
-            assertEquals(1, factory.socket.closeCalls.get())
-            assertEquals(0, factory.socket.cancelCalls.get())
-        } finally {
-            close(httpClient, server)
+            assertEquals(1, relays.socket(0).closeCalls)
+            assertEquals(0, relays.socket(0).cancelCalls)
         }
-    }
 
     @Test
-    fun closedBeforeEoseWithoutEventsReportsFailure() {
-        val server = closedRelay()
-        val httpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
-        try {
-            val error =
-                assertThrows(IOException::class.java) {
-                    runBlocking {
-                        NostrRelayQueryClient(httpClient).query(
-                            relayUrls = listOf(server.webSocketUrl()),
-                            filter = JSONObject().put("kinds", JSONArray().put(1)),
-                            timeoutMillis = 2_000,
-                        )
-                    }
-                }
+    fun closedBeforeEoseWithoutEventsReportsFailure() =
+        runTest {
+            val relays = ScriptedRelays(this, listOf(Relay.Closed))
+
+            val error = queryFailure { NostrRelayQueryClient(relays).query(relays.urls, KINDS_FILTER, 2_000) }
 
             assertEquals("Public relay query failed", error.message)
-            assertTrue(
-                generateSequence<Throwable>(error) { it.cause }
-                    .mapNotNull(Throwable::message)
-                    .any { it.contains("rate-limited") },
-            )
-        } finally {
-            close(httpClient, server)
+            assertTrue(causes(error).mapNotNull(Throwable::message).any { it.contains("rate-limited") })
         }
-    }
 
     @Test
-    fun reachingTheEventLimitCompletesWithoutWaitingForEose() {
-        val eventId = "a".repeat(64)
-        val server = eventOnlyRelay(eventId)
-        val httpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
-        try {
-            val result =
-                runBlocking {
-                    NostrRelayQueryClient(httpClient).query(
-                        relayUrls = listOf(server.webSocketUrl()),
-                        filter = JSONObject().put("ids", JSONArray().put(eventId)),
-                        timeoutMillis = 2_000,
-                        maxEvents = 1,
-                    )
-                }
+    fun reachingTheEventLimitCompletesWithoutWaitingForEose() =
+        runTest {
+            val relays = ScriptedRelays(this, listOf(Relay.EventOnly))
 
-            assertEquals(listOf(eventId), result.events.map(NostrEvent::id))
+            val result =
+                NostrRelayQueryClient(relays)
+                    .query(relays.urls, idsFilter(EVENT_ID), timeoutMillis = 2_000, maxEvents = 1)
+
+            assertEquals(listOf(EVENT_ID), result.events.map(NostrEvent::id))
             assertEquals(1, result.completedRelayCount)
-        } finally {
-            close(httpClient, server)
         }
-    }
 
     @Test
-    fun timeoutCancelsTheSocketAndReportsFailure() {
-        val relay = silentRelay()
-        val httpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
-        val factory = TrackingWebSocketFactory(httpClient)
-        try {
-            val error =
-                assertThrows(IOException::class.java) {
-                    runBlocking {
-                        NostrRelayQueryClient(factory).query(
-                            relayUrls = listOf(relay.server.webSocketUrl()),
-                            filter = JSONObject().put("kinds", JSONArray().put(1)),
-                            timeoutMillis = 100,
-                        )
-                    }
-                }
+    fun timeoutCancelsTheSocketAndReportsFailure() =
+        runTest {
+            val relays = ScriptedRelays(this, listOf(Relay.Silent))
+
+            val error = queryFailure { NostrRelayQueryClient(relays).query(relays.urls, KINDS_FILTER, 100) }
 
             assertEquals("Public relay query failed", error.message)
-            val causeMessages =
-                generateSequence<Throwable>(error) { it.cause }
-                    .mapNotNull(Throwable::message)
-                    .toList()
-            assertTrue(causeMessages.contains("Relay request timed out"))
-            assertTrue(generateSequence<Throwable>(error) { it.cause }.any { it is NostrRelayTimeoutException })
-            assertEquals(0, factory.socket.closeCalls.get())
-            assertEquals(1, factory.socket.cancelCalls.get())
-        } finally {
-            close(httpClient, relay.server)
+            assertTrue(causes(error).mapNotNull(Throwable::message).contains("Relay request timed out"))
+            assertTrue(causes(error).any { it is NostrRelayTimeoutException })
+            assertEquals(0, relays.socket(0).closeCalls)
+            assertEquals(1, relays.socket(0).cancelCalls)
         }
-    }
 
     @Test
-    fun queuedRelayGetsItsOwnSocketTimeoutAfterAcquiringPermit() {
-        val silentRelays = List(3) { silentRelay() }
-        val completingRelay = eoseRelay()
-        val httpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
-        try {
+    fun queuedRelayGetsItsOwnSocketTimeoutAfterAcquiringPermit() =
+        runTest {
+            val relays = ScriptedRelays(this, List(3) { Relay.Silent } + Relay.Eose)
+
             val result =
-                runBlocking {
-                    withTimeout(10_000) {
-                        NostrRelayQueryClient(httpClient, maxConcurrentSockets = 1)
-                            .query(
-                                relayUrls =
-                                    silentRelays.map { it.server.webSocketUrl() } +
-                                        completingRelay.webSocketUrl(),
-                                filter = JSONObject().put("kinds", JSONArray().put(1)),
-                                timeoutMillis = 100,
-                            )
-                    }
-                }
+                NostrRelayQueryClient(relays, maxConcurrentSockets = 1)
+                    .query(relays.urls, KINDS_FILTER, timeoutMillis = 100)
 
             assertEquals(1, result.completedRelayCount)
             assertEquals(3, result.failedRelayCount)
-            assertEquals(1, completingRelay.requestCount)
-        } finally {
-            httpClient.connectionPool.evictAll()
-            httpClient.dispatcher.executorService.shutdownNow()
-            silentRelays.forEach { it.server.shutdown() }
-            completingRelay.shutdown()
+            assertEquals(1, relays.requestCount(3))
+            assertEquals("each queued relay's 100 ms starts only once it holds the single permit", 300L, currentTime)
         }
-    }
 
     @Test
     fun coroutineCancellationCancelsOnceAndIgnoresLateEose() =
-        runBlocking {
-            val relay = silentRelay()
-            val httpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
-            val factory = TrackingWebSocketFactory(httpClient)
-            try {
-                val query =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        NostrRelayQueryClient(factory).query(
-                            relayUrls = listOf(relay.server.webSocketUrl()),
-                            filter = JSONObject().put("kinds", JSONArray().put(1)),
-                            timeoutMillis = 10_000,
-                        )
-                    }
-                val request = relay.takeRequest()
-
-                query.cancel()
-                try {
-                    query.await()
-                    fail("cancelled query resumed")
-                } catch (_: CancellationException) {
-                    // A late terminal relay message must not revive this coroutine.
+        runTest {
+            val relays = ScriptedRelays(this, listOf(Relay.Silent))
+            val query =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    NostrRelayQueryClient(relays).query(relays.urls, KINDS_FILTER, timeoutMillis = 10_000)
                 }
+            runCurrent()
+            val socket = relays.socket(0)
+            val subscriptionId = checkNotNull(socket.subscriptionId) { "relay did not receive REQ" }
 
-                factory.deliverText(
-                    JSONArray().put("EOSE").put(request.getString(1)).toString(),
-                )
-                assertTrue(query.isCancelled)
-                assertEquals(0, factory.socket.closeCalls.get())
-                assertEquals(1, factory.socket.cancelCalls.get())
-            } finally {
-                close(httpClient, relay.server)
+            query.cancel()
+            try {
+                query.await()
+                fail("cancelled query resumed")
+            } catch (_: CancellationException) {
+                // A late terminal relay message must not revive this coroutine.
             }
+
+            socket.deliver("EOSE", subscriptionId)
+            assertTrue(query.isCancelled)
+            assertEquals(0, socket.closeCalls)
+            assertEquals(1, socket.cancelCalls)
         }
 
-    private fun eoseRelay(): MockWebServer =
-        MockWebServer().apply {
-            start()
-            enqueue(
-                MockResponse().withWebSocketUpgrade(
-                    object : WebSocketListener() {
-                        override fun onMessage(
-                            webSocket: WebSocket,
-                            text: String,
-                        ) {
-                            val request = JSONArray(text)
-                            if (request.optString(0) == "REQ") {
-                                webSocket.send(JSONArray().put("EOSE").put(request.getString(1)).toString())
-                            }
-                        }
-
-                        override fun onClosing(
-                            webSocket: WebSocket,
-                            code: Int,
-                            reason: String,
-                        ) {
-                            webSocket.close(code, reason)
-                        }
-                    },
-                ),
-            )
+    private suspend fun queryFailure(query: suspend () -> Unit): IOException =
+        try {
+            query()
+            throw AssertionError("query unexpectedly succeeded")
+        } catch (error: IOException) {
+            error
         }
 
-    private fun closedRelay(): MockWebServer =
-        MockWebServer().apply {
-            start()
-            enqueue(
-                MockResponse().withWebSocketUpgrade(
-                    object : WebSocketListener() {
-                        override fun onMessage(
-                            webSocket: WebSocket,
-                            text: String,
-                        ) {
-                            val request = JSONArray(text)
-                            if (request.optString(0) == "REQ") {
-                                webSocket.send(
-                                    JSONArray()
-                                        .put("CLOSED")
-                                        .put(request.getString(1))
-                                        .put("rate-limited")
-                                        .toString(),
-                                )
-                            }
-                        }
+    private fun causes(error: Throwable): List<Throwable> = generateSequence(error) { it.cause }.toList()
 
-                        override fun onClosing(
-                            webSocket: WebSocket,
-                            code: Int,
-                            reason: String,
-                        ) {
-                            webSocket.close(code, reason)
-                        }
-                    },
-                ),
-            )
-        }
+    private fun idsFilter(id: String): JSONObject = JSONObject().put("ids", JSONArray().put(id))
 
-    private fun eventOnlyRelay(eventId: String): MockWebServer =
-        MockWebServer().apply {
-            start()
-            enqueue(
-                MockResponse().withWebSocketUpgrade(
-                    object : WebSocketListener() {
-                        override fun onMessage(
-                            webSocket: WebSocket,
-                            text: String,
-                        ) {
-                            val request = JSONArray(text)
-                            if (request.optString(0) == "REQ") {
-                                val event =
-                                    JSONObject()
-                                        .put("id", eventId)
-                                        .put("pubkey", "b".repeat(64))
-                                        .put("created_at", 1)
-                                        .put("kind", 1)
-                                        .put("tags", JSONArray())
-                                        .put("content", "event")
-                                        .put("sig", "c".repeat(128))
-                                webSocket.send(
-                                    JSONArray()
-                                        .put("EVENT")
-                                        .put(request.getString(1))
-                                        .put(event)
-                                        .toString(),
-                                )
-                            }
-                        }
+    private enum class Relay { Silent, Eose, Closed, EventOnly, Unreachable }
 
-                        override fun onClosing(
-                            webSocket: WebSocket,
-                            code: Int,
-                            reason: String,
-                        ) {
-                            webSocket.close(code, reason)
-                        }
-                    },
-                ),
-            )
-        }
-
-    private fun silentRelay(): RecordingRelay {
-        val listener = RecordingRelayListener()
-        val server =
-            MockWebServer().apply {
-                start()
-                enqueue(MockResponse().withWebSocketUpgrade(listener))
-            }
-        return RecordingRelay(server, listener)
-    }
-
-    private fun MockWebServer.webSocketUrl(): String = url("/relay").toString().replaceFirst("http", "ws")
-
-    private fun close(
-        httpClient: OkHttpClient,
-        server: MockWebServer,
-    ) {
-        httpClient.connectionPool.evictAll()
-        httpClient.dispatcher.executorService.shutdownNow()
-        server.shutdown()
-    }
-
-    private class TrackingWebSocketFactory(
-        private val delegate: WebSocket.Factory,
+    /**
+     * In-memory relays keyed by host. Connection callbacks run as coroutines on the test scheduler, so they arrive
+     * after `newWebSocket` returns, as OkHttp delivers them; each relay answers a REQ from inside `send`.
+     */
+    private class ScriptedRelays(
+        private val scope: CoroutineScope,
+        private val relays: List<Relay>,
     ) : WebSocket.Factory {
-        private lateinit var clientListener: WebSocketListener
-        lateinit var socket: TrackingWebSocket
+        val urls = relays.indices.map { "wss://relay$it.example/" }
+        private val sockets = mutableMapOf<Int, ScriptedSocket>()
+
+        fun socket(index: Int): ScriptedSocket = sockets.getValue(index)
+
+        fun requestCount(index: Int): Int = if (sockets[index]?.subscriptionId != null) 1 else 0
 
         override fun newWebSocket(
             request: Request,
             listener: WebSocketListener,
         ): WebSocket {
-            clientListener = listener
-            val forwardingListener =
-                object : WebSocketListener() {
-                    override fun onOpen(
-                        webSocket: WebSocket,
-                        response: Response,
-                    ) = listener.onOpen(webSocket, response)
-
-                    override fun onMessage(
-                        webSocket: WebSocket,
-                        text: String,
-                    ) = listener.onMessage(webSocket, text)
-
-                    override fun onMessage(
-                        webSocket: WebSocket,
-                        bytes: ByteString,
-                    ) = listener.onMessage(webSocket, bytes)
-
-                    override fun onClosing(
-                        webSocket: WebSocket,
-                        code: Int,
-                        reason: String,
-                    ) = listener.onClosing(webSocket, code, reason)
-
-                    override fun onClosed(
-                        webSocket: WebSocket,
-                        code: Int,
-                        reason: String,
-                    ) = listener.onClosed(webSocket, code, reason)
-
-                    override fun onFailure(
-                        webSocket: WebSocket,
-                        t: Throwable,
-                        response: Response?,
-                    ) = listener.onFailure(webSocket, t, response)
-                }
-            return TrackingWebSocket(delegate.newWebSocket(request, forwardingListener)).also {
-                socket = it
-            }
-        }
-
-        fun deliverText(text: String) {
-            clientListener.onMessage(socket, text)
+            val index = request.url.host.removePrefix("relay").removeSuffix(".example").toInt()
+            val socket = ScriptedSocket(request, listener, relays[index])
+            check(sockets.put(index, socket) == null) { "relay $index opened twice" }
+            scope.launch { socket.connect() }
+            return socket
         }
     }
 
-    private class TrackingWebSocket(
-        private val delegate: WebSocket,
-    ) : WebSocket by delegate {
-        val closeCalls = AtomicInteger()
-        val cancelCalls = AtomicInteger()
+    private class ScriptedSocket(
+        private val request: Request,
+        private val listener: WebSocketListener,
+        private val relay: Relay,
+    ) : WebSocket {
+        var subscriptionId: String? = null
+        var closeCalls = 0
+        var cancelCalls = 0
+
+        fun connect() {
+            if (relay == Relay.Unreachable) {
+                listener.onFailure(this, IOException("connection refused"), null)
+                return
+            }
+            val upgrade =
+                Response
+                    .Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(101)
+                    .message("Switching Protocols")
+                    .build()
+            listener.onOpen(this, upgrade)
+        }
+
+        fun deliver(vararg frame: Any) {
+            listener.onMessage(this, JSONArray(frame.toList()).toString())
+        }
+
+        override fun send(text: String): Boolean {
+            val message = JSONArray(text)
+            if (message.optString(0) != "REQ") return true
+            val id = message.getString(1)
+            subscriptionId = id
+            when (relay) {
+                Relay.Eose -> deliver("EOSE", id)
+                Relay.Closed -> deliver("CLOSED", id, "rate-limited")
+                Relay.EventOnly -> deliver("EVENT", id, event(EVENT_ID))
+                Relay.Silent, Relay.Unreachable -> Unit
+            }
+            return true
+        }
+
+        override fun send(bytes: ByteString): Boolean = true
 
         override fun close(
             code: Int,
             reason: String?,
         ): Boolean {
-            closeCalls.incrementAndGet()
-            return delegate.close(code, reason)
+            closeCalls++
+            return true
         }
 
         override fun cancel() {
-            cancelCalls.incrementAndGet()
-            delegate.cancel()
-        }
-    }
-
-    private data class RecordingRelay(
-        val server: MockWebServer,
-        val listener: RecordingRelayListener,
-    ) {
-        fun takeRequest(): JSONArray = listener.takeRequest()
-    }
-
-    private class RecordingRelayListener : WebSocketListener() {
-        private val requests = LinkedBlockingQueue<JSONArray>()
-
-        override fun onMessage(
-            webSocket: WebSocket,
-            text: String,
-        ) {
-            requests += JSONArray(text)
+            cancelCalls++
         }
 
-        fun takeRequest(): JSONArray = requests.poll(5, TimeUnit.SECONDS) ?: error("relay did not receive REQ")
+        override fun queueSize(): Long = 0
+
+        override fun request(): Request = request
+
+        private fun event(id: String): JSONObject =
+            JSONObject()
+                .put("id", id)
+                .put("pubkey", "b".repeat(64))
+                .put("created_at", 1)
+                .put("kind", 1)
+                .put("tags", JSONArray())
+                .put("content", "event")
+                .put("sig", "c".repeat(128))
+    }
+
+    private companion object {
+        val EVENT_ID = "a".repeat(64)
+        val KINDS_FILTER: JSONObject get() = JSONObject().put("kinds", JSONArray().put(1))
     }
 }
