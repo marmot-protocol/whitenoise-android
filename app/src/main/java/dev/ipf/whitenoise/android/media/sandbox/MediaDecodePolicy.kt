@@ -60,9 +60,10 @@ internal object MediaDecodePolicy {
             width.toLong() * height <= MAX_SOURCE_PIXELS
 
     /**
-     * Sampling for an admitted edge and source-bounded region, without lowering requested quality. A codec whose
-     * output is wider than `ARGB_8888` ([bytesPerPixel] above 4, such as a 16-bit PNG's `RGBA_F16`) samples further
-     * so its intermediate stays within the same byte budget; admission of the region itself is unchanged.
+     * Sampling for an admitted edge and source-bounded region. A codec whose output is wider than `ARGB_8888`
+     * ([bytesPerPixel] above 4, such as a 16-bit PNG's `RGBA_F16`) samples further so its intermediate stays within
+     * the same byte budget, which can leave the region below the requested edge; the viewer upscales that tile.
+     * Admission of the region and four-byte decodes are unchanged.
      */
     fun regionSampleSize(
         region: MediaImageRegion,
