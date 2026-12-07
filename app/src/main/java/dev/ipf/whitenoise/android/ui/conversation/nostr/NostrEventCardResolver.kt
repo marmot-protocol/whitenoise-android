@@ -50,6 +50,11 @@ internal data class NostrEventCardModel(
     /** An article's signed publication time in Unix seconds, when its `published_at` tag holds a valid one. */
     val publishedAt: Long? = null,
     val gitLinks: List<String> = emptyList(),
+    /**
+     * A file event's validated size tag in bytes. It stays a number so the card and the reader write it in the UI
+     * language they render in, as Manage storage does, rather than in whatever language the card was read in.
+     */
+    val fileSizeBytes: Long? = null,
 )
 
 internal val NostrEventCardModel.literalReaderBody: Boolean

@@ -107,8 +107,8 @@ class AttachmentProgressScreenshotTest : MessageBubbleFileAttachmentFixtures() {
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertCountEquals(1)
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertCountEquals(5)
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0f, 0f..1f))).assertCountEquals(0)
-        composeRule.onNodeWithText("4.0 MB of 8.0 MB").assertExists()
-        composeRule.onNodeWithText("4.0 MB received").assertExists()
+        composeRule.onNodeWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
+        composeRule.onNodeWithText("\u20684.0 MB\u2069 received").assertExists()
         composeRule.onNodeWithText("Download blocked by policy").assertExists()
         composeRule.onAllNodesWithText("Attachment unavailable").assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Attachment unavailable").assertCountEquals(1)
@@ -145,8 +145,8 @@ class AttachmentProgressScreenshotTest : MessageBubbleFileAttachmentFixtures() {
                     NativeAttachmentProgress(
                         phase,
                         1u,
-                        (4uL * 1024u * 1024u),
-                        (8uL * 1024u * 1024u).takeUnless { index == 2 },
+                        4_000_000uL,
+                        8_000_000uL.takeUnless { index == 2 },
                         null,
                         "body",
                     )

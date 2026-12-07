@@ -131,6 +131,7 @@ class NostrEventCardScreenshotTest {
         capture("nostr_event_cards_states_amoled")
     }
 
+    /** Captures a file card's formatted size and MIME type, then the fallback states, at large font under RTL. */
     @Test
     fun fileAndFallbackStatesLargeRtl() {
         render(
@@ -145,8 +146,8 @@ class NostrEventCardScreenshotTest {
                         1_063,
                         "خطة المشروع.pdf",
                         "ملف عام مشترك مع تفاصيل كافية للتعرّف عليه.",
-                        listOf("2.4 MB", "PDF"),
-                    ),
+                        listOf("application/pdf"),
+                    ).copy(fileSizeBytes = 2_400_000L),
                 ),
                 mine = false,
             )
@@ -411,6 +412,7 @@ class NostrEventCardScreenshotTest {
         capture("nostr_event_body_image_card_light")
     }
 
+    /** Captures manual-image note and file cards, the file card with its size as the production formatter writes it. */
     @Test
     fun manualImageCardsKeepReadableContext() {
         render(darkTheme = false) {
@@ -423,8 +425,8 @@ class NostrEventCardScreenshotTest {
             )
             EventBubble(
                 NostrEventCardState.Loaded(
-                    card(NostrEventCardKind.File, 1063, "Photo", "JPEG image", listOf("image/jpeg", "240 KB"))
-                        .copy(imageUrls = listOf("https://images.example/file")),
+                    card(NostrEventCardKind.File, 1063, "Photo", "JPEG image", listOf("image/jpeg"))
+                        .copy(imageUrls = listOf("https://images.example/file"), fileSizeBytes = 240_000L),
                 ),
                 mine = true,
             )

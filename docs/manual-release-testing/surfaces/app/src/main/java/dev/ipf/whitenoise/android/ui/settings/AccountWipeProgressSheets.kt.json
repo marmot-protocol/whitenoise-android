@@ -88,17 +88,17 @@
         ]
       },
       {
-        "surface": "string:wipe_outcome_groups_left",
+        "surface": "plurals:wipe_outcome_groups_left",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeProgressSheets.kt",
-        "anchor": "R.string.wipe_outcome_groups_left",
+        "anchor": "R.plurals.wipe_outcome_groups_left",
         "test_ids": [
           "SET-001"
         ]
       },
       {
-        "surface": "string:wipe_outcome_key_packages_deleted",
+        "surface": "plurals:wipe_outcome_key_packages_deleted",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeProgressSheets.kt",
-        "anchor": "R.string.wipe_outcome_key_packages_deleted",
+        "anchor": "R.plurals.wipe_outcome_key_packages_deleted",
         "test_ids": [
           "SET-001"
         ]

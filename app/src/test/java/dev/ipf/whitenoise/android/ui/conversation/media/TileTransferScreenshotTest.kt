@@ -78,8 +78,8 @@ class TileTransferScreenshotTest {
         }
         // Each step is heard once per context: the photo tile, the grid tile and the voice row.
         composeRule.onAllNodesWithContentDescription("Cancelling download").assertCountEquals(3)
-        composeRule.onAllNodesWithContentDescription("3.0 MB of 8.0 MB").assertCountEquals(3)
-        composeRule.onAllNodesWithContentDescription("3.0 MB received").assertCountEquals(3)
+        composeRule.onAllNodesWithContentDescription("\u20683.0 MB\u2069 of \u20688.0 MB\u2069").assertCountEquals(3)
+        composeRule.onAllNodesWithContentDescription("\u20683.0 MB\u2069 received").assertCountEquals(3)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/tile-transfer-$name.png")
     }
 
@@ -179,7 +179,7 @@ class TileTransferScreenshotTest {
     )
 
     private companion object {
-        const val MB = 1024L * 1024L
+        const val MB = 1_000_000L
         val PLACEHOLDER = Color(0xFF8A8F98)
     }
 }

@@ -30,7 +30,7 @@ internal fun stagedShareChatOpener(
             }
             if (otherCount > 0) {
                 appState.presentTransient(
-                    AppText.Resource(R.string.toast_share_staged_other_chats, listOf(otherCount)),
+                    AppText.Plural(R.plurals.toast_share_staged_other_chats, otherCount),
                 )
             }
         } else {
@@ -97,10 +97,7 @@ private fun StagedShareOpenEffect(
         }
         if (pending.otherChatCount > 0) {
             appState.presentTransient(
-                AppText.Resource(
-                    R.string.toast_share_staged_other_chats,
-                    listOf(pending.otherChatCount),
-                ),
+                AppText.Plural(R.plurals.toast_share_staged_other_chats, pending.otherChatCount),
             )
         }
     }

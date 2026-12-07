@@ -107,8 +107,8 @@ class VoiceAttachmentControlsTest {
                 NativeAttachmentProgress(
                     AttachmentTransferStateFfi.DOWNLOADING,
                     1u,
-                    2_097_152uL,
-                    4_194_304uL,
+                    2_000_000uL,
+                    4_000_000uL,
                     null,
                     "body",
                 ),
@@ -118,11 +118,12 @@ class VoiceAttachmentControlsTest {
             ),
         )
 
-        composeRule.onNodeWithContentDescription("2.0 MB of 4.0 MB").assertHasClickAction().assertWidthIsAtLeast(48.dp)
+        val bytes = "\u20682.0 MB\u2069 of \u20684.0 MB\u2069"
+        composeRule.onNodeWithContentDescription(bytes).assertHasClickAction().assertWidthIsAtLeast(48.dp)
         composeRule.onAllNodesWithContentDescription("Play", substring = true).assertCountEquals(0)
         composeRule.onAllNodesWithText("MB", substring = true).assertCountEquals(0)
         composeRule.onNodeWithText("0:00").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("2.0 MB of 4.0 MB").performClick()
+        composeRule.onNodeWithContentDescription(bytes).performClick()
 
         assertEquals(1, cancels)
     }

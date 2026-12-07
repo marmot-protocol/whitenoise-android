@@ -12,7 +12,12 @@
     <string name="dictation_ostt_recommendation_open_failed">Не удалось открыть Offline Speech to Text в Zapstore.</string>
     <string name="dictation_finish_title">Завершение диктовки</string>
     <string name="dictation_finish_manual">Когда я выберу «Вставить» или «Отправить»</string>
-    <string name="dictation_finish_after_silence">После %1$d секунд тишины</string>
+    <plurals name="dictation_finish_after_silence">
+        <item quantity="one">После %1$d секунды тишины</item>
+        <item quantity="few">После %1$d секунд тишины</item>
+        <item quantity="many">После %1$d секунд тишины</item>
+        <item quantity="other">После %1$d секунд тишины</item>
+    </plurals>
     <string name="dictation_result_title">После завершения</string>
     <string name="dictation_result_paste">Вставить в черновик</string>
     <string name="dictation_result_paste_description">Проверить или изменить текст перед отправкой</string>

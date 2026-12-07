@@ -147,6 +147,7 @@ internal fun SmartFolderEditor(
     }
 }
 
+/** One rule group: its localized match-mode summary, its rules and nested groups, and the group actions. */
 @Composable
 @Suppress(
     "LongMethod",
@@ -166,14 +167,10 @@ private fun SmartFolderGroup(
     Card(Modifier.fillMaxWidth().testTag("folder.group." + path.joinToString("."))) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (path.isNotEmpty()) {
-                val groupLabel =
-                    (if (group.not) stringResource(R.string.smart_folder_not) + " · " else "") +
-                        mode + " · " +
-                        pluralStringResource(
-                            R.plurals.smart_folder_group_items,
-                            group.children.size,
-                            group.children.size,
-                        )
+                val count = group.children.size
+                val items = pluralStringResource(R.plurals.smart_folder_group_items, count, count)
+                val summary = stringResource(R.string.smart_folder_group_summary, mode, items)
+                val groupLabel = if (group.not) stringResource(R.string.smart_folder_not_summary, summary) else summary
                 TextButton(
                     onClick = { expanded = !expanded },
                     modifier =
@@ -335,6 +332,7 @@ private fun SmartFolderGroup(
 
 private const val KEY_PREVIEW_LENGTH = 12
 
+/** A rule's one-line summary, such as "Title: Garden", prefixed with NOT when the rule is negated. */
 @Composable
 internal fun conditionSummary(
     condition: SmartFolderFilter.Condition,
@@ -343,35 +341,30 @@ internal fun conditionSummary(
     val field = stringResource(fieldLabel(condition.field))
     val detail =
         when (condition.field) {
-            FolderField.PARTICIPANTS ->
-                stringResource(modeLabel(condition.mode)) + ": " +
+            FolderField.PARTICIPANTS -> {
+                val names =
                     condition.values.joinToString { hex ->
-                        people
-                            .firstOrNull {
-                                it.id == hex
-                            }?.title ?: hex.take(KEY_PREVIEW_LENGTH) + "…"
+                        people.firstOrNull { it.id == hex }?.title ?: hex.take(KEY_PREVIEW_LENGTH) + "…"
                     }
+                // One chosen person reads as the person alone, more as the mode and the people.
+                if (condition.mode == FolderMode.ANY_OF && condition.values.size == 1) {
+                    names
+                } else {
+                    val mode = stringResource(modeLabel(condition.mode))
+                    stringResource(R.string.smart_folder_condition_summary, mode, names)
+                }
+            }
             FolderField.TITLE -> condition.values.firstOrNull().orEmpty()
             else -> stringResource(conditionModeLabel(condition.field, condition.mode))
         }
     val summary =
         when (condition.field) {
-            FolderField.PARTICIPANTS ->
-                if (condition.mode == FolderMode.ANY_OF && condition.values.size == 1) {
-                    "$field: " +
-                        condition.values.joinToString { hex ->
-                            people.firstOrNull { it.id == hex }?.title ?: hex.take(KEY_PREVIEW_LENGTH) + "…"
-                        }
-                } else {
-                    "$field: $detail"
-                }
-            FolderField.UNREAD -> "$field: $detail"
             FolderField.MENTIONS, FolderField.DRAFT,
             FolderField.PENDING_SEND, FolderField.TYPE,
             -> detail
-            else -> "$field: $detail"
+            else -> stringResource(R.string.smart_folder_condition_summary, field, detail)
         }
-    return (if (condition.not) stringResource(R.string.smart_folder_not) + " · " else "") + summary
+    return if (condition.not) stringResource(R.string.smart_folder_not_summary, summary) else summary
 }
 
 /**

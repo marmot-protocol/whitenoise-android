@@ -80,9 +80,9 @@
         ]
       },
       {
-        "surface": "Stored group-avatar surface: R.string.members_count",
+        "surface": "Stored group-avatar surface: R.plurals.members_count",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
-        "anchor": "R.string.members_count",
+        "anchor": "R.plurals.members_count",
         "test_ids": [
           "CHL-017"
         ]
