@@ -17,6 +17,7 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -161,19 +162,6 @@ class NotificationCatchUpAlertDeviceTest {
         ParcelFileDescriptor
             .AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
             .use { output -> output.readBytes().toString(Charsets.UTF_8) }
-
-    /** Polls a device-owned readiness condition up to a fixed deadline. */
-    private fun waitUntil(
-        timeoutMillis: Long,
-        condition: () -> Boolean,
-    ): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMillis
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (condition()) return true
-            Thread.sleep(50)
-        }
-        return condition()
-    }
 
     private companion object {
         const val ACCOUNT_REF = "catch-up-account"

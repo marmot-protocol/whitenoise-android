@@ -20,6 +20,7 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -373,19 +374,6 @@ class NotificationHeadsUpDurationDeviceTest {
         const val CONTROLLED_ENRICHMENT_DELAY_MS = 1_500L
         const val HOME_SETTLE_MS = 500L
     }
-}
-
-/** Polls monotonic time without Activity or Compose synchronization. */
-private fun waitUntil(
-    timeoutMillis: Long,
-    condition: () -> Boolean,
-): Boolean {
-    val deadline = SystemClock.elapsedRealtime() + timeoutMillis
-    while (SystemClock.elapsedRealtime() < deadline) {
-        if (condition()) return true
-        Thread.sleep(50)
-    }
-    return condition()
 }
 
 /** Emits a synthetic identity and monotonic phase boundary for external frame alignment. */
