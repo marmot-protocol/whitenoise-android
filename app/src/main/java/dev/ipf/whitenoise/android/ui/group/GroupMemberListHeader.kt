@@ -83,7 +83,9 @@ internal fun GroupMemberListHeader(
     }
     GroupMemberSearchFieldSlot(inputs)
     if (membersExpanded) GroupMemberListViewChips(viewState)
-    GroupMemberSearchStatus(inputs, membersExpanded && !viewState.value.isDefault, visibleMembers)
+    // A sort never empties the list; only a role filter can.
+    val roleFiltered = membersExpanded && viewState.value.role != GroupMemberRoleFilter.All
+    GroupMemberSearchStatus(inputs, roleFiltered, visibleMembers)
 }
 
 /** The search field under the heading; the slot keeps its height while the closed field shrinks into the icon. */

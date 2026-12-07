@@ -7,10 +7,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -153,7 +154,7 @@ class GroupMemberListViewScreenshotTest {
         composeRule.waitForIdle()
         val shown =
             composeRule
-                .onAllNodesWithTag(ROW_TAG_PREFIX, substring = true)
+                .onAllNodes(memberRow)
                 .fetchSemanticsNodes()
                 .mapNotNull { node ->
                     node.config
@@ -163,6 +164,11 @@ class GroupMemberListViewScreenshotTest {
                 }
         assertEquals(expected, shown)
     }
+
+    private val memberRow =
+        SemanticsMatcher("member row") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(ROW_TAG_PREFIX) == true
+        }
 
     private fun selected(value: Boolean) = SemanticsMatcher.expectValue(SemanticsProperties.Selected, value)
 
@@ -272,7 +278,7 @@ class GroupMemberListViewScreenshotTest {
             local = memberHex == SELF,
             isAdmin = memberHex in ADMINS,
             isSelf = memberHex == SELF,
-            npub = null,
+            npub = "",
             displayName = null,
         )
 

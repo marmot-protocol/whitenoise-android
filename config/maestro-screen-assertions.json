@@ -2667,6 +2667,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+      "symbol": "GroupMemberListViewButton",
+      "bindings": [
+        {
+          "case": "groups-members-expanded",
+          "selector": {
+            "text": "Sort by"
+          },
+          "scope": "six-account native group opens the expanded roster's sort and filter menu, sees its Sort by section and closes it with Back without changing the view.",
+          "entry_assertion": {
+            "text": "Sort by"
+          },
+          "opened_by": {
+            "id": "chat_info.member_view"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MuteDurationDialog.kt",
       "symbol": "CustomMuteDateDialog",
       "bindings": [

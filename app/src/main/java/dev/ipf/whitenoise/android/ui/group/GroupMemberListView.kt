@@ -51,9 +51,9 @@ internal class GroupMemberRoles(
 
 /**
  * Member names as the roster shows them, which members have a real name rather than a key fallback, and the
- * [locale] name sorts collate in.
+ * [locale] name sorts collate in. Compared by value, so a profile revision that changes no name skips the re-sort.
  */
-internal class GroupMemberNames(
+internal data class GroupMemberNames(
     val shownByHex: Map<String, String?>,
     val namedHexes: Set<String>,
     val locale: Locale,
