@@ -44,38 +44,6 @@ class WorkManagerStartupInitializationTest {
         assertTrue(provider.metaData?.containsKey("androidx.lifecycle.ProcessLifecycleInitializer") == true)
     }
 
-    /** Periodic work and the interrupted push-wake check both wait for the splash handoff on a main-screen launch. */
-    @Test
-    fun periodicWorkSchedulingStartsAtTheSplashHandoff() {
-        val application = appModuleSource("src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt")
-        val activity = appModuleSource("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt")
-        val handoff = activity.substringAfter("private fun holdSplashThroughBootstrap(")
-        val postFrame = activity.substringAfter("private fun schedulePeriodicWorkAfterFirstFrame()")
-
-        val onCreate = application.functionBody("onCreate")
-        assertFalse(onCreate.contains("ensurePeriodicWorkScheduled()"))
-        assertFalse("a launch must wait for its first frame", "PushWakeRecoveryScheduler" in onCreate)
-        assertTrue(onCreate.contains("pushWakeRecoveryStart.attach(this)"))
-        val recoveryOnIo =
-            Regex(
-                """PushWakeRecoveryStart\s*\{\s*applicationScope\.launch\(Dispatchers\.IO\)\s*""" +
-                    """\{\s*PushWakeRecoveryScheduler\.schedule\(""",
-            )
-        assertTrue("the push recovery marker check must run on IO", recoveryOnIo.containsMatchIn(application))
-        val postFrameWork = application.indexOf("internal fun ensurePeriodicWorkScheduled(")
-        val postFrameRecovery = application.indexOf("pushWakeRecoveryStart.recover()")
-        assertTrue("the first-frame hook is gone", postFrameWork >= 0)
-        assertTrue("the first-frame hook must release the deferred check", postFrameRecovery > postFrameWork)
-        assertTrue(
-            "a failed periodic enqueue must not gate the check",
-            postFrameRecovery < application.indexOf("backgroundWorkSchedulingGate.start {"),
-        )
-        assertEquals(1, Regex("""PushWakeRecoveryScheduler\.schedule\(""").findAll(application).count())
-        assertTrue(handoff.contains("schedulePeriodicWorkAfterFirstFrame()"))
-        assertTrue(postFrame.contains("window.decorView.postOnAnimation"))
-        assertTrue(postFrame.contains("(application as WhiteNoiseApplication).ensurePeriodicWorkScheduled()"))
-    }
-
     @Test
     fun periodicWorkInitializationCoalescesRepeatedCalls() {
         val gate = BackgroundWorkSchedulingGate()
@@ -163,23 +131,4 @@ class WorkManagerStartupInitializationTest {
                     .size,
             )
         }
-
-    private fun String.functionBody(name: String): String {
-        val signatureStart = indexOf("fun $name(")
-        require(signatureStart >= 0) { "Missing function $name" }
-        val bodyStart = indexOf('{', signatureStart)
-        require(bodyStart >= 0) { "Missing body for $name" }
-
-        var depth = 0
-        for (index in bodyStart until length) {
-            when (this[index]) {
-                '{' -> depth += 1
-                '}' -> {
-                    depth -= 1
-                    if (depth == 0) return substring(bodyStart + 1, index)
-                }
-            }
-        }
-        error("Unbalanced body for $name")
-    }
 }

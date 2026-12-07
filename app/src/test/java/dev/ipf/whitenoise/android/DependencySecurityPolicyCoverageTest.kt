@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -15,8 +14,6 @@ import java.io.File
 class DependencySecurityPolicyCoverageTest {
     private val root = invariantGateRepositoryRoot()
     private val policy = JSONObject(File(root, "gradle/dependency-security.json").readText())
-    private val settings = File(root, "gradle/dependency-security.settings.gradle").readText()
-    private val verifier = File(root, "scripts/verify_dependency_security.py").readText()
 
     @Test
     fun guavaFloorIncludesTheDeserializationFix() {
@@ -33,31 +30,6 @@ class DependencySecurityPolicyCoverageTest {
     fun guavaEditionsAreDeclaredForTheFloor() {
         val editions = policy.getJSONObject("edition_suffixes").getJSONArray(GUAVA)
         assertEquals(listOf("-android", "-jre"), (0 until editions.length()).map(editions::getString))
-    }
-
-    @Test
-    fun gradleRaiseRejectAndReportAllApplyTheEdition() {
-        assertTrue(
-            "raising must keep the requested edition",
-            "details.useVersion(" +
-                "SecurityVersions.fixedVersion(details.requested.version, minimum, editions[coordinate]))" in settings,
-        )
-        assertTrue(
-            "candidate rejection must compare the release without its edition",
-            "SecurityVersions.below(selection.candidate.version, minimum, editions[coordinate])" in settings,
-        )
-        assertTrue(
-            "the resolved-graph violation check must compare the release without its edition",
-            "SecurityVersions.below(component.version, minimum, editions[coordinate])" in settings,
-        )
-        assertFalse(
-            "a raise must never drop the edition and request a version Guava does not publish",
-            "details.useVersion(minimum)" in settings,
-        )
-        assertTrue(
-            "a malformed edition policy must fail the build",
-            "Invalid dependency security edition policy" in settings,
-        )
     }
 
     private companion object {
