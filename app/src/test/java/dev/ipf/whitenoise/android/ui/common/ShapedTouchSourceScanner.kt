@@ -341,22 +341,26 @@ internal fun String.isFileVisible(start: Int): Boolean {
 private fun String.modifierListFloor(): Int {
     var index = length - 1
     var nextParen = ' '
-    while (index >= 0) {
+    var floor = 0
+    while (index >= 0 && floor == 0) {
         val char = this[index]
         when {
             char == '(' || char == ')' -> nextParen = char
             char.isLetterOrDigit() || char == '_' || char == '.' || char == '@' || char.isWhitespace() -> Unit
-            nextParen != ')' -> return index + 1
+            nextParen != ')' -> floor = index + 1
             else -> {
                 val open = lastIndexOfAny(charArrayOf('(', ')'), index - 1)
-                if (open < 0 || this[open] != '(') return index + 1
-                index = open
-                nextParen = '('
+                if (open < 0 || this[open] != '(') {
+                    floor = index + 1
+                } else {
+                    index = open
+                    nextParen = '('
+                }
             }
         }
         index--
     }
-    return 0
+    return floor
 }
 
 /** Rule 6: a click modifier after a shaped background or border in the same chain, with no shaped clip. */
