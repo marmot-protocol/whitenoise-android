@@ -160,6 +160,7 @@ internal class VoiceDraftStore(
         root
             .listFiles()
             .orEmpty()
+            .filterNot { account -> account.name.startsWith(EVICTED_PREFIX) }
             .flatMap { account ->
                 account.listFiles().orEmpty().filter { dir ->
                     !dir.name.startsWith(EVICTED_PREFIX) &&
@@ -181,25 +182,40 @@ internal class VoiceDraftStore(
     }
 
     /**
-     * How many times [quarantine] has run, so an index walk that overlapped one knows its listing may name a directory
-     * that has since left the active path. Read and written on the thread that owns the eviction fence.
+     * How many [quarantine]s have finished, so an index walk that overlapped one knows its listing may name a directory
+     * that has since left the active path. Read and written on the thread that owns the eviction fence, which still
+     * fences the chat while its quarantine runs on a worker.
      */
     var isolations = 0
         private set
 
-    /** Atomically moves an evicted directory away from the path a rejoined chat will use. */
-    fun quarantine(key: VoiceNoteKey): Boolean {
+    /** Counts a finished [quarantine]; call on the thread that owns the eviction fence, before lifting the fence. */
+    fun noteIsolation() {
         isolations++
+    }
+
+    /**
+     * Atomically moves an evicted directory away from the path a rejoined chat will use. Pure disk work: the caller
+     * keeps the chat fenced until it has called [noteIsolation].
+     */
+    fun quarantine(key: VoiceNoteKey): Boolean {
         val dir = directory(key)
         val retired = File(dir.parentFile, "$EVICTED_PREFIX${UUID.randomUUID()}")
         return dir.renameTo(retired) || Files.notExists(dir.toPath())
     }
 
-    /** Deletes only isolated directories, even when a chat now has new drafts at its original path. */
+    /**
+     * Deletes only isolated directories, even when a chat now has new drafts at its original path, including an
+     * account directory an interrupted [purgeAccount] had already moved aside.
+     */
     fun purgeQuarantined(): Boolean {
         val accounts = root.listFiles() ?: return Files.notExists(root.toPath())
         var complete = true
         accounts.filter(File::isDirectory).forEach { account ->
+            if (account.name.startsWith(EVICTED_PREFIX)) {
+                if (!account.deleteRecursively()) complete = false
+                return@forEach
+            }
             val retired = account.listFiles { file -> file.name.startsWith(EVICTED_PREFIX) }
             if (retired == null) {
                 complete = false
@@ -210,10 +226,18 @@ internal class VoiceDraftStore(
         return complete
     }
 
-    /** Removes every draft of a signed-out or wiped account and reports whether its directory is gone. */
+    /**
+     * Removes every draft of a signed-out or wiped account and reports whether its directory is gone. The directory is
+     * first renamed aside in one step, so a delete interrupted by process death can never leave a partial account
+     * that a later sign-in would recover; [purgeQuarantined] finishes it. If the rename fails, it is deleted in place.
+     */
     fun purgeAccount(accountRef: String): Boolean {
         val dir = accountDirectory(accountRef)
-        return dir.deleteRecursively() && Files.notExists(dir.toPath())
+        val retired = File(root, "$EVICTED_PREFIX${UUID.randomUUID()}")
+        val target = if (dir.renameTo(retired)) retired else dir
+        // A concurrent sweep may already be deleting the moved directory, so success is judged by what is left.
+        target.deleteRecursively()
+        return Files.notExists(dir.toPath()) && Files.notExists(target.toPath())
     }
 
     /** Leaves the consumption markers in place until both indexes and any listed audio have been removed. */

@@ -8,11 +8,14 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.ui.conversation.composer.voiceReviewRecoveryOwner
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -90,13 +93,20 @@ internal class VoiceDraftEvictionJournal(
     }
 }
 
-/** Keeps removed chats' old directories out of recovery and retries their deletion across process restarts. */
+/**
+ * Keeps removed chats' old directories out of recovery and retries their deletion across process restarts.
+ *
+ * The fence ([pending]) lives on the caller's thread, the main thread in the app, and changes before any file work
+ * starts. Journal writes, renames and deletes run on [io], one at a time under [disk], and their results are applied
+ * back on the caller's thread only while the request they belong to is still the current one.
+ */
 internal class VoiceDraftEvictionCleanup(
     private val journal: VoiceDraftEvictionJournal,
     draftRoot: File,
     private val scope: CoroutineScope,
     private val isEvicted: suspend (VoiceNoteKey) -> Boolean?,
-    private val releaseEvictedTarget: (VoiceNoteKey) -> Unit,
+    private val releaseEvictedTarget: suspend (VoiceNoteKey) -> Unit,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** The same request must own the key when its asynchronous membership read comes back. */
     private class Request(
@@ -106,20 +116,23 @@ internal class VoiceDraftEvictionCleanup(
 
     private val pending = journal.pending().mapValuesTo(mutableMapOf()) { (_, confirmed) -> Request(confirmed, true) }
     private var worker: Job? = null
+    private val disk = Mutex()
     val draftStore = VoiceDraftStore(draftRoot, ::blocksDraft)
 
-    /** Fences the active path for confirmed removal and reports whether the request is on disk. */
-    fun stage(
+    /** Runs one journal or directory operation on [io], never overlapping another. */
+    private suspend fun <T> onDisk(block: () -> T): T = disk.withLock { withContext(io) { block() } }
+
+    /** Fences the active path for confirmed removal before suspending, then reports whether the request is on disk. */
+    suspend fun stage(
         key: VoiceNoteKey,
         confirmed: Boolean,
     ): Boolean {
         val previous = pending[key]
         if (previous?.confirmed == true && !confirmed) return previous.persisted
-        val persisted =
-            (previous != null && previous.confirmed == confirmed && previous.persisted) ||
-                journal.stage(key, confirmed)
-        pending[key] = Request(confirmed, persisted)
-        return persisted
+        val request = Request(confirmed, previous != null && previous.confirmed == confirmed && previous.persisted)
+        pending[key] = request
+        if (!request.persisted && onDisk { journal.stage(key, confirmed) }) request.persisted = true
+        return request.persisted
     }
 
     /** Includes an outstanding membership read as well as an unisolated, confirmed eviction. */
@@ -132,20 +145,34 @@ internal class VoiceDraftEvictionCleanup(
     }
 
     /** Reports whether the old directory is out of the active path and can be swept separately. */
-    fun isolate(key: VoiceNoteKey): Boolean {
-        val isolated = draftStore.quarantine(key)
+    suspend fun isolate(key: VoiceNoteKey): Boolean {
+        val isolated = onDisk { draftStore.quarantine(key) }
+        // Counted only after the rename, while the fence still covers the chat, so an index walk that overlapped the
+        // rename runs again rather than publishing the old directory once the fence lifts.
+        draftStore.noteIsolation()
         if (isolated) complete(key)
         return isolated
     }
 
-    /** Drops the fence once the live path is clean, or clears a readback that found active membership. */
-    fun complete(key: VoiceNoteKey) {
-        if (key in pending && journal.finish(key)) pending.remove(key)
+    /**
+     * Drops the fence once the live path is clean, or clears a readback that found active membership. A request staged
+     * for the same chat while the record was being removed stays, and is written again by the retry.
+     */
+    suspend fun complete(key: VoiceNoteKey) {
+        val request = pending[key] ?: return
+        if (!onDisk { journal.finish(key) }) return
+        val current = pending[key]
+        if (current === request) {
+            pending.remove(key)
+        } else if (current != null) {
+            current.persisted = false
+            resume()
+        }
     }
 
     /** Removes cleanup records after account-wide draft storage has been deleted. */
-    fun completeAccount(account: String) {
-        pending.keys.filter { it.accountRef == account }.forEach(::complete)
+    suspend fun completeAccount(account: String) {
+        pending.keys.filter { it.accountRef == account }.forEach { complete(it) }
         resume()
     }
 
@@ -161,7 +188,7 @@ internal class VoiceDraftEvictionCleanup(
         do {
             delay(pauseMillis)
             pending.keys.toList().forEach { retry(it) }
-            val purged = draftStore.purgeQuarantined()
+            val purged = onDisk { draftStore.purgeQuarantined() }
             pauseMillis = (pauseMillis * 2).coerceAtMost(MAX_VOICE_PURGE_RETRY_MS)
         } while (pending.isNotEmpty() || !purged)
     }
@@ -169,7 +196,8 @@ internal class VoiceDraftEvictionCleanup(
     /** Rechecks membership and request ownership after suspension before touching private audio. */
     private suspend fun retry(key: VoiceNoteKey) {
         val request = pending[key] ?: return
-        if (!request.persisted) request.persisted = journal.stage(key, request.confirmed)
+        if (!request.persisted && onDisk { journal.stage(key, request.confirmed) }) request.persisted = true
+        if (pending[key] !== request) return
         if (request.confirmed) {
             isolate(key)
         } else {
@@ -188,10 +216,13 @@ internal fun WhiteNoiseAppState.createVoiceDraftEvictionCleanup(): VoiceDraftEvi
         draftRoot = appContext.noBackupFilesDir.resolve("voice-drafts"),
         scope = mutationsScope,
         isEvicted = { key -> marmotOrNull()?.let { readCaptureEviction(key, it) } },
-        releaseEvictedTarget = { key -> releaseCaptureTarget(key.accountRef, key.groupIdHex) },
+        releaseEvictedTarget = { key -> retireCaptureTarget(key.accountRef, key.groupIdHex) },
     )
 
-/** Releases capture when a group projection first reports an authoritative eviction. */
+/**
+ * Releases capture when a group projection first reports an authoritative eviction; its drafts retire in the
+ * background.
+ */
 internal fun WhiteNoiseAppState.releaseEvictedCapture(
     account: String?,
     previous: AppGroupRecordFfi?,
@@ -240,14 +271,14 @@ internal suspend fun WhiteNoiseAppState.reconcileCaptureEviction(
             voiceDraftEvictions.stage(key, confirmed = false)
             voiceDraftEvictions.resume()
         }
-    if (evicted == true) releaseCaptureTarget(account, group)
+    if (evicted == true) retireCaptureTarget(account, group)
 }
 
 /** Authorizes removal only for the current capture and defers failed or superseded eviction reads. */
 private suspend fun WhiteNoiseAppState.readCaptureEviction(
     key: VoiceNoteKey,
     runtime: MarmotInterface,
-    onUnresolved: () -> Unit = {},
+    onUnresolved: suspend () -> Unit = {},
 ): Boolean? {
     if (marmotOrNull() !== runtime) return null
     val (account, group) = key

@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.useClosingOffMain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -48,7 +49,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         persistInteractiveIntent = persistInteractiveIntent,
         nativeReadBudget = maxBytes,
         onCacheMiss = onCacheMiss,
-    ).use { source -> source.readWithin(maxBytes) }
+    ).useClosingOffMain { source -> source.readWithin(maxBytes) }
 
 /**
  * Returns bounded memory or an owner-private file lease that the caller must close.

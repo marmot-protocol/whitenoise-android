@@ -64,7 +64,7 @@ class VoiceRecordingOwnershipCoverageTest {
         val account = helpers.functionBody("stopCaptureOwners")
         assertTrue(account.contains("conversationDictation.onAccountUnavailable("))
         assertTrue(account.contains("voiceNotes.stopAccountCapture("))
-        val target = helpers.functionBody("releaseCaptureTarget")
+        val target = helpers.functionBody("retireCaptureTarget")
         assertTrue(target.contains("conversationDictation.onTargetRemoved(") && target.contains("voiceNotes."))
     }
 

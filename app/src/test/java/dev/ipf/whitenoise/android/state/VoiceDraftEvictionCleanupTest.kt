@@ -4,10 +4,15 @@ import dev.ipf.whitenoise.android.audio.VoiceDraftRecovery
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -42,7 +47,7 @@ class VoiceDraftEvictionCleanupTest {
             val accountDirectory = checkNotNull(directory.parentFile)
             val draft = saveTake(store, "evicted")
             val originalScope = CoroutineScope(StandardTestDispatcher(testScheduler))
-            val original = VoiceDraftEvictionCleanup(journal, draftRoot, originalScope, { true }, {})
+            val original = VoiceDraftEvictionCleanup(journal, draftRoot, originalScope, { true }, {}, disk())
             var retiredDirectory = directory
             assertTrue(directory.setWritable(false))
             try {
@@ -55,7 +60,7 @@ class VoiceDraftEvictionCleanupTest {
                 originalScope.cancel()
 
                 val restartedScope = CoroutineScope(StandardTestDispatcher(testScheduler))
-                val restarted = rejoinedCleanup(journalRoot, draftRoot, restartedScope)
+                val restarted = rejoinedCleanup(journalRoot, draftRoot, restartedScope, disk())
                 // The owner checks this fence before it recovers a chat, as it filters the walked index.
                 assertTrue(restarted.draftStore.run { withoutFenced(draftDirectories()) }.isEmpty())
                 assertFalse(restarted.draftStore.canRecord(chat))
@@ -73,7 +78,7 @@ class VoiceDraftEvictionCleanupTest {
                 val replacement = saveTake(restarted.draftStore, "rejoined")
                 restartedScope.cancel()
                 assertTrue(retiredDirectory.setWritable(true))
-                val secondRestart = rejoinedCleanup(journalRoot, draftRoot, backgroundScope)
+                val secondRestart = rejoinedCleanup(journalRoot, draftRoot, backgroundScope, disk())
                 secondRestart.resume()
                 advanceTimeBy(1_000L)
                 runCurrent()
@@ -100,6 +105,7 @@ class VoiceDraftEvictionCleanupTest {
                     backgroundScope,
                     isEvicted = { false },
                     releaseEvictedTarget = { error("active chat must never be purged") },
+                    io = disk(),
                 )
 
             cleanup.resume()
@@ -128,6 +134,7 @@ class VoiceDraftEvictionCleanupTest {
                         released += it
                         cleanup.complete(it)
                     },
+                    io = disk(),
                 )
             cleanup.resume()
             advanceTimeBy(1_000L)
@@ -160,6 +167,7 @@ class VoiceDraftEvictionCleanupTest {
                         purges++
                         cleanup.complete(it)
                     },
+                    io = disk(),
                 )
             cleanup.stage(chat, confirmed = false)
             cleanup.resume()
@@ -179,11 +187,91 @@ class VoiceDraftEvictionCleanupTest {
             assertTrue(journal.pending().isEmpty())
         }
 
+    /**
+     * The fence changes on the caller at once, while every journal write, rename and delete waits for the disk
+     * dispatcher, here a scheduler the test advances by hand.
+     */
+    @Test
+    fun fileWorkRunsOnlyOnTheDiskDispatcher() =
+        runTest {
+            val journal = VoiceDraftEvictionJournal(folder.newFolder("evictions"))
+            val draftRoot = folder.newFolder("voice")
+            val store = VoiceDraftStore(draftRoot)
+            val draft = saveTake(store, "evicted")
+            val directory = store.directory(chat)
+            val worker = TestCoroutineScheduler()
+            val cleanup =
+                VoiceDraftEvictionCleanup(
+                    journal,
+                    draftRoot,
+                    backgroundScope,
+                    isEvicted = { true },
+                    releaseEvictedTarget = {},
+                    io = StandardTestDispatcher(worker),
+                )
+            fun TestScope.runWorker() {
+                runCurrent()
+                worker.runCurrent()
+                runCurrent()
+            }
+
+            val staged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
+            assertFalse("the fence lands before any file work", cleanup.draftStore.canRecord(chat))
+            assertTrue("the journal was written on the caller", journal.pending().isEmpty())
+            runWorker()
+            assertTrue(staged.await())
+            assertEquals(mapOf(chat to true), journal.pending())
+
+            val isolated = async(start = CoroutineStart.UNDISPATCHED) { cleanup.isolate(chat) }
+            assertTrue("the directory was renamed on the caller", directory.isDirectory)
+            runWorker()
+            assertFalse("the fence lifts only after the record is removed", cleanup.draftStore.canRecord(chat))
+            runWorker()
+            assertTrue(isolated.await())
+            assertFalse(directory.exists())
+            assertTrue(journal.pending().isEmpty())
+            assertTrue(cleanup.draftStore.canRecord(chat))
+
+            val accountDirectory = checkNotNull(directory.parentFile)
+            val retired = checkNotNull(accountDirectory.listFiles()).single()
+            assertTrue(retired.resolve(draft.file.name).isFile)
+            cleanup.resume()
+            advanceTimeBy(1_000L)
+            runCurrent()
+            assertTrue("the retry loop swept on the caller", retired.exists())
+            runWorker()
+            assertFalse(retired.exists())
+        }
+
+    /** A sign-out cut off between moving the account aside and deleting it is finished by the next start. */
+    @Test
+    fun theNextStartFinishesAnInterruptedAccountPurge() =
+        runTest {
+            val draftRoot = folder.newFolder("voice")
+            val store = VoiceDraftStore(draftRoot)
+            saveTake(store, "signed-out")
+            val retired = draftRoot.resolve("evicted-interrupted")
+            assertTrue(checkNotNull(store.directory(chat).parentFile).renameTo(retired))
+
+            val restarted = rejoinedCleanup(folder.newFolder("evictions"), draftRoot, backgroundScope, disk())
+            assertEquals(VoiceDraftRecovery.None, restarted.draftStore.recover(chat))
+            restarted.resume()
+            advanceTimeBy(1_000L)
+            runCurrent()
+
+            assertFalse(retired.exists())
+            assertEquals(VoiceDraftRecovery.None, restarted.draftStore.recover(chat))
+        }
+
+    /** The disk dispatcher for tests that do not hold file work back: it runs as the test scheduler advances. */
+    private fun TestScope.disk() = StandardTestDispatcher(testScheduler, name = "voice-disk")
+
     /** A confirmed eviction has no need to re-read membership or revoke a rejoined chat's owners. */
     private fun rejoinedCleanup(
         journalRoot: File,
         draftRoot: File,
         scope: CoroutineScope,
+        io: CoroutineDispatcher,
     ): VoiceDraftEvictionCleanup =
         VoiceDraftEvictionCleanup(
             VoiceDraftEvictionJournal(journalRoot),
@@ -191,6 +279,7 @@ class VoiceDraftEvictionCleanupTest {
             scope,
             isEvicted = { error("confirmed eviction does not depend on later membership") },
             releaseEvictedTarget = { error("retry must leave the rejoined chat's capture alone") },
+            io = io,
         )
 
     /** Saves a take at the same path a real recorder would use. */

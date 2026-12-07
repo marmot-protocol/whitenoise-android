@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.state.VoiceDraftEvictionCleanup
 import dev.ipf.whitenoise.android.state.VoiceDraftEvictionJournal
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -331,8 +332,13 @@ class VoiceNoteSessionOwnerTest {
             runCurrent()
             walks.runHeld()
 
-            assertTrue(restarted.owner.purgeAccountDrafts(chat.accountRef))
+            val purge =
+                async(start = CoroutineStart.UNDISPATCHED) { restarted.owner.purgeAccountDrafts(chat.accountRef) }
             runCurrent()
+            // Only the purge's delete is held now; the walk queued afterwards to reload stays held below.
+            walks.runHeld()
+            runCurrent()
+            assertTrue(purge.await())
             val afterOvertakenWalk = restarted.owner.activity(chat)
             val unknownBeforeReload = restarted.owner.hasCaptureOrDraft(chat)
             // Finish the reload before asserting, so a failure cannot leave its walk held forever.
@@ -384,7 +390,15 @@ class VoiceNoteSessionOwnerTest {
             leaveDraft(chat)
             val journal = VoiceDraftEvictionJournal(journalFolder.root)
             assertTrue(journal.stage(chat, confirmed = true))
-            val restored = VoiceDraftEvictionCleanup(journal, folder.root, this, isEvicted = { null }) {}
+            val restored =
+                VoiceDraftEvictionCleanup(
+                    journal,
+                    folder.root,
+                    this,
+                    isEvicted = { null },
+                    releaseEvictedTarget = {},
+                    io = StandardTestDispatcher(testScheduler),
+                )
             val walks = HeldDispatcher()
             val restarted = Fixture(this, store = restored.draftStore, io = walks)
             runCurrent()
@@ -433,12 +447,15 @@ class VoiceNoteSessionOwnerTest {
                 val recorder = fixture.owner.bind(chat) { true }
                 runCurrent()
                 val startedDuringRecovery = recorder.start()
-                fixture.owner.onTargetRemoved(chat.accountRef, chat.groupIdHex)
+                val removal =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.owner.onTargetRemoved(chat.accountRef, chat.groupIdHex)
+                    }
                 val rejoined = fixture.owner.bind(chat) { true }
                 // The removed chat's recovery is stale, yet its disk work can still reach the rejoined directory.
                 val rejoinedDuringRecovery = rejoined.start()
-                io.runHeld()
-                runCurrent()
+                drain(io)
+                assertTrue(removal.await())
 
                 assertFalse("recording started while recovery was pending", startedDuringRecovery)
                 assertFalse("the rejoined chat recorded beside a running recovery", rejoinedDuringRecovery)
@@ -469,11 +486,11 @@ class VoiceNoteSessionOwnerTest {
                 runCurrent()
                 // The recovery has read the draft and now waits for the main thread to publish it.
                 io.runHeld()
-                overtake(restarted.owner)
+                val overtaking = async(start = CoroutineStart.UNDISPATCHED) { overtake(restarted.owner) }
                 runCurrent()
                 val published = restarted.owner.draft(chat)
-                io.runHeld()
-                runCurrent()
+                drain(io)
+                overtaking.await()
                 assertNull("a recovery overtaken by $name published its draft", published)
                 restarted.release()
             }
@@ -550,7 +567,7 @@ class VoiceNoteSessionOwnerTest {
             val keptForRecovery = accountDirectory.isDirectory && !purge.isCompleted
             io.runHeld()
             val renamedDuringPurge = directory.resolve("take.json").isFile
-            loadIndex(io)
+            drain(io)
 
             assertTrue("the purge deleted files while recovery was renaming them", keptForRecovery)
             assertTrue("recovery published the pending index", renamedDuringPurge)
@@ -574,7 +591,7 @@ class VoiceNoteSessionOwnerTest {
                 val recorder = fixture.owner.bind(otherChat) { true }
                 val startedDuringPurge = recorder.start()
                 runCurrent()
-                loadIndex(io)
+                drain(io)
 
                 assertFalse("a take started in an account whose drafts were being purged", startedDuringPurge)
                 assertTrue(purge.await())
@@ -582,6 +599,60 @@ class VoiceNoteSessionOwnerTest {
             } finally {
                 fixture.release()
                 loadIndex(io)
+            }
+        }
+
+    /**
+     * Chat removal and sign-out clear the take from every surface before they suspend, and delete its files only once
+     * the IO dispatcher runs; neither chat can record again until its delete has finished.
+     */
+    @Test
+    fun purgesClearTheTakeAtOnceAndDeleteOnlyOnTheIoDispatcher() =
+        runTest {
+            val removed = leaveDraft(chat)
+            val io = HeldDispatcher()
+            val fixture = Fixture(this, io = io)
+            try {
+                loadIndex(io)
+                assertTrue(fixture.owner.hasCaptureOrDraft(chat))
+                val recorder = fixture.owner.bind(chat) { true }
+                drain(io)
+
+                val removal =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.owner.onTargetRemoved(chat.accountRef, chat.groupIdHex)
+                    }
+                assertNull(fixture.owner.draft(chat))
+                assertFalse(fixture.owner.hasCaptureOrDraft(chat))
+                assertTrue("the chat's files were deleted on the caller", removed.file.isFile)
+                assertFalse("recorded into a directory being deleted", fixture.owner.bind(chat) { true }.start())
+                drain(io)
+                assertTrue(removal.await())
+                assertFalse(removed.file.exists())
+                assertFalse(recorder.isRecording)
+
+                val other = fixture.owner.bind(otherChat) { true }
+                runCurrent()
+                other.start()
+                runCurrent()
+                other.stop()
+                advanceTimeBy(VoiceRecordingController.RECORDING_TAIL_MS)
+                runCurrent()
+                val signedOut = checkNotNull(fixture.owner.draft(otherChat))
+                fixture.owner.stopAccountCapture(otherChat.accountRef)
+                val purge =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        fixture.owner.purgeAccountDrafts(otherChat.accountRef)
+                    }
+                assertNull(fixture.owner.draft(otherChat))
+                assertFalse(fixture.owner.hasCaptureOrDraft(otherChat))
+                assertTrue("the account's files were deleted on the caller", signedOut.file.isFile)
+                drain(io)
+                assertTrue(purge.await())
+                assertFalse(signedOut.file.exists())
+            } finally {
+                fixture.release()
+                drain(io)
             }
         }
 
@@ -643,6 +714,15 @@ class VoiceNoteSessionOwnerTest {
             assertFalse("the finished recovery found nothing", fixture.owner.hasCaptureOrDraft(chat))
             fixture.release()
         }
+
+    /** Runs held disk work, and whatever it queues next, until nothing is held. */
+    private fun TestScope.drain(io: HeldDispatcher) {
+        do {
+            runCurrent()
+            io.runHeld()
+            runCurrent()
+        } while (io.hasHeld)
+    }
 
     /** Publishes the startup draft index from [io] before the test binds a chat. */
     private fun TestScope.loadIndex(io: HeldDispatcher) {
@@ -717,6 +797,9 @@ class VoiceNoteSessionOwnerTest {
         ) {
             held += block
         }
+
+        val hasHeld: Boolean
+            get() = held.isNotEmpty()
 
         /** Runs every walk queued so far on the calling thread. */
         fun runHeld() {

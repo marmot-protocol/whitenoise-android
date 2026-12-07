@@ -11,11 +11,13 @@ import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSaveException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
@@ -95,8 +97,23 @@ internal suspend fun WhiteNoiseAppState.localDeleteCaptureGuard(
         return@withContext { epoch == runtimeGeneration && sameCapture() }
     }
 
-/** Stops both capture owners and durably retires the removed chat's voice directory after native confirmation. */
+/**
+ * Stops both capture owners at once and retires the removed chat's voice directory in the background, for callers that
+ * cannot wait. Capture, the in-memory draft and the recovery fence change before this returns; only file work waits.
+ */
 internal fun WhiteNoiseAppState.releaseCaptureTarget(
+    account: String,
+    groupIdHex: String,
+) {
+    mutationsScope.launch(start = CoroutineStart.UNDISPATCHED) { retireCaptureTarget(account, groupIdHex) }
+}
+
+/**
+ * Stops both capture owners and durably retires the removed chat's voice directory after native confirmation, with
+ * every journal write, rename and delete on the IO dispatcher. Must start on the main thread, so the in-memory release
+ * and the recovery fence land before the first suspension.
+ */
+internal suspend fun WhiteNoiseAppState.retireCaptureTarget(
     account: String,
     groupIdHex: String,
 ): Boolean {

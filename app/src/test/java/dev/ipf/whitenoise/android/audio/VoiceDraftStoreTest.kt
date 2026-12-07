@@ -96,9 +96,26 @@ class VoiceDraftStoreTest {
         store.purge(sibling)
         assertEquals(VoiceDraftRecovery.None, store.recover(sibling))
         assertTrue(store.recover(key) is VoiceDraftRecovery.Ready)
-        store.purgeAccount(key.accountRef)
+        assertTrue(store.purgeAccount(key.accountRef))
         assertEquals(VoiceDraftRecovery.None, store.recover(key))
         assertEquals(VoiceDraftRecovery.Ready(kept), store.recover(other))
+        assertTrue("the moved-aside account is deleted too", folder.root.list().orEmpty().none { "evicted" in it })
+    }
+
+    /** An account purge cut off after moving the account aside never recovers its take, and the next sweep ends it. */
+    @Test
+    fun anAccountPurgeInterruptedAfterItsRenameIsNeverRecovered() {
+        val store = VoiceDraftStore(folder.root)
+        store.commit(key, recording(store, "voice-9.m4a"), 1_000L, null)
+        val account = checkNotNull(store.directory(key).parentFile)
+        val retired = File(folder.root, "evicted-interrupted")
+        // Process death between purgeAccount's rename and its delete.
+        assertTrue(account.renameTo(retired))
+
+        assertTrue(store.draftDirectories().isEmpty())
+        assertEquals(VoiceDraftRecovery.None, store.recover(key))
+        assertTrue(store.purgeQuarantined())
+        assertFalse(retired.exists())
     }
 
     /** Draft paths name no account or chat, and recovery never deletes a draft with unfinished `voice-*` files. */
