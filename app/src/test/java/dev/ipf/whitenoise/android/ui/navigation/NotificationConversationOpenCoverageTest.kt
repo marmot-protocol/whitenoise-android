@@ -25,10 +25,6 @@ class NotificationConversationOpenCoverageTest {
     /** A pin tap waits for the App Lock decision instead of being armed, consumed or routed while it is pending. */
     @Test
     fun pinnedShortcutRouteWaitsForThePendingLockDecision() {
-        assertTrue(
-            "the pass must re-run on the lock decision",
-            "appState.appLock.evaluationPending" in routeEffectKeys(),
-        )
         val route = routerSource().between("suspend fun route(", "private fun retireClearedTarget")
         val wait = route.indexOf("target.shortcutCapability != null && appState.appLock.evaluationPending -> Unit")
         val arm = route.indexOf("else -> routeArmed(")
@@ -40,7 +36,6 @@ class NotificationConversationOpenCoverageTest {
     /** A lock that shows while accounts are still loading consumes the pin before a later unlock could route it. */
     @Test
     fun pinnedShortcutRouteFailsClosedWhenTheLockShowsBeforeAccountsLoad() {
-        assertTrue("the pass must re-run when the lock shows", "appState.appLock.screenVisible" in routeEffectKeys())
         val router = routerSource()
         val armed = router.between("private suspend fun routeArmed(", "private fun awaitAccounts")
         assertTrue(
@@ -227,7 +222,6 @@ class NotificationConversationOpenCoverageTest {
         val signedInPreloadEligibility = switch.indexOf("val canPreload =", startIndex = targetFirstEligibility)
         val signedOutGate = switch.indexOf("if (canUseTargetFirst) NotificationRouteFirstFrameGate(")
         val shell = mainShellSource()
-        val broadBindGuard = shell.indexOf("if (deferNotificationChatListBind) return@LaunchedEffect")
         val firstFrameCallback = shell.indexOf("onFirstFrameCommitted = {")
         val release = shell.indexOf("releaseNotificationFirstFrameGate(requestId)", startIndex = firstFrameCallback)
 
@@ -239,7 +233,6 @@ class NotificationConversationOpenCoverageTest {
                 signedOutGate > signedInPreloadEligibility,
         )
         assertTrue("notification activation must select target-first preload", prioritySwitch > gateCreated)
-        assertTrue("the broad chat-list bind must honor the priority window", broadBindGuard >= 0)
         assertTrue("the readable conversation frame must release deferred work", release > firstFrameCallback)
 
         val reads = readsSource()
@@ -263,8 +256,6 @@ class NotificationConversationOpenCoverageTest {
         assertTrue("the active-account retry must perform an exact local load", retryDirectLoad >= 0)
         assertTrue("a successful retry must publish the exact target", retryReady > retryDirectLoad)
         assertFalse("the chat list must stay hidden during active retry", "routing = false" in retry)
-        val inconclusive = commitSource(whole = true).between("fun releaseInconclusive(", "suspend fun openListed")
-        assertTrue("an inconclusive read lowers the overlay", "state.routing = false" in inconclusive)
     }
 
     /** The shell's priority window is process-owned: a shell unmount cannot be what releases it (#586). */

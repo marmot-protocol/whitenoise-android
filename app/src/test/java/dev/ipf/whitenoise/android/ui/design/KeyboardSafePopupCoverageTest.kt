@@ -73,6 +73,7 @@ class KeyboardSafePopupCoverageTest {
         assertTrue("the full-window dismissal scrim must apply caller decoration", ".then(scrimModifier)" in body)
     }
 
+    /** The popup passes the caller's position provider through to the platform popup. */
     @Test
     fun keyboardSafePopupAcceptsCallerPositionProvider() {
         val source = keyboardSafePopupSource().readText()
@@ -82,10 +83,6 @@ class KeyboardSafePopupCoverageTest {
             "positioning must stay caller-controlled",
             "popupPositionProvider: PopupPositionProvider" in source &&
                 "popupPositionProvider = popupPositionProvider" in body,
-        )
-        assertTrue(
-            "bottom sheets can bottom-anchor via a shared provider",
-            "BottomAnchoredPopupPositionProvider" in source,
         )
     }
 

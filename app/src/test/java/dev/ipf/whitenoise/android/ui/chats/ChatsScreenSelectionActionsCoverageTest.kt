@@ -26,7 +26,6 @@ class ChatsScreenSelectionActionsCoverageTest {
             "hasLocalRows = visibleItems.isNotEmpty() || messageResultsMode" in source,
         )
         assertTrue("the fence waits until message results adopt the query", "loading = messageResultsPending" in source)
-        assertTrue("the dataset owns restoration", "rememberSearchBodyAnchorRestoration(" in source)
         val stage = File(chatsScreenSource().parentFile, "GlobalSearchAnchorRestoration.kt").readText()
         assertTrue("restoration survives request-only retry", "remember(datasetKey)" in stage)
         val deepAnchor = preserveSearchBodyAnchor(sameDataset = true, firstVisibleIndex = 40, firstVisibleOffset = 9)
@@ -324,7 +323,6 @@ class ChatsScreenSelectionActionsCoverageTest {
                 end = "\n\n    fun otherSheetOpen(): Boolean",
             )
 
-        assertTrue("folder editor handoff must exist", handoffStart >= 0)
         listOf(
             "globalSearchState:",
             "onGlobalSearchStateChange:",

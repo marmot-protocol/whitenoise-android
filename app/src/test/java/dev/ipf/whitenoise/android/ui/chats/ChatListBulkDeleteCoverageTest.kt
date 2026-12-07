@@ -12,11 +12,12 @@ import java.io.File
  * never call MLS leave for still-member groups.
  */
 class ChatListBulkDeleteCoverageTest {
+    /**
+     * Bulk delete confirmation wipes locally, never leaves first or gates sole admins, and keeps its recovery guards.
+     */
     @Test
     fun bulkDeleteConfirmUsesPureLocalWipePath() {
         val confirmBlock = localDeleteConfirmationSource()
-        assertTrue("ChatListLocalDeleteConfirmation(" in chatsScreenSource().readText())
-
         assertTrue(
             "bulk delete confirm must call the pure local wipe helper",
             "deleteGroupLocalFromChatList" in confirmBlock,

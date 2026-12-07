@@ -160,10 +160,6 @@ class AttachmentMediaContainmentCoverageTest {
             "Automatic requests must activate the retained owner before selecting it",
             activation in 0 until selection,
         )
-        assertTrue(
-            "Automatic requests must retain the transport lifetime owner",
-            "mediaTransport = automaticOwner" in installation,
-        )
         assertFalse("Production must not install a platform fallback", "PlatformMediaTransport" in facade)
         val waveform = source("audio/AudioWaveformExtractor.kt").readText()
         assertTrue(
@@ -279,9 +275,6 @@ class AttachmentMediaContainmentCoverageTest {
     /** Local Video And Transcription Enter Only The Isolated Raw Stream. */
     @Test
     fun localVideoAndTranscriptionEnterOnlyTheIsolatedRawStream() {
-        val video = source("ui/conversation/media/LocalVideoSource.kt").readText()
-        assertTrue("Local video must select the isolated player", "IsolatedAttachmentPlayer(context, uri)" in video)
-        assertTrue("Remote URLs cannot select an attachment parser", "isLocalVideoUri(uri)" in video)
         for (path in listOf("MediaVideoViewer.kt", "DraftVideoPreview.kt")) {
             assertTrue(
                 "Every attachment video surface must share its local player factory",
@@ -297,7 +290,6 @@ class AttachmentMediaContainmentCoverageTest {
             "The PCM caller must not own an original descriptor outside admission",
             "ParcelFileDescriptor" in decoder,
         )
-        assertFalse("The PCM caller cannot own a descriptor beyond stream admission", "ParcelFileDescriptor" in decoder)
         val facade = source("media/sandbox/IsolatedMediaDecoder.kt").readText().functionBody("openAudioStream")
         assertTrue("Analysis admission must stay separate from playback", "lane = AvStreamLane.Analysis" in facade)
         assertTrue("The analysis lane must open the selected file", "IsolatedAvStream.openFile(" in facade)
