@@ -57,13 +57,15 @@ internal data class StoredThumbnail(
 internal class StoredThumbnailCache {
     private val entries = LruCache<String, StoredThumbnail>(STORED_THUMBNAIL_CACHE_ROWS)
 
+    /** The last result kept for [key], or null when the row has to load again. */
     operator fun get(key: String): StoredThumbnail? = entries.get(key)
 
+    /** Keeps [thumbnail] for [key] only when it has something to draw, so a row that drew nothing tries again. */
     operator fun set(
         key: String,
         thumbnail: StoredThumbnail,
     ) {
-        entries.put(key, thumbnail)
+        if (thumbnail.bitmap != null || thumbnail.thumbhash != null) entries.put(key, thumbnail)
     }
 }
 
@@ -105,8 +107,8 @@ internal fun rememberStoredAttachmentThumbnail(
         } else {
             loadStoredVideoThumbnail(appState, context, account, attachment, publish)
         }
-        // Kept only once the attempt finished, thumbhash alone included: a row cancelled mid-decode tries again when it
-        // scrolls back rather than settling for its placeholder.
+        // Kept only once the attempt finished, thumbhash alone included: a row cancelled mid-decode, or one that drew
+        // nothing, tries again when it scrolls back rather than settling for its placeholder.
         if (current()) cache?.set(key, value)
     }
     val hash = rememberThumbhashImage(loaded.thumbhash)

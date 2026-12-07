@@ -10,11 +10,11 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.StoredAttachment
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -49,7 +49,7 @@ class StoredPhotoThumbnailTest {
     @Test
     fun aPhotoRowDecodesWithoutScanningChatHistory() {
         val native = StoredPhotoNative(PHOTO)
-        val thumbnail = render(native.install(emptyAppState()), photo(PHOTO.size.toLong()))
+        val thumbnail = render(native, photo(PHOTO.size.toLong()))
         assertEquals("the row must draw the decoded pixels", DECODED_WIDTH, thumbnail.width)
         assertEquals("the photo must come from MarmotKit's copy", listOf(PHOTO.size.toLong()), decoder.inputSizes())
         assertEquals("no history page may be read", emptyList<String>(), native.historyCalls())
@@ -59,7 +59,7 @@ class StoredPhotoThumbnailTest {
     @Test
     fun aPhotoReachesTheDecoderAsItsLeaseFileNotAsBytes() {
         val native = StoredPhotoNative(PHOTO)
-        val thumbnail = render(native.install(emptyAppState()), photo(PHOTO.size.toLong()))
+        val thumbnail = render(native, photo(PHOTO.size.toLong()))
         assertEquals("the row must draw the decoded pixels", DECODED_WIDTH, thumbnail.width)
         assertEquals("no decode may be handed the photo as an array", emptyList<Int>(), decoder.byteInputs)
         val lease = decoder.fileInputs.single()
@@ -73,25 +73,41 @@ class StoredPhotoThumbnailTest {
         val hash = checkNotNull(Thumbhash.encodeBase64(Bitmap.createBitmap(8, 6, Bitmap.Config.ARGB_8888)))
         val native = StoredPhotoNative(PHOTO, thumbhash = hash)
         val oversized = photo(OVERSIZED_BYTES)
-        val thumbnail = render(native.install(emptyAppState()), oversized)
+        val thumbnail = render(native, oversized)
         assertTrue("the placeholder is the thumbhash, not decoded pixels", thumbnail.width != DECODED_WIDTH)
         assertEquals("nothing over the budget is decoded", emptyList<Long>(), decoder.inputSizes())
         assertTrue("the thumbhash comes from the history entry", native.historyCalls().isNotEmpty())
     }
 
-    /** Composes one photo row's thumbnail and waits, idling the main looper, until it draws something. */
+    /** The row cache keeps only a result with something to draw, so a row that drew nothing retries on scroll-back. */
+    @Test
+    fun theRowCacheKeepsNoEmptyResult() {
+        val cache = StoredThumbnailCache()
+        val placeholder = StoredThumbnail(thumbhash = "hash")
+        cache["empty"] = StoredThumbnail()
+        cache["placeholder"] = placeholder
+        assertNull("an empty result is not kept", cache["empty"])
+        assertEquals("a thumbhash alone is kept", placeholder, cache["placeholder"])
+    }
+
+    /**
+     * Composes one photo row's thumbnail over [native] and waits, idling the main looper, until it draws something or
+     * the row asks MarmotKit about another attachment, which fails the test.
+     */
     private fun render(
-        appState: WhiteNoiseAppState,
+        native: StoredPhotoNative,
         attachment: StoredAttachment,
     ): ImageBitmap {
+        val appState = native.install(emptyAppState())
         var thumbnail: ImageBitmap? = null
         composeRule.setContent {
             thumbnail = rememberStoredAttachmentThumbnail(appState, attachment, StoredAttachmentKind.Photo)
         }
         composeRule.waitUntil(TIMEOUT_MS) {
             shadowOf(Looper.getMainLooper()).idle()
-            thumbnail != null
+            thumbnail != null || native.unexpected.isNotEmpty()
         }
+        assertEquals("every native call names this attachment", emptyList<String>(), native.unexpected)
         return checkNotNull(thumbnail)
     }
 
