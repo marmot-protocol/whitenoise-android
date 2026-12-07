@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.state.asTestInviteResult
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
+import dev.ipf.whitenoise.android.state.invitationInFlight
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_HEX
@@ -41,6 +42,11 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -270,6 +276,95 @@ class GroupInviteRetrySelectionTest {
             fixture.reply.complete(Unit)
             fixture.controller.onCleared()
         }
+    }
+
+    /**
+     * Recreation before the invitation reserves the group resets the details screen's own progress. The picker still
+     * reads the running invitation from the controller, so Back keeps the selection and a failure can be retried. The
+     * late reservation does not close the details screen shown after Back.
+     */
+    @Test
+    fun backAfterRecreationBeforeReservationKeepsTheSelectionForRetry() {
+        val fixture = Fixture()
+        val peerName =
+            dev.ipf.whitenoise.android.core.IdentityFormatter
+                .short(REVIEW_FIRST_MEMBER_NPUB, prefix = 10, suffix = 8)
+        val restoration = StateRestorationTester(composeRule)
+        val detailsOpen = mutableStateOf(true)
+        lateinit var draft: GroupAddMemberDraft
+        // Another commit holds the group, so the invitation resolves its recipients and then waits to reserve it.
+        val releaseLock = CompletableDeferred<Unit>()
+        val holder = holdGroupCommit(fixture.state, releaseLock)
+        try {
+            restoration.setContent {
+                WhiteNoiseTheme {
+                    draft = rememberGroupAddMemberDraft(fixture.controller, fixture.state.activeAccountRef)
+                    if (detailsOpen.value) {
+                        GroupDetailsScreen(
+                            fixture.state,
+                            fixture.controller,
+                            onBack = { detailsOpen.value = false },
+                            onLeft = {},
+                            addMemberDraft = draft,
+                        )
+                    }
+                }
+            }
+            composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
+            selectAdmin(peerName)
+            composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
+            awaitController { fixture.controller.invitationInFlight }
+            restoration.emulateSavedInstanceStateRestore()
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsDisplayed()
+            composeRule.runOnIdle {
+                assertEquals(listOf(PEER), draft.selection.map { it.accountIdHex })
+                assertEquals(listOf(PEER), draft.adminSelection.toList())
+            }
+
+            composeRule.runOnIdle { releaseLock.complete(Unit) }
+            awaitController { fixture.calls.size == 1 }
+            composeRule.runOnIdle { fixture.reply.complete(Unit) }
+            awaitController { !fixture.controller.mutationInFlight }
+            composeRule.runOnIdle { assertEquals(true, detailsOpen.value) }
+            retryStagedAdminFromDetails(fixture, peerName)
+        } finally {
+            releaseLock.complete(Unit)
+            fixture.reply.complete(Unit)
+            runBlocking { holder.join() }
+            fixture.controller.onCleared()
+        }
+    }
+
+    /** Holds the fixture group's commit lock until [release] completes, returning once it is held. */
+    private fun holdGroupCommit(
+        state: WhiteNoiseAppState,
+        release: CompletableDeferred<Unit>,
+    ): Job {
+        val held = CompletableDeferred<Unit>()
+        val holder =
+            CoroutineScope(Dispatchers.Default).launch {
+                state.withGroupCommitLock("alice", ConversationTimelineTestIds.GROUP_ID) {
+                    held.complete(Unit)
+                    release.await()
+                }
+            }
+        runBlocking { held.await() }
+        return holder
+    }
+
+    /** Reopens the picker from details, checks the staged admin role survived and submits it again. */
+    private fun retryStagedAdminFromDetails(
+        fixture: Fixture,
+        peerName: String,
+    ) {
+        composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.review_selected_members)).performClick()
+        val adminLabel = context.getString(R.string.admin)
+        composeRule.onNodeWithContentDescription("$adminLabel, $peerName").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).performClick()
+        awaitController { fixture.calls.size == 2 && !fixture.controller.mutationInFlight }
+        assertEquals(List(2) { listOf(PEER) to listOf(PEER) }, fixture.calls)
     }
 
     /**

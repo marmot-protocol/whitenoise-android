@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.invitationInFlight
 import dev.ipf.whitenoise.android.state.inviteMembers
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
@@ -39,7 +40,8 @@ internal fun GroupDetailsAddMembersRoute(
     val addReviewOpen = inputs.addMember.addReviewOpen
     val addSelection = inputs.addMember.addSelection
     val addAdminSelection = inputs.addMember.addAdminSelection
-    val adding = activeMutation?.action == GroupMutationAction.InviteMember
+    // The controller outlives recreation, which resets this screen's own record of the running invitation.
+    val adding = activeMutation?.action == GroupMutationAction.InviteMember || controller.invitationInFlight
     val inviteProjection = addMembersInviteProjection(inputs)
 
     // Back returns to where the picker was opened from. An accepted invitation always returns to the chat (via the

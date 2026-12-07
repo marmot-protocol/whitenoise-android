@@ -34,14 +34,14 @@ suspend fun ConversationController.inviteMembers(
     val diagnostic = DmCreationInteraction(operation = CreationOperation.GROUP_INVITE).nextAttempt()
     return diagnostic.traceInvitation {
         diagnostic.record(DmCreationPhase.ROSTER, DmCreationOutcome.START)
-        withMutationLockResult(false) {
+        mutationPresentation.runIfIdle(false, invitation = true) {
             lastMutationError = null
             if (!canAdministerMembersFromAuthoritativeRoster()) {
                 diagnostic.record(DmCreationPhase.ROSTER, DmCreationOutcome.FAILURE, DmCreationFailure.UNKNOWN)
-                return@withMutationLockResult false
+                return@runIfIdle false
             }
             diagnostic.record(DmCreationPhase.ROSTER, DmCreationOutcome.SUCCESS)
-            val account = conversationAccountRef ?: return@withMutationLockResult false
+            val account = conversationAccountRef ?: return@runIfIdle false
             diagnostic.record(DmCreationPhase.RECIPIENTS, DmCreationOutcome.START)
             // The admin selection normally repeats references already resolved for this invitation.
             val resolved = mutableMapOf<String, String?>()
@@ -49,10 +49,10 @@ suspend fun ConversationController.inviteMembers(
                 resolved.getOrPut(ref) { appState.resolveAccountIdHex(ref) }
             }
             val refs =
-                resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: return@withMutationLockResult false
+                resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: return@runIfIdle false
             if (refs.isEmpty()) {
                 diagnostic.record(DmCreationPhase.RECIPIENTS, DmCreationOutcome.SUCCESS)
-                return@withMutationLockResult false
+                return@runIfIdle false
             }
             optimisticGroupRosterMutation.track(OptimisticGroupRosterMutation.Invite(refs)) {
                 val adminTargets =
@@ -399,3 +399,7 @@ private fun ConversationController.inviteRosterChanged(diagnostic: DmCreationAtt
     presentRosterChanged(R.string.toast_couldnt_add_members)
     return false
 }
+
+/** Whether a member invitation is running. Survives the Activity recreation that resets a screen's own progress. */
+internal val ConversationController.invitationInFlight: Boolean
+    get() = mutationPresentation.invitationInFlight
