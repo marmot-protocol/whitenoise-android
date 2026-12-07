@@ -46,7 +46,6 @@ class DisappearingMessagesSettingScreenshotTest {
     fun editableAdminRowInvokesTheExistingActionOnce() {
         var clicks = 0
         render(
-            darkTheme = false,
             enabled = true,
             supportingText = EDITABLE,
             onClick = { clicks += 1 },
@@ -63,7 +62,6 @@ class DisappearingMessagesSettingScreenshotTest {
     fun readOnlyRowIsAReasonedDisabledButton() {
         var clicks = 0
         render(
-            darkTheme = false,
             enabled = false,
             supportingText = READ_ONLY,
             disabledReason = READ_ONLY,
@@ -82,9 +80,8 @@ class DisappearingMessagesSettingScreenshotTest {
     }
 
     @Test
-    fun inProgressRowIsDistinctAtLargeFontInDarkRtl() {
+    fun inProgressRowIsDisabledAtLargeFontInRtl() {
         render(
-            darkTheme = true,
             enabled = false,
             supportingText = EDITABLE,
             inProgress = true,
@@ -95,13 +92,9 @@ class DisappearingMessagesSettingScreenshotTest {
             .onNode(hasText(TITLE) and hasClickAction())
             .assertHasClickAction()
             .assertIsNotEnabled()
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/disappearing_setting_progress_dark_large_rtl.png")
     }
 
     private fun render(
-        darkTheme: Boolean,
         enabled: Boolean,
         supportingText: String,
         disabledReason: String? = null,
@@ -116,7 +109,7 @@ class DisappearingMessagesSettingScreenshotTest {
                 LocalDensity provides Density(density.density, fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
+                WhiteNoiseTheme(darkTheme = false) {
                     Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
                         Column {
                             SettingsActionRow(

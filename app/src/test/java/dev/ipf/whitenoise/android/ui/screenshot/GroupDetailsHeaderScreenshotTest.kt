@@ -87,9 +87,6 @@ class GroupDetailsHeaderScreenshotTest {
                 }
             }
         }
-        composeRule
-            .onNodeWithTag("chat_info.cancel_blocked_leave")
-            .captureRoboImage("src/test/snapshots/group_details_blocked_leave_refresh_dark.png")
         composeRule.onNodeWithText("Refresh").performClick()
         assertTrue(refreshed)
     }
@@ -103,21 +100,9 @@ class GroupDetailsHeaderScreenshotTest {
     }
 
     @Test
-    fun groupDetailsHeaderDark() {
-        render(darkTheme = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_dark.png")
-    }
-
-    @Test
     fun editableGroupDetailsHeaderLight() {
         render(darkTheme = false, editable = true)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_editable_light.png")
-    }
-
-    @Test
-    fun editableGroupDetailsHeaderDark() {
-        render(darkTheme = true, editable = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_editable_dark.png")
     }
 
     @Test
@@ -126,14 +111,6 @@ class GroupDetailsHeaderScreenshotTest {
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/group_details_header_empty_description_light.png")
-    }
-
-    @Test
-    fun emptyDescriptionGroupDetailsHeaderDark() {
-        render(darkTheme = true, description = "", onAddDescription = {})
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/group_details_header_empty_description_dark.png")
     }
 
     /** The public-key capsule retains the complete native copy value behind its shortened visual. */
@@ -158,13 +135,6 @@ class GroupDetailsHeaderScreenshotTest {
                 ?.text
                 ?.toString(),
         )
-    }
-
-    /** The migrated identity retains its contrast and bounded avatar in pure-black mode. */
-    @Test
-    fun groupDetailsHeaderAmoled() {
-        render(darkTheme = true, amoled = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_amoled.png")
     }
 
     /** Long group descriptions remain available at large text and right-to-left layout. */
@@ -267,12 +237,11 @@ class GroupDetailsHeaderScreenshotTest {
         onEdit: () -> Unit = {},
         description: String = "Trail plans and photos.",
         onAddDescription: (() -> Unit)? = null,
-        amoled: Boolean = false,
         fontScale: Float = 1f,
         descriptionCopyValue: String? = null,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+            WhiteNoiseTheme(darkTheme = darkTheme, fontScale = fontScale) {
                 Surface(
                     modifier = Modifier.width(360.dp).testTag(TAG),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,

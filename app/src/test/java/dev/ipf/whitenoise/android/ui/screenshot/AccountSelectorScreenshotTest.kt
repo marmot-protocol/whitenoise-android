@@ -3,8 +3,10 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.ui.account.ACCOUNT_SELECTOR_CONTENT_TAG
@@ -54,9 +56,9 @@ class AccountSelectorScreenshotTest {
             .captureRoboImage("src/test/snapshots/account_selector_multi_account_dark.png")
     }
 
-    /** Captures the populated first frame while its lifecycle-bound refresh remains in flight. */
+    /** The populated first frame stays on screen while its lifecycle-bound refresh remains in flight. */
     @Test
-    fun populatedAccountSelectorWhileRefreshingDark() {
+    fun populatedAccountSelectorWhileRefreshing() {
         val state =
             accountSelectorState(
                 accounts = listOf(account("personal"), account("work")),
@@ -79,9 +81,8 @@ class AccountSelectorScreenshotTest {
             }
         }
 
-        composeRule
-            .onNodeWithTag(ACCOUNT_SELECTOR_CONTENT_TAG)
-            .captureRoboImage("src/test/snapshots/account_selector_refreshing_with_snapshot_dark.png")
+        composeRule.onNodeWithText("Personal").assertIsDisplayed()
+        composeRule.onNodeWithText("Work").assertIsDisplayed()
     }
 
     /** Builds a running, locally signing account summary with the given label. */

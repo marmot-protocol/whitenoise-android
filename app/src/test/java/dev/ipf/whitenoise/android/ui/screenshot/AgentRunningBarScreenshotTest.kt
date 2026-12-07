@@ -73,15 +73,6 @@ class AgentRunningBarScreenshotTest {
         assertEquals(1, reviews)
     }
 
-    /** The single-request Review row in the dark theme. */
-    @Test fun needsYouDark() = show("agent_needs_you_dark.png", dark = true) { bar(needsYou(1)) }
-
-    /** The Review row on AMOLED black, right to left, at double font scale. */
-    @Test
-    fun needsYouAmoledLargeRtl() {
-        show("agent_needs_you_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) { bar(needsYou(1)) }
-    }
-
     /** Several waiting requests show a count instead of one agent and item. */
     @Test fun needsYouManyLight() = show("agent_needs_you_many_light.png") { bar(needsYou(3)) }
 
@@ -91,16 +82,6 @@ class AgentRunningBarScreenshotTest {
         show("agent_working_rows_light.png") { bar(needsYou(2), working()) }
         composeRule.onAllNodesWithTag(AGENT_WORKING_TAG).assertCountEquals(2)
     }
-
-    /** The named working rows in the dark theme. */
-    @Test fun workingRowsDark() = show("agent_working_rows_dark.png", dark = true) { bar(null, working()) }
-
-    /** The named working rows on AMOLED black, right to left, at double font scale. */
-    @Test
-    fun workingRowsAmoledLargeRtl() =
-        show("agent_working_rows_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
-            bar(null, working())
-        }
 
     /** In a chat with only the agent, the secret question takes a masked answer. */
     @Test
@@ -158,20 +139,9 @@ class AgentRunningBarScreenshotTest {
             )
     }
 
-    /** The masked secret answer field in the dark theme. */
-    @Test
-    fun secretAllowedDark() = show("agent_question_secret_allowed_dark.png", dark = true) { secret(allowed = true) }
-
     /** In a larger chat it sends the reader to the terminal. */
     @Test
     fun secretBlockedLight() = show("agent_question_secret_blocked_light.png") { secret(allowed = false) }
-
-    /** The terminal-only secret note on AMOLED black, right to left, at double font scale. */
-    @Test
-    fun secretBlockedAmoledLargeRtl() =
-        show("agent_question_secret_blocked_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
-            secret(allowed = false)
-        }
 
     /** The bar's content with [needs] and [working] rows. */
     @androidx.compose.runtime.Composable

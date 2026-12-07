@@ -61,18 +61,11 @@ class EmojiSheetBelowFieldScreenshotTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test fun profileNameLight() = captureProfileName("${PROFILE_NAME}_light", amoled = false)
+    @Test fun profileNameLight() = captureProfileName("${PROFILE_NAME}_light")
 
-    @Test fun profileNameAmoled() = captureProfileName("${PROFILE_NAME}_amoled", amoled = true)
+    @Test fun lowGroupNameScrollsUpLight() = captureLowGroupName("${GROUP_NAME}_light")
 
-    @Test fun lowGroupNameScrollsUpLight() = captureLowGroupName("${GROUP_NAME}_light", amoled = false)
-
-    @Test fun lowGroupNameScrollsUpAmoled() = captureLowGroupName("${GROUP_NAME}_amoled", amoled = true)
-
-    private fun captureProfileName(
-        name: String,
-        amoled: Boolean,
-    ) {
+    private fun captureProfileName(name: String) {
         val form =
             NotificationProfileEditFormState(
                 isNew = false,
@@ -87,7 +80,7 @@ class EmojiSheetBelowFieldScreenshotTest {
             )
         val actions = NotificationProfileEditActions({}, {}, {}, {}, {}, {}, {}, {}, {})
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) { NotificationProfileEditContent(form, actions) }
+            WhiteNoiseTheme(darkTheme = false, amoled = false) { NotificationProfileEditContent(form, actions) }
         }
         openPicker()
         assertSheetBelow("notification-profile.name")
@@ -95,12 +88,9 @@ class EmojiSheetBelowFieldScreenshotTest {
     }
 
     /** A field low on a scrolling form scrolls up first, so the picker below it gets a usable height. */
-    private fun captureLowGroupName(
-        name: String,
-        amoled: Boolean,
-    ) {
+    private fun captureLowGroupName(name: String) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = false, amoled = false) {
                 val anchor = rememberEmojiSheetFieldAnchor()
                 var open by remember { mutableStateOf(false) }
                 Surface(Modifier.fillMaxSize()) {

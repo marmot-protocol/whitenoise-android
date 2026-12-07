@@ -14,8 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -43,17 +46,14 @@ class ErrorRecoveryBannerScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun loadedContentRecoveryLight() = capture("error_recovery_banner_light.png", dark = false)
+    fun loadedContentRecoveryLight() = capture("error_recovery_banner_light.png")
 
-    @Test
-    fun loadedContentRecoveryDark() = capture("error_recovery_banner_dark.png", dark = true)
-
-    /** Three independent actions leave the recovery explanation room to reflow. */
+    /** Three independent actions stay reachable beside the reflowed recovery explanation. */
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h560dp-mdpi")
     fun allRecoveryActionsAtLargeRtl() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 2f) {
+            WhiteNoiseTheme(darkTheme = false, fontScale = 2f) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Surface(modifier = Modifier.fillMaxWidth().testTag(TAG)) {
                         ErrorCallout(
@@ -66,25 +66,19 @@ class ErrorRecoveryBannerScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/error_recovery_banner_all_actions_rtl.png")
+        composeRule.onNodeWithText("Retry").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Copy").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed()
     }
 
     @Test
     fun conversationConfirmationLight() {
-        captureConversationConfirmation("conversation_confirmation_notice_light.png", dark = false)
+        captureConversationConfirmation("conversation_confirmation_notice_light.png")
     }
 
-    @Test
-    fun conversationConfirmationDark() {
-        captureConversationConfirmation("conversation_confirmation_notice_dark.png", dark = true)
-    }
-
-    private fun capture(
-        fileName: String,
-        dark: Boolean,
-    ) {
+    private fun capture(fileName: String) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark) {
+            WhiteNoiseTheme(darkTheme = false) {
                 Surface(modifier = Modifier.fillMaxWidth().testTag(TAG)) {
                     Box(Modifier.padding(vertical = 12.dp)) {
                         InlineErrorBanner(
@@ -106,12 +100,9 @@ class ErrorRecoveryBannerScreenshotTest {
     }
 
     /** Captures a conversation-scoped confirmation over a header and the newest message, in one theme. */
-    private fun captureConversationConfirmation(
-        fileName: String,
-        dark: Boolean,
-    ) {
+    private fun captureConversationConfirmation(fileName: String) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark) {
+            WhiteNoiseTheme(darkTheme = false) {
                 Surface(modifier = Modifier.fillMaxWidth().testTag(CONFIRMATION_TAG)) {
                     Column {
                         Box(

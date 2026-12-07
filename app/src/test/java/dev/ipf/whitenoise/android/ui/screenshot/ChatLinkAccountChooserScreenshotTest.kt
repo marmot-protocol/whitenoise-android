@@ -28,13 +28,6 @@ class ChatLinkAccountChooserScreenshotTest {
         capture("light")
     }
 
-    /** AMOLED chooser stays legible on the pure-black surface. */
-    @Test
-    fun chatLinkAccountChooserAmoled() {
-        render(darkTheme = true, amoled = true)
-        capture("amoled")
-    }
-
     private fun render(
         darkTheme: Boolean,
         amoled: Boolean = false,

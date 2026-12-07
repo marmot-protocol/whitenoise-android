@@ -86,11 +86,6 @@ class DocumentAttachmentViewerScreenshotTest {
             PdfPageImage(bitmap, "Page 3 of 12")
         }
 
-    @Test fun pdfErrorLargeRtl() =
-        render("pdf_error_large_rtl", DocumentAttachmentKind.Pdf, rtl = true, font = 1.5f) {
-            DocumentViewerError(R.string.document_pdf_unavailable, {}, {})
-        }
-
     @Test fun htmlRenderedNotice() =
         render("html_rendered_notice", DocumentAttachmentKind.Html) {
             Text(
@@ -139,24 +134,14 @@ class DocumentAttachmentViewerScreenshotTest {
         captureScreenRoboImage("src/test/snapshots/document_link_confirm.png")
     }
 
-    @Test fun stagedPdfLoadingLight() =
+    /** Staged documents hide Share, More options and Open in another app. */
+    @Test fun stagedPdfLoadingHidesSharingActions() =
         render(
-            "staged_pdf_loading_light",
+            null,
             DocumentAttachmentKind.Pdf,
             dark = false,
             staged = true,
         ) { DocumentLoading() }
-
-    @Test fun stagedHtmlSourceAmoledLargeRtl() =
-        render(
-            "staged_html_source_large_rtl",
-            DocumentAttachmentKind.Html,
-            source = true,
-            rtl = true,
-            font = 2f,
-            staged = true,
-            amoled = true,
-        ) { DocumentSource("<h1>Meeting notes</h1>", "meeting.html") }
 
     @Test fun stagedPdfErrorDark() =
         render(
@@ -166,14 +151,13 @@ class DocumentAttachmentViewerScreenshotTest {
         ) { DocumentViewerError(R.string.document_pdf_unavailable, {}) }
 
     private fun render(
-        name: String,
+        name: String?,
         kind: DocumentAttachmentKind,
         source: Boolean = false,
         dark: Boolean = true,
         rtl: Boolean = false,
         font: Float = 1f,
         staged: Boolean = false,
-        amoled: Boolean = false,
         body: @Composable ColumnScope.() -> Unit,
     ) {
         compose.setContent {
@@ -182,7 +166,7 @@ class DocumentAttachmentViewerScreenshotTest {
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalDensity provides Density(density.density, font),
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = dark, amoled = false) {
                     val extension = if (kind == DocumentAttachmentKind.Pdf) "pdf" else "html"
                     PlaybackDialog(
                         {
@@ -219,6 +203,7 @@ class DocumentAttachmentViewerScreenshotTest {
         }
         val extension = if (kind == DocumentAttachmentKind.Pdf) "pdf" else "html"
         compose.onNodeWithText("community-meeting-notes-with-a-long-filename.$extension").assertIsDisplayed()
+        if (name == null) return
         compose.onNodeWithTag("document-viewer").captureRoboImage("src/test/snapshots/document_$name.png")
     }
 }

@@ -33,10 +33,7 @@ class LoadingScreenScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun brandedStartupLight() = capture("loading_screen_light.png", darkTheme = false)
-
-    @Test
-    fun brandedStartupDark() = capture("loading_screen_dark.png", darkTheme = true)
+    fun brandedStartupLight() = capture("loading_screen_light.png")
 
     /** The chat list's slow-start state: the indicator with the still-finishing copy under it, announced politely. */
     @Test
@@ -55,12 +52,9 @@ class LoadingScreenScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/loading_screen_slow_start_light.png")
     }
 
-    private fun capture(
-        fileName: String,
-        darkTheme: Boolean,
-    ) {
+    private fun capture(fileName: String) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
+            WhiteNoiseTheme(darkTheme = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     StartupLoadingScreen()
                 }

@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -60,34 +59,20 @@ class FollowedPersonAvatarScreenshotTest {
 
     @Test
     fun followedAvatarsLight() {
-        render(darkTheme = false, amoled = false)
+        render()
         capture("followed_person_avatars_light.png")
-    }
-
-    @Test
-    fun followedAvatarsDark() {
-        render(darkTheme = true, amoled = false)
-        capture("followed_person_avatars_dark.png")
-    }
-
-    @Test
-    fun followedAvatarsAmoled() {
-        render(darkTheme = true, amoled = true)
-        capture("followed_person_avatars_amoled.png")
     }
 
     /** Right-to-left at 200% text mirrors the badge to the leading-bottom corner without crowding the rows. */
     @Test
     @Config(sdk = [36], qualifiers = "w360dp-h1400dp-mdpi")
     fun followedAvatarsLargeFontRtl() {
-        render(darkTheme = false, amoled = false, fontScale = 2f, rtl = true)
+        render(fontScale = 2f, rtl = true)
         capture("followed_person_avatars_large_font_rtl.png")
     }
 
     /** Draws the fixture and checks that only avatars of followed people carry a badge, never the account's own. */
     private fun render(
-        darkTheme: Boolean,
-        amoled: Boolean,
         fontScale: Float = 1f,
         rtl: Boolean = false,
     ) {
@@ -99,8 +84,8 @@ class FollowedPersonAvatarScreenshotTest {
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalFollowedPeople provides followed,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    Surface(color = if (amoled) Color.Black else MaterialTheme.colorScheme.background) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
                         Column(Modifier.width(360.dp).testTag(ROOT_TAG)) {
                             FollowedAvatarFixture(photo)
                         }

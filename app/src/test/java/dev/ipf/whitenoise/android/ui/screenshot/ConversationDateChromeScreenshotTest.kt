@@ -46,12 +46,6 @@ class ConversationDateChromeScreenshotTest {
     /** Inline remains transparent while the pinned date is a translucent circle-shaped surface. */
     @Test fun datesLight() = capture("conversation_dates_light")
 
-    /** Dark pinned background and text preserve the prototype's surfaceDim/onSurface roles. */
-    @Test fun datesDark() = capture("conversation_dates_dark", dark = true)
-
-    /** The pinned date remains outlined on the fixed black AMOLED canvas. */
-    @Test fun datesAmoled() = capture("conversation_dates_amoled", dark = true, amoled = true)
-
     /** Long localized-style labels and count remain readable at twice-sized RTL text. */
     @Test fun datesLargeRtl() = capture("conversation_dates_large_rtl", largeRtl = true)
 

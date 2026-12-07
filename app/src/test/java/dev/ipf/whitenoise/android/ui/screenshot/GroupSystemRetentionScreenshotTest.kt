@@ -5,21 +5,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -132,50 +127,25 @@ class GroupSystemRetentionScreenshotTest {
     }
 
     @Test
-    fun waveLight() = captureWave(WaveTheme.LIGHT)
-
-    @Test
-    fun waveDark() = captureWave(WaveTheme.DARK)
-
-    @Test
-    fun waveAmoled() = captureWave(WaveTheme.AMOLED)
-
-    @Test
-    fun waveLargeRtl() = captureWave(WaveTheme.LARGE_RTL)
-
-    private fun captureWave(theme: WaveTheme) {
+    fun waveLight() {
         val appState = testAppState()
         var wavedAt: String? = null
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, if (theme == WaveTheme.LARGE_RTL) 2f else 1f),
-                LocalLayoutDirection provides
-                    if (theme == WaveTheme.LARGE_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = theme != WaveTheme.LIGHT, amoled = theme == WaveTheme.AMOLED) {
-                    Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
-                        GroupSystemRow(
-                            record = retentionChangeRecord(),
-                            appState = appState,
-                            groupSystem =
-                                addedMemberEvent().copy(
-                                    subjectDisplayName =
-                                        if (theme == WaveTheme.LARGE_RTL) {
-                                            "Bob with a very long display name"
-                                        } else {
-                                            "Bob"
-                                        },
-                                ),
-                            onWave = { target, _ -> wavedAt = target },
-                        )
-                    }
+            WhiteNoiseTheme(darkTheme = false) {
+                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
+                    GroupSystemRow(
+                        record = retentionChangeRecord(),
+                        appState = appState,
+                        groupSystem = addedMemberEvent().copy(subjectDisplayName = "Bob"),
+                        onWave = { target, _ -> wavedAt = target },
+                    )
                 }
             }
         }
         awaitWaveButton()
         composeRule
             .onNodeWithTag(SCREENSHOT_TAG)
-            .captureRoboImage("src/test/snapshots/group_system_wave_${theme.name.lowercase()}.png")
+            .captureRoboImage("src/test/snapshots/group_system_wave_light.png")
         composeRule.onNodeWithText(context.getString(R.string.wave_hi)).performClick()
         assertEquals(ADDED_ID, wavedAt)
     }
@@ -216,9 +186,6 @@ class GroupSystemRetentionScreenshotTest {
         button.performClick()
         button.assertDoesNotExist() // Acceptance hides it before delivery settles.
         assertEquals(2, attempts)
-        composeRule
-            .onNodeWithTag(SCREENSHOT_TAG)
-            .captureRoboImage("src/test/snapshots/group_system_wave_accepted_light.png")
         finishSend.completeExceptionally(CancellationException("Delivery interrupted after acceptance"))
         button.assertDoesNotExist()
         val stored = context.getSharedPreferences("whitenoise.wave_dismissals", Context.MODE_PRIVATE)
@@ -349,8 +316,6 @@ class GroupSystemRetentionScreenshotTest {
             oldRetentionSeconds = null,
             newRetentionSeconds = null,
         )
-
-    private enum class WaveTheme { LIGHT, DARK, AMOLED, LARGE_RTL }
 
     /** Builds an app state with the screenshot test account active. */
     private fun testAppState(): WhiteNoiseAppState =

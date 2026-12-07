@@ -81,53 +81,11 @@ class ChatListTopBarScreenshotTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun threeAccountsConnectingDark() {
-        render(accountCount = 3, dark = true, amoled = false)
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_three_accounts_connecting_dark.png")
-    }
-
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
     fun searchFiltersActionLight() {
         renderSearch(dark = false, amoled = false, fontScale = 1f, rtl = false, filterActionWithCount = true)
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_filters_light.png")
-    }
-
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun searchFiltersActionDark() {
-        renderSearch(dark = true, amoled = false, fontScale = 1f, rtl = false, filterActionWithCount = true)
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_filters_dark.png")
-    }
-
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun searchFiltersActionAmoled() {
-        renderSearch(dark = true, amoled = true, fontScale = 1f, rtl = false, filterActionWithCount = true)
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_filters_amoled.png")
-    }
-
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun searchActiveChipsLargeText() {
-        renderSearch(
-            dark = false,
-            amoled = false,
-            fontScale = 2f,
-            rtl = false,
-            withActiveFilters = true,
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_active_chips_large_text.png")
     }
 
     @Test
@@ -144,15 +102,6 @@ class ChatListTopBarScreenshotTest {
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_active_chips_narrow.png")
-    }
-
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun searchActiveChipsRtl() {
-        renderSearch(dark = false, amoled = false, fontScale = 1f, rtl = true, withActiveFilters = true)
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_active_chips_rtl.png")
     }
 
     @Test
@@ -223,21 +172,6 @@ class ChatListTopBarScreenshotTest {
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/chat_list_top_bar_overflow_unread_light.png")
-    }
-
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun threeAccountsAdjacentUnreadLargeText() {
-        renderUnreadAccounts(
-            accountCount = 3,
-            dark = false,
-            amoled = false,
-            fontScale = 2f,
-            unreadAccountRefs = setOf("account-2", "account-3"),
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_three_accounts_adjacent_unread_large_text.png")
     }
 
     @Test

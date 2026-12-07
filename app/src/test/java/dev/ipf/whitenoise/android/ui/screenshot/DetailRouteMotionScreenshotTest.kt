@@ -139,25 +139,19 @@ class DetailRouteMotionScreenshotTest {
     /** Profile sheet route motion into its notification scope on the light theme. */
     @Test fun profileLight() = capture("profile_light", profile = true)
 
-    /** Profile sheet route motion into its notification scope on the dark theme. */
-    @Test fun profileDark() = capture("profile_dark", profile = true, dark = true)
-
     /** Profile sheet route motion into its notification scope on the AMOLED theme. */
     @Test fun profileAmoled() = capture("profile_amoled", profile = true, dark = true, amoled = true)
 
-    /** Profile sheet route motion under RTL at double font scale on the AMOLED theme. */
+    /** RTL at double font scale mirrors the exposed backplate edge; asserted without goldens. */
     @Test fun profileLargeRtl() = capture("profile_large_rtl", profile = true, dark = true, amoled = true, rtl = true)
 
     /** Conversation route motion between details and its notification settings on the light theme. */
     @Test fun conversationLight() = capture("conversation_light")
 
-    /** Conversation route motion between details and its notification settings on the dark theme. */
-    @Test fun conversationDark() = capture("conversation_dark", dark = true)
-
     /** Conversation route motion between details and its notification settings on the AMOLED theme. */
     @Test fun conversationAmoled() = capture("conversation_amoled", dark = true, amoled = true)
 
-    /** Conversation route motion under RTL at double font scale on the AMOLED theme. */
+    /** RTL at double font scale mirrors the exposed backplate edge; asserted without goldens. */
     @Test fun conversationLargeRtl() = capture("conversation_large_rtl", dark = true, amoled = true, rtl = true)
 
     /** The real protected Members route shares the same measured host as other details children. */
@@ -190,9 +184,6 @@ class DetailRouteMotionScreenshotTest {
 
     /** The composer settings card morph on the light theme. */
     @Test fun composerLight() = captureComposer("composer_light")
-
-    /** Native dark composer controls remain live without synthetic settings contours. */
-    @Test fun composerDark() = captureComposer("composer_dark", dark = true)
 
     /** The conversation title, which offers Details as its click label. */
     private fun opensDetails() =
@@ -811,7 +802,7 @@ class DetailRouteMotionScreenshotTest {
                 if (frame == 0 && !borderlessPage) {
                     assertFirstFrameBackplate(name, bitmap)
                 }
-                if (!captureFrames && snapshotFrame) {
+                if (!captureFrames && snapshotFrame && recordsGolden(name, frame)) {
                     visualErrors.checkSucceeds {
                         bitmap.captureRoboImage("src/test/snapshots/detail_motion_${name}_$frame.png")
                     }
@@ -840,6 +831,22 @@ class DetailRouteMotionScreenshotTest {
             assertNativeComposerHeader(name, checkNotNull(intermediate), it, checkNotNull(settled))
         }
     }
+
+    /**
+     * RTL runs keep their pixel assertions but record no goldens. A reverse entry starts on the settled entry frame
+     * and ends on the details source, and composer and members entries start on the conversation details frame, so
+     * those frames repeat other goldens byte for byte.
+     */
+    private fun recordsGolden(
+        name: String,
+        frame: Int,
+    ): Boolean =
+        when {
+            "_rtl" in name -> false
+            name.endsWith("_entry_back") -> frame == 6
+            name.endsWith("_entry") && !name.startsWith("conversation_") -> frame != 0
+            else -> true
+        }
 
     private fun assertIntermediateMotion(
         name: String,

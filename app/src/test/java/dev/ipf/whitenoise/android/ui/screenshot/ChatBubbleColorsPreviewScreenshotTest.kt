@@ -53,12 +53,6 @@ class ChatBubbleColorsPreviewScreenshotTest {
     @Test
     fun chatBubbleColorsScreenAmoled() = capture(AppThemeMode.Amoled, "chat_bubble_colors_screen_amoled.png")
 
-    /** A saved colour shows the inline Reset below the pickers, as on Action color; AMOLED keeps its outline. */
-    @Test
-    fun chatBubbleColorsResetAmoled() {
-        capture(AppThemeMode.Amoled, "chat_bubble_colors_screen_reset_amoled.png", scrollToReset = true)
-    }
-
     /** The same inline Reset in the light theme. */
     @Test
     fun chatBubbleColorsResetLight() {

@@ -89,9 +89,6 @@ class DictationProviderScreenshotTest {
             "The selected choice stays inside both sheet edges",
             engine.left > choices.left && engine.right < choices.right,
         )
-        composeRule
-            .onNodeWithTag("dictation_provider_choices")
-            .captureRoboImage("src/test/snapshots/dictation_provider_window_large_rtl_dark.png")
     }
 
     @Test

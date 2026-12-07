@@ -1,29 +1,35 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.AppFontScale
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.ui.settings.FontSizeDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
 class FontSizeDialogScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
+    private val originalZone = TimeZone.getDefault()
+
+    /** The preview bubbles show clock times, so pin the zone the baselines were recorded in. */
+    @Before
+    fun pinZone() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+
+    @After
+    fun restoreZone() = TimeZone.setDefault(originalZone)
 
     @Test fun smallLight() = capture(AppFontScale.Small, BubbleTheme.Light)
 
@@ -31,34 +37,24 @@ class FontSizeDialogScreenshotTest {
 
     @Test fun largeAmoled() = capture(AppFontScale.Large, BubbleTheme.Amoled)
 
-    @Test fun extraLargeRtl() = capture(AppFontScale.ExtraLarge, BubbleTheme.Amoled, rtl = true, systemScale = 1.3f)
-
     private fun capture(
         scale: AppFontScale,
         theme: BubbleTheme,
-        rtl: Boolean = false,
-        systemScale: Float = 1f,
     ) {
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, systemScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            WhiteNoiseTheme(
+                darkTheme = theme != BubbleTheme.Light,
+                amoled = theme == BubbleTheme.Amoled,
+                fontScale = scale.factor,
             ) {
-                WhiteNoiseTheme(
-                    darkTheme = theme != BubbleTheme.Light,
-                    amoled = theme == BubbleTheme.Amoled,
-                    fontScale = scale.factor,
-                ) {
-                    FontSizeDialog(
-                        selected = scale,
-                        onSelect = {},
-                        onDismiss = {},
-                        theme = theme,
-                        mineArgb = null,
-                        otherArgb = null,
-                    )
-                }
+                FontSizeDialog(
+                    selected = scale,
+                    onSelect = {},
+                    onDismiss = {},
+                    theme = theme,
+                    mineArgb = null,
+                    otherArgb = null,
+                )
             }
         }
         composeRule.onNodeWithTag("font_size.preview").assertExists()

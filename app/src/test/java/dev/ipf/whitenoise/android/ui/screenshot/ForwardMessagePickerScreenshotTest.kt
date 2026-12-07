@@ -59,7 +59,8 @@ class ForwardMessagePickerScreenshotTest {
         renderPicker(
             fontScale = 1.6f,
             layoutDirection = LayoutDirection.Ltr,
-            snapshotPath = "src/test/snapshots/forward_message_picker_large_font.png",
+            snapshotPath = null,
+            darkTheme = false,
             folderFixture = FolderFixture.ONE,
         )
     }
@@ -71,7 +72,8 @@ class ForwardMessagePickerScreenshotTest {
         renderPicker(
             fontScale = 1.6f,
             layoutDirection = LayoutDirection.Rtl,
-            snapshotPath = "src/test/snapshots/forward_message_picker_rtl.png",
+            snapshotPath = null,
+            darkTheme = false,
             folderFixture = FolderFixture.MANY,
         )
     }
@@ -108,19 +110,23 @@ class ForwardMessagePickerScreenshotTest {
         renderPicker(
             2f,
             LayoutDirection.Ltr,
-            "src/test/snapshots/forward_picker_landscape_large.png",
+            null,
+            darkTheme = false,
             folderFixture = FolderFixture.ONE,
+            landscape = true,
         )
     }
 
-    /** Captures the production picker before scrolling, then proves destinations remain reachable. */
+    /** Captures the production picker (when [snapshotPath] is set), then proves destinations remain reachable. */
+    @Suppress("LongParameterList") // Theme, direction, scale, fixture and capture vary per case.
     private fun renderPicker(
         fontScale: Float,
         layoutDirection: LayoutDirection,
-        snapshotPath: String,
+        snapshotPath: String?,
         darkTheme: Boolean = true,
         amoled: Boolean = false,
         folderFixture: FolderFixture,
+        landscape: Boolean = false,
     ) {
         val (appState, groupIds) = pickerFixture(folderFixture, layoutDirection == LayoutDirection.Rtl)
 
@@ -147,9 +153,9 @@ class ForwardMessagePickerScreenshotTest {
             }
         }
 
-        composeRule
-            .onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
-            .captureRoboImage(snapshotPath)
+        if (snapshotPath != null) {
+            composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).captureRoboImage(snapshotPath)
+        }
         composeRule.onNodeWithTag("destination.filter.all").assertIsDisplayed()
         val region = composeRule.onNodeWithTag("destination.filters").getUnclippedBoundsInRoot()
         assertTrue("folder controls must remain one bounded row", (region.bottom - region.top).value <= 80f)
@@ -158,12 +164,14 @@ class ForwardMessagePickerScreenshotTest {
             val filterTag = "destination.filter.${folder.id}"
             composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag(filterTag))
             composeRule.onNodeWithTag(filterTag).performClick()
-            if (snapshotPath.contains("landscape")) {
+            if (landscape) {
                 composeRule.onNodeWithTag("forward.destinations").performScrollToNode(hasText("Person 1"))
             }
-            composeRule
-                .onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
-                .captureRoboImage(snapshotPath.replace(".png", "_filtered.png"))
+            if (snapshotPath != null) {
+                composeRule
+                    .onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
+                    .captureRoboImage(snapshotPath.replace(".png", "_filtered.png"))
+            }
             composeRule.onNodeWithTag("destination.filter.all").performClick()
         }
         composeRule

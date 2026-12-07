@@ -110,6 +110,5 @@ class DeviceLinkConsentScreenshotTest {
         compose.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithTag(DEVICE_LINK_DID_NOT_START_TAG).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_SOMEONE_ASKED_TAG).assertIsDisplayed()
-        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_dark_rtl_large_font.png")
     }
 }

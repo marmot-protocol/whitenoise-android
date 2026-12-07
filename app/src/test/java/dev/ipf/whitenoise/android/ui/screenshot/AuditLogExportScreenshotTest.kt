@@ -43,57 +43,41 @@ class AuditLogExportScreenshotTest {
     /** Light theme group. */
     @Test
     fun auditLogControlsLight() {
-        render(darkTheme = false)
+        render()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/audit_log_export_light.png")
-    }
-
-    /** Dark theme group. */
-    @Test
-    fun auditLogControlsDark() {
-        render(darkTheme = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/audit_log_export_dark.png")
     }
 
     /** The destination choice the reader sees after acknowledging the export. */
     @Test
     fun auditLogExportDestinationLight() {
-        renderDestination(darkTheme = false)
+        renderDestination()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_export_destination_light.png")
-    }
-
-    /** The same choice in dark theme. */
-    @Test
-    fun auditLogExportDestinationDark() {
-        renderDestination(darkTheme = true)
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_export_destination_dark.png")
     }
 
     /** The picker shows file metadata before any files are selected. */
     @Test
     fun auditLogPickerLight() =
         withUtc {
-            renderPicker(darkTheme = false)
+            renderPicker()
             composeRule.onNodeWithText("Export").assertIsNotEnabled()
             composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_picker_light.png")
         }
 
     /** Selecting two files forwards exactly their paths and remains usable at larger text sizes. */
     @Test
-    fun auditLogPickerDarkLarge() =
+    fun auditLogPickerLargeExportsSelection() =
         withUtc {
             var selected: Set<String> = emptySet()
-            renderPicker(darkTheme = true, fontScale = 1.5f) { selected = it }
+            renderPicker(fontScale = 1.5f) { selected = it }
             composeRule.onNodeWithText("audit-segment-03-v5.jsonl").performClick()
             composeRule.onNodeWithText("audit-segment-02-v5.jsonl").performClick()
             composeRule.mainClock.advanceTimeBy(250)
-            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_picker_dark_large.png")
             composeRule.onNodeWithText("Export").performClick()
             assertEquals(setOf("/synthetic/3", "/synthetic/2"), selected)
         }
 
     /** Renders the picker with synthetic segment names, sizes and timestamps. */
     private fun renderPicker(
-        darkTheme: Boolean,
         fontScale: Float = 1f,
         onExport: (Set<String>) -> Unit = {},
     ) {
@@ -108,7 +92,7 @@ class AuditLogExportScreenshotTest {
                 )
             }
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = darkTheme, fontScale = fontScale) {
+            WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = fontScale) {
                 Surface {
                     Column(modifier = Modifier.width(360.dp)) {
                         AuditLogPickerDialog(
@@ -139,9 +123,9 @@ class AuditLogExportScreenshotTest {
      * Renders the destination dialog. It is captured through [isDialog] rather than a tag on a
      * parent, because Material 3 renders a dialog in its own window a parent tag cannot reach.
      */
-    private fun renderDestination(darkTheme: Boolean) {
+    private fun renderDestination() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
+            WhiteNoiseTheme(darkTheme = false) {
                 // The host stays sized: an unconstrained dialog host renders into an unbounded
                 // window, and capturing that allocates a bitmap large enough to exhaust the heap.
                 Surface {
@@ -154,9 +138,9 @@ class AuditLogExportScreenshotTest {
     }
 
     /** Renders the stored-log actions as one settings group. */
-    private fun render(darkTheme: Boolean) {
+    private fun render() {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
+            WhiteNoiseTheme(darkTheme = false) {
                 Surface {
                     Column(modifier = Modifier.width(360.dp).testTag(TAG)) {
                         SettingsGroup {

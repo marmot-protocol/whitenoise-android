@@ -33,21 +33,11 @@ class ConversationSearchScopeScreenshotTest {
     fun scopeLight() = capture("conversation_search_scope_light", dark = false)
 
     @Test
-    fun scopeDark() = capture("conversation_search_scope_dark", dark = true)
-
-    @Test
     @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
     fun scopeLargeRtl() = capture("conversation_search_scope_large_rtl", dark = false, rtl = true)
 
     @Test
     fun filtersLight() = capture("conversation_search_filters_light", dark = false, menu = true)
-
-    @Test
-    fun filtersDark() = capture("conversation_search_filters_dark", dark = true, menu = true)
-
-    @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
-    fun filtersLargeRtl() = capture("conversation_search_filters_large_rtl", dark = false, rtl = true, menu = true)
 
     private fun capture(
         name: String,

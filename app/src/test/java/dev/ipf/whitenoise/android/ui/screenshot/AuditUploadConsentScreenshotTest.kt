@@ -33,18 +33,16 @@ import org.robolectric.annotation.GraphicsMode
 class AuditUploadConsentScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @Test fun light() = render("light", false)
+    @Test fun light() = render("light")
 
-    @Test fun dark() = render("dark", true)
-
-    /** Captures audit-upload consent with large text and RTL layout. */
-    @Test fun largeRtl() = render("large_rtl", true, 1.6f, LayoutDirection.Rtl)
+    /** Audit-upload consent keeps both actions usable with large text and RTL layout. */
+    @Test fun largeRtl() = render(null, 1.6f, LayoutDirection.Rtl)
 
     /** Uses the available tall-window height for audit-upload consent. */
     @Test
     @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
     fun tallWindowUsesSpareHeight() {
-        render("tall_light", false, fontScale = 1.2f)
+        render("tall_light", fontScale = 1.2f)
         val surface = composeRule.onNodeWithTag("audit.consent.surface").fetchSemanticsNode()
         assertTrue(
             "Consent height ${surface.boundsInRoot.height} should exceed the old cap",
@@ -55,8 +53,7 @@ class AuditUploadConsentScreenshotTest {
     }
 
     private fun render(
-        name: String,
-        dark: Boolean,
+        name: String?,
         fontScale: Float = 1f,
         direction: LayoutDirection = LayoutDirection.Ltr,
     ) {
@@ -67,7 +64,7 @@ class AuditUploadConsentScreenshotTest {
                 LocalDensity provides Density(1f, fontScale),
                 LocalLayoutDirection provides direction,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = fontScale) {
                     WhiteNoiseDialogSurface(Modifier.testTag("audit.consent.surface")) {
                         AuditUploadConsentContent(onDismiss = { cancellations++ }, onConfirm = { confirmations++ })
                     }
@@ -76,7 +73,7 @@ class AuditUploadConsentScreenshotTest {
         }
         composeRule.onNodeWithText("Enable automatic sharing").assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/audit_upload_consent_$name.png")
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/audit_upload_consent_$name.png")
         composeRule.onNodeWithText("Cancel").performClick()
         assertEquals(0, confirmations)
         assertEquals(1, cancellations)

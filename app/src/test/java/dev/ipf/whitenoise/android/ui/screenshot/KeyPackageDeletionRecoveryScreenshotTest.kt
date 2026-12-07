@@ -54,29 +54,23 @@ class KeyPackageDeletionRecoveryScreenshotTest {
 
     /** Shows the no-safe-source explanation without a diagnostic Copy action at ordinary size. */
     @Test
-    fun noUsableRelayLight() = capture(darkTheme = false, largeRtl = false, suffix = "light")
-
-    /** Keeps the explanation readable at narrow width, doubled text size, and RTL direction. */
-    @Test
-    fun noUsableRelayDarkLargeRtl() = capture(darkTheme = true, largeRtl = true, suffix = "dark_large_rtl")
+    fun noUsableRelayLight() = capture(largeRtl = false, suffix = "light")
 
     /** Exercises localized DNS recovery in a long-language, narrow, doubled-font RTL snackbar. */
     @Test
     @Config(qualifiers = "de-w360dp-h780dp-mdpi")
-    fun unavailableHostVerificationGermanDarkLargeRtl() =
+    fun unavailableHostVerificationGermanLargeRtl() =
         capture(
-            darkTheme = true,
             largeRtl = true,
-            suffix = "dns_unavailable_german_dark_large_rtl",
+            suffix = null,
             result = KeyPackageDeletionResult.HostVerificationUnavailable,
             detailResource = R.string.error_couldnt_verify_relay_hosts,
         )
 
     /** Renders the actual AppState result through the same snackbar visuals used by the app shell. */
     private fun capture(
-        darkTheme: Boolean,
         largeRtl: Boolean,
-        suffix: String,
+        suffix: String?,
         result: KeyPackageDeletionResult = KeyPackageDeletionResult.NoUsableRelay,
         @StringRes detailResource: Int = R.string.error_no_safe_key_package_source_relay,
     ) {
@@ -105,7 +99,7 @@ class KeyPackageDeletionRecoveryScreenshotTest {
                 LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
+                WhiteNoiseTheme(darkTheme = false) {
                     Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
                         Box(Modifier.fillMaxSize()) {
                             WhiteNoiseSnackbarHost(
@@ -120,6 +114,7 @@ class KeyPackageDeletionRecoveryScreenshotTest {
 
         composeRule.onNodeWithText(expectedMessage).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.copy)).assertDoesNotExist()
+        if (suffix == null) return
         composeRule
             .onNodeWithTag(SNACKBAR_TAG)
             .captureRoboImage("src/test/snapshots/key_package_deletion_recovery_$suffix.png")

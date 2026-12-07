@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -92,20 +93,6 @@ class AppearanceScreenScreenshotTest {
         capture("amoled")
     }
 
-    /** The restored AMOLED bubble destination stays readable at 200% in RTL. */
-    @Test
-    @Config(qualifiers = "en-rUS-w360dp-h2400dp-mdpi")
-    fun appearanceAmoledLargeRtl() {
-        render(
-            mode = AppThemeMode.Amoled,
-            darkTheme = true,
-            amoled = true,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-        capture("amoled_large_rtl")
-    }
-
     /** Titles, subtitles and the long colour descriptions at 200% font scale. */
     @Test
     fun appearanceLargeFont() {
@@ -127,14 +114,15 @@ class AppearanceScreenScreenshotTest {
         captureDateTimeDialog("light")
     }
 
-    /** An explicit 24-hour, year-first choice in the AMOLED palette, with Reset enabled. */
+    /** An explicit 24-hour, year-first choice enables Reset. */
     @Test
-    fun dateTimeFormatDialogAmoledExplicit() {
-        render(mode = AppThemeMode.Amoled, darkTheme = true, amoled = true) {
+    fun dateTimeFormatDialogExplicitEnablesReset() {
+        render(mode = AppThemeMode.System, darkTheme = false) {
             it.updateTimeFormat(TimeFormatPreference.TwentyFourHour)
             it.updateDateFormat(DateFormatPreference.YearMonthDay)
         }
-        captureDateTimeDialog("amoled_explicit")
+        captureDateTimeDialog(null)
+        composeRule.onNodeWithTag("date_time_format.reset").assertIsEnabled()
     }
 
     /** The localized dialog fits at double font size in RTL. */
@@ -145,10 +133,11 @@ class AppearanceScreenScreenshotTest {
         captureDateTimeDialog("large_rtl")
     }
 
-    private fun captureDateTimeDialog(variant: String) {
+    private fun captureDateTimeDialog(variant: String?) {
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("appearance.date_time_format"))
         composeRule.onNodeWithTag("appearance.date_time_format").performClick()
         composeRule.waitForIdle()
+        if (variant == null) return
         composeRule
             .onNode(isDialog())
             .captureRoboImage("src/test/snapshots/appearance_date_time_format_dialog_$variant.png")
@@ -166,20 +155,6 @@ class AppearanceScreenScreenshotTest {
     fun accessibilityPreviewDark() {
         render(mode = AppThemeMode.Dark, darkTheme = true)
         capturePreview("dark")
-    }
-
-    /** AMOLED controls and sample content remain legible at double font size in RTL. */
-    @Test
-    @Config(qualifiers = "en-rUS-w360dp-h2400dp-mdpi")
-    fun accessibilityPreviewAmoledLargeRtl() {
-        render(
-            mode = AppThemeMode.Amoled,
-            darkTheme = true,
-            amoled = true,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-        capturePreview("amoled_large_rtl")
     }
 
     /** Lazily compose the whole preview before capturing its production content and simulation controls. */

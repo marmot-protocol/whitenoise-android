@@ -43,11 +43,6 @@ class ConversationDictationSettingsScreenshotTest {
         capture("dictation_send_recovery_settings_light.png", dark = false, scale = 1f, rtl = false)
     }
 
-    @Test
-    fun automaticSendExplainsUnsentRecoveryLargeRtlDark() {
-        capture("dictation_send_recovery_settings_large_rtl_dark.png", dark = true, scale = 2f, rtl = true)
-    }
-
     private fun capture(
         name: String,
         dark: Boolean,

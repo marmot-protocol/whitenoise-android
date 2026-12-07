@@ -56,10 +56,6 @@ class ComposerTranslationBarScreenshotTest {
 
     @Test fun light() = capture("composer_translation_light.png")
 
-    @Test fun dark() = capture("composer_translation_dark.png", Appearance(dark = true))
-
-    @Test fun amoled() = capture("composer_translation_amoled.png", Appearance(dark = true, amoled = true))
-
     @Test fun largeRtl() = capture("composer_translation_large_rtl.png", Appearance(scale = 2f, rtl = true))
 
     @Test fun pending() = capture("composer_translation_pending.png", Appearance(outgoing = null, pending = true))

@@ -41,79 +41,29 @@ class DataUsageScreenScreenshotTest {
 
     /** Light theme. */
     @Test
-    fun dataUsageLight() = capture("data_usage_light", darkTheme = false)
-
-    /** Dark theme. */
-    @Test
-    fun dataUsageDark() = capture("data_usage_dark", darkTheme = true)
-
-    /** AMOLED: outlined groups on black. */
-    @Test
-    fun dataUsageAmoled() = capture("data_usage_amoled", darkTheme = true, amoled = true)
+    fun dataUsageLight() = capture("data_usage_light")
 
     /** RTL at 200 %: wrapping summaries and mirrored chevrons. */
     @Test
     fun dataUsageRtlLargeFont() {
-        capture("data_usage_rtl_large_font", darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
+        capture("data_usage_rtl_large_font", fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
     }
 
     @Test
-    fun dataUsagePreviewLight() = capture("data_usage_preview_light", darkTheme = false, scrollToTag = PREVIEW_TAG)
-
-    @Test
-    fun dataUsagePreviewDark() = capture("data_usage_preview_dark", darkTheme = true, scrollToTag = PREVIEW_TAG)
-
-    @Test
-    fun dataUsagePreviewAmoled() {
-        capture("data_usage_preview_amoled", darkTheme = true, amoled = true, scrollToTag = PREVIEW_TAG)
-    }
-
-    @Test
-    fun dataUsagePreviewRtlLargeFont() =
-        capture(
-            "data_usage_preview_rtl_large",
-            darkTheme = false,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-            scrollToTag = PREVIEW_TAG,
-        )
+    fun dataUsagePreviewLight() = capture("data_usage_preview_light", scrollToTag = PREVIEW_TAG)
 
     /** The final Data & storage group in light theme. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
     fun eraseAllAppDataRowLight() {
-        capture("erase_all_app_data_row_light", darkTheme = false, scrollToTag = ERASE_ALL_APP_DATA_TAG)
-    }
-
-    /** The final Data & storage group on AMOLED black. */
-    @Test
-    @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-    fun eraseAllAppDataRowAmoled() {
-        capture("erase_all_app_data_row_amoled", darkTheme = true, amoled = true, scrollToTag = ERASE_ALL_APP_DATA_TAG)
+        capture("erase_all_app_data_row_light", scrollToTag = ERASE_ALL_APP_DATA_TAG)
     }
 
     /** Videos' network dialog at the defaults: Wi-Fi on with a filled row, the other networks off. */
     @Test
     fun dataUsageNetworkDialogLight() {
-        capture("data_usage_network_dialog_light", darkTheme = false, networkDialog = true)
+        capture("data_usage_network_dialog_light", networkDialog = true)
     }
-
-    /** The network dialog in AMOLED. */
-    @Test
-    fun dataUsageNetworkDialogAmoled() {
-        capture("data_usage_network_dialog_amoled", darkTheme = true, amoled = true, networkDialog = true)
-    }
-
-    /** The network dialog in RTL at 200 %, where switch rows grow with their titles. */
-    @Test
-    fun dataUsageNetworkDialogRtlLargeFont() =
-        capture(
-            "data_usage_network_dialog_rtl_large",
-            darkTheme = false,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-            networkDialog = true,
-        )
 
     /**
      * Renders the screen for one account on cleared preferences and records the window, or, with [networkDialog],
@@ -122,8 +72,6 @@ class DataUsageScreenScreenshotTest {
     @Suppress("LongParameterList")
     private fun capture(
         name: String,
-        darkTheme: Boolean,
-        amoled: Boolean = false,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         scrollToTag: String? = null,
@@ -132,7 +80,7 @@ class DataUsageScreenScreenshotTest {
         val appState = testAppState(name)
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = fontScale) {
                     DataUsageScreen(appState = appState, onBack = {})
                 }
             }

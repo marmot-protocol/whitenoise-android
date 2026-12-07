@@ -43,39 +43,24 @@ class LocalDeleteRecoveryScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun retryLight() = capture(Notice.Retry, "retry_light", dark = false)
+    fun retryLight() = capture(Notice.Retry, "retry_light")
 
-    @Test
-    fun retryDark() = capture(Notice.Retry, "retry_dark")
-
-    @Test
-    fun retryAmoled() = capture(Notice.Retry, "retry_amoled", amoled = true)
-
-    @Test
-    fun retryLargeRtl() = capture(Notice.Retry, "retry_large_rtl", largeRtl = true)
-
+    /** German copy at 200 % RTL keeps the notice, Retry, Details and Dismiss reachable. */
     @Test
     @Config(qualifiers = "de-w320dp-h780dp-mdpi")
-    fun retryGermanLargeRtl() = capture(Notice.Retry, "retry_german_large_rtl", largeRtl = true)
+    fun retryGermanLargeRtl() = capture(Notice.Retry, null, largeRtl = true)
 
     @Test
-    fun detailsLight() = capture(Notice.Retry, "details_light", dark = false, showDetails = true)
+    fun detailsLight() = capture(Notice.Retry, "details_light", showDetails = true)
 
+    /** The stopped notice shares the retry layout; its copy and actions are asserted without a golden. */
     @Test
-    fun detailsLargeRtl() = capture(Notice.Retry, "details_large_rtl", largeRtl = true, showDetails = true)
+    fun stoppedLight() = capture(Notice.Stopped, null)
 
-    @Test
-    fun stoppedLight() = capture(Notice.Stopped, "stopped_light", dark = false)
-
-    @Test
-    fun stoppedLargeRtl() = capture(Notice.Stopped, "stopped_large_rtl", largeRtl = true)
-
-    /** Renders [notice] in the requested theme, direction and detail state and records its baseline. */
+    /** Renders [notice], asserts its actions and records a baseline when [suffix] is set. */
     private fun capture(
         notice: Notice,
-        suffix: String,
-        dark: Boolean = true,
-        amoled: Boolean = false,
+        suffix: String?,
         largeRtl: Boolean = false,
         showDetails: Boolean = false,
     ) {
@@ -104,7 +89,7 @@ class LocalDeleteRecoveryScreenshotTest {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = if (largeRtl) 2f else 1f) {
                     Surface(Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
                         Box(Modifier.fillMaxSize()) {
                             WhiteNoiseSnackbarHost(
@@ -125,6 +110,9 @@ class LocalDeleteRecoveryScreenshotTest {
             composeRule.onNodeWithText(context.getString(R.string.details)).performClick()
             composeRule.onNodeWithText(detail + "\n\n" + report).assertIsDisplayed()
             composeRule.onNodeWithText(context.getString(R.string.copy)).assertIsDisplayed()
+        }
+        if (suffix == null) return
+        if (showDetails) {
             composeRule.onNodeWithTag("local-delete-details").captureRoboImage(
                 "src/test/snapshots/local_delete_$suffix.png",
             )

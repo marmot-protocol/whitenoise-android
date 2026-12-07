@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,7 +18,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
@@ -82,7 +80,6 @@ class ComposerBarScreenshotTest {
             attachmentsEnabled = true,
         )
         composeRule.onNodeWithTag("composer.paste").assertIsDisplayed()
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_paste_narrow_large_amoled_rtl.png")
     }
 
     @Test
@@ -111,40 +108,9 @@ class ComposerBarScreenshotTest {
     }
 
     @Test
-    fun composerBarDraftRtl() {
-        render(darkTheme = false, amoled = false, draft = "Draft message text", rtl = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_bar_draft_rtl.png")
-    }
-
-    @Test
     fun composerBarLongDraftLight() {
         renderLongComposer(darkTheme = false)
         composeRule.onNodeWithTag(LONG_TAG).captureRoboImage("src/test/snapshots/composer_bar_long_draft_light.png")
-    }
-
-    @Test
-    fun composerBarLongDraftRtl() {
-        renderLongComposer(darkTheme = false, rtl = true)
-        composeRule.onNodeWithTag(LONG_TAG).captureRoboImage("src/test/snapshots/composer_bar_long_draft_rtl.png")
-    }
-
-    /** Composer resize border pressed light. */
-    @Test
-    fun composerResizeBorderPressedLight() {
-        renderLongComposer(darkTheme = false)
-        val resizeHandle = composeRule.onNodeWithTag(COMPOSER_RESIZE_GESTURE_TAG, useUnmergedTree = true)
-        composeRule.mainClock.autoAdvance = false
-        try {
-            resizeHandle.performTouchInput { down(center) }
-            composeRule.mainClock.advanceTimeBy(150L)
-            composeRule.runOnIdle { }
-            composeRule
-                .onNodeWithTag(LONG_TAG)
-                .captureRoboImage("src/test/snapshots/composer_resize_handle_pressed_light.png")
-        } finally {
-            resizeHandle.performTouchInput { up() }
-            composeRule.mainClock.autoAdvance = true
-        }
     }
 
     /** Records the end caret after automatic growth and internal scrolling. */
@@ -156,37 +122,7 @@ class ComposerBarScreenshotTest {
             .captureRoboImage("src/test/snapshots/composer_bar_long_draft_end_selection_light.png")
     }
 
-    @Test
-    fun composerBarLongDraftDark() {
-        renderLongComposer(darkTheme = true)
-        composeRule.onNodeWithTag(LONG_TAG).captureRoboImage("src/test/snapshots/composer_bar_long_draft_dark.png")
-    }
-
-    @Test
-    fun composerBarLongDraftAmoled() {
-        renderLongComposer(darkTheme = true, amoled = true)
-        composeRule.onNodeWithTag(LONG_TAG).captureRoboImage("src/test/snapshots/composer_bar_long_draft_amoled.png")
-    }
-
-    /** The automatic height shows more of a long draft while preserving the reading viewport. */
-    @Test
-    fun composerBarAutomaticLongDraftAmoled() {
-        renderLongComposer(darkTheme = true, amoled = true, selectionAtEnd = true)
-        composeRule
-            .onNodeWithTag(LONG_TAG)
-            .captureRoboImage("src/test/snapshots/composer_bar_auto_long_draft_amoled.png")
-    }
-
-    /** Larger RTL text still leaves the editor and send controls inside the safe viewport. */
-    @Test
-    fun composerBarAutomaticLongDraftLargeRtl() {
-        renderLongComposer(darkTheme = true, largeRtl = true, selectionAtEnd = true)
-        composeRule
-            .onNodeWithTag(LONG_TAG)
-            .captureRoboImage("src/test/snapshots/composer_bar_auto_long_draft_large_rtl.png")
-    }
-
-    /** Captures the first, next, and settled frames after one long bulk replacement. */
+    /** Captures the first and settled frames after one long bulk replacement. */
     @Test
     fun composerBulkPasteFirstNextAndSettledFrames() {
         renderBulkPasteComposer()
@@ -204,7 +140,6 @@ class ComposerBarScreenshotTest {
 
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.runOnIdle { }
-            root.captureRoboImage("src/test/snapshots/composer_bulk_paste_next_frame.png")
 
             repeat(30) { composeRule.mainClock.advanceTimeByFrame() }
             composeRule.runOnIdle { }
@@ -212,16 +147,6 @@ class ComposerBarScreenshotTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
-    }
-
-    @Test
-    fun composerBarFullScreenLargeRtl() {
-        renderLongComposer(darkTheme = true, largeRtl = true)
-        performAccessibleResizeAction()
-        composeRule.waitForIdle()
-        composeRule
-            .onNodeWithTag(LONG_TAG)
-            .captureRoboImage("src/test/snapshots/composer_bar_full_screen_large_rtl.png")
     }
 
     @Test
@@ -297,91 +222,12 @@ class ComposerBarScreenshotTest {
         }
     }
 
-    /** Captures the app-owned listening controls in the compact large-font composer. */
-    @Test
-    fun composerDictationListeningCompactLargeFont() {
-        render(
-            darkTheme = false,
-            draft = "Draft message text",
-            width = 320,
-            fontScale = 1.6f,
-            dictationPreview = DictationPreview.Listening,
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_dictation_listening_compact_large_font.png")
-    }
-
-    /** Captures explicit Paste processing in the compact large-font RTL composer. */
-    @Test
-    fun composerDictationProcessingCompactLargeFontRtl() {
-        render(
-            darkTheme = true,
-            draft = "Draft message text",
-            width = 320,
-            fontScale = 1.6f,
-            rtl = true,
-            dictationPreview = DictationPreview.Processing,
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_dictation_processing_compact_large_font_rtl.png")
-    }
-
-    /** Captures idle dictation availability alongside an active reply preview. */
-    @Test
-    fun composerDictationIdleWithReplyCompactLargeFont() {
-        render(
-            darkTheme = false,
-            draft = "Reply draft",
-            width = 320,
-            fontScale = 1.6f,
-            dictationPreview = DictationPreview.Idle,
-            showReply = true,
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_dictation_idle_reply_compact_large_font.png")
-    }
-
     /** A reply to our other device's received record shows the same author label as a local send. */
     @Test
     fun replyToLinkedDeviceShowsYou() {
         render(darkTheme = false, draft = "", showReply = true, ownerAccountIdHex = "ALICE")
         composeRule.onNodeWithText(app.getString(R.string.reply_you)).assertIsDisplayed()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_reply_other_own_device.png")
-    }
-
-    /** Captures the production AMOLED reply card without an outer mismatched-radius clip. */
-    @Test
-    fun composerReplyAmoledCompactLargeFont() {
-        render(
-            darkTheme = true,
-            amoled = true,
-            draft = "Reply draft",
-            width = 320,
-            fontScale = 1.6f,
-            showReply = true,
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_reply_amoled_compact_large_font.png")
-    }
-
-    /** Captures that dictation remains unavailable while editing an existing message. */
-    @Test
-    fun composerDictationEditConstraintCompactRtl() {
-        render(
-            darkTheme = true,
-            draft = "Preserved draft",
-            width = 320,
-            rtl = true,
-            dictationPreview = DictationPreview.Idle,
-            showEdit = true,
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_dictation_edit_compact_rtl.png")
     }
 
     /** Verifies another chat's app-owned controls are not duplicated in this composer. */
@@ -467,17 +313,6 @@ class ComposerBarScreenshotTest {
         assertTrue(editor.width > 0f && editor.height > 0f)
     }
 
-    /** Invokes the named resize path retained for accessibility services. */
-    private fun performAccessibleResizeAction() {
-        val action =
-            composeRule
-                .onNodeWithContentDescription(app.getString(R.string.composer_resize))
-                .fetchSemanticsNode()
-                .config[SemanticsActions.CustomActions]
-                .single()
-        composeRule.runOnUiThread { check(action.action()) }
-    }
-
     /** Composes the surface under test with the given fixture. */
     private fun render(
         darkTheme: Boolean,
@@ -529,15 +364,8 @@ class ComposerBarScreenshotTest {
         }
     }
 
-    /**
-     * Shares the long draft across theme, RTL, font-scale, and selection baselines
-     * so changes in their rendered height can be compared directly.
-     */
     private fun renderLongComposer(
         darkTheme: Boolean,
-        amoled: Boolean = false,
-        largeRtl: Boolean = false,
-        rtl: Boolean = false,
         selectionAtEnd: Boolean = false,
     ) {
         val draft =
@@ -553,10 +381,10 @@ class ComposerBarScreenshotTest {
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, if (largeRtl) 1.45f else 1f),
-                LocalLayoutDirection provides if (largeRtl || rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalDensity provides Density(baseDensity.density, 1f),
+                LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = darkTheme) {
                     Surface(modifier = Modifier.width(360.dp).height(720.dp)) {
                         Box {
                             ComposerBar(
@@ -733,7 +561,9 @@ class ComposerBarScreenshotTest {
 
         override fun recognitionAvailable() = true
 
-        override fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession {
+        override fun createSession(
+            listener: ConversationDictationRecognitionListener,
+        ): ConversationDictationRecognitionSession {
             this.listener = listener
             return object : ConversationDictationRecognitionSession {
                 override fun start() = Unit

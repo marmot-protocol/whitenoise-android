@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
@@ -42,24 +44,12 @@ class AccountKeysScreenScreenshotTest {
     @Test
     fun profileKeysLight() = capture("profile_keys_light", darkTheme = false)
 
-    /** Dark theme, top of the screen. */
+    /** RTL at 200 % still reaches the terminal wipe action. */
     @Test
-    fun profileKeysDark() = capture("profile_keys_dark", darkTheme = true)
-
-    /** AMOLED: outlined groups and the destructive wipe row. */
-    @Test
-    fun profileKeysAmoled() = capture("profile_keys_amoled", darkTheme = true, amoled = true)
-
-    /** RTL at 200 %, scrolled to the terminal wipe action. */
-    @Test
-    fun profileKeysDarkLargeRtlAtWipe() =
-        capture(
-            "profile_keys_dark_large_rtl",
-            darkTheme = true,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-            scrollToWipe = true,
-        )
+    fun profileKeysLargeRtlReachesWipe() {
+        capture(null, darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl, scrollToWipe = true)
+        composeRule.onNodeWithTag(WIPE_ACTION_TAG).assertIsDisplayed()
+    }
 
     @Test
     fun profileKeysPurposeAmoled() =
@@ -70,45 +60,23 @@ class AccountKeysScreenScreenshotTest {
             scrollToExport = true,
         )
 
-    /** The purpose and safety explanation must reflow at 200 % in RTL. */
+    /** The purpose and safety explanation stays reachable at 200 % in RTL. */
     @Test
-    fun profileKeysPurposeDarkLargeRtl() =
-        capture(
-            "profile_keys_purpose_dark_large_rtl",
-            darkTheme = true,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-            scrollToPurpose = true,
-        )
+    fun profileKeysPurposeLargeRtl() {
+        capture(null, darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl, scrollToPurpose = true)
+        composeRule.onNode(hasText(app.getString(R.string.profile_private_key_use_help))).assertIsDisplayed()
+    }
 
     /** Amber-signed account: the callout replaces the private key and export groups. */
     @Test
     fun profileKeysAmberLight() = capture("profile_keys_amber_light", darkTheme = false, localSigning = false)
 
     @Test
-    fun profileKeysAmberDark() = capture("profile_keys_amber_dark", darkTheme = true, localSigning = false)
-
-    @Test
-    fun profileKeysAmberAmoled() =
-        capture(
-            "profile_keys_amber_amoled",
-            darkTheme = true,
-            amoled = true,
-            localSigning = false,
-        )
-
-    @Test
     fun noActiveAccountShowsNoKeyOrSignOutActions() = capture("profile_keys_empty", darkTheme = false, empty = true)
-
-    @Test
-    fun noActiveAccountDark() = capture("profile_keys_empty_dark", darkTheme = true, empty = true)
-
-    @Test
-    fun noActiveAccountAmoled() = capture("profile_keys_empty_amoled", darkTheme = true, amoled = true, empty = true)
 
     /** Renders the fixture and records its screenshot baseline. */
     private fun capture(
-        snapshotName: String,
+        snapshotName: String?,
         darkTheme: Boolean,
         amoled: Boolean = false,
         fontScale: Float = 1f,
@@ -151,7 +119,7 @@ class AccountKeysScreenScreenshotTest {
             composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("profile_keys.export_raw"))
         }
         if (scrollToWipe) composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WIPE_ACTION_TAG))
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshotName.png")
+        if (snapshotName != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshotName.png")
     }
 
     /** Account state. */

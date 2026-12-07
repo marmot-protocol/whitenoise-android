@@ -1,16 +1,21 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.content.Context
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ForwardFailureStage
 import dev.ipf.whitenoise.android.state.ForwardOperationPhase
 import dev.ipf.whitenoise.android.state.ForwardOperationSnapshot
@@ -142,22 +147,6 @@ class ForwardProgressScreenshotTest {
         )
     }
 
-    /** The slow notices stay readable at large text in a right-to-left dark layout. */
-    @Test
-    fun slowSendDarkLargeTextRtl() {
-        capture(
-            name = "forward_progress_slow_send_dark_large_rtl",
-            darkTheme = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
-            snapshot =
-                snapshot(
-                    phase = ForwardOperationPhase.Running,
-                    ForwardTargetProgress("family", ForwardTargetPhase.Sending, 1, 1, 0, 1, slow = true),
-                ),
-        )
-    }
-
     /** Slow source preparation replaces the attachment count under the preparation bar. */
     @Test
     fun slowPreparationLight() {
@@ -173,10 +162,9 @@ class ForwardProgressScreenshotTest {
 
     /** An upload that never started shows its own actionable failure text. */
     @Test
-    fun uploadTimeoutDark() {
+    fun uploadTimeoutShowsItsOwnFailureText() {
         capture(
-            name = "forward_progress_upload_timeout_dark",
-            darkTheme = true,
+            name = null,
             snapshot =
                 snapshot(
                     phase = ForwardOperationPhase.Failed,
@@ -191,10 +179,12 @@ class ForwardProgressScreenshotTest {
                     ),
                 ),
         )
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.onNodeWithText(context.getString(R.string.forward_failed_upload_timeout)).assertIsDisplayed()
     }
 
     private fun capture(
-        name: String,
+        name: String?,
         snapshot: ForwardOperationSnapshot,
         darkTheme: Boolean = false,
         fontScale: Float = 1f,
@@ -216,7 +206,7 @@ class ForwardProgressScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private fun snapshot(

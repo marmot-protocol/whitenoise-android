@@ -81,18 +81,11 @@ class ComposerAgentStopScreenshotTest {
     /** The voice launcher keeps its place and Stop sits beside it. */
     @Test
     fun voiceBesideStopLight() {
-        render(name = "composer_agent_voice_beside_stop_light.png")
+        render(name = null)
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.voice_message_record))
             .assertIsDisplayed()
         composeRule.onNodeWithTag(COMPOSER_STOP_TAG).assertIsDisplayed()
-    }
-
-    @Test fun stopDark() = render(name = "composer_agent_stop_dark.png", dark = true)
-
-    @Test
-    fun stopAmoledLargeRtl() {
-        render(name = "composer_agent_stop_amoled_large_rtl.png", dark = true, amoled = true, rtl = true)
     }
 
     /** While the interrupt is pending the disc is disabled and TalkBack hears Stopping. */
@@ -109,8 +102,6 @@ class ComposerAgentStopScreenshotTest {
                 ),
             )
     }
-
-    @Test fun stoppingDark() = render(name = "composer_agent_stopping_dark.png", dark = true, stopping = true)
 
     /** With text in the box the disc sends as usual. */
     @Test

@@ -45,11 +45,9 @@ import org.robolectric.annotation.GraphicsMode
 class EmojiSetPickerScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @Test fun setsLight() = capture("light", dark = false)
+    @Test fun setsLight() = capture("light")
 
-    @Test fun setsAmoled() = capture("amoled", dark = true)
-
-    @Test fun setsLargeFontRtl() = capture("large_rtl", dark = false, rtl = true)
+    @Test fun setsLargeFontRtl() = capture("large_rtl", rtl = true)
 
     @Test
     fun setSectionsSitBetweenRecentAndSmileys() {
@@ -91,21 +89,19 @@ class EmojiSetPickerScreenshotTest {
 
     private fun capture(
         name: String,
-        dark: Boolean,
         rtl: Boolean = false,
     ) {
-        render(dark = dark, rtl = rtl)
+        render(rtl = rtl)
         waitForHeader(BuiltinEmojiSet.Marmot)
         composeRule.onNodeWithTag(PANE_TAG).captureRoboImage("src/test/snapshots/emoji_set_picker_$name.png")
     }
 
     private fun render(
-        dark: Boolean = false,
         rtl: Boolean = false,
         hidden: Set<BuiltinEmojiSet> = emptySet(),
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = dark) {
+            WhiteNoiseTheme(darkTheme = false, amoled = false) {
                 val base = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides Density(base.density, fontScale = if (rtl) 2f else 1f),

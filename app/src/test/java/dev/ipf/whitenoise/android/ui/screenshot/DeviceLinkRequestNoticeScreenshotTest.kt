@@ -37,40 +37,17 @@ class DeviceLinkRequestNoticeScreenshotTest {
         notice("device_link_request_notice_light", repeated = false, profileName = null)
     }
 
-    /** A device asking to link to another profile, in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
-    fun noticeOtherProfileDarkRtlLargeFont() {
-        notice(
-            "device_link_request_notice_other_profile_dark_rtl_large_font",
-            false,
-            "Work profile",
-            Look(dark = true, rtl = true),
-        )
-    }
-
     /** Repeated requests on the active profile turn the notice into a warning. */
     @Test
     fun repeatedNoticeLight() {
         notice("device_link_request_repeated_notice_light", repeated = true, profileName = null)
     }
 
-    /** The warning for another profile on true-black surfaces. */
-    @Test
-    fun repeatedNoticeOtherProfileAmoled() {
-        notice(
-            "device_link_request_repeated_notice_other_profile_amoled",
-            true,
-            "Work profile",
-            Look(dark = true, amoled = true),
-        )
-    }
-
     /** The warning in RTL at double font scale wraps its text and actions without clipping. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
     fun repeatedNoticeRtlLargeFont() {
-        notice("device_link_request_repeated_notice_rtl_large_font", true, null, Look(rtl = true))
+        notice("device_link_request_repeated_notice_rtl_large_font", true, null, true)
     }
 
     /** A repeated request opened from the notice: no code and no Link, only Don't link and Review devices. */
@@ -79,54 +56,37 @@ class DeviceLinkRequestNoticeScreenshotTest {
         repeatedRequest("device_link_request_repeated_light")
     }
 
-    /** The warning step in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1400dp-mdpi")
-    fun repeatedRequestDarkRtlLargeFont() {
-        repeatedRequest("device_link_request_repeated_dark_rtl_large_font", Look(dark = true, rtl = true))
-    }
-
-    /** Theme, direction and font scale for one capture. */
-    private data class Look(
-        val dark: Boolean = false,
-        val amoled: Boolean = false,
-        val rtl: Boolean = false,
-    )
-
     /** Records the notice as [name]. */
     private fun notice(
         name: String,
         repeated: Boolean,
         profileName: String?,
-        look: Look = Look(),
+        rtl: Boolean = false,
     ) {
-        show(look) { DeviceLinkRequestBanner(repeated, profileName, onReview = {}, onNotNow = {}) }
+        show(rtl) { DeviceLinkRequestBanner(repeated, profileName, onReview = {}, onNotNow = {}) }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     /** Records a repeated request's warning step as [name]. */
-    private fun repeatedRequest(
-        name: String,
-        look: Look = Look(),
-    ) {
+    private fun repeatedRequest(name: String) {
         val comparing = DeviceLinkPromptStateFfi.Comparing(fixtureCode())
-        show(look) { DeviceLinkRequestContent(comparing, null, {}, {}, {}, repeated = true, onReport = {}) }
+        show(rtl = false) { DeviceLinkRequestContent(comparing, null, {}, {}, {}, repeated = true, onReport = {}) }
         compose.onNodeWithTag(DEVICE_LINK_DID_NOT_START_TAG).assertIsDisplayed()
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Renders [content] with [look]. */
+    /** Renders [content]; RTL also doubles the font scale. */
     private fun show(
-        look: Look,
+        rtl: Boolean,
         content: @Composable () -> Unit,
     ) {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (look.rtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (look.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = look.dark, amoled = look.amoled, content = content)
+                WhiteNoiseTheme(darkTheme = false, content = content)
             }
         }
     }

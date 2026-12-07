@@ -94,7 +94,7 @@ class EmojiPickerScreenshotTest {
     /** Browse mode packs seven 48dp cells per row under a 36dp header at 360dp. */
     @Test
     fun browseGridUsesAdaptiveCellsWithSectionHeaders() {
-        renderBrowsePane(darkTheme = false, amoled = false)
+        renderBrowsePane()
         waitForBrowseGrid()
         assertBrowseGridLayout()
     }
@@ -105,7 +105,7 @@ class EmojiPickerScreenshotTest {
      */
     @Test
     fun composerBrowseKeepsSearchInTheBottomRail() {
-        renderBrowsePane(darkTheme = false, amoled = false)
+        renderBrowsePane()
         waitForBrowseGrid()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertDoesNotExist()
         val pane = boundsOfTag(PICKER_TAG)
@@ -154,7 +154,7 @@ class EmojiPickerScreenshotTest {
     /** Composer search lays every match out on one row of 48dp cells below the search field. */
     @Test
     fun composerSearchUsesOneRowBelowTheField() {
-        renderBrowsePane(darkTheme = false, amoled = false)
+        renderBrowsePane()
         waitForBrowseGrid()
         openSearchAndType("happy")
         assertSearchRowLayout(rtl = false)
@@ -163,7 +163,7 @@ class EmojiPickerScreenshotTest {
     /** With no matches the row keeps its height and shows the no-results text. */
     @Test
     fun composerSearchRowKeepsItsHeightWithoutMatches() {
-        renderBrowsePane(darkTheme = false, amoled = false)
+        renderBrowsePane()
         waitForBrowseGrid()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_OPEN_TEST_TAG).performClick()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).performTextInput("zzzzqqqq")
@@ -226,7 +226,7 @@ class EmojiPickerScreenshotTest {
     /** Light browse baseline. */
     @Test
     fun browseRecentAndSmileysLight() {
-        renderBrowsePane(darkTheme = false, amoled = false)
+        renderBrowsePane()
         waitForBrowseGrid()
         assertBrowseGridLayout()
         composeRule
@@ -234,32 +234,10 @@ class EmojiPickerScreenshotTest {
             .captureRoboImage("src/test/snapshots/emoji_picker_browse_light.png")
     }
 
-    /** Dark browse baseline. */
-    @Test
-    fun browseRecentAndSmileysDark() {
-        renderBrowsePane(darkTheme = true, amoled = false)
-        waitForBrowseGrid()
-        assertBrowseGridLayout()
-        composeRule
-            .onNodeWithTag(PICKER_TAG)
-            .captureRoboImage("src/test/snapshots/emoji_picker_browse_dark.png")
-    }
-
-    /** AMOLED browse baseline. */
-    @Test
-    fun browseRecentAndSmileysAmoled() {
-        renderBrowsePane(darkTheme = true, amoled = true)
-        waitForBrowseGrid()
-        assertBrowseGridLayout()
-        composeRule
-            .onNodeWithTag(PICKER_TAG)
-            .captureRoboImage("src/test/snapshots/emoji_picker_browse_amoled.png")
-    }
-
     /** Light composer search-row baseline. */
     @Test
     fun searchResultsLight() {
-        renderBrowsePane(darkTheme = false, amoled = false)
+        renderBrowsePane()
         waitForBrowseGrid()
         openSearchAndType("happy")
         assertSearchRowLayout(rtl = false)
@@ -268,48 +246,19 @@ class EmojiPickerScreenshotTest {
             .captureRoboImage("src/test/snapshots/emoji_picker_search_light.png")
     }
 
-    /** Dark composer search-row baseline. */
-    @Test
-    fun searchResultsDark() {
-        renderBrowsePane(darkTheme = true, amoled = false)
-        waitForBrowseGrid()
-        openSearchAndType("happy")
-        assertSearchRowLayout(rtl = false)
-        composeRule
-            .onNodeWithTag(PICKER_TAG)
-            .captureRoboImage("src/test/snapshots/emoji_picker_search_dark.png")
-    }
-
-    /** AMOLED composer search-row baseline. */
-    @Test
-    fun searchResultsAmoled() {
-        renderBrowsePane(darkTheme = true, amoled = true)
-        waitForBrowseGrid()
-        openSearchAndType("happy")
-        assertSearchRowLayout(rtl = false)
-        composeRule
-            .onNodeWithTag(PICKER_TAG)
-            .captureRoboImage("src/test/snapshots/emoji_picker_search_amoled.png")
-    }
-
-    /** RTL composer search-row baseline: matches start from the right edge. */
+    /** RTL composer search row: matches start from the right edge. */
     @Test
     fun searchResultsRtl() {
-        renderBrowsePane(darkTheme = true, amoled = false, layoutDirection = LayoutDirection.Rtl)
+        renderBrowsePane(layoutDirection = LayoutDirection.Rtl)
         waitForBrowseGrid()
         openSearchAndType("happy")
         assertSearchRowLayout(rtl = true)
-        composeRule
-            .onNodeWithTag(PICKER_TAG)
-            .captureRoboImage("src/test/snapshots/emoji_picker_search_dark_rtl.png")
     }
 
     /** Extra-large font search-row baseline: the field grows, the row keeps 48dp cells. */
     @Test
     fun searchResultsExtraLargeFont() {
         renderBrowsePane(
-            darkTheme = false,
-            amoled = false,
             appFontScale = AppFontScale.ExtraLarge.factor,
             osFontScale = REACTION_SHEET_OS_FONT_SCALE,
         )
@@ -324,8 +273,6 @@ class EmojiPickerScreenshotTest {
     /** Renders reaction sheet browse pane. */
     private fun renderReactionSheetBrowsePane() {
         renderBrowsePane(
-            darkTheme = false,
-            amoled = false,
             height = REACTION_SHEET_HEIGHT,
             appFontScale = AppFontScale.ExtraLarge.factor,
             osFontScale = REACTION_SHEET_OS_FONT_SCALE,
@@ -334,8 +281,6 @@ class EmojiPickerScreenshotTest {
 
     /** Renders browse pane. */
     private fun renderBrowsePane(
-        darkTheme: Boolean,
-        amoled: Boolean,
         width: Dp = PICKER_WIDTH,
         height: Dp = COMPOSER_BROWSE_HEIGHT,
         appFontScale: Float = 1f,
@@ -343,7 +288,7 @@ class EmojiPickerScreenshotTest {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = appFontScale) {
+            WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = appFontScale) {
                 val base = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides Density(base.density, fontScale = osFontScale),

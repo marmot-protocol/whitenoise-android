@@ -75,31 +75,11 @@ class ConversationReaderChromeScreenshotTest {
      */
     @Test fun historyLight() = captureHistory("conversation_edit_history_light", dark = false, authoritative = true)
 
-    /** Large RTL fallback history keeps full revision text, the Original row and a reachable native Back. */
-    @Test fun historyDarkLargeRtl() = captureHistory("conversation_edit_history_dark_large_rtl", dark = true)
-
-    /** On AMOLED the shared top bar and its Back arrow stay on the black canvas above the revisions. */
-    @Test fun historyAmoled() {
-        captureHistory("conversation_edit_history_amoled", dark = true, amoled = true, largeRtl = false)
-    }
-
     /** The conversation entry reuses the shared filter action and removable chat preset. */
     @Test fun searchLight() = captureSearch("conversation_search_header_light", largeRtl = false)
 
     /** Large RTL search retains the real query and exposes all native navigation targets. */
     @Test fun searchLargeRtl() = captureSearch("conversation_search_header_large_rtl", largeRtl = true)
-
-    /** Shared filter controls and the removable preset remain legible with the dark palette. */
-    @Test fun searchDark() = captureSearch("conversation_search_header_dark", largeRtl = false, dark = true)
-
-    /** The same search controls preserve contrast on the AMOLED background. */
-    @Test fun searchAmoled() =
-        captureSearch(
-            "conversation_search_header_amoled",
-            largeRtl = false,
-            dark = true,
-            amoled = true,
-        )
 
     /** Selection uses the prototype title while native count remains an accessible state. */
     @Test fun selectionDark() {

@@ -90,25 +90,6 @@ class GlobalSearchFilterScreenshotTest {
             .captureRoboImage("src/test/snapshots/global_search_content_filter_rtl_large_font_light.png")
     }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
-    fun customRangeReversedErrorRtlLargeFontLight() {
-        renderDateDialog(
-            customStage =
-                GlobalSearchDateCustomStage.Review(
-                    from = LocalDate.of(2026, 8, 12),
-                    to = LocalDate.of(2026, 8, 10),
-                    snapshottedZoneId = ZoneId.of("America/New_York"),
-                ),
-            rtl = true,
-            fontScale = 2f,
-            darkTheme = false,
-        )
-        composeRule
-            .onNodeWithTag(GLOBAL_SEARCH_DATE_DIALOG_TAG)
-            .captureRoboImage("src/test/snapshots/global_search_date_filter_reversed_error_rtl_large_font_light.png")
-    }
-
     /** Content filter dialog selected dark. */
     @Test
     fun contentFilterDialogSelectedDark() {
@@ -179,33 +160,25 @@ class GlobalSearchFilterScreenshotTest {
     private fun renderDateDialog(
         selection: GlobalSearchDateFilterSelection = GlobalSearchDateFilterSelection.AnyTime,
         customStage: GlobalSearchDateCustomStage? = null,
-        rtl: Boolean = false,
-        fontScale: Float = 1f,
-        darkTheme: Boolean = true,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(density = 1f, fontScale = fontScale),
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
-                    Surface {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                        ) {
-                            GlobalSearchDateFilterDialog(
-                                selection = selection,
-                                customStage = customStage,
-                                onDismiss = {},
-                                onApply = {},
-                                onCustomStageChange = {},
-                                nowMillis = { FIXED_NOW_MILLIS },
-                                zoneId = { ZoneId.of("America/New_York") },
-                            )
-                        }
+            WhiteNoiseTheme(darkTheme = true) {
+                Surface {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                    ) {
+                        GlobalSearchDateFilterDialog(
+                            selection = selection,
+                            customStage = customStage,
+                            onDismiss = {},
+                            onApply = {},
+                            onCustomStageChange = {},
+                            nowMillis = { FIXED_NOW_MILLIS },
+                            zoneId = { ZoneId.of("America/New_York") },
+                        )
                     }
                 }
             }

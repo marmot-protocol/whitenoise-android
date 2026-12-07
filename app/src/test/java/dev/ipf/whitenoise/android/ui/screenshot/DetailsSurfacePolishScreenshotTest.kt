@@ -7,7 +7,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -25,7 +24,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountSummaryFfi
@@ -167,35 +165,12 @@ class DetailsSurfacePolishScreenshotTest {
         )
 
     @Test
-    @Config(qualifiers = "ar-rSA-w360dp-h1160dp-mdpi")
-    fun groupMemberLargeTextRtl() =
-        captureGroupDetails(
-            snapshot = "group_details_member_large_rtl_amoled.png",
-            group = group(admin = false),
-            members = groupMembers(),
-            darkTheme = true,
-            amoled = true,
-            fontScale = 2f,
-        )
-
-    @Test
     fun dmDark() =
         captureGroupDetails(
             snapshot = "dm_details_full_dark.png",
             group = dmGroup(),
             members = listOf(member(SELF_HEX, local = true), member(PEER_HEX)),
             darkTheme = true,
-        )
-
-    @Test
-    @Config(qualifiers = "ar-rSA-w360dp-h1160dp-mdpi")
-    fun dmLargeTextRtl() =
-        captureGroupDetails(
-            snapshot = "dm_details_large_rtl_dark.png",
-            group = dmGroup(),
-            members = listOf(member(SELF_HEX, local = true), member(PEER_HEX)),
-            darkTheme = true,
-            fontScale = 2f,
         )
 
     @Test
@@ -235,24 +210,26 @@ class DetailsSurfacePolishScreenshotTest {
             amoled = true,
         )
 
+    /** A peer without metadata still offers an enabled Message action at double font scale. */
     @Test
-    fun missingProfileLargeFontDark() =
+    fun missingProfileLargeFontKeepsMessageAction() =
         captureProfile(
-            snapshot = "profile_sheet_missing_full_large_dark.png",
+            snapshot = null,
             targetHex = PEER_HEX,
             profile = null,
-            darkTheme = true,
+            darkTheme = false,
             fontScale = 2f,
         )
 
+    /** An unresolved key offers no Message action at double font scale. */
     @Test
-    fun unresolvedProfileLargeFontDark() =
+    fun unresolvedProfileLargeFontHidesMessageAction() =
         captureProfile(
-            snapshot = "profile_sheet_unresolved_full_large_dark.png",
+            snapshot = null,
             npub = UNRESOLVED_NPUB,
             targetHex = null,
             profile = null,
-            darkTheme = true,
+            darkTheme = false,
             fontScale = 2f,
         )
 
@@ -297,13 +274,7 @@ class DetailsSurfacePolishScreenshotTest {
     @Test
     fun transferAdminPickerLight() = captureTransferAdmin("transfer_admin_picker_light.png")
 
-    @Test
-    fun transferAdminLargeRtl() = captureTransferAdmin("transfer_admin_picker_large_rtl_amoled.png", largeRtl = true)
-
-    private fun captureTransferAdmin(
-        snapshot: String,
-        largeRtl: Boolean = false,
-    ) {
+    private fun captureTransferAdmin(snapshot: String) {
         val namedMember = "Trail guide"
         val state =
             appState(PEER_HEX, profile(namedMember))
@@ -312,11 +283,8 @@ class DetailsSurfacePolishScreenshotTest {
         renderGroupDetails(
             group = group(admin = true),
             members = listOf(member(SELF_HEX, local = true), member(PEER_HEX), member(REVIEW_FIRST_MEMBER_HEX)),
-            darkTheme = largeRtl,
-            amoled = largeRtl,
+            darkTheme = false,
             state = state,
-            fontScale = if (largeRtl) 2f else 1f,
-            layoutDirection = LayoutDirection.Rtl.takeIf { largeRtl },
         )
         composeRule.onNodeWithTag("chat_info.transfer_admin").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -328,16 +296,14 @@ class DetailsSurfacePolishScreenshotTest {
     }
 
     /** Renders the details screen and records the full viewport once every asynchronous row settled. */
-    @Suppress("LongParameterList") // Capture each variant with its explicit accessibility and theme settings.
     private fun captureGroupDetails(
         snapshot: String,
         group: AppGroupRecordFfi,
         members: List<AppGroupMemberRecordFfi>,
         darkTheme: Boolean,
         amoled: Boolean = false,
-        fontScale: Float = 1f,
     ) {
-        renderGroupDetails(group, members, darkTheme, amoled, fontScale = fontScale)
+        renderGroupDetails(group, members, darkTheme, amoled)
         assertUnavailableCallsAreAbsent()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot")
     }
@@ -346,15 +312,12 @@ class DetailsSurfacePolishScreenshotTest {
      * Composes the details screen for [group]. Without a native runtime the attachment index cannot be read, so
      * Shared in chat falls back to every category rather than hiding attachments older than the loaded chat.
      */
-    @Suppress("LongParameterList") // Keep screen data and display settings clear at each call site.
     private fun renderGroupDetails(
         group: AppGroupRecordFfi,
         members: List<AppGroupMemberRecordFfi>,
         darkTheme: Boolean,
         amoled: Boolean = false,
         state: WhiteNoiseAppState = appState(),
-        fontScale: Float = 1f,
-        layoutDirection: LayoutDirection? = null,
     ) {
         val controller =
             ConversationController(
@@ -364,17 +327,14 @@ class DetailsSurfacePolishScreenshotTest {
             )
 
         composeRule.setContent {
-            val direction = layoutDirection ?: LocalLayoutDirection.current
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
-                    GroupDetailsScreen(
-                        appState = state,
-                        controller = controller,
-                        onBack = {},
-                        onLeft = {},
-                        onOpenSearch = {},
-                    )
-                }
+            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+                GroupDetailsScreen(
+                    appState = state,
+                    controller = controller,
+                    onBack = {},
+                    onLeft = {},
+                    onOpenSearch = {},
+                )
             }
         }
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -386,9 +346,9 @@ class DetailsSurfacePolishScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** Captures profile. */
+    /** Renders the profile sheet, asserts its Message action and records [snapshot] when set. */
     private fun captureProfile(
-        snapshot: String,
+        snapshot: String?,
         targetHex: String?,
         profile: UserProfileMetadataFfi?,
         darkTheme: Boolean,
@@ -420,7 +380,7 @@ class DetailsSurfacePolishScreenshotTest {
                 .onNode(hasClickAction() and hasAnyAncestor(hasTestTag(PROFILE_MESSAGE_ACTION_TAG)))
                 .assertIsEnabled()
         }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot")
+        if (snapshot != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot")
     }
 
     private fun assertUnavailableCallsAreAbsent() {

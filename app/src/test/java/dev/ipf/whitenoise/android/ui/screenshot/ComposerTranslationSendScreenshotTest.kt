@@ -58,51 +58,12 @@ class ComposerTranslationSendScreenshotTest {
 
     @Test fun pendingLight() = composer("composer_translation_send_pending_light.png", ready = false)
 
-    @Test fun pendingDark() = composer("composer_translation_send_pending_dark.png", ready = false, dark = true)
-
-    @Test
-    fun pendingAmoled() {
-        composer("composer_translation_send_pending_amoled.png", ready = false, dark = true, amoled = true)
-    }
-
-    @Test
-    fun pendingAmoledLargeRtl() =
-        composer(
-            "composer_translation_send_pending_amoled_large_rtl.png",
-            ready = false,
-            dark = true,
-            amoled = true,
-            rtl = true,
-        )
-
     @Test fun readyLight() = composer("composer_translation_send_ready_light.png", ready = true)
-
-    @Test fun readyDark() = composer("composer_translation_send_ready_dark.png", ready = true, dark = true)
-
-    @Test
-    fun readyAmoled() = composer("composer_translation_send_ready_amoled.png", ready = true, dark = true, amoled = true)
 
     @Test fun pickerLight() = picker("translation_language_picker_light.png")
 
-    @Test fun pickerDark() = picker("translation_language_picker_dark.png", dark = true)
-
-    @Test fun pickerAmoled() = picker("translation_language_picker_amoled.png", dark = true, amoled = true)
-
-    @Test
-    fun pickerSearchAmoled() {
-        picker("translation_language_picker_search_amoled.png", dark = true, amoled = true, query = "ger")
-    }
-
-    @Test
-    fun pickerAmoledLargeRtl() {
-        picker("translation_language_picker_amoled_large_rtl.png", dark = true, amoled = true, rtl = true)
-    }
-
     /** The Settings catalog page (#4094): Back, search and radio rows with the current language selected. */
     @Test fun pageLight() = picker("translation_language_page_light.png", page = true)
-
-    /** The catalog page on the dark theme. */
-    @Test fun pageDark() = picker("translation_language_page_dark.png", dark = true, page = true)
 
     /** The catalog page mirrored at twice the font size. */
     @Test

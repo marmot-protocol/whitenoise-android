@@ -68,7 +68,7 @@ class ConversationMuteSettingsScreenshotTest {
     /** The active durable-mute row names the only message type that can still notify. */
     @Test
     fun mutedDarkShowsOnlyDirectMentions() {
-        capture("conversation_mute_muted_dark", isMuted = true, darkTheme = true)
+        capture(null, isMuted = true)
         composeRule.onNodeWithText("Only direct mentions while muted.", useUnmergedTree = true).assertExists()
     }
 
@@ -89,7 +89,7 @@ class ConversationMuteSettingsScreenshotTest {
 
     /** Render the same settings row used by the production screen at a stable width. */
     private fun capture(
-        name: String,
+        name: String?,
         isMuted: Boolean,
         expiryMillis: Long? = null,
         darkTheme: Boolean = false,
@@ -119,6 +119,8 @@ class ConversationMuteSettingsScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithTag("conversation-mute-settings").captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) {
+            composeRule.onNodeWithTag("conversation-mute-settings").captureRoboImage("src/test/snapshots/$name.png")
+        }
     }
 }

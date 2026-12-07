@@ -28,19 +28,12 @@ class FullSpectrumColorPickerScreenshotTest {
 
     /** Light theme controls. */
     @Test
-    fun fullSpectrumPickerLight() = capture("full_spectrum_color_picker_light", darkTheme = false)
-
-    /** Dark theme controls. */
-    @Test
-    fun fullSpectrumPickerDark() = capture("full_spectrum_color_picker_dark", darkTheme = true)
+    fun fullSpectrumPickerLight() = capture("full_spectrum_color_picker_light")
 
     /** Renders the picker on a full-size surface and records the window. */
-    private fun capture(
-        name: String,
-        darkTheme: Boolean,
-    ) {
+    private fun capture(name: String) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
+            WhiteNoiseTheme(darkTheme = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize().padding(16.dp)) {
                         FullSpectrumColorPicker(

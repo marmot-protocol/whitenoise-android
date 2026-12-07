@@ -31,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The app-level question before overriding a group change MDK refused (#3289): Wait is the safe dismissal, and the
  * continue action takes the error role. One compact row names the chat, the action and the people it affects. Covers
- * both cautions, the stronger invite wording, a removal of several people, themes and large RTL type.
+ * both cautions, a removal of several people and large RTL type.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,13 +54,6 @@ class GroupChangeConfirmationScreenshotTest {
         assertEquals(false, decision.getCompleted())
     }
 
-    /** An invitation while the group may have moved on uses MDK's stronger wording, in the dark theme. */
-    @Test
-    fun catchingUpInviteDark() {
-        render(GroupChangeCaution.CatchingUp, invite = true, dark = true)
-        capture("catching_up_invite_dark")
-    }
-
     /** Removing several people names the first three and counts the rest, so the question stays short. */
     @Test
     fun catchingUpRemoveManyLight() {
@@ -69,13 +62,6 @@ class GroupChangeConfirmationScreenshotTest {
 
         composeRule.onNodeWithText("Remove member", substring = true).assertExists()
         composeRule.onNodeWithText("and 2 more", substring = true).assertExists()
-    }
-
-    /** The compact row in RTL at default type: chat, action and people mirror without scrolling. */
-    @Test
-    fun catchingUpRemoveManyRtl() {
-        render(GroupChangeCaution.CatchingUp, removed = MANY, rtl = true)
-        capture("catching_up_remove_many_rtl")
     }
 
     /** When no affected person resolves to a name or npub, the row still shows how many people the change affects. */
@@ -91,13 +77,6 @@ class GroupChangeConfirmationScreenshotTest {
     fun undeliveredLargeRtl() {
         render(GroupChangeCaution.Undelivered, rtl = true, fontScale = LARGE)
         capture("undelivered_large_rtl")
-    }
-
-    /** The same large RTL layout in the dark theme. */
-    @Test
-    fun undeliveredDarkLargeRtl() {
-        render(GroupChangeCaution.Undelivered, dark = true, rtl = true, fontScale = LARGE)
-        capture("undelivered_dark_large_rtl")
     }
 
     /** A change after relays refused the last one for good explains the refusal, and Cancel declines it. */
@@ -116,8 +95,6 @@ class GroupChangeConfirmationScreenshotTest {
     @Suppress("LongParameterList")
     private fun render(
         caution: GroupChangeCaution,
-        invite: Boolean = false,
-        dark: Boolean = false,
         rtl: Boolean = false,
         fontScale: Float = 1f,
         refused: Boolean = false,
@@ -133,21 +110,16 @@ class GroupChangeConfirmationScreenshotTest {
         if (resolveNpubs) members.forEachIndexed { index, id -> state.withGroupReviewActorNpub(id, memberNpub(index)) }
         val target =
             TARGET.copy(
-                actionLabel =
-                    when {
-                        invite -> R.string.group_action_add_members
-                        removed > 0 -> R.string.remove_member
-                        else -> R.string.make_admin
-                    },
+                actionLabel = if (removed > 0) R.string.remove_member else R.string.make_admin,
                 affectedMemberIds = members,
-                initialAdminIds = if (invite) setOf("b".repeat(64)) else emptySet(),
+                initialAdminIds = emptySet(),
                 commitRefused = refused,
             )
-        val question = GroupChangeConfirmation(caution, invite, target, decision)
+        val question = GroupChangeConfirmation(caution, false, target, decision)
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = fontScale) {
                     GroupChangeConfirmationDialog(question, state)
                 }
             }

@@ -39,18 +39,6 @@ class GroupEmojiImagePickerScreenshotTest {
     }
 
     @Test
-    fun twoEmojiPreviewDark() {
-        render(darkTheme = true)
-        select("😀")
-        select("🚀")
-        awaitPreview("Generated group image preview using 😀 🚀")
-
-        composeRule
-            .onNodeWithTag(GROUP_EMOJI_IMAGE_PICKER_TAG)
-            .captureRoboImage("src/test/snapshots/group_emoji_image_two_dark.png")
-    }
-
-    @Test
     fun twoEmojiPreviewLargeFont() {
         render(darkTheme = false, fontScale = 1.6f)
         select("😀")

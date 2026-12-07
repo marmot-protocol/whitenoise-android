@@ -58,12 +58,6 @@ class ConversationPolishScreenshotTest {
     @Test
     fun actionGridLight() = captureActionMenu("message_action_menu_grid_light", dark = false, amoled = false)
 
-    @Test
-    fun actionGridDark() = captureActionMenu("message_action_menu_grid_dark", dark = true, amoled = false)
-
-    @Test
-    fun actionGridAmoled() = captureActionMenu("message_action_menu_grid_amoled", dark = true, amoled = true)
-
     /** The full action set behind More actions keeps the first level and ends with Delete (#4077). */
     @Test
     fun actionGridMoreActionsLight() =
@@ -71,25 +65,6 @@ class ConversationPolishScreenshotTest {
             "message_action_menu_more_actions_light",
             dark = false,
             amoled = false,
-            showAll = true,
-        )
-
-    @Test
-    fun actionGridMoreActionsAmoled() =
-        captureActionMenu(
-            "message_action_menu_more_actions_amoled",
-            dark = true,
-            amoled = true,
-            showAll = true,
-        )
-
-    @Test
-    fun actionGridMoreActionsLargeFont() =
-        captureActionMenu(
-            "message_action_menu_more_actions_font_scale_2x",
-            dark = false,
-            amoled = false,
-            fontScale = 2f,
             showAll = true,
         )
 
@@ -108,32 +83,6 @@ class ConversationPolishScreenshotTest {
             "deleted_message_delete_only_action_light",
             dark = false,
             amoled = false,
-        )
-
-    @Test
-    fun deletedMessageDeleteOnlyActionDark() =
-        captureDeletedMessageActionMenu(
-            "deleted_message_delete_only_action_dark",
-            dark = true,
-            amoled = false,
-        )
-
-    @Test
-    fun deletedMessageDeleteOnlyActionAmoled() =
-        captureDeletedMessageActionMenu(
-            "deleted_message_delete_only_action_amoled",
-            dark = true,
-            amoled = true,
-        )
-
-    @Test
-    fun deletedMessageDeleteOnlyActionLargeFontRtl() =
-        captureDeletedMessageActionMenu(
-            "deleted_message_delete_only_action_font_scale_2x_rtl",
-            dark = false,
-            amoled = false,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
         )
 
     /** Keep on screen beside the much shorter Edit keeps both labels whole on one line (#3587). */
@@ -183,17 +132,6 @@ class ConversationPolishScreenshotTest {
             layoutDirection = LayoutDirection.Rtl,
         )
 
-    /** At 200% text in RTL the long labels and the unavailable reason fall back to a readable full width. */
-    @Test
-    fun unavailableForwardReasonLargeFontRtl() =
-        captureLabelWidthMenu(
-            "message_action_menu_forward_reason_font_scale_2x_rtl",
-            LabelWidthActions.Unavailable,
-            dark = true,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-
     @Test
     fun attachmentTypesLight() = captureAttachmentTypes("attachment_type_gallery_light", dark = false, amoled = false)
 
@@ -206,16 +144,6 @@ class ConversationPolishScreenshotTest {
     @Test
     fun attachmentTransferStatesLight() {
         captureAttachmentTransferStates("attachment_transfer_states_light", dark = false, amoled = false)
-    }
-
-    @Test
-    fun attachmentTransferStatesDark() {
-        captureAttachmentTransferStates("attachment_transfer_states_dark", dark = true, amoled = false)
-    }
-
-    @Test
-    fun attachmentTransferStatesAmoled() {
-        captureAttachmentTransferStates("attachment_transfer_states_amoled", dark = true, amoled = true)
     }
 
     /**

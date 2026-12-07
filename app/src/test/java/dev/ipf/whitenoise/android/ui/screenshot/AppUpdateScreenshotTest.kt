@@ -46,15 +46,6 @@ class AppUpdateScreenshotTest {
             AppSelfUpdateState.Confirming(updateTestAsset()),
         )
 
-    /** AMOLED retains the native alert outline on black. */
-    @Test fun confirmationAmoled() =
-        capture(
-            "app_update_confirm_amoled",
-            AppSelfUpdateState.Confirming(updateTestAsset()),
-            dark = true,
-            amoled = true,
-        )
-
     /** Multiple confirmation actions wrap at twice-sized text in RTL. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")

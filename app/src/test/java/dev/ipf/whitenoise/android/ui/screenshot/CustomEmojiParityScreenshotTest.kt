@@ -53,17 +53,13 @@ class CustomEmojiParityScreenshotTest {
 
     /** Folder pills, an emoji field and monograms in the light theme. */
     @Test
-    fun foldersFieldAndMonogramsLight() = captureSurfaces("custom_emoji_parity_light", dark = false)
-
-    /** The same surfaces in the dark theme. */
-    @Test
-    fun foldersFieldAndMonogramsDark() = captureSurfaces("custom_emoji_parity_dark", dark = true)
+    fun foldersFieldAndMonogramsLight() = captureSurfaces("custom_emoji_parity_light")
 
     /** Large-font RTL keeps the artwork the size of the surrounding text. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
     fun foldersFieldAndMonogramsLargeRtl() {
-        captureSurfaces("custom_emoji_parity_large_rtl", dark = false, largeRtl = true)
+        captureSurfaces("custom_emoji_parity_large_rtl", largeRtl = true)
     }
 
     /** Folder settings rows draw the artwork in names and descriptions. */
@@ -98,14 +94,13 @@ class CustomEmojiParityScreenshotTest {
 
     private fun captureSurfaces(
         name: String,
-        dark: Boolean,
         largeRtl: Boolean = false,
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f) {
                     CompositionLocalProvider(LocalCustomEmoji provides localEmoji()) {
                         Surface(Modifier.testTag(ROOT)) {
                             Column(

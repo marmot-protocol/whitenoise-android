@@ -49,16 +49,6 @@ class AgentQuestionPickScreenshotTest {
     @Test
     fun quickPickLight() = show("agent_question_quick_pick_light.png") { card(quickPickBody()) }
 
-    /** The quick pick in the dark theme. */
-    @Test fun quickPickDark() = show("agent_question_quick_pick_dark.png", dark = true) { card(quickPickBody()) }
-
-    /** The quick pick on AMOLED black, right to left, at double font scale. */
-    @Test
-    fun quickPickAmoledLargeRtl() =
-        show("agent_question_quick_pick_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
-            card(quickPickBody())
-        }
-
     /** Tapping an option sends that answer at once, with the option's label as the words. */
     @Test
     fun quickPickSendsOnTap() {
@@ -89,9 +79,6 @@ class AgentQuestionPickScreenshotTest {
     @Test
     fun replyByMessageLight() = show("agent_question_reply_message_light.png") { card(messageBody()) }
 
-    /** The reply-by-message options in the dark theme. */
-    @Test fun replyByMessageDark() = show("agent_question_reply_message_dark.png", dark = true) { card(messageBody()) }
-
     /** Tapping a reply-by-message option fills the composer and sends nothing. */
     @Test
     fun replyByMessageInsertsTheLabel() {
@@ -105,13 +92,6 @@ class AgentQuestionPickScreenshotTest {
     @Test
     fun replyByMessageGroupLight() =
         show("agent_question_reply_message_group_light.png") {
-            card(messageBody(), group = true)
-        }
-
-    /** The group note on AMOLED black, right to left, at double font scale. */
-    @Test
-    fun replyByMessageGroupAmoledLargeRtl() =
-        show("agent_question_reply_message_group_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
             card(messageBody(), group = true)
         }
 

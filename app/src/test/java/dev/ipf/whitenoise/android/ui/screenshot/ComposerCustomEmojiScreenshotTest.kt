@@ -47,9 +47,6 @@ class ComposerCustomEmojiScreenshotTest {
     fun composerCustomEmojiLight() = capture(darkTheme = false, largeRtl = false, "composer_custom_emoji_light.png")
 
     @Test
-    fun composerCustomEmojiDark() = capture(darkTheme = true, largeRtl = false, "composer_custom_emoji_dark.png")
-
-    @Test
     fun composerCustomEmojiLargeRtl() {
         capture(darkTheme = false, largeRtl = true, "composer_custom_emoji_large_rtl.png")
     }

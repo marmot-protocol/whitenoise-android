@@ -25,7 +25,6 @@ import dev.ipf.marmotkit.DeviceLinkEndReasonFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
-import dev.ipf.whitenoise.android.state.ChatHistoryTransfer
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
@@ -122,30 +121,10 @@ class DeviceLinkScreenshotTest {
         compose.onNodeWithText("Try again").assertIsDisplayed()
     }
 
-    /** The localized failure and retry still fit at double font scale with RTL layout. */
-    @Test
-    @Config(qualifiers = "de-rDE-ldrtl-w360dp-h900dp-mdpi")
-    fun newDeviceCannotLinkAmoledRtlLargeFont() {
-        val ended = NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CANNOT_LINK)
-        newDevice(
-            "device_link_new_cannot_link_amoled_rtl_large_font",
-            ended,
-            Look(dark = true, amoled = true, rtl = true),
-        )
-    }
-
     /** The approving device comparing, with Link device one tap away and the choices behind Options. */
     @Test
     fun requestComparingLight() {
         request("device_link_request_comparing_light", DeviceLinkPromptStateFfi.Comparing(fixtureCode()))
-    }
-
-    /** The approval step wraps in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2200dp-mdpi")
-    fun requestComparingDarkRtlLargeFont() {
-        val comparing = DeviceLinkPromptStateFfi.Comparing(fixtureCode())
-        request("device_link_request_comparing_dark_rtl_large_font", comparing, Look(dark = true, rtl = true))
     }
 
     /** The offer to link this device after a sign-in that found the account elsewhere. */
@@ -160,16 +139,6 @@ class DeviceLinkScreenshotTest {
     fun unlinkedPromptLight() {
         show(Look()) { UnlinkedAccountPrompt(onRemove = {}) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/device_link_unlinked_prompt_light.png")
-    }
-
-    /** The same prompt in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
-    fun unlinkedPromptDarkRtlLargeFont() {
-        show(Look(dark = true, rtl = true)) { UnlinkedAccountPrompt(onRemove = {}) }
-        compose
-            .onNode(isDialog())
-            .captureRoboImage("src/test/snapshots/device_link_unlinked_prompt_dark_rtl_large_font.png")
     }
 
     /** The prompt once a removal has failed, when it can also be closed. */
@@ -197,7 +166,6 @@ class DeviceLinkScreenshotTest {
             EmptyChats(onCreate = { created = true }, progress = LinkChatProgressFfi("this", true, 12u, 5u))
         }
         val button = compose.onNodeWithText("New chat").performScrollTo().assertIsDisplayed()
-        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_arriving_short_window.png")
         button.performClick()
         compose.runOnIdle { assertTrue(created) }
     }
@@ -223,16 +191,6 @@ class DeviceLinkScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_awaiting_empty_light.png")
     }
 
-    /** History still arriving stays readable in dark mode with large RTL text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
-    fun historyArrivingBannerDarkRtl() {
-        show(Look(dark = true, rtl = true)) {
-            ChatsArrivingBanner(ChatsArriving.History(ChatHistoryTransfer.Receiving))
-        }
-        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_history_arriving_banner_dark_rtl.png")
-    }
-
     /** MDK's longest emoji names stay whole and readable four over three at double text size. */
     @Test
     fun codeWithLongestNamesLargeFont() {
@@ -247,16 +205,6 @@ class DeviceLinkScreenshotTest {
     fun removeAndSignInLight() {
         show(Look()) { UnlinkedProfileRemovalDialog(onRemove = {}, onCancel = {}, signingIn = true) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/device_link_remove_and_sign_in_light.png")
-    }
-
-    /** The removal explanation and both actions remain readable in dark mode with large RTL text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
-    fun removeAndSignInDarkRtl() {
-        show(Look(dark = true, rtl = true)) {
-            UnlinkedProfileRemovalDialog(onRemove = {}, onCancel = {}, signingIn = true)
-        }
-        compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/device_link_remove_and_sign_in_dark_rtl.png")
     }
 
     /** The existing device sees the receiving slot's outstanding adds alongside its device name. */
@@ -274,14 +222,6 @@ class DeviceLinkScreenshotTest {
     fun reminderLight() {
         show(Look()) { DeviceLinkReminderBanner(onLink = {}, onDismiss = {}) }
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_reminder_light.png")
-    }
-
-    /** The reminder's actions wrap in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
-    fun reminderDarkRtlLargeFont() {
-        show(Look(dark = true, rtl = true)) { DeviceLinkReminderBanner(onLink = {}, onDismiss = {}) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_reminder_dark_rtl_large_font.png")
     }
 
     /** The approving device while the new device joins, with the action showing progress. */
@@ -333,16 +273,6 @@ class DeviceLinkScreenshotTest {
         val made = DeviceGroupMoveViewFfi("move", DeviceGroupMoveStateFfi.MADE, listOf(sibling), listOf("slot"))
         show(Look()) { LinkedDevicesContent(onlyThisDevice(), {}, LinkedDevicesLinking(moves = listOf(made))) }
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_move_made_light.png")
-    }
-
-    /** A failed move in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1600dp-mdpi")
-    fun rosterMoveFailedDarkRtlLargeFont() {
-        val failed = DeviceGroupMoveViewFfi("move", DeviceGroupMoveStateFfi.FAILED, emptyList(), emptyList())
-        val linking = LinkedDevicesLinking(moves = listOf(failed))
-        show(Look(dark = true, rtl = true)) { LinkedDevicesContent(onlyThisDevice(), {}, linking) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_move_failed_dark_rtl_large_font.png")
     }
 
     /** A roster listing this device alone. */

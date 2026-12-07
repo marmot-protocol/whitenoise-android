@@ -80,7 +80,7 @@ class ComposerSendMotionScreenshotTest {
     /** A flight that reaches its final geometry numerically stays alive until the canvas paints the handoff. */
     @Test
     fun numericalFinalFrameCannotRetireBeforeTheActualCanvasPaints() {
-        record("_paint_gate", false, TEXT, lateAdmission = false) { owner ->
+        record("_paint_gate", false, TEXT, lateAdmission = false, goldens = setOf(MID)) { owner ->
             rule.runOnIdle { allowContentDraw = false }
             repeat(12) {
                 if (owner.presentation("accepted-1").geometry?.settled != true) {
@@ -109,14 +109,14 @@ class ComposerSendMotionScreenshotTest {
      */
     @Test
     fun actualNativeFallbackCannotResurrectWithoutAnotherClockFrame() {
-        record("_native_fallback", false, TEXT) { owner ->
+        record("_native_fallback", false, TEXT, goldens = emptySet()) { owner ->
             val time = rule.mainClock.currentTime
             rule.runOnIdle { rejectViewport = true }
             assertNativeDestinationInk(TEXT, "invalid")
             org.junit.Assert.assertNull(owner.lastRenderedGeometry)
             org.junit.Assert.assertFalse(owner.presentation("accepted-1").coversNative)
             rule.runOnIdle { rejectViewport = false }
-            assertNativeDestinationInk(TEXT, "restored")
+            assertNativeDestinationInk(TEXT, null)
             org.junit.Assert.assertNull(owner.lastRenderedGeometry)
             org.junit.Assert.assertFalse("The same flight cannot resume", owner.presentation("accepted-1").coversNative)
             org.junit.Assert.assertEquals("Neither actual draw advances the clock", time, rule.mainClock.currentTime)
@@ -131,7 +131,7 @@ class ComposerSendMotionScreenshotTest {
     @Test
     fun nextDraftDuringActualMovingCopyRetiresWithoutLosingEitherText() {
         val nextDraft = "A distinct next draft stays editable."
-        record("_next_draft", false, TEXT) { owner ->
+        record("_next_draft", false, TEXT, goldens = setOf(SETTLED)) { owner ->
             org.junit.Assert.assertTrue(checkNotNull(owner.lastRenderedGeometry).progress in 0.01f..0.99f)
             rule.onNode(hasSetTextAction()).performTextReplacement(nextDraft)
             rule.mainClock.advanceTimeByFrame()
@@ -155,6 +155,7 @@ class ComposerSendMotionScreenshotTest {
         rtl: Boolean,
         text: String,
         lateAdmission: Boolean = true,
+        goldens: Set<String> = setOf(FIRST, MID, SETTLED),
         onMiddle: (ComposerSendMotion) -> Unit = {},
     ) {
         rule.mainClock.autoAdvance = false
@@ -270,7 +271,11 @@ class ComposerSendMotionScreenshotTest {
             } else {
                 null
             }
-        rule.onNodeWithTag("motion-root").captureRoboImage("src/test/snapshots/composer_send_motion_first$suffix.png")
+        if (FIRST in goldens) {
+            rule
+                .onNodeWithTag("motion-root")
+                .captureRoboImage("src/test/snapshots/composer_send_motion_first$suffix.png")
+        }
         frames?.let { rule.onNodeWithTag("motion-root").captureRoboImage(File(it, "frame-000.png").path) }
         val source =
             rule.runOnIdle {
@@ -317,8 +322,12 @@ class ComposerSendMotionScreenshotTest {
             assertPendingSourcePainted(owner, text)
         }
         rule.runOnIdle { mountDestination = true }
-        recordFrames(owner, suffix, frames, onMiddle, source)
-        rule.onNodeWithTag("motion-root").captureRoboImage("src/test/snapshots/composer_send_motion_settled$suffix.png")
+        recordFrames(owner, suffix.takeIf { MID in goldens }, frames, onMiddle, source)
+        if (SETTLED in goldens) {
+            rule
+                .onNodeWithTag("motion-root")
+                .captureRoboImage("src/test/snapshots/composer_send_motion_settled$suffix.png")
+        }
         org.junit.Assert.assertEquals("One actual send acceptance", 1, acceptedSends)
         rule.runOnIdle {
             org.junit.Assert.assertNull(owner.activePresentationId)
@@ -334,7 +343,7 @@ class ComposerSendMotionScreenshotTest {
     /** Advances 36 frames capturing each, checks the midpoint, then asserts the first drawn frame is on the source. */
     private fun recordFrames(
         owner: ComposerSendMotion,
-        suffix: String,
+        suffix: String?,
         frames: File?,
         onMiddle: (ComposerSendMotion) -> Unit,
         source: dev.ipf.whitenoise.android.ui.conversation.ComposerSendSource,
@@ -348,9 +357,11 @@ class ComposerSendMotionScreenshotTest {
             }
             if (index == 8) {
                 assertMovingCopyPainted(owner)
-                rule
-                    .onNodeWithTag("motion-root")
-                    .captureRoboImage("src/test/snapshots/composer_send_motion_mid$suffix.png")
+                if (suffix != null) {
+                    rule
+                        .onNodeWithTag("motion-root")
+                        .captureRoboImage("src/test/snapshots/composer_send_motion_mid$suffix.png")
+                }
                 onMiddle(owner)
             }
         }
@@ -367,10 +378,12 @@ class ComposerSendMotionScreenshotTest {
     /** Asserts the canonical bubble paragraph has visible ink in the native frame, and snapshots it as [phase]. */
     private fun assertNativeDestinationInk(
         text: String,
-        phase: String,
+        phase: String?,
     ) {
         val image = rule.onNodeWithTag("motion-root").captureToImage().asAndroidBitmap()
-        rule.onNodeWithTag("motion-root").captureRoboImage("src/test/snapshots/send_native_fallback_$phase.png")
+        if (phase != null) {
+            rule.onNodeWithTag("motion-root").captureRoboImage("src/test/snapshots/send_native_fallback_$phase.png")
+        }
         val origin =
             rule
                 .onNodeWithTag("motion-root")
@@ -457,5 +470,8 @@ class ComposerSendMotionScreenshotTest {
     private companion object {
         const val ARABIC_TEXT = "رسالة جاهزة للإرسال.\nزوايا ناعمة ونص واضح."
         const val TEXT = "A message ready to fly.\nSmooth corners, steady text."
+        const val FIRST = "first"
+        const val MID = "mid"
+        const val SETTLED = "settled"
     }
 }

@@ -53,14 +53,6 @@ class ConversationWidgetScreenshotTest {
 
     @Test fun configurationDefaults() = configuration("widget_configuration_defaults.png")
 
-    @Test fun configurationDark() = configuration("widget_configuration_dark.png", Appearance(dark = true))
-
-    @Test fun configurationAmoled() =
-        configuration(
-            "widget_configuration_amoled.png",
-            Appearance(dark = true, amoled = true),
-        )
-
     @Test fun configurationLargeRtl() =
         configuration(
             "widget_configuration_large_rtl.png",

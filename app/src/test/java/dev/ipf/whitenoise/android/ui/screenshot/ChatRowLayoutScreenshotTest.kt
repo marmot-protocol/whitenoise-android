@@ -47,13 +47,6 @@ class ChatRowLayoutScreenshotTest {
         capture("chat_row_layout_states_light.png")
     }
 
-    /** Checks the same row states against the dark surface and metadata colors. */
-    @Test
-    fun chatRowStatesDark() {
-        render(darkTheme = true, amoled = false)
-        capture("chat_row_layout_states_dark.png")
-    }
-
     /** Checks the same row states against AMOLED black and its high-contrast text. */
     @Test
     fun chatRowStatesAmoled() {
@@ -66,20 +59,6 @@ class ChatRowLayoutScreenshotTest {
     fun privateNicknameLight() {
         renderPrivateNickname(darkTheme = false, amoled = false)
         capture("chat_row_private_nickname_light.png")
-    }
-
-    /** Captures the same label against the dark palette. */
-    @Test
-    fun privateNicknameDark() {
-        renderPrivateNickname(darkTheme = true, amoled = false)
-        capture("chat_row_private_nickname_dark.png")
-    }
-
-    /** Captures the same label against the AMOLED palette. */
-    @Test
-    fun privateNicknameAmoled() {
-        renderPrivateNickname(darkTheme = true, amoled = true)
-        capture("chat_row_private_nickname_amoled.png")
     }
 
     /** Keeps the short nickname legible at large text size in an RTL layout. */

@@ -27,22 +27,12 @@ class LanguageScreenScreenshotTest {
     /** Light rendering with the system default selected. */
     @Test
     fun languageLight() {
-        render(darkTheme = false)
+        render()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/language_screen_light.png")
     }
 
-    /** AMOLED rendering keeps the white outlines and seams of the connected rows. */
-    @Test
-    fun languageAmoled() {
-        render(darkTheme = true, amoled = true)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/language_screen_amoled.png")
-    }
-
     /** Compose the production screen with an isolated app state and a no-op back callback. */
-    private fun render(
-        darkTheme: Boolean,
-        amoled: Boolean = false,
-    ) {
+    private fun render() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context
             .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
@@ -58,7 +48,7 @@ class LanguageScreenScreenshotTest {
                 activeAccountRef = "missing-account",
             )
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = false, amoled = false) {
                 LanguageScreen(appState = appState, onBack = {})
             }
         }

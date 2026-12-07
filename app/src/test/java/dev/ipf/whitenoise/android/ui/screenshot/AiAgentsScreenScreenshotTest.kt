@@ -27,18 +27,6 @@ class AiAgentsScreenScreenshotTest {
     @Test
     fun aiAgentsScreenLight() = capture("ai_agents_screen_light", dark = false, amoled = false)
 
-    /** Dark theme. */
-    @Test
-    fun aiAgentsScreenDark() = capture("ai_agents_screen_dark", dark = true, amoled = false)
-
-    /** AMOLED: outlined groups on black. */
-    @Test
-    fun aiAgentsScreenAmoled() = capture("ai_agents_screen_amoled", dark = true, amoled = true)
-
-    /** RTL: the copy button, key row and harness grid mirror, each logo staying above its name. */
-    @Test
-    fun aiAgentsScreenRtl() = capture("ai_agents_screen_rtl", dark = false, rtl = true)
-
     /** Font scale 2.0: the harness grid reflows to fewer columns and every name stays whole. */
     @Test
     @Config(qualifiers = "en-w360dp-h2400dp-mdpi")

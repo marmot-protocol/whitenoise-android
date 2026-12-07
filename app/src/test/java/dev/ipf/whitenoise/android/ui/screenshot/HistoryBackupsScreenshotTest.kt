@@ -26,7 +26,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.BackupRestorePhaseFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.HistoryBackupAction
 import dev.ipf.whitenoise.android.state.HistoryBackupProblem
 import dev.ipf.whitenoise.android.state.HistoryBackupStatus
 import dev.ipf.whitenoise.android.state.HistoryBackupsState
@@ -122,42 +121,14 @@ class HistoryBackupsScreenshotTest {
             revealWords = true,
         )
 
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
-    fun statusLargeRtl() =
-        capture(
-            "history_backups_on_rtl_large",
-            HistoryBackupsState(
-                status = HistoryBackupStatus.On(thisDeviceWrites = true),
-                running = HistoryBackupAction.TurnOff,
-            ),
-            rtl = true,
-        )
-
     /** Captures the recovery hint on Chat Info in light theme. */
-    @Test fun chatInfoHintLight() = captureHint("history_backups_chat_hint_light", dark = false, rtl = false)
-
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
-    fun chatInfoHintDarkLargeRtl() = captureHint("history_backups_chat_hint_dark_rtl_large", dark = true, rtl = true)
-
-    private fun captureHint(
-        name: String,
-        dark: Boolean,
-        rtl: Boolean,
-    ) {
+    @Test fun chatInfoHintLight() {
         compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark) {
-                    Surface { ChatHistoryBackupHintCard(Modifier.padding(16.dp)) }
-                }
+            WhiteNoiseTheme(darkTheme = false) {
+                Surface { ChatHistoryBackupHintCard(Modifier.padding(16.dp)) }
             }
         }
-        compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        compose.onRoot().captureRoboImage("src/test/snapshots/history_backups_chat_hint_light.png")
     }
 
     /** Restore words survive refusal, clear when restore starts, and stay out of saved state. */

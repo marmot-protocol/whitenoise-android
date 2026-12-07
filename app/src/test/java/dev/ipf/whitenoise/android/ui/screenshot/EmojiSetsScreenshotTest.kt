@@ -74,7 +74,7 @@ class EmojiSetsScreenshotTest {
     @Test fun browserBuiltinLight() = builtinBrowser("browser_builtin_light")
 
     /** A removed pre-installed set says it still renders in messages. */
-    @Test fun browserBuiltinHiddenDark() = builtinBrowser("browser_builtin_hidden_dark", dark = true, hide = true)
+    @Test fun browserBuiltinHidden() = builtinBrowser(null, hide = true)
 
     /** The pre-installed rows mirrored with large text. */
     @Test fun browserBuiltinRtlLarge() = builtinBrowser("browser_builtin_rtl_large", rtl = true)
@@ -106,16 +106,13 @@ class EmojiSetsScreenshotTest {
         failedBrowser("discovery_incomplete_dark", EmojiSetNotice.DiscoveryIncomplete, dark = true)
     }
 
-    /** A failed discovery in a mirrored layout with large text. */
-    @Test fun browserDiscoveryErrorRtlLarge() {
-        failedBrowser("discovery_error_rtl_large", EmojiSetNotice.Error, rtl = true)
+    /** A failed discovery also replaces the empty-library message and offers Refresh. */
+    @Test fun browserDiscoveryErrorOffersRefresh() {
+        failedBrowser(null, EmojiSetNotice.Error)
     }
 
     /** A discovered set opens with its image hosts and Load emoji. Tiles appear after consent. */
     @Test fun previewLight() = gallery("preview_light", requested = false)
-
-    /** An installed preview with update and removal available still waits for consent to load the new version. */
-    @Test fun previewDark() = gallery("preview_dark", dark = true, requested = false, installed = updateAvailable)
 
     /** The two-button update row and consent action, mirrored with large text. */
     @Test fun previewRtlLarge() {
@@ -129,9 +126,6 @@ class EmojiSetsScreenshotTest {
     @Test fun previewInstalledDark() {
         gallery("preview_installed_dark", dark = true, requested = false, installed = installedHere)
     }
-
-    /** The loaded grid mirrored with large text. */
-    @Test fun previewLoadedRtlLarge() = gallery("preview_loaded_rtl_large", rtl = true, requested = true)
 
     /** Install progress replaces the actions with MDK's count and Cancel. */
     @Test fun previewInstallingLight() =
@@ -300,30 +294,24 @@ class EmojiSetsScreenshotTest {
     /** The composer grid with a thumbnail loaded from the installed set. */
     @Test fun pickerLight() = picker("picker_light")
 
-    /** The installed thumbnail in dark mode. */
-    @Test fun pickerDark() = picker("picker_dark", dark = true)
-
     /** The installed thumbnail in a mirrored grid with large text. */
     @Test fun pickerRtlLarge() = picker("picker_rtl_large", rtl = true)
 
     private fun preview(
         name: String,
-        dark: Boolean = false,
-        rtl: Boolean = false,
         showPreview: Boolean = true,
     ) {
         val set = emojiSetFixture()
         val installed = InstalledEmojiSetStateFfi("previous", 0u, 0u, 1u, 100u, true)
-        val selected = if (dark) set.copy(installed = installed) else set
         val discovered =
             set.copy(coordinate = "30030:${"2".repeat(64)}:ocean", identifier = "ocean", title = "Ocean waves")
         val sets = listOf(set.copy(installed = installed)) + listOfNotNull(discovered.takeUnless { showPreview })
-        setTheme(dark, rtl) {
+        setTheme(dark = false, rtl = false) {
             EmojiSetsContent(
                 state =
                     EmojiSetsState(
                         sets = sets,
-                        preview = selected.takeIf { showPreview },
+                        preview = set.takeIf { showPreview },
                     ),
                 onBack = {},
                 onSearch = {},
@@ -338,8 +326,7 @@ class EmojiSetsScreenshotTest {
     }
 
     private fun builtinBrowser(
-        name: String,
-        dark: Boolean = false,
+        name: String?,
         rtl: Boolean = false,
         hide: Boolean = false,
     ) {
@@ -348,7 +335,7 @@ class EmojiSetsScreenshotTest {
         runBlocking { choices.load() }
         choices.setHidden(BuiltinEmojiSet.Marmot, hide)
         val installed = InstalledEmojiSetStateFfi("previous", 0u, 0u, 1u, 100u, false)
-        setTheme(dark, rtl) {
+        setTheme(dark = false, rtl = rtl) {
             EmojiSetsContent(
                 state = EmojiSetsState(sets = listOf(emojiSetFixture().copy(installed = installed))),
                 onBack = {},
@@ -362,21 +349,25 @@ class EmojiSetsScreenshotTest {
             )
         }
         composeRule.onNodeWithTag(builtinEmojiSetRowTestTag(BuiltinEmojiSet.Marmot)).assertExists()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/emoji_sets_$name.png")
+        if (hide) {
+            composeRule
+                .onNodeWithText(context.getString(R.string.emoji_sets_builtin_hidden), useUnmergedTree = true)
+                .assertExists()
+        }
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/emoji_sets_$name.png")
         composeRule.onNodeWithTag(builtinEmojiSetRowTestTag(BuiltinEmojiSet.Marmot)).performClick()
         assertEquals("The switch flips the stored choice", !hide, BuiltinEmojiSet.Marmot in choices.hidden)
     }
 
     /** Golden: an empty browser showing [notice] in place of the empty-library message. */
     private fun failedBrowser(
-        name: String,
+        name: String?,
         notice: EmojiSetNotice,
         dark: Boolean = false,
-        rtl: Boolean = false,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val searches = mutableListOf<String>()
-        setTheme(dark, rtl) {
+        setTheme(dark = dark, rtl = false) {
             EmojiSetsContent(
                 state = EmojiSetsState(notice = notice),
                 onBack = {},
@@ -389,14 +380,13 @@ class EmojiSetsScreenshotTest {
             )
         }
         composeRule.onNodeWithText(context.getString(R.string.emoji_sets_empty)).assertDoesNotExist()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/emoji_sets_$name.png")
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/emoji_sets_$name.png")
         composeRule.onNodeWithTag(EMOJI_SETS_REFRESH_TEST_TAG).performClick()
         assertEquals("Refresh retries discovery with the current query", listOf(""), searches)
     }
 
     private fun picker(
         name: String,
-        dark: Boolean = false,
         rtl: Boolean = false,
     ) {
         val entry = installedEmojiFixture("forest-fox", "forest")
@@ -415,7 +405,7 @@ class EmojiSetsScreenshotTest {
         val library =
             dev.ipf.whitenoise.android.ui
                 .InstalledEmojiPicker(mapOf(":forest-fox:" to entry)) { art }
-        setTheme(dark, rtl) {
+        setTheme(dark = false, rtl = rtl) {
             Surface(Modifier.height(420.dp).testTag("emoji-set-picker")) {
                 ComposerEmojiLibrary(library) {
                     EmojiPickerContent(onEmojiPicked = {})

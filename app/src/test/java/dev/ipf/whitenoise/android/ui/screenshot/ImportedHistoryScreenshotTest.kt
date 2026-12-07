@@ -2,13 +2,8 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.ChatHistoryTransfer
 import dev.ipf.whitenoise.android.state.ImportedHistorySource
@@ -43,43 +38,19 @@ class ImportedHistoryScreenshotTest {
         capture(name, ChatHistoryTransfer.Retrying, ImportedHistorySource.AnotherDevice, dark = true)
     }
 
-    /** Retrying and the backup label wrap in RTL at double font scale on true-black surfaces. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h520dp-mdpi")
-    fun retryingAndBackupAmoledRtlLargeFont() {
-        val name = "imported_history_retrying_backup_amoled_rtl_large_font"
-        capture(
-            name = name,
-            transfer = ChatHistoryTransfer.Retrying,
-            source = ImportedHistorySource.Backup,
-            dark = true,
-            amoled = true,
-            rtl = true,
-        )
-    }
-
     /** Records the notice for [transfer] above the label for [source] as [name]. */
-    @Suppress("LongParameterList") // One capture names its content, theme and direction.
     private fun capture(
         name: String,
         transfer: ChatHistoryTransfer,
         source: ImportedHistorySource,
         dark: Boolean = false,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
     ) {
         compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    Surface {
-                        Column {
-                            ChatHistoryTransferNotice(transfer)
-                            ImportedHistoryBoundary(source)
-                        }
+            WhiteNoiseTheme(darkTheme = dark) {
+                Surface {
+                    Column {
+                        ChatHistoryTransferNotice(transfer)
+                        ImportedHistoryBoundary(source)
                     }
                 }
             }

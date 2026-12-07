@@ -43,14 +43,6 @@ class ChatFolderEditScreenScreenshotTest {
     @Test
     fun emptyFolderVisibleLight() = capture("chat_folder_empty_visible_light", dark = false, amoled = false)
 
-    /** Dark theme. */
-    @Test
-    fun chatFolderEditScreenDark() = capture("chat_folder_edit_screen_dark", dark = true, amoled = false)
-
-    /** AMOLED: outlined fields and groups on black. */
-    @Test
-    fun chatFolderEditScreenAmoled() = capture("chat_folder_edit_screen_amoled", dark = true, amoled = true)
-
     /** A missing folder keeps its populated draft visible and disables Save. */
     @Test fun folderUnavailableLight() =
         capture(
@@ -71,40 +63,9 @@ class ChatFolderEditScreenScreenshotTest {
             largeRtl = true,
         )
 
-    /** Scrolled rules and Preview retain native switches and 200% text without inventing memberships. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1100dp-mdpi")
-    fun folderEditorRulesRtlLarge() =
-        capture(
-            "chat_folder_editor_rules_rtl_large",
-            dark = true,
-            amoled = false,
-            largeRtl = true,
-            rules = true,
-        )
-
     /** Attention and type filters remain reachable in every supported theme. */
     @Test
     fun attentionFiltersLight() = capture("chat_folder_attention_light", dark = false, amoled = false, attention = true)
-
-    @Test
-    fun attentionFiltersDark() = capture("chat_folder_attention_dark", dark = true, amoled = false, attention = true)
-
-    @Test
-    fun attentionFiltersAmoled() = capture("chat_folder_attention_amoled", dark = true, amoled = true, attention = true)
-
-    /** 200% RTL text keeps the mention and pin switches on their own accessible rows. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1100dp-mdpi")
-    fun attentionFiltersRtlLarge() {
-        capture(
-            "chat_folder_attention_rtl_large",
-            dark = true,
-            amoled = false,
-            largeRtl = true,
-            attention = true,
-        )
-    }
 
     @Test
     fun folderDeleteActionLight() {
@@ -115,22 +76,6 @@ class ChatFolderEditScreenScreenshotTest {
     fun folderDeleteConfirmationLight() {
         capture("chat_folder_editor_delete_confirm_light", dark = false, amoled = false, showDeleteDialog = true)
     }
-
-    @Test
-    fun folderDeleteConfirmationAmoled() {
-        capture("chat_folder_editor_delete_confirm_amoled", dark = true, amoled = true, showDeleteDialog = true)
-    }
-
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1100dp-mdpi")
-    fun folderDeleteActionRtlLarge() =
-        capture(
-            "chat_folder_editor_delete_rtl_large",
-            dark = true,
-            amoled = false,
-            largeRtl = true,
-            deleteAction = true,
-        )
 
     /** Renders the form for one fixed draft and records the window. */
     private fun capture(

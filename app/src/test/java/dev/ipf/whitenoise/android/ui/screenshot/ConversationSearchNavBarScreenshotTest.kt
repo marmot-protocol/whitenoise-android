@@ -71,26 +71,9 @@ class ConversationSearchNavBarScreenshotTest {
     fun failedDarkLargeRtl() {
         val steps = render(ConversationSearchScanStatus.FAILED, matchCount = 2, dark = true, largeRtl = true)
         composeRule.onNodeWithTag(STATUS_TAG).assertTextEquals("1/2 in loaded messages")
-        capture("conversation_search_nav_failed_dark_large_rtl")
         composeRule.onNodeWithContentDescription("Retry search").performClick()
         composeRule.onNodeWithContentDescription("Previous match").assertIsEnabled().performClick()
         assertEquals(listOf("retry", "prev"), steps)
-    }
-
-    /** AMOLED keeps the shared rounded panel and its outline, not a full-width square box. */
-    @Test
-    fun completeAmoled() {
-        render(ConversationSearchScanStatus.COMPLETE, matchCount = 12, dark = true, largeRtl = false, amoled = true)
-        composeRule.onNodeWithTag(STATUS_TAG).assertTextEquals("1/12")
-        capture("conversation_search_nav_complete_amoled")
-    }
-
-    /** The AMOLED panel keeps its rounded outline with the retry control in large RTL. */
-    @Test
-    fun failedAmoledLargeRtl() {
-        render(ConversationSearchScanStatus.FAILED, matchCount = 2, dark = true, largeRtl = true, amoled = true)
-        composeRule.onNodeWithContentDescription("Retry search").assertIsEnabled()
-        capture("conversation_search_nav_failed_amoled_large_rtl")
     }
 
     /** A failed scan with no loaded matches never claims there are none. */

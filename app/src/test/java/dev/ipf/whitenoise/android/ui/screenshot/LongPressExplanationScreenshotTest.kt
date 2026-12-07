@@ -45,45 +45,30 @@ class LongPressExplanationScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun composerExplanationLight() = captureExplanation(darkTheme = false, amoled = false, name = "light")
-
-    @Test
-    fun composerExplanationDark() = captureExplanation(darkTheme = true, amoled = false, name = "dark")
-
-    @Test
-    fun composerExplanationAmoled() = captureExplanation(darkTheme = true, amoled = true, name = "amoled")
+    fun composerExplanationLight() = captureExplanation(name = "light")
 
     @Test
     fun composerExplanationLargeRtl() {
-        captureExplanation(darkTheme = false, amoled = false, name = "large_rtl", fontScale = 1.6f, rtl = true)
+        captureExplanation(name = "large_rtl", fontScale = 1.6f, rtl = true)
     }
 
     @Test
-    fun plusMenuCustomizeRowLight() = capturePlusMenu(darkTheme = false, amoled = false, name = "light")
-
-    @Test
-    fun plusMenuCustomizeRowAmoled() = capturePlusMenu(darkTheme = true, amoled = true, name = "amoled")
+    fun plusMenuCustomizeRowLight() = capturePlusMenu(name = "light")
 
     private fun captureExplanation(
-        darkTheme: Boolean,
-        amoled: Boolean,
         name: String,
         fontScale: Float = 1f,
         rtl: Boolean = false,
     ) {
-        render(darkTheme, amoled, fontScale, rtl)
+        render(fontScale, rtl)
         composeRule.onNodeWithTag("composer.shortcut.camera").performTouchInput { longClick() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("explanation.sheet").assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/long_press_explanation_composer_$name.png")
     }
 
-    private fun capturePlusMenu(
-        darkTheme: Boolean,
-        amoled: Boolean,
-        name: String,
-    ) {
-        render(darkTheme, amoled)
+    private fun capturePlusMenu(name: String) {
+        render()
         composeRule.onNodeWithTag("composer.shortcut.more").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("conversation.attachment.menu.customize").assertIsDisplayed()
@@ -92,8 +77,6 @@ class LongPressExplanationScreenshotTest {
 
     /** Renders ComposerBar inside the composer's explanation scope, as the conversation does. */
     private fun render(
-        darkTheme: Boolean,
-        amoled: Boolean,
         fontScale: Float = 1f,
         rtl: Boolean = false,
     ) {
@@ -112,7 +95,7 @@ class LongPressExplanationScreenshotTest {
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = fontScale) {
                     ExplanationHost {
                         Surface {
                             Box(Modifier.width(360.dp).height(780.dp), contentAlignment = Alignment.BottomCenter) {

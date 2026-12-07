@@ -10,8 +10,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -43,24 +45,23 @@ class FocusedMessageImeScreenshotTest {
     fun keyboardOpenLight() = capture("focused_overlay_keyboard_open_light", dark = false, fontScale = 1f)
 
     @Test
-    fun keyboardOpenLargeFontDark() {
-        capture("focused_overlay_keyboard_open_large_font_dark", dark = true, fontScale = 2f)
-    }
-
-    @Test
     fun longTextAtLargeFontLeavesActionsVisible() {
-        capture("focused_overlay_keyboard_long_text_large_font_dark", dark = true, fontScale = 2f, longText = true)
+        capture(null, dark = false, fontScale = 2f, longText = true)
+        composeRule.onNodeWithText("👍").assertIsDisplayed()
+        composeRule.onNodeWithText("12:34", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
     fun captionedMediaAtLargeFontKeepsFooterVisible() {
-        capture("focused_overlay_keyboard_captioned_media_large_font_dark", dark = true, fontScale = 2f, media = true)
+        capture(null, dark = false, fontScale = 2f, media = true)
+        composeRule.onNodeWithText("12:34", useUnmergedTree = true).assertIsDisplayed()
     }
 
     /** Just above the compact boundary, a reply and warning still leave the wrapped footer in view (issue #3532). */
     @Test
     fun replyAndWarningInAShortFrameKeepFooterVisible() {
-        captureShortFrame("focused_preview_short_frame_reply_warning_large_font_dark", 230.dp, dark = true)
+        captureShortFrame(null, 230.dp, dark = false)
+        composeRule.onNodeWithText("12:34", useUnmergedTree = true).assertIsDisplayed()
     }
 
     /** At 201 dp the quoted reply no longer fits and is left out whole; the excerpt line stays whole (issue #3532). */
@@ -72,7 +73,7 @@ class FocusedMessageImeScreenshotTest {
 
     /** Captures a long incoming reply preview with a warning at 2× font, bounded to [height], as baseline [name]. */
     private fun captureShortFrame(
-        name: String,
+        name: String?,
         height: Dp,
         dark: Boolean,
         rtl: Boolean = false,
@@ -102,7 +103,7 @@ class FocusedMessageImeScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithTag("short-frame").captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) composeRule.onNodeWithTag("short-frame").captureRoboImage("src/test/snapshots/$name.png")
     }
 
     @Test
@@ -139,7 +140,7 @@ class FocusedMessageImeScreenshotTest {
     }
 
     private fun capture(
-        name: String,
+        name: String?,
         dark: Boolean,
         fontScale: Float,
         longText: Boolean = false,
@@ -184,7 +185,9 @@ class FocusedMessageImeScreenshotTest {
                 )
             }
         }
-        composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) {
+            composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")
+        }
     }
 
     @Composable

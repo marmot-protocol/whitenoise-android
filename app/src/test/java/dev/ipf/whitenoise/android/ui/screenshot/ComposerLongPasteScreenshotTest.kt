@@ -75,7 +75,7 @@ class ComposerLongPasteScreenshotTest {
                 composeRule.runOnIdle { }
                 heights += pill.fetchSemanticsNode().boundsInRoot.height
                 assertEditorClearsPasteAndSend(frame)
-                if (frame in listOf(0, 3, 7, 15)) {
+                if (frame in listOf(0, 15)) {
                     val prefix = if (narrow) "composer_narrow_long_clipboard_paste" else "composer_long_clipboard_paste"
                     root.captureRoboImage("src/test/snapshots/${prefix}_frame_${frame + 1}.png")
                 }

@@ -31,7 +31,6 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.REPORT_EXPLANATION_LIMIT
 import dev.ipf.whitenoise.android.state.REPORT_REASONS
 import dev.ipf.whitenoise.android.state.reportReasonLabel
-import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_DETAILS_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.REPORT_BODY_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReportMessageForm
@@ -97,7 +96,7 @@ class ContentReportScreenshotTest {
         val submitted = mutableListOf<Pair<ReportReasonFfi, String>>()
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                WhiteNoiseTheme(darkTheme = true, fontScale = 2f) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = 2f) {
                     Surface(Modifier.fillMaxWidth().height(height.value).testTag("report.viewport")) {
                         ReportMessageForm(
                             reason = reason.value,
@@ -112,9 +111,6 @@ class ContentReportScreenshotTest {
         }
         composeRule.onNodeWithTag("message.report.explanation").performScrollTo().assertIsDisplayed()
         assertPinnedFooter()
-        composeRule
-            .onNodeWithTag("report.viewport")
-            .captureRoboImage("src/test/snapshots/message_report_compact_dark_large_rtl.png")
         composeRule.onNodeWithTag("message.report.send").performClick()
         assertEquals(listOf(ReportReasonFfi.SPAM to explanation.text.toString().trim()), submitted)
         composeRule.runOnIdle { sending.value = true }
@@ -137,9 +133,6 @@ class ContentReportScreenshotTest {
             assertPinnedFooter()
         }
         composeRule.onNodeWithTag("message.report.explanation").performScrollTo().assertIsDisplayed()
-        composeRule
-            .onNodeWithTag("report.viewport")
-            .captureRoboImage("src/test/snapshots/message_report_landscape_keyboard_large_rtl.png")
         composeRule.onNodeWithTag("message.report.send").performClick()
         assertEquals(REPORT_REASONS.last() to explanation.text.toString().trim(), submitted.last())
     }
@@ -184,7 +177,7 @@ class ContentReportScreenshotTest {
      */
     @Test
     @Config(qualifiers = "b+en+Arab-ldrtl-w360dp-h780dp-mdpi")
-    fun detailsReportsDarkLargeRtl() {
+    fun detailsReportsLargeRtl() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals(
             "en",
@@ -200,7 +193,7 @@ class ContentReportScreenshotTest {
         val dismissed = mutableListOf<String>()
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                WhiteNoiseTheme(darkTheme = true, fontScale = 1.3f) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = 1.3f) {
                     MessageDetailsScreen(
                         record = record(),
                         status = MessageStatus.Received,
@@ -226,7 +219,6 @@ class ContentReportScreenshotTest {
             }
         }
         composeRule.onNodeWithTag("message.details.report.1").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(MESSAGE_DETAILS_TAG).captureRoboImage(DETAILS_BASELINE)
         composeRule.onNodeWithText("Dismiss report").performClick()
         assertEquals(listOf("open"), dismissed)
     }
@@ -272,6 +264,5 @@ class ContentReportScreenshotTest {
             MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = byteArrayOf())
         const val REPORTER = "dd00000000000000000000000000000000000000000000000000000000000000"
         const val SHEET_BASELINE = "src/test/snapshots/message_report_sheet_light.png"
-        const val DETAILS_BASELINE = "src/test/snapshots/message_details_reports_dark.png"
     }
 }

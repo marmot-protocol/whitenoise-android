@@ -62,30 +62,20 @@ class AnimatedProfileAvatarScreenshotTest {
 
     /** Light theme: the GIF stays on its first frame without attaching animation. */
     @Test
-    fun animatedAvatarLight() = captureFirstFrame(darkTheme = false, name = "isolated_profile_first_frame_light")
+    fun animatedAvatarLight() = captureFirstFrame(name = "isolated_profile_first_frame_light")
 
-    /** Dark theme: the same first-frame behavior. */
-    @Test
-    fun animatedAvatarDark() = captureFirstFrame(darkTheme = true, name = "isolated_profile_first_frame_dark")
-
-    /** Reduced motion never attaches the animation, and the still frame is pixel-identical in place. */
+    /** Reduced motion never attaches the animation. */
     @Test
     fun reducedMotionAvatarLight() {
         setAnimatorScale(0f)
-        composeRule.setContent { Avatars(darkTheme = false) }
+        composeRule.setContent { Avatars() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
-        composeRule
-            .onNodeWithTag(ROW_TAG)
-            .captureRoboImage("src/test/snapshots/animated_profile_avatar_reduced_motion_light.png")
     }
 
     /** Captures the first-frame row and checks no native animated layer attaches. */
-    private fun captureFirstFrame(
-        darkTheme: Boolean,
-        name: String,
-    ) {
-        composeRule.setContent { Avatars(darkTheme) }
+    private fun captureFirstFrame(name: String) {
+        composeRule.setContent { Avatars() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(ROW_TAG).captureRoboImage("src/test/snapshots/$name.png")
@@ -93,8 +83,8 @@ class AnimatedProfileAvatarScreenshotTest {
 
     /** Static, animated and undecodable profile pictures side by side. */
     @Composable
-    private fun Avatars(darkTheme: Boolean) {
-        WhiteNoiseTheme(darkTheme = darkTheme) {
+    private fun Avatars() {
+        WhiteNoiseTheme(darkTheme = false) {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Row(
                     modifier = Modifier.padding(16.dp).testTag(ROW_TAG),

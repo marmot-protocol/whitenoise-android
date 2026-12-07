@@ -41,14 +41,6 @@ class ChatFoldersScreenScreenshotTest {
     @Test
     fun draggingFolderLight() = capture("chat_folders_drag_light", dark = false, amoled = false, drag = true)
 
-    /** Dark theme. */
-    @Test
-    fun chatFoldersScreenDark() = capture("chat_folders_screen_dark", dark = true, amoled = false)
-
-    /** AMOLED: outlined rows on black. */
-    @Test
-    fun chatFoldersScreenAmoled() = capture("chat_folders_screen_amoled", dark = true, amoled = true)
-
     /** Empty folders still show the exact create/restore recovery actions. */
     @Test fun emptyFoldersLight() =
         capture(

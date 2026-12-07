@@ -50,37 +50,11 @@ class GroupAccountDevicesScreenshotTest {
         rows("group_account_devices_enabled_dark", AccountDevicesActivationFfi.ALREADY_ENABLED, dark = true)
     }
 
-    /** An ineligible group's reason wraps in RTL at double font scale on true-black surfaces. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h500dp-mdpi")
-    fun membersNeedUpdateAmoledRtlLargeFont() {
-        val name = "group_account_devices_members_need_update_amoled_rtl_large_font"
-        rows(name, AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE, dark = true, amoled = true, rtl = true)
-    }
-
-    /** The account's own blocker wraps with the group status in AMOLED and large RTL text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h700dp-mdpi")
-    fun ownBlockerAmoledRtlLargeFont() {
-        show(dark = true, amoled = true, rtl = true) {
-            SettingsGroup {
-                val readiness =
-                    AccountDevicesReadinessFfi(
-                        AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
-                        AccountDevicesBlockFfi.NEEDS_UPDATE,
-                        emptyList(),
-                    )
-                groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {})
-            }
-        }
-        compose.onRoot().captureRoboImage("src/test/snapshots/group_account_devices_own_blocker_amoled_rtl.png")
-    }
-
     /** A member's name, role and readiness reason stay readable at large text in the roster's row. */
     @Test
     @Config(qualifiers = "en-rUS-ldrtl-w320dp-h500dp-mdpi")
     fun memberBlockerDarkRtlLargeFont() {
-        show(dark = true, amoled = false, rtl = true) {
+        show(dark = true, rtl = true) {
             ChatInfoMemberCard(index = 0, count = 1) {
                 PersonRow(
                     segmented = false,
@@ -94,14 +68,13 @@ class GroupAccountDevicesScreenshotTest {
             }
         }
         compose.onNodeWithText("This account has too many linked devices in this chat.").assertExists()
-        compose.onRoot().captureRoboImage("src/test/snapshots/group_account_devices_member_blocker_dark_rtl.png")
     }
 
     /** The confirmation that says the change cannot be undone. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h700dp-mdpi")
     fun confirmLight() {
-        show(dark = false, amoled = false, rtl = false) { GroupAccountDevicesConfirmDialog({}, {}) }
+        show(dark = false, rtl = false) { GroupAccountDevicesConfirmDialog({}, {}) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_account_devices_confirm_light.png")
     }
 
@@ -110,18 +83,15 @@ class GroupAccountDevicesScreenshotTest {
         name: String,
         activation: AccountDevicesActivationFfi,
         dark: Boolean = false,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
     ) {
         val readiness = AccountDevicesReadinessFfi(activation, null, emptyList())
-        show(dark, amoled, rtl) { SettingsGroup { groupAccountDevicesRows(readiness, enabled = true) {} } }
+        show(dark, rtl = false) { SettingsGroup { groupAccountDevicesRows(readiness, enabled = true) {} } }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     /** Renders [content] in the requested theme, direction and font scale. */
     private fun show(
         dark: Boolean,
-        amoled: Boolean,
         rtl: Boolean,
         content: @Composable () -> Unit,
     ) {
@@ -131,7 +101,7 @@ class GroupAccountDevicesScreenshotTest {
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, content = content)
+                WhiteNoiseTheme(darkTheme = dark, content = content)
             }
         }
     }

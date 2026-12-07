@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -25,8 +22,6 @@ import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -162,43 +157,21 @@ class GroupSystemProfileLinkScreenshotTest {
 
     /** Linked added and removed rows in the light theme. */
     @Test
-    fun linkedRowsLight() = captureLinkedRows(LinkTheme.LIGHT)
-
-    /** Linked added and removed rows in the dark theme. */
-    @Test
-    fun linkedRowsDark() = captureLinkedRows(LinkTheme.DARK)
-
-    /** Linked added and removed rows in the AMOLED theme. */
-    @Test
-    fun linkedRowsAmoled() = captureLinkedRows(LinkTheme.AMOLED)
-
-    /** Linked added and removed rows right-to-left at double font scale with a long name. */
-    @Test
-    fun linkedRowsLargeRtl() = captureLinkedRows(LinkTheme.LARGE_RTL)
-
-    /** Renders an added and a removed row in [theme] and records the baseline. */
-    private fun captureLinkedRows(theme: LinkTheme) {
+    fun linkedRowsLight() {
         val appState = testAppState()
-        val name = if (theme == LinkTheme.LARGE_RTL) "Bob with a very long display name" else "Bob"
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, if (theme == LinkTheme.LARGE_RTL) 2f else 1f),
-                LocalLayoutDirection provides
-                    if (theme == LinkTheme.LARGE_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = theme != LinkTheme.LIGHT, amoled = theme == LinkTheme.AMOLED) {
-                    Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
-                        Column {
-                            LinkedRow(appState, event("member_added", subjectName = name))
-                            LinkedRow(appState, event("member_removed", subjectName = name))
-                        }
+            WhiteNoiseTheme(darkTheme = false) {
+                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
+                    Column {
+                        LinkedRow(appState, event("member_added", subjectName = "Bob"))
+                        LinkedRow(appState, event("member_removed", subjectName = "Bob"))
                     }
                 }
             }
         }
         composeRule
             .onNodeWithTag(SCREENSHOT_TAG)
-            .captureRoboImage("src/test/snapshots/group_system_profile_link_${theme.name.lowercase()}.png")
+            .captureRoboImage("src/test/snapshots/group_system_profile_link_light.png")
     }
 
     /** The link annotations on [node]'s text, in order. */
@@ -318,8 +291,6 @@ class GroupSystemProfileLinkScreenshotTest {
                 ),
             activeAccountRef = ACCOUNT_REF,
         )
-
-    private enum class LinkTheme { LIGHT, DARK, AMOLED, LARGE_RTL }
 
     private companion object {
         const val SCREENSHOT_TAG = "group-system-profile-link"

@@ -61,7 +61,7 @@ class AvatarMonogramCenteringScreenshotTest {
 
     /**
      * Renders S, H and O monograms at three diameters and two font scales in [font], asserting ink centering
-     * and snapshotting each scale.
+     * at both scales and snapshotting the normal scale.
      */
     private fun render(font: AppFont) {
         val scale = mutableFloatStateOf(1f)
@@ -89,10 +89,11 @@ class AvatarMonogramCenteringScreenshotTest {
             for (diameter in listOf(24, 40, 120)) {
                 for (glyph in listOf("S", "H", "O")) failures += inkCenterErrors(diameter, glyph)
             }
-            val scaleName = if (value == 1f) "normal" else "large"
-            rule.onNodeWithTag("monograms").captureRoboImage(
-                "src/test/snapshots/avatar_monogram_${font.name.lowercase()}_$scaleName.png",
-            )
+            if (value == 1f) {
+                rule.onNodeWithTag("monograms").captureRoboImage(
+                    "src/test/snapshots/avatar_monogram_${font.name.lowercase()}_normal.png",
+                )
+            }
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }

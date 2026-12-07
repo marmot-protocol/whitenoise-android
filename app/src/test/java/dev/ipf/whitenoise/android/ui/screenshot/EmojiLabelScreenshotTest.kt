@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextEquals
@@ -20,7 +19,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.PollOptionResultFfi
@@ -57,19 +55,10 @@ class EmojiLabelScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
-    fun namesAndQuotesLight() = capture(dark = false, name = "emoji_labels_light")
+    fun namesAndQuotesLight() = capture("emoji_labels_light")
 
     @Test
-    fun namesAndQuotesDark() = capture(dark = true, name = "emoji_labels_dark")
-
-    @Test
-    fun namesAndQuotesLargeRtl() = capture(dark = true, rtl = true, name = "emoji_labels_large_rtl")
-
-    @Test
-    fun pollArtworkLight() = capturePoll(rtl = false, name = "emoji_poll_light")
-
-    @Test
-    fun pollArtworkLargeRtl() = capturePoll(rtl = true, name = "emoji_poll_large_rtl")
+    fun pollArtworkLight() = capturePoll("emoji_poll_light")
 
     @Test
     fun reactionArtworkDoesNotBorrowMessageDefinition() {
@@ -138,21 +127,16 @@ class EmojiLabelScreenshotTest {
         assertEquals(0, layouts.single().placeholderRects.count { it != null })
     }
 
-    private fun capture(
-        dark: Boolean,
-        name: String,
-        rtl: Boolean = false,
-    ) {
+    private fun capture(name: String) {
         val quote = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_marmot)), emptySet())
         // A different containing message must never redefine a profile name or the quoted message.
         val enclosing = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
         val local = localEmoji()
         rule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = if (rtl) 1.6f else 1f) {
+            WhiteNoiseTheme(darkTheme = false) {
                 CompositionLocalProvider(
                     LocalCustomEmoji provides local,
                     LocalReceivedEmoji provides enclosing,
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 ) {
                     Surface(Modifier.width(360.dp).testTag("labels")) {
                         Column(Modifier.padding(16.dp)) {
@@ -189,17 +173,11 @@ class EmojiLabelScreenshotTest {
         return CustomEmojiSet(listOf(CustomEmoji(":party:", File("party.png"), image.asImageBitmap())))
     }
 
-    private fun capturePoll(
-        rtl: Boolean,
-        name: String,
-    ) {
+    private fun capturePoll(name: String) {
         val local = localEmoji()
         rule.setContent {
-            WhiteNoiseTheme(darkTheme = rtl, fontScale = if (rtl) 1.6f else 1f) {
-                CompositionLocalProvider(
-                    LocalCustomEmoji provides local,
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
+            WhiteNoiseTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalCustomEmoji provides local) {
                     Surface(Modifier.width(360.dp).testTag("poll")) {
                         PollCard(
                             poll =

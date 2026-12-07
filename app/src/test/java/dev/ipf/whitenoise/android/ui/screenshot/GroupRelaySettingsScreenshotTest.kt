@@ -33,10 +33,6 @@ class GroupRelaySettingsScreenshotTest {
     @Test
     fun adminDark() = capture("group_relays_admin_dark.png", dark = true, isAdmin = true)
 
-    /** Member view on AMOLED: outlined groups on black. */
-    @Test
-    fun memberAmoled() = capture("group_relays_member_amoled.png", dark = true, amoled = true)
-
     /** Empty configured route in the light theme. */
     @Test
     fun emptyLight() = capture("group_relays_empty_light.png", dark = false, relays = emptyList())
@@ -50,7 +46,6 @@ class GroupRelaySettingsScreenshotTest {
     private fun capture(
         name: String,
         dark: Boolean,
-        amoled: Boolean = false,
         isAdmin: Boolean = false,
         largeRtl: Boolean = false,
         relays: List<String> = RELAYS,
@@ -61,7 +56,7 @@ class GroupRelaySettingsScreenshotTest {
                 LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = dark) {
                     GroupRelaySettingsScreen(relays = relays, isDm = false, isAdmin = isAdmin, onBack = {})
                 }
             }

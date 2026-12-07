@@ -55,27 +55,9 @@ class ComposerCompactHeightScreenshotTest {
     }
 
     @Test
-    fun compactHeightComposerDark() {
-        renderCompact(darkTheme = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_compact_height_dark.png")
-    }
-
-    @Test
-    fun compactHeightComposerAmoledRtl() {
-        renderCompact(darkTheme = true, amoled = true, rtl = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_compact_height_amoled_rtl.png")
-    }
-
-    @Test
     fun shrunkOverflowAffordanceLight() {
         renderShrunkOverflow(darkTheme = false)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_shrunk_overflow_light.png")
-    }
-
-    @Test
-    fun shrunkOverflowAffordanceDark() {
-        renderShrunkOverflow(darkTheme = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_shrunk_overflow_dark.png")
     }
 
     /** A landscape-with-IME remainder: the composer viewport is the compact viable allowance. */

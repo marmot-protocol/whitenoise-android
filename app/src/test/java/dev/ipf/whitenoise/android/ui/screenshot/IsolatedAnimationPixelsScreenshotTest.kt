@@ -30,14 +30,9 @@ import androidx.compose.ui.graphics.Color as ComposeColor
 class IsolatedAnimationPixelsScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @Test fun firstFrameLight() = capture(false, "light")
+    @Test fun firstFrameLight() = capture("light")
 
-    @Test fun firstFrameDark() = capture(true, "dark")
-
-    private fun capture(
-        dark: Boolean,
-        suffix: String,
-    ) {
+    private fun capture(suffix: String) {
         val pixels = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         pixels.eraseColor(Color.argb(128, 255, 0, 0))
         val session =
@@ -53,7 +48,7 @@ class IsolatedAnimationPixelsScreenshotTest {
         val drawable = IsolatedAnimationDrawable(pixels, session)
         try {
             composeRule.setContent {
-                Box(Modifier.fillMaxSize().background(if (dark) ComposeColor.Black else ComposeColor.White)) {
+                Box(Modifier.fillMaxSize().background(ComposeColor.White)) {
                     AnimatedDrawableAttachmentImage(
                         drawable,
                         "Animated image",

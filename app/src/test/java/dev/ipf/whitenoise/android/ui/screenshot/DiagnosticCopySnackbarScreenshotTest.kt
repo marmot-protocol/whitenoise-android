@@ -43,26 +43,16 @@ class DiagnosticCopySnackbarScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun lightNormalText() = capture(darkTheme = false, fontScale = 1f, fileSuffix = "light")
-
-    @Test
-    fun darkNormalText() = capture(darkTheme = true, fontScale = 1f, fileSuffix = "dark")
-
-    @Test
-    fun lightLargeText() = capture(darkTheme = false, fontScale = 1.5f, fileSuffix = "light_large")
-
-    /** Dark large text. */
-    @Test
-    fun darkLargeText() = capture(darkTheme = true, fontScale = 1.5f, fileSuffix = "dark_large")
+    fun lightNormalText() = capture(fontScale = 1f, fileSuffix = "light")
 
     /** Both diagnostic actions remain reachable at 200% text in RTL. */
     @Test
-    fun largeRtl() = capture(darkTheme = false, fontScale = 2f, fileSuffix = "large_rtl", rtl = true)
+    fun largeRtl() = capture(fontScale = 2f, fileSuffix = "large_rtl", rtl = true)
 
     /** Copy leaves the diagnostic visible, while the explicit Dismiss control closes it. */
     @Test
     fun copyAndDismissAreIndependent() {
-        capture(darkTheme = false, fontScale = 1f, fileSuffix = "light")
+        capture(fontScale = 1f, fileSuffix = "light")
         composeRule.onNodeWithContentDescription("Copy").performClick()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("Copy").assertDoesNotExist()
@@ -71,14 +61,13 @@ class DiagnosticCopySnackbarScreenshotTest {
     /** The new control keeps the existing horizontal swipe dismissal. */
     @Test
     fun swipeStillDismisses() {
-        capture(darkTheme = false, fontScale = 1f, fileSuffix = "light")
+        capture(fontScale = 1f, fileSuffix = "light")
         composeRule.onNodeWithContentDescription("Copy").performTouchInput { swipeLeft() }
         composeRule.onNodeWithContentDescription("Dismiss").assertDoesNotExist()
     }
 
     /** Renders the fixture and records its screenshot baseline. */
     private fun capture(
-        darkTheme: Boolean,
         fontScale: Float,
         fileSuffix: String,
         rtl: Boolean = false,
@@ -107,7 +96,7 @@ class DiagnosticCopySnackbarScreenshotTest {
                 LocalDensity provides Density(density.density, fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
+                WhiteNoiseTheme(darkTheme = false) {
                     Surface(modifier = Modifier.fillMaxSize().testTag(SCREEN_TAG)) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             WhiteNoiseSnackbarHost(

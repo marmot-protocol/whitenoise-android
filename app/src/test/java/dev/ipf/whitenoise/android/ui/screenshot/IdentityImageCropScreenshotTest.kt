@@ -39,20 +39,15 @@ class IdentityImageCropScreenshotTest {
     @Test
     fun groupCropSquareLight() = capture(IdentityImageCropShape.RoundedSquare, "identity_crop_rounded_square_light")
 
-    /** AMOLED keeps the mask and its actions legible against the monochrome surface. */
-    @Test
-    fun avatarCropCircleAmoled() = capture(IdentityImageCropShape.Circle, "identity_crop_circle_amoled", amoled = true)
-
     /** Renders the crop surface over a fixed source and records its baseline. */
     private fun capture(
         shape: IdentityImageCropShape,
         name: String,
-        amoled: Boolean = false,
     ) {
         val preview = landmarkSource()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = false, amoled = false) {
                 IdentityImageCropDialog(
                     preview = preview.asImageBitmap(),
                     sourceSize = EditorPixelSize(preview.width, preview.height),

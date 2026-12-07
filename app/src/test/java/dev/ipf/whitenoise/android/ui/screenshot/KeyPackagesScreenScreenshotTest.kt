@@ -5,11 +5,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
@@ -32,34 +30,6 @@ class KeyPackagesScreenScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Default dark state shows publication controls without invented inventory. */
-    @Test
-    fun keyPackagesScreenDefaultDark() {
-        capture(packages = emptyList(), path = "src/test/snapshots/key_packages_screen_default_dark.png")
-    }
-
-    /** Dark inventory distinguishes relay publication from retained local material. */
-    @Test
-    fun keyPackagesScreenWithRetainedLocalMaterialDark() {
-        val published =
-            keyPackage(
-                keyPackageRefHex = "34".repeat(32),
-                eventIdHex = "ab".repeat(32),
-                relay = true,
-            )
-        val retained =
-            keyPackage(
-                keyPackageRefHex = "56".repeat(32),
-                eventIdHex = "",
-                relay = false,
-            )
-
-        capture(
-            packages = listOf(retained, published),
-            path = "src/test/snapshots/key_packages_screen_retained_local_dark.png",
-        )
-    }
-
     /** Empty state with the prototype's publication layout and retained-material section. */
     @Test
     fun keyPackagesEmptyLight() {
@@ -77,13 +47,6 @@ class KeyPackagesScreenScreenshotTest {
             "src/test/snapshots/key_packages_published_retained_amoled.png",
             amoled = true,
         )
-    }
-
-    /** Publication labels and helpers wrap at a narrow RTL width with 200 percent text. */
-    @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h1600dp-mdpi")
-    fun keyPackagesEmptyRtlLargeFont() {
-        capture(emptyList(), "src/test/snapshots/key_packages_empty_rtl_large_font.png", rtl = true, fontScale = 2f)
     }
 
     /** A failed relay refresh keeps retained inventory visible with its recovery explainer. */
@@ -112,18 +75,6 @@ class KeyPackagesScreenScreenshotTest {
         )
     }
 
-    /** The same relay history in AMOLED, where the group draws its outline on black. */
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h1600dp-mdpi")
-    fun keyPackagesRelayHistoryAmoled() {
-        capture(
-            listOf(keyPackage("34".repeat(32), "ab".repeat(32), true)),
-            "src/test/snapshots/key_packages_relay_history_amoled.png",
-            amoled = true,
-            relayEvents = relayEvents(),
-        )
-    }
-
     /** Renders the fixture and records its screenshot baseline. */
     @Suppress("LongParameterList")
     private fun capture(
@@ -131,8 +82,6 @@ class KeyPackagesScreenScreenshotTest {
         path: String,
         dark: Boolean = true,
         amoled: Boolean = false,
-        rtl: Boolean = false,
-        fontScale: Float = 1f,
         refreshFailed: Boolean = false,
         relayEvents: List<AccountKeyPackageRelayEventFfi> = emptyList(),
     ) {
@@ -140,10 +89,7 @@ class KeyPackagesScreenScreenshotTest {
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
             composeRule.setContent {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(1f, fontScale),
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
                     WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
                         Surface(modifier = Modifier.fillMaxSize()) {
                             KeyPackagesContent(

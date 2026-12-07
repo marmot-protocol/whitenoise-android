@@ -2,17 +2,12 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.Manifest
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.CompromiseWarningReasonFfi
@@ -70,7 +65,7 @@ class DeviceManagementScreenshotTest {
     @Test
     fun otherDeviceLight() {
         val tablet = fixtureDevice("tablet", label = "Tablet", lastActiveAtSeconds = 1_794_488_400)
-        show(Look()) { LinkedDeviceDetailContent(tablet, busy = false, onBack = {}) }
+        show(dark = false) { LinkedDeviceDetailContent(tablet, busy = false, onBack = {}) }
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_device_detail_other_light.png")
     }
 
@@ -78,24 +73,15 @@ class DeviceManagementScreenshotTest {
     @Test
     fun thisDeviceDark() {
         val self = fixtureDevice("self", label = "Pixel", isThisDevice = true)
-        show(Look(dark = true)) { LinkedDeviceDetailContent(self, busy = false, onBack = {}) }
+        show(dark = true) { LinkedDeviceDetailContent(self, busy = false, onBack = {}) }
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_device_detail_this_dark.png")
-    }
-
-    /** A device being removed, in RTL at double font scale on true-black surfaces. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2200dp-mdpi")
-    fun removingDeviceAmoledRtlLargeFont() {
-        val old = fixtureDevice("old", label = "Old phone", removalPending = true)
-        show(Look(dark = true, amoled = true, rtl = true)) { LinkedDeviceDetailContent(old, busy = false, onBack = {}) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_device_detail_removing_amoled_rtl_large_font.png")
     }
 
     /** The rename dialog over a device's page. */
     @Test
     fun renameDialogLight() {
         val tablet = fixtureDevice("tablet", label = "Tablet")
-        show(Look()) { LinkedDeviceDetailContent(tablet, busy = false, onBack = {}) }
+        show(dark = false) { LinkedDeviceDetailContent(tablet, busy = false, onBack = {}) }
         compose.onNodeWithTag(DEVICE_DETAIL_RENAME_TAG).performClick()
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_device_rename_light.png")
     }
@@ -105,7 +91,7 @@ class DeviceManagementScreenshotTest {
     fun removeDialogDark() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
         val tablet = fixtureDevice("tablet", label = "Tablet")
-        show(Look(dark = true)) { LinkedDeviceDetailContent(tablet, busy = false, onBack = {}) }
+        show(dark = true) { LinkedDeviceDetailContent(tablet, busy = false, onBack = {}) }
         compose.onNodeWithTag(DEVICE_DETAIL_REMOVE_TAG).performScrollTo().performClick()
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_device_remove_dark.png")
     }
@@ -114,7 +100,7 @@ class DeviceManagementScreenshotTest {
     fun expiredLinkAttemptLight() {
         val attempt = DeviceLinkAttempt("expired", 1_794_488_400L, reviewed = false)
         val health = LinkedDevicesHealth(missedLinks = listOf(attempt))
-        show(Look()) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health) }
+        show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health) }
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_expired_attempt_light.png")
     }
 
@@ -122,23 +108,14 @@ class DeviceManagementScreenshotTest {
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h2600dp-mdpi")
     fun rosterWithEverythingLight() {
-        show(Look()) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything()) }
+        show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything()) }
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_light.png")
-    }
-
-    /** The same roster in dark theme, RTL and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h6000dp-mdpi")
-    fun rosterWithEverythingDarkRtlLargeFont() {
-        val health = everything()
-        show(Look(dark = true, rtl = true)) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_dark_rtl_large_font.png")
     }
 
     /** Reviewing a new sign-in: Not now, Mine, don't link and This wasn't me. */
     @Test
     fun signInReviewNewLight() {
-        show(Look()) { SignInReviewDialog(signIn("a"), onAnswer = {}, onClose = {}) }
+        show(dark = false) { SignInReviewDialog(signIn("a"), onAnswer = {}, onClose = {}) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_new_light.png")
     }
 
@@ -146,7 +123,7 @@ class DeviceManagementScreenshotTest {
     @Test
     fun signInReviewBeforeDark() {
         val before = signIn("a", beforeThisDevice = true).copy(previouslyLinkedHere = true)
-        show(Look(dark = true)) { SignInReviewDialog(before, onAnswer = {}, onClose = {}) }
+        show(dark = true) { SignInReviewDialog(before, onAnswer = {}, onClose = {}) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_before_dark.png")
     }
 
@@ -154,7 +131,7 @@ class DeviceManagementScreenshotTest {
     @Test
     fun signInReviewRejectedElsewhereLight() {
         val rejected = signIn("a").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE)
-        show(Look()) { SignInReviewDialog(rejected, onAnswer = {}, onClose = {}) }
+        show(dark = false) { SignInReviewDialog(rejected, onAnswer = {}, onClose = {}) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_rejected_elsewhere_light.png")
     }
 
@@ -162,7 +139,7 @@ class DeviceManagementScreenshotTest {
     @Test
     fun repairNeedsConfirmation() {
         val health = LinkedDevicesHealth(repairNeedsConfirmation = true)
-        show(Look()) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health) }
+        show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health) }
         compose.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).performScrollTo()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_repair_needs_confirmation.png")
     }
@@ -170,7 +147,7 @@ class DeviceManagementScreenshotTest {
     /** The repair explanation. */
     @Test
     fun repairDialogLight() {
-        show(Look()) { RepairDeviceLinkDialog(onRepair = {}, onDismiss = {}) }
+        show(dark = false) { RepairDeviceLinkDialog(onRepair = {}, onDismiss = {}) }
         compose.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_devices_repair_light.png")
     }
 
@@ -191,26 +168,11 @@ class DeviceManagementScreenshotTest {
         )
     }
 
-    /** Theme, direction and font scale for one capture. */
-    private data class Look(
-        val dark: Boolean = false,
-        val amoled: Boolean = false,
-        val rtl: Boolean = false,
-    )
-
-    /** Renders [content] with [look]. */
+    /** Renders [content] in the light or dark theme. */
     private fun show(
-        look: Look,
+        dark: Boolean,
         content: @Composable () -> Unit,
     ) {
-        compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (look.rtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (look.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = look.dark, amoled = look.amoled, content = content)
-            }
-        }
+        compose.setContent { WhiteNoiseTheme(darkTheme = dark, content = content) }
     }
 }

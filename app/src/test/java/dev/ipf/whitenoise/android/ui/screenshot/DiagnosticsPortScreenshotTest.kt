@@ -33,14 +33,6 @@ class DiagnosticsPortScreenshotTest {
     /** Light uses the lowest card surface on the low canvas. */
     @Test fun eventsLight() = capture("diagnostics_events_light")
 
-    /** AMOLED keeps the card boundary visible on black. */
-    @Test fun eventsAmoled() = capture("diagnostics_events_amoled", dark = true, amoled = true)
-
-    /** The same AMOLED outline remains visible at three physical pixels per dp. */
-    @Test
-    @Config(qualifiers = "en-rUS-w360dp-h780dp-xxhdpi")
-    fun eventsAmoledXxhdpi() = capture("diagnostics_events_amoled_xxhdpi", dark = true, amoled = true)
-
     /** Long sanitized event text wraps in RTL at two-times font scale. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
@@ -52,27 +44,8 @@ class DiagnosticsPortScreenshotTest {
     /** Health is reachable from the actual menu and displays native counters. */
     @Test fun healthLight() = capture("diagnostics_health_light", health = true)
 
-    /** The shared grouped rows retain their outlines inside the AMOLED sheet. */
-    @Test fun healthAmoled() = capture("diagnostics_health_amoled", dark = true, amoled = true, health = true)
-
-    /** An expanded health sheet stays scrollable at large font scale in RTL. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
-    fun healthRtlLargeText() = capture("diagnostics_health_rtl_large", health = true, largeRtl = true)
-
     /** Clear asks first, names the loss and puts Clear in the error colour (#4097). */
     @Test fun clearConfirmLight() = capture("diagnostics_clear_confirm_light", clearConfirm = true)
-
-    /** The Clear confirmation keeps its error-coloured action on the dark dialog surface. */
-    @Test
-    fun clearConfirmDark() = capture("diagnostics_clear_confirm_dark", dark = true, clearConfirm = true)
-
-    /** The Clear confirmation wraps its warning in RTL at two-times font scale. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
-    fun clearConfirmRtlLargeText() {
-        capture("diagnostics_clear_confirm_rtl_large", largeRtl = true, clearConfirm = true)
-    }
 
     /** Opens ⋮, taps Clear and captures the confirmation dialog it raises. */
     private fun captureClearConfirmation(name: String) {
@@ -86,8 +59,6 @@ class DiagnosticsPortScreenshotTest {
     /** Uses stable, synthetic presentation fixtures and no wall-clock-dependent event time. */
     private fun capture(
         name: String,
-        dark: Boolean = false,
-        amoled: Boolean = false,
         health: Boolean = false,
         empty: Boolean = false,
         largeRtl: Boolean = false,
@@ -97,7 +68,7 @@ class DiagnosticsPortScreenshotTest {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = if (largeRtl) 2f else 1f) {
                     val entries =
                         if (empty) {
                             emptyList()

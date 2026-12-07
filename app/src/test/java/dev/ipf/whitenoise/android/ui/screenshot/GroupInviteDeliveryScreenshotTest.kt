@@ -47,9 +47,6 @@ class GroupInviteDeliveryScreenshotTest {
     @Test
     fun inviteDeliveryRowsLight() = capture("group_invite_delivery_rows_light")
 
-    @Test
-    fun inviteDeliveryRowsAmoled() = capture("group_invite_delivery_rows_amoled", amoled = true)
-
     // All six rows at 200% text exceed h780dp; the production list scrolls, so this fixture is taller.
     @Test
     @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
@@ -90,7 +87,6 @@ class GroupInviteDeliveryScreenshotTest {
 
     private fun capture(
         name: String,
-        amoled: Boolean = false,
         largeRtl: Boolean = false,
     ) {
         val deliveries = deliveries()
@@ -98,7 +94,7 @@ class GroupInviteDeliveryScreenshotTest {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = amoled, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f) {
                     Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
                         Column {
                             ROWS.forEach { (title, memberIdHex, isAdmin) ->

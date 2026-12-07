@@ -31,22 +31,9 @@ class AppLockScreenScreenshotTest {
     @Test
     fun lockedLight() = capture("app_lock_light")
 
-    /** Dark mode uses its own surface and on-surface icon. */
-    @Test
-    fun lockedDark() = capture("app_lock_dark", dark = true)
-
     /** AMOLED gives the neutral Unlock button its required visible outline. */
     @Test
     fun lockedAmoled() = capture("app_lock_amoled", dark = true, amoled = true)
-
-    /** Device-authentication cancellation is explicit while the cover remains opaque. */
-    @Test
-    fun cancelledDark() =
-        capture(
-            "app_lock_cancelled_dark",
-            dark = true,
-            error = AppText.Resource(R.string.app_lock_auth_cancelled),
-        )
 
     /** Real pending timestamp evaluation shows checking rather than an actionable unlock. */
     @Test

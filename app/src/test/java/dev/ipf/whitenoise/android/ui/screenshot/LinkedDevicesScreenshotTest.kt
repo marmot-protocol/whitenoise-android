@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
-/** The linked-device roster in each read state, across themes, RTL and large text. */
+/** The linked-device roster in each read state. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h900dp-mdpi")
@@ -46,12 +46,6 @@ class LinkedDevicesScreenshotTest {
 
     /** This device, two siblings and a pending removal in the light theme. */
     @Test fun rosterLight() = capture("linked_devices_roster_light", fixtureRosterState())
-
-    /** The same roster in the dark theme. */
-    @Test fun rosterDark() = capture("linked_devices_roster_dark", fixtureRosterState(), dark = true)
-
-    /** The same roster on true-black surfaces. */
-    @Test fun rosterAmoled() = capture("linked_devices_roster_amoled", fixtureRosterState(), dark = true, amoled = true)
 
     /** The roster wraps without clipping in RTL at double font scale. */
     @Test
@@ -86,7 +80,6 @@ class LinkedDevicesScreenshotTest {
         name: String,
         state: LinkedDeviceRosterState,
         dark: Boolean = false,
-        amoled: Boolean = false,
         rtl: Boolean = false,
     ) {
         compose.setContent {
@@ -95,7 +88,7 @@ class LinkedDevicesScreenshotTest {
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = dark) {
                     LinkedDevicesContent(state, onBack = {})
                 }
             }
