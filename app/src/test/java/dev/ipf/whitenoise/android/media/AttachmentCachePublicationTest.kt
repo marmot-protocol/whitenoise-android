@@ -223,7 +223,10 @@ class AttachmentCachePublicationTest {
                 }
             assertTrue(renameEntered.await(5, TimeUnit.SECONDS))
 
-            val unrelatedPermit = executor.submit<AttachmentCachePublication.Permit?> { AttachmentCachePublication.capturePermit(unrelatedKey) }
+            val unrelatedPermit =
+                executor.submit<AttachmentCachePublication.Permit?> {
+                    AttachmentCachePublication.capturePermit(unrelatedKey)
+                }
             assertNotNull(unrelatedPermit.get(1, TimeUnit.SECONDS))
 
             releaseRename.countDown()
@@ -269,7 +272,10 @@ class AttachmentCachePublicationTest {
                 }
             assertTrue(waitUntilBlocked(waiterThread))
 
-            val unrelatedPermit = executor.submit<AttachmentCachePublication.Permit?> { AttachmentCachePublication.capturePermit(unrelatedKey) }
+            val unrelatedPermit =
+                executor.submit<AttachmentCachePublication.Permit?> {
+                    AttachmentCachePublication.capturePermit(unrelatedKey)
+                }
             assertNotNull(unrelatedPermit.get(2, TimeUnit.SECONDS))
 
             releaseRename.countDown()
@@ -311,7 +317,10 @@ class AttachmentCachePublicationTest {
                 }
             assertTrue(deleteEntered.await(5, TimeUnit.SECONDS))
 
-            val unrelatedPermit = executor.submit<AttachmentCachePublication.Permit?> { AttachmentCachePublication.capturePermit(unrelatedKey) }
+            val unrelatedPermit =
+                executor.submit<AttachmentCachePublication.Permit?> {
+                    AttachmentCachePublication.capturePermit(unrelatedKey)
+                }
             assertNotNull(unrelatedPermit.get(1, TimeUnit.SECONDS))
 
             releaseDelete.countDown()

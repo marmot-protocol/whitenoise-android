@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("LargeClass") // Relay and grouped prompt lifecycle scenarios share one process-wide coordinator fixture.
 class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
     @Test
     fun staleResultCannotSatisfyGetPublicKey() {
@@ -156,7 +157,11 @@ class AmberActivityCoordinatorTest : AmberCoordinatorTestBase() {
         val component = ComponentName("com.modern.signer", "SignerActivity")
         val chooserResult =
             ChooserResult::class.java
-                .getDeclaredConstructor(Int::class.javaPrimitiveType, ComponentName::class.java, Boolean::class.javaPrimitiveType)
+                .getDeclaredConstructor(
+                    Int::class.javaPrimitiveType,
+                    ComponentName::class.java,
+                    Boolean::class.javaPrimitiveType,
+                )
                 .apply { isAccessible = true }
                 .newInstance(ChooserResult.CHOOSER_RESULT_SELECTED_COMPONENT, component, false)
         AmberSignerChoiceReceiver().onReceive(

@@ -85,7 +85,11 @@ internal class DiskByteCacheTest : DiskByteCacheTestBase() {
 
         val stored = dir.listFiles()!!.single { it.name.endsWith(".enc") }.readBytes()
         assertFalse("decrypted media must not be persisted verbatim", stored.contentEquals(payload))
-        assertEquals("AES-GCM envelope stores a 6-byte header, metadata auth, and payload IV/tag", payload.size + 62, stored.size)
+        assertEquals(
+            "AES-GCM envelope stores a 6-byte header, metadata auth, and payload IV/tag",
+            payload.size + 62,
+            stored.size,
+        )
     }
 
     @Test

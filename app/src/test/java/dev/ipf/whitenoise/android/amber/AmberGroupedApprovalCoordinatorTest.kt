@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** Grouped (batched) Amber approval sessions: admission, correlation, cancellation and timeouts. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("LargeClass") // Grouped prompt lifecycle scenarios share one process-wide coordinator fixture.
 class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
     /** A simultaneous cold burst opens Amber once, then merges every remaining request exactly once. */
     @Test

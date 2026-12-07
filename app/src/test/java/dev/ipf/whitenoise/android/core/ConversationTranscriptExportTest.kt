@@ -448,7 +448,8 @@ class ConversationTranscriptExportTest {
                 version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
                 mediaFormat = "encrypted-media-v1",
                 allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
+                defaultBlobEndpoints =
+                    listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
             ),
         archived = false,
         pendingConfirmation = false,
@@ -473,7 +474,8 @@ class ConversationTranscriptExportTest {
         kind: ULong = 9uL,
         tags: List<MessageTagFfi> = emptyList(),
         timelineAt: ULong,
-        reactions: TimelineReactionSummaryFfi = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
+        reactions: TimelineReactionSummaryFfi =
+            TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
         groupSystem: GroupSystemEventFfi? = null,
     ) = TimelineMessageRecordFfi(
         agentItem = null,

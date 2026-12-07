@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = android.app.Application::class, shadows = [BorrowedDescriptorStatShadow::class])
+@Suppress("LargeClass") // Automatic-lane regressions share one exact process/descriptor lifetime fixture.
 internal class AutomaticMediaBindingRecoveryTest : AutomaticMediaBindingTestBase() {
     /** Automatic Media Owner Survives Reset Until Its Exact Worker Dies. */
     @Test

@@ -176,7 +176,8 @@ class DmFrameDiagnosticBoundaryTest {
 
     /** Spins until [thread] parks or ends, so a pending latch afterwards proves a held lock rather than scheduling. */
     private fun awaitParkedOrDone(thread: Thread) {
-        val settled = setOf(Thread.State.BLOCKED, Thread.State.WAITING, Thread.State.TIMED_WAITING, Thread.State.TERMINATED)
+        val settled =
+            setOf(Thread.State.BLOCKED, Thread.State.WAITING, Thread.State.TIMED_WAITING, Thread.State.TERMINATED)
         while (thread.state !in settled) Thread.onSpinWait()
     }
 

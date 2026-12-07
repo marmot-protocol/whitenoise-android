@@ -90,7 +90,10 @@ class ReplyNavigationTest {
                 tags = listOf(MessageProjector.eventTag("parent-message")),
             )
         assertEquals(ReplyNavigation.MaxOlderPagesForReaction, ReplyNavigation.maxOlderPagesForRecord(reaction))
-        assertEquals(ReplyNavigation.MaxOlderPages, ReplyNavigation.maxOlderPagesForRecord(message(tags = emptyList(), kind = 9uL)))
+        assertEquals(
+            ReplyNavigation.MaxOlderPages,
+            ReplyNavigation.maxOlderPagesForRecord(message(tags = emptyList(), kind = 9uL)),
+        )
     }
 
     @Test
