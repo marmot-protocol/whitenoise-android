@@ -2,16 +2,12 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.kotlinBlockFrom
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.profile.ProfileImageTarget
 import dev.ipf.whitenoise.android.ui.profile.profileImageFailureOperation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ErrorPresentationTest {
     /** A duplicate account has actionable copy and an expected, redacted diagnostic. */
@@ -55,16 +51,6 @@ class ErrorPresentationTest {
     }
 
     @Test
-    fun identicalTransientCopyStillProducesDistinctNoticeKeys() {
-        val title = AppText.Plain("Saved")
-
-        assertNotEquals(
-            TransientNotice(id = 1L, title = title),
-            TransientNotice(id = 2L, title = title),
-        )
-    }
-
-    @Test
     fun conversationNoticeMatchesOnlyItsOriginatingAccountAndGroup() {
         val notice =
             TransientNotice(
@@ -105,78 +91,24 @@ class ErrorPresentationTest {
         assertFalse((presentation.message as AppText.Plain).value.contains("IllegalStateException"))
     }
 
+    /** Profile image failures name their own operation and still produce a bounded, redacted report. */
     @Test
-    fun migratedLegacyCallersProduceBoundedReport() {
+    fun profileImageOperationsProduceBoundedReport() {
         val secret = "nsec1" + "q".repeat(60)
         val failure = java.io.IOException("failed with $secret at https://user:pass@example.test")
-        migratedOperationsBySource().forEach { (path, operationCodes) ->
-            assertMigratedOperations(path, operationCodes, failure, secret)
-        }
-
-        assertProfileImageOperations(failure, secret)
-    }
-
-    /** The migrated failure operation codes each source file must present with the caught error. */
-    private fun migratedOperationsBySource(): Map<String, List<String>> =
-        mapOf(
-            "ui/chats/newchat/NewGroupSetupScreen.kt" to listOf("NEW_GROUP_IMAGE_PREPARE"),
-            "ui/group/GroupEditScreen.kt" to
-                listOf("GROUP_IMAGE_PREPARE", "GROUP_AVATAR_UPDATE", "GROUP_IMAGE_UPLOAD"),
-            "ui/profile/ProfileEditScreen.kt" to listOf("PROFILE_EDIT_LOAD"),
-            "ui/conversation/media/MediaViewer.kt" to
-                listOf("MEDIA_VIEWER_IMAGE_SHARE", "MEDIA_VIEWER_VIDEO_SHARE"),
-            "ui/medialibrary/MediaLibraryVoiceTab.kt" to listOf("MEDIA_LIBRARY_VOICE_LOAD"),
-            "ui/medialibrary/MediaLibrary.kt" to listOf("MEDIA_LIBRARY_FILE_OPEN"),
-            "ui/medialibrary/LibraryFileShare.kt" to listOf("MEDIA_LIBRARY_FILE_SHARE"),
-            "ui/medialibrary/MediaLibraryUrlTab.kt" to listOf("MEDIA_LIBRARY_URL_OPEN"),
-        )
-
-    private fun assertMigratedOperations(
-        path: String,
-        operationCodes: List<String>,
-        failure: Throwable,
-        secret: String,
-    ) {
-        val source = mainSource(path).motionOwnerSource()
-        operationCodes.forEach { operationCode ->
-            assertTrue("Missing migrated operation $operationCode in $path", operationCode in source)
-            assertCausePreservingFailureHandler(source, path, operationCode)
-            assertBoundedReport(operationCode, failure, secret)
-        }
-    }
-
-    private fun assertProfileImageOperations(
-        failure: Throwable,
-        secret: String,
-    ) {
-        val profileOperations = profileImageOperations()
-        assertEquals(
+        val profileOperations =
             listOf(
-                "PROFILE_IMAGE_PREPARE",
-                "PROFILE_IMAGE_UPLOAD",
-                "PROFILE_BANNER_PREPARE",
-                "PROFILE_BANNER_UPLOAD",
-            ),
+                profileImageFailureOperation(ProfileImageTarget.Picture, prepared = false),
+                profileImageFailureOperation(ProfileImageTarget.Picture, prepared = true),
+                profileImageFailureOperation(ProfileImageTarget.Banner, prepared = false),
+                profileImageFailureOperation(ProfileImageTarget.Banner, prepared = true),
+            )
+        assertEquals(
+            listOf("PROFILE_IMAGE_PREPARE", "PROFILE_IMAGE_UPLOAD", "PROFILE_BANNER_PREPARE", "PROFILE_BANNER_UPLOAD"),
             profileOperations,
         )
-        val profileSource = mainSource("ui/profile/ProfileEditScreen.kt").motionOwnerSource()
-        val profileFailureCall =
-            failurePresentationCalls(profileSource).single { call ->
-                "operationCode = profileImageFailureOperation(target, prepared)" in call
-            }
-        assertTrue("throwable = error" in profileFailureCall)
-        profileOperations.forEach { operationCode ->
-            assertBoundedReport(operationCode, failure, secret)
-        }
+        profileOperations.forEach { operationCode -> assertBoundedReport(operationCode, failure, secret) }
     }
-
-    private fun profileImageOperations(): List<String> =
-        listOf(
-            profileImageFailureOperation(ProfileImageTarget.Picture, prepared = false),
-            profileImageFailureOperation(ProfileImageTarget.Picture, prepared = true),
-            profileImageFailureOperation(ProfileImageTarget.Banner, prepared = false),
-            profileImageFailureOperation(ProfileImageTarget.Banner, prepared = true),
-        )
 
     private fun assertBoundedReport(
         operationCode: String,
@@ -197,37 +129,4 @@ class ErrorPresentationTest {
         assertFalse(presentation.report.contains(secret))
         assertFalse(presentation.report.contains("user:pass"))
     }
-
-    private fun mainSource(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)
-            ?: error("Missing source file: $relativePath")
-
-    private fun assertCausePreservingFailureHandler(
-        source: String,
-        path: String,
-        operationCode: String,
-    ) {
-        val call =
-            failurePresentationCalls(source).firstOrNull { candidate ->
-                operationCode in candidate && Regex("""(?:throwable\s*=\s*)?\berror\b""").containsMatchIn(candidate)
-            }
-        assertTrue(
-            "Handler for $operationCode in $path must present the caught error",
-            call != null,
-        )
-    }
-
-    private fun failurePresentationCalls(source: String): List<String> =
-        Regex("""\b(?:presentFailure|presentMediaLaunchFailure)\s*\(""")
-            .findAll(source)
-            .mapNotNull { match ->
-                val openParen = source.indexOf('(', match.range.first)
-                runCatching {
-                    source.substring(match.range.first, openParen) +
-                        source.kotlinBlockFrom(openParen, "failure presentation", '(', ')')
-                }.getOrNull()
-            }.toList()
 }

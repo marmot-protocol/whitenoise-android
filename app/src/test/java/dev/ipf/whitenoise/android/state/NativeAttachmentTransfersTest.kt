@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
-import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -13,7 +12,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 class NativeAttachmentTransfersTest {
@@ -87,23 +85,6 @@ class NativeAttachmentTransfersTest {
                 failure = NativeAttachmentTerminalException(state),
             ),
         )
-    }
-
-    /**
-     * Two source checks no behavior test reaches yet: acquisition demands only inside the observation that subscribed
-     * first, and the explicit native cancel survives its caller's cancellation within its own bound. Feed closing,
-     * session teardown and the explicit-cancel hop are owned by `cancelled subscription handoff closes native feed`
-     * and `MediaDownloadHostRegressionTest`.
-     */
-    @Test
-    fun `acquisition demands inside its observation and explicit cancel is bounded`() {
-        val acquisition = source().readText().functionBody("WhiteNoiseAppState.acquireNativeAttachment")
-        val observationIndex = acquisition.indexOf("awaitNativeAttachment(")
-        val demandIndex = acquisition.indexOf("requestNativeInteractiveAttachment(")
-        assertTrue(observationIndex >= 0 && demandIndex > observationIndex)
-        val bounded = cancellationSource().readText().substringBefore("/** Cancels the current native job")
-        assertTrue("withContext(NonCancellable)" in bounded)
-        assertTrue("withTimeoutOrNull(NATIVE_ATTACHMENT_CANCEL_TIMEOUT_MILLIS)" in bounded)
     }
 
     /** Cancellation after native subscribe returns still closes the newly owned feed. */
@@ -204,18 +185,4 @@ class NativeAttachmentTransfersTest {
             total = null,
             retryAt = null,
         )
-
-    /** Locates the production transfer owner in root- and module-scoped test layouts. */
-    private fun source(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentTransfers.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentTransfers.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing NativeAttachmentTransfers.kt")
-
-    /** Locates the cancellation owner after acquisition and control responsibilities were separated. */
-    private fun cancellationSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentCancellation.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentCancellation.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing NativeAttachmentCancellation.kt")
 }

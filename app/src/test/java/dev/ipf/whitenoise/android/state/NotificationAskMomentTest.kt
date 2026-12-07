@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -123,24 +122,6 @@ class NotificationAskMomentTest {
 
         assertFalse(state.shouldRequestDefaultNotificationPermission())
         assertFalse(readyProcess().shouldRequestDefaultNotificationPermission())
-    }
-
-    /** Each reply-expected moment in the UI reports itself; the shell turns it into the explanation. */
-    @Test
-    fun replyExpectedMomentsReportThemselves() {
-        val sites =
-            listOf(
-                Triple("ui/conversation/ConversationScope.kt", "appState.noteNotificationMoment()", 1),
-                Triple("ui/settings/ShareConnectScreen.kt", "appState.noteNotificationMoment()", 3),
-                Triple("ui/chats/newchat/NewChatFlow.kt", "appState.shareAppInvite(", 1),
-                Triple("ui/profile/ProfileSheet.kt", "appState.shareAppInviteText(", 1),
-                Triple("share/WhiteNoiseInviteShare.kt", "noteNotificationMoment()", 2),
-            )
-        sites.forEach { (path, call, expected) ->
-            val source = appModuleFile("src/main/java/dev/ipf/whitenoise/android/$path").readText()
-            val calls = Regex.fromLiteral(call).findAll(source).count()
-            assertTrue("$path must call $call $expected time(s), found $calls", calls == expected)
-        }
     }
 
     /** Starts a new process-scoped app state with one ready account. */

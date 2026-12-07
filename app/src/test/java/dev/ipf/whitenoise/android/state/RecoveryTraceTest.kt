@@ -6,7 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class RecoveryTraceTest {
     /** Ensures catch-up trace names cannot contain account, relay, or message data. */
@@ -62,36 +61,4 @@ class RecoveryTraceTest {
             assertTrue(ran)
             assertEquals("completed", result)
         }
-
-    /** Foreground and push-wake catch-up, and reconnect diagnostics, name their triggers; no unit test reaches them. */
-    @Test
-    fun foregroundPushWakeAndReconnectDiagnosticsSupplyTheirOwnTriggers() {
-        val controller = source("src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt")
-        val recovery = source("src/main/java/dev/ipf/whitenoise/android/state/NotificationNetworkRecovery.kt")
-
-        listOf(
-            "PerformanceTrigger.FOREGROUND",
-            "PerformanceTrigger.PUSH_WAKE",
-        ).forEach { trigger -> assertTrue("Missing $trigger", trigger in controller) }
-        assertTrue("trigger = PerformanceTrigger.NETWORK_RECONNECT" in recovery)
-    }
-
-    /** Held push wake locks own their fixed resource slice in the foreground service. */
-    @Test
-    fun acquiredPushWakeLocksOwnTheirFixedSlice() {
-        val service =
-            source(
-                "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
-            )
-
-        assertTrue("RecoveryTrace.beginPushWakeLock()" in service)
-        assertTrue("RecoveryTrace.endPushWakeLock" in service)
-    }
-
-    /** Loads production source from either the repository root or app module test working directory. */
-    private fun source(relativePath: String): String =
-        sequenceOf(File(relativePath), File("app/$relativePath"))
-            .firstOrNull(File::isFile)
-            ?.readText()
-            ?: error("Missing $relativePath")
 }

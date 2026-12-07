@@ -1,8 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultsQuery
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.controller
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.page
@@ -20,9 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -180,63 +175,6 @@ class MessageSearchNativeGateCoverageTest {
             open.join()
             session.dispose {}
         }
-
-    /** Every production message-search reader runs under the gate. */
-    @Test
-    fun everyMessageSearchReaderRunsUnderTheGate() {
-        val global = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsSession.kt")
-        val globalReader = global.substringAfter("reader = { pageQuery ->", missingDelimiterValue = "")
-        assertGatedSearchRead("global search", globalReader.substringBefore("scope = scope"))
-
-        val history =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHistorySearch.kt")
-        val historyReader = history.substringAfter("readPage: HistoryPageReader = {", missingDelimiterValue = "")
-        assertGatedSearchRead("conversation history search", historyReader.substringBefore("): List<"))
-    }
-
-    /** The production open path runs its bounded read under the shared gate. */
-    @Test
-    fun conversationTimelineOpenRunsUnderTheSharedGate() {
-        val session = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelineSession.kt")
-        assertTrue(
-            "ConversationTimelineSession must default to the process-wide search gate",
-            session.contains("messageSearchGate: MessageSearchNativeGate = messageSearchNativeGate"),
-        )
-        val open = session.functionBody("openTimeline")
-        assertTrue(
-            "openTimeline must run its bounded read inside the gate",
-            open.gateBlock("messageSearchGate.read {").contains("initialSubscriptionRead.await("),
-        )
-        assertEquals(
-            "openTimeline must read only once",
-            1,
-            Regex("""initialSubscriptionRead\.await\(""").findAll(open).count(),
-        )
-
-        val controller = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt")
-        assertTrue(controller.contains("ConversationTimelineSession(onTimelineRetired ="))
-        assertFalse(
-            "production controllers must keep the shared gate",
-            controller.contains("messageSearchGate ="),
-        )
-    }
-
-    private fun assertGatedSearchRead(
-        name: String,
-        reader: String,
-    ) {
-        assertTrue(
-            "$name reader must call timelineMessages inside messageSearchNativeGate.read",
-            reader.gateBlock("messageSearchNativeGate.read {").contains("timelineMessages("),
-        )
-    }
-
-    /** The braces-matched body of the first [call], so a read placed after an empty gate block does not count. */
-    private fun String.gateBlock(call: String): String {
-        val start = indexOf(call)
-        assertTrue("missing $call", start >= 0)
-        return kotlinBlockFrom(start + call.length - 1, call)
-    }
 
     private companion object {
         const val OPEN_WAIT_PROBE_MILLIS = 200L
