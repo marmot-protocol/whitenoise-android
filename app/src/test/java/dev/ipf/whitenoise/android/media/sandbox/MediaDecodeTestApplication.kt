@@ -76,6 +76,12 @@ internal object TestMediaDecodeTransport : MediaDecodeTransport {
         edge: Int,
     ): Bitmap? = resolver.openInputStream(uri)?.use { PlatformMediaDecoder.decode(it.readBytes(), edge, true) }
 
+    /** Decodes the file's bytes unoriented, as the isolated lane's file input does. */
+    override fun fileDecoder(): MediaFileDecoder {
+        val decoder = MediaFileDecoder { file, edge -> PlatformMediaDecoder.decode(file.readBytes(), edge, false) }
+        return decoder
+    }
+
     override fun probeUri(
         resolver: android.content.ContentResolver,
         uri: android.net.Uri,

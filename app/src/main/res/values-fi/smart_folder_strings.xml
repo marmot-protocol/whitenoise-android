@@ -3,7 +3,9 @@
     <string name="smart_folder_start">Nollaa suodattimet</string>
     <string name="smart_folder_all">Kaikki ehdot</string>
     <string name="smart_folder_any">Mikä tahansa ehto</string>
-    <string name="smart_folder_not">EI</string>
+    <string name="smart_folder_condition_summary">%1$s: %2$s</string>
+    <string name="smart_folder_group_summary">%1$s · %2$s</string>
+    <string name="smart_folder_not_summary">EI · %1$s</string>
     <string name="smart_folder_not_hint">Jätä pois keskustelut, jotka vastaavat tätä ryhmää</string>
     <string name="smart_folder_add">Lisää suodatin</string>
     <string name="smart_folder_group">Lisää ryhmä</string>
@@ -29,6 +31,7 @@
     <string name="smart_folder_direct">Kahdenkeskinen keskustelu</string>
     <string name="smart_folder_chat_group">Ryhmäkeskustelu</string>
     <string name="smart_folder_select_people">Valitse henkilöt</string>
+    <string name="smart_folder_select_people_count">Valitse henkilöt (%1$d)</string>
     <string name="smart_folder_key">Julkinen avain (npub tai hex)</string>
     <string name="smart_folder_add_key">Lisää julkinen avain</string>
     <string name="smart_folder_invalid_key">Anna kelvollinen julkinen avain.</string>

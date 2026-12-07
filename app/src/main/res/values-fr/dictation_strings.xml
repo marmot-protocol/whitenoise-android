@@ -12,7 +12,10 @@
     <string name="dictation_ostt_recommendation_open_failed">Impossible d’ouvrir Offline Speech to Text sur Zapstore.</string>
     <string name="dictation_finish_title">Terminer la dictée</string>
     <string name="dictation_finish_manual">Lorsque je choisis Coller ou Envoyer</string>
-    <string name="dictation_finish_after_silence">Après %1$d secondes de silence</string>
+    <plurals name="dictation_finish_after_silence">
+        <item quantity="one">Après %1$d seconde de silence</item>
+        <item quantity="other">Après %1$d secondes de silence</item>
+    </plurals>
     <string name="dictation_result_title">Une fois terminée</string>
     <string name="dictation_result_paste">Coller dans le brouillon</string>
     <string name="dictation_result_paste_description">Relire ou modifier le texte avant l’envoi</string>

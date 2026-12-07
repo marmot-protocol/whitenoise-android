@@ -12,7 +12,6 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/amber/AmberActivityCoordinator.kt" to 857,
         "dev/ipf/whitenoise/android/audio/ConversationDictationController.kt" to 1193,
         "dev/ipf/whitenoise/android/audio/VoicePlaybackController.kt" to 788,
-        "dev/ipf/whitenoise/android/audio/VoiceRecordingController.kt" to 604,
         "dev/ipf/whitenoise/android/audio/tts/TtsController.kt" to 1029,
         "dev/ipf/whitenoise/android/audio/tts/TtsPlaybackQueue.kt" to 1199,
         "dev/ipf/whitenoise/android/core/AvatarImageLoader.kt" to 808,
@@ -25,7 +24,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/media/sandbox/IsolatedAnimationSession.kt" to 611,
         "dev/ipf/whitenoise/android/media/sandbox/IsolatedAutomaticAvTransport.kt" to 813,
         "dev/ipf/whitenoise/android/media/sandbox/IsolatedAvStream.kt" to 876,
-        "dev/ipf/whitenoise/android/media/sandbox/IsolatedMediaTransport.kt" to 724,
+        "dev/ipf/whitenoise/android/media/sandbox/IsolatedMediaTransport.kt" to 705,
         "dev/ipf/whitenoise/android/media/sandbox/MediaWorkerPool.kt" to 745,
         "dev/ipf/whitenoise/android/media/sandbox/RawAvPlaybackEngine.kt" to 1062,
         "dev/ipf/whitenoise/android/media/sandbox/RawAvRenderSession.kt" to 732,
@@ -84,6 +83,5 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt" to 622,
         "dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt" to 926,
         "dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt" to 729,
-        "dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt" to 713,
         "dev/ipf/whitenoise/android/ui/share/ShareChatPickerFullScreen.kt" to 644,
     )

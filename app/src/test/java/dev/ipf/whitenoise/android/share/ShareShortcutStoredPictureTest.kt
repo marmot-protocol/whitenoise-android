@@ -107,7 +107,7 @@ class ShareShortcutStoredPictureTest {
     ) = ShareShortcutPublisher(
         context = RuntimeEnvironment.getApplication(),
         maxShortcutCount = { 8 },
-        setDynamicShortcuts = setDynamicShortcuts,
+        setDynamicShortcuts = { setDynamicShortcuts(it).let { true } },
         existingShortcuts = { listOf(live) },
         dynamicShortcuts = { listOf(live) },
         cardShortcutIds = { setOf(live.id) },

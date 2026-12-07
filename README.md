@@ -164,11 +164,11 @@ permissions and results stay explicit:
   Play debug variants on separate runners and scans each with CodeQL's extended
   security query suite. The existing `Analyze Java and Kotlin` gate requires both
   scans. Zapstore keeps the existing SARIF category; Play has its own category.
-  It runs for `master` pushes, a weekly full scan, and manual dispatch, not on
+  It runs for `develop` and `master` pushes, a weekly full scan, and manual dispatch, not on
   pull requests; no ruleset requires it. Only its SARIF upload receives
   `security-events: write`.
 - `.github/workflows/dependency-submission.yml` supplies GitHub's dependency
-  graph with the resolved Gradle graph after each `master` update so repository
+  graph with the resolved Gradle graph after each `develop` or `master` update so repository
   vulnerability alerts can evaluate direct and transitive Gradle dependencies.
   Only this submission workflow receives `contents: write`.
 
@@ -176,7 +176,7 @@ Both security workflows pin every third-party action to a full commit SHA,
 cancel superseded work, and have bounded job timeouts. CodeQL's Gradle setup
 reuses dependencies but always compiles under the extractor; the dependency-submission action
 manages its own Gradle execution. Dependency submission runs only from trusted
-`master` pushes because it is the sole workflow with `contents: write`.
+`develop` and `master` pushes because it is the sole workflow with `contents: write`.
 
 Pushes to `master` also run `.github/workflows/android-instrumented.yml`, a
 separate emulator workflow for `:app:connectedDevZapstoreDebugAndroidTest`

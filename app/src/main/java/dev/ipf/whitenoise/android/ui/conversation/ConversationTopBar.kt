@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -330,12 +331,7 @@ internal fun ConversationTopBar(
                                                 memberCount = presentedMemberCount,
                                             )
                                         ) {
-                                            conversationMemberCountLabel(
-                                                count = presentedMemberCount,
-                                                justYou = stringResource(R.string.just_you),
-                                                oneMember = stringResource(R.string.one_member),
-                                                membersFormat = stringResource(R.string.members_count),
-                                            )
+                                            conversationMembersLabel(presentedMemberCount)
                                         } else {
                                             null
                                         }
@@ -459,6 +455,15 @@ private val BASE_TITLE_SIZE = 16.dp
  * press on the chat name stays the title's rather than reaching the timer line just below.
  */
 private fun Modifier.directHitTarget(): Modifier = pointerInput(Unit) {}
+
+/** The header's member count: the viewer alone, one member, or the count in the locale's plural form. */
+@Composable
+private fun conversationMembersLabel(count: Int): String =
+    when (count) {
+        0 -> stringResource(R.string.just_you)
+        1 -> stringResource(R.string.one_member)
+        else -> pluralStringResource(R.plurals.members_count, count, count)
+    }
 
 /** Read-only disappearing-messages indicator inside the header's chat-details tap target. */
 @Composable

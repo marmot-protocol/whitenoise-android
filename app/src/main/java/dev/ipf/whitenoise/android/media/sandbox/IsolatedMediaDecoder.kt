@@ -178,6 +178,17 @@ internal object IsolatedMediaDecoder {
         oriented: Boolean = false,
     ): Bitmap? = safely { it.decode(bytes, edge, oriented, MediaDecodePolicy.DECODE) }
 
+    /**
+     * A decoder for the app's own still-image files, each lent to the worker read-only rather than read into this
+     * heap, honouring the same output bounds as [decode]. It is bound to the image lane's session as it is now, so a
+     * caller takes it before opening its file: an account reset after that refuses the file instead of lending it to
+     * a later session's worker. Taking it never blocks, so Main may take it, while the decode runs off Main.
+     */
+    fun fileDecoder(): MediaFileDecoder? {
+        val bound = transport?.fileDecoder() ?: return null
+        return MediaFileDecoder { file, edge -> safely { bound.decode(file, edge) } }
+    }
+
     fun probe(
         file: java.io.File,
         edge: Int = 1280,

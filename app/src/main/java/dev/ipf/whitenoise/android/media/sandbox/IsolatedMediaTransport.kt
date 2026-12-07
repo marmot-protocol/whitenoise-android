@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 @Suppress("TooManyFunctions") // Cohesive admission, session and descriptor lifecycle for one decoder lane.
 internal class IsolatedMediaTransport(
-    private val context: Context,
+    internal val context: Context,
     instanceName: String = "images",
     spares: Int = MediaWorkerPool.DEFAULT_SPARES,
     private val deadlineMs: Long = MediaDecodePolicy.DEADLINE_MS,
@@ -174,7 +174,7 @@ internal class IsolatedMediaTransport(
         serialized(MediaTrustScope.current()) { ticket ->
             val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@serialized null
             val spec = MediaDecodeRequest(edge, oriented, operation)
-            request(ticket, bytes, spec, "media-pixels", capacity) { result, output ->
+            request(ticket, MediaBytesSource(bytes), spec, "media-pixels", capacity) { result, output ->
                 copyPixels(ticket, result, output, edge)
             }
         }
@@ -231,7 +231,7 @@ internal class IsolatedMediaTransport(
     override fun exif(bytes: ByteArray): Int? =
         serialized(MediaTrustScope.current()) { ticket ->
             val spec = MediaDecodeRequest(1, false, MediaDecodePolicy.EXIF)
-            request(ticket, bytes, spec, "media-exif", Int.SIZE_BYTES) { result, _ ->
+            request(ticket, MediaBytesSource(bytes), spec, "media-exif", Int.SIZE_BYTES) { result, _ ->
                 result.getInt("orientation").takeIf { it in 1..MediaDecodePolicy.MAX_EXIF_ORIENTATION }
             }
         }
@@ -304,7 +304,7 @@ internal class IsolatedMediaTransport(
                 return@serialized null
             }
             val spec = MediaDecodeRequest(1, false, operation)
-            request(ticket, bytes, spec, "media-inspection", Int.SIZE_BYTES) { result, _ ->
+            request(ticket, MediaBytesSource(bytes), spec, "media-inspection", Int.SIZE_BYTES) { result, _ ->
                 val width = result.getInt("width")
                 val height = result.getInt("height")
                 validatedImageInspection(
@@ -336,6 +336,22 @@ internal class IsolatedMediaTransport(
         }
     }
 
+    /** Decodes files like [decode] while this session is current, never reading one once the session has retired. */
+    override fun fileDecoder(): MediaFileDecoder? {
+        val selected = session ?: return null
+        return MediaFileDecoder { file, edge ->
+            val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@MediaFileDecoder null
+            file.takeIf { !closed && session?.epoch == selected.epoch }?.let(MediaFileSource::of)?.let { source ->
+                serialized(MediaTrustScope.current(), selected) { ticket ->
+                    val spec = MediaDecodeRequest(edge, false, MediaDecodePolicy.DECODE)
+                    request(ticket, source, spec, "media-pixels", capacity) { result, output ->
+                        copyPixels(ticket, result, output, edge)
+                    }
+                }
+            }
+        }
+    }
+
     /** Debug-only worker canary: the reply's bounded text field, from one ordinary single-use generation. */
     internal fun debugProbeForTest(
         bytes: ByteArray,
@@ -345,7 +361,9 @@ internal class IsolatedMediaTransport(
         check(operation == MediaDecodePolicy.DEBUG_CANARY || operation == MediaDecodePolicy.DEBUG_IGNORE_RETIRE)
         return serialized(MediaTrustScope.current()) { ticket ->
             val spec = MediaDecodeRequest(1, false, operation)
-            request(ticket, bytes, spec, "media-canary", Int.SIZE_BYTES) { result, _ -> result.getString("mime") }
+            request(ticket, MediaBytesSource(bytes), spec, "media-canary", Int.SIZE_BYTES) { result, _ ->
+                result.getString("mime")
+            }
         }
     }
 
@@ -463,36 +481,33 @@ internal class IsolatedMediaTransport(
     ): Boolean = latch.await(remaining(ticket), TimeUnit.MILLISECONDS)
 
     /**
-     * Runs one byte-sourced request under the session's refusal cooldown and records new failures. A refused
-     * source claims no worker; otherwise the worker is claimed before the [outputName] buffer and input exist,
-     * and [use] reads a valid result while the buffer is still mapped.
+     * Runs one request under the session's refusal cooldown and records new failures. A refused source claims no
+     * worker; otherwise the worker is claimed before the [outputName] buffer and the [source]'s input exist, and
+     * [use] reads a valid result while the buffer is still mapped.
      */
     @Suppress("ReturnCount", "LongParameterList") // Reject resource and cooldown failures before binding.
     private fun <T> request(
         ticket: Operation,
-        bytes: ByteArray,
+        source: MediaRequestSource,
         spec: MediaDecodeRequest,
         outputName: String,
         capacity: Int,
         use: (Bundle, SharedMemory) -> T?,
     ): T? {
         val limit = MediaDecodePolicy.MAX_INPUT_BYTES.toLong()
-        if (bytes.size.toLong() !in 1..limit || !current(ticket)) return null
-        val digest =
-            java.security.MessageDigest
-                .getInstance("SHA-256")
-                .digest(bytes)
+        if (source.size !in 1..limit || !current(ticket)) return null
+        val digest = source.digest()
         val key = "${spec.operation}:${spec.edge}:${spec.option}:" + digest.joinToString("") { "%02x".format(it) }
         val now = android.os.SystemClock.elapsedRealtime()
         if (ticket.session.refusals.refused(key, now)) return null
         if (!claimWorker(ticket)) return null
         return withOutput(outputName, capacity) { output ->
             val result =
-                ticket.session.sources.withInput(bytes) { input ->
+                source.withInput(ticket.session.sources) { input ->
                     exchange(ticket, input, output, spec)
                 }
             // Any dispatched request without a valid result (crash, watchdog kill, deadline miss or refusal)
-            // quarantines these bytes, as the reusable lane does. Interruption and reset never reach here. A missed
+            // quarantines this content, as the reusable lane does. Interruption and reset never reach here. A missed
             // deadline counts only when the worker had its full time: a long wait for a worker is not the source's.
             if (result == null && failureIsEvidence(ticket)) {
                 recordRefusal(ticket.session, key, android.os.SystemClock.elapsedRealtime())
@@ -602,40 +617,6 @@ internal class IsolatedMediaTransport(
         check(dev.ipf.whitenoise.android.BuildConfig.DEBUG)
         return pool.liveGenerationsForTest()
     }
-
-    private fun requestPayload(
-        input: ParcelFileDescriptor,
-        output: SharedMemory,
-        request: MediaDecodeRequest,
-    ): Bundle =
-        Bundle().apply {
-            if (dev.ipf.whitenoise.android.BuildConfig.DEBUG) {
-                val canary = File(context.filesDir, "media-containment-canary")
-                if (canary.isFile) putString("canaryPath", canary.absolutePath)
-            }
-            putInt("version", MediaDecodePolicy.VERSION)
-            putInt("operation", request.operation)
-            putInt("edge", request.edge)
-            putInt("pdfPage", request.pdfPage)
-            putBoolean("oriented", request.option)
-            putLong("offset", request.offset)
-            putLong("length", request.length ?: input.statSize)
-            request.svgRegion?.let {
-                check(request.operation == MediaDecodePolicy.VIEWER_SVG_REGION && request.region == null)
-                putDouble("svgLeft", it.left)
-                putDouble("svgTop", it.top)
-                putDouble("svgRight", it.right)
-                putDouble("svgBottom", it.bottom)
-            }
-            request.region?.let {
-                putInt("left", it.left)
-                putInt("top", it.top)
-                putInt("right", it.right)
-                putInt("bottom", it.bottom)
-            }
-            putParcelable("input", input)
-            putParcelable("output", output)
-        }
 
     /** Quarantines [key] in [selected] for the refusal period from [now]; the ledger holds its own lock. */
     private fun recordRefusal(

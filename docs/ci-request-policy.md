@@ -280,8 +280,10 @@ nightly and manual dispatch also lint unit and Android-test sources.
 Release runtime verification and reproduction (with release lint) run on
 `master` pushes, nightly, tags, manual dispatch and the merge queue. PRs run them
 only when their path filters match release, signing, build or dependency inputs.
-CodeQL runs on `master` pushes, weekly and on dispatch. None of these is a
-required check. A `master` failure in any of them is fixed through an owned PR.
+CodeQL runs on `develop` and `master` pushes, weekly and on dispatch, and
+dependency submission runs on `develop` and `master` pushes; only `develop`'s
+snapshot updates the repository dependency graph. None of these is a
+required check. A failure in any of them is fixed through an owned PR.
 The release-runtime DEX method budgets are also enforced by the required core
 check in every merge group (see above), so they block merges even though
 release runtime does not.

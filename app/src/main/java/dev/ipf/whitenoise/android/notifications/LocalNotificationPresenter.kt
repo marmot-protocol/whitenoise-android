@@ -45,7 +45,7 @@ private fun postLocalNotification(
 class LocalNotificationPresenter(
     internal val context: Context,
     private val shortcutPublisher: (ShortcutInfoCompat) -> Unit = { shortcut ->
-        check(ShortcutManagerCompat.pushDynamicShortcut(context, shortcut))
+        check(ConversationShortcutWrites.push(context, shortcut))
     },
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val notificationPoster: (NotificationManagerCompat, String, Int, Notification) -> Unit =

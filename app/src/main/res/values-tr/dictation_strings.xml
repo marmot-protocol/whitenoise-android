@@ -12,7 +12,10 @@
     <string name="dictation_ostt_recommendation_open_failed">Zapstore’da Offline Speech to Text açılamadı.</string>
     <string name="dictation_finish_title">Dikteyi bitir</string>
     <string name="dictation_finish_manual">Yapıştır veya Gönder’i seçtiğimde</string>
-    <string name="dictation_finish_after_silence">%1$d saniye sessizlikten sonra</string>
+    <plurals name="dictation_finish_after_silence">
+        <item quantity="one">%1$d saniye sessizlikten sonra</item>
+        <item quantity="other">%1$d saniye sessizlikten sonra</item>
+    </plurals>
     <string name="dictation_result_title">Bittiğinde</string>
     <string name="dictation_result_paste">Taslağa yapıştır</string>
     <string name="dictation_result_paste_description">Göndermeden önce metni gözden geçirin veya düzenleyin</string>

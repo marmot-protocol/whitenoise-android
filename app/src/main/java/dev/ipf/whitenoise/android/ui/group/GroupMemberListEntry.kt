@@ -6,63 +6,70 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** One member's public profile entry: the kind 0 `name` and `display_name`, and the npub. */
+/** One member's row: the npub, the kind 0 `name` and `display_name`, and whether they are a group admin. */
 internal data class GroupMemberListEntry(
+    val npub: String,
     val name: String?,
     val displayName: String?,
-    val npub: String,
+    val admin: Boolean,
 )
 
+/** Header of the member list CSV shared by every White Noise client. */
+internal const val GROUP_MEMBER_LIST_CSV_HEADER = "npub,name,display_name,admin"
+
 /**
- * The member list a developer copies from a chat: the chat title, a blank line, then each member's name over their
- * npub, with a blank line between members. The name line shows the display name and, when it differs, the profile
- * name in parentheses; a member without either shows only the npub. Names come from other people, so control and
- * bidirectional formatting characters are removed and runs of whitespace collapse to one space.
+ * The member list a developer copies from a chat, as CSV: the [GROUP_MEMBER_LIST_CSV_HEADER] line, then one
+ * `\n`-terminated row per member with `true` or `false` in the admin column. A missing name is an empty field.
+ * Names come from other people, so control and bidirectional formatting characters are removed, runs of whitespace
+ * collapse to one space, and a name a spreadsheet would read as a formula gets a leading apostrophe. Fields
+ * containing a comma or quote are quoted as in RFC 4180.
  */
-internal fun groupMemberListText(
-    groupTitle: String,
-    members: List<GroupMemberListEntry>,
-): String =
+internal fun groupMemberListCsv(members: List<GroupMemberListEntry>): String =
     buildString {
-        append(plainLine(groupTitle)).append('\n')
+        append(GROUP_MEMBER_LIST_CSV_HEADER).append('\n')
         members.forEach { member ->
-            append('\n')
-            memberNameLine(member)?.let { append(it).append('\n') }
-            append(member.npub).append('\n')
+            append(csvField(member.npub)).append(',')
+            append(csvField(nameField(member.name))).append(',')
+            append(csvField(nameField(member.displayName))).append(',')
+            append(member.admin).append('\n')
         }
     }
 
 /**
- * Builds the member list for [members] off the main thread: one entry per distinct member, read from the stored
- * kind 0 profile through [loadProfile] and encoded with [npubOf]. Private nicknames are not included.
+ * Builds the member list CSV for [members] off the main thread: one row per distinct member, read from the stored
+ * kind 0 profile through [loadProfile], encoded with [npubOf] and marked with [isAdmin]. Private nicknames are not
+ * included.
  */
-internal suspend fun groupMemberListText(
-    groupTitle: String,
+internal suspend fun groupMemberListCsv(
     members: List<AppGroupMemberRecordFfi>,
     loadProfile: suspend (String) -> UserProfileMetadataFfi?,
     npubOf: (String) -> String,
+    isAdmin: (AppGroupMemberRecordFfi) -> Boolean,
 ): String =
     withContext(Dispatchers.IO) {
         val entries =
             GroupProjector.identityDistinctMembers(members).map { member ->
                 val profile = loadProfile(member.memberIdHex)
                 GroupMemberListEntry(
+                    npub = npubOf(member.memberIdHex),
                     name = profile?.name,
                     displayName = profile?.displayName,
-                    npub = npubOf(member.memberIdHex),
+                    admin = isAdmin(member),
                 )
             }
-        groupMemberListText(groupTitle, entries)
+        groupMemberListCsv(entries)
     }
 
-private fun memberNameLine(member: GroupMemberListEntry): String? {
-    val displayName = member.displayName?.let(::plainLine)?.takeIf(String::isNotEmpty)
-    val name = member.name?.let(::plainLine)?.takeIf(String::isNotEmpty)
-    return when {
-        displayName != null && name != null && !displayName.equals(name, ignoreCase = true) ->
-            "$displayName ($name)"
-        else -> displayName ?: name
-    }
+private val formulaPrefixes = charArrayOf('=', '+', '-', '@')
+
+private fun nameField(value: String?): String {
+    val plain = value?.let(::plainLine).orEmpty()
+    return if (plain.isNotEmpty() && plain[0] in formulaPrefixes) "'$plain" else plain
+}
+
+private fun csvField(value: String): String {
+    if (value.none { it == ',' || it == '"' }) return value
+    return "\"" + value.replace("\"", "\"\"") + "\""
 }
 
 private val whitespaceRun = Regex("\\s+")

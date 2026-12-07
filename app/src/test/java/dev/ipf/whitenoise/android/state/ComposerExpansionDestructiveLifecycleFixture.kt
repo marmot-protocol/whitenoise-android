@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
@@ -39,10 +40,13 @@ import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
@@ -97,6 +101,8 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             assertEquals(SelfMembershipFfi.MEMBER, rejoined?.selfMembership)
             restarted.reconcilePendingLocalGroupDeleteCleanups()
             restarted.voiceNotes.bind(key) { true }
+            // The fence is checked before recovery starts, so no recovery is pending that could publish later.
+            assertFalse(restarted.voiceNotes.hasCaptureOrDraft(key))
             assertNull(restarted.voiceNotes.draft(key))
             assertTrue(take.isFile)
             assertTrue(restarted.voiceDraftEvictions.contains(key))
@@ -108,6 +114,18 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             assertTrue(accountRestored && chatRestored)
         }
     }
+
+    /** Idles the main looper until the first bind's off-main recovery publishes the chat's draft, and returns it. */
+    protected suspend fun WhiteNoiseAppState.awaitRestoredVoiceDraft(key: VoiceNoteKey): File =
+        withTimeout(5_000L) {
+            var draft = voiceNotes.draft(key)
+            while (draft == null) {
+                delay(1L)
+                shadowOf(Looper.getMainLooper()).idle()
+                draft = voiceNotes.draft(key)
+            }
+            draft.file
+        }
 
     /** Seeds a finished take using the actual private voice draft format. */
     protected fun saveVoiceDraft(

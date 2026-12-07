@@ -568,7 +568,12 @@
     <string name="share_search_chats">Поиск чатов</string>
     <string name="share_no_chats">Нет чатов для отправки.</string>
     <string name="share_no_matches">Нет чатов, соответствующих поиску.</string>
-    <string name="share_preview_text_and_attachments">%1$s\n+%2$d вложений</string>
+    <plurals name="share_preview_text_and_attachments">
+        <item quantity="one">%1$s\n+%2$d вложение</item>
+        <item quantity="few">%1$s\n+%2$d вложения</item>
+        <item quantity="many">%1$s\n+%2$d вложений</item>
+        <item quantity="other">%1$s\n+%2$d вложений</item>
+    </plurals>
     <plurals name="share_to_chats_count">
         <item quantity="one">Поделиться в %1$d чате</item>
         <item quantity="few">Поделиться в %1$d чатах</item>
@@ -581,7 +586,12 @@
         <item quantity="many">%1$d вложений</item>
         <item quantity="other">%1$d вложений</item>
     </plurals>
-    <string name="toast_share_staged_other_chats">Также подготовлено ещё в %1$d чатах</string>
+    <plurals name="toast_share_staged_other_chats">
+        <item quantity="one">Также подготовлено ещё в %1$d чате</item>
+        <item quantity="few">Также подготовлено ещё в %1$d чатах</item>
+        <item quantity="many">Также подготовлено ещё в %1$d чатах</item>
+        <item quantity="other">Также подготовлено ещё в %1$d чатах</item>
+    </plurals>
     <string name="delete">Удалить</string>
     <string name="delete_for_me">Удалить у меня</string>
     <string name="delete_for_everyone">Удалить для всех</string>
@@ -832,6 +842,7 @@
     <string name="notification_channel_mentions">Упоминания</string>
     <string name="chat_list_mention_badge">Содержит упоминание</string>
     <string name="conversation_jump_to_mention">Перейти к упоминанию</string>
+    <string name="conversation_jump_to_mention_label">%1$s, %2$s</string>
     <string name="notification_channel_reactions">Реакции</string>
     <string name="notification_channel_invites">Приглашения</string>
     <string name="notification_channel_direct_messages_default">Личные сообщения · По умолчанию для всех чатов</string>
@@ -909,7 +920,12 @@
     <string name="toast_background_connection_disabled">Фоновое соединение отключено</string>
     <string name="toast_couldnt_start_chat">Не удалось начать чат</string>
 <string name="toast_profile_published">Профиль опубликован</string>
-    <string name="toast_profile_published_detail">Ваш профиль теперь доступен на %1$d реле.</string>
+    <plurals name="toast_profile_published_detail">
+        <item quantity="one">Ваш профиль теперь доступен на %1$d реле.</item>
+        <item quantity="few">Ваш профиль теперь доступен на %1$d реле.</item>
+        <item quantity="many">Ваш профиль теперь доступен на %1$d реле.</item>
+        <item quantity="other">Ваш профиль теперь доступен на %1$d реле.</item>
+    </plurals>
     <string name="toast_couldnt_publish_profile">Не удалось опубликовать профиль</string>
     <string name="toast_send_failed">Отправить не удалось</string>
     <string name="toast_message_too_long">Сообщение слишком длинное. Сократите его и отправьте снова.</string>
@@ -990,7 +1006,12 @@
     <string name="group_title_people_count">Группа из %1$d участников</string>
     <string name="just_you">Только вы</string>
     <string name="one_member">1 участник</string>
-    <string name="members_count">%1$d участников</string>
+    <plurals name="members_count">
+        <item quantity="one">%1$d участник</item>
+        <item quantity="few">%1$d участника</item>
+        <item quantity="many">%1$d участников</item>
+        <item quantity="other">%1$d участников</item>
+    </plurals>
     <plurals name="selected_members_count">
         <item quantity="one">Выбрано: %1$d</item>
         <item quantity="few">Выбрано: %1$d</item>
@@ -1365,7 +1386,7 @@
     <string name="group_system_you_named">Вы назвали группу «%1$s»</string>
     <string name="group_system_you_avatar_changed">Вы изменили аватар группы</string>
     <string name="media_attachment_add_more">Добавить ещё</string>
-    <string name="media_attachment_remove">Удалить вложение</string>
+    <string name="media_attachment_remove_named">Удалить вложение: %1$s</string>
     <string name="voice_message_record">Удерживайте для записи</string>
     <string name="voice_message_too_short">Удерживайте дольше</string>
     <string name="voice_message_permission_denied">Требуется доступ к микрофону</string>
@@ -1517,8 +1538,18 @@
         <item quantity="many">Стирание завершено: %1$d проблем</item>
         <item quantity="other">Стирание завершено: %1$d проблемы</item>
     </plurals>
-    <string name="wipe_outcome_groups_left">Покинуто групп: %1$d</string>
-    <string name="wipe_outcome_key_packages_deleted">Удалено ключей приглашений: %1$d</string>
+    <plurals name="wipe_outcome_groups_left">
+        <item quantity="one">Вы покинули %1$d группу</item>
+        <item quantity="few">Вы покинули %1$d группы</item>
+        <item quantity="many">Вы покинули %1$d групп</item>
+        <item quantity="other">Вы покинули %1$d групп</item>
+    </plurals>
+    <plurals name="wipe_outcome_key_packages_deleted">
+        <item quantity="one">Удалён %1$d ключ приглашения</item>
+        <item quantity="few">Удалено %1$d ключа приглашения</item>
+        <item quantity="many">Удалено %1$d ключей приглашения</item>
+        <item quantity="other">Удалено %1$d ключей приглашения</item>
+    </plurals>
     <string name="wipe_outcome_local_wipe_done">Локальные данные стёрты</string>
     <string name="wipe_outcome_local_wipe_incomplete">Локальные данные стёрты не полностью</string>
     <string name="wipe_media_ownership_unknown">Некоторые файлы кеша не привязаны к профилю. На устройстве остались зашифрованные медиафайлы, миниатюры или временные файлы голосовых сообщений, видео, документов, вложений, вставки или отправки.</string>
@@ -1669,7 +1700,12 @@
     <string name="quick_action_video">Видео</string>
     <string name="quick_action_add">Добавить</string>
     <string name="quick_action_search">Поиск</string>
-    <string name="group_details_subtitle">Группа · %1$d участников</string>
+    <plurals name="group_details_subtitle">
+        <item quantity="one">Группа · %1$d участник</item>
+        <item quantity="few">Группа · %1$d участника</item>
+        <item quantity="many">Группа · %1$d участников</item>
+        <item quantity="other">Группа · %1$d участников</item>
+    </plurals>
     <string name="add_group_description">Добавить описание группы</string>
     <string name="see_all_members">Показать всех</string>
     <string name="collapse_long_messages">Сворачивать длинные сообщения</string>
@@ -2674,8 +2710,14 @@
     <string name="account_keys_session_running">Сеанс аккаунта работает</string>
     <string name="account_keys_session_stopped">Сеанс аккаунта остановлен</string>
     <string name="account_keys_session">Сеанс аккаунта</string>
-    <string name="chat_departure_confirm">Удалить чаты с этого устройства: %1$d. Сначала вы выйдете из групп.</string>
+    <plurals name="chat_departure_confirm">
+        <item quantity="one">Удалить %1$d чат с этого устройства. Сначала вы выйдете из групп.</item>
+        <item quantity="few">Удалить %1$d чата с этого устройства. Сначала вы выйдете из групп.</item>
+        <item quantity="many">Удалить %1$d чатов с этого устройства. Сначала вы выйдете из групп.</item>
+        <item quantity="other">Удалить %1$d чатов с этого устройства. Сначала вы выйдете из групп.</item>
+    </plurals>
     <string name="chat_departure_forget_dm">Личные чаты перестанут приходить сюда. Для них ничего не отправляется.</string>
+    <string name="chat_departure_confirm_with_forget_dm">%1$s %2$s</string>
     <string name="chat_departure_result">%1$d завершено · %2$d не завершено · %3$d пропущено. Повторная попытка проверяет участие и продолжает только незавершённые действия.</string>
     <string name="chat_departure_admin_granted">Права администратора переданы. Выход из группы ещё не завершён.</string>
     <string name="notification_push_storage_unavailable">Не удалось прочитать сохранённые настройки push. Они сохранены, регистрация приостановлена. Повторите после разблокировки устройства.</string>

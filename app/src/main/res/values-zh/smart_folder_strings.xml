@@ -2,7 +2,9 @@
     <string name="smart_folder_start">重置筛选条件</string>
     <string name="smart_folder_all">全部符合</string>
     <string name="smart_folder_any">任一符合</string>
-    <string name="smart_folder_not">非</string>
+    <string name="smart_folder_condition_summary">%1$s：%2$s</string>
+    <string name="smart_folder_group_summary">%1$s · %2$s</string>
+    <string name="smart_folder_not_summary">非 · %1$s</string>
     <string name="smart_folder_not_hint">排除匹配此组的聊天</string>
     <string name="smart_folder_add">添加筛选条件</string>
     <string name="smart_folder_group">添加组</string>
@@ -28,6 +30,7 @@
     <string name="smart_folder_direct">私聊</string>
     <string name="smart_folder_chat_group">群聊</string>
     <string name="smart_folder_select_people">选择人员</string>
+    <string name="smart_folder_select_people_count">选择人员（%1$d）</string>
     <string name="smart_folder_key">公钥（npub 或 hex）</string>
     <string name="smart_folder_add_key">添加公钥</string>
     <string name="smart_folder_invalid_key">请输入有效的公钥。</string>

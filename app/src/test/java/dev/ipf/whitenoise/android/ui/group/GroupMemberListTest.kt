@@ -6,47 +6,87 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The copied member list: chat title, then each member's kind 0 name over their npub. */
+/** The copied member list CSV: a fixed header, then one npub,name,display_name,admin row per member. */
 class GroupMemberListTest {
     @Test
-    fun titleThenNameOverNpubForEachMember() {
-        val text =
-            groupMemberListText(
-                "Weekend crew",
+    fun headerThenOneRowPerMember() {
+        val csv =
+            groupMemberListCsv(
                 listOf(
-                    GroupMemberListEntry(name = "alice", displayName = "Alice Liddell", npub = "npub1alice"),
-                    GroupMemberListEntry(name = "bob", displayName = "Bob", npub = "npub1bob"),
-                    GroupMemberListEntry(name = "carol", displayName = null, npub = "npub1carol"),
-                    GroupMemberListEntry(name = null, displayName = " ", npub = "npub1dave"),
+                    GroupMemberListEntry("npub1alice", name = "alice", displayName = "Alice Liddell", admin = true),
+                    GroupMemberListEntry("npub1bob", name = "bob", displayName = "Bob", admin = false),
+                    GroupMemberListEntry("npub1carol", name = "carol", displayName = null, admin = false),
+                    GroupMemberListEntry("npub1dave", name = null, displayName = " ", admin = false),
                 ),
             )
 
         assertEquals(
-            "Weekend crew\n\n" +
-                "Alice Liddell (alice)\nnpub1alice\n\n" +
-                "Bob\nnpub1bob\n\n" +
-                "carol\nnpub1carol\n\n" +
-                "npub1dave\n",
-            text,
+            "npub,name,display_name,admin\n" +
+                "npub1alice,alice,Alice Liddell,true\n" +
+                "npub1bob,bob,Bob,false\n" +
+                "npub1carol,carol,,false\n" +
+                "npub1dave,,,false\n",
+            csv,
+        )
+    }
+
+    @Test
+    fun emptyGroupIsOnlyTheHeader() {
+        assertEquals("npub,name,display_name,admin\n", groupMemberListCsv(emptyList()))
+    }
+
+    @Test
+    fun commasAndQuotesAreQuoted() {
+        val csv =
+            groupMemberListCsv(
+                listOf(
+                    GroupMemberListEntry("npub1x", name = "Smith, Jo", displayName = "Jo \"JJ\" Smith", admin = false),
+                ),
+            )
+
+        assertEquals(
+            "npub,name,display_name,admin\nnpub1x,\"Smith, Jo\",\"Jo \"\"JJ\"\" Smith\",false\n",
+            csv,
+        )
+    }
+
+    @Test
+    fun spreadsheetFormulasAreNeutralized() {
+        val csv =
+            groupMemberListCsv(
+                listOf(
+                    GroupMemberListEntry("npub1a", name = "=HYPERLINK(\"x\")", displayName = "+1", admin = false),
+                    GroupMemberListEntry("npub1b", name = "-dash", displayName = "\u202E@at", admin = false),
+                ),
+            )
+
+        assertEquals(
+            "npub,name,display_name,admin\n" +
+                "npub1a,\"'=HYPERLINK(\"\"x\"\")\",'+1,false\n" +
+                "npub1b,'-dash,'@at,false\n",
+            csv,
         )
     }
 
     @Test
     fun namesStayOnOneLineWithoutDirectionOverrides() {
-        val text =
-            groupMemberListText(
-                "Team\u2028second line",
+        val csv =
+            groupMemberListCsv(
                 listOf(
-                    GroupMemberListEntry(name = null, displayName = "two\nlines\tand  tabs", npub = "npub1x"),
-                    GroupMemberListEntry(name = null, displayName = "\u202Eevil\u202C name", npub = "npub1y"),
-                    GroupMemberListEntry(name = null, displayName = "\u061Cعلي\u2029حسن", npub = "npub1z"),
-                    GroupMemberListEntry(name = "\u061C", displayName = null, npub = "npub1w"),
+                    GroupMemberListEntry("npub1x", name = null, displayName = "two\nlines\tand  tabs", admin = false),
+                    GroupMemberListEntry("npub1y", name = null, displayName = "\u202Eevil\u202C name", admin = false),
+                    GroupMemberListEntry("npub1z", name = null, displayName = "\u061Cعلي\u2029حسن", admin = false),
+                    GroupMemberListEntry("npub1w", name = "\u061C", displayName = "a\r\nb", admin = false),
                 ),
             )
 
         assertEquals(
-            "Team second line\n\ntwo lines and tabs\nnpub1x\n\nevil name\nnpub1y\n\nعلي حسن\nnpub1z\n\nnpub1w\n",
-            text,
+            "npub,name,display_name,admin\n" +
+                "npub1x,,two lines and tabs,false\n" +
+                "npub1y,,evil name,false\n" +
+                "npub1z,,علي حسن,false\n" +
+                "npub1w,,a b,false\n",
+            csv,
         )
     }
 
@@ -61,15 +101,18 @@ class GroupMemberListTest {
                 )
             val members = listOf(member("aa"), member("bb"), member("AA"), member("cc"))
 
-            val text =
-                groupMemberListText(
-                    groupTitle = "Crew",
+            val csv =
+                groupMemberListCsv(
                     members = members,
                     loadProfile = { id -> profiles[id].also { loaded += id } },
                     npubOf = { id -> "npub1$id" },
+                    isAdmin = { member -> member.memberIdHex == "bb" },
                 )
 
-            assertEquals("Crew\n\nAlice\nnpub1aa\n\nBob\nnpub1bb\n\nnpub1cc\n", text)
+            assertEquals(
+                "npub,name,display_name,admin\nnpub1aa,alice,Alice,false\nnpub1bb,,Bob,true\nnpub1cc,,,false\n",
+                csv,
+            )
             assertEquals(listOf("aa", "bb", "cc"), loaded)
         }
 

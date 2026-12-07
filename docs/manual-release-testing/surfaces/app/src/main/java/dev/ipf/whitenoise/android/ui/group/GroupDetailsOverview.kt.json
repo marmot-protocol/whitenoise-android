@@ -28,9 +28,9 @@
         ]
       },
       {
-        "surface": "string:group_details_subtitle",
+        "surface": "plurals:group_details_subtitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.group_details_subtitle",
+        "anchor": "R.plurals.group_details_subtitle",
         "test_ids": [
           "GRP-001"
         ]

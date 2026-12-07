@@ -25,6 +25,7 @@ internal fun NostrEvent.toCardModel(): NostrEventCardModel {
         mediaMimeType = videoMetadata?.mimeType,
         imageUrls = if (cardKind == NostrEventCardKind.Git) emptyList() else imageMetadataUrls(),
         publishedAt = if (cardKind == NostrEventCardKind.Article) publishedAtSeconds() else null,
+        fileSizeBytes = if (cardKind == NostrEventCardKind.File) firstSafeTag("size")?.asByteCount() else null,
     )
 }
 
@@ -101,7 +102,7 @@ private fun NostrEvent.cardMetadata(
             )
         NostrEventCardKind.Release -> listOfNotNull(firstSafeTag("version"))
         NostrEventCardKind.File ->
-            listOfNotNull(firstSafeTag("m"), firstSafeTag("size")?.asByteCountLabel())
+            listOfNotNull(firstSafeTag("m"))
         NostrEventCardKind.Git -> gitCardMetadata()
         NostrEventCardKind.Note,
         NostrEventCardKind.Generic,

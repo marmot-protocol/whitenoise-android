@@ -536,7 +536,10 @@
     <string name="share_search_chats">Cerca chat</string>
     <string name="share_no_chats">Nessuna chat in cui condividere.</string>
     <string name="share_no_matches">Nessuna chat corrisponde alla ricerca.</string>
-    <string name="share_preview_text_and_attachments">%1$s\n+%2$d allegati</string>
+    <plurals name="share_preview_text_and_attachments">
+        <item quantity="one">%1$s\n+%2$d allegato</item>
+        <item quantity="other">%1$s\n+%2$d allegati</item>
+    </plurals>
     <plurals name="share_to_chats_count">
         <item quantity="one">Condividi in %1$d chat</item>
         <item quantity="other">Condividi in %1$d chat</item>
@@ -545,7 +548,10 @@
         <item quantity="one">1 allegato</item>
         <item quantity="other">%1$d allegati</item>
     </plurals>
-    <string name="toast_share_staged_other_chats">Preparato anche in altre %1$d chat</string>
+    <plurals name="toast_share_staged_other_chats">
+        <item quantity="one">Preparato anche in %1$d altra chat</item>
+        <item quantity="other">Preparato anche in altre %1$d chat</item>
+    </plurals>
     <string name="delete">Elimina</string>
     <string name="delete_for_me">Elimina per me</string>
     <string name="delete_for_everyone">Elimina per tutti</string>
@@ -796,6 +802,7 @@
     <string name="notification_channel_mentions">Menzioni</string>
     <string name="chat_list_mention_badge">Contiene una menzione</string>
     <string name="conversation_jump_to_mention">Vai alla menzione</string>
+    <string name="conversation_jump_to_mention_label">%1$s, %2$s</string>
     <string name="notification_channel_reactions">Reazioni</string>
     <string name="notification_channel_invites">Inviti</string>
     <string name="notification_channel_direct_messages_default">Messaggi diretti · Predefinito per tutte le chat</string>
@@ -873,7 +880,10 @@
     <string name="toast_background_connection_disabled">Connessione in background disabilitata</string>
     <string name="toast_couldnt_start_chat">Impossibile avviare la chat</string>
 <string name="toast_profile_published">Profilo pubblicato</string>
-    <string name="toast_profile_published_detail">Il tuo profilo è ora su %1$d relay.</string>
+    <plurals name="toast_profile_published_detail">
+        <item quantity="one">Il tuo profilo è ora su %1$d relay.</item>
+        <item quantity="other">Il tuo profilo è ora su %1$d relay.</item>
+    </plurals>
     <string name="toast_couldnt_publish_profile">Impossibile pubblicare il profilo</string>
     <string name="toast_send_failed">Invio non riuscito</string>
     <string name="toast_message_too_long">Messaggio troppo lungo. Accorcialo, poi invialo di nuovo.</string>
@@ -954,7 +964,10 @@
     <string name="group_title_people_count">Gruppo di %1$d persone</string>
     <string name="just_you">Solo tu</string>
     <string name="one_member">1 membro</string>
-    <string name="members_count">%1$d membri</string>
+    <plurals name="members_count">
+        <item quantity="one">%1$d membro</item>
+        <item quantity="other">%1$d membri</item>
+    </plurals>
     <plurals name="selected_members_count">
         <item quantity="one">%1$d selezionato</item>
         <item quantity="other">%1$d selezionati</item>
@@ -1317,7 +1330,7 @@
     <string name="group_system_you_named">Hai chiamato il gruppo “%1$s”</string>
     <string name="group_system_you_avatar_changed">Hai cambiato l\'immagine del gruppo</string>
     <string name="media_attachment_add_more">Aggiungi altro</string>
-    <string name="media_attachment_remove">Rimuovi allegato</string>
+    <string name="media_attachment_remove_named">Rimuovi allegato: %1$s</string>
     <string name="voice_message_record">Tieni premuto per registrare</string>
     <string name="voice_message_too_short">Tieni premuto più a lungo</string>
     <string name="voice_message_permission_denied">Autorizzazione microfono necessaria</string>
@@ -1463,8 +1476,14 @@
         <item quantity="one">Cancellazione completata con %1$d problema</item>
         <item quantity="other">Cancellazione completata con %1$d problemi</item>
     </plurals>
-    <string name="wipe_outcome_groups_left">%1$d gruppi abbandonati</string>
-    <string name="wipe_outcome_key_packages_deleted">%1$d chiavi di invito rimosse</string>
+    <plurals name="wipe_outcome_groups_left">
+        <item quantity="one">%1$d gruppo abbandonato</item>
+        <item quantity="other">%1$d gruppi abbandonati</item>
+    </plurals>
+    <plurals name="wipe_outcome_key_packages_deleted">
+        <item quantity="one">%1$d chiave di invito rimossa</item>
+        <item quantity="other">%1$d chiavi di invito rimosse</item>
+    </plurals>
     <string name="wipe_outcome_local_wipe_done">Dati locali cancellati</string>
     <string name="wipe_outcome_local_wipe_incomplete">Cancellazione dei dati locali incompleta</string>
     <string name="wipe_media_ownership_unknown">Alcuni file nella cache non sono associati a un profilo. Su questo dispositivo restano contenuti multimediali cifrati, miniature o file temporanei di voce, video, documenti, allegati, contenuti incollati o caricamenti.</string>
@@ -1601,7 +1620,10 @@
     <string name="quick_action_video">Video</string>
     <string name="quick_action_add">Aggiungi</string>
     <string name="quick_action_search">Cerca</string>
-    <string name="group_details_subtitle">Gruppo · %1$d membri</string>
+    <plurals name="group_details_subtitle">
+        <item quantity="one">Gruppo · %1$d membro</item>
+        <item quantity="other">Gruppo · %1$d membri</item>
+    </plurals>
     <string name="add_group_description">Aggiungi la descrizione del gruppo</string>
     <string name="see_all_members">Mostra tutti</string>
     <string name="collapse_long_messages">Comprimi i messaggi lunghi</string>
@@ -2581,8 +2603,12 @@
     <string name="account_keys_session_running">Sessione account attiva</string>
     <string name="account_keys_session_stopped">Sessione account arrestata</string>
     <string name="account_keys_session">Sessione account</string>
-    <string name="chat_departure_confirm">Elimina %1$d chat da questo dispositivo. Prima si abbandonano i gruppi.</string>
+    <plurals name="chat_departure_confirm">
+        <item quantity="one">Elimina %1$d chat da questo dispositivo. Prima si abbandonano i gruppi.</item>
+        <item quantity="other">Elimina %1$d chat da questo dispositivo. Prima si abbandonano i gruppi.</item>
+    </plurals>
     <string name="chat_departure_forget_dm">Le chat dirette non arrivano più qui. Per loro non viene inviato nulla.</string>
+    <string name="chat_departure_confirm_with_forget_dm">%1$s %2$s</string>
     <string name="chat_departure_result">%1$d completate · %2$d incomplete · %3$d saltate. Riprova verifica le appartenenze e continua solo le operazioni incomplete.</string>
     <string name="chat_departure_admin_granted">Il trasferimento dei diritti è riuscito. L’uscita dal gruppo non è ancora completata.</string>
     <string name="notification_push_storage_unavailable">Impossibile leggere le impostazioni push salvate. Restano conservate e la registrazione è in pausa. Riprova a dispositivo sbloccato.</string>

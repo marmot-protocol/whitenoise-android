@@ -514,10 +514,11 @@ internal suspend fun ConversationController.reportVisibleMessage(
 /**
  * Replaces a bounded history window with its newest page, reporting whether the newest edge is ready. Runs under the
  * active-call guard like every other window move, so a park admitted against the window it saw can never anchor the
- * window this return installs, and a handle torn down while this waited is never called (#4805).
+ * window this return installs, and a handle torn down while this waited is never called (#4805). [stillWanted] is
+ * checked once the guard is held, so a caller whose reader took over while this waited leaves the window alone.
  */
-suspend fun ConversationController.returnToLatestWindow(): Boolean {
+suspend fun ConversationController.returnToLatestWindow(stillWanted: () -> Boolean = { true }): Boolean {
     val subscription = timelineSubscription ?: return false
-    timelineSubscriptionActiveCallMutex.withLock { returnToLatestOn(subscription) }
+    timelineSubscriptionActiveCallMutex.withLock { stillWanted() && returnToLatestOn(subscription) }
     return !hasMoreAfterTimeline
 }

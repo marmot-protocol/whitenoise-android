@@ -137,6 +137,7 @@ internal class BindingFixture(
     private val validReplyAt: (Int) -> Boolean = { false },
     private val dieOnRetire: Boolean = false,
     private val beforeBindReturn: () -> Unit = {},
+    private val onDecode: (Bundle) -> Unit = {},
 ) : ContextWrapper(base) {
     @Volatile var acceptBind = true
     val bindings = mutableListOf<Bound>()
@@ -179,7 +180,8 @@ internal class BindingFixture(
         val (bound, index) =
             synchronized(bindings) {
                 val index = bindings.size
-                val bound = Bound(conn, ReplyingBinder(replyAt(index), failLink, validReplyAt(index), dieOnRetire))
+                val remote = ReplyingBinder(replyAt(index), failLink, validReplyAt(index), dieOnRetire, onDecode)
+                val bound = Bound(conn, remote)
                 bindings += bound
                 instanceNames += instanceName
                 bound to index
@@ -204,13 +206,15 @@ internal class BindingFixture(
 /**
  * Same-UID replies complete IPC but deliberately fail production isolation attestation; a [validReply]
  * endpoint answers as an attested worker with a 1×1 frame, and a [dieOnRetire] one exits on RETIRE as a
- * cooperative worker does. Every input's declared length is recorded.
+ * cooperative worker does. Every input's declared length is recorded, and [onDecode] sees each request's payload
+ * while its input descriptor is still open.
  */
 internal class ReplyingBinder(
     private val reply: Boolean,
     private val failLink: Boolean,
     private val validReply: Boolean = false,
     private val dieOnRetire: Boolean = false,
+    private val onDecode: (Bundle) -> Unit = {},
 ) : Binder() {
     private val recipients = mutableListOf<IBinder.DeathRecipient>()
 
@@ -278,6 +282,7 @@ internal class ReplyingBinder(
             if (message.what == MediaDecodePolicy.DECODE) {
                 requests += 1
                 inputs += message.data.getLong("length").toInt()
+                onDecode(message.data)
                 heldReply = message.replyTo.binder to message.arg1
                 decoded.countDown()
                 when {

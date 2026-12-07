@@ -280,7 +280,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             assertFalse(removedTranscript.active)
             assertTrue(otherTranscript.active)
             assertTrue(replacement.isFile)
-            assertEquals(replacement, appState.voiceNotes.draft(key)?.file)
+            assertEquals(replacement, appState.awaitRestoredVoiceDraft(key))
             assertEquals(intent, journal.find(ACCOUNT_REF, GROUP_ID))
         }
 
@@ -314,7 +314,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             assertFalse(removedTranscript.active)
             assertTrue(otherTranscript.active)
             assertTrue(replacement.isFile)
-            assertEquals(replacement, appState.voiceNotes.draft(key)?.file)
+            assertEquals(replacement, appState.awaitRestoredVoiceDraft(key))
             assertTrue(appState.localGroupDeleteCleanupJournal.hasPending())
         }
 
@@ -389,7 +389,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             readback.join()
 
             assertTrue(replacement.isFile)
-            assertEquals(replacement, appState.voiceNotes.draft(key)?.file)
+            assertEquals(replacement, appState.awaitRestoredVoiceDraft(key))
             assertTrue(appState.voiceDraftEvictions.contains(key))
         }
 

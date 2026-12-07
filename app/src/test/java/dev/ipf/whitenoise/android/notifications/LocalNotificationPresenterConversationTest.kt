@@ -309,7 +309,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
             dev.ipf.whitenoise.android.share.ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 4 },
-                setDynamicShortcuts = { shortcuts -> synced = shortcuts.single() },
+                setDynamicShortcuts = { shortcuts -> true.also { synced = shortcuts.single() } },
                 existingShortcuts = { listOf(rich) },
             )
         publisher.publish(

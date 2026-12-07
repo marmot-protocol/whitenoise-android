@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.LocalExplanationHost
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -141,7 +142,7 @@ class ManageStorageSemanticsTest {
         composeRule.setContent {
             WhiteNoiseTheme { StorageUsagePanel(usage) }
         }
-        val size = { bytes: Long -> formatStorageBytes(context, bytes) }
+        val size = { bytes: Long -> formatFileSize(context, bytes) }
         val header = description(composeRule.onNodeWithTag("storage.usage"))
         assert(header.contains("Storage used: ${size(usage.profileBytes)}.")) { header }
         val rows = composeRule.onAllNodesWithTag("storage.legend")
@@ -160,7 +161,7 @@ class ManageStorageSemanticsTest {
         composeRule.setContent {
             WhiteNoiseTheme { StorageUsagePanel(usage) }
         }
-        val size = { bytes: Long -> formatStorageBytes(context, bytes) }
+        val size = { bytes: Long -> formatFileSize(context, bytes) }
         val attachments = composeRule.onAllNodesWithTag("storage.legend")[0]
         attachments.assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
         attachments.performClick()

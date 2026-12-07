@@ -12,7 +12,9 @@
     <string name="dictation_ostt_recommendation_open_failed">無法在 Zapstore 開啟 Offline Speech to Text。</string>
     <string name="dictation_finish_title">結束聽寫</string>
     <string name="dictation_finish_manual">當我選擇「貼上」或「傳送」時</string>
-    <string name="dictation_finish_after_silence">靜音 %1$d 秒後</string>
+    <plurals name="dictation_finish_after_silence">
+        <item quantity="other">靜音 %1$d 秒後</item>
+    </plurals>
     <string name="dictation_result_title">完成時</string>
     <string name="dictation_result_paste">貼到草稿</string>
     <string name="dictation_result_paste_description">傳送前檢閱或編輯文字</string>

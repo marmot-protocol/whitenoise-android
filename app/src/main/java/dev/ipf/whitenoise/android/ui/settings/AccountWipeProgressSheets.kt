@@ -168,19 +168,20 @@ internal fun WipeOutcomeStageRow(stage: WipeStageReport) {
     }
 }
 
+/** The outcome line for one wipe stage, with any count in the locale's plural form. */
 @Composable
 @Suppress("MaxLineLength")
-private fun wipeOutcomeStageSummary(stage: WipeStageReport): String =
-    when (stage.stage) {
-        WipeStage.LeavingGroups ->
-            stringResource(R.string.wipe_outcome_groups_left, stage.completedCount ?: 0)
-        WipeStage.DeletingKeyPackages ->
-            stringResource(R.string.wipe_outcome_key_packages_deleted, stage.completedCount ?: 0)
+private fun wipeOutcomeStageSummary(stage: WipeStageReport): String {
+    val count = stage.completedCount ?: 0
+    return when (stage.stage) {
+        WipeStage.LeavingGroups -> pluralStringResource(R.plurals.wipe_outcome_groups_left, count, count)
+        WipeStage.DeletingKeyPackages -> pluralStringResource(R.plurals.wipe_outcome_key_packages_deleted, count, count)
         WipeStage.WipingLocalData ->
             stringResource(
                 if (stage.hasIssues) R.string.wipe_outcome_local_wipe_incomplete else R.string.wipe_outcome_local_wipe_done,
             )
     }
+}
 
 /**
  * The wipe chrome at the app root, above the phase router but below the lock privacy boundary: the staged progress

@@ -81,25 +81,36 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
 
 /**
  * Materializes the plaintext [open] returns off the main thread, within [maxBytes], and hands it back only while
- * [accountRef] and the media session epoch are still the live ones.
+ * [accountRef] and the media session epoch are still the live ones, see [useRetainedAttachment].
  *
- * A controller's bound account never changes after it is created, so it cannot detect a switch. The live active
- * account and the epoch are read on Main both before the open starts and after the bytes are in memory. A retained
- * asset above [maxBytes] is rejected before any array is allocated and its lease is closed, the caller presents it
- * as too large to preview rather than as a failed transfer.
+ * A retained asset above [maxBytes] is rejected before any array is allocated and its lease is closed, the caller
+ * presents it as too large to preview rather than as a failed transfer.
  */
 internal suspend fun WhiteNoiseAppState.readRetainedAttachmentBytes(
     accountRef: String,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
     open: suspend () -> AttachmentPlaintext?,
-): ByteArray? {
+): ByteArray? = useRetainedAttachment(accountRef, open) { plaintext -> plaintext.readWithin(maxBytes) }
+
+/**
+ * Hands the plaintext [open] returns to [block], closes it, a lease deleting its file, and returns the result only
+ * while [accountRef] and the media session epoch are still the live ones.
+ *
+ * A controller's bound account never changes after it is created, so it cannot detect a switch. The live active
+ * account and the epoch are read on Main both before the open starts and after [block] returns.
+ */
+internal suspend fun <T : Any> WhiteNoiseAppState.useRetainedAttachment(
+    accountRef: String,
+    open: suspend () -> AttachmentPlaintext?,
+    block: suspend (AttachmentPlaintext) -> T?,
+): T? {
     val session =
         withContext(Dispatchers.Main.immediate) {
             MediaCachePresentationSession(accountRef, mediaUploadSessionEpoch())
         }
     if (!withContext(Dispatchers.Main.immediate) { mediaCachePresentationSessionCurrent(session) }) return null
-    val bytes = open()?.use { plaintext -> plaintext.readWithin(maxBytes) }
-    return bytes?.takeIf { withContext(Dispatchers.Main.immediate) { mediaCachePresentationSessionCurrent(session) } }
+    val result = open()?.use { plaintext -> block(plaintext) }
+    return result?.takeIf { withContext(Dispatchers.Main.immediate) { mediaCachePresentationSessionCurrent(session) } }
 }
 
 /** Reconcile presentation state with the encrypted L1/L2 cache. */

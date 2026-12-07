@@ -158,15 +158,30 @@ private fun VoiceDraftPresentation(
             owner.acknowledgeStop(key)
         }
     }
-    LaunchedEffect(owner, key) {
-        if (owner.takeLost(key)) voiceReviewRecovery.updatePresence(true)
-    }
+    VoiceLostTakeEffect(owner, key, voiceReviewRecovery)
     // A new recording discards a pending review, including one a quick restart's previous tail just offered.
     LaunchedEffect(voiceRecordingController.isRecording, voiceReview.clip) {
         if (voiceRecordingController.isRecording) {
             voiceReview.discardForNewRecording()
             voiceReviewRecovery.updatePresence(false)
         }
+    }
+}
+
+/**
+ * Reports a take lost with the process once, as soon as this chat's recovery finds it. Recovery runs off the main
+ * thread, so it can find the take after the chat first composes.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun VoiceLostTakeEffect(
+    owner: VoiceNoteSessionOwner,
+    key: VoiceNoteKey,
+    voiceReviewRecovery: VoiceReviewRecoveryMarker,
+) {
+    val takeWasLost = owner.hasLostTake(key)
+    LaunchedEffect(owner, key, takeWasLost) {
+        if (takeWasLost && owner.takeLost(key)) voiceReviewRecovery.updatePresence(true)
     }
 }
 

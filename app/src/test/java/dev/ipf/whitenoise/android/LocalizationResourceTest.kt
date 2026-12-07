@@ -489,6 +489,15 @@ class LocalizationResourceTest {
                 // A group-change notice joins its translated headline and reason with a full stop, which only the
                 // Chinese locales change.
                 "group_change_notice_detail",
+                // The departure confirmation joins its count sentence and the direct-chat sentence with a space, which
+                // only the Chinese locales drop.
+                "chat_departure_confirm_with_forget_dm",
+                // Two translated labels joined by a middle dot, which every shipped locale keeps.
+                "smart_folder_group_summary",
+                // A rule's label and value, joined by a colon that only French and Chinese write differently.
+                "smart_folder_condition_summary",
+                // The mention control and its unread count, joined by a comma that only the Chinese locales change.
+                "conversation_jump_to_mention_label",
                 // The list separator for the people a group change affects; only the Chinese locales use "、".
                 "group_change_question_people_separator",
                 // "Audio" is the established media label in German, Spanish, French and Italian.

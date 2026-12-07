@@ -307,7 +307,7 @@ class TileTransferTest {
         val active = transfer(AttachmentTransferState.Downloading, body, onCancel = { cancels++ })
         render(active)
 
-        val control = composeRule.onNodeWithContentDescription("4.0 MB of 8.0 MB")
+        val control = composeRule.onNodeWithContentDescription("\u20684.0 MB\u2069 of \u20688.0 MB\u2069")
         control.assertHasClickAction().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertCountEquals(1)
         control.performClick()
@@ -319,7 +319,7 @@ class TileTransferTest {
     @Test
     fun anUnknownLengthNamesReceivedBytesAndAVerificationPhaseNamesItself() {
         render(transfer(AttachmentTransferState.Downloading, progress(received = 4, total = null)))
-        composeRule.onNodeWithContentDescription("4.0 MB received").assertExists()
+        composeRule.onNodeWithContentDescription("\u20684.0 MB\u2069 received").assertExists()
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertCountEquals(0)
     }
 
@@ -436,6 +436,6 @@ class TileTransferTest {
     }
 
     private companion object {
-        const val MB = 1024L * 1024L
+        const val MB = 1_000_000L
     }
 }
