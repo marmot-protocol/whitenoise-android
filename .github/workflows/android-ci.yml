@@ -978,9 +978,10 @@ jobs:
     timeout-minutes: 35
     strategy:
       # Isolate each distribution's compiler lifetime and keep both diagnostics.
+      # Prechecks skip secondary-variant, so they compile Play here.
       fail-fast: false
       matrix:
-        flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && needs.changes.outputs.precheck != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
+        flavor: ${{ fromJSON(needs.changes.outputs.precheck == 'true' && '["Zapstore", "Play"]' || '["Zapstore"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1237,10 +1238,10 @@ jobs:
       ORG_GRADLE_PROJECT_ciTestShardCount: '4'
     strategy:
       # Keep every shard's diagnostics.
-      # PRs test Zapstore only; secondary-variant runs Play's flavor-sensitive tests.
+      # The full suite runs once, for Zapstore; secondary-variant runs Play's flavor-sensitive tests.
       fail-fast: false
       matrix:
-        flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
+        flavor: [Zapstore]
         shard: [0, 1, 2, 3]
     steps:
       # Include setup time and let the supervisor dump threads and clean up before the 30-minute step limit.
@@ -1490,7 +1491,7 @@ jobs:
 
       - name: Require every committed screenshot golden to be compared
         env:
-          CI_FLAVORS: ${{ github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && 'Zapstore' || 'Zapstore Play' }}
+          CI_FLAVORS: Zapstore
         run: |
           for flavor in $CI_FLAVORS; do
             summaries=(build/golden-results/android-ci-golden-results-"$flavor"-*/results-summary.json)
@@ -1603,12 +1604,12 @@ jobs:
           path: build/reports/profile/
           if-no-files-found: ignore
           retention-days: 7
-  # PRs run the full suite for Zapstore only. Compile Play (main, unit-test and
-  # androidTest sources) and run the unit tests that branch on its BuildConfig,
-  # so Play-only code still fails the PR. master/nightly run Play's full suite.
+  # The full unit suite runs once, for Zapstore: the distributions share every test
+  # except the ones that branch on Play's BuildConfig. Compile Play (main, unit-test and
+  # androidTest sources) and run those flavor-sensitive tests, so Play-only code still fails.
   secondary-variant:
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && github.event_name == 'pull_request' && needs.changes.outputs.precheck != 'true' && needs.changes.outputs.full_matrix != 'true' && !github.event.pull_request.draft
+    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && needs.changes.outputs.precheck != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.full_matrix == 'true' || !github.event.pull_request.draft)
     name: Compile and flavor-check Play
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1801,8 +1802,8 @@ jobs:
           done
   # Preserve the existing check name for branch protection and consumers.
   # A successful docs-only classifier permits only the named Android skips.
-  # Deliberate PR skips are derived here from the event: secondary-variant runs
-  # only on ready PRs, compose-compiler is skipped for deferred campaigns and
+  # Deliberate PR skips are derived here from the event: secondary-variant skips
+  # non-full drafts, compose-compiler is skipped for deferred campaigns and
   # drafts. The one skip taken from job output is a recorded reuse, which the
   # classifier job reports and the rules below accept only for a ready pull
   # request (tree) or a master push (push), never in a merge group. Missing
@@ -1868,7 +1869,7 @@ jobs:
                 else .value.result == "skipped" end)
               elif $precheck and (.key == "static-analysis" or .key == "secondary-variant") then .value.result == "skipped"
               elif .key == "compose-compiler" and ($campaigns == "false" or $is_draft or $event == "pull_request" or $event == "merge_group") then .value.result == "skipped"
-              elif .key == "secondary-variant" then .value.result == (if $is_ready then "success" else "skipped" end)
+              elif .key == "secondary-variant" then .value.result == (if $is_ready or $full then "success" else "skipped" end)
               else .value.result == "success" end) end)
           ' > /dev/null
 
