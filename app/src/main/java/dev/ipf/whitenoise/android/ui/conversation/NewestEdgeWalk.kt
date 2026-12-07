@@ -1,4 +1,9 @@
+@file:Suppress("MatchingDeclarationName") // The walk, its paging and its guarded return share one model.
+
 package dev.ipf.whitenoise.android.ui.conversation
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * What the walk to the newest edge reads and moves. [ConversationController.loadToNewestEdge] supplies the
@@ -32,3 +37,18 @@ internal suspend fun walkToNewestEdge(
         returnToLatest = { paging.returnToLatest(stillWanted) },
         awaitPageInFlight = { paging.awaitPageInFlight() && stillWanted() },
     )
+
+/**
+ * `returnToLatestWindow` in `state/ConversationWindow.kt` past its subscription lookup: returns the window to the
+ * latest under [guard] only while [stillWanted] holds once the guard is held. The model replay runs it with a real
+ * [guard].
+ */
+internal suspend fun returnToLatestUnderGuard(
+    guard: Mutex,
+    stillWanted: () -> Boolean,
+    hasMoreAfter: () -> Boolean,
+    returnOn: suspend () -> Boolean,
+): Boolean {
+    guard.withLock { stillWanted() && returnOn() }
+    return !hasMoreAfter()
+}

@@ -71,7 +71,7 @@ while the walk is suspended.
 | Model | Production |
 | --- | --- |
 | `Tap` .. `Final` | `loadConversationTimelineToNewest` in `ui/conversation/ConversationLogic.kt`, composed with `stillWanted` by `walkToNewestEdge` in `ui/conversation/NewestEdgeWalk.kt` |
-| `ReturnLock`, `ReturnCheck`, `ReturnOk`, `ReturnFail` | `returnToLatestUnderGuard` in `state/ConversationWindow.kt`, under `timelineSubscriptionActiveCallMutex`. MDK's `returnToLatest` either reaches the newest edge or does not answer. |
+| `ReturnLock`, `ReturnCheck`, `ReturnOk`, `ReturnFail` | `returnToLatestUnderGuard` in `ui/conversation/NewestEdgeWalk.kt`, which `returnToLatestWindow` in `state/ConversationWindow.kt` calls under `timelineSubscriptionActiveCallMutex`. MDK's `returnToLatest` either reaches the newest edge or does not answer. |
 | `Page`, `WalkPageDone` | `loadNewerTimelinePage`: `loadNewerPageInternal` in `state/ConversationTimelinePaging.kt` answers no progress at the edge or while a page is in flight, and pages under the guard |
 | `Busy`, `AfterAwait` | `awaitPageInFlight` in `state/ConversationTimelinePaging.kt` |
 | `ForeignBegin`, `ForeignDone` | Pages started by prefetch or reader scrolling. A newer page moves towards the edge. An older one moves away and off the latest. |

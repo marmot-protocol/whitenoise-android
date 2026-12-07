@@ -24,8 +24,8 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Unchanged
+import dev.ipf.whitenoise.android.ui.conversation.returnToLatestUnderGuard
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** Rows requested per conversation page and at opening; MDK accepts 1–200 and retains at most 200. */
@@ -526,15 +526,4 @@ suspend fun ConversationController.returnToLatestWindow(stillWanted: () -> Boole
         hasMoreAfter = { hasMoreAfterTimeline },
         returnOn = { returnToLatestOn(subscription) },
     )
-}
-
-/** [returnToLatestWindow] past its subscription lookup; `formal/conversation-window` replays it with a real [guard]. */
-internal suspend fun returnToLatestUnderGuard(
-    guard: Mutex,
-    stillWanted: () -> Boolean,
-    hasMoreAfter: () -> Boolean,
-    returnOn: suspend () -> Boolean,
-): Boolean {
-    guard.withLock { stillWanted() && returnOn() }
-    return !hasMoreAfter()
 }
