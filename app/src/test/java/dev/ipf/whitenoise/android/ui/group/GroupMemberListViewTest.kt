@@ -162,7 +162,7 @@ class GroupMemberListViewTest {
     @Test
     fun fiveHundredMembersArrangeStablyAndQuickly() {
         val members = (1..500).map { member(100 + it) }
-        val titles = members.mapIndexed { index, it -> it.memberIdHex to "Member ${index % 37}" }.toMap()
+        val titles = members.mapIndexed { index, member -> member.memberIdHex to "Member ${index % 37}" }.toMap()
         val manyRoles = GroupMemberRoles({ it == members[0] }, { members.indexOf(it) % 9 == 0 })
         val view = GroupMemberListView(GroupMemberSort.NameDescending, GroupMemberRoleFilter.Members)
         val names = memberNames(titles, Locale.ENGLISH)

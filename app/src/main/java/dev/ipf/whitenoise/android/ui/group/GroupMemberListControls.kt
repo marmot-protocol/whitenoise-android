@@ -128,6 +128,7 @@ internal fun rememberGroupMemberRosterLists(
 }
 
 /** The filter entry beside member search: a plain icon that fills while a sort or role filter is active. */
+@Suppress("FunctionNaming")
 @Composable
 internal fun GroupMemberListViewButton(viewState: MutableState<GroupMemberListView>) {
     var view by viewState
@@ -198,6 +199,7 @@ private fun memberListViewMenuItems(
  * The active sort and role as removable chips, with Clear all first so resetting stays one tap away even when the
  * choices empty the list. Shown on the full Members page only while the view differs from the default.
  */
+@Suppress("FunctionNaming")
 @Composable
 internal fun GroupMemberListViewChips(viewState: MutableState<GroupMemberListView>) {
     var view by viewState
@@ -231,6 +233,7 @@ internal fun GroupMemberListViewChips(viewState: MutableState<GroupMemberListVie
     }
 }
 
+@Suppress("FunctionNaming")
 @Composable
 private fun MemberListViewChip(
     label: String,
