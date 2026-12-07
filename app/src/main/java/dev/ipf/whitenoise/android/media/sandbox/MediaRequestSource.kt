@@ -57,6 +57,9 @@ internal class MediaFileSource private constructor(
     ): T? = sources.withMediaFileInput(file) { input -> input.takeIf { it.statSize == size }?.let(block) }
 
     companion object {
+        /** Test fault hook, null in production: runs just before [of] reads a file, so a test can hold that read. */
+        @Volatile internal var beforeDigestForTest: (() -> Unit)? = null
+
         /**
          * Reads [file] once in bounded chunks to digest it, never holding more than one chunk. Null when the file is
          * missing, empty, over the decoder's input limit, or changes length while it is read.
@@ -66,6 +69,7 @@ internal class MediaFileSource private constructor(
             if (!file.isFile || size !in 1..MediaDecodePolicy.MAX_INPUT_BYTES.toLong()) return null
             val digest = MessageDigest.getInstance(DIGEST)
             val chunk = ByteArray(MediaDecodePolicy.STAGING_CHUNK_BYTES)
+            beforeDigestForTest?.invoke()
             val whole =
                 file.inputStream().use { stream ->
                     var read = 0L

@@ -23,6 +23,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -168,6 +169,40 @@ class MediaFileDecodeTest {
     /** Records whether each request a worker received is a plain, unoriented decode. */
     private fun record(payload: Bundle) {
         plainDecodes += payload.getInt("operation") == MediaDecodePolicy.DECODE && !payload.getBoolean("oriented")
+    }
+
+    /**
+     * An account reset that replaces and reactivates the transport's session while a file is still being read refuses
+     * that file's request: it reaches no worker of the new session, so one account's plaintext never crosses a reset.
+     */
+    @Test
+    fun aFileReadAcrossAnAccountResetReachesNoWorker() {
+        val context = fixture(validReplyAt = { true })
+        val transport = lane(context)
+        val reading = CountDownLatch(1)
+        val resetDone = CountDownLatch(1)
+        MediaFileSource.beforeDigestForTest = {
+            reading.countDown()
+            resetDone.await(JOIN_SECONDS, TimeUnit.SECONDS)
+        }
+        try {
+            val result = AtomicReference<Any?>(Unit)
+            val caller = Thread { result.set(decodeHere(transport, file("old-account", 8), A)) }
+            caller.start()
+            assertTrue("the file is being read", reading.await(JOIN_SECONDS, TimeUnit.SECONDS))
+            // What resetting the decoder for an account switch does to the image lane's retained transport.
+            transport.invalidateSession()
+            transport.activateSession()
+            resetDone.countDown()
+            caller.join(TimeUnit.SECONDS.toMillis(JOIN_SECONDS))
+            assertNull("the old request decodes nothing", result.get())
+            assertEquals("the old request starts no worker", 0, context.bindings.size)
+        } finally {
+            MediaFileSource.beforeDigestForTest = null
+            resetDone.countDown()
+            context.dieAll()
+            transport.close()
+        }
     }
 
     /** A domain lane without spares, so every binding is one domain's own generation. */

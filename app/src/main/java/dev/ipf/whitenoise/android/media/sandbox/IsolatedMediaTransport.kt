@@ -336,20 +336,19 @@ internal class IsolatedMediaTransport(
         }
     }
 
-    /**
-     * Decodes the app's own [file] as [decode] does bytes. It is digested in chunks before admission, so its quarantine
-     * follows its content across recreated files, and lent read-only only once the request holds its worker.
-     */
+    /** Decodes the app's [file] like [decode]: digested before admission, opened read-only once it holds a worker. */
     override fun decodeFile(
         file: File,
         edge: Int,
     ): Bitmap? {
-        val source = MediaFileSource.of(file) ?: return null
-        return serialized(MediaTrustScope.current()) { ticket ->
-            val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@serialized null
-            val spec = MediaDecodeRequest(edge, false, MediaDecodePolicy.DECODE)
-            request(ticket, source, spec, "media-pixels", capacity) { result, output ->
-                copyPixels(ticket, result, output, edge)
+        val selected = session ?: return null // Before reading the file: a reset while it is read refuses the request.
+        return MediaFileSource.of(file)?.let { source ->
+            serialized(MediaTrustScope.current(), selected) { ticket ->
+                val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@serialized null
+                val spec = MediaDecodeRequest(edge, false, MediaDecodePolicy.DECODE)
+                request(ticket, source, spec, "media-pixels", capacity) { result, output ->
+                    copyPixels(ticket, result, output, edge)
+                }
             }
         }
     }
