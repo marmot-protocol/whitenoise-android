@@ -1,11 +1,12 @@
 name: CodeQL
 
-# Scans master after merge, weekly and on demand rather than every PR push.
-# No ruleset requires this check, so PRs do not wait for it. A finding on master
-# is fixed through an ordinary PR.
+# Scans develop and master after merge, weekly and on demand rather than every PR
+# push. develop is the default branch, so most code lands there first. No ruleset
+# requires this check, so PRs do not wait for it. A finding is fixed through an
+# ordinary PR.
 on:
   push:
-    branches: [master]
+    branches: [develop, master]
   schedule:
     - cron: '19 4 * * 2'
   workflow_dispatch:
