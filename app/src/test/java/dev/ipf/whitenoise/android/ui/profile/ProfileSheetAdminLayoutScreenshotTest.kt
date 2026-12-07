@@ -95,6 +95,7 @@ class ProfileSheetAdminLayoutScreenshotTest {
     private fun resyncActions(roleAction: GroupMemberMenuAction) =
         listOf(roleAction, GroupMemberMenuAction.ResyncMember, GroupMemberMenuAction.RemoveMember)
 
+    @Suppress("LongParameterList") // One capture per theme, direction, font scale and pending state.
     private fun capture(
         name: String,
         actions: List<GroupMemberMenuAction>,

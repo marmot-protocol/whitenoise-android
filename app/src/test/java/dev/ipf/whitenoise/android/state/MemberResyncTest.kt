@@ -110,17 +110,37 @@ class MemberResyncTest {
             val unrelated = backgroundScope
             val results =
                 presentation.runChainIfIdle(emptyList<String>()) {
-                    // Another coroutine, such as a second sheet's action, does not carry the chain and is refused.
+                    val remove = presentation.runIfIdle("refused") { "remove" }
+                    // Between the steps the action is still running, so another coroutine, such as a second sheet's
+                    // action, does not carry the chain and is refused.
+                    assertTrue(presentation.inFlight)
                     val other = unrelated.async { presentation.runIfIdle("refused") { "other ran" } }.await()
-                    listOf(
-                        presentation.runIfIdle("refused") { "remove" },
-                        presentation.runIfIdle("refused") { "invite" },
-                        other,
-                    )
+                    listOf(remove, other, presentation.runIfIdle("refused") { "invite" })
                 }
-            assertEquals(listOf("remove", "invite", "refused"), results)
+            assertEquals(listOf("remove", "refused", "invite"), results)
             assertFalse(presentation.inFlight)
             assertEquals("ran", presentation.runIfIdle("refused") { "ran" })
+        }
+
+    @Test
+    fun failedChainLeavesTheConversationIdle() =
+        runTest {
+            val presentation = ConversationMutationPresentation(ownsPresentation = { true })
+            val failure = runCatching { presentation.runChainIfIdle(Unit) { error("invite failed") } }
+            assertTrue(failure.isFailure)
+            assertFalse(presentation.inFlight)
+            assertEquals("ran", presentation.runIfIdle("refused") { "ran" })
+        }
+
+    @Test
+    fun chainOfOneConversationIsRefusedByAnother() =
+        runTest {
+            val first = ConversationMutationPresentation(ownsPresentation = { true })
+            val second = ConversationMutationPresentation(ownsPresentation = { true })
+            val nested = first.runChainIfIdle("refused") { second.runIfIdle("second refused") { "second ran" } }
+            // Each conversation admits its own actions; a chain in one does not count as one in the other.
+            assertEquals("second ran", nested)
+            assertFalse(second.inFlight)
         }
 
     @Test

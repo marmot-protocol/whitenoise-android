@@ -112,6 +112,7 @@ internal fun applyAuthoritativeGroupDetails(details: GroupDetailsFfi): AppliedGr
                         memberIdHex = member.memberIdHex,
                         account = member.account,
                         local = member.local,
+                        deviceCount = member.deviceCount,
                     )
                 },
             ),
@@ -171,6 +172,7 @@ internal fun applyAuthoritativeGroupRoster(
                         memberIdHex = member.memberIdHex,
                         account = member.account,
                         local = member.local,
+                        deviceCount = member.deviceCount,
                     )
                 },
             ),

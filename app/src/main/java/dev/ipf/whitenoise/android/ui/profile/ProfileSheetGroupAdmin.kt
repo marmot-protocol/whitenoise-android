@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -42,6 +43,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSection
  * Group admin actions the viewer may take on this profile's member; empty when the target is not a member.
  * [canResync] offers Re-sync member, before Remove, only where removal is offered too.
  */
+@Suppress("LongParameterList") // The viewer and target facts the shared member menu rules read.
 internal fun profileSheetAdminActions(
     viewerIsMember: Boolean,
     viewerIsAdmin: Boolean,
@@ -64,6 +66,26 @@ internal fun profileSheetAdminActions(
                 listOf(action)
             }
         }
+}
+
+/**
+ * The member [targetHex] in [controller]'s roster. While a re-sync runs, the last one seen stays, so the rows and their
+ * progress do not disappear between the removal and the new invitation.
+ */
+@Composable
+private fun rememberAdminTargetMember(
+    controller: ConversationController,
+    targetHex: String,
+    pendingAction: GroupMemberMenuAction?,
+): AppGroupMemberRecordFfi? {
+    val current =
+        remember(controller.presentedMembers, targetHex) {
+            controller.presentedMembers.firstOrNull { it.memberIdHex.equals(targetHex, ignoreCase = true) }
+        }
+    // A plain holder: remembering the last member must not trigger recomposition on its own.
+    val lastSeen = remember(controller, targetHex) { arrayOfNulls<AppGroupMemberRecordFfi>(1) }
+    if (current != null) lastSeen[0] = current
+    return current ?: lastSeen[0]?.takeIf { pendingAction == GroupMemberMenuAction.ResyncMember }
 }
 
 /** Test tag for the profile sheet row that runs [action]. */
@@ -250,10 +272,7 @@ internal fun ProfileSheetAdminActions(
     // MDK state can land one frame before the local pending flag clears.
     var pendingAction by remember(controller, targetHex) { mutableStateOf<GroupMemberMenuAction?>(null) }
     var confirming by remember(controller, targetHex) { mutableStateOf<GroupMemberMenuAction?>(null) }
-    val targetMember =
-        remember(controller.presentedMembers, targetHex) {
-            controller.presentedMembers.firstOrNull { it.memberIdHex.equals(targetHex, ignoreCase = true) }
-        }
+    val targetMember = rememberAdminTargetMember(controller, targetHex, pendingAction)
     // Keep the action label stable while the optimistic badge changes. The row
     // remains disabled until MDK reconciles, then switches to the inverse action.
     val targetWasAuthoritativelyAdmin = targetMember?.let { controller.isAuthoritativeAdmin(it) } == true

@@ -77,7 +77,7 @@ internal fun List<InviteAcceptance>.weakerAcceptanceDetail(): AppText? {
 }
 
 /** One notice in place of the generic one, for a caller such as re-sync whose invitation has its own meaning. */
-internal data class InviteNotice(
+data class InviteNotice(
     val title: AppText,
     val kind: TransientNoticeKind = TransientNoticeKind.Confirmation,
 )
@@ -86,7 +86,7 @@ internal data class InviteNotice(
  * How an invitation reports itself. [sendingNotice] replaces the published-commit notice and is read only once the
  * roster shows the commit; queued and unconfirmed commits keep their generic notices. [failureTitle] heads failures.
  */
-internal data class InvitePresentation(
+data class InvitePresentation(
     val sendingNotice: (() -> InviteNotice)? = null,
     @param:StringRes val failureTitle: Int = R.string.toast_couldnt_add_members,
 )

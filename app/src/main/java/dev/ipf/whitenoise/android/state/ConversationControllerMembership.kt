@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.annotation.StringRes
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
@@ -140,13 +141,15 @@ suspend fun ConversationController.inviteMembers(
 
 /**
  * Removes [member] from the group, asking first if MDK holds the change back. True once they are gone.
- * [announceRemoval] false leaves the success notice to a caller that continues the change, as re-sync does.
+ * [announceRemoval] false leaves the success notice to a caller that continues the change, as re-sync does, and
+ * [failureTitle] heads a failure notice.
  */
 @Suppress("TooGenericExceptionCaught")
 suspend fun ConversationController.removeMember(
     member: AppGroupMemberRecordFfi,
     refreshAuthorityBeforeCommit: Boolean = false,
     announceRemoval: Boolean = true,
+    @StringRes failureTitle: Int = R.string.toast_couldnt_remove_member,
 ): Boolean =
     withMutationLockResult(false) {
         lastMutationError = null
@@ -156,9 +159,9 @@ suspend fun ConversationController.removeMember(
         fun ownsRemovalPresentation(): Boolean =
             !refreshAuthorityBeforeCommit ||
                 (appState.activeAccountRef == account && appState.runtimeGeneration == runtimeAtAdmission)
-
         fun announceRemoved() {
-            if (announceRemoval && ownsRemovalPresentation()) presentConversationTransient(R.string.toast_member_removed)
+            if (!announceRemoval || !ownsRemovalPresentation()) return
+            presentConversationTransient(R.string.toast_member_removed)
         }
         // remove_members signs a roster update for a Nostr pubkey, so use the
         // stable member id. memberRef may be a local account label.
@@ -187,7 +190,7 @@ suspend fun ConversationController.removeMember(
                         GroupAdministrationCommitOutcome.COMMITTED
                     }
                 if (outcome == GroupAdministrationCommitOutcome.ROSTER_CHANGED) {
-                    if (ownsRemovalPresentation()) presentRosterChanged(R.string.toast_couldnt_remove_member)
+                    if (ownsRemovalPresentation()) presentRosterChanged(failureTitle)
                     return@track false
                 }
                 announceRemoved()
@@ -205,7 +208,7 @@ suspend fun ConversationController.removeMember(
                 } else {
                     if (ownsRemovalPresentation()) {
                         recordMutationFailure(
-                            R.string.toast_couldnt_remove_member,
+                            failureTitle,
                             "GROUP_REMOVE_MEMBER",
                             throwable,
                         )

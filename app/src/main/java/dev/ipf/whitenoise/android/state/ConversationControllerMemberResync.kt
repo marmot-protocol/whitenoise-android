@@ -101,21 +101,42 @@ suspend fun ConversationController.resyncMember(
                         isAuthoritativeAdmin(current)
                     }
                 },
-                remove = { removeMember(member, announceRemoval = false) },
-                awaitRemovalSent = { awaitNoPendingCommit { removalPending(account) } },
-                readd = { asAdmin ->
-                    inviteMembers(
-                        listOf(target),
-                        initialAdminRefs = if (asAdmin) listOf(target) else emptyList(),
-                        presentation =
-                            InvitePresentation(
-                                sendingNotice = { resyncSentNotice(target, devicesBefore) },
-                                failureTitle = R.string.toast_resync_member_not_readded,
-                            ),
-                    )
+                remove = {
+                    removeMember(member, announceRemoval = false, failureTitle = R.string.toast_couldnt_resync_member)
                 },
+                awaitRemovalSent = { awaitNoPendingCommit { removalPending(account) } },
+                readd = { asAdmin -> readdResyncedMember(target, asAdmin, devicesBefore) },
             ),
         )
+    }
+}
+
+/**
+ * Invites [target] again. The member is already removed, so a roster that is not ready, which inviteMembers refuses
+ * silently, and choosing to wait for the group are both reported here as a member not added back.
+ */
+private suspend fun ConversationController.readdResyncedMember(
+    target: String,
+    asAdmin: Boolean,
+    devicesBefore: Int,
+): Boolean {
+    if (!canAdministerMembersFromAuthoritativeRoster()) {
+        presentRosterChanged(R.string.toast_resync_member_not_readded)
+        return false
+    }
+    return try {
+        inviteMembers(
+            listOf(target),
+            initialAdminRefs = if (asAdmin) listOf(target) else emptyList(),
+            presentation =
+                InvitePresentation(
+                    sendingNotice = { resyncSentNotice(target, devicesBefore) },
+                    failureTitle = R.string.toast_resync_member_not_readded,
+                ),
+        )
+    } catch (declined: GroupChangeDeclinedException) {
+        presentInviteFailure(declined.refusal, listOf(target), R.string.toast_resync_member_not_readded)
+        false
     }
 }
 
