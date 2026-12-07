@@ -3881,7 +3881,7 @@ class WhiteNoiseAppState private constructor(
     }
 
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
-    private fun clearSignedOutAccountMemory(account: String) {
+    private suspend fun clearSignedOutAccountMemory(account: String) {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
         runtimeMirrors.groupSync.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)

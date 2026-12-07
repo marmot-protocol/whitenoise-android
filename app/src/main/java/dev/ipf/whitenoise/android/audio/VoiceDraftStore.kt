@@ -37,7 +37,7 @@ internal sealed interface VoiceDraftRecovery {
 /**
  * Keeps each chat's unsent voice take in private no-backup storage until it is sent or discarded, with no expiry,
  * like a text draft. Recording writes `voice-*.m4a` into the chat's directory; a finished take is renamed to
- * `take-*.m4a` beside `take.json`, so the recorder's 24-hour temp sweep never matches a draft.
+ * `take-*.m4a` beside `take.json`, so recovery's removal of unfinished `voice-*` files never matches a draft.
  */
 @Suppress("TooManyFunctions") // Keep transactions and recovery in one storage owner.
 internal class VoiceDraftStore(
@@ -92,9 +92,12 @@ internal class VoiceDraftStore(
         return updated
     }
 
-    /** Reads the chat's draft. An unfinished recorder file means the process died mid-take: it is deleted as lost. */
+    /**
+     * Reads the chat's draft. An unfinished recorder file means the process died mid-take: it is deleted as lost. Like
+     * [draftDirectories] it reads only the disk, never the eviction fence, so any thread may run it; check [canRecord]
+     * on the fence owner's thread first.
+     */
     fun recover(key: VoiceNoteKey): VoiceDraftRecovery {
-        if (!canRecord(key)) return VoiceDraftRecovery.None
         val dir = directory(key)
         val unfinished = dir.listFiles { file -> file.name.startsWith(RECORDING_PREFIX) }.orEmpty()
         unfinished.forEach { it.delete() }

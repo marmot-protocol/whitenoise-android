@@ -101,14 +101,16 @@ class VoiceDraftStoreTest {
         assertEquals(VoiceDraftRecovery.Ready(kept), store.recover(other))
     }
 
+    /** Draft paths name no account or chat, and recovery never deletes a draft with unfinished `voice-*` files. */
     @Test
-    fun pathsAreHashedAndTheTempSweepNeverMatchesADraft() {
+    fun pathsAreHashedAndRecoveryNeverDeletesADraft() {
         val store = VoiceDraftStore(folder.root)
         val draft = checkNotNull(store.commit(key, recording(store, "voice-8.m4a"), 1_000L, null))
         val path = draft.file.relativeTo(folder.root).path
         assertFalse(path.contains(key.accountRef) || path.contains(key.groupIdHex))
-        draft.file.setLastModified(1L)
-        VoiceRecordingController.sweepStaleVoiceTempFiles(draft.file.parentFile!!, nowMillis = Long.MAX_VALUE / 2)
+        val unfinished = recording(store, "voice-9.m4a")
+        assertEquals(VoiceDraftRecovery.Ready(draft), store.recover(key))
+        assertFalse(unfinished.exists())
         assertTrue(draft.file.exists())
     }
 

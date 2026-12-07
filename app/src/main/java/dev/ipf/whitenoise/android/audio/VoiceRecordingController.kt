@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /** Hold-to-record controller. Slide left to cancel, slide up to lock,
  *  release to review. Auto-stops at [MAX_RECORDING_MS]. */
@@ -62,24 +61,6 @@ class VoiceRecordingController internal constructor(
         // encoder, so the trailing word isn't clipped when they release as their
         // last syllable ends. Short enough to stay imperceptible as send latency.
         const val RECORDING_TAIL_MS: Long = 400L
-
-        internal val STALE_VOICE_TEMP_AGE_MS: Long = TimeUnit.HOURS.toMillis(24)
-
-        internal fun sweepStaleVoiceTempFiles(
-            outputDirectory: File,
-            nowMillis: Long = System.currentTimeMillis(),
-            staleAgeMillis: Long = STALE_VOICE_TEMP_AGE_MS,
-        ): Int {
-            val cutoff = nowMillis - staleAgeMillis
-            return outputDirectory
-                .listFiles { file ->
-                    file.isFile &&
-                        file.name.startsWith("voice-") &&
-                        file.name.endsWith(".${VoiceRecorder.FILE_EXTENSION}") &&
-                        file.lastModified() in 1 until cutoff
-                }?.count { runCatching { it.delete() }.getOrDefault(false) }
-                ?: 0
-        }
     }
 
     var isRecording: Boolean by mutableStateOf(false)
@@ -125,17 +106,8 @@ class VoiceRecordingController internal constructor(
     private var microphoneLeaseHeld = false
 
     init {
+        // Unfinished takes left by an earlier process are removed by the chat's first-bind recovery, not here.
         AudioFocusOwner.attach(context)
-        // A filesystem failure during this best-effort sweep can wait for the next controller.
-        recorderScope.launch {
-            try {
-                sweepStaleVoiceTempFiles(outputDirectory)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // ignore
-            }
-        }
     }
 
     // A new recording can cut short the in-flight stop's trailing audio window.
