@@ -120,7 +120,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = RuntimeEnvironment.getApplication(),
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = { published += it },
+                setDynamicShortcuts = { published.add(it) },
                 existingShortcuts = {
                     current = false
                     emptyList()
@@ -141,7 +141,7 @@ class ShareShortcutPublisherTest {
                 ShareShortcutPublisher(
                     context = context,
                     maxShortcutCount = { 8 },
-                    setDynamicShortcuts = { published += it },
+                    setDynamicShortcuts = { published.add(it) },
                     existingShortcuts = {
                         if (removeAccount) tokens.revokeAccount("acct") else tokens.revokeGroup("acct", "g1")
                         emptyList()
@@ -163,7 +163,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = { published += it },
+                setDynamicShortcuts = { published.add(it) },
                 existingShortcuts = { emptyList() },
             )
         publisher.publish(
@@ -186,7 +186,7 @@ class ShareShortcutPublisherTest {
                 ShareShortcutPublisher(
                     context = context,
                     maxShortcutCount = { 8 },
-                    setDynamicShortcuts = { published += it },
+                    setDynamicShortcuts = { published.add(it) },
                     existingShortcuts = { emptyList() },
                 )
             PinnedConversationTokens.create(context).withRemovalRevoked("acct", "g1") {
@@ -203,7 +203,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 2 },
-                setDynamicShortcuts = { shortcuts -> published = shortcuts },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                 existingShortcuts = { emptyList() },
             )
         val chats =
@@ -243,7 +243,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 2 },
-                setDynamicShortcuts = { shortcuts -> published = shortcuts },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                 existingShortcuts = { listOf(rich) },
             )
 
@@ -298,7 +298,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 1 },
-                setDynamicShortcuts = { published = it.map { shortcut -> shortcut.id } },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts.map { it.id } } },
                 existingShortcuts = { listOf(stale) },
             )
 
@@ -317,7 +317,7 @@ class ShareShortcutPublisherTest {
                 ShareShortcutPublisher(
                     context,
                     maxShortcutCount = { 2 },
-                    setDynamicShortcuts = { result = it },
+                    setDynamicShortcuts = { shortcuts -> true.also { result = shortcuts } },
                     existingShortcuts = { emptyList() },
                 )
             publisher.publish("account", listOf(chat("group", pending = false))) { "Private title" }
@@ -337,7 +337,7 @@ class ShareShortcutPublisherTest {
                 ShareShortcutPublisher(
                     context,
                     maxShortcutCount = { 2 },
-                    setDynamicShortcuts = { result = it },
+                    setDynamicShortcuts = { shortcuts -> true.also { result = shortcuts } },
                     existingShortcuts = { emptyList() },
                 )
             publisher.publish("account", listOf(chat("group", pending = false))) {
@@ -408,7 +408,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = RuntimeEnvironment.getApplication(),
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = { published = it },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                 existingShortcuts = { emptyList() },
                 dynamicShortcuts = { listOf(held) },
                 cardShortcutIds = { emptySet() },
@@ -439,7 +439,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = RuntimeEnvironment.getApplication(),
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = {},
+                setDynamicShortcuts = { true },
                 existingShortcuts = { emptyList() },
                 dynamicShortcuts = { listOf(live) },
                 cardShortcutIds = { setOf(live.id) },
@@ -512,7 +512,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = RuntimeEnvironment.getApplication(),
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = { published = it },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                 existingShortcuts = { emptyList() },
                 dynamicShortcuts = { error("the dynamic inventory is only needed when a card is live") },
                 cardShortcutIds = { emptySet() },
@@ -568,7 +568,7 @@ class ShareShortcutPublisherTest {
                 ShareShortcutPublisher(
                     context = context,
                     maxShortcutCount = { 8 },
-                    setDynamicShortcuts = { published = it },
+                    setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                     existingShortcuts = {
                         runBlocking {
                             assertTrue(NotificationPreviewPreferences.setEnabled(context, false, scrub = { true }))
@@ -615,7 +615,7 @@ class ShareShortcutPublisherTest {
     ) = ShareShortcutPublisher(
         context = RuntimeEnvironment.getApplication(),
         maxShortcutCount = { maxShortcuts },
-        setDynamicShortcuts = setDynamicShortcuts,
+        setDynamicShortcuts = { setDynamicShortcuts(it).let { true } },
         existingShortcuts = { emptyList() },
         dynamicShortcuts = { cards },
         cardShortcutIds = { cards.map { it.id }.toSet() },
