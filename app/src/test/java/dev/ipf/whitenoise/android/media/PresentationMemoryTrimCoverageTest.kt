@@ -61,8 +61,10 @@ class PresentationMemoryTrimCoverageTest {
             source("WhiteNoiseApplication.kt")
                 .functionBody("onTrimMemory")
                 .filterNot(Char::isWhitespace)
+        // Whole-name match, so the GroupAvatarImageLoader call cannot satisfy the AvatarImageLoader row.
         listOf("AvatarImageLoader.trimMemory", "GroupAvatarImageLoader.trimMemory", "trimRemoteGiphyMemory").forEach {
-            assertTrue("missing process-cache trim: $it", callback.contains(it))
+            val call = Regex("(?<![A-Za-z0-9_])${Regex.escape(it)}")
+            assertTrue("missing process-cache trim: $it", call.containsMatchIn(callback))
         }
         assertTrue(callback.contains("initializedAppState()?.trimPresentationMemory(trim)"))
         val state = source("state/AppState.kt").functionBody("trimPresentationMemory")
