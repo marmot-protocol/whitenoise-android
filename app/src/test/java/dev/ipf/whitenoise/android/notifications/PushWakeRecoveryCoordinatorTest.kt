@@ -6,7 +6,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.NetworkType
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,7 +39,7 @@ class PushWakeRecoveryCoordinatorTest {
     /** A rejected high-priority start must leave a confirmed expedited scheduling request. */
     @Test
     fun rejectedServiceSchedulesRecovery() =
-        runBlocking {
+        runTest {
             assertEquals(PushWakeDispatch.Scheduled, coordinator().receive(PushWakePriority.High))
             assertEquals(1, serviceStarts)
             assertEquals(listOf(true), scheduled)
@@ -49,7 +49,7 @@ class PushWakeRecoveryCoordinatorTest {
     /** Only received priority can grant the high-priority route. */
     @Test
     fun downgradedAndUnknownPrioritiesUseRegularWork() =
-        runBlocking {
+        runTest {
             coordinator().receive(PushWakePriority.Normal, PushWakePriority.High)
             coordinator().receive(PushWakePriority.Unknown, PushWakePriority.High)
             assertEquals(0, serviceStarts)
@@ -59,7 +59,7 @@ class PushWakeRecoveryCoordinatorTest {
     /** Backlog deletion requests native recovery even without any message payload. */
     @Test
     fun deletedBacklogUsesTheSameDurableGeneration() =
-        runBlocking {
+        runTest {
             coordinator().receive(PushWakePriority.High, deleted = true)
             assertEquals(0, serviceStarts)
             assertEquals(listOf(false), scheduled)
@@ -69,7 +69,7 @@ class PushWakeRecoveryCoordinatorTest {
     /** An explicitly accepting runtime prevents redundant platform starts. */
     @Test
     fun existingOwnerAcceptsResponsibility() =
-        runBlocking {
+        runTest {
             ownerAccepted = true
             assertEquals(PushWakeDispatch.Owner, coordinator().receive(PushWakePriority.High))
             assertEquals(0, serviceStarts)
@@ -79,7 +79,7 @@ class PushWakeRecoveryCoordinatorTest {
     /** Keep the eligible service path without scheduling a competing worker. */
     @Test
     fun acceptedServiceKeepsHighPriorityRoute() =
-        runBlocking {
+        runTest {
             serviceAccepted = true
             assertEquals(PushWakeDispatch.Service, coordinator().receive(PushWakePriority.High))
             assertTrue(scheduled.isEmpty())
@@ -88,7 +88,7 @@ class PushWakeRecoveryCoordinatorTest {
     /** Failed enqueue retains the obligation and is never labelled durable success. */
     @Test
     fun enqueueFailureIsExplicit() =
-        runBlocking {
+        runTest {
             scheduleAccepted = false
             assertEquals(PushWakeDispatch.ScheduleFailed, coordinator().receive(PushWakePriority.Normal))
             assertTrue(store.pushWakeCatchUpPending())
@@ -146,7 +146,7 @@ class PushWakeRecoveryCoordinatorTest {
     /** Reopening the store after process death preserves budget and newer generations. */
     @Test
     fun retryBudgetSurvivesOwnersBurstsAndRestart() =
-        runBlocking {
+        runTest {
             var now = 1_000L
             store.recordPendingPushWakeCatchUp()
             repeat(4) {

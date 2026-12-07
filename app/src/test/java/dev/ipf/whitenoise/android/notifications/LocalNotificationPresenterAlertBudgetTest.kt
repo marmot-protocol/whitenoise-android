@@ -5,7 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import dev.ipf.marmotkit.NotificationTriggerFfi
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,7 +65,7 @@ class LocalNotificationPresenterAlertBudgetTest {
     /** Coming back online writes every backlog card, rings once, and a live card soon after rings again. */
     @Test
     fun reconnectBacklogRingsOnce() =
-        runBlocking {
+        runTest {
             catchUpWindow.open()
             repeat(3) { index ->
                 now += 20_000
@@ -99,7 +99,7 @@ class LocalNotificationPresenterAlertBudgetTest {
     /** A live burst rings for its first card; the followers join it silently; the next burst rings again. */
     @Test
     fun liveBurstRingsOnce() =
-        runBlocking {
+        runTest {
             assertTrue(
                 presenter.show(alertBudgetUpdate(messageIdHex = "first", timestampMs = now), shortNpub = { it }),
             )
@@ -122,7 +122,7 @@ class LocalNotificationPresenterAlertBudgetTest {
     /** A fresh mention rings even inside a burst. */
     @Test
     fun freshMentionRingsInsideABurst() =
-        runBlocking {
+        runTest {
             assertTrue(
                 presenter.show(alertBudgetUpdate(messageIdHex = "first", timestampMs = now), shortNpub = { it }),
             )
@@ -139,7 +139,7 @@ class LocalNotificationPresenterAlertBudgetTest {
     /** A card the shade rejects hands its ring back, so the next card rings instead of joining a phantom burst. */
     @Test
     fun aRejectedWriteHandsTheRingBack() =
-        runBlocking {
+        runTest {
             rejectNextWrite = true
             assertFalse(presenter.show(alertBudgetUpdate(messageIdHex = "lost", timestampMs = now), shortNpub = { it }))
             now += 1_000
@@ -154,7 +154,7 @@ class LocalNotificationPresenterAlertBudgetTest {
     /** Over speech a message card is written silently and a mention rings; once speech stops, cards ring. */
     @Test
     fun spokenAudioWritesMessagesSilentlyButMentionsRing() =
-        runBlocking {
+        runTest {
             speaking = true
             assertTrue(
                 presenter.show(alertBudgetUpdate(messageIdHex = "during", timestampMs = now), shortNpub = { it }),
@@ -179,7 +179,7 @@ class LocalNotificationPresenterAlertBudgetTest {
     /** Speech quiets messages only, so an invite that arrives over a podcast still rings. */
     @Test
     fun spokenAudioLeavesAnInviteAudible() =
-        runBlocking {
+        runTest {
             speaking = true
             val invite =
                 alertBudgetUpdate(messageIdHex = "invite", timestampMs = now)

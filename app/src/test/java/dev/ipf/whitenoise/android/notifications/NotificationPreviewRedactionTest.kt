@@ -7,7 +7,7 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,7 +53,7 @@ class NotificationPreviewRedactionTest {
     /** A persisted opt-out resumes cleanup independently of account setup after process death. */
     @Test
     fun startupRecoveryScrubsCardsAndKeepsTheirDismissalAge() =
-        runBlocking {
+        runTest {
             postPrivate()
             val age = UserEventNotificationGroup.dismissalTime(manager.activeNotifications.single { it.tag == TAG })
             context
@@ -72,7 +72,7 @@ class NotificationPreviewRedactionTest {
     /** Name-only keeps cards written under the current choice and still scrubs older full-text cards. */
     @Test
     fun nameOnlyScrubsOlderCardsAndKeepsCurrentOnes() =
-        runBlocking {
+        runTest {
             postPrivate()
             assertTrue(
                 NotificationPreviewPreferences.setMode(context, NotificationPreviewMode.NAME_ONLY, scrub = { true }),
@@ -90,7 +90,7 @@ class NotificationPreviewRedactionTest {
     /** Shed notify updates fall back to targeted cancellation and Retry, leaving a service card alone. */
     @Test
     fun unconfirmedRewriteCancelsOnlyTheKnownPrivateCardAndReportsFailure() =
-        runBlocking {
+        runTest {
             postPrivate()
             manager.notify(
                 "service",
@@ -118,7 +118,7 @@ class NotificationPreviewRedactionTest {
     /** Unknown inventory cannot be treated as empty or justify cancelling unrelated notifications. */
     @Test
     fun enumerationFailureKeepsTheInventoryUnknown() =
-        runBlocking {
+        runTest {
             postPrivate()
             val cleanup =
                 NotificationPreviewRedactor(
@@ -140,7 +140,7 @@ class NotificationPreviewRedactionTest {
     /** A dismissal between the initial snapshot and commit cannot recreate the card. */
     @Test
     fun cleanupRereadsBeforeWritingADismissedCard() =
-        runBlocking {
+        runTest {
             postPrivate()
             var reads = 0
             var writes = 0
@@ -157,7 +157,7 @@ class NotificationPreviewRedactionTest {
     /** A newer accepted generic post must not be overwritten using a stale OS tray snapshot. */
     @Test
     fun pendingNewGenerationIsNotReplacedByTheOlderSnapshot() =
-        runBlocking {
+        runTest {
             postPrivate()
             ConversationCardPostedRegistry.markPosted(TAG, MESSAGE_NOTIFICATION_ID, generationId = "new")
             var reads = 0
@@ -186,7 +186,7 @@ class NotificationPreviewRedactionTest {
     /** A write accepted locally but shed by Android cannot leave an older private card forever. */
     @Test
     fun pendingGenerationThatNeverAppearsCancelsOnlyTheOldPrivateCard() =
-        runBlocking {
+        runTest {
             postPrivate()
             ConversationCardPostedRegistry.markPosted(TAG, MESSAGE_NOTIFICATION_ID, generationId = "never-visible")
             var writes = 0

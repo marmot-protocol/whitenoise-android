@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,7 +68,7 @@ class LocalNotificationPresenterCatchUpCohortTest {
     /** Two accounts with two conversations each: four cards on four keys, one ring per account. */
     @Test
     fun backlogAcrossAccountsAndConversationsRingsOncePerAccount() =
-        runBlocking {
+        runTest {
             for (account in listOf("account-a", "account-b")) {
                 for (group in listOf("group-1", "group-2")) {
                     now += 5_000
@@ -93,7 +93,7 @@ class LocalNotificationPresenterCatchUpCohortTest {
     /** A silent cohort card carries the same history growth and actions an alerting card would. */
     @Test
     fun silentCatchUpCardKeepsHistoryAndActions() =
-        runBlocking {
+        runTest {
             assertTrue(presenter.show(alertBudgetUpdate("first", now), shortNpub = { it }))
             now += 1_000
             assertTrue(presenter.show(alertBudgetUpdate("second", now), shortNpub = { it }))
@@ -111,7 +111,7 @@ class LocalNotificationPresenterCatchUpCohortTest {
     /** A write cancelled between decision and notify releases its ring, so the next card of the cohort rings. */
     @Test
     fun aCancelledWriteHandsTheRingBack() =
-        runBlocking {
+        runTest {
             ConversationCardPostSynchronizer.testHook =
                 object : ConversationCardTestHook {
                     override fun onBarrier(
@@ -139,7 +139,7 @@ class LocalNotificationPresenterCatchUpCohortTest {
     /** Another account ringing for the cohort while this post waited leaves this account's first card ringing. */
     @Test
     fun anotherAccountsCohortRingDoesNotSilenceAWaitingFirstCard() =
-        runBlocking {
+        runTest {
             ringForAccountBWhileTheNextPostWaits()
             assertTrue(presenter.show(alertBudgetUpdate("waited", now), shortNpub = { it }))
             assertFalse("each account rings once for the cohort", posted.single().third.isOnlyAlertOnce())
@@ -148,7 +148,7 @@ class LocalNotificationPresenterCatchUpCohortTest {
     /** Outside a cohort, a live ring taken by another account while this post waited makes this card silent. */
     @Test
     fun aLiveClaimSupersededWhileWaitingPostsSilently() =
-        runBlocking {
+        runTest {
             catchUpWindow.close()
             elapsed += NOTIFICATION_CATCH_UP_TAIL_MS + 1
             ringForAccountBWhileTheNextPostWaits()

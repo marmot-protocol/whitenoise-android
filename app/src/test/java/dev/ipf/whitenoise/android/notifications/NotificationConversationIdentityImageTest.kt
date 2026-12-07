@@ -13,6 +13,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -169,7 +170,7 @@ class NotificationConversationIdentityImageTest {
     /** A pre-upgrade long-text card retains its body and legacy sender metadata through late image enrichment. */
     @Test
     fun legacyTextCardKeepsBodyAndSenderWhenItsPictureArrives() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts, resolver = ::latePicture)
             val body = "A retained pre-upgrade message. ".repeat(12).trim()
@@ -195,7 +196,7 @@ class NotificationConversationIdentityImageTest {
     /** A picture loader cannot bring back a dismissed pre-upgrade long-text card. */
     @Test
     fun dismissedLegacyTextCardIsNotResurrectedByALatePicture() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts, resolver = ::latePicture)
             val body = "A dismissed pre-upgrade message. ".repeat(12).trim()
@@ -236,7 +237,7 @@ class NotificationConversationIdentityImageTest {
     /** The account-scoped private picture wins at the final write, and Clear falls back to the monogram. */
     @Test
     fun privateContactPictureWinsAndClearFallsBackToTheMonogram() =
-        runBlocking {
+        runTest {
             var pixels: Bitmap? = solid(Color.RED)
             val scopes = mutableSetOf<String>()
             val presenter =
@@ -262,7 +263,7 @@ class NotificationConversationIdentityImageTest {
      */
     @Test
     fun liveGroupRewriteKeepsTheGroupIdentityImage() =
-        runBlocking {
+        runTest {
             val presenter = presenter(contactAvatar = { _, contact -> (contact == DEFAULT_SENDER) to solid(Color.RED) })
             show(presenter, group(), conversation = solid(Color.BLUE), sender = solid(Color.GREEN))
             presenter.refreshContactSenderName(ACCOUNT, DEFAULT_SENDER, "Maya")
@@ -298,7 +299,7 @@ class NotificationConversationIdentityImageTest {
      */
     @Test
     fun lateIdentityRefreshRewritesTheLiveCardAndKeepsItsCurrentSenderName() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts, resolver = ::latePicture)
             show(presenter, dm())
@@ -318,7 +319,7 @@ class NotificationConversationIdentityImageTest {
     /** A late member picture draws on the member's row, keeping the group picture and the current sender name. */
     @Test
     fun lateGroupSenderPictureDrawsOnTheRowAndKeepsTheCurrentName() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val fetched = mutableListOf<String>()
             val presenter =
@@ -346,7 +347,7 @@ class NotificationConversationIdentityImageTest {
      */
     @Test
     fun lateIdentityRefreshGivesAGroupItsEncryptedPictureFromTheLoader() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts)
             show(presenter, group())
@@ -369,7 +370,7 @@ class NotificationConversationIdentityImageTest {
      */
     @Test
     fun lateIdentityRefreshWaitsPastTheUrlBoundForASlowGroupPicture() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts)
             show(presenter, group())
@@ -393,7 +394,7 @@ class NotificationConversationIdentityImageTest {
     /** A failed group-picture load keeps the monogram identity and still draws the sender picture that arrived. */
     @Test
     fun lateIdentityRefreshStillDrawsTheSenderWhenTheGroupLoaderFails() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val fetched = mutableListOf<String>()
             val presenter =
@@ -421,7 +422,7 @@ class NotificationConversationIdentityImageTest {
     /** A redacted group card never asks the loader for its encrypted picture, and nothing is written. */
     @Test
     fun lateIdentityRefreshNeverLoadsAGroupPictureForARedactedCard() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts)
             presenter.show(group(), redactContent = true, shortNpub = { "npub1test" })
@@ -443,7 +444,7 @@ class NotificationConversationIdentityImageTest {
     /** A redacted card is never given a late picture, and nothing is written. */
     @Test
     fun lateIdentityRefreshLeavesARedactedCardAlone() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts, resolver = ::latePicture)
             presenter.show(dm(), redactContent = true, shortNpub = { "npub1test" })
@@ -457,7 +458,7 @@ class NotificationConversationIdentityImageTest {
     /** A card that now shows a newer message is not rewritten for the older message's picture. */
     @Test
     fun lateIdentityRefreshLeavesANewerMessageAlone() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts, resolver = ::latePicture)
             show(presenter, dm(messageId = "first"))
@@ -471,7 +472,7 @@ class NotificationConversationIdentityImageTest {
     /** A card whose pictures were all in hand at its post is never refreshed or fetched for again. */
     @Test
     fun lateIdentityRefreshSkipsACardThatAlreadyShowedItsPictures() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts, resolver = { error("a shown picture is never fetched again") })
             show(presenter, dm(), conversation = solid(Color.RED), sender = solid(Color.RED))
@@ -486,7 +487,7 @@ class NotificationConversationIdentityImageTest {
     /** A late picture for a card that is gone by the time it arrives takes no pacer slot. */
     @Test
     fun lateIdentityRefreshForAGoneCardTakesNoPacerSlot() =
-        runBlocking {
+        runTest {
             val slots = AtomicInteger()
             val presenter = presenter(resolver = ::latePicture, pacer = countingPacer(slots))
             show(presenter, dm())

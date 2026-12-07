@@ -10,7 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.graphics.drawable.toBitmap
 import dev.ipf.marmotkit.NotificationUpdateFfi
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -49,7 +49,7 @@ class NotificationReactorPictureTest {
     /** The native row carries one reaction with the reactor's picture and its own shortcut and channel. */
     @Test
     fun reactionCardShowsTheReactorsReadyPicture() =
-        runBlocking {
+        runTest {
             val shortcuts = mutableListOf<ShortcutInfoCompat>()
             val presenter = presenter(shortcutPublisher = { shortcuts.add(it) })
             val update = reaction("👍")
@@ -82,7 +82,7 @@ class NotificationReactorPictureTest {
      */
     @Test
     fun reactionCardShowsTheReactorsPrivatePictureAndKeepsItsArtwork() =
-        runBlocking {
+        runTest {
             val update = reaction(":marmot:")
             val reactor = update.sender.accountIdHex
             val presenter = presenter(contactAvatar = { _, contact -> (contact == reactor) to solid(Color.GREEN) })
@@ -98,7 +98,7 @@ class NotificationReactorPictureTest {
     /** Without a picture in hand, the reaction card shows the reactor's monogram. */
     @Test
     fun reactionCardWithoutAPictureShowsTheReactorsMonogram() =
-        runBlocking {
+        runTest {
             val presenter = presenter()
             val update = reaction("👍")
             assertTrue(show(presenter, update))
@@ -111,7 +111,7 @@ class NotificationReactorPictureTest {
     /** A redacted reaction card shows no picture of anyone. */
     @Test
     fun redactedReactionCardShowsNoPicture() =
-        runBlocking {
+        runTest {
             val presenter = presenter()
             assertTrue(show(presenter, reaction("👍"), picture = solid(Color.RED), redacted = true))
 
@@ -123,7 +123,7 @@ class NotificationReactorPictureTest {
     /** A late picture rewrites the reaction card once, silently, and keeps its custom reaction artwork. */
     @Test
     fun latePictureRewritesTheReactionCardAndKeepsItsArtwork() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val fetched = mutableListOf<String>()
             val presenter =
@@ -166,7 +166,7 @@ class NotificationReactorPictureTest {
     /** A group photo never rewrites a reaction card, whose only picture belongs to the actor. */
     @Test
     fun lateGroupPhotoLeavesTheReactionCardAlone() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val shortcuts = mutableListOf<ShortcutInfoCompat>()
             val presenter = presenter(posts, shortcutPublisher = { shortcuts.add(it) })
@@ -202,7 +202,7 @@ class NotificationReactorPictureTest {
     /** A late picture never reaches a reaction card that was dismissed meanwhile. */
     @Test
     fun latePictureLeavesAGoneReactionCardAlone() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts) { url -> url?.let { solid(Color.MAGENTA) } }
             val update = reaction("👍")

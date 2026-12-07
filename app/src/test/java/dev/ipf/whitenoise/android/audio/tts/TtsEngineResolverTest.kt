@@ -36,7 +36,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun emptyEngineListIsNotUsable() =
-        runBlocking {
+        runTest {
             val factory = ControllableTtsFactory()
             val resolver =
                 TtsEngineResolver(
@@ -69,7 +69,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun initFailureIsNotUsableAndQuiet() =
-        runBlocking {
+        runTest {
             val factory = ControllableTtsFactory()
             val resolver =
                 TtsEngineResolver(
@@ -91,7 +91,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun concurrentResolutionRequestsInitializeOneEngineAtATime() =
-        runBlocking {
+        runTest {
             val factory = ControllableTtsFactory()
             val resolver =
                 TtsEngineResolver(
@@ -125,7 +125,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun successWithEnginesReturnsConfiguredHandle() =
-        runBlocking {
+        runTest {
             val factory = ControllableTtsFactory()
             val resolver =
                 TtsEngineResolver(
@@ -269,7 +269,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun immediateInitFailureAfterCallbackShutsDownCandidate() =
-        runBlocking {
+        runTest {
             val factory = ImmediateStatusTtsFactory(TextToSpeech.ERROR)
             val resolver = TtsEngineResolver(context, ttsFactory = factory)
 
@@ -282,7 +282,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun cancellationShutsDownPendingCandidate() =
-        runBlocking {
+        runTest {
             val factory = ControllableTtsFactory()
             val resolver = TtsEngineResolver(context, ttsFactory = factory)
 
@@ -294,7 +294,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun requestedEngineMissingKeepsSuccessfulDiscoveryUsableWithoutUsingDefault() =
-        runBlocking {
+        runTest {
             val factory = ControllableTtsFactory()
             val resolver =
                 TtsEngineResolver(
@@ -323,7 +323,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun missingDefaultKeepsSuccessfulDiscoveryUsableWithoutGuessingAnEngine() =
-        runBlocking {
+        runTest {
             val factory = ControllableTtsFactory()
             val resolver =
                 TtsEngineResolver(
@@ -387,7 +387,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun verifiedFallbackReportsActualPackageWithUnknownTrust() =
-        runBlocking {
+        runTest {
             val factory = ControllableTtsFactory()
             val resolver =
                 TtsEngineResolver(
@@ -428,7 +428,7 @@ class TtsEngineResolverTest {
     /** A verified connection to a previously allowlisted package still has unknown trust. */
     @Test
     fun explicitEngineRequestHasUnknownTrustWhenConnectedPackageMatches() =
-        runBlocking {
+        runTest {
             val factory = ControllableTtsFactory()
             val resolver =
                 TtsEngineResolver(
@@ -472,7 +472,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun defaultBootstrapTreatsPreviouslyAllowlistedEnginesAsUnknown() =
-        runBlocking {
+        runTest {
             val localDefault = "com.github.olga_yakovleva.rhvoice.android"
             val engines =
                 listOf(
@@ -581,7 +581,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun offlineVoiceTriesNextCandidateWhenHighestQualitySetVoiceFails() =
-        runBlocking {
+        runTest {
             val current = voice("current-network", Locale.US, quality = 300, networkRequired = true)
             val lowerQualityEnglish = voice("english-low", Locale.UK, quality = 200)
             val higherQualityEnglish = voice("english-high", Locale.CANADA, quality = 400)
@@ -619,7 +619,7 @@ class TtsEngineResolverTest {
 
     @Test
     fun offlineVoiceKeepsCurrentWhenAllCandidatesFailSetVoice() =
-        runBlocking {
+        runTest {
             val current = voice("current-network", Locale.US, quality = 300, networkRequired = true)
             val offlineEnglish = voice("english-offline", Locale.UK, quality = 400)
             val factory =

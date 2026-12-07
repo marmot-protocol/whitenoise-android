@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import dev.ipf.whitenoise.android.state.postBeforeNotificationEnrichment
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,7 +24,7 @@ class NotificationPushWakeDrainCoverageTest {
     /** The first post is written before optional enrichment is scheduled, and enrichment finishes after it. */
     @Test
     fun firstNotificationPostsBeforeOptionalEnrichmentIsScheduled() =
-        runBlocking {
+        runTest {
             val calls = mutableListOf<String>()
             var pendingResolver: (suspend () -> Unit)? = null
 
@@ -49,7 +49,7 @@ class NotificationPushWakeDrainCoverageTest {
     /** A rejected first post schedules no enrichment. */
     @Test
     fun rejectedInitialPostDoesNotScheduleEnrichment() =
-        runBlocking {
+        runTest {
             var scheduled = false
 
             val posted =

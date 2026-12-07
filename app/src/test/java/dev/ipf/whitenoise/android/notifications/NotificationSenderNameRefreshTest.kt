@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -65,7 +66,7 @@ class NotificationSenderNameRefreshTest {
     /** Only the named account's cards are renamed, and the count covers exactly those rewrites. */
     @Test
     fun renamesOnlyTheNamedAccountsCards() =
-        runBlocking {
+        runTest {
             post(ACCOUNT_A)
             post(ACCOUNT_B)
 
@@ -78,7 +79,7 @@ class NotificationSenderNameRefreshTest {
     /** A rewritten card carries the account scope its contact picture resolves under, even when it lacked one. */
     @Test
     fun renamedCardCarriesItsContactPictureScope() =
-        runBlocking {
+        runTest {
             post(ACCOUNT_A)
             val live = snapshot(ACCOUNT_A)
             val unscoped = live.notification.clone().apply { extras.remove(CONTACT_PICTURE_ACCOUNT_SCOPE_EXTRA) }
@@ -96,7 +97,7 @@ class NotificationSenderNameRefreshTest {
     /** A blank account, sender or name refreshes nothing. */
     @Test
     fun blankInputsRefreshNothing() =
-        runBlocking {
+        runTest {
             post(ACCOUNT_A)
 
             assertEquals(0, presenter.refreshContactSenderName("", SENDER, "Maya"))
@@ -109,7 +110,7 @@ class NotificationSenderNameRefreshTest {
     /** A refresh superseded before the card lock leaves the card as it was. */
     @Test
     fun supersededRefreshLeavesCardsAlone() =
-        runBlocking {
+        runTest {
             post(ACCOUNT_A)
 
             assertEquals(0, presenter.refreshContactSenderName(ACCOUNT_A, SENDER, "Maya") { false })
@@ -120,7 +121,7 @@ class NotificationSenderNameRefreshTest {
     /** A card with no line from the renamed contact is neither rewritten nor counted. */
     @Test
     fun otherSendersCardIsNotCounted() =
-        runBlocking {
+        runTest {
             post(ACCOUNT_A)
 
             assertEquals(0, presenter.refreshContactSenderName(ACCOUNT_A, "someone-else", "Maya"))
@@ -131,7 +132,7 @@ class NotificationSenderNameRefreshTest {
     /** A tray the platform refuses to list refreshes nothing instead of failing the caller. */
     @Test
     fun unreadableTrayRefreshesNothing() =
-        runBlocking {
+        runTest {
             post(ACCOUNT_A)
             trayReadable = false
 
@@ -144,7 +145,7 @@ class NotificationSenderNameRefreshTest {
     /** Without a custom sound choice for the contact, the sweep never materializes the profile channel store. */
     @Test
     fun noProfileChoiceLeavesProfileChannelsUntouched() =
-        runBlocking {
+        runTest {
             post(ACCOUNT_A)
             val refresh =
                 NotificationSenderNameRefresh(

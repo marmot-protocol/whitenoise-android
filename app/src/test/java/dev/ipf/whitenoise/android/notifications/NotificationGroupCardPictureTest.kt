@@ -13,6 +13,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.toBitmap
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -99,7 +100,7 @@ class NotificationGroupCardPictureTest {
     /** A group picture that arrives late reaches the shortcut, and the rewritten card still carries no large icon. */
     @Test
     fun lateGroupPictureReachesTheShortcutAndNeverTheCard() =
-        runBlocking {
+        runTest {
             val presenter = presenter()
             show(presenter, group("first"))
             val late: suspend () -> Bitmap? = { solid(Color.MAGENTA) }

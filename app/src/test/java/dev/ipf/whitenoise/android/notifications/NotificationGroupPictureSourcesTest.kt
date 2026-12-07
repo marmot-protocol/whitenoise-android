@@ -12,6 +12,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -110,7 +111,7 @@ class NotificationGroupPictureSourcesTest {
      */
     @Test
     fun lateIdentityRefreshPrefersTheStoredChatListPicture() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val fetched = mutableListOf<String>()
             val presenter =
@@ -137,7 +138,7 @@ class NotificationGroupPictureSourcesTest {
     /** With no stored copy, the late refresh still falls back to the group's URL picture, through its loader. */
     @Test
     fun lateIdentityRefreshFallsBackToTheUrlWithoutAStoredPicture() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val groupUrl = "https://example.com/group.png"
             val presenter = presenter(posts, resolver = { error("the late refresh fetches only through loaders") })
@@ -163,7 +164,7 @@ class NotificationGroupPictureSourcesTest {
      */
     @Test
     fun lateIdentityRefreshFetchesNoUrlAfterItsLoadersStopForTheLock() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val fetched = mutableListOf<String>()
             val presenter =
@@ -198,7 +199,7 @@ class NotificationGroupPictureSourcesTest {
      */
     @Test
     fun lateIdentityRefreshReplacesAFallbackWithTheStoredPicture() =
-        runBlocking {
+        runTest {
             val presenter = presenter(resolver = { error("a shown picture is never fetched again") })
             val published = solid(Color.BLUE)
             show(presenter, dm(), conversation = published, sender = published)
@@ -219,7 +220,7 @@ class NotificationGroupPictureSourcesTest {
     /** A stored picture that is missing or has the shown picture's pixels leaves the card as it was posted. */
     @Test
     fun lateIdentityRefreshKeepsTheShownPictureWithoutADifferentStoredOne() =
-        runBlocking {
+        runTest {
             val posts = mutableListOf<Notification>()
             val presenter = presenter(posts, resolver = { error("a shown picture is never fetched again") })
             val published = solid(Color.BLUE)
@@ -241,7 +242,7 @@ class NotificationGroupPictureSourcesTest {
      */
     @Test
     fun lateIdentityRefreshLoadsAColdMemberPicture() =
-        runBlocking {
+        runTest {
             val presenter = presenter(resolver = { null })
             val picture = solid(Color.BLUE)
             show(presenter, group(), conversation = picture)
@@ -319,7 +320,7 @@ class NotificationGroupPictureSourcesTest {
      */
     @Test
     fun lateIdentityRefreshRecordsTheRowsPeerOnACardWithoutOne() =
-        runBlocking {
+        runTest {
             val peer = group().sender.accountIdHex
             val private = solid(Color.RED)
             val presenter =

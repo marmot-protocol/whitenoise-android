@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.ui.share.group
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -103,7 +103,7 @@ class PinnedConversationTrimTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun privatePinSurvivesTrimAndPublicFallbackChangeUntilPrivateChoiceIsCleared() =
-        runBlocking {
+        runTest {
             val app = pinApp()
             val bytes = contactPicturePng(Color.MAGENTA)
             val replacement = ContactPictureChange.Replace(bytes)
@@ -148,7 +148,7 @@ class PinnedConversationTrimTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun trimmedEncryptedPinRetainsPrimaryOverCachedPeerFallback() =
-        runBlocking {
+        runTest {
             val app = pinApp()
             app.setPinProfile("https://peer.example/fallback.png")
             val row = ChatListItem(group(GROUP).copy(imageHashHex = "12".repeat(32)), null, "peer", 2, null)
@@ -199,7 +199,7 @@ class PinnedConversationTrimTest {
     /** A matching cache-miss selector cannot retain platform pixels across a notification privacy epoch change. */
     @Test
     fun trimmedPictureCannotSurvivePrivacyRevocation() =
-        runBlocking {
+        runTest {
             val platform = PinnedShortcutTestPlatform(context)
             val owner = PinnedConversationShortcuts(context, platform)
             var picture = PinnedConversationPicture(Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888), "same-source")

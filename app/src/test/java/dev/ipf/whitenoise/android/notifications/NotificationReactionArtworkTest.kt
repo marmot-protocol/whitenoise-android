@@ -16,7 +16,7 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -56,7 +56,7 @@ class NotificationReactionArtworkTest {
     /** Marmot replaces its shortcode inline, with accessible fallback and unchanged reaction routing. */
     @Test
     fun marmotArtworkKeepsReactionIdentityAndActions() =
-        runBlocking {
+        runTest {
             val card = post(":marmot:")
             val expected = LocalNotificationFormatter.reactionDismissalKey("account", "group")
             val active = manager.activeNotifications.single()
@@ -79,7 +79,7 @@ class NotificationReactionArtworkTest {
     @Test
     @Config(sdk = [30])
     fun whiteNoiseArtworkWorksOnAndroidEleven() =
-        runBlocking {
+        runTest {
             val card = post(":wn:")
             assertEquals(
                 "android.app.Notification\$DecoratedCustomViewStyle",
@@ -92,7 +92,7 @@ class NotificationReactionArtworkTest {
     /** Reinflate the same posted payload in both directions; only the matching full-color image is visible. */
     @Test
     fun postedBodySelectsCurrentThemeWithoutReposting() =
-        runBlocking {
+        runTest {
             val card = post(":marmot:")
             for (dark in listOf(false, true, false)) {
                 val qualifiers = if (dark) "w360dp-h800dp-night-mdpi" else "w360dp-h800dp-notnight-mdpi"
@@ -114,7 +114,7 @@ class NotificationReactionArtworkTest {
     /** Unicode reactions stay ordinary text and never look for custom image files. */
     @Test
     fun unicodeKeepsNativeTextWithoutCustomViews() =
-        runBlocking {
+        runTest {
             val card = post("👍")
             assertNoArtwork(card)
             assertTrue(
@@ -128,7 +128,7 @@ class NotificationReactionArtworkTest {
     /** Missing received artwork cannot borrow a same-named device-local custom image. */
     @Test
     fun receivedCustomEmojiNeverBorrowsLocalArtwork() =
-        runBlocking {
+        runTest {
             val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
             val bytes =
                 java.io.ByteArrayOutputStream().use {
@@ -202,7 +202,7 @@ class NotificationReactionArtworkTest {
     /** App-lock redaction and the persisted preview opt-out skip optional artwork entirely. */
     @Test
     fun hiddenPreviewsNeverExposeArtwork() =
-        runBlocking {
+        runTest {
             assertGeneric(post(":marmot:", redacted = true))
             NotificationPreviewPreferences.setEnabled(context, false, scrub = { true })
             val card = post(":marmot:")
@@ -215,7 +215,7 @@ class NotificationReactionArtworkTest {
     /** Already posted picture cards use the existing allowlisted redactor, with routing unchanged. */
     @Test
     fun activePictureCanBeRedactedWithoutChangingRouting() =
-        runBlocking {
+        runTest {
             val card = post(":marmot:")
             val hidden = notificationWithoutPreview(context, card)
             assertGeneric(hidden)
@@ -229,7 +229,7 @@ class NotificationReactionArtworkTest {
     /** Android image rejection gets one text-only retry with the same reaction identity and routing. */
     @Test
     fun rejectedPictureRetriesReadableTextOnce() =
-        runBlocking {
+        runTest {
             var attempts = 0
             val card =
                 post(
@@ -258,7 +258,7 @@ class NotificationReactionArtworkTest {
     /** A live silent correction may retry after its own cancellation without losing dismissal safeguards. */
     @Test
     fun rejectedPictureCorrectionRetriesAfterItsOwnCancel() =
-        runBlocking {
+        runTest {
             post(":marmot:")
             var attempts = 0
             val presenter =
@@ -284,7 +284,7 @@ class NotificationReactionArtworkTest {
     /** A second platform failure cancels the card; retry cannot become an unbounded loop. */
     @Test
     fun failedTextRetryStopsAfterTwoAttempts() =
-        runBlocking {
+        runTest {
             var attempts = 0
             val presenter =
                 presenter(
@@ -302,7 +302,7 @@ class NotificationReactionArtworkTest {
     /** Dismissal during a failed platform attempt invalidates the text retry as well. */
     @Test
     fun dismissalAfterPictureFailurePreventsRetry() =
-        runBlocking {
+        runTest {
             var attempts = 0
             val presenter =
                 presenter(
@@ -365,7 +365,7 @@ class NotificationReactionArtworkTest {
     /** Quoted artwork also gets the bounded text retry when the reaction has no available bitmap. */
     @Test
     fun rejectedQuotedArtworkRetriesForUnicodeAndUnavailableReactions() =
-        runBlocking {
+        runTest {
             for (emoji in listOf("👍", ":party:")) {
                 manager.cancelAll()
                 var attempts = 0

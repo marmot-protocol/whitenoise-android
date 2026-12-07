@@ -9,6 +9,7 @@ import android.media.AudioAttributes
 import android.net.Uri
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -61,7 +62,7 @@ class MessageAlertPathTest {
     /** DM and group alerts use their conversation child of the typed parent; a mention uses its own channel. */
     @Test
     fun eachMessageRoutePostsThroughItsOsChannel() =
-        runBlocking {
+        runTest {
             presenter.ensureChannels()
             val dm = post(dmUpdate("dm-1", groupIdHex = "group-dm"))
             val group = post(groupUpdate("group-1", groupIdHex = "group-g"))
@@ -75,7 +76,7 @@ class MessageAlertPathTest {
     /** Explicit per-person channels retain their actual routing role in content-free diagnostic evidence. */
     @Test
     fun aCustomizedProfileChannelIsIdentifiedByItsActualPostedRoute() =
-        runBlocking {
+        runTest {
             presenter.ensureChannels()
             val update = dmUpdate("profile-1")
             val author = update.sender.accountIdHex
@@ -108,7 +109,7 @@ class MessageAlertPathTest {
     /** No message card carries an app-owned sound, vibration or default alert — the channel is the only path. */
     @Test
     fun noMessageCardCarriesAnAppOwnedAlert() =
-        runBlocking {
+        runTest {
             presenter.ensureChannels()
             post(dmUpdate("dm-1"))
             post(groupUpdate("group-1"))
@@ -152,7 +153,7 @@ class MessageAlertPathTest {
     /** A channel the user turned down to silent keeps that importance and the card adds no alert of its own. */
     @Test
     fun silentChannelStaysSilentWithoutAppFallback() =
-        runBlocking {
+        runTest {
             manager.createNotificationChannel(
                 NotificationChannel(
                     NotificationChannelSpec.MENTIONS.id,
@@ -173,7 +174,7 @@ class MessageAlertPathTest {
     /** A rapid burst rings once: the following cards are written with only-alert-once. */
     @Test
     fun burstAlertsOnceAcrossRoutes() =
-        runBlocking {
+        runTest {
             presenter.ensureChannels()
             post(dmUpdate("dm-1"))
             now += 1_000
@@ -186,7 +187,7 @@ class MessageAlertPathTest {
     /** A user-customised parent and conversation child keep their frozen ids and settings across re-creation. */
     @Test
     fun customisedChannelsSurviveReCreation() =
-        runBlocking {
+        runTest {
             val sound = Uri.parse("content://test/user-chosen-sound")
             val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
             manager.createNotificationChannel(
@@ -210,7 +211,7 @@ class MessageAlertPathTest {
     /** The diagnostic line names roles, the OS-channel policy and the speech state, never an id or any content. */
     @Test
     fun diagnosticLineIsPrivacySafe() =
-        runBlocking {
+        runTest {
             presenter.ensureChannels()
             val card = post(dmUpdate("dm-1"))
             val line =

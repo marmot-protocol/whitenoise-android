@@ -10,7 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,7 +49,7 @@ class LocalNotificationEnrichmentLifetimeTest {
     /** The initial post returns with one detached reference, which the actual enrichment write then retires. */
     @Test
     fun presenterRetainsOnlyTheDetachedReferenceAfterItsInitialPost() =
-        runBlocking {
+        runTest {
             var pending: (suspend () -> Unit)? = null
             var resolutions = 0
             val posts = mutableListOf<Notification>()
@@ -94,7 +94,7 @@ class LocalNotificationEnrichmentLifetimeTest {
     /** A caller's invalidation during a real suspended avatar read prevents an old write across accounts. */
     @Test
     fun eligibilityLostDuringAvatarReadLeavesBothAccountsCardsUnchanged() =
-        runBlocking {
+        runTest {
             var pending: (suspend () -> Unit)? = null
             val avatarStarted = CompletableDeferred<Unit>()
             val avatarReady = CompletableDeferred<Bitmap>()
@@ -149,7 +149,7 @@ class LocalNotificationEnrichmentLifetimeTest {
     /** Dismissing during a held avatar read cannot restore its card or shortcut, or cancel another account. */
     @Test
     fun dismissalDuringAvatarReadKeepsOtherAccountAndPreventsResurrection() =
-        runBlocking {
+        runTest {
             var pending: (suspend () -> Unit)? = null
             val avatarStarted = CompletableDeferred<Unit>()
             val avatarReady = CompletableDeferred<Bitmap>()

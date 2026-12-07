@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -20,7 +21,7 @@ class NotificationEnrichmentRunnerTest {
     /** Ready-picture work completes inline without launching or borrowing another show reference. */
     @Test
     fun readyPicturesRunInlineWithoutRetainingAnotherReference() =
-        runBlocking {
+        runTest {
             val runner = NotificationEnrichmentRunner { error("ready pictures must stay inline") }
             var completed = false
             withShow { token ->
@@ -36,7 +37,7 @@ class NotificationEnrichmentRunnerTest {
     /** Inline exceptions remain visible to the original caller. */
     @Test
     fun inlineFailurePropagatesUnchanged() =
-        runBlocking {
+        runTest {
             val failure = IOException("inline fixture failure")
             assertInlineFailure(failure)
         }
@@ -44,14 +45,14 @@ class NotificationEnrichmentRunnerTest {
     /** Inline cancellation is neither detached nor converted into successful enrichment. */
     @Test
     fun inlineCancellationPropagatesUnchanged() =
-        runBlocking {
+        runTest {
             assertInlineFailure(CancellationException("inline fixture cancellation"))
         }
 
     /** A detached reference keeps the real show current after the initial registration finishes. */
     @Test
     fun detachedWorkOutlivesInitialRegistrationAndReleasesItsReference() =
-        runBlocking {
+        runTest {
             var pending: (suspend () -> Unit)? = null
             lateinit var retained: ConversationCardShowToken
             var bodySawCurrentShow = false
@@ -79,7 +80,7 @@ class NotificationEnrichmentRunnerTest {
     /** A dismissal blocks detached admission without taking another reference. */
     @Test
     fun dismissedShowDoesNotLaunchEnrichment() =
-        runBlocking {
+        runTest {
             val runner = NotificationEnrichmentRunner { error("dismissed show reached the launcher") }
             withShow { token ->
                 ConversationCardPostSynchronizer.markDismissed(token.notificationTag, token.notificationId)
@@ -91,7 +92,7 @@ class NotificationEnrichmentRunnerTest {
     /** Newest-show fencing applies to enrichment without changing ordinary first-post admission. */
     @Test
     fun supersededShowDoesNotLaunchButRemainsEligibleForItsInitialPost() =
-        runBlocking {
+        runTest {
             val runner = NotificationEnrichmentRunner { error("old show reached the launcher") }
             withShow { older ->
                 ConversationCardPostSynchronizer.withRegisteredShow(
@@ -111,21 +112,21 @@ class NotificationEnrichmentRunnerTest {
     /** A rejected launch is contained and returns only the detached reference. */
     @Test
     fun launchFailureIsContainedAndReleasesItsReference() =
-        runBlocking {
+        runTest {
             assertLaunchFailure(IllegalStateException("launcher rejected fixture"), propagates = false)
         }
 
     /** Synchronous launcher cancellation releases its reference before escaping to the caller. */
     @Test
     fun launchCancellationPropagatesAndReleasesItsReference() =
-        runBlocking {
+        runTest {
             assertLaunchFailure(CancellationException("launcher cancelled fixture"), propagates = true)
         }
 
     /** Both checked and runtime body failures retain the old detached exception boundary. */
     @Test
     fun detachedFailureIsContainedAndReleasesItsReference() =
-        runBlocking {
+        runTest {
             listOf(IOException("body IO fixture"), IllegalStateException("body runtime fixture")).forEach { failure ->
                 var pending: (suspend () -> Unit)? = null
                 val runner = NotificationEnrichmentRunner { pending = it }
@@ -141,7 +142,7 @@ class NotificationEnrichmentRunnerTest {
     /** Detached cancellation propagates from the launched block while still releasing its reference. */
     @Test
     fun detachedCancellationPropagatesAndReleasesItsReference() =
-        runBlocking {
+        runTest {
             val cancellation = CancellationException("body cancelled fixture")
             var pending: (suspend () -> Unit)? = null
             val runner = NotificationEnrichmentRunner { pending = it }
@@ -155,14 +156,14 @@ class NotificationEnrichmentRunnerTest {
     /** A launcher throwing after inline execution cannot consume another owner's retained reference. */
     @Test
     fun completedBodyThenLaunchFailureReleasesOnlyOnce() =
-        runBlocking {
+        runTest {
             assertSynchronousLaunchFailure(IllegalStateException("launch failed after body"), propagates = false)
         }
 
     /** The same release-once protection applies when the synchronous launch reports cancellation. */
     @Test
     fun completedBodyThenLaunchCancellationReleasesOnlyOnce() =
-        runBlocking {
+        runTest {
             assertSynchronousLaunchFailure(CancellationException("launch cancelled after body"), propagates = true)
         }
 

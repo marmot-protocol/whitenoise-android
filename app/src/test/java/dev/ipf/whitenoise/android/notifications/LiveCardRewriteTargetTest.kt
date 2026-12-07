@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.EXTRA_GENERATION
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -54,7 +55,7 @@ class LiveCardRewriteTargetTest {
     /** A late replacement for a message the card no longer shows is dropped, leaving the newer message. */
     @Test
     fun replacementForAnOlderMessageLeavesTheNewerCard() =
-        runBlocking {
+        runTest {
             assertTrue(show(message("msg-a", "First")))
             assertTrue(show(message("msg-b", "Second")))
 
@@ -66,7 +67,7 @@ class LiveCardRewriteTargetTest {
     /** A silent rewrite of the message the card shows stays on the channel that card already uses. */
     @Test
     fun sameMessageRewriteKeepsTheCardsChannel() =
-        runBlocking {
+        runTest {
             assertTrue(show(message("msg-a", "First")))
             moveLiveCardTo(OTHER_CHANNEL)
 
@@ -78,7 +79,7 @@ class LiveCardRewriteTargetTest {
     /** A silent rewrite of an invite stays on the channel its live invite card already uses. */
     @Test
     fun inviteRewriteKeepsTheInviteCardsChannel() =
-        runBlocking {
+        runTest {
             assertTrue(show(invite()))
             moveLiveCardTo(OTHER_CHANNEL)
 
@@ -90,7 +91,7 @@ class LiveCardRewriteTargetTest {
     /** A new message is routed afresh, whatever channel the live card for an earlier message used. */
     @Test
     fun newMessageIgnoresTheLiveCardsChannel() =
-        runBlocking {
+        runTest {
             assertTrue(show(message("msg-a", "First")))
             moveLiveCardTo(OTHER_CHANNEL)
 
