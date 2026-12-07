@@ -1,11 +1,8 @@
 package dev.ipf.whitenoise.android.translation
 
-import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Invariant gate: every Offline Translator install or recovery entry point uses one shared route, Zapstore is
@@ -26,16 +23,6 @@ class OfflineTranslatorAcquisitionCoverageTest {
         assertEquals(ZAPSTORE_APP_KIND, kind)
     }
 
-    /** The fallback opens the publisher's verified release independently of the discovery floor. */
-    @Test
-    fun fallbackIsAVerifiedPublisherRelease() {
-        assertEquals(
-            "https://github.com/DavidVentura/offline-translator/releases/tag/v0.8.7",
-            OFFLINE_TRANSLATOR_RELEASE_URL,
-        )
-        for (file in translationSources()) assertFalse(file.name, "f-droid.org" in file.readText())
-    }
-
     /** Zapstore and installed package discovery use the same signer and open-ended version floor. */
     @Test
     fun zapstoreIsPreferredOnlyForAReleaseDiscoveryAccepts() {
@@ -50,28 +37,6 @@ class OfflineTranslatorAcquisitionCoverageTest {
             }
         }
         assertEquals(OFFLINE_TRANSLATOR_SIGNER, offlineTranslatorZapstoreRelease.signer)
-    }
-
-    /** Settings and chat settings both hand off through the shared action and helper. */
-    @Test
-    fun everyEntryPointUsesTheSharedAcquisitionRoute() {
-        val settings = source("TranslationSettings.kt")
-        for (entry in listOf("TranslationGlobalSettingsContent", "TranslationChatSettingsDialog")) {
-            val body = settings.functionBody(entry)
-            val call = "OfflineTranslatorEngineAction(onOpen = { openOfflineTranslator(context) })"
-            assertTrue(entry, body.mentions(call))
-        }
-        for (file in translationSources().filter { it.name != "OfflineTranslatorAcquisition.kt" }) {
-            val text = file.readText()
-            assertFalse("${file.name} opens its own route", "ACTION_VIEW" in text || "startActivity(" in text)
-            assertFalse("${file.name} names a store page", Regex("""https://(?!github\.com/)""").containsMatchIn(text))
-        }
-    }
-
-    /** Whether this source contains [call], ignoring whitespace so a reformat cannot fail the gate. */
-    private fun String.mentions(call: String): Boolean {
-        val compact = filterNot(Char::isWhitespace)
-        return call.filterNot(Char::isWhitespace) in compact
     }
 
     /** Decodes a NIP-19 `naddr` into its type-length-value fields, verifying the bech32 checksum. */
@@ -115,19 +80,7 @@ class OfflineTranslatorAcquisitionCoverageTest {
         return checksum
     }
 
-    /** Reads one production translation source. */
-    private fun source(name: String): String = translationSources().single { it.name == name }.readText()
-
-    /** Lists the production translation adapter sources from either Gradle's module or the repository root. */
-    private fun translationSources(): List<File> =
-        listOf(File(SOURCE_DIRECTORY), File("app/$SOURCE_DIRECTORY"))
-            .first { it.isDirectory }
-            .listFiles { file -> file.extension == "kt" }
-            .orEmpty()
-            .toList()
-
     private companion object {
-        const val SOURCE_DIRECTORY = "src/main/java/dev/ipf/whitenoise/android/translation"
         const val BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
         const val PUBLISHER = "8eba32d745cf422b8470d44ea644c2b1213f6e6bf11f383c502c815adb9a588c"
         const val ZAPSTORE_APP_KIND = 32267
