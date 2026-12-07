@@ -26,7 +26,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import java.io.File
 
 /** Shared canonical records for stale-invitation integration coverage. */
 internal object InviteAcceptanceTestData {
@@ -155,13 +154,6 @@ internal object InviteAcceptanceTestData {
             disbanding = false,
             disbandRequest = null,
         )
-
-    /** Resolves a production source file from either Gradle's module or repository working directory. */
-    fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).first(File::exists).readText()
 
     /** Minimal account record used by the controller identity boundary. */
     private fun account(

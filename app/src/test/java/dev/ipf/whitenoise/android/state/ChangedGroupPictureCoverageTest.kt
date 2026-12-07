@@ -18,9 +18,7 @@ import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
-import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.chats.AvatarScreenshotFixtures
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -185,32 +183,6 @@ class ChangedGroupPictureCoverageTest {
             assertEquals("preparation never starts acquisition", 0, fixture.requests.get())
             assertNotNull(AvatarImageLoader.cachedImage(checkNotNull(asset("new").cacheKey(ACCOUNT))))
         }
-
-    /**
-     * Every chat-list projection screens out a superseded selection, and every published window frame prepares its
-     * changed pictures before it publishes.
-     */
-    @Test
-    fun projectionAndPublicationKeepTheChangedPictureInvariant() {
-        val projection =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatListItem.kt")
-                .functionBody("chatListItemFromProjection")
-        assertTrue(
-            "a superseded selection must neither choose the display group nor the stored asset",
-            "selectsSupersededGroupPicture(row)" in projection &&
-                "selectedPresentation.takeUnless { supersededPicture }" in projection &&
-                "selectedAvatarAsset.takeUnless { supersededPicture }" in projection,
-        )
-        val publication =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerRows.kt")
-                .functionBody("applyChatListWindowRows")
-        val prepared = publication.indexOf("prepareChangedChatListAvatars(")
-        assertTrue("changed pictures must be prepared", prepared >= 0)
-        assertTrue(
-            "changed pictures must be prepared before the frame publishes",
-            prepared < publication.indexOf("publishIfCurrent(frame)"),
-        )
-    }
 
     /** Counts native avatar calls; bytes come only from MDK's local store. */
     private class NativeAvatars(

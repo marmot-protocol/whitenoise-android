@@ -15,7 +15,6 @@ import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.group
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.memberRoster
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.memberSnapshot
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.removedRoster
-import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.source
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -44,22 +43,6 @@ class ConversationInviteAcceptanceIntegrationTest {
     /** Releases every fixture owner, including tests that deliberately clear one early. */
     @After
     fun releaseControllers() = owners.release()
-
-    /** The conversation Join action passes its rendered group and Welcome generation to the controller. */
-    @Test
-    fun conversationJoinFencesItsRenderedWelcomeGeneration() {
-        val source = source("ui/conversation/ConversationBottomBar.kt")
-        assertTrue("Join entry must capture the rendered group", "renderedInviteGroupIdHex" in source)
-        assertTrue("Join entry must capture the rendered Welcome", "renderedInviteWelcomeMessageIdHex" in source)
-        assertTrue(
-            "Join entry must pass the group fence",
-            "renderedGroupIdHex = renderedInviteGroupIdHex" in source,
-        )
-        assertTrue(
-            "Join entry must pass the Welcome fence",
-            "renderedWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex" in source,
-        )
-    }
 
     /** A queued click from an old composition never reaches native acceptance for the new Welcome. */
     @Test

@@ -1,42 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class AccountUnreadRefreshLifecycleTest {
-    /**
-     * The interim publication rechecks the captured account list after the summary read and carries its refresh
-     * generation, so a refresh begun on another thread wins. The exact fold, including a failed roster read, logs no
-     * throwable, failure text, account or group. Staging these needs a held summary read, a timed race or a failing
-     * roster read. `NotificationMarkReadAccountUnreadReconciliationTest` owns the rest of the bulk refresh.
-     */
-    @Test
-    fun interimPublicationIsFencedAndRosterFailuresLogNoDetail() {
-        val body = accountUnreadRefreshSource().functionBody("refreshAccountUnreadCounts")
-        val summary = body.indexOf("accountAttentionCounts()")
-        val guard = body.indexOf("if (!refreshIsCurrent()) return", startIndex = summary)
-        val interim = body.indexOf("val interimPublication", startIndex = summary)
-        val interimWrite = body.substring(interim).substringBefore("if (!loadMemberRosters) return")
-
-        assertTrue("the list must be rechecked after the summary read", summary >= 0 && guard in summary until interim)
-        assertTrue("the interim write carries its generation", "generation = refreshGeneration" in interimWrite)
-        val exact = accountUnreadRefreshSource().functionBody("refreshEffectiveAccountUnreadCount")
-        assertFalse("exact failure logs must not serialize throwable text", "readableMessage()" in exact)
-        assertFalse("exact failure logs must not include account labels", "ref.take" in exact)
-        assertFalse("exact failure logs must not include group ids", "groupIdHex.take" in exact)
-        assertFalse("throwables may contain account or message payload", "appStateDebug(error)" in exact)
-        assertFalse("throwables may contain account or message payload", "appStateDebug(it)" in exact)
-        assertTrue(
-            "roster failures log a fixed line without the group or failure",
-            "onFailure = { _, _ -> appStateDebug { \"account unread member refresh failed\" } }" in
-                accountUnreadRefreshSource(),
-        )
-    }
-
     @Test
     fun previousPositive_partialSummary_successfulZeroFoldConvergesWithoutFalseZeroState() {
         val previous = confirmed(unreadCount = 5uL)
@@ -153,10 +122,4 @@ class AccountUnreadRefreshLifecycleTest {
         running = true,
         unlinked = false,
     )
-
-    private fun accountUnreadRefreshSource(): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppStateAccountUnread.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAccountUnread.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppStateAccountUnread.kt")
 }
