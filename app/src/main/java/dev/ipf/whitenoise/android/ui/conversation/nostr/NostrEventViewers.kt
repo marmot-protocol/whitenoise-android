@@ -277,7 +277,7 @@ private fun NostrEventReaderContext(
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        card.metadata.forEach { detail -> EmojiLabel(detail, style = MaterialTheme.typography.bodyMedium) }
+        card.renderedMetadata().forEach { detail -> EmojiLabel(detail, style = MaterialTheme.typography.bodyMedium) }
         if (card.gitLinks.isNotEmpty()) {
             val clipboard = rememberClipboardCopier()
             val context = LocalContext.current

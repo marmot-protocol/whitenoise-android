@@ -7,11 +7,8 @@ internal fun String.asDurationLabel(): String? {
     return if (minutes == 0L) "${remainder}s" else "$minutes:${remainder.toString().padStart(2, '0')}"
 }
 
-/** A file event's size tag written by [fileSize], or null when the tag is not a byte count from 0 to 16 GiB. */
-internal fun String.asByteCountLabel(fileSize: (Long) -> String): String? {
-    val bytes = toLongOrNull()?.takeIf { it in 0..MAX_FILE_BYTES } ?: return null
-    return fileSize(bytes)
-}
+/** A file event's size tag as a byte count, or null when it is not a whole number from 0 to 16 GiB. */
+internal fun String.asByteCount(): Long? = toLongOrNull()?.takeIf { it in 0..MAX_FILE_BYTES }
 
 private const val SECONDS_PER_MINUTE = 60L
 private const val BYTES_PER_KIBIBYTE = 1_024L

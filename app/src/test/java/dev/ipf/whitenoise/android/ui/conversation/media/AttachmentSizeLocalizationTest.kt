@@ -18,8 +18,7 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.FileUploadPhase
 import dev.ipf.whitenoise.android.state.FileUploadProgress
 import dev.ipf.whitenoise.android.state.NativeAttachmentProgress
-import dev.ipf.whitenoise.android.ui.common.formatFileSize
-import dev.ipf.whitenoise.android.ui.conversation.nostr.asByteCountLabel
+import dev.ipf.whitenoise.android.ui.conversation.nostr.asByteCount
 import dev.ipf.whitenoise.android.ui.settings.storageBytes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -110,16 +109,13 @@ class AttachmentSizeLocalizationTest {
         assertEquals(isolated("0.95 MB"), storage.getValue(950_000L).replace('\u00A0', ' '))
     }
 
-    /** A file event's size tag reads as Manage storage writes it, and a value outside the accepted range shows none. */
+    /** A file event's size tag is kept as a byte count only within the accepted range, for the card to write. */
     @Test
-    @Config(qualifiers = "de")
-    fun nostrFileSizeMatchesStorageWithinItsInputBounds() {
-        val size = { bytes: Long -> formatFileSize(context, bytes) }
-
-        assertEquals(isolated("2,0 kB"), "2048".asByteCountLabel(size))
-        assertEquals(formatFileSize(context, 17_179_869_184L), "17179869184".asByteCountLabel(size))
-        assertNull("17179869185".asByteCountLabel(size))
-        assertNull("-1".asByteCountLabel(size))
+    fun nostrFileSizeTagKeepsItsInputBounds() {
+        assertEquals(2_048L, "2048".asByteCount())
+        assertEquals(17_179_869_184L, "17179869184".asByteCount())
+        assertNull("17179869185".asByteCount())
+        assertNull("-1".asByteCount())
     }
 
     /** [text] isolated as the shared formatter returns it, so it keeps its order inside right-to-left text. */

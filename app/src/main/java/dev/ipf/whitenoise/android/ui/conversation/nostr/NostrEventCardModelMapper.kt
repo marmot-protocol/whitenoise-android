@@ -2,11 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 
-/**
- * Maps a verified Nostr event into the bounded presentation model used by cards and readers. A file event's size tag
- * is written by [fileSize], the same formatter Manage storage uses, so a file reads the same size everywhere.
- */
-internal fun NostrEvent.toCardModel(fileSize: (Long) -> String): NostrEventCardModel {
+/** Maps a verified Nostr event into the bounded presentation model used by cards and readers. */
+internal fun NostrEvent.toCardModel(): NostrEventCardModel {
     val cardKind = cardKind()
     val videoMetadata = videoMetadata()
     val tagTitle =
@@ -21,13 +18,14 @@ internal fun NostrEvent.toCardModel(fileSize: (Long) -> String): NostrEventCardM
         eventKind = kind,
         title = cardTitle(cardKind, title)?.safeField(),
         summary = cardSummary(cardKind, tagSummary, patchMessageBody()).safeExcerpt(),
-        metadata = cardMetadata(cardKind, videoMetadata, fileSize).map(String::safeField),
+        metadata = cardMetadata(cardKind, videoMetadata).map(String::safeField),
         readerBody = fullReaderBody(cardKind),
         gitLinks = if (cardKind == NostrEventCardKind.Git) gitCardLinks() else emptyList(),
         mediaUrl = videoMetadata?.url,
         mediaMimeType = videoMetadata?.mimeType,
         imageUrls = if (cardKind == NostrEventCardKind.Git) emptyList() else imageMetadataUrls(),
         publishedAt = if (cardKind == NostrEventCardKind.Article) publishedAtSeconds() else null,
+        fileSizeBytes = if (cardKind == NostrEventCardKind.File) firstSafeTag("size")?.asByteCount() else null,
     )
 }
 
@@ -93,7 +91,6 @@ private fun NostrEvent.cardSummary(
 private fun NostrEvent.cardMetadata(
     cardKind: NostrEventCardKind,
     videoMetadata: NostrEventVideoMetadata?,
-    fileSize: (Long) -> String,
 ): List<String> =
     when (cardKind) {
         // The publication time is the article's one date, shown where the date belongs instead of a second one here.
@@ -105,7 +102,7 @@ private fun NostrEvent.cardMetadata(
             )
         NostrEventCardKind.Release -> listOfNotNull(firstSafeTag("version"))
         NostrEventCardKind.File ->
-            listOfNotNull(firstSafeTag("m"), firstSafeTag("size")?.asByteCountLabel(fileSize))
+            listOfNotNull(firstSafeTag("m"))
         NostrEventCardKind.Git -> gitCardMetadata()
         NostrEventCardKind.Note,
         NostrEventCardKind.Generic,

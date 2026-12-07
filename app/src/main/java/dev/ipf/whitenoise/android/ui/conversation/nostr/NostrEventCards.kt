@@ -43,6 +43,7 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.NostrEventReferenceOccurrence
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedActionIconSize
@@ -327,7 +328,7 @@ private fun LoadedEventCard(
             onReadNote = onReadNote,
             onLaunchOrigin = onLaunchOrigin,
         )
-        LoadedEventMetadata(card.previewMetadata(), contentColor)
+        LoadedEventMetadata(card.previewMetadata(card.renderedMetadata()), contentColor)
         card.imageUrls.firstOrNull()?.let { url ->
             NostrEventImagePane(url = url, compact = true)
         }
@@ -413,16 +414,23 @@ private fun LoadedEventHeader(
     }
 }
 
-/** The card's metadata line: a repository named by both its context and its coordinate appears once. */
-internal fun NostrEventCardModel.previewMetadata(): List<String> =
+/** The card's metadata line from its [details]: a repository named by both its context and coordinate appears once. */
+internal fun NostrEventCardModel.previewMetadata(details: List<String>): List<String> =
     when (kind) {
-        NostrEventCardKind.Git -> metadata.mapNotNull(::gitPreviewField).distinct().take(2)
-        NostrEventCardKind.Video -> metadata.filter { it.matches(PREVIEW_DURATION) }.take(1)
+        NostrEventCardKind.Git -> details.mapNotNull(::gitPreviewField).distinct().take(2)
+        NostrEventCardKind.Video -> details.filter { it.matches(PREVIEW_DURATION) }.take(1)
         NostrEventCardKind.Release,
         NostrEventCardKind.File,
-        -> metadata.take(2)
+        -> details.take(2)
         else -> emptyList()
     }
+
+/** The card's details, ending with a file's size written in the UI language as Manage storage writes it. */
+@Composable
+internal fun NostrEventCardModel.renderedMetadata(): List<String> {
+    val context = LocalContext.current
+    return metadata + listOfNotNull(fileSizeBytes?.let { formatFileSize(context, it) })
+}
 
 private val PREVIEW_DURATION = Regex("[0-9]+(?:s|:[0-9]{2})")
 
