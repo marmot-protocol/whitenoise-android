@@ -11,7 +11,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -26,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import kotlin.coroutines.CoroutineContext
 
 /** A persisted eviction retries independently of the origin account's group and notification subscriptions. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -189,7 +189,7 @@ class VoiceDraftEvictionCleanupTest {
 
     /**
      * The fence changes on the caller at once, while every journal write, rename and delete waits for the disk
-     * dispatcher, here a scheduler the test advances by hand.
+     * dispatcher, here one the test runs by hand.
      */
     @Test
     fun fileWorkRunsOnlyOnTheDiskDispatcher() =
@@ -199,7 +199,7 @@ class VoiceDraftEvictionCleanupTest {
             val store = VoiceDraftStore(draftRoot)
             val draft = saveTake(store, "evicted")
             val directory = store.directory(chat)
-            val worker = TestCoroutineScheduler()
+            val worker = HeldDispatcher()
             val cleanup =
                 VoiceDraftEvictionCleanup(
                     journal,
@@ -207,7 +207,7 @@ class VoiceDraftEvictionCleanupTest {
                     backgroundScope,
                     isEvicted = { true },
                     releaseEvictedTarget = {},
-                    io = StandardTestDispatcher(worker),
+                    io = worker,
                 )
             val staged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
             assertFalse("the fence lands before any file work", cleanup.draftStore.canRecord(chat))
@@ -244,7 +244,7 @@ class VoiceDraftEvictionCleanupTest {
     @Test
     fun anIsolationQueuedBehindACompletionLeavesARejoinedTake() =
         runTest {
-            val worker = TestCoroutineScheduler()
+            val worker = HeldDispatcher()
             val cleanup = heldCleanup(folder.newFolder("evictions"), worker)
             val staged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
             runWorker(worker)
@@ -268,7 +268,7 @@ class VoiceDraftEvictionCleanupTest {
     fun aRemovalStagedDuringACompletionWritesItsOwnRecord() =
         runTest {
             val journalRoot = folder.newFolder("evictions")
-            val worker = TestCoroutineScheduler()
+            val worker = HeldDispatcher()
             val cleanup = heldCleanup(journalRoot, worker)
             val staged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
             runWorker(worker)
@@ -293,7 +293,7 @@ class VoiceDraftEvictionCleanupTest {
     fun aRetryQueuedBehindACompletionNeverWritesTheRecordBack() =
         runTest {
             val journalRoot = folder.newFolder("evictions")
-            val worker = TestCoroutineScheduler()
+            val worker = HeldDispatcher()
             val cleanup = heldCleanup(journalRoot, worker)
             val staged = async(start = CoroutineStart.UNDISPATCHED) { cleanup.stage(chat, confirmed = true) }
             val completed = async(start = CoroutineStart.UNDISPATCHED) { cleanup.completeAccount(chat.accountRef) }
@@ -342,41 +342,21 @@ class VoiceDraftEvictionCleanupTest {
             assertEquals(VoiceDraftRecovery.Ready(take), cleanup.draftStore.recover(chat))
         }
 
-    /** A sign-out cut off between moving the account aside and deleting it is finished by the next start. */
-    @Test
-    fun theNextStartFinishesAnInterruptedAccountPurge() =
-        runTest {
-            val draftRoot = folder.newFolder("voice")
-            val store = VoiceDraftStore(draftRoot)
-            saveTake(store, "signed-out")
-            val retired = draftRoot.resolve("evicted-interrupted")
-            assertTrue(checkNotNull(store.directory(chat).parentFile).renameTo(retired))
-
-            val restarted = rejoinedCleanup(folder.newFolder("evictions"), draftRoot, backgroundScope, disk())
-            assertEquals(VoiceDraftRecovery.None, restarted.draftStore.recover(chat))
-            restarted.resume()
-            advanceTimeBy(1_000L)
-            runCurrent()
-
-            assertFalse(retired.exists())
-            assertEquals(VoiceDraftRecovery.None, restarted.draftStore.recover(chat))
-        }
-
     /** The disk dispatcher for tests that do not hold file work back: it runs as the test scheduler advances. */
     private fun TestScope.disk() = StandardTestDispatcher(testScheduler, name = "voice-disk")
 
     /** Runs the file work queued on [worker] and then whatever it resumed on the caller. */
-    private fun TestScope.runWorker(worker: TestCoroutineScheduler) {
+    private fun TestScope.runWorker(worker: HeldDispatcher) {
         runCurrent()
-        worker.runCurrent()
+        worker.runHeld()
         runCurrent()
     }
 
     /** A confirmed cleanup whose file work waits on [worker], which the test advances by hand. */
     private fun TestScope.heldCleanup(
         journalRoot: File,
-        worker: TestCoroutineScheduler,
-    ) = rejoinedCleanup(journalRoot, folder.newFolder("voice"), backgroundScope, StandardTestDispatcher(worker))
+        worker: HeldDispatcher,
+    ) = rejoinedCleanup(journalRoot, folder.newFolder("voice"), backgroundScope, worker)
 
     /** A confirmed eviction has no need to re-read membership or revoke a rejoined chat's owners. */
     private fun rejoinedCleanup(
@@ -406,4 +386,24 @@ class VoiceDraftEvictionCleanupTest {
             stopReason = null,
         ),
     )
+
+    /**
+     * Holds file work until the test runs it. Unlike a dispatcher on a second test scheduler, it can be entered from
+     * the test's own coroutines.
+     */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val held = ArrayDeque<Runnable>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            held += block
+        }
+
+        /** Runs the file work queued so far on the calling thread. */
+        fun runHeld() {
+            while (held.isNotEmpty()) held.removeFirst().run()
+        }
+    }
 }

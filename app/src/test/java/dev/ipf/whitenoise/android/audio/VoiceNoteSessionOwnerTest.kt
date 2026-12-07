@@ -632,12 +632,12 @@ class VoiceNoteSessionOwnerTest {
                 assertFalse(recorder.isRecording)
 
                 val other = fixture.owner.bind(otherChat) { true }
-                runCurrent()
+                drain(io)
                 other.start()
                 runCurrent()
                 other.stop()
                 advanceTimeBy(VoiceRecordingController.RECORDING_TAIL_MS)
-                runCurrent()
+                drain(io)
                 val signedOut = checkNotNull(fixture.owner.draft(otherChat))
                 fixture.owner.stopAccountCapture(otherChat.accountRef)
                 val purge =

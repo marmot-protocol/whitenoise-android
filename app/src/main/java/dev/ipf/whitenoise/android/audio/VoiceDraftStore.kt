@@ -160,7 +160,6 @@ internal class VoiceDraftStore(
         root
             .listFiles()
             .orEmpty()
-            .filterNot { account -> account.name.startsWith(EVICTED_PREFIX) }
             .flatMap { account ->
                 account.listFiles().orEmpty().filter { dir ->
                     !dir.name.startsWith(EVICTED_PREFIX) &&
@@ -204,18 +203,11 @@ internal class VoiceDraftStore(
         return dir.renameTo(retired) || Files.notExists(dir.toPath())
     }
 
-    /**
-     * Deletes only isolated directories, even when a chat now has new drafts at its original path, including an
-     * account directory an interrupted [purgeAccount] had already moved aside.
-     */
+    /** Deletes only isolated directories, even when a chat now has new drafts at its original path. */
     fun purgeQuarantined(): Boolean {
         val accounts = root.listFiles() ?: return Files.notExists(root.toPath())
         var complete = true
         accounts.filter(File::isDirectory).forEach { account ->
-            if (account.name.startsWith(EVICTED_PREFIX)) {
-                if (!account.deleteRecursively()) complete = false
-                return@forEach
-            }
             val retired = account.listFiles { file -> file.name.startsWith(EVICTED_PREFIX) }
             if (retired == null) {
                 complete = false
@@ -226,18 +218,10 @@ internal class VoiceDraftStore(
         return complete
     }
 
-    /**
-     * Removes every draft of a signed-out or wiped account and reports whether its directory is gone. The directory is
-     * first renamed aside in one step, so a delete interrupted by process death can never leave a partial account
-     * that a later sign-in would recover; [purgeQuarantined] finishes it. If the rename fails, it is deleted in place.
-     */
+    /** Removes every draft of a signed-out or wiped account and reports whether its directory is gone. */
     fun purgeAccount(accountRef: String): Boolean {
         val dir = accountDirectory(accountRef)
-        val retired = File(root, "$EVICTED_PREFIX${UUID.randomUUID()}")
-        val target = if (dir.renameTo(retired)) retired else dir
-        // A concurrent sweep may already be deleting the moved directory, so success is judged by what is left.
-        target.deleteRecursively()
-        return Files.notExists(dir.toPath()) && Files.notExists(target.toPath())
+        return dir.deleteRecursively() && Files.notExists(dir.toPath())
     }
 
     /** Leaves the consumption markers in place until both indexes and any listed audio have been removed. */

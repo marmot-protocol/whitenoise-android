@@ -54,7 +54,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun capturedNativeEligibilityIsRecheckedBeforeAnyLocalCleanupOrDelete() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val eligible = AtomicBoolean(true)
             val fixture = localGroupDeleteFixture(controllers, localDeleteEligible = eligible::get)
             val request =
@@ -110,7 +110,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun nativeEligibleDeletionUsesTheExistingLocalCommitAndCleanup() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = localGroupDeleteFixture(controllers)
             assertTrue(fixture.controller.deleteGroupLocalFromChatList(GROUP, requireNativeEligibility = true))
             assertEquals(1, fixture.calls.count { it == "presentedChatListRow" })
@@ -119,7 +119,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun healthyDeletionReportsSuccessWithoutRecoveryOrDeferredCleanup() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             val observer =
                 LocalChatDeleteObserver(
@@ -138,7 +138,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun exhaustedMediaPreflightRestoresRowAndReportsItsPhaseWithoutDeleting() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture("listMedia")
             var capturedFailure: Throwable? = null
             assertFalse(
@@ -177,7 +177,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun uncertainPresenceReadNeverStagesOrDeletesAndReportsUnknown() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture("chatListRow")
             assertFalse(fixture.controller.deleteGroupLocalFromChatList(GROUP))
             assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
@@ -189,7 +189,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun committedDeletionWithFailedClientCleanupKeepsRowAbsentAndRetriesQuietly() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture("selectedMessageDraft")
             var cleanupDeferred = 0
             assertTrue(
@@ -272,7 +272,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun retainedAccountReactivationRejectsGestureBeforeOptimisticRowRemoval() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             fixture.state.setLocalDeleteTestReactivation(ACCOUNT)
             assertFalse(
@@ -290,7 +290,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun runtimeReplacementDuringNativeReadCancelsWithoutAnotherMutationOrNotice() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             lateinit var state: WhiteNoiseAppState
             val fixture = fixture(onRowRead = { state.advanceLocalDeleteTestRuntime() })
             state = fixture.state
