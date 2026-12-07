@@ -133,6 +133,8 @@ class AvStreamSourceOwnershipTest {
         fails: Boolean,
     ) {
         val admissions = admissions()
+        // A held owner never releases on failure; the waiter's timeout is the expected outcome, so keep it short.
+        if (fails) IsolatedAvStream.reserveDeadlineMs = 300
         assertNull(admissions.current(AvStreamLane.Analysis, admissions.epoch()))
         assertNull(admissions.current(AvStreamLane.Playback, admissions.epoch()))
         val entered = CountDownLatch(1)
@@ -235,7 +237,7 @@ class AvStreamSourceOwnershipTest {
             assertTrue(firstFailure.get()?.stackTraceToString(), firstFailure.get() is IOException)
             if (fails) {
                 // The held old owner times out before this second request can acquire any source descriptor.
-                calls[1].join(AvStreamProtocol.CALL_DEADLINE_MS + 2000)
+                calls[1].join(5_000)
                 assertFalse(calls[1].isAlive)
                 assertTrue(secondFailure.get()?.stackTraceToString(), secondFailure.get() is MediaAdmissionFailure)
                 assertEquals(if (staged) 1 else 0, opens)
@@ -273,6 +275,7 @@ class AvStreamSourceOwnershipTest {
                 assertEquals(if (staged) 2 else 1, opens)
             }
         } finally {
+            IsolatedAvStream.reserveDeadlineMs = AvStreamProtocol.CALL_DEADLINE_MS
             release.countDown()
             calls.forEach {
                 it.interrupt()

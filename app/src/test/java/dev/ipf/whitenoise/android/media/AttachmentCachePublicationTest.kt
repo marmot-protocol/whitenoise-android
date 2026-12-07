@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -418,9 +419,11 @@ class AttachmentCachePublicationTest {
         val permit = AttachmentCachePublication.capturePermit(attachmentKey)!!
         val wipeEntered = CountDownLatch(1)
         val wipeFinished = CountDownLatch(1)
+        val wiper = AtomicReference<Thread>()
         val executor = Executors.newSingleThreadExecutor()
         AttachmentCachePublication.renameFileForTests = { source, target ->
             executor.submit {
+                wiper.set(Thread.currentThread())
                 wipeEntered.countDown()
                 AttachmentCachePublication.onWipeStarted()
                 try {
@@ -431,10 +434,9 @@ class AttachmentCachePublicationTest {
                 }
             }
             assertTrue(wipeEntered.await(5, TimeUnit.SECONDS))
-            assertFalse(
-                "wipe must wait while final publication owns the generation fence",
-                wipeFinished.await(100, TimeUnit.MILLISECONDS),
-            )
+            // Positive wait: once the wiper parks (on the publication monitor) it has provably not finished.
+            assertTrue("wiper must park on the publication monitor", waitUntilBlocked(wiper))
+            assertEquals("wipe must wait while final publication owns the generation fence", 1L, wipeFinished.count)
             source.renameTo(target)
         }
         try {

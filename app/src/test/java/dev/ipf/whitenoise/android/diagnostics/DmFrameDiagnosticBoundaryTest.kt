@@ -111,7 +111,8 @@ class DmFrameDiagnosticBoundaryTest {
             }
         try {
             assertTrue(clearing.await(5, TimeUnit.SECONDS))
-            assertFalse(cleared.await(100, TimeUnit.MILLISECONDS))
+            awaitParkedOrDone(clear)
+            assertEquals(1L, cleared.count)
         } finally {
             release.countDown()
             admission.join(5000)
@@ -151,7 +152,8 @@ class DmFrameDiagnosticBoundaryTest {
             }
         try {
             assertTrue(granting.await(5, TimeUnit.SECONDS))
-            assertFalse(granted.await(100, TimeUnit.MILLISECONDS))
+            awaitParkedOrDone(grant)
+            assertEquals(1L, granted.count)
         } finally {
             release.countDown()
             completion.join(5000)
@@ -170,6 +172,12 @@ class DmFrameDiagnosticBoundaryTest {
                     .count { JSONObject(it).optString("outcome") == "success" }
             }
         assertEquals(1, successes)
+    }
+
+    /** Spins until [thread] parks or ends, so a pending latch afterwards proves a held lock rather than scheduling. */
+    private fun awaitParkedOrDone(thread: Thread) {
+        val settled = setOf(Thread.State.BLOCKED, Thread.State.WAITING, Thread.State.TIMED_WAITING, Thread.State.TERMINATED)
+        while (thread.state !in settled) Thread.onSpinWait()
     }
 
     /** Captures worker failures for the owning test instead of silently losing background assertions. */

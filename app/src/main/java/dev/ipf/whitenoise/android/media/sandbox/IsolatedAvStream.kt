@@ -723,6 +723,10 @@ internal class IsolatedAvStream private constructor(
         private val admissions = AvStreamAdmissions<IsolatedAvStream>()
         private val reserveWaiters = AtomicIntegerArray(AvStreamLane.entries.size)
 
+        /** How long a new opener waits for the previous lane owner; tests shorten it. */
+        @Volatile
+        internal var reserveDeadlineMs: Long = AvStreamProtocol.CALL_DEADLINE_MS
+
         /** Account teardown revokes the exact current source; it never frees an unconfirmed worker slot. */
         fun retireActive() {
             admissions.invalidateAll().forEach { it.close() }
@@ -825,7 +829,7 @@ internal class IsolatedAvStream private constructor(
             lane: AvStreamLane,
         ): IsolatedAvStream {
             val expectedEpoch = admissions.epoch()
-            val deadline = SystemClock.elapsedRealtime() + AvStreamProtocol.CALL_DEADLINE_MS
+            val deadline = SystemClock.elapsedRealtime() + reserveDeadlineMs
             while (true) {
                 val current = admissions.current(lane, expectedEpoch)
                 if (current == null) {
