@@ -18,6 +18,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("LargeClass") // Kept from ConversationDictationControllerTest: these cases share one controller harness.
 class ConversationDictationControllerTargetProbeTest : ConversationDictationControllerHarness() {
     /** A service that never promotes has a finite deadline and releases ownership once. */
     @Test

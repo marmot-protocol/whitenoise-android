@@ -19,6 +19,7 @@ import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("LargeClass") // Kept from ConversationDictationControllerTest: these cases share one controller harness.
 class ConversationDictationControllerTailSendOnFinishTest : ConversationDictationControllerHarness() {
     /** A resolved chunk cannot consume the retry budget of the next caller-audio chunk. */
     @Test

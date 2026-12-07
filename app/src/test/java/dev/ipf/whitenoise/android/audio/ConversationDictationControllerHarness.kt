@@ -384,7 +384,10 @@ open class ConversationDictationControllerHarness {
             return true
         }
 
-        override fun probeCallerAudioSupport(callback: (ConversationDictationCallerAudioRequirement) -> Unit): ConversationDictationTimeoutHandle {
+        @Suppress("ktlint:standard:function-signature") // One line would pass 120 columns.
+        override fun probeCallerAudioSupport(
+            callback: (ConversationDictationCallerAudioRequirement) -> Unit,
+        ): ConversationDictationTimeoutHandle {
             callerAudioProbes += 1
             callerAudioProbeFailure?.let { throw it }
             callerAudioProbeCallback = callback
@@ -392,7 +395,10 @@ open class ConversationDictationControllerHarness {
             return ConversationDictationTimeoutHandle { callerAudioProbeCancelled = true }
         }
 
-        override fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession {
+        @Suppress("ktlint:standard:function-signature") // One line would pass 120 columns.
+        override fun createSession(
+            listener: ConversationDictationRecognitionListener,
+        ): ConversationDictationRecognitionSession {
             createFailure?.let { throw it }
             this.listener = listener
             listeners += listener
@@ -406,7 +412,8 @@ open class ConversationDictationControllerHarness {
                     completePreparationOnStop,
                     deferCaptureCompletion,
                     callerAudioOwned = sessionCallerAudioOwnedOverride ?: pendingCallerAudio,
-                    callerAudioChunkId = if (unclaimedCallerAudio) null else chunk?.chunkId ?: currentCallerAudioChunkId,
+                    callerAudioChunkId =
+                        if (unclaimedCallerAudio) null else chunk?.chunkId ?: currentCallerAudioChunkId,
                     onCallerAudioAcknowledged = {
                         currentCallerAudioChunkId += 1L
                         chunk?.let { audioBuffer?.acknowledge(it.chunkId) }

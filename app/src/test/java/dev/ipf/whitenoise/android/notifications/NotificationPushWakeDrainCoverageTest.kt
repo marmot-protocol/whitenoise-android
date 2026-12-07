@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import dev.ipf.whitenoise.android.state.postBeforeNotificationEnrichment
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,7 +46,14 @@ class NotificationPushWakeDrainCoverageTest {
     @Test
     fun pushWakeLockTimeoutCoversDrainBootstrapAndNativePushSyncBudgets() {
         assertEquals(30_000L, pushWakeLockTimeoutMs())
-        assertEquals(35_000L, pushWakeLockTimeoutMs(pushDrainTimeoutMs = 10_000L, bootstrapBudgetMs = 5_000L, nativePushSyncBudgetMs = 20_000L))
+        assertEquals(
+            35_000L,
+            pushWakeLockTimeoutMs(
+                pushDrainTimeoutMs = 10_000L,
+                bootstrapBudgetMs = 5_000L,
+                nativePushSyncBudgetMs = 20_000L,
+            ),
+        )
     }
 
     /** Processing a notification update signals the AppState push-wake drain. */
@@ -63,7 +70,7 @@ class NotificationPushWakeDrainCoverageTest {
     /** The first post is written before optional enrichment is scheduled, and enrichment finishes after it. */
     @Test
     fun firstNotificationPostsBeforeOptionalEnrichmentIsScheduled() =
-        runBlocking {
+        runTest {
             val calls = mutableListOf<String>()
             var pendingResolver: (suspend () -> Unit)? = null
 
@@ -88,7 +95,7 @@ class NotificationPushWakeDrainCoverageTest {
     /** A rejected first post schedules no enrichment. */
     @Test
     fun rejectedInitialPostDoesNotScheduleEnrichment() =
-        runBlocking {
+        runTest {
             var scheduled = false
 
             val posted =
@@ -159,7 +166,7 @@ class NotificationPushWakeDrainCoverageTest {
         )
     }
 
-    private fun serviceFunctionBody(functionName: String): String = serviceSource().readText().kotlinFunctionBody(functionName)
+    private fun serviceFunctionBody(name: String): String = serviceSource().readText().kotlinFunctionBody(name)
 
     /** Reads the named function from AppState or its notification content slice. */
     private fun appStateFunctionBody(functionName: String): String =

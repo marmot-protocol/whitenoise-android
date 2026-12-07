@@ -177,7 +177,8 @@ class AudioWaveformExtractorTest {
         val floor = 0.05f
         val floorBarCount = result.count { it <= floor + 0.0001f }
         assertTrue(
-            "uniform short clip should not leave most bars at floor (got $floorBarCount/${AudioWaveformExtractor.BARS})",
+            "uniform short clip should not leave most bars at floor " +
+                "(got $floorBarCount/${AudioWaveformExtractor.BARS})",
             floorBarCount < AudioWaveformExtractor.BARS / 4,
         )
         assertTrue(codec.released)
@@ -197,8 +198,10 @@ class AudioWaveformExtractorTest {
             FakeCodec(
                 outputs =
                     listOf(
-                        loud to AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = false),
-                        quiet to AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = true),
+                        loud to
+                            AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = false),
+                        quiet to
+                            AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = true),
                     ),
             )
         val resources = FakeResources(extractor = extractor, codec = codec)

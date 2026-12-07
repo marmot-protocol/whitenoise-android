@@ -15,7 +15,6 @@ import org.robolectric.shadows.ShadowLog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationTeardownSettleTest : ConversationDictationControllerHarness() {
-
     private fun callerAudioFixture() =
         fixture(draft = TextFieldValue("")).also {
             it.platform.pendingCallerAudio = true

@@ -506,7 +506,8 @@ class NotificationTargetTest {
         val firstEncryptedReply = testReplyCipher().encrypt("hello", firstRequestId, action)
         val secondEncryptedReply = testReplyCipher().encrypt("hello", secondRequestId, action)
         val firstRequest = NotificationReplyWorker.notificationReplyRequest(action, firstRequestId, firstEncryptedReply)
-        val secondRequest = NotificationReplyWorker.notificationReplyRequest(action, secondRequestId, secondEncryptedReply)
+        val secondRequest =
+            NotificationReplyWorker.notificationReplyRequest(action, secondRequestId, secondEncryptedReply)
         val firstCompletionKey = NotificationReplyWorker.notificationReplyCompletionKey(firstRequest.id)
 
         assertEquals(
@@ -672,7 +673,9 @@ class NotificationTargetTest {
 
         assertTrue(NotificationReplyWorker.shouldRetryAfterCryptoFailure(transientFailure, operationFailureAttempt = 0))
         assertTrue(NotificationReplyWorker.shouldRetryAfterCryptoFailure(transientFailure, operationFailureAttempt = 1))
-        assertFalse(NotificationReplyWorker.shouldRetryAfterCryptoFailure(transientFailure, operationFailureAttempt = 2))
+        assertFalse(
+            NotificationReplyWorker.shouldRetryAfterCryptoFailure(transientFailure, operationFailureAttempt = 2),
+        )
         assertFalse(
             NotificationReplyWorker.shouldRetryAfterCryptoFailure(
                 AEADBadTagException("metadata or ciphertext was tampered"),
@@ -830,7 +833,7 @@ class NotificationTargetTest {
         assertEquals(30_000L, request.workSpec.backoffDelayDuration)
     }
 
-    private fun testReplyCipher(): NotificationReplyCipher = NotificationReplyCipher(SecretKeySpec(ByteArray(32) { it.toByte() }, "AES"))
+    private fun testReplyCipher() = NotificationReplyCipher(SecretKeySpec(ByteArray(32) { it.toByte() }, "AES"))
 
     /** Builds a notification update for the given account, group, message, trigger and DM flag. */
     private fun update(

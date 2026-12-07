@@ -653,7 +653,13 @@ class TtsEngineResolverTest {
     @Test
     fun offlineFallbackSkipsVoicesThatAreNotInstalled() {
         val current = voice("current", Locale.US, quality = 300, networkRequired = true)
-        val notInstalled = voice("offline-high", Locale.CANADA, quality = 500, features = setOf(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))
+        val notInstalled =
+            voice(
+                "offline-high",
+                Locale.CANADA,
+                quality = 500,
+                features = setOf(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED),
+            )
         val installed = voice("offline-low", Locale.UK, quality = 200)
         val applied = mutableListOf<Voice>()
 

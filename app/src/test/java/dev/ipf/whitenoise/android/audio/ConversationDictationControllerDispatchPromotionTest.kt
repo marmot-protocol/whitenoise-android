@@ -19,6 +19,7 @@ import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("LargeClass") // Kept from ConversationDictationControllerTest: these cases share one controller harness.
 class ConversationDictationControllerDispatchPromotionTest : ConversationDictationControllerHarness() {
     /** Provider segment processing is still capture; only an accepted completion action owns a button spinner. */
     @Test

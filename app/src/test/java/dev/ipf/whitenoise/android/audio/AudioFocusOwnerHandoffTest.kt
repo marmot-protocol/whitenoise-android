@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.audio
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioManager.OnAudioFocusChangeListener
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -148,7 +149,7 @@ class AudioFocusOwnerHandoffTest {
             AudioFocusOwner::class.java
                 .getDeclaredField("focusListener")
                 .apply { isAccessible = true }
-                .get(AudioFocusOwner) as AudioManager.OnAudioFocusChangeListener
+                .get(AudioFocusOwner) as OnAudioFocusChangeListener
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
 
         assertTrue(focusLost)
@@ -420,7 +421,7 @@ class AudioFocusOwnerHandoffTest {
         return field.get(AudioFocusOwner)
     }
 
-    private fun focusListener(): AudioManager.OnAudioFocusChangeListener = field("focusListener") as AudioManager.OnAudioFocusChangeListener
+    private fun focusListener(): OnAudioFocusChangeListener = field("focusListener") as OnAudioFocusChangeListener
 
     private fun setField(
         name: String,

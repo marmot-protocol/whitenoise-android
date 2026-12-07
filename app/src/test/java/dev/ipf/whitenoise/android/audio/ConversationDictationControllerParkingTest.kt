@@ -15,6 +15,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("LargeClass") // Kept from ConversationDictationControllerTest: these cases share one controller harness.
 class ConversationDictationControllerParkingTest : ConversationDictationControllerHarness() {
     /** The controller must replace the whole acknowledged span before sending at the original target. */
     @OptIn(ExperimentalCoroutinesApi::class)

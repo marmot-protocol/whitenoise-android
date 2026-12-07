@@ -4,7 +4,6 @@ import android.app.Notification
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.core.app.NotificationCompat
-import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -32,6 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 /** Shortcuts, avatars and channel routing for conversation cards. */
+@Suppress("LargeClass") // Conversation-channel integration scenarios share one expensive presenter fixture.
 class LocalNotificationPresenterConversationTest : LocalNotificationPresenterConversationHarness() {
     /** Ordinary public publication records its contact before a first private Save refreshes an old cached entry. */
     @Test
@@ -339,7 +339,10 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         val shortcutId = conversationShortcutId("account-a", "group-a")
         val notification = manager.activeNotifications.single().notification
         assertEquals(
-            ConversationNotificationChannels.conversationChannelId(NotificationChannelSpec.GROUP_MESSAGES.id, shortcutId!!),
+            ConversationNotificationChannels.conversationChannelId(
+                NotificationChannelSpec.GROUP_MESSAGES.id,
+                shortcutId!!,
+            ),
             notification.channelId,
         )
         assertEquals(shortcutId, notification.shortcutId)
@@ -931,7 +934,9 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     fun inheritedMentionPostsOnTheGlobalChannelAndKeepsItsConversationShortcut() {
         presenter.ensureChannels()
 
-        runBlocking { presenter.show(update(isMention = true), previewTextOverride = "hi", shortNpub = { "npub1test" }) }
+        runBlocking {
+            presenter.show(update(isMention = true), previewTextOverride = "hi", shortNpub = { "npub1test" })
+        }
 
         val shortcutId = conversationShortcutId("account-a", "group-a")
         val notification = manager.activeNotifications.single().notification
@@ -1063,8 +1068,9 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         assertEquals("AB", notificationAvatarInitials("Alice\u00a0Baker"))
         assertEquals("A", notificationAvatarInitials("Alice"))
         assertEquals("?", notificationAvatarInitials(" \u202e "))
-        assertEquals(notificationMonogramBackgroundColor("conversation-a"), notificationMonogramBackgroundColor("conversation-a"))
-        assertNotEquals(notificationMonogramBackgroundColor("conversation-a"), notificationMonogramBackgroundColor("conversation-b"))
+        val colourA = notificationMonogramBackgroundColor("conversation-a")
+        assertEquals(colourA, notificationMonogramBackgroundColor("conversation-a"))
+        assertNotEquals(colourA, notificationMonogramBackgroundColor("conversation-b"))
 
         val bitmap = notificationMonogramBitmap(title = "Alice Baker", seed = "conversation-a", sizePx = 32)
         val icon = notificationConversationIcon(title = "Alice Baker", seed = "conversation-a", avatarBitmap = null)

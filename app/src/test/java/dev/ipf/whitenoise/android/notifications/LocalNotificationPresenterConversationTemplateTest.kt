@@ -24,6 +24,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 /** Conversation template, history, enrichment and rename behaviour for conversation cards. */
+@Suppress("LargeClass") // Conversation-channel integration scenarios share one expensive presenter fixture.
 class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPresenterConversationHarness() {
     @Test
     fun freshMessageUsesPresentationTimeNotStaleFfiTimestamp() {
@@ -475,7 +476,11 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
         val firstPresentationMs = clockMs
         assertTrue(
             runBlocking {
-                clockPresenter.show(update(isMention = false), previewTextOverride = "first", shortNpub = { "npub1test" })
+                clockPresenter.show(
+                    update(isMention = false),
+                    previewTextOverride = "first",
+                    shortNpub = { "npub1test" },
+                )
             },
         )
 
@@ -558,7 +563,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
                 groupReconciliation = {},
                 notificationPoster = { notificationManager, tag, id, notification ->
                     postAttempts += 1
-                    if (postAttempts == 1) throw RuntimeException("simulated Binder rejection")
+                    if (postAttempts == 1) simulatedBinderRejection()
                     notificationManager.notify(tag, id, notification)
                 },
             )
@@ -610,7 +615,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
                     postAttempts += 1
                     if (failNextPost) {
                         failNextPost = false
-                        throw RuntimeException("simulated Binder rejection")
+                        simulatedBinderRejection()
                     }
                     notificationManager.notify(tag, id, notification)
                 },
@@ -654,7 +659,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
                 groupReconciliation = {},
                 notificationPoster = { _, _, _, _ ->
                     postAttempts += 1
-                    throw RuntimeException("simulated Binder rejection")
+                    simulatedBinderRejection()
                 },
             )
 
@@ -802,3 +807,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
         )
     }
 }
+
+/** What `NotificationManager.notify` throws when the system server rejects a post. */
+@Suppress("TooGenericExceptionThrown") // Android rethrows Binder failures as a plain RuntimeException.
+private fun simulatedBinderRejection(): Nothing = throw RuntimeException("simulated Binder rejection")

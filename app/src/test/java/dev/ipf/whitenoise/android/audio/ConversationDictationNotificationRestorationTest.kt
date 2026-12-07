@@ -886,8 +886,10 @@ internal abstract class ConversationDictationNotificationTestFixture {
         override fun recognitionAvailable(): Boolean = true
 
         /** Captures the listener and returns a no-op provider generation. */
-        @Suppress("MaxLineLength")
-        override fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession {
+        @Suppress("ktlint:standard:function-signature") // One line would pass 120 columns.
+        override fun createSession(
+            listener: ConversationDictationRecognitionListener,
+        ): ConversationDictationRecognitionSession {
             this.listener = listener
             sessionsCreated++
             return object : ConversationDictationRecognitionSession {

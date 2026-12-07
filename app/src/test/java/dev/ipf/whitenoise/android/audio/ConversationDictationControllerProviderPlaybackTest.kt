@@ -20,6 +20,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("LargeClass") // Kept from ConversationDictationControllerTest: these cases share one controller harness.
 class ConversationDictationControllerProviderPlaybackTest : ConversationDictationControllerHarness() {
     @Test
     fun disappearanceOfPinnedProviderRejectsItsLateResultVisibly() {

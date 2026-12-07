@@ -18,6 +18,7 @@ import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("LargeClass") // Kept from ConversationDictationControllerTest: these cases share one controller harness.
 class ConversationDictationControllerCompletionModeTest : ConversationDictationControllerHarness() {
     /** A composer edit made while speaking is part of the Send, never a reason to block it. */
     @OptIn(ExperimentalCoroutinesApi::class)
