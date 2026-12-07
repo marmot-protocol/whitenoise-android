@@ -1,17 +1,28 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireGraphicsContext
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
+import kotlin.math.floor
 
 // Foundation scroll containers permit 30dp of sideways shadow overflow. Keep it while masking.
 private val SCROLL_SHADOW_OUTSET = 30.dp
@@ -123,51 +134,196 @@ internal fun Modifier.verticalEdgeFade(
 ): Modifier = verticalEdgeFade(topFade = { topFade }, bottomFade = { bottomFade }, bottomInset = { bottomInset })
 
 /**
- * Applies a vertical edge mask while deferring animated values to the draw phase.
+ * Fades the receiver's content at its vertical edges, reading the animated band heights only while drawing.
  *
- * [masked] says whether any band paints, and is the only caller code the layer block runs. It must read plain
- * state: a derived state recomputed inside a layer block lets other layers update nested inside this one, and
- * this layer then keeps their clip and shape (#4708). The default asks the band lambdas, which is right whenever
- * they read plain state themselves.
+ * With a [backdrop], the bands are painted as a gradient of that colour over the content. When the pixels behind the
+ * content are that one opaque colour this is the same image as masking the content, and it needs no offscreen buffer
+ * at all. Pass one only where the caller paints that backdrop directly behind the whole viewport. The bands cover the
+ * receiver's bounds plus [backdropReach] to each side, which must also be that backdrop: they would paint over
+ * anything else there, such as the neighbouring pane of a two-pane layout.
+ *
+ * Without one, the content is recorded once and the clear middle is drawn straight to the screen; only the bands
+ * themselves go through a strip-sized offscreen layer that applies the mask. The layer below carries the scroll
+ * container's 30dp shadow overflow and has no state reads in its block (#4708).
  */
 internal fun Modifier.verticalEdgeFade(
     topFade: () -> Dp,
     bottomFade: () -> Dp,
     bottomInset: () -> Dp = { 0.dp },
     maxBandFraction: Float = 1f,
-    stableRenderTarget: Boolean = false,
-    masked: () -> Boolean = { topFade() > 0.dp || bottomFade() > 0.dp || bottomInset() > 0.dp },
+    backdrop: (() -> Color)? = null,
+    backdropReach: Dp = 0.dp,
 ): Modifier =
     this
-        .graphicsLayer {
-            outsets = SCROLL_LAYER_OUTSETS
-            // Popup callers retain one render target while their animated edge bands change.
-            compositingStrategy =
-                when {
-                    stableRenderTarget -> CompositingStrategy.Offscreen
-                    masked() -> CompositingStrategy.Offscreen
-                    else -> CompositingStrategy.Auto
-                }
-        }.drawWithCache {
-            val stops =
-                verticalEdgeFadeStops(
-                    heightPx = size.height,
-                    topFadePx = topFade().toPx(),
-                    bottomFadePx = bottomFade().toPx(),
-                    bottomInsetPx = bottomInset().toPx(),
-                    maxBandFraction = maxBandFraction,
-                )
-            val brush = stops?.let { Brush.verticalGradient(colorStops = it.toTypedArray()) }
-            onDrawWithContent {
-                drawContent()
-                brush?.let {
-                    val shadowOutset = SCROLL_SHADOW_OUTSET.toPx()
-                    drawRect(
-                        brush = it,
-                        topLeft = Offset(-shadowOutset, 0f),
-                        size = Size(size.width + 2 * shadowOutset, size.height),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
+        .graphicsLayer { outsets = SCROLL_LAYER_OUTSETS }
+        .then(VerticalEdgeFadeElement(topFade, bottomFade, bottomInset, maxBandFraction, backdrop, backdropReach))
+
+private data class VerticalEdgeFadeElement(
+    val topFade: () -> Dp,
+    val bottomFade: () -> Dp,
+    val bottomInset: () -> Dp,
+    val maxBandFraction: Float,
+    val backdrop: (() -> Color)?,
+    val backdropReach: Dp,
+) : ModifierNodeElement<VerticalEdgeFadeNode>() {
+    override fun create() =
+        VerticalEdgeFadeNode(topFade, bottomFade, bottomInset, maxBandFraction, backdrop, backdropReach)
+
+    override fun update(node: VerticalEdgeFadeNode) {
+        node.topFade = topFade
+        node.bottomFade = bottomFade
+        node.bottomInset = bottomInset
+        node.maxBandFraction = maxBandFraction
+        node.backdrop = backdrop
+        node.backdropReach = backdropReach
+        node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "verticalEdgeFade"
+    }
+}
+
+private class VerticalEdgeFadeNode(
+    var topFade: () -> Dp,
+    var bottomFade: () -> Dp,
+    var bottomInset: () -> Dp,
+    var maxBandFraction: Float,
+    var backdrop: (() -> Color)?,
+    var backdropReach: Dp,
+) : Modifier.Node(),
+    DrawModifierNode {
+    override val shouldAutoInvalidate = false
+    private var content: GraphicsLayer? = null
+    private val topBrush = BandBrush()
+    private val bottomBrush = BandBrush()
+    private val stripPaint = Paint()
+
+    override fun onDetach() {
+        content?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        content = null
+    }
+
+    override fun ContentDrawScope.draw() {
+        val height = size.height
+        val bands =
+            if (height > 0f) {
+                verticalEdgeFadeBands(height, topFade().toPx(), bottomFade().toPx(), bottomInset().toPx(), maxBandFraction)
+            } else {
+                null
             }
+        if (bands == null || (bands.top <= 0f && bands.bottom <= 0f && bands.clear >= height)) {
+            drawContent()
+            return
         }
+        val color = backdrop?.invoke()
+        if (color != null && color.alpha >= 1f) {
+            drawContent()
+            drawBackdropBands(bands, color, backdropReach.toPx())
+        } else {
+            drawMaskedStrips(bands, SCROLL_SHADOW_OUTSET.toPx())
+        }
+    }
+
+    /**
+     * Paints the bands in the backdrop's own colour: content * m + backdrop * (1 - m), as the mask would show it. The
+     * clear end is the backdrop at zero alpha, not transparent black, because gradients interpolate unpremultiplied.
+     */
+    private fun ContentDrawScope.drawBackdropBands(
+        bands: VerticalEdgeFadeBands,
+        color: Color,
+        reach: Float,
+    ) {
+        val left = -reach
+        val width = size.width + 2 * reach
+        if (bands.top > 0f) {
+            drawRect(
+                brush = topBrush.get(color, color.copy(alpha = 0f), 0f, bands.top),
+                topLeft = Offset(left, 0f),
+                size = Size(width, bands.top),
+            )
+        }
+        if (bands.bottom > 0f) {
+            val start = bands.clear - bands.bottom
+            drawRect(
+                brush = bottomBrush.get(color.copy(alpha = 0f), color, start, bands.clear),
+                topLeft = Offset(left, start),
+                size = Size(width, bands.bottom),
+            )
+        }
+        if (bands.clear < size.height) {
+            drawRect(color = color, topLeft = Offset(left, bands.clear), size = Size(width, size.height - bands.clear))
+        }
+    }
+
+    /**
+     * Draws the clear middle straight from one recording and masks only the bands in strip-sized layers. Strip edges
+     * sit on whole pixels inside the fully opaque or fully transparent part of each gradient, so no pixel is drawn twice.
+     */
+    private fun ContentDrawScope.drawMaskedStrips(
+        bands: VerticalEdgeFadeBands,
+        outset: Float,
+    ) {
+        val layer = content ?: requireGraphicsContext().createGraphicsLayer().also { content = it }
+        layer.record { this@drawMaskedStrips.drawContent() }
+        val left = -outset
+        val right = size.width + outset
+        val topEdge = if (bands.top > 0f) ceil(bands.top) else 0f
+        val bottomEdge = if (bands.bottom > 0f) floor(bands.clear - bands.bottom) else bands.clear
+        val clearEdge = ceil(bands.clear).coerceAtMost(size.height)
+        if (bottomEdge > topEdge) {
+            clipRect(left, topEdge, right, bottomEdge) { drawLayer(layer) }
+        }
+        if (bands.top > 0f) {
+            val strip = Rect(left, 0f, right, topEdge.coerceAtMost(bottomEdge.coerceAtLeast(topEdge)))
+            drawMaskedStrip(layer, strip, topBrush.get(Color.Transparent, Color.Black, 0f, bands.top))
+        }
+        if (bands.bottom > 0f) {
+            val strip = Rect(left, bottomEdge.coerceAtLeast(topEdge), right, clearEdge)
+            drawMaskedStrip(
+                layer,
+                strip,
+                bottomBrush.get(Color.Black, Color.Transparent, bands.clear - bands.bottom, bands.clear),
+            )
+        }
+    }
+
+    private fun ContentDrawScope.drawMaskedStrip(
+        layer: GraphicsLayer,
+        strip: Rect,
+        mask: Brush,
+    ) {
+        if (strip.height <= 0f) return
+        val canvas = drawContext.canvas
+        canvas.saveLayer(strip, stripPaint)
+        clipRect(strip.left, strip.top, strip.right, strip.bottom) {
+            drawLayer(layer)
+            drawRect(brush = mask, topLeft = strip.topLeft, size = strip.size, blendMode = BlendMode.DstIn)
+        }
+        canvas.restore()
+    }
+}
+
+/** One edge's gradient, rebuilt only when its colours or extent change rather than on every drawn frame. */
+private class BandBrush {
+    private var from = Color.Unspecified
+    private var to = Color.Unspecified
+    private var start = Float.NaN
+    private var end = Float.NaN
+    private var brush: Brush? = null
+
+    fun get(
+        from: Color,
+        to: Color,
+        start: Float,
+        end: Float,
+    ): Brush {
+        val cached = brush
+        if (cached != null && from == this.from && to == this.to && start == this.start && end == this.end) return cached
+        this.from = from
+        this.to = to
+        this.start = start
+        this.end = end
+        return Brush.verticalGradient(listOf(from, to), startY = start, endY = end).also { brush = it }
+    }
+}

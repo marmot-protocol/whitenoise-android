@@ -49,7 +49,7 @@ fun WhiteNoiseDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier.exposePerformanceTestTags(),
-        contentModifier = Modifier.scrollEdgeFade(menuScrollState, stableRenderTarget = true),
+        contentModifier = Modifier.scrollEdgeFade(menuScrollState),
         shape = MaterialTheme.shapes.medium,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         border = amoledOutlineBorder(),

@@ -38,6 +38,9 @@ import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import kotlinx.coroutines.launch
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineContentType as TimelineContentType
 
+/** The scaffold background on each side of the transcript, which its edge bands also cover. */
+private val TRANSCRIPT_SIDE_GUTTER = 12.dp
+
 /**
  * The transcript's message list with its scroll indicator, loading and recovery overlays, day ribbon and
  * navigation controls. Recomposes with the screen, so its state reads keep their timing.
@@ -127,7 +130,7 @@ internal fun ConversationMessageList(
                         overlayPadding,
                         timelinePublication,
                     ).trackWhiteNoiseHeader(listState)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = TRANSCRIPT_SIDE_GUTTER)
                     // Paint reads the reveal gate after this frame's measure, so
                     // settled rows paint a frame before TalkBack exposure and
                     // first-useful-frame reporting. An oversized cached final row
@@ -160,6 +163,7 @@ internal fun ConversationMessageList(
                         listState = listState,
                         composerOverlap = overlayPadding,
                         geometry = timelineViewport.edgeFade,
+                        sideGutter = TRANSCRIPT_SIDE_GUTTER,
                     ).floatingCapsuleReveal(capsuleReveal, overlayPadding),
             // Bottom-anchored like every established chat
             // client: the viewport shrinking under the keyboard
