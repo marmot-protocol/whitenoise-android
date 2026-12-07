@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -249,7 +250,7 @@ class VoiceNoteSessionOwnerTest {
             runCurrent()
             val draft = checkNotNull(fixture.owner.draft(otherChat))
             fixture.owner.stopAccountCapture(otherChat.accountRef)
-            fixture.owner.purgeAccountDrafts(otherChat.accountRef) {}
+            fixture.owner.purgeAccountDrafts(otherChat.accountRef)
             assertNull(fixture.owner.draft(otherChat))
             assertFalse(draft.file.exists())
             fixture.release()
@@ -330,9 +331,7 @@ class VoiceNoteSessionOwnerTest {
             runCurrent()
             walks.runHeld()
 
-            var purged = false
-            restarted.owner.purgeAccountDrafts(chat.accountRef) { purged = true }
-            assertTrue(purged)
+            assertTrue(restarted.owner.purgeAccountDrafts(chat.accountRef))
             runCurrent()
             val afterOvertakenWalk = restarted.owner.activity(chat)
             val unknownBeforeReload = restarted.owner.hasCaptureOrDraft(chat)
@@ -458,9 +457,9 @@ class VoiceNoteSessionOwnerTest {
     fun aRecoveryOvertakenByRemovalOrPurgeNeverPublishes() =
         runTest {
             val overtakes =
-                mapOf<String, (VoiceNoteSessionOwner) -> Unit>(
+                mapOf<String, suspend (VoiceNoteSessionOwner) -> Unit>(
                     "removal" to { owner -> owner.onTargetRemoved(chat.accountRef, chat.groupIdHex) },
-                    "purge" to { owner -> owner.purgeAccountDrafts(chat.accountRef) {} },
+                    "purge" to { owner -> owner.purgeAccountDrafts(chat.accountRef) },
                 )
             overtakes.forEach { (name, overtake) ->
                 leaveDraft(chat)
@@ -545,17 +544,17 @@ class VoiceNoteSessionOwnerTest {
             val restarted = Fixture(this, io = io)
             restarted.owner.bind(chat) { true }
             runCurrent()
-            var purged = false
 
-            restarted.owner.purgeAccountDrafts(chat.accountRef) { purged = true }
-            val keptForRecovery = accountDirectory.isDirectory
+            val purge = async { restarted.owner.purgeAccountDrafts(chat.accountRef) }
+            runCurrent()
+            val keptForRecovery = accountDirectory.isDirectory && !purge.isCompleted
             io.runHeld()
             val renamedDuringPurge = directory.resolve("take.json").isFile
             loadIndex(io)
 
             assertTrue("the purge deleted files while recovery was renaming them", keptForRecovery)
             assertTrue("recovery published the pending index", renamedDuringPurge)
-            assertTrue(purged)
+            assertTrue(purge.await())
             assertFalse(accountDirectory.exists())
             assertNull(restarted.owner.draft(chat))
             restarted.release()

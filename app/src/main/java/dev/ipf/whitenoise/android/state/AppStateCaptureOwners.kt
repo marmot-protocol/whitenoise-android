@@ -63,15 +63,15 @@ internal fun WhiteNoiseAppState.stopCaptureOwners(account: String) {
     voiceNotes.stopAccountCapture(account)
 }
 
-/** Sign-out stops capture and retires the account's voice drafts. */
-internal fun WhiteNoiseAppState.releaseCaptureOwners(account: String) {
+/** Sign-out stops capture and retires the account's voice drafts, returning once they are deleted. */
+internal suspend fun WhiteNoiseAppState.releaseCaptureOwners(account: String) {
     stopCaptureOwners(account)
     purgeCaptureDrafts(account)
 }
 
-/** Account teardown forgets eviction requests once the account's voice files are gone, which can follow a recovery. */
-private fun WhiteNoiseAppState.purgeCaptureDrafts(account: String) {
-    voiceNotes.purgeAccountDrafts(account) { voiceDraftEvictions.completeAccount(account) }
+/** Account teardown forgets eviction requests once the account's voice files are gone. */
+private suspend fun WhiteNoiseAppState.purgeCaptureDrafts(account: String) {
+    if (voiceNotes.purgeAccountDrafts(account)) voiceDraftEvictions.completeAccount(account)
 }
 
 /** Settles the confirmed native wipe and its local voice drafts together, even if the caller cancels. */

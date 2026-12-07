@@ -337,11 +337,11 @@ class VoiceNoteFlowMotionCaptureTest {
         }
 
         /** Releases the recorder and removes private fixture drafts after the motion capture. */
-        fun release() {
+        suspend fun release() {
             controller.release()
             owner?.let {
                 it.stopAccountCapture(FlowKey.accountRef)
-                it.purgeAccountDrafts(FlowKey.accountRef) {}
+                it.purgeAccountDrafts(FlowKey.accountRef)
             }
             review.release()
             scope.runCurrent()
