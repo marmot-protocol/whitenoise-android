@@ -49,6 +49,15 @@ internal interface MediaDecodeTransport {
         edge: Int,
     ): Bitmap? = null
 
+    /**
+     * A still image the app holds as a private [file], decoded to at most [edge] without first reading it into memory.
+     * A lane without a file input has no such decode.
+     */
+    fun decodeFile(
+        file: File,
+        edge: Int,
+    ): Bitmap? = null
+
     fun probeUri(
         resolver: android.content.ContentResolver,
         uri: android.net.Uri,

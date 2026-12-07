@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
@@ -24,8 +24,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.findNativeAttachment
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.openNativeAttachment
-import dev.ipf.whitenoise.android.state.readRetainedAttachmentBytes
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.useRetainedAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.cachedVideoAttachmentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberThumbhashImage
 import kotlinx.coroutines.Dispatchers
@@ -202,25 +202,26 @@ internal suspend fun decodeStoredVideoPoster(probe: () -> File?): Bitmap? =
     }
 
 /**
- * A photo within the presentation budget, read from MarmotKit's copy through the listing's own target and decoded
- * small in the row's conversation domain.
+ * A photo within the presentation budget, opened from MarmotKit's copy through the listing's own target and decoded
+ * small in the row's conversation domain. The copy reaches the isolated decoder as its private lease file, never as an
+ * array on this heap, and the lease is deleted once the decode returns.
  */
 private suspend fun decodeStoredPhoto(
     appState: WhiteNoiseAppState,
     account: String,
     attachment: StoredAttachment,
 ): Bitmap? {
+    if (attachment.bytes > ATTACHMENT_PRESENTATION_MAX_BYTES) return null
     val request = attachment.transferRequest(account)
-    val bytes =
-        attachment.takeIf { it.bytes <= ATTACHMENT_PRESENTATION_MAX_BYTES }?.let {
-            appState.readRetainedAttachmentBytes(account, ATTACHMENT_PRESENTATION_MAX_BYTES) {
-                appState.openNativeAttachment(request, ATTACHMENT_PRESENTATION_MAX_BYTES)
-            }
-        }
     val domain = MediaTrustDomain.conversation(account, attachment.groupIdHex)
-    return bytes?.let {
-        withContext(Dispatchers.Default) {
-            MediaPipeline.decodeSampledBitmap(it, STORED_THUMBNAIL_EDGE_PX, domain = domain)
+    return appState.useRetainedAttachment(
+        account,
+        open = { appState.openNativeAttachment(request, ATTACHMENT_PRESENTATION_MAX_BYTES) },
+    ) { plaintext ->
+        (plaintext as? AttachmentPlaintext.Lease)?.let { lease ->
+            withContext(Dispatchers.IO + MediaTrustScope.element(domain)) {
+                IsolatedMediaDecoder.decodeFile(lease.file, STORED_THUMBNAIL_EDGE_PX)
+            }
         }
     }
 }

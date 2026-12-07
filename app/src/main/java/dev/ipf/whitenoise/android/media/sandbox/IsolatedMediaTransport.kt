@@ -321,15 +321,33 @@ internal class IsolatedMediaTransport(
         resolver: android.content.ContentResolver,
         uri: android.net.Uri,
         edge: Int,
+    ): Bitmap? = decodeLent(edge, oriented = true) { sources, use -> sources.withUriInput(resolver, uri, use) }
+
+    /** Lends [file] read-only, never staged, so a still image the app already holds as a file stays off its heap. */
+    override fun decodeFile(
+        file: File,
+        edge: Int,
+    ): Bitmap? =
+        decodeLent(edge, oriented = false) { sources, use ->
+            sources.withMediaFileInput(file) { input ->
+                input.takeIf { it.statSize <= MediaDecodePolicy.MAX_INPUT_BYTES }?.let(use)
+            }
+        }
+
+    /** Decodes the input capability [open] lends from this session's sources, admitted in the caller's domain. */
+    private fun decodeLent(
+        edge: Int,
+        oriented: Boolean,
+        open: (MediaSourceAccess, (ParcelFileDescriptor) -> Bitmap?) -> Bitmap?,
     ): Bitmap? {
         val domain = MediaTrustScope.current()
         val selected = session ?: return null
-        return selected.sources.withUriInput(resolver, uri) { input ->
+        return open(selected.sources) { input ->
             serialized(domain, selected) { ticket ->
                 val capacity = MediaDecodePolicy.outputCapacity(edge) ?: return@serialized null
                 if (!claimWorker(ticket)) return@serialized null
                 withOutput("media-pixels", capacity) { output ->
-                    exchange(ticket, input, output, MediaDecodeRequest(edge, true, MediaDecodePolicy.DECODE))
+                    exchange(ticket, input, output, MediaDecodeRequest(edge, oriented, MediaDecodePolicy.DECODE))
                         ?.let { copyPixels(ticket, it, output, edge) }
                 }
             }

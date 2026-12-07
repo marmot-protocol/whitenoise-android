@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -22,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -51,6 +53,18 @@ class StoredPhotoThumbnailTest {
         assertEquals("the row must draw the decoded pixels", DECODED_WIDTH, thumbnail.width)
         assertEquals("the photo must come from MarmotKit's copy", listOf(PHOTO.size.toLong()), decoder.inputSizes())
         assertEquals("no history page may be read", emptyList<String>(), native.historyCalls())
+    }
+
+    /** The photo reaches the decoder as its private lease file, never as an array, and the lease is gone after. */
+    @Test
+    fun aPhotoReachesTheDecoderAsItsLeaseFileNotAsBytes() {
+        val native = StoredPhotoNative(PHOTO)
+        val thumbnail = render(native.install(emptyAppState()), photo(PHOTO.size.toLong()))
+        assertEquals("the row must draw the decoded pixels", DECODED_WIDTH, thumbnail.width)
+        assertEquals("no decode may be handed the photo as an array", emptyList<Int>(), decoder.byteInputs)
+        val lease = decoder.fileInputs.single()
+        assertEquals("the decoder reads the whole retained photo", PHOTO.size.toLong(), lease.length)
+        assertFalse("the lease is deleted once the decode returns", lease.file.exists())
     }
 
     /** A photo too large to decode here still paints the thumbhash its history entry carries. */
@@ -85,8 +99,19 @@ class StoredPhotoThumbnailTest {
     private class RecordingDecoder : MediaDecodeTransport {
         val byteInputs = CopyOnWriteArrayList<Int>()
 
+        val fileInputs = CopyOnWriteArrayList<FileInput>()
+
         /** The size of every input a decode was handed, whatever form it came in. */
-        fun inputSizes(): List<Long> = byteInputs.map(Int::toLong)
+        fun inputSizes(): List<Long> = byteInputs.map(Int::toLong) + fileInputs.map(FileInput::length)
+
+        /** Records the file and its length as the decode saw it, and returns the fixed bitmap. */
+        override fun decodeFile(
+            file: File,
+            edge: Int,
+        ): Bitmap {
+            fileInputs += FileInput(file, file.length())
+            return decoded()
+        }
 
         /** Records the size of an in-memory input and returns the fixed bitmap. */
         override fun decode(
@@ -105,6 +130,12 @@ class StoredPhotoThumbnailTest {
         /** The bitmap every decode returns, sized unlike any thumbhash placeholder. */
         fun decoded(): Bitmap = Bitmap.createBitmap(DECODED_WIDTH, 2, Bitmap.Config.ARGB_8888)
     }
+
+    /** One file a decode was handed, with its length at that moment. */
+    private data class FileInput(
+        val file: File,
+        val length: Long,
+    )
 
     private companion object {
         const val TIMEOUT_MS = 5_000L

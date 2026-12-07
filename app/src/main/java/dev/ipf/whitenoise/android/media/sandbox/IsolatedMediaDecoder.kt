@@ -178,6 +178,15 @@ internal object IsolatedMediaDecoder {
         oriented: Boolean = false,
     ): Bitmap? = safely { it.decode(bytes, edge, oriented, MediaDecodePolicy.DECODE) }
 
+    /**
+     * Decodes a still image from the app's own [file], lent to the worker read-only rather than read into this heap,
+     * honouring the same output bounds as [decode].
+     */
+    fun decodeFile(
+        file: java.io.File,
+        edge: Int,
+    ): Bitmap? = safely { it.decodeFile(file, edge) }
+
     fun probe(
         file: java.io.File,
         edge: Int = 1280,
