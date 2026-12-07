@@ -373,7 +373,7 @@ class ChatsScreenOffWindowActionsTest {
             folder.value = archivedFolder.id
         }
         model.state.swipePreferences.set(SwipeBinding.ChatRight, action)
-        settle()
+        drainBeforeContent()
         assertOffWindow(model)
         rule.setContent {
             WhiteNoiseTheme {
@@ -445,6 +445,14 @@ class ChatsScreenOffWindowActionsTest {
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             scope.testScheduler.runCurrent()
             ready()
+        }
+    }
+
+    /** Rule.waitForIdle without content stalls for seconds of real time, so pre-mount work drains directly. */
+    private fun drainBeforeContent() {
+        repeat(2) {
+            scope.testScheduler.runCurrent()
+            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
         }
     }
 

@@ -181,7 +181,7 @@ class GlobalSearchRecentStripTest {
         recents.record(token, GlobalSearchRecent.Chat(ACTION_SURVIVOR))
         recents.record(token, GlobalSearchRecent.Chat(ACTION_TARGET))
         search.value = GlobalSearchState(isOpen = true, accountScopeToken = token)
-        settle()
+        drainBeforeContent()
         rule.setContent {
             WhiteNoiseTheme {
                 ChatsScreen(
@@ -211,6 +211,14 @@ class GlobalSearchRecentStripTest {
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             scope.testScheduler.runCurrent()
             ready()
+        }
+    }
+
+    /** Rule.waitForIdle without content stalls for seconds of real time, so pre-mount work drains directly. */
+    private fun drainBeforeContent() {
+        repeat(2) {
+            scope.testScheduler.runCurrent()
+            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
         }
     }
 
