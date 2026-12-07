@@ -1322,6 +1322,14 @@ Device limits found while regenerating (2026-11-01):
   Record the SHA-256 of each pulled file with the provenance so the merge can be
   checked.
 
+  The four journeys miss paths that earlier captures recorded, such as
+  backgrounding the app or dictation. Before replacing the committed files, keep
+  every old rule that still resolves against the rebuilt `benchmarkRelease` APK
+  (a method rule needs its exact method in the APK's DEX, a class rule its class),
+  pass those rules to the merge with the new dumps, and include the merged Startup
+  Profile in the Baseline Profile merge so it stays a subset. Drop old rules that no
+  longer resolve.
+
 The generated profile is merged into and committed from
 `app/src/main/generated/baselineProfiles/`. It is consumed by every supported
 release variant and by `benchmarkRelease`; generation does not run implicitly
@@ -1390,8 +1398,13 @@ composable that takes inline-class parameters (`ComposerBar-uw92nbY`), so a
 parameter change renames the method and its rule stops matching. ART ignores
 such rules and runs that code interpreted. CI's `Check Baseline Profile drift`
 step runs `scripts/baseline_profile_drift.py` on `devZapstoreBenchmarkRelease`
-and warns when more than 10% of the app's method rules (excluding
-`$$ExternalSynthetic` lambdas) name no method in it:
+and reports how many of the app's method rules (excluding `$$ExternalSynthetic`
+lambdas) name no method in it. Above 10% the nightly and dispatched runs fail
+and pull requests, merge groups and pushes warn: once develop crosses the limit,
+failing every pull request would block unrelated work until someone regenerates
+on a prepared device. A failed nightly drift check means the profiles need
+regenerating. When the check cannot read the APK or the profile, it fails on
+every event and writes no summary:
 
 ```bash
 python3 scripts/baseline_profile_drift.py \

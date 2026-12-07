@@ -602,31 +602,41 @@ jobs:
 
       # Profile rules name methods by exact signature, and Compose renames a composable when its
       # parameters change, so the committed profile drifts as code changes. ART ignores the
-      # unmatched rules and runs that code interpreted, so warn before the drift reaches users.
+      # unmatched rules and runs that code interpreted. Drift fails the nightly and dispatched runs
+      # and only warns on pull requests, merge groups and pushes: once develop crosses the limit,
+      # every later pull request would fail until someone regenerates the profiles on a prepared
+      # device, which most pull requests cannot do. A checker input error fails every event.
       - name: Check Baseline Profile drift
-        id: profile_drift
         if: matrix.phase == 'baseline'
-        continue-on-error: true
         env:
+          EVENT_NAME: ${{ github.event_name }}
           PROFILE_DRIFT_APK_PATH: ${{ steps.baseline_apk.outputs.apk }}
-        run: >-
-          python3 scripts/baseline_profile_drift.py
-          --apk "$PROFILE_DRIFT_APK_PATH"
-          --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Warn on Baseline Profile drift
-        if: ${{ always() && matrix.phase == 'baseline' && steps.profile_drift.outcome == 'failure' }}
-        run: >-
-          echo "::warning title=Baseline Profile drift::More than 10% of the app's method rules in the committed
-          Baseline Profile name no method in devZapstoreBenchmarkRelease. See the Check Baseline Profile drift
-          step log and summary, then regenerate the profiles as described in docs/performance.md."
+        run: |
+          status=0
+          python3 scripts/baseline_profile_drift.py \
+            --apk "$PROFILE_DRIFT_APK_PATH" \
+            --summary "$GITHUB_STEP_SUMMARY" || status=$?
+          if [[ "$status" == 0 ]]; then
+            exit 0
+          fi
+          if [[ "$status" != 1 ]]; then
+            echo "::error title=Baseline Profile drift check::The check could not read the APK or the profile. See this step's log."
+            exit "$status"
+          fi
+          message="More than 10% of the app's method rules in the committed Baseline Profile name no method in devZapstoreBenchmarkRelease. See this step's summary, then regenerate the profiles as described in docs/performance.md."
+          if [[ "$EVENT_NAME" == schedule || "$EVENT_NAME" == workflow_dispatch ]]; then
+            echo "::error title=Baseline Profile drift::$message"
+            exit 1
+          fi
+          echo "::warning title=Baseline Profile drift::$message"
 
       # benchmarkRelease is unminified D8 output. Its budget warns when a benchmarked
       # method reaches ART's compile limit but never blocks merges, the shipping R8
       # budgets below do.
       - name: Check benchmark DEX method budget
         id: dex_budget_benchmark
-        if: matrix.phase == 'baseline'
+        # Runs even when the drift check above failed the job, so a drifting nightly still reports budgets.
+        if: ${{ !cancelled() && matrix.phase == 'baseline' && steps.baseline_apk.outcome == 'success' }}
         continue-on-error: true
         env:
           DEX_BUDGET_APK_PATH: ${{ steps.baseline_apk.outputs.apk }}
