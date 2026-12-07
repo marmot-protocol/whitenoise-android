@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -14,9 +15,12 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -165,6 +169,50 @@ class AttachmentDownloadEscalationTest {
                 presentation.dispose()
             }
         }
+
+    /**
+     * A Cancel made while a tap's explicit request is still reaching MDK waits for that request, then cancels the
+     * download it started, so a confirmed Cancel is never followed by that download (#4901).
+     */
+    @Test
+    fun cancellingWhileATapsRequestReachesMdkCancelsTheDownloadItStarts() =
+        runTest(dispatcher) {
+            val inDemand = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            fixture.onExplicitDemand = {
+                inDemand.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            try {
+                val tapped = async { runCatching { download(0, AttachmentDownloadPriority.Interactive) } }
+                withContext(Dispatchers.IO) { inDemand.await(5, TimeUnit.SECONDS) }
+
+                fixture.state.cancelAttachmentDownload(qualifiedRequest(0))
+                runCurrent()
+                assertFalse("native cancellation waits for the request", fixture.cancellationObserved.isCompleted)
+
+                fixture.onExplicitDemand = {}
+                release.countDown()
+                // Cancel's acknowledgement bounds run on virtual time here, so wait for the native outcome itself.
+                withContext(Dispatchers.Default) {
+                    withTimeoutOrNull(5_000L) {
+                        while (!startedDownloadCancelled()) delay(5)
+                    }
+                }
+                val started = fixture.calls.single()
+                assertTrue("the download the request started was cancelled", started.result.isCancelled)
+                assertTrue("native cancellation followed the request", fixture.cancellationObserved.isCompleted)
+                tapped.await()
+            } finally {
+                release.countDown()
+            }
+        }
+
+    /** Whether the one download MDK started has been cancelled. */
+    private fun startedDownloadCancelled(): Boolean {
+        val started = fixture.calls.singleOrNull() ?: return false
+        return started.result.isCancelled
+    }
 
     /** Downloads [index] as a visible bubble does, or as a tap with [priority] Interactive. */
     private suspend fun download(

@@ -53,6 +53,19 @@ internal suspend fun WhiteNoiseAppState.requestAttachmentRetry(request: Attachme
     }
 }
 
+/** Asks MDK for [target]: as automatic work when [automatic], otherwise explicitly with [intent]. */
+internal suspend fun MarmotInterface.requestNativeDemand(
+    request: AttachmentTransferRequest,
+    target: AttachmentLocalTargetFfi,
+    automatic: Boolean,
+    intent: AttachmentDemandIntent,
+): AttachmentTransferStateFfi? =
+    if (automatic) {
+        requestAutomaticAttachment(request.accountRef, request.groupIdHex, target).status.state
+    } else {
+        requestNativeInteractiveAttachment(request.accountRef, request.groupIdHex, target, intent)
+    }
+
 /** Reads native admission state after idempotent demand so an already-ready transfer never waits for another update. */
 internal suspend fun MarmotInterface.requestNativeInteractiveAttachment(
     accountRef: String,

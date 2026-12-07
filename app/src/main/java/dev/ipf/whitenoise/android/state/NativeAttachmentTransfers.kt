@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
@@ -155,15 +157,12 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
         pausedGraceMillis = automaticPauseGrace(priority, demandIntent),
         escalated = escalated,
     ) {
-        marmotIo {
-            // A tap made while this owner queued for a slot escalates it, so it asks MDK explicitly, as the tap would.
-            if (priority == AttachmentDownloadPriority.Automatic && !escalated()) {
-                requestAutomaticAttachment(request.accountRef, request.groupIdHex, ffiTarget).status.state
-            } else {
-                val intent =
-                    if (priority == AttachmentDownloadPriority.Automatic) AttachmentDemandIntent.Join else demandIntent
-                requestNativeInteractiveAttachment(request.accountRef, request.groupIdHex, ffiTarget, intent)
-            }
+        // Admission runs in the attachment's Cancel/Retry lane, so a Cancel waits for a request already reaching MDK.
+        attachmentUserActions.admit(request.cacheKey(), currentCoroutineContext().job) {
+            // A tap made while this owner queued for a slot escalates it: it asks MDK explicitly, as a tap would.
+            val automatic = priority == AttachmentDownloadPriority.Automatic
+            val intent = if (automatic) AttachmentDemandIntent.Join else demandIntent
+            marmotIo { requestNativeDemand(request, ffiTarget, automatic && !escalated(), intent) }
         }
     }
     return resolved

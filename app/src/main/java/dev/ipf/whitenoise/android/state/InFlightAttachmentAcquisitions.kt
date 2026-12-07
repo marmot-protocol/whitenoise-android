@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 
 /** Owns one shared native-or-legacy acquisition decision per attachment cache key. */
@@ -18,6 +19,9 @@ internal class InFlightAttachmentAcquisitions(
 
     /** Identifies a joined automatic owner so a deliberate tap can upgrade its native demand. */
     fun isActive(cacheKey: String): Boolean = synchronized(lock) { entries[cacheKey]?.isActive == true }
+
+    /** The active owner of [cacheKey], whose Cancel must also drop a tap's request made on its behalf. */
+    fun owner(cacheKey: String): Job? = synchronized(lock) { entries[cacheKey]?.takeIf { it.isActive } }
 
     /**
      * Marks the active owner of [cacheKey] as the user's own download, so it asks MDK explicitly when its demand runs

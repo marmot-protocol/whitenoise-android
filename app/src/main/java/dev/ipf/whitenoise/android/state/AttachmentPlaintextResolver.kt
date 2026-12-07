@@ -251,20 +251,25 @@ internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     priority: AttachmentDownloadPriority,
     demandIntent: AttachmentDemandIntent,
 ) {
-    val shouldPromote =
-        priority == AttachmentDownloadPriority.Interactive &&
-            demandIntent != AttachmentDemandIntent.Observe &&
-            hasActiveAttachmentAcquisition(cacheKey)
-    if (!shouldPromote) return
+    val owner = downloads.inFlightAttachmentAcquisitions.owner(cacheKey)
+    val promotes = priority == AttachmentDownloadPriority.Interactive && demandIntent != AttachmentDemandIntent.Observe
+    if (!promotes || owner == null) return
     val admitted = promoteAdmittedAttachmentAcquisition(cacheKey)
     // A registered owner can still be waiting behind the bounded host gate. Promotion moves it to the front and marks
     // it escalated, so its own demand asks MDK explicitly once it owns a permit; native has nothing to escalate yet.
     if (!admitted) return
     resolveNativeAttachmentTarget(request)?.let { target ->
-        // Promotion is advisory. The joined automatic owner remains authoritative
-        // even when native priority escalation is temporarily unavailable.
-        runCatchingCancellable {
-            marmotIo { requestExplicitAttachment(request.accountRef, request.groupIdHex, target.toFfi()) }
+        try {
+            // On the owner's behalf in the attachment's Cancel/Retry lane, so a Cancel of it drops or awaits this.
+            attachmentUserActions.admit(cacheKey, owner) {
+                // Promotion is advisory. The joined automatic owner remains authoritative
+                // even when native priority escalation is temporarily unavailable.
+                runCatchingCancellable {
+                    marmotIo { requestExplicitAttachment(request.accountRef, request.groupIdHex, target.toFfi()) }
+                }
+            }
+        } catch (_: AttachmentAdmissionCancelledException) {
+            // A Cancel stopped the owner first, so the tap's request goes with it.
         }
     }
 }

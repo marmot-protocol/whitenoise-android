@@ -146,9 +146,9 @@ internal class ConversationAttachmentPresentation(
 
     /**
      * A tap on an attachment whose download already runs, as an automatic one, asks MDK for it explicitly; joining
-     * the running transfer alone would leave the automatic request, which MDK can refuse or pause (#4901). The request
-     * runs in the attachment's action lane on the app's scope, so it survives leaving the chat and a Cancel either
-     * stops it or waits for it. A transfer still probing its caches registers as the tap's own instead.
+     * the running transfer alone would leave the automatic request, which MDK can refuse or pause (#4901). It runs on
+     * the app's scope, so it survives leaving the chat, and its native request runs in the attachment's Cancel/Retry
+     * lane, so a Cancel either drops it or waits for it. A transfer still probing its caches acquires as the tap's.
      */
     private fun promoteRunningDownload(
         account: String,
@@ -158,7 +158,7 @@ internal class ConversationAttachmentPresentation(
         val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
         if (!appState.hasActiveAttachmentAcquisition(cacheKey)) return
         val request = attachmentRequest(account, messageIdHex, attachmentIndex)
-        appState.attachmentUserActions.promote(cacheKey) {
+        appState.launchMutation {
             appState.promoteActiveAttachmentAcquisition(
                 cacheKey,
                 request,

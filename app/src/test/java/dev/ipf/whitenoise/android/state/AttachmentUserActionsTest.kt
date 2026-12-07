@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -37,39 +39,60 @@ class AttachmentUserActionsTest {
         }
 
     /**
-     * A tap's promotion already admitting is ordered before a later Cancel, so native cancellation runs after it and a
-     * confirmed Cancel is never followed by the tap's explicit request (#4901).
+     * A native admission already running is ordered before a later Cancel, so native cancellation runs after it and a
+     * confirmed Cancel is never followed by the download it starts (#4901).
      */
     @Test
-    fun cancelWaitsForAPromotionAlreadyAdmitting() =
+    fun cancelWaitsForAnAdmissionAlreadyRunning() =
         runTest {
             val actions = AttachmentUserActions(backgroundScope)
+            val owner = Job()
             val release = CompletableDeferred<Unit>()
             val events = mutableListOf<String>()
-            actions.promote("file") {
-                events += "promote"
-                release.await()
-                events += "promoted"
-            }
+            val admission =
+                async {
+                    actions.admit("file", owner) {
+                        events += "admit"
+                        release.await()
+                        events += "admitted"
+                    }
+                }
             runCurrent()
+            owner.cancel()
             val cancellation =
                 actions.cancel("file", {
                     events += "cancel"
                     true
                 })
             runCurrent()
-            assertEquals("Cancel waits for the promotion", listOf("promote"), events)
+            assertEquals("Cancel waits for the admission", listOf("admit"), events)
 
             release.complete(Unit)
+            admission.await()
             assertTrue(cancellation.await())
-            assertEquals(listOf("promote", "promoted", "cancel"), events)
+            assertEquals(listOf("admit", "admitted", "cancel"), events)
         }
 
-    /** A promotion still waiting behind an earlier action is dropped by a Cancel made meanwhile (#4901). */
+    /** An admission whose owner a Cancel already stopped never reaches native code (#4901). */
     @Test
-    fun cancelDropsAPromotionStillWaitingItsTurn() =
+    fun anAdmissionForAStoppedOwnerNeverRuns() =
         runTest {
             val actions = AttachmentUserActions(backgroundScope)
+            val owner = Job().apply { cancel() }
+            var ran = false
+
+            val failure = runCatching { actions.admit("file", owner) { ran = true } }.exceptionOrNull()
+
+            assertTrue("$failure", failure is AttachmentAdmissionCancelledException)
+            assertFalse(ran)
+        }
+
+    /** An admission still waiting behind an earlier action is dropped when its owner is stopped meanwhile (#4901). */
+    @Test
+    fun anAdmissionWaitingItsTurnIsDroppedWhenItsOwnerStops() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val owner = Job()
             val release = CompletableDeferred<Unit>()
             val events = mutableListOf<String>()
             actions.retry("file", {
@@ -77,7 +100,9 @@ class AttachmentUserActionsTest {
                 release.await()
             }, {}, {})
             runCurrent()
-            actions.promote("file") { events += "promote" }
+            val admission = async { runCatching { actions.admit("file", owner) { events += "admit" } } }
+            runCurrent()
+            owner.cancel()
             val cancellation =
                 actions.cancel("file", {
                     events += "cancel"
@@ -86,6 +111,7 @@ class AttachmentUserActionsTest {
             release.complete(Unit)
 
             assertTrue(cancellation.await())
+            assertTrue(admission.await().exceptionOrNull() is AttachmentAdmissionCancelledException)
             assertEquals(listOf("retry", "cancel"), events)
         }
 

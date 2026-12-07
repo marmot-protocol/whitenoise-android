@@ -105,6 +105,9 @@ internal class MediaDownloadIntegrationFixture(
     /** Runs on the IO thread as a load probes MDK's retained copy, before it registers any acquisition. */
     @Volatile var onLocalAssetProbe: () -> Unit = {}
 
+    /** Runs on the IO thread as an explicit request reaches MDK, before MDK admits the download. */
+    @Volatile var onExplicitDemand: () -> Unit = {}
+
     /** Automatic requests still to refuse as policy-blocked, as MDK does before the host's approval lands. */
     val automaticPolicyBlocks = AtomicInteger()
 
@@ -292,6 +295,7 @@ internal class MediaDownloadIntegrationFixture(
                         retryDemands.incrementAndGet()
                     } else {
                         explicitDemands.incrementAndGet()
+                        onExplicitDemand()
                     }
                     if (!automatic && jobs[key] != null) explicitDemandFailure?.let { throw it }
                     admit(args, key, explicit = retry)

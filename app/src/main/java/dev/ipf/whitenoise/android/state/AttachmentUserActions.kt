@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 private const val CANCELLATION_ACK_DEADLINE_MILLIS = 5_000L
+
+/** A native admission whose acquisition a Cancel stopped before it ran; nothing reached MDK. */
+internal class AttachmentAdmissionCancelledException : CancellationException("stopped before native admission")
 
 /** Orders platform-originated Retry and Cancel commands without storing native transfer or retry state. */
 @Suppress("TooGenericExceptionCaught") // Any native/platform exception must release the action lane and report failure.
@@ -67,36 +71,35 @@ internal class AttachmentUserActions(
         }
 
     /**
-     * Runs a tap's explicit request for a download already under way, [admit], after any earlier action of this lane
-     * and only if no Cancel came first; a Cancel made later waits for it, so a confirmed Cancel is never followed by
-     * the tap's request (#4901). A failed promotion is advisory and reported nowhere.
+     * Runs [demand], one native admission for the acquisition [owner], as an action of [key]'s lane and returns its
+     * result. A Cancel made while it runs waits for it, so native cancellation always follows the admission and a
+     * confirmed Cancel is never followed by the download it starts. An admission whose owner a Cancel already stopped
+     * never runs and throws [AttachmentAdmissionCancelledException] (#4901).
      */
-    fun promote(
+    suspend fun <T> admit(
         key: String,
-        admit: suspend () -> Unit,
-    ) {
+        owner: Job,
+        demand: suspend () -> T,
+    ): T =
         synchronized(lock) {
+            if (!owner.isActive) throw AttachmentAdmissionCancelledException()
             val lane = lanes.getOrPut(key, ::Lane)
-            val token = lane.lifetime.capture()
             val previous = lane.tail
-            lateinit var owner: Deferred<Unit>
-            owner =
+            lateinit var action: Deferred<T>
+            action =
                 scope.async(start = CoroutineStart.LAZY) {
                     try {
                         previous?.join()
-                        if (lane.lifetime.isCurrent(token)) admit()
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        // The download already under way stays as it was.
+                        if (!owner.isActive) throw AttachmentAdmissionCancelledException()
+                        demand()
                     } finally {
-                        retire(key, lane, owner)
+                        retire(key, lane, action)
                     }
                 }
-            lane.tail = owner
-            owner.start()
-        }
-    }
+            lane.tail = action
+            action.start()
+            action
+        }.await()
 
     /** Fences pending handoffs immediately and executes native cancellation after any admitted retry. */
     fun cancel(
