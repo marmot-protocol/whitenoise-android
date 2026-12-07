@@ -17,12 +17,13 @@ class FileProviderStrategyCacheRule : ExternalResource() {
     /** Prevents this test's sandbox-specific roots from leaking into the next test. */
     override fun after() = clearFileProviderStrategyCache()
 
-    /** Clears the same synchronized map AndroidX consults when resolving provider roots. */
-    private fun clearFileProviderStrategyCache() {
-        val cacheField = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+}
 
-        @Suppress("UNCHECKED_CAST")
-        val cache = cacheField.get(null) as MutableMap<String, *>
-        synchronized(cache) { cache.clear() }
-    }
+/** Clears the same synchronized map AndroidX consults when resolving provider roots. */
+internal fun clearFileProviderStrategyCache() {
+    val cacheField = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+
+    @Suppress("UNCHECKED_CAST")
+    val cache = cacheField.get(null) as MutableMap<String, *>
+    synchronized(cache) { cache.clear() }
 }
