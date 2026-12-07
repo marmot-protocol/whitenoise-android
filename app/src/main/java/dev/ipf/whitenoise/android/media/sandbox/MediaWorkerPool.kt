@@ -361,10 +361,7 @@ internal class MediaWorkerPool(
         signal = CountDownLatch(1)
     }
 
-    /**
-     * Starts clean spares up to the limit while the UI is shown, a failed start leaves the next claim to bind cold.
-     * Each one retires if no claim takes it within [SPARE_IDLE_MS].
-     */
+    /** Starts clean spares up to the limit while the UI is shown, a failed start leaves the next claim to bind cold. */
     fun refill() {
         while (true) {
             val spare =
@@ -385,9 +382,6 @@ internal class MediaWorkerPool(
             worker.connection = connection(worker)
             worker.deathRecipient = IBinder.DeathRecipient { died(worker) }
             generations += worker
-            // Unclaimed, it is a clean spare: retire it once it has waited that long, as an idle domain would.
-            val stamp = worker.useStamp
-            handler.postDelayed({ retireIfIdle(worker, stamp) }, SPARE_IDLE_MS)
         }
     }
 
@@ -435,29 +429,33 @@ internal class MediaWorkerPool(
                 name: ComponentName,
                 service: IBinder,
             ) {
-                synchronized(lock) {
-                    if (worker.disposed || worker.binder != null) return
-                    worker.binder = service
-                    worker.bound = true
-                    worker.remote = Messenger(service)
-                    try {
-                        service.linkToDeath(worker.deathRecipient, 0)
-                        worker.linked = true
-                    } catch (_: android.os.RemoteException) {
-                        // linkToDeath can report an already-dead remote, never infer death from send failure.
-                        if (!service.isBinderAlive) worker.dead.countDown() else warnLifetimeHold(worker, "death-link")
-                        worker.retiring = true
-                    } catch (_: RuntimeException) {
-                        worker.retiring = true
-                        warnLifetimeHold(worker, "death-link")
+                val spareStamp =
+                    synchronized(lock) {
+                        if (worker.disposed || worker.binder != null) return
+                        worker.binder = service
+                        worker.bound = true
+                        worker.remote = Messenger(service)
+                        try {
+                            service.linkToDeath(worker.deathRecipient, 0)
+                            worker.linked = true
+                        } catch (_: android.os.RemoteException) {
+                            // linkToDeath can report an already-dead remote, never infer death from send failure.
+                            if (!service.isBinderAlive) worker.dead.countDown() else warnLifetimeHold(worker, "death-link")
+                            worker.retiring = true
+                        } catch (_: RuntimeException) {
+                            worker.retiring = true
+                            warnLifetimeHold(worker, "death-link")
+                        }
+                        if (closed) worker.retiring = true
+                        worker.connected.countDown()
+                        signalLocked()
+                        // A connected clean spare no claim took retires after its idle time, as an idle domain does.
+                        worker.useStamp.takeIf { worker.linked && !worker.retiring && worker.domain == null }
                     }
-                    if (closed) worker.retiring = true
-                    worker.connected.countDown()
-                    signalLocked()
-                }
                 // Resume the existing retirement reason without shortening a served request's grace.
                 resumeRetirementAfterBinding(worker)
                 dispose(worker)
+                spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, SPARE_IDLE_MS) }
             }
 
             override fun onServiceDisconnected(name: ComponentName) = disconnected(worker)

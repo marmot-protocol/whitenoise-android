@@ -14,7 +14,7 @@ import java.util.WeakHashMap
  * The automatic A/V lane retires its worker after each operation and an animation worker lives only while a
  * visible owner plays it, so neither holds an idle process for a trim to release.
  */
-internal object MediaWorkerResidency : Application.ActivityLifecycleCallbacks {
+internal object MediaWorkerResidency {
     /** Set by a UI-hidden trim and cleared when any screen starts. While set, pools warm no clean spare. */
     @Volatile var uiHidden: Boolean = false
         private set
@@ -22,7 +22,7 @@ internal object MediaWorkerResidency : Application.ActivityLifecycleCallbacks {
     private val pools = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<MediaWorkerPool, Boolean>()))
 
     /** Starts following screen starts, so spares warm again as soon as the UI returns. */
-    fun attach(application: Application) = application.registerActivityLifecycleCallbacks(this)
+    fun attach(application: Application) = application.registerActivityLifecycleCallbacks(ScreenStarts)
 
     fun register(pool: MediaWorkerPool) {
         pools += pool
@@ -45,25 +45,28 @@ internal object MediaWorkerResidency : Application.ActivityLifecycleCallbacks {
         uiHidden = false
     }
 
-    override fun onActivityStarted(activity: Activity) {
-        uiHidden = false
+    /** Clears [uiHidden] whenever any screen starts. */
+    private object ScreenStarts : Application.ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            uiHidden = false
+        }
+
+        override fun onActivityCreated(
+            activity: Activity,
+            savedInstanceState: Bundle?,
+        ) = Unit
+
+        override fun onActivityResumed(activity: Activity) = Unit
+
+        override fun onActivityPaused(activity: Activity) = Unit
+
+        override fun onActivityStopped(activity: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(
+            activity: Activity,
+            outState: Bundle,
+        ) = Unit
+
+        override fun onActivityDestroyed(activity: Activity) = Unit
     }
-
-    override fun onActivityCreated(
-        activity: Activity,
-        savedInstanceState: Bundle?,
-    ) = Unit
-
-    override fun onActivityResumed(activity: Activity) = Unit
-
-    override fun onActivityPaused(activity: Activity) = Unit
-
-    override fun onActivityStopped(activity: Activity) = Unit
-
-    override fun onActivitySaveInstanceState(
-        activity: Activity,
-        outState: Bundle,
-    ) = Unit
-
-    override fun onActivityDestroyed(activity: Activity) = Unit
 }

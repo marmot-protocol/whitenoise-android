@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerResidency.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A memory trim retires idle still-image workers and parked playback streams",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerResidency.kt",
+        "anchor": "fun trim(hidden: Boolean)",
+        "test_ids": [
+          "MED-083"
+        ]
+      },
+      {
+        "surface": "A hidden app warms no spare decoder until a screen starts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerResidency.kt",
+        "anchor": "private object ScreenStarts",
+        "test_ids": [
+          "MED-083"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
