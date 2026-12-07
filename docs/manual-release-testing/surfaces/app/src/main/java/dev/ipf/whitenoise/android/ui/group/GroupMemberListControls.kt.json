@@ -45,6 +45,94 @@
           "GRP-001",
           "GRP-054"
         ]
+      },
+      {
+        "surface": "R.string.chat_list_search_clear_all_filters",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.chat_list_search_clear_all_filters",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.chat_list_search_filter_remove",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.chat_list_search_filter_remove",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.member_list_role_admins",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.member_list_role_admins",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.member_list_role_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.member_list_role_all",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.member_list_role_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.member_list_role_members",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.member_list_show",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.member_list_show",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.member_list_sort_and_filter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.member_list_sort_and_filter",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.member_list_sort_by",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.member_list_sort_by",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.member_list_sort_default",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.member_list_sort_default",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.member_list_sort_name_ascending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.member_list_sort_name_ascending",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.member_list_sort_name_descending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.member_list_sort_name_descending",
+        "test_ids": [
+          "GRP-054"
+        ]
       }
     ]
   },
