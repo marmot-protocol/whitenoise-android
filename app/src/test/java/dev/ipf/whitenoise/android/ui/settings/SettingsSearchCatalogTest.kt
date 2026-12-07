@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,16 +12,22 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class SettingsSearchCatalogTest {
+    private val root =
+        generateSequence(File(System.getProperty("user.dir"))) { it.parentFile }
+            .first { File(it, "app/src/main").isDirectory }
     private val catalog = settingsSearchCatalog()
 
     @Test fun everyDestinationHasAnEntryAndIdsAreUnique() {
         val ids = catalog.map { it.id }
         assertEquals(ids.size, ids.distinct().size)
-        SettingsDetail.entries.forEach { detail -> assertTrue("$detail", catalog.any { it.destination == detail }) }
+        val destinations = JSONObject(File(root, "docs/settings-search-coverage.json").readText()).getJSONObject("destinations")
+        assertEquals(SettingsDetail.entries.map { it.name }.toSet(), destinations.keys().asSequence().toSet())
+        destinations.keys().forEach { name -> assertTrue(name, destinations.getJSONObject(name).getString("catalog_id") in ids) }
         catalog.forEach { entry ->
             entry.itemKey?.takeUnless { it.startsWith("search.") }?.let { key ->
                 assertTrue(key, SettingsHomeSection.entries.any { it.name == key })
