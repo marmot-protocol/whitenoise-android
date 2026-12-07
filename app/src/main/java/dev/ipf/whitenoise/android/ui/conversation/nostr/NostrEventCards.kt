@@ -425,11 +425,14 @@ internal fun NostrEventCardModel.previewMetadata(details: List<String>): List<St
         else -> emptyList()
     }
 
-/** The card's details, ending with a file's size written in the UI language as Manage storage writes it. */
+/**
+ * The card's details, ending with a file's size written in the UI language as Manage storage writes it. A card with no
+ * size returns its details as they are, without reading the context.
+ */
 @Composable
 internal fun NostrEventCardModel.renderedMetadata(): List<String> {
-    val context = LocalContext.current
-    return metadata + listOfNotNull(fileSizeBytes?.let { formatFileSize(context, it) })
+    val bytes = fileSizeBytes ?: return metadata
+    return metadata + formatFileSize(LocalContext.current, bytes)
 }
 
 private val PREVIEW_DURATION = Regex("[0-9]+(?:s|:[0-9]{2})")
