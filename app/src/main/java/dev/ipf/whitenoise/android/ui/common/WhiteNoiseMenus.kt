@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -94,7 +93,7 @@ private fun WhiteNoiseMenuSectionLabel(
     label: String,
     divided: Boolean,
 ) {
-    if (divided) HorizontalDivider(Modifier.padding(vertical = MenuSectionGap))
+    if (divided) AppDivider(Modifier.padding(vertical = MenuSectionGap))
     Text(
         label,
         style = MaterialTheme.typography.labelMedium,

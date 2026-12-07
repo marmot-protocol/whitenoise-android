@@ -1649,10 +1649,10 @@
     <string name="member_list_sort_by">Sortieren nach</string>
     <string name="member_list_show">Anzeigen</string>
     <string name="member_list_sort_default">Standardreihenfolge</string>
-    <string name="member_list_sort_name_ascending">Name A–Z</string>
-    <string name="member_list_sort_name_descending">Name Z–A</string>
+    <string name="member_list_sort_name_ascending">Name aufsteigend</string>
+    <string name="member_list_sort_name_descending">Name absteigend</string>
     <string name="member_list_role_all">Alle Mitglieder</string>
-    <string name="member_list_role_admins">Admins</string>
+    <string name="member_list_role_admins">Administratoren</string>
     <string name="member_list_role_members">Normale Mitglieder</string>
     <string name="recent_chats">Letzte Chats</string>
     <string name="onboarding_login">Anmelden</string>
