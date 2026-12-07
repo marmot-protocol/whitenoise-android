@@ -16,7 +16,6 @@ class FileProviderStrategyCacheRule : ExternalResource() {
 
     /** Prevents this test's sandbox-specific roots from leaking into the next test. */
     override fun after() = clearFileProviderStrategyCache()
-
 }
 
 /** Clears the same synchronized map AndroidX consults when resolving provider roots. */
