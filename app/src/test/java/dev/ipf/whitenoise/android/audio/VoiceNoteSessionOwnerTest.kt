@@ -501,6 +501,33 @@ class VoiceNoteSessionOwnerTest {
             restarted.release()
         }
 
+    /**
+     * A restored take can publish after the microphone renders but before review adopts it. A press in that window must
+     * not record over the take; Record again records once it has discarded the take.
+     */
+    @Test
+    fun aRestoredTakeWaitingForReviewCannotBeRecordedOver() =
+        runTest {
+            val draft = leaveDraft(chat)
+            val io = HeldDispatcher()
+            val restarted = Fixture(this, io = io)
+            try {
+                val recorder = restarted.owner.bind(chat) { true }
+                runCurrent()
+                loadIndex(io)
+                val startedOverRestoredTake = recorder.start()
+                runCurrent()
+
+                assertFalse("recording started over the restored take", startedOverRestoredTake)
+                assertTrue(draft.file.isFile)
+                assertTrue(restarted.owner.consume(chat, draft.file))
+                assertTrue("Record again starts after the take is discarded", recorder.start())
+            } finally {
+                restarted.release()
+                loadIndex(io)
+            }
+        }
+
     /** Discard removes only the draft the owner has published, never a file it has not shown in review. */
     @Test
     fun discardRemovesOnlyThePublishedDraft() =

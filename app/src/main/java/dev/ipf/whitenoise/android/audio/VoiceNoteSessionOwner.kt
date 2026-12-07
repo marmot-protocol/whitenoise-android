@@ -336,6 +336,15 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
+    /**
+     * The take recovery restored still waits, possibly before review has adopted it, so a new recording would discard
+     * it unseen.
+     */
+    private fun restoredTakeWaits(key: VoiceNoteKey): Boolean {
+        val waiting = drafts[key]?.file ?: return false
+        return waiting == restoredFiles[key]
+    }
+
     /** A removal or purge committed after the chat's recovery read the disk, so it must not publish. */
     private fun supersedeRecovery(key: VoiceNoteKey) {
         recoveries[key]?.stale = true
@@ -357,11 +366,12 @@ internal class VoiceNoteSessionOwner(
         )
 
     /**
-     * Waits for the chat's recovery, which deletes unfinished recorder files, and honors the visible chat's send gate
-     * before requesting permission or opening a new recording file.
+     * Waits for the chat's recovery, which deletes unfinished recorder files, and for the user to send or discard the
+     * take it restored, then honors the visible chat's send gate before requesting permission or opening a new file.
      */
     private fun prepareRecording(key: VoiceNoteKey): Boolean =
         key !in recoveries &&
+            !restoredTakeWaits(key) &&
             store.canRecord(key) &&
             (permissionRequests[key]?.invoke() ?: hasMicrophonePermission()) &&
             store.recordingDirectory(key).isDirectory
