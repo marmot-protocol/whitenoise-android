@@ -166,7 +166,7 @@ abstract class ComposerExpansionTestBase {
     }
 
     /** Renders the production composer in a fixed viewport and configurable text environment. */
-    protected fun render(
+    internal fun render(
         draft: String,
         overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
         dictationController: ConversationDictationController? = null,
@@ -223,7 +223,7 @@ abstract class ComposerExpansionTestBase {
     }
 
     @Suppress("MaxLineLength")
-    protected fun idleDictationController(draft: TextFieldValue): ConversationDictationController =
+    internal fun idleDictationController(draft: TextFieldValue): ConversationDictationController =
         ConversationDictationController(
             platform =
                 object : ConversationDictationPlatform {
