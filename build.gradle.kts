@@ -36,19 +36,24 @@ subprojects {
         // android-ci sets the worker count per runner; local and other workflow runs stay serial.
         maxParallelForks = providers.gradleProperty("ciTestForks").map(String::toInt).getOrElse(1)
 
-        // android-ci splits the app unit suite across parallel jobs. Each shard runs the test
-        // classes whose top-level class name hashes to its index, keeping nested classes with
-        // their outer class. String.hashCode is specified, so every runner selects the same set.
+        // android-ci splits the app unit suite across parallel jobs. Top-level test classes listed in
+        // config/unit-test-shard-weights.tsv (measured seconds) are packed longest-first onto the
+        // least-loaded shard; unlisted classes fall back to their name's String.hashCode. Nested
+        // classes stay with their outer class, and every runner computes the same assignment.
         val shard = providers.gradleProperty("ciTestShard").map(String::toInt)
         val shardCount = providers.gradleProperty("ciTestShardCount").map(String::toInt)
         if (shard.isPresent && name.matches(Regex("test.*UnitTest"))) {
             val index = shard.get()
             val count = shardCount.get()
             require(count > 0 && index in 0 until count) { "ciTestShard $index is outside 0 until $count" }
+            val weights = rootProject.file("config/unit-test-shard-weights.tsv")
+            inputs.file(weights).withPropertyName("unitTestShardWeights").optional()
+            val assigned = packShards(weights, count)
             exclude { element ->
                 val path = element.relativePath.pathString
-                !element.isDirectory && path.endsWith(".class") &&
-                    Math.floorMod(path.removeSuffix(".class").substringBefore('$').hashCode(), count) != index
+                if (element.isDirectory || !path.endsWith(".class")) return@exclude false
+                val owner = path.removeSuffix(".class").substringBefore('$')
+                (assigned[owner] ?: Math.floorMod(owner.hashCode(), count)) != index
             }
         }
 
@@ -57,5 +62,20 @@ subprojects {
         outputs.doNotCacheIf("CI test assertions must execute") {
             providers.environmentVariable("CI").orNull == "true"
         }
+    }
+}
+
+/** Longest-processing-time packing of `class<TAB>seconds` rows into [count] shards. */
+fun packShards(weights: File, count: Int): Map<String, Int> {
+    if (!weights.isFile) return emptyMap()
+    val rows = weights.readLines()
+        .filter { it.isNotBlank() && !it.startsWith("#") }
+        .map { line -> line.split('\t').let { it[0] to it[1].toDouble() } }
+        .sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first })
+    val load = DoubleArray(count)
+    return rows.associate { (owner, seconds) ->
+        val target = load.indices.minWith(compareBy<Int> { load[it] }.thenBy { it })
+        load[target] += seconds
+        owner to target
     }
 }
