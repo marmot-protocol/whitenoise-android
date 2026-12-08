@@ -36,11 +36,7 @@ class SmartFolderCodecTest {
                                     FolderMode.EXCLUDES,
                                     setOf("a".repeat(64)),
                                 ),
-                                SmartFolderFilter.Condition(
-                                    FolderField.TITLE,
-                                    FolderMode.CONTAINS,
-                                    setOf("Release"),
-                                ),
+                                SmartFolderFilter.Condition(FolderField.TITLE, FolderMode.CONTAINS, setOf("Release")),
                             ),
                     ),
                 ),
@@ -63,12 +59,7 @@ class SmartFolderCodecTest {
             SmartFolderCodec.valid(
                 SmartFolderFilter.Group(
                     children =
-                        listOf(
-                            SmartFolderFilter.Condition(
-                                FolderField.UNREAD,
-                                FolderMode.CONTAINS,
-                            ),
-                        ),
+                        listOf(SmartFolderFilter.Condition(FolderField.UNREAD, FolderMode.CONTAINS)),
                 ),
             ),
         )
@@ -77,11 +68,7 @@ class SmartFolderCodecTest {
                 SmartFolderFilter.Group(
                     children =
                         listOf(
-                            SmartFolderFilter.Condition(
-                                FolderField.TITLE,
-                                FolderMode.CONTAINS,
-                                setOf("x".repeat(257)),
-                            ),
+                            SmartFolderFilter.Condition(FolderField.TITLE, FolderMode.CONTAINS, setOf("x".repeat(257))),
                         ),
                 ),
             ),
@@ -134,13 +121,7 @@ class SmartFolderCodecTest {
                 ),
                 SmartFolderFilter.Group(
                     children =
-                        listOf(
-                            SmartFolderFilter.Condition(
-                                FolderField.TITLE,
-                                FolderMode.CONTAINS,
-                                setOf("team"),
-                            ),
-                        ),
+                        listOf(SmartFolderFilter.Condition(FolderField.TITLE, FolderMode.CONTAINS, setOf("team"))),
                 ),
             )
         roots.forEach { root ->

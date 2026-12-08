@@ -121,10 +121,7 @@ internal class RecordingForwardTransport(
         if (failMaterializationCleanup) error("cleanup failed")
     }
 
-    /**
-     * Records the upload and waits on its per-attempt gate, then fails or never starts once per chosen target, or
-     * uploads.
-     */
+    /** Records the upload, waits on its gate, then fails or never starts once per chosen target, or uploads. */
     override suspend fun upload(
         targetGroupIdHex: String,
         message: PreparedForwardMessage.Media,
@@ -149,11 +146,7 @@ internal class RecordingForwardTransport(
             }
     }
 
-    /**
-     * Waits on the publish gate, then publishes each message through the production [admitForwardPublish]
-     * against this transport's token ledger, so session tests exercise the real admission, handoff and
-     * no-duplicate rules rather than exceptions thrown by a fake.
-     */
+    /** Publishes through the production [admitForwardPublish] against this transport's token ledger. */
     override suspend fun publishBatch(
         targetGroupIdHex: String,
         messages: List<PreparedForwardMessage>,
@@ -191,13 +184,9 @@ internal class RecordingForwardTransport(
         }
     }
 
-    /** Reads a token the way `localSendStatus` does. */
     private fun probeToken(token: String): LocalSendStatusFfi? = tokenStatuses[token]
 
-    /**
-     * Admits a token as MDK would: an owned token returns its existing identity without a new message, a fresh
-     * one creates exactly one, and the scripted outcome for this destination's scripted message applies once.
-     */
+    /** Admits as MDK would: an owned token returns its identity, a fresh one creates one message. */
     @Suppress("LongMethod")
     private suspend fun admitToken(
         target: String,
@@ -225,8 +214,7 @@ internal class RecordingForwardTransport(
             ScriptedAdmission.RejectWhileQueued -> {
                 tokenStatuses[token] = LocalSendStatusFfi.Queued("11".repeat(32))
                 rejected += target to index
-                // The account worker drains it and fails validation after an epoch change, so every reference
-                // uploaded to this destination before it is stale from now on.
+                // The worker fails validation after an epoch change, so earlier references here are stale.
                 tokenStatuses[token] = LocalSendStatusFfi.Rejected
                 staleReferenceHashes += uploadedHashesByTarget[target].orEmpty()
             }

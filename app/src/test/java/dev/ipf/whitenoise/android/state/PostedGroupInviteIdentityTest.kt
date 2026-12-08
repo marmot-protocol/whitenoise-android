@@ -1,9 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
-import dev.ipf.marmotkit.NotificationUpdateFfi
-import dev.ipf.marmotkit.NotificationUserFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -12,15 +9,8 @@ class PostedGroupInviteIdentityTest {
     @Test
     fun redactedPostedInviteIsTrackedWithoutDisplayedIdentity() {
         val update = update(NotificationTriggerFfi.GROUP_INVITE)
-
         val identity =
-            postedGroupInviteIdentity(
-                update = update,
-                posted = true,
-                redactContent = true,
-                displayedName = "Alice",
-            )
-
+            postedGroupInviteIdentity(update = update, posted = true, redactContent = true, displayedName = "Alice")
         assertEquals(update.notificationKey, identity?.identity?.notificationKey)
         assertEquals(update.accountRef, identity?.identity?.accountRef)
         assertEquals(update.groupIdHex, identity?.identity?.groupIdHex)
@@ -40,7 +30,6 @@ class PostedGroupInviteIdentityTest {
                 redactContent = false,
                 displayedName = "Alice",
             )
-
         assertEquals("Alice", identity?.displayedName)
     }
 
@@ -66,25 +55,10 @@ class PostedGroupInviteIdentityTest {
 
     /** Builds a DM invite notification update from Alice with the given trigger. */
     private fun update(trigger: NotificationTriggerFfi) =
-        NotificationUpdateFfi(
+        stateBNotificationUpdate().copy(
             notificationKey = "invite:account-a:group-a",
-            conversationKey = "conversation:account-a:group-a",
             trigger = trigger,
-            trafficClass = NotificationTrafficClassFfi.STANDARD,
-            accountRef = "account-a",
             accountIdHex = "self",
             groupIdHex = "group-a",
-            groupName = null,
-            isDm = true,
-            isMention = false,
-            messageIdHex = null,
-            sender = NotificationUserFfi("alice", displayName = "Alice", pictureUrl = null),
-            receiver = NotificationUserFfi("self", displayName = "Me", pictureUrl = null),
-            previewText = null,
-            reactionEmoji = null,
-            reactedToPreview = null,
-            timestampMs = 1L,
-            isFromSelf = false,
-            sticker = null,
         )
 }

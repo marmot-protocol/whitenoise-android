@@ -35,7 +35,6 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                         ),
                     ),
             )
-
         assertFalse(snapshot.canRetry)
     }
 
@@ -44,20 +43,14 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
         runTest {
             val transport = RecordingForwardTransport()
             val session =
-                ForwardSession(
-                    scope = this,
-                    messages =
-                        listOf(
-                            mediaPayload("media", "caption", "photo.jpg", "notes.pdf"),
-                            textPayload("text", "after media"),
-                        ),
-                    targetGroupIds = listOf("target-a", "target-b", "target-a"),
-                    transport = transport,
+                forwardSession(
+                    transport,
+                    mediaPayload("media", "caption", "photo.jpg", "notes.pdf"),
+                    textPayload("text", "after media"),
+                    targets = listOf("target-a", "target-b", "target-a"),
                 )
-
             session.start()
             advanceUntilIdle()
-
             assertEquals(listOf(0, 1), transport.materializedIndices)
             assertEquals(listOf("target-a", "target-b"), transport.uploadTargets.sorted())
             assertEquals(
@@ -67,7 +60,6 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
             assertTrue(transport.publishedMediaHashes.getValue("target-a").all { it.startsWith("target-a-") })
             assertTrue(transport.publishedMediaHashes.getValue("target-b").all { it.startsWith("target-b-") })
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
-
             session.start()
             advanceUntilIdle()
             assertEquals(2, transport.uploadTargets.size)
@@ -79,75 +71,46 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
         runTest {
             val transport = RecordingForwardTransport(failUploadOnceFor = mutableSetOf("target-b"))
             val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(mediaPayload("media", null, "photo.jpg")),
-                    targetGroupIds = listOf("target-a", "target-b"),
-                    transport = transport,
+                forwardSession(
+                    transport,
+                    mediaPayload("media", null, "photo.jpg"),
+                    targets = listOf("target-a", "target-b"),
                 )
-
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.PartialFailure, session.state.value.phase)
             assertEquals(listOf("target-a" to 0), transport.published)
-
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(1, transport.uploadTargets.count { it == "target-a" })
             assertEquals(2, transport.uploadTargets.count { it == "target-b" })
             assertEquals(listOf("target-a" to 0, "target-b" to 0), transport.published)
         }
 
-    /**
-     * A message still queued at the deadline fails the destination; Retry reuses that destination's uploads, resumes at
-     * that message and waits for the engine to take the queued admission instead of admitting it again.
-     */
+    /** A message queued at the deadline fails; Retry reuses uploads and waits on the queued admission. */
     @Test
     fun publishOnlyRetryReusesTargetUploadsAndResumesAtTheQueuedMessage() =
         runTest {
             val transport =
                 RecordingForwardTransport(scriptedOutcomeOnce = mutableMapOf("target" to ScriptedAdmission.HoldQueued))
             val session =
-                ForwardSession(
-                    scope = this,
-                    messages =
-                        listOf(
-                            textPayload("first", "first"),
-                            mediaPayload("second", "caption", "photo.jpg"),
-                        ),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+                forwardSession(transport, textPayload("first", "first"), mediaPayload("second", "caption", "photo.jpg"))
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
-            assertEquals(
-                ForwardFailureStage.PublishTimeout,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
+            assertEquals(ForwardFailureStage.PublishTimeout, session.onlyTarget().failureStage)
             assertEquals(1, transport.uploadTargets.size)
-
             transport.releaseQueued()
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(listOf(0, 1), transport.publishStartIndices)
             assertEquals(listOf("target" to 0, "target" to 1), transport.published)
             assertEquals(1, transport.uploadTargets.size)
         }
 
-    /**
-     * Every destination and message gets its own client token, and a retry of the same message to the same
-     * destination reuses it, which is what lets MDK refuse to publish it twice (#2556).
-     */
+    /** Each destination and message gets its own client token, reused on retry so MDK publishes once (#2556). */
     @Test
     fun clientTokensAreStableAcrossRetriesAndDistinctPerDestinationAndMessage() =
         runTest {
@@ -156,18 +119,16 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     scriptedOutcomeOnce = mutableMapOf("target-a" to ScriptedAdmission.FailBeforeAdmission),
                 )
             val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(textPayload("first", "first"), textPayload("second", "second")),
-                    targetGroupIds = listOf("target-a", "target-b"),
-                    transport = transport,
+                forwardSession(
+                    transport,
+                    textPayload("first", "first"),
+                    textPayload("second", "second"),
+                    targets = listOf("target-a", "target-b"),
                 )
-
             session.start()
             advanceUntilIdle()
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             val tokensBySlot = transport.admissionTokens.groupBy({ it.first to it.second }, { it.third })
             val retriedSlot = tokensBySlot.getValue("target-a" to 1)
@@ -178,52 +139,34 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
             assertTrue(transport.admissionTokens.none { (target, _, token) -> target in token })
         }
 
-    /**
-     * A queued message is not sent until MDK's engine owns it: at the deadline the destination fails as a publish
-     * timeout, never Completed, and Retry waits on the same token without admitting it again.
-     */
+    /** A queued message is not sent until MDK owns it; it times out, and Retry waits on the same token. */
     @Test
     fun aQueuedMessageIsNotReportedSentAndTimesOutWithItsOwnStage() =
         runTest {
             val transport =
                 RecordingForwardTransport(scriptedOutcomeOnce = mutableMapOf("target" to ScriptedAdmission.HoldQueued))
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(textPayload("first", "first"), textPayload("second", "second")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, textPayload("first", "first"), textPayload("second", "second"))
             session.start()
             advanceTimeBy(FORWARD_PUBLISH_ADMISSION_MILLIS - 1)
             runCurrent()
-            val waiting =
-                session.state.value.targets
-                    .single()
+            val waiting = session.onlyTarget()
             assertEquals(ForwardTargetPhase.Sending, waiting.phase)
             assertEquals(1, waiting.sentMessages)
             advanceUntilIdle()
-
             val failed = session.state.value
             assertEquals(ForwardFailureStage.PublishTimeout, failed.targets.single().failureStage)
             assertTrue(failed.canRetry)
             assertFalse(failed.canAutomaticallyRetry)
-
             transport.releaseQueued()
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(listOf(0, 1), transport.publishStartIndices)
             assertEquals(1, transport.admissionsOf("target", 1))
             assertEquals(1, transport.tokensForMessage(1).toSet().size)
         }
 
-    /**
-     * A message MDK rejects after queuing it is a failure, never a sent message; it waits for a deliberate Retry, which
-     * admits it under a fresh token.
-     */
+    /** A message rejected after queuing fails and waits for a deliberate Retry under a fresh token. */
     @Test
     fun aMessageRejectedWhileQueuedFailsAndOnlyAManualRetryUsesAFreshToken() =
         runTest {
@@ -231,14 +174,7 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                 RecordingForwardTransport(
                     scriptedOutcomeOnce = mutableMapOf("target" to ScriptedAdmission.RejectWhileQueued),
                 )
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(textPayload("first", "first"), textPayload("second", "second")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, textPayload("first", "first"), textPayload("second", "second"))
             session.start()
             advanceUntilIdle()
             val failed = session.state.value
@@ -246,20 +182,15 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
             assertEquals(ForwardFailureStage.PublishRejected, failed.targets.single().failureStage)
             assertTrue(failed.canRetry)
             assertFalse(failed.canAutomaticallyRetry)
-
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(2, transport.tokensForMessage(1).toSet().size)
             assertEquals(listOf("target" to 1), transport.rejected)
             assertEquals(listOf("target" to 0, "target" to 1), transport.published)
         }
 
-    /**
-     * A message MDK rejects after queuing it, as after a destination epoch change, gets fresh destination references:
-     * Retry uploads that message again, keeps the other message's references, and then sends it under a fresh token.
-     */
+    /** Retry after a rejection re-uploads only that message, keeps the others' references, uses a fresh token. */
     @Test
     fun retryAfterARejectionUploadsOnlyThatMessageAgainAndThenSucceeds() =
         runTest {
@@ -268,40 +199,24 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     scriptedOutcomeOnce = mutableMapOf("target" to ScriptedAdmission.RejectWhileQueued),
                 )
             val session =
-                ForwardSession(
-                    scope = this,
-                    messages =
-                        listOf(
-                            mediaPayload("first", "first caption", "first.jpg"),
-                            mediaPayload("second", "second caption", "second.jpg"),
-                        ),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
+                forwardSession(
+                    transport,
+                    mediaPayload("first", "first caption", "first.jpg"),
+                    mediaPayload("second", "second caption", "second.jpg"),
                 )
-
             session.start()
             advanceUntilIdle()
-            assertEquals(
-                ForwardFailureStage.PublishRejected,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
+            assertEquals(ForwardFailureStage.PublishRejected, session.onlyTarget().failureStage)
             assertEquals(2, transport.uploadTargets.size)
-
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(3, transport.uploadTargets.size)
             assertEquals(listOf("target" to 0, "target" to 1), transport.published)
             assertEquals(2, transport.tokensForMessage(1).toSet().size)
         }
 
-    /**
-     * An epoch change makes every reference uploaded before it stale, so rejecting the first unsent message also
-     * drops the later messages' references: one Retry uploads both again and the batch completes.
-     */
+    /** Rejecting the first unsent message drops every later message's stale references too. */
     @Test
     fun aRejectionDropsTheReferencesOfEveryLaterUnsentMessageSoOneRetrySuffices() =
         runTest {
@@ -311,40 +226,24 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     scriptedMessageIndex = 0,
                 )
             val session =
-                ForwardSession(
-                    scope = this,
-                    messages =
-                        listOf(
-                            mediaPayload("first", "first caption", "first.jpg"),
-                            mediaPayload("second", "second caption", "second.jpg"),
-                        ),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
+                forwardSession(
+                    transport,
+                    mediaPayload("first", "first caption", "first.jpg"),
+                    mediaPayload("second", "second caption", "second.jpg"),
                 )
-
             session.start()
             advanceUntilIdle()
-            assertEquals(
-                ForwardFailureStage.PublishRejected,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
+            assertEquals(ForwardFailureStage.PublishRejected, session.onlyTarget().failureStage)
             assertEquals(2, transport.uploadTargets.size)
-
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(4, transport.uploadTargets.size)
             assertEquals(listOf("target" to 0, "target" to 1), transport.published)
             assertEquals(2, transport.tokensForMessage(0).toSet().size)
         }
 
-    /**
-     * A synchronous stale-epoch refusal takes the same path: it is never retried automatically with the stale
-     * references, and the user's Retry uploads that message again before admitting it.
-     */
+    /** A synchronous stale-epoch refusal is never retried automatically; Retry re-uploads first. */
     @Test
     fun aStaleEpochRefusalIsNotRetriedAutomaticallyAndRetryUploadsAgain() =
         runTest {
@@ -361,20 +260,13 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     onTerminal = terminalSnapshots::add,
                 )
             val session =
-                ForwardSession(
-                    scope = this,
-                    messages =
-                        listOf(
-                            mediaPayload("first", "first caption", "first.jpg"),
-                            mediaPayload("second", "second caption", "second.jpg"),
-                        ),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
+                forwardSession(
+                    transport,
+                    mediaPayload("first", "first caption", "first.jpg"),
+                    mediaPayload("second", "second caption", "second.jpg"),
                 )
-
             assertTrue(owner.start(session))
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, owner.state.value?.phase)
             assertEquals(
                 ForwardFailureStage.PublishRejected,
@@ -385,10 +277,8 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
             )
             assertEquals(listOf(0), transport.publishStartIndices)
             assertEquals(2, transport.uploadTargets.size)
-
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(3, transport.uploadTargets.size)
             assertEquals(listOf("target" to 0, "target" to 1), transport.published)
@@ -401,19 +291,11 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
         runTest {
             val transport =
                 RecordingForwardTransport(scriptedOutcomeOnce = mutableMapOf("target" to ScriptedAdmission.HoldQueued))
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(textPayload("first", "first"), textPayload("second", "second")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, textPayload("first", "first"), textPayload("second", "second"))
             session.start()
             advanceUntilIdle()
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
             assertEquals(1, transport.admissionsOf("target", 1))
             assertEquals(listOf("target" to 0, "target" to 1), transport.published)
@@ -427,35 +309,19 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                 RecordingForwardTransport(
                     scriptedOutcomeOnce = mutableMapOf("target" to ScriptedAdmission.FailBeforeAdmission),
                 )
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(textPayload("first", "first"), textPayload("second", "second")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, textPayload("first", "first"), textPayload("second", "second"))
             session.start()
             advanceUntilIdle()
-            assertEquals(
-                ForwardFailureStage.Publish,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
+            assertEquals(ForwardFailureStage.Publish, session.onlyTarget().failureStage)
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(listOf(0, 1), transport.publishStartIndices)
             assertEquals(listOf("target" to 0, "target" to 1), transport.published)
             assertEquals(1, transport.tokensForMessage(1).toSet().size)
         }
 
-    /**
-     * An admission that outlives its wait still lands in MDK later; Retry finds it by its token and counts it, so the
-     * message exists once and is never admitted a second time.
-     */
+    /** An admission landing after its wait is counted by Retry's token probe, so the message exists once. */
     @Test
     fun aLateAdmissionLandingAfterTheTimeoutIsCountedByRetry() =
         runTest {
@@ -463,27 +329,13 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                 RecordingForwardTransport(
                     scriptedOutcomeOnce = mutableMapOf("target" to ScriptedAdmission.StallAdmission),
                 )
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(textPayload("first", "first"), textPayload("second", "second")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, textPayload("first", "first"), textPayload("second", "second"))
             session.start()
             advanceUntilIdle()
-            assertEquals(
-                ForwardFailureStage.PublishTimeout,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
-
+            assertEquals(ForwardFailureStage.PublishTimeout, session.onlyTarget().failureStage)
             transport.landStalledAdmissions()
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(1, transport.admissionsOf("target", 1))
             assertEquals(listOf("target" to 0, "target" to 1), transport.published)
@@ -499,71 +351,38 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     failMaterializeOnCall = 2,
                 )
             val session =
-                ForwardSession(
-                    scope = this,
-                    messages =
-                        listOf(
-                            textPayload("first", "first"),
-                            mediaPayload("second", "caption", "photo.jpg"),
-                        ),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+                forwardSession(transport, textPayload("first", "first"), mediaPayload("second", "caption", "photo.jpg"))
             session.start()
             advanceUntilIdle()
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
-            assertEquals(
-                ForwardFailureStage.Materialize,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
+            assertEquals(ForwardFailureStage.Materialize, session.onlyTarget().failureStage)
             assertTrue(session.state.value.canRetry)
-
             transport.releaseQueued()
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(listOf("target" to 0, "target" to 1), transport.published)
             assertEquals(1, transport.admissionsOf("target", 1))
         }
 
-    /**
-     * A destination upload that never starts fails that target as an upload timeout instead of looking stuck
-     * (#2556), offers Retry without retrying by itself, and Retry uploads again and publishes the message once.
-     */
+    /** #2556: an upload that never starts fails as an upload timeout; Retry uploads again and publishes once. */
     @Test
     fun aStalledUploadFailsAtTheUploadStageAndRetryPublishesOnce() =
         runTest {
             val transport = RecordingForwardTransport(stallUploadOnceFor = mutableSetOf("target"))
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(mediaPayload("media", null, "notes.txt")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, mediaPayload("media", null, "notes.txt"))
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
-            val failed =
-                session.state.value.targets
-                    .single()
+            val failed = session.onlyTarget()
             assertEquals(ForwardFailureStage.UploadTimeout, failed.failureStage)
             assertTrue(session.state.value.canRetry)
             assertFalse(session.state.value.canAutomaticallyRetry)
             assertEquals(emptyList<Pair<String, Int>>(), transport.published)
-
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(listOf("target", "target"), transport.uploadTargets)
             assertEquals(listOf("target" to 0), transport.published)
@@ -575,19 +394,11 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
         runTest {
             val uploadGate = CompletableDeferred<Unit>()
             val transport = RecordingForwardTransport(uploadGate = uploadGate)
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(mediaPayload("media", null, "photo.jpg")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, mediaPayload("media", null, "photo.jpg"))
             session.start()
             runCurrent()
             session.cancel()
             advanceUntilIdle()
-
             assertEquals(emptyList<Pair<String, Int>>(), transport.published)
             assertEquals(ForwardOperationPhase.Cancelled, session.state.value.phase)
             assertEquals(0, transport.cancelledMaterializations)
@@ -599,19 +410,11 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
             val uploadGate = CompletableDeferred<Unit>()
             val retained = byteArrayOf(7, 8, 9)
             val transport = RecordingForwardTransport(uploadGate = uploadGate, materializedBytes = retained)
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(mediaPayload("media", null, "photo.jpg")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, mediaPayload("media", null, "photo.jpg"))
             session.start()
             runCurrent()
             session.release()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Cancelled, session.state.value.phase)
             assertTrue(retained.contentEquals(byteArrayOf(0, 0, 0)))
             assertTrue(transport.published.isEmpty())
@@ -630,10 +433,8 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     transport = transport,
                     targetFanout = 2,
                 )
-
             session.start()
             runCurrent()
-
             assertEquals(2, transport.materializedIndices.size)
             materializeGate.complete(Unit)
             advanceUntilIdle()
@@ -647,35 +448,19 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
         runTest {
             val stalledSource = CompletableDeferred<Unit>()
             val transport = RecordingForwardTransport(materializeGates = ArrayDeque(listOf(stalledSource)))
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(apkPayload()),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                    preparationTimeoutMillis = 1_000L,
-                )
-
+            val session = forwardSession(transport, apkPayload(), preparationTimeoutMillis = 1_000L)
             session.start()
             runCurrent()
             assertEquals(ForwardOperationPhase.Preparing, session.state.value.phase)
-
             advanceTimeBy(1_000L)
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
-            assertEquals(
-                ForwardFailureStage.PreparationTimeout,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
+            assertEquals(ForwardFailureStage.PreparationTimeout, session.onlyTarget().failureStage)
             assertTrue(session.state.value.canRetry)
             assertFalse(session.state.value.canAutomaticallyRetry)
             assertEquals(1, transport.cancelledMaterializations)
             assertTrue(transport.uploadTargets.isEmpty())
             assertTrue(transport.published.isEmpty())
-
             session.cancel()
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
         }
@@ -686,21 +471,12 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
         runTest {
             val stalledSource = CompletableDeferred<Unit>()
             val transport = RecordingForwardTransport(materializeGates = ArrayDeque(listOf(stalledSource)))
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(apkPayload()),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                    preparationTimeoutMillis = 1_000L,
-                )
-
+            val session = forwardSession(transport, apkPayload(), preparationTimeoutMillis = 1_000L)
             session.start()
             advanceTimeBy(1_000L)
             advanceUntilIdle()
             session.retryFailed()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertEquals(listOf(0, 0), transport.materializedIndices)
             assertEquals(listOf("target"), transport.uploadTargets)
@@ -715,18 +491,8 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
     fun cancellingStalledApkBeforeDeadlineStaysCancelled() =
         runTest {
             val transport =
-                RecordingForwardTransport(
-                    materializeGates = ArrayDeque(listOf(CompletableDeferred<Unit>())),
-                )
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(apkPayload()),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                    preparationTimeoutMillis = 1_000L,
-                )
-
+                RecordingForwardTransport(materializeGates = ArrayDeque(listOf(CompletableDeferred<Unit>())))
+            val session = forwardSession(transport, apkPayload(), preparationTimeoutMillis = 1_000L)
             session.start()
             runCurrent()
             advanceTimeBy(999L)
@@ -735,7 +501,6 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
             advanceUntilIdle()
             advanceTimeBy(1L)
             runCurrent()
-
             assertEquals(ForwardOperationPhase.Cancelled, session.state.value.phase)
             assertEquals(1, transport.cancelledMaterializations)
             assertTrue(transport.uploadTargets.isEmpty())
@@ -755,17 +520,13 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     materializedBytes = retained,
                 )
             val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(mediaPayload("apk-message", null, "ready.apk", "stalled.apk")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
+                forwardSession(
+                    transport,
+                    mediaPayload("apk-message", null, "ready.apk", "stalled.apk"),
                     preparationTimeoutMillis = 1_000L,
                 )
-
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
             assertTrue(retained.contentEquals(byteArrayOf(0, 0, 0)))
             assertTrue(transport.uploadTargets.isEmpty())
@@ -781,25 +542,11 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     materializeGate = CompletableDeferred<Unit>(),
                     failMaterializationCleanup = true,
                 )
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(apkPayload()),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                    preparationTimeoutMillis = 1_000L,
-                )
-
+            val session = forwardSession(transport, apkPayload(), preparationTimeoutMillis = 1_000L)
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
-            assertEquals(
-                ForwardFailureStage.PreparationTimeout,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
+            assertEquals(ForwardFailureStage.PreparationTimeout, session.onlyTarget().failureStage)
             assertEquals(1, transport.cancelledMaterializations)
             assertTrue(transport.published.isEmpty())
         }
@@ -822,10 +569,8 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     transport = transport,
                     preparationTimeoutMillis = 1_000L,
                 )
-
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Cancelled, session.state.value.phase)
             assertEquals(1, transport.cancelledMaterializations)
             assertTrue(transport.uploadTargets.isEmpty())
@@ -845,18 +590,9 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     retryDelayMillis = { 1L },
                     onTerminal = terminalSnapshots::add,
                 )
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(apkPayload()),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                    preparationTimeoutMillis = 1_000L,
-                )
-
+            val session = forwardSession(transport, apkPayload(), preparationTimeoutMillis = 1_000L)
             assertTrue(owner.start(session))
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, owner.state.value?.phase)
             assertTrue(owner.state.value?.canRetry == true)
             assertEquals(listOf(0), transport.materializedIndices)
@@ -878,17 +614,9 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     retryDelayMillis = { 1L },
                     onTerminal = terminalSnapshots::add,
                 )
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(mediaPayload("media", null, "notes.txt")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, mediaPayload("media", null, "notes.txt"))
             assertTrue(owner.start(session))
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, owner.state.value?.phase)
             assertTrue(owner.state.value?.canRetry == true)
             assertEquals(listOf("target"), transport.uploadTargets)
@@ -909,17 +637,10 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     transport = transport,
                     maxRetainedBytes = 7,
                 )
-
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
-            assertEquals(
-                ForwardFailureStage.PayloadTooLarge,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
+            assertEquals(ForwardFailureStage.PayloadTooLarge, session.onlyTarget().failureStage)
             assertTrue(transport.uploadTargets.isEmpty())
             assertTrue(transport.published.isEmpty())
             assertFalse(session.state.value.canRetry)
@@ -938,17 +659,10 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     transport = transport,
                     clockSeconds = { now },
                 )
-
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
-            assertEquals(
-                ForwardFailureStage.Expired,
-                session.state.value.targets
-                    .single()
-                    .failureStage,
-            )
+            assertEquals(ForwardFailureStage.Expired, session.onlyTarget().failureStage)
             assertEquals(listOf("target"), transport.uploadTargets)
             assertTrue(transport.published.isEmpty())
             assertFalse(session.state.value.canRetry)
@@ -966,7 +680,6 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                 )
             var downloadedReference: MediaAttachmentReferenceFfi? = null
             val sourceCacheBytes = byteArrayOf(1, 2, 3)
-
             val prepared =
                 materializeForwardAttachment(
                     source = ForwardAttachmentSource(0, optimistic),
@@ -976,7 +689,6 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                         sourceCacheBytes
                     },
                 )
-
             assertEquals(authoritative, downloadedReference)
             assertEquals("final.jpg", prepared.fileName)
             assertEquals("image/jpeg", prepared.mediaType)
@@ -1001,7 +713,6 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                 downloadPlaintext = { byteArrayOf(1) },
             )
             assertFalse(resolved)
-
             var downloaded = false
             try {
                 materializeForwardAttachment(
@@ -1023,17 +734,9 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
         runTest {
             val retained = byteArrayOf(4, 5, 6)
             val transport = RecordingForwardTransport(materializedBytes = retained)
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(mediaPayload("media", "source caption", "photo.jpg")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+            val session = forwardSession(transport, mediaPayload("media", "source caption", "photo.jpg"))
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Completed, session.state.value.phase)
             assertTrue(retained.contentEquals(byteArrayOf(0, 0, 0)))
             assertEquals(listOf("source caption"), transport.publishedMediaCaptions.getValue("target"))
@@ -1046,21 +749,10 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
         runTest {
             val retained = byteArrayOf(7, 8, 9)
             val transport =
-                RecordingForwardTransport(
-                    failUploadOnceFor = mutableSetOf("target"),
-                    materializedBytes = retained,
-                )
-            val session =
-                ForwardSession(
-                    scope = this,
-                    messages = listOf(mediaPayload("media", null, "photo.jpg")),
-                    targetGroupIds = listOf("target"),
-                    transport = transport,
-                )
-
+                RecordingForwardTransport(failUploadOnceFor = mutableSetOf("target"), materializedBytes = retained)
+            val session = forwardSession(transport, mediaPayload("media", null, "photo.jpg"))
             session.start()
             advanceUntilIdle()
-
             assertEquals(ForwardOperationPhase.Failed, session.state.value.phase)
             assertTrue(session.state.value.canRetry)
             assertTrue(retained.contentEquals(byteArrayOf(0, 0, 0)))

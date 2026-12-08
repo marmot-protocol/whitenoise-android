@@ -29,16 +29,13 @@ class SignInReviewControllerTest {
         var fresh: suspend () -> Boolean = { false }
         var act: suspend () -> Unit = {}
 
-        /** Answers with the scripted local list. */
         override suspend fun unrecognizedSignIns(accountRef: String) = listed()
 
-        /** Records the check and answers with the scripted result. */
         override suspend fun checkSignIns(accountRef: String): List<UnrecognizedSignInFfi> {
             calls += "check:$accountRef"
             return checked()
         }
 
-        /** Records the answer with its slot and response. */
         override suspend fun answerSignIn(
             accountRef: String,
             slotIdHex: String,
@@ -48,19 +45,15 @@ class SignInReviewControllerTest {
             act()
         }
 
-        /** Answers with the scripted warning. */
         override suspend fun compromiseWarning(accountRef: String) = warning()
 
-        /** Records the dismissal. */
         override suspend fun dismissCompromiseWarning(accountRef: String) {
             calls += "dismiss-warning:$accountRef"
             act()
         }
 
-        /** Answers with the scripted flag. */
         override suspend fun startedFresh(accountRef: String) = fresh()
 
-        /** Records the fresh start. */
         override suspend fun startFresh(accountRef: String) {
             calls += "start-fresh:$accountRef"
             act()
@@ -81,11 +74,9 @@ class SignInReviewControllerTest {
             val controller = SignInReviewController(ACCOUNT, native)
             val refresh = launch { controller.refresh() }
             runCurrent()
-
             controller.check()
             gate.complete(Unit)
             refresh.join()
-
             assertEquals(listOf("a", "b"), controller.list.signIns.map { it.slotIdHex })
         }
 
@@ -97,9 +88,7 @@ class SignInReviewControllerTest {
             native.warning = { listOf(WARNING) }
             native.fresh = { true }
             val controller = SignInReviewController(ACCOUNT, native)
-
             controller.refresh()
-
             assertEquals(listOf("a"), controller.list.signIns.map { it.slotIdHex })
             assertTrue(controller.list.loaded)
             assertEquals(listOf(WARNING), controller.warning)
@@ -114,9 +103,7 @@ class SignInReviewControllerTest {
             val controller = SignInReviewController(ACCOUNT, native)
             controller.refresh()
             native.checked = { throw MarmotKitException.TransportClosed() }
-
             controller.check()
-
             assertEquals(listOf("a"), controller.list.signIns.map { it.slotIdHex })
             assertTrue(controller.list.checkFailed)
             assertFalse(controller.list.checking)
@@ -132,9 +119,7 @@ class SignInReviewControllerTest {
             val controller = SignInReviewController(ACCOUNT, native)
             controller.check()
             native.checked = { listOf(signIn("a"), signIn("b")) }
-
             controller.check()
-
             assertEquals(listOf("a", "b"), controller.list.signIns.map { it.slotIdHex })
             assertFalse(controller.list.checkFailed)
         }
@@ -147,9 +132,7 @@ class SignInReviewControllerTest {
             native.checked = { emptyList() }
             native.listed = { emptyList() }
             val controller = SignInReviewController(ACCOUNT, native)
-
             controller.check()
-
             assertEquals(SignInListState(loaded = true), controller.list)
         }
 
@@ -159,9 +142,7 @@ class SignInReviewControllerTest {
         runTest {
             val native = Native()
             val controller = SignInReviewController(ACCOUNT, native)
-
             SignInResponseFfi.entries.forEach { controller.answer("slot", it) }
-
             assertEquals(SignInResponseFfi.entries.map { "answer:$ACCOUNT:slot:$it" }, native.calls)
         }
 
@@ -171,9 +152,7 @@ class SignInReviewControllerTest {
         runTest {
             val native = Native()
             val controller = SignInReviewController(ACCOUNT, native)
-
             controller.dismissWarning()
-
             assertEquals(listOf("dismiss-warning:$ACCOUNT"), native.calls)
         }
 
@@ -183,9 +162,7 @@ class SignInReviewControllerTest {
         runTest {
             val native = Native()
             val controller = SignInReviewController(ACCOUNT, native)
-
             controller.startFresh()
-
             assertEquals(listOf("start-fresh:$ACCOUNT"), native.calls)
         }
 
@@ -197,9 +174,7 @@ class SignInReviewControllerTest {
             val error = MarmotKitException.TransportClosed()
             native.act = { throw error }
             val controller = SignInReviewController(ACCOUNT, native)
-
             controller.answer("slot", SignInResponseFfi.REJECT)
-
             assertEquals(SignInReviewFailure(SignInReviewAction.Answer, error), controller.failure)
             controller.failureShown()
             assertNull(controller.failure)
@@ -212,11 +187,9 @@ class SignInReviewControllerTest {
             val native = Native()
             val controller = SignInReviewController(ACCOUNT, native)
             controller.retire()
-
             controller.refresh()
             controller.check()
             controller.answer("slot", SignInResponseFfi.REJECT)
-
             assertTrue(native.calls.isEmpty())
             assertEquals(SignInListState(), controller.list)
         }
@@ -232,13 +205,11 @@ class SignInReviewControllerTest {
                 emptyList()
             }
             val controller = SignInReviewController(ACCOUNT, native)
-
             controller.onEvent(MarmotEventFfi.UnrecognizedSignInsChanged("id", ACCOUNT))
             controller.onEvent(MarmotEventFfi.CompromiseWarningChanged("id", ACCOUNT))
             controller.onEvent(MarmotEventFfi.LinkedDevicesChanged("id", ACCOUNT))
             controller.onEvent(MarmotEventFfi.UnrecognizedSignInsChanged("id", "other"))
             controller.onEvent(MarmotEventFfi.DeviceLinkChanged("id", ACCOUNT))
-
             assertEquals(3, reads)
         }
 
@@ -249,9 +220,7 @@ class SignInReviewControllerTest {
             val native = Native()
             val kept = mutableListOf<String>()
             val controller = SignInReviewController(ACCOUNT, native) { kept += it }
-
             controller.markMine(signIn("a"))
-
             assertEquals(listOf("answer:$ACCOUNT:a:NOT_NOW"), native.calls)
             assertEquals(listOf("a"), kept)
             assertNull(controller.failure)
@@ -264,9 +233,7 @@ class SignInReviewControllerTest {
             val native = Native()
             val kept = mutableListOf<String>()
             val controller = SignInReviewController(ACCOUNT, native) { kept += it }
-
             controller.markMine(signIn("a").copy(state = UnrecognizedSignInStateFfi.NOT_NOW))
-
             assertEquals(emptyList<String>(), native.calls)
             assertEquals(listOf("a"), kept)
         }
@@ -279,9 +246,7 @@ class SignInReviewControllerTest {
             native.act = { throw MarmotKitException.TransportClosed() }
             val kept = mutableListOf<String>()
             val controller = SignInReviewController(ACCOUNT, native) { kept += it }
-
             controller.markMine(signIn("a"))
-
             assertEquals(emptyList<String>(), kept)
             assertEquals(SignInReviewAction.Answer, controller.failure?.action)
         }

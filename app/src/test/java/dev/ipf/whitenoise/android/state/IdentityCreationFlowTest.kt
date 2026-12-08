@@ -35,7 +35,6 @@ class IdentityCreationFlowTest {
                 if (qualifications == 1) error("policy failed")
             }
             val accept: (AccountSummaryFfi) -> Unit = { accepts += 1 }
-
             assertTrue(runCatching { coordinator.createQualifyAndAccept(create, qualify, accept) }.isFailure)
             assertEquals(account, coordinator.createQualifyAndAccept(create, qualify, accept))
             assertEquals(1, creations)
@@ -64,10 +63,8 @@ class IdentityCreationFlowTest {
                         else -> error("Unexpected native call: ${method.name}")
                     }
                 } as MarmotInterface
-
             native.createIdentityWithBootstrapRelays()
             native.createNamedIdentity(profile)
-
             val relays = listOf(whiteNoiseNip65Relays, MarmotClient.bootstrapRelays, whiteNoiseInboxRelays)
             assertEquals(
                 listOf("createIdentity" to relays, "createIdentityWithInitialProfile" to listOf(profile) + relays),
@@ -95,12 +92,10 @@ class IdentityCreationFlowTest {
                     ),
                 )
             val asked = mutableListOf<String>()
-
             awaitAccountNetworkReady("created") { ref ->
                 asked += ref
                 states.removeFirst()
             }
-
             assertEquals(listOf("created", "created", "created"), asked)
         }
 
@@ -136,7 +131,6 @@ class IdentityCreationFlowTest {
                 runCatching {
                     awaitAccountNetworkReady("created") { AccountSetupReadinessFfi.RECOVERY_REQUIRED }
                 }.exceptionOrNull()
-
             assertTrue(failure is MarmotKitException.AccountSetupRecoveryRequired)
         }
 
@@ -148,7 +142,6 @@ class IdentityCreationFlowTest {
                 runCatching {
                     awaitAccountNetworkReady("created", timeoutMillis = 1_000) { AccountSetupReadinessFfi.PUBLISHING }
                 }.exceptionOrNull()
-
             assertTrue(failure is MarmotKitException.AccountSetupRetryRequired)
         }
 
@@ -158,9 +151,7 @@ class IdentityCreationFlowTest {
         runTest {
             val states = ArrayDeque(listOf(AccountSetupReadinessFfi.PUBLISHING, AccountSetupReadinessFfi.NETWORK_READY))
             var resumes = 0
-
             awaitAccountNetworkReady("created", resume = { resumes++ }) { states.removeFirst() }
-
             assertEquals(1, resumes)
         }
 
@@ -173,7 +164,6 @@ class IdentityCreationFlowTest {
             val initializing =
                 ArrayDeque(listOf(AccountSetupReadinessFfi.INITIALIZING, AccountSetupReadinessFfi.NETWORK_READY))
             awaitAccountNetworkReady("created", resume = { resumes++ }) { initializing.removeFirst() }
-
             assertEquals(0, resumes)
         }
 
@@ -182,7 +172,6 @@ class IdentityCreationFlowTest {
         val body = appStateSource("AppProfileSignUp.kt").readText().functionBody("createIdentityWithoutProfile")
         val ready = body.indexOf("markReady()")
         val warmup = body.indexOf("launchIdentityPostCreateWarmup(summary)")
-
         assertTrue("identity must become ready before best-effort warm-up starts", ready >= 0 && warmup > ready)
     }
 
@@ -190,7 +179,6 @@ class IdentityCreationFlowTest {
     @Test
     fun postCreateWarmupIsBestEffortAndAccountScoped() {
         val body = appStateSource("AppProfileSignUp.kt").readText().functionBody("launchIdentityPostCreateWarmup")
-
         assertTrue(body.contains("runBestEffortPostCommitSteps("))
         assertTrue(body.contains("activeAccountRef == summary.label"))
         assertTrue(body.contains("refreshAccounts()"))
@@ -201,51 +189,29 @@ class IdentityCreationFlowTest {
     fun createdIdentityIsAppendedWithoutRefreshingAllAccounts() {
         val existing = account("alice", "aa")
         val created = account("bob", "bb")
-
-        assertEquals(
-            listOf(existing, created),
-            accountSummariesWithCreatedIdentity(listOf(existing), created),
-        )
+        assertEquals(listOf(existing, created), accountSummariesWithCreatedIdentity(listOf(existing), created))
     }
 
     @Test
     fun createdIdentityReplacesMatchingLabel() {
         val stale = account("alice", "aa", running = false)
         val created = account("alice", "bb", running = true)
-
-        assertEquals(
-            listOf(created),
-            accountSummariesWithCreatedIdentity(listOf(stale), created),
-        )
+        assertEquals(listOf(created), accountSummariesWithCreatedIdentity(listOf(stale), created))
     }
 
     @Test
     fun createdIdentityReplacesMatchingHexCaseInsensitively() {
         val stale = account("old-label", "AABB", running = false)
         val created = account("new-label", "aabb", running = true)
-
-        assertEquals(
-            listOf(created),
-            accountSummariesWithCreatedIdentity(listOf(stale), created),
-        )
+        assertEquals(listOf(created), accountSummariesWithCreatedIdentity(listOf(stale), created))
     }
 
-    /** Builds an account fixture. */
     private fun account(
         label: String,
         accountIdHex: String,
         running: Boolean = true,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = accountIdHex,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = running,
-        unlinked = false,
-    )
+    ) = stateBAccount(label, accountIdHex).copy(running = running)
 
-    /** The AppState source file under either working directory. */
     private fun appStateSource(name: String = "AppState.kt"): File =
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/state/$name"),

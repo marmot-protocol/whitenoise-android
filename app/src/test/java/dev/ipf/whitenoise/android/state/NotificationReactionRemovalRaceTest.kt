@@ -226,8 +226,7 @@ class NotificationReactionRemovalRaceTest {
                 ConversationCardPostSynchronizer.testHook =
                     avatarRemovalProbe(fixture, removed, reached, writesAtRemoval)
                 release.countDown()
-                // The removal lands at the avatar rewrite's platform-write barrier; once that same locked
-                // section ends, the rewrite has already written or dropped its payload.
+                // The removal lands at the rewrite's write barrier; once that section ends the payload is final.
                 awaitLatch(reached)
                 assertTrue("the removal follows a recorded platform post", writesAtRemoval.get() > 0)
                 val writtenAfterRemoval = ReactionWriteRecordingNotificationManager.writes.drop(writesAtRemoval.get())
@@ -364,10 +363,7 @@ class NotificationReactionRemovalRaceTest {
     /** A later reaction remains usable without the unverifiable quote, and other scopes keep their valid quotes. */
     private suspend fun assertScopeControls(fixture: NotificationBootstrapTestFixture) {
         fixture.emitUpdate(
-            reaction(fixture.update).copy(
-                messageIdHex = FRESH_REACTION,
-                notificationKey = "reaction:$FRESH_REACTION",
-            ),
+            reaction(fixture.update).copy(messageIdHex = FRESH_REACTION, notificationKey = "reaction:$FRESH_REACTION"),
         )
         awaitReactionText("👍", expectedMessageId = FRESH_REACTION)
         assertFalse(activeReactionText().any { SECRET in it })

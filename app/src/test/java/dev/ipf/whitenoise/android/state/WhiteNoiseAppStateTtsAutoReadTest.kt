@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
@@ -47,10 +46,8 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         appState.setTtsAutoReadGlobalDefault(true)
         assertTrue(appState.isConversationAutoRead(groupA))
-
         appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.OFF)
         assertFalse(appState.isConversationAutoRead(groupA))
-
         appState.setConversationAutoReadOverride(groupA, null)
         assertTrue(appState.isConversationAutoRead(groupA))
     }
@@ -60,21 +57,14 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-
         appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
         assertTrue(
-            appState.speakAloudAutoRead(
-                groupA,
-                listOf(TtsSpeakableEntry("s", "Sender", "Hello from A.")),
-                Locale.US,
-            ),
+            appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Hello from A.")), Locale.US),
         )
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
-
         appState.setConversationAutoReadOverride(groupB, TtsAutoReadOverride.OFF)
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
-
         appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.OFF)
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
@@ -85,7 +75,6 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-
         assertTrue(
             appState.speakAloudAutoRead(
                 groupIdHex = groupA,
@@ -94,7 +83,6 @@ class WhiteNoiseAppStateTtsAutoReadTest {
                 startSentenceIndex = 1,
             ),
         )
-
         assertEquals(listOf("Sender: Second.", "Third."), engine.spoken.map { it.text })
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
     }
@@ -104,15 +92,8 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-
-        assertTrue(
-            appState.speakAloud(
-                listOf(TtsSpeakableEntry("s", "Sender", "Manual playback.")),
-                Locale.US,
-            ),
-        )
+        assertTrue(appState.speakAloud(listOf(TtsSpeakableEntry("s", "Sender", "Manual playback.")), Locale.US))
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
-
         appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.OFF)
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
     }
@@ -121,15 +102,8 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     fun taskRemovalStopsManualSpeech() {
         val appState = testAppState()
         appState.ttsController.attachEngine(FakeSessionEngine())
-        assertTrue(
-            appState.speakAloud(
-                listOf(TtsSpeakableEntry("s", "Sender", "Private playback.")),
-                Locale.US,
-            ),
-        )
-
+        assertTrue(appState.speakAloud(listOf(TtsSpeakableEntry("s", "Sender", "Private playback.")), Locale.US))
         appState.onTaskRemoved()
-
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
 
@@ -140,15 +114,8 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         appState.appLock.updateRequired(true)
         completeCurrentAppUnlock(appState)
         appState.ttsController.attachEngine(FakeSessionEngine())
-        assertTrue(
-            appState.speakAloud(
-                listOf(TtsSpeakableEntry("s", "Sender", "Private playback.")),
-                Locale.US,
-            ),
-        )
-
+        assertTrue(appState.speakAloud(listOf(TtsSpeakableEntry("s", "Sender", "Private playback.")), Locale.US))
         appState.setAppInForeground(false)
-
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
 
@@ -160,17 +127,10 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         appState.appLock.updateRequired(true)
         completeCurrentAppUnlock(appState)
         appState.ttsController.attachEngine(FakeSessionEngine())
-        assertTrue(
-            appState.speakAloud(
-                listOf(TtsSpeakableEntry("s", "Sender", "Private playback.")),
-                Locale.US,
-            ),
-        )
-
+        assertTrue(appState.speakAloud(listOf(TtsSpeakableEntry("s", "Sender", "Private playback.")), Locale.US))
         appState.setAppInForeground(false)
         shadowOf(Looper.getMainLooper()).idleFor(59, TimeUnit.SECONDS)
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
-
         shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
@@ -182,15 +142,8 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         appState.appLock.updateRequired(true)
         completeCurrentAppUnlock(appState)
         appState.ttsController.attachEngine(FakeSessionEngine())
-        assertTrue(
-            appState.speakAloud(
-                listOf(TtsSpeakableEntry("s", "Sender", "Private playback.")),
-                Locale.US,
-            ),
-        )
-
+        assertTrue(appState.speakAloud(listOf(TtsSpeakableEntry("s", "Sender", "Private playback.")), Locale.US))
         appState.appLock.requestUnlock()
-
         assertTrue(appState.appLock.screenVisible)
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
@@ -201,11 +154,9 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         appState.appLock.updateRequired(true)
         val sessionId = requireNotNull(appState.appLock.sessions.activeSessionId)
-
         appState.setAppInForeground(false)
         appState.setAppInForeground(true)
         appState.appLock.maybeShowForForeground()
-
         assertEquals(sessionId, appState.appLock.sessions.activeSessionId)
         assertEquals(sessionId, appState.appLock.promptRequestId)
         assertTrue(appState.appLock.screenVisible)
@@ -219,11 +170,9 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val firstSessionId = requireNotNull(appState.appLock.sessions.activeSessionId)
         assertTrue(appState.appLock.sessions.attachHost(firstSessionId, hostId = 10, replaceExistingHost = false))
         assertTrue(appState.terminateAppUnlock(firstSessionId, hostId = 10))
-
         appState.appLock.requestUnlock()
         val secondSessionId = requireNotNull(appState.appLock.sessions.activeSessionId)
         assertTrue(appState.appLock.sessions.attachHost(secondSessionId, hostId = 20, replaceExistingHost = false))
-
         assertFalse(
             appState.completeAppUnlock(
                 sessionId = firstSessionId,
@@ -257,22 +206,10 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     fun successfulPromptLifecycleReturnBypassesExactlyOneForegroundRelock() {
         enableDeviceCredential()
         val appState = testAppState()
-        appState.appLock.updateRequired(true)
-        val sessionId = requireNotNull(appState.appLock.sessions.activeSessionId)
-        assertTrue(appState.appLock.sessions.attachHost(sessionId, hostId = 10, replaceExistingHost = false))
-        assertTrue(
-            appState.completeAppUnlock(
-                sessionId = sessionId,
-                hostId = 10,
-                foregroundReturnExpiresAtElapsedRealtime = 5_000L,
-                dismissRetainedVisibleConversation = false,
-            ),
-        )
-
+        val sessionId = appState.unlockThroughPrompt(returnExpiresAt = 5_000L)
         assertTrue(appState.appLock.sessions.consumeForegroundReturn(nowElapsedRealtime = 4_999L))
         assertFalse(appState.appLock.screenVisible)
         assertEquals(null, appState.appLock.sessions.activeSessionId)
-
         appState.appLock.maybeShowForForeground()
         assertTrue(appState.appLock.screenVisible)
         assertEquals(sessionId + 1L, appState.appLock.sessions.activeSessionId)
@@ -282,21 +219,9 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     fun resumedPromptHostClearsAnAlreadyHandledForegroundReturn() {
         enableDeviceCredential()
         val appState = testAppState()
-        appState.appLock.updateRequired(true)
-        val sessionId = requireNotNull(appState.appLock.sessions.activeSessionId)
-        assertTrue(appState.appLock.sessions.attachHost(sessionId, hostId = 10, replaceExistingHost = false))
-        assertTrue(
-            appState.completeAppUnlock(
-                sessionId = sessionId,
-                hostId = 10,
-                foregroundReturnExpiresAtElapsedRealtime = 5_000L,
-                dismissRetainedVisibleConversation = false,
-            ),
-        )
-
+        val sessionId = appState.unlockThroughPrompt(returnExpiresAt = 5_000L)
         appState.appLock.sessions.clearForegroundReturn()
         appState.appLock.maybeShowForForeground()
-
         assertTrue(appState.appLock.screenVisible)
         assertEquals(sessionId + 1L, appState.appLock.sessions.activeSessionId)
     }
@@ -305,21 +230,9 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     fun expiredPromptLifecycleReturnCannotBypassALaterForegroundLock() {
         enableDeviceCredential()
         val appState = testAppState()
-        appState.appLock.updateRequired(true)
-        val sessionId = requireNotNull(appState.appLock.sessions.activeSessionId)
-        assertTrue(appState.appLock.sessions.attachHost(sessionId, hostId = 10, replaceExistingHost = false))
-        assertTrue(
-            appState.completeAppUnlock(
-                sessionId = sessionId,
-                hostId = 10,
-                foregroundReturnExpiresAtElapsedRealtime = 5_000L,
-                dismissRetainedVisibleConversation = false,
-            ),
-        )
-
+        val sessionId = appState.unlockThroughPrompt(returnExpiresAt = 5_000L)
         assertFalse(appState.appLock.sessions.consumeForegroundReturn(nowElapsedRealtime = 5_001L))
         appState.appLock.maybeShowForForeground()
-
         assertTrue(appState.appLock.screenVisible)
         assertEquals(sessionId + 1L, appState.appLock.sessions.activeSessionId)
     }
@@ -328,21 +241,9 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     fun realBackgroundCycleInvalidatesPromptLifecycleReturn() {
         enableDeviceCredential()
         val appState = testAppState()
-        appState.appLock.updateRequired(true)
-        val sessionId = requireNotNull(appState.appLock.sessions.activeSessionId)
-        assertTrue(appState.appLock.sessions.attachHost(sessionId, hostId = 10, replaceExistingHost = false))
-        assertTrue(
-            appState.completeAppUnlock(
-                sessionId = sessionId,
-                hostId = 10,
-                foregroundReturnExpiresAtElapsedRealtime = Long.MAX_VALUE,
-                dismissRetainedVisibleConversation = false,
-            ),
-        )
-
+        val sessionId = appState.unlockThroughPrompt(returnExpiresAt = Long.MAX_VALUE)
         appState.setAppInForeground(false)
         appState.setAppInForeground(true)
-
         assertTrue(appState.appLock.screenVisible)
         assertEquals(sessionId + 1L, appState.appLock.sessions.activeSessionId)
     }
@@ -354,9 +255,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         appState.appLock.updateRequired(true)
         val activeSessionId = requireNotNull(appState.appLock.sessions.activeSessionId)
         assertTrue(appState.appLock.sessions.attachHost(activeSessionId, hostId = 10, replaceExistingHost = false))
-
         appState.appLock.requestUnlock()
-
         assertEquals(activeSessionId, appState.appLock.sessions.activeSessionId)
         assertTrue(
             appState.completeAppUnlock(
@@ -376,12 +275,10 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         appState.appLock.updateRequired(true)
         val failedSessionId = requireNotNull(appState.appLock.sessions.activeSessionId)
         assertTrue(appState.appLock.sessions.attachHost(failedSessionId, hostId = 10, replaceExistingHost = false))
-
         assertTrue(appState.terminateAppUnlock(failedSessionId, hostId = 10))
         assertTrue(appState.appLock.screenVisible)
         assertEquals(null, appState.appLock.sessions.activeSessionId)
         assertTrue(appState.appLock.unlockError != null)
-
         appState.appLock.requestUnlock()
         assertEquals(failedSessionId + 1L, appState.appLock.sessions.activeSessionId)
         assertEquals(null, appState.appLock.unlockError)
@@ -392,16 +289,10 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-
         appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
         assertTrue(
-            appState.speakAloudAutoRead(
-                groupA,
-                listOf(TtsSpeakableEntry("s", "Sender", "Hello from A.")),
-                Locale.US,
-            ),
+            appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Hello from A.")), Locale.US),
         )
-
         appState.setConversationAutoReadOverride(groupB, TtsAutoReadOverride.OFF)
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
     }
@@ -411,16 +302,10 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-
         appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
         assertTrue(
-            appState.speakAloudAutoRead(
-                groupA,
-                listOf(TtsSpeakableEntry("s", "Sender", "Explicitly on.")),
-                Locale.US,
-            ),
+            appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Explicitly on.")), Locale.US),
         )
-
         appState.setTtsAutoReadGlobalDefault(false)
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
@@ -431,7 +316,6 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-
         appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
         assertTrue(
             appState.speakAloudAutoRead(
@@ -440,7 +324,6 @@ class WhiteNoiseAppStateTtsAutoReadTest {
                 Locale.US,
             ),
         )
-
         appState.setConversationAutoReadOverride(groupA, null)
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
@@ -449,9 +332,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     @Test
     fun enablingGlobalDefaultWithoutEngineDoesNotStartSpeech() {
         val appState = testAppState()
-
         appState.setTtsAutoReadGlobalDefault(true)
-
         assertTrue(appState.isConversationAutoRead(groupA))
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
@@ -462,16 +343,10 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-
         appState.setTtsAutoReadGlobalDefault(true)
         assertTrue(
-            appState.speakAloudAutoRead(
-                groupA,
-                listOf(TtsSpeakableEntry("s", "Sender", "Inherited on.")),
-                Locale.US,
-            ),
+            appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Inherited on.")), Locale.US),
         )
-
         appState.setTtsAutoReadGlobalDefault(false)
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
     }
@@ -481,7 +356,6 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppStateWithTwoAccounts(activeAccountRef = accountRef)
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-
         appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
         assertTrue(
             appState.speakAloudAutoRead(
@@ -491,7 +365,6 @@ class WhiteNoiseAppStateTtsAutoReadTest {
             ),
         )
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
-
         runBlocking { appState.setActiveAccount("account-b") }
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
     }
@@ -501,25 +374,13 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-
         appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
         assertTrue(
-            appState.speakAloudAutoRead(
-                groupA,
-                listOf(TtsSpeakableEntry("auto", "Sender", "Auto-read.")),
-                Locale.US,
-            ),
+            appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("auto", "Sender", "Auto-read.")), Locale.US),
         )
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
-
-        assertTrue(
-            appState.speakAloud(
-                listOf(TtsSpeakableEntry("manual", "Sender", "Manual playback.")),
-                Locale.US,
-            ),
-        )
+        assertTrue(appState.speakAloud(listOf(TtsSpeakableEntry("manual", "Sender", "Manual playback.")), Locale.US))
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
-
         assertTrue(
             appState.speakAloudAutoRead(
                 groupA,
@@ -535,20 +396,14 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         listOf(false, true).forEach { pauseBeforeRemoval ->
             val appState = testAppState()
             appState.ttsController.attachEngine(FakeSessionEngine())
-
             assertTrue(
-                appState.speakAloud(
-                    listOf(TtsSpeakableEntry("manual", "Sender", "Private account text.")),
-                    Locale.US,
-                ),
+                appState.speakAloud(listOf(TtsSpeakableEntry("manual", "Sender", "Private account text.")), Locale.US),
             )
             if (pauseBeforeRemoval) {
                 appState.ttsController.pause()
                 assertTrue(appState.ttsController.state.value is TtsState.Paused)
             }
-
             appState.stopTtsForRemovedAccount(accountRef)
-
             assertTrue(appState.ttsController.state.value is TtsState.Idle)
         }
     }
@@ -557,7 +412,6 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     fun removingOwningAccountStopsAutoReadSpeech() {
         val appState = testAppState()
         appState.ttsController.attachEngine(FakeSessionEngine())
-
         assertTrue(
             appState.speakAloudAutoRead(
                 groupA,
@@ -565,9 +419,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
                 Locale.US,
             ),
         )
-
         appState.stopTtsForRemovedAccount(accountRef)
-
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
@@ -576,16 +428,8 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     fun removingAnotherAccountDoesNotStopOwnedManualSpeech() {
         val appState = testAppStateWithTwoAccounts(activeAccountRef = accountRef)
         appState.ttsController.attachEngine(FakeSessionEngine())
-
-        assertTrue(
-            appState.speakAloud(
-                listOf(TtsSpeakableEntry("manual", "Sender", "Account A text.")),
-                Locale.US,
-            ),
-        )
-
+        assertTrue(appState.speakAloud(listOf(TtsSpeakableEntry("manual", "Sender", "Account A text.")), Locale.US))
         appState.stopTtsForRemovedAccount("account-b")
-
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
     }
 
@@ -593,20 +437,10 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = accountRef,
-                        accountIdHex = "id-a",
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(accountRef, "id-a")),
             activeAccountRef = accountRef,
             preferences = appPreferences,
         )
@@ -628,6 +462,15 @@ class WhiteNoiseAppStateTtsAutoReadTest {
                 foregroundReturnExpiresAtElapsedRealtime = null,
             ),
         )
+    }
+
+    /** Locks, unlocks through host 10's prompt with a foreground-return window, and returns the session. */
+    private fun WhiteNoiseAppState.unlockThroughPrompt(returnExpiresAt: Long): Long {
+        appLock.updateRequired(true)
+        val sessionId = requireNotNull(appLock.sessions.activeSessionId)
+        assertTrue(appLock.sessions.attachHost(sessionId, hostId = 10, replaceExistingHost = false))
+        assertTrue(completeAppUnlock(sessionId, 10, returnExpiresAt, dismissRetainedVisibleConversation = false))
+        return sessionId
     }
 
     private fun WhiteNoiseAppState.completeAppUnlock(
@@ -654,39 +497,11 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     private fun testAppStateWithTwoAccounts(activeAccountRef: String): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = accountRef,
-                        accountIdHex = "id-a",
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                    AccountSummaryFfi(
-                        label = "account-b",
-                        accountIdHex = "id-b",
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(accountRef, "id-a"), stateBAccount("account-b", "id-b")),
             activeAccountRef = activeAccountRef,
             preferences = appPreferences,
         )
-
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 }

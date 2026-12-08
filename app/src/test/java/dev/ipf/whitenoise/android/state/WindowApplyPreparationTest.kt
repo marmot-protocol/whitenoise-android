@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
@@ -31,7 +30,6 @@ class WindowApplyPreparationTest {
                 snapshot = snapshot,
                 replaceWindow = false,
             )
-
         val plan =
             prepared.planCommit(
                 snapshot = snapshot,
@@ -47,11 +45,7 @@ class WindowApplyPreparationTest {
     @Test
     fun extendPreparationCarriesMarkdownAndPlansOnlyChangedRows() {
         val document =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("held")))),
-                blankLinesBefore = ByteArray(0),
-            )
+            stateBMarkdown().copy(blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("held")))))
         val unchangedId = "aa".repeat(32)
         val changedId = "bb".repeat(32)
         val heldUnchanged = timelineRecord(unchangedId, 1uL, "held").copy(contentTokens = document)
@@ -59,14 +53,10 @@ class WindowApplyPreparationTest {
         val page =
             TimelinePageFfi(
                 messages =
-                    listOf(
-                        timelineRecord(unchangedId, 1uL, "held"),
-                        timelineRecord(changedId, 2uL, "after"),
-                    ),
+                    listOf(timelineRecord(unchangedId, 1uL, "held"), timelineRecord(changedId, 2uL, "after")),
                 hasMoreBefore = false,
                 hasMoreAfter = false,
             )
-
         val prepared =
             prepareWindowApply(
                 page = page,
@@ -79,7 +69,6 @@ class WindowApplyPreparationTest {
                 replaceWindow = false,
                 reconcileNewExtendedRecords = true,
             )
-
         assertEquals(WindowApplyMode.EXTEND, prepared.mode)
         assertEquals(mapOf(unchangedId to 7uL, changedId to 8uL), prepared.authoritativeOrder)
         assertFalse(prepared.rows[0].needsProjection)
@@ -100,7 +89,6 @@ class WindowApplyPreparationTest {
                 hasMoreBefore = true,
                 hasMoreAfter = true,
             )
-
         val prepared =
             prepareWindowApply(
                 page = page,
@@ -112,7 +100,6 @@ class WindowApplyPreparationTest {
                     ),
                 replaceWindow = false,
             )
-
         assertEquals(WindowApplyMode.REPLACE, prepared.mode)
         assertTrue(prepared.rows.single().needsProjection)
         assertEquals(mapOf(newId to AUTHORITATIVE_ORDER_BASE), prepared.authoritativeOrder)
@@ -126,7 +113,6 @@ class WindowApplyPreparationTest {
         val heldOrder = ids.withIndex().associate { (index, id) -> id to index.toULong() }
         val snapshot = WindowApplySnapshot(held, emptySet(), heldOrder)
         val newerHalf = listOf(held[2], held[3])
-
         val finalOlderEdge =
             prepareWindowApply(
                 page = TimelinePageFfi(newerHalf, hasMoreBefore = false, hasMoreAfter = true),
@@ -145,7 +131,6 @@ class WindowApplyPreparationTest {
                 snapshot = snapshot,
                 replaceWindow = false,
             )
-
         assertEquals(WindowApplyMode.EXTEND, finalOlderEdge.mode)
         assertEquals(setOf(ids[0], ids[1]), finalOlderEdge.departedIds)
         assertEquals(emptySet<String>(), moreHistoryBefore.departedIds)
@@ -163,14 +148,12 @@ class WindowApplyPreparationTest {
         val inserted = timelineRecord("99".repeat(32), 1uL, "late arrival")
         // The window holds A..E, F and G are retained past its newer edge, and X lands between A and B.
         val rows = listOf(held[0], inserted, held[1], held[2], held[3], held[4])
-
         val prepared =
             prepareWindowApply(
                 page = TimelinePageFfi(rows, hasMoreBefore = true, hasMoreAfter = true),
                 snapshot = WindowApplySnapshot(held, emptySet(), heldOrder),
                 replaceWindow = false,
             )
-
         assertEquals(WindowApplyMode.REPLACE, prepared.mode)
         assertTrue(prepared.departedIds.isEmpty())
         assertEquals(
@@ -197,7 +180,6 @@ class WindowApplyPreparationTest {
                 hasMoreBefore = true,
                 hasMoreAfter = true,
             )
-
         assertEquals(5L, windowOrderShift(page(first, second), heldOrder))
         assertEquals(4L, windowOrderShift(page(fresh, first, second), mapOf(first to 5uL, second to 6uL)))
         assertEquals(null, windowOrderShift(page(fresh, first, second), heldOrder))
@@ -215,9 +197,7 @@ class WindowApplyPreparationTest {
                 hasMoreBefore = true,
                 hasMoreAfter = false,
             )
-
         val shift = windowOrderShift(page, mapOf(shared to 40uL))
-
         assertEquals(39L, shift)
         assertEquals(39uL, shiftedOrder(0, shift))
         assertEquals(40uL, shiftedOrder(1, shift))
@@ -261,15 +241,10 @@ class WindowApplyPreparationTest {
                             },
                     )
                 }
-            val snapshot =
-                WindowApplySnapshot(
-                    heldRecords = heldRecords,
-                    pendingProjectionIds = emptySet(),
-                )
+            val snapshot = WindowApplySnapshot(heldRecords = heldRecords, pendingProjectionIds = emptySet())
             val originalSnapshot = snapshot.heldRecords.toList()
             val worker = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "window-prepare-worker") }
             val dispatcher = worker.asCoroutineDispatcher()
-
             try {
                 var preparationThread = ""
                 val prepared =
@@ -282,7 +257,6 @@ class WindowApplyPreparationTest {
                             reconcileNewExtendedRecords = false,
                         )
                     }
-
                 assertFalse(preparationThread == callingThread)
                 assertTrue(preparationThread.startsWith("window-prepare-worker"))
                 assertEquals(originalSnapshot, snapshot.heldRecords)
@@ -320,11 +294,7 @@ class WindowApplyPreparationTest {
             sender = "reply-sender",
             plaintext = "quoted-$index",
             contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
+                stateBMarkdown(),
             kind = 9uL,
             mediaJson = null,
             media = emptyList(),

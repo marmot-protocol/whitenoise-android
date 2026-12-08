@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.PollOptionResultFfi
@@ -13,7 +12,6 @@ import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
-import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import kotlinx.coroutines.CompletableDeferred
@@ -66,6 +64,8 @@ class PollVotesPagerTest {
     /** Builds a reader that answers each call with the next scripted step. */
     private fun reader(vararg steps: () -> PollVotePageFfi) = ScriptedReader(ArrayDeque(steps.toList()))
 
+    private fun currentPager(reader: PollVotesReader) = PollVotesPager(reader, { true })
+
     /** Pages follow the previous page's last vote as the cursor and append in MDK's order. */
     @Test
     fun multiPageResultsAppendInOrderUsingTheNativeCursor() =
@@ -74,12 +74,10 @@ class PollVotesPagerTest {
             val second = listOf(vote(3, "a"), vote(4, "a", "b"))
             val source = reader({ PollVotePageFfi(first, true) }, { PollVotePageFfi(second, false) })
             val pager = PollVotesPager(source, { true }, pageSize = 2u)
-
             pager.refresh()
             assertEquals(PollVotesPhase.READY, pager.phase)
             assertTrue(pager.hasMore)
             pager.loadMore()
-
             assertEquals(first + second, pager.votes)
             assertFalse(pager.hasMore)
             assertEquals(Call(null, null, 2u), source.calls[0])
@@ -91,9 +89,7 @@ class PollVotesPagerTest {
     fun emptyFirstPageIsReadyWithNoVotes() =
         runTest {
             val pager = PollVotesPager(reader({ PollVotePageFfi(emptyList(), false) }), { true })
-
             pager.refresh()
-
             assertEquals(PollVotesPhase.READY, pager.phase)
             assertTrue(pager.votes.isEmpty())
             assertFalse(pager.hasMore)
@@ -105,11 +101,9 @@ class PollVotesPagerTest {
         runTest {
             val source = reader({ error("native failure") }, { PollVotePageFfi(listOf(vote(1, "a")), false) })
             val pager = PollVotesPager(source, { true })
-
             pager.refresh()
             assertEquals(PollVotesPhase.FAILED, pager.phase)
             pager.refresh()
-
             assertEquals(PollVotesPhase.READY, pager.phase)
             assertEquals(1, pager.votes.size)
             assertEquals(Call(null, null, POLL_VOTES_PAGE_SIZE), source.calls[1])
@@ -128,12 +122,10 @@ class PollVotesPagerTest {
                 )
             val pager = PollVotesPager(source, { true })
             pager.refresh()
-
             pager.loadMore()
             assertEquals(PollVotesPhase.MORE_FAILED, pager.phase)
             assertEquals(first, pager.votes)
             pager.loadMore()
-
             assertEquals(PollVotesPhase.READY, pager.phase)
             assertEquals(2, pager.votes.size)
             assertEquals(source.calls[1], source.calls[2])
@@ -145,12 +137,7 @@ class PollVotesPagerTest {
         runTest {
             val gate = CompletableDeferred<Unit>()
             var current = true
-            val source =
-                ScriptedReader(
-                    ArrayDeque(
-                        listOf({ PollVotePageFfi(listOf(vote(1, "a")), false) }),
-                    ),
-                )
+            val source = ScriptedReader(ArrayDeque(listOf({ PollVotePageFfi(listOf(vote(1, "a")), false) })))
             val pager =
                 PollVotesPager(
                     reader = { after, voter, limit ->
@@ -159,13 +146,11 @@ class PollVotesPagerTest {
                     },
                     isCurrent = { current },
                 )
-
             val job = launch { pager.refresh() }
             runCurrent()
             current = false
             gate.complete(Unit)
             job.join()
-
             assertTrue(pager.votes.isEmpty())
             assertEquals(PollVotesPhase.FAILED, pager.phase)
         }
@@ -177,24 +162,19 @@ class PollVotesPagerTest {
             val staleGate = CompletableDeferred<Unit>()
             var calls = 0
             val pager =
-                PollVotesPager(
-                    reader = { _, _, _ ->
-                        if (calls++ == 0) {
-                            staleGate.await()
-                            PollVotePageFfi(listOf(vote(9, "old")), false)
-                        } else {
-                            PollVotePageFfi(listOf(vote(1, "new")), false)
-                        }
-                    },
-                    isCurrent = { true },
-                )
-
+                currentPager { _, _, _ ->
+                    if (calls++ == 0) {
+                        staleGate.await()
+                        PollVotePageFfi(listOf(vote(9, "old")), false)
+                    } else {
+                        PollVotePageFfi(listOf(vote(1, "new")), false)
+                    }
+                }
             val stale = launch { pager.refresh() }
             runCurrent()
             pager.refresh()
             staleGate.complete(Unit)
             stale.join()
-
             assertEquals(listOf("new"), pager.votes.single().optionIds)
         }
 
@@ -205,9 +185,7 @@ class PollVotesPagerTest {
             val source = reader({ PollVotePageFfi(listOf(vote(1, "a")), false) })
             val pager = PollVotesPager(source, { true })
             pager.refresh()
-
             pager.loadMore()
-
             assertEquals(1, source.calls.size)
         }
 
@@ -216,9 +194,7 @@ class PollVotesPagerTest {
     fun rowsLabelChoicesAndIgnoreUnknownIds() {
         val options = listOf(PollOptionResultFfi("a", "Soup", 2uL), PollOptionResultFfi("b", "Salad", 1uL))
         val votes = listOf(vote(1, "a"), vote(2, "a", "b", "zz"))
-
         val rows = pollVoteRows(votes, options)
-
         assertEquals(listOf("Soup"), rows[0].choices)
         assertEquals(listOf("Soup", "Salad"), rows[1].choices)
         assertEquals(votes.map { it.voterAccountIdHex }, rows.map { it.voterAccountIdHex })
@@ -234,9 +210,7 @@ class PollVotesPagerTest {
             val source = reader({ PollVotePageFfi(first, true) }, { secondPage })
             val pager = PollVotesPager(source, { true }, pageSize = 2u)
             pager.refresh()
-
             pager.loadMore()
-
             val voters = pager.votes.map { it.voterAccountIdHex }
             assertEquals(voters.distinct(), voters)
             val expected = listOf(first[1], vote(3, "a"), moved).map { it.voterAccountIdHex }
@@ -251,25 +225,20 @@ class PollVotesPagerTest {
             val gate = CompletableDeferred<Unit>()
             var calls = 0
             val pager =
-                PollVotesPager(
-                    reader = { _, _, _ ->
-                        if (calls++ == 0) {
-                            PollVotePageFfi(listOf(vote(1, "a")), true)
-                        } else {
-                            gate.await()
-                            PollVotePageFfi(listOf(vote(2, "a")), false)
-                        }
-                    },
-                    isCurrent = { true },
-                )
+                currentPager { _, _, _ ->
+                    if (calls++ == 0) {
+                        PollVotePageFfi(listOf(vote(1, "a")), true)
+                    } else {
+                        gate.await()
+                        PollVotePageFfi(listOf(vote(2, "a")), false)
+                    }
+                }
             pager.refresh()
-
             val first = launch { pager.loadMore() }
             runCurrent()
             pager.loadMore()
             gate.complete(Unit)
             first.join()
-
             assertEquals(2, calls)
             assertEquals(2, pager.votes.size)
         }
@@ -281,27 +250,22 @@ class PollVotesPagerTest {
             val gate = CompletableDeferred<Unit>()
             var calls = 0
             val pager =
-                PollVotesPager(
-                    reader = { _, _, _ ->
-                        when (calls++) {
-                            0 -> PollVotePageFfi(listOf(vote(1, "a")), true)
-                            1 -> {
-                                gate.await()
-                                PollVotePageFfi(listOf(vote(9, "stale")), false)
-                            }
-                            else -> PollVotePageFfi(listOf(vote(1, "fresh")), false)
+                currentPager { _, _, _ ->
+                    when (calls++) {
+                        0 -> PollVotePageFfi(listOf(vote(1, "a")), true)
+                        1 -> {
+                            gate.await()
+                            PollVotePageFfi(listOf(vote(9, "stale")), false)
                         }
-                    },
-                    isCurrent = { true },
-                )
+                        else -> PollVotePageFfi(listOf(vote(1, "fresh")), false)
+                    }
+                }
             pager.refresh()
             val more = launch { pager.loadMore() }
             runCurrent()
-
             pager.refresh()
             gate.complete(Unit)
             more.join()
-
             assertEquals(listOf(listOf("fresh")), pager.votes.map { it.optionIds })
             assertEquals(PollVotesPhase.READY, pager.phase)
         }
@@ -313,21 +277,17 @@ class PollVotesPagerTest {
             val gate = CompletableDeferred<Unit>()
             var calls = 0
             val pager =
-                PollVotesPager(
-                    reader = { _, _, _ ->
-                        when (calls++) {
-                            0 -> PollVotePageFfi(listOf(vote(1, "a")), false)
-                            1 -> {
-                                gate.await()
-                                PollVotePageFfi(listOf(vote(1, "b")), false)
-                            }
-                            else -> error("native failure")
+                currentPager { _, _, _ ->
+                    when (calls++) {
+                        0 -> PollVotePageFfi(listOf(vote(1, "a")), false)
+                        1 -> {
+                            gate.await()
+                            PollVotePageFfi(listOf(vote(1, "b")), false)
                         }
-                    },
-                    isCurrent = { true },
-                )
+                        else -> error("native failure")
+                    }
+                }
             pager.refresh()
-
             val reload = launch { pager.refresh() }
             runCurrent()
             assertEquals(listOf("a"), pager.votes.single().optionIds)
@@ -336,50 +296,19 @@ class PollVotesPagerTest {
             reload.join()
             assertEquals(listOf("b"), pager.votes.single().optionIds)
             pager.refresh()
-
             assertEquals(listOf("b"), pager.votes.single().optionIds)
             assertEquals(PollVotesPhase.READY, pager.phase)
         }
 
     /** A timeline record with only the identity fields the poll watch reads. */
     private fun record(messageId: String) =
-        TimelineMessageRecordFfi(
-            agentItem = null,
-            agentItemFirstEventMissing = false,
-            clientToken = null,
+        stateBTimelineRecord().copy(
             messageIdHex = messageId,
-            sourceMessageIdHex = null,
-            direction = "received",
             groupIdHex = "grp",
             sender = "sender",
-            plaintext = "",
             contentTokens =
                 MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
             kind = 1068uL,
-            tags = emptyList(),
-            timelineAt = 1uL,
-            receivedAt = 1uL,
-            replyToMessageIdHex = null,
-            replyPreview = null,
-            mediaJson = null,
-            media = emptyList(),
-            thread = null,
-            poll = null,
-            groupSystem = null,
-            hasReports = false,
-            edit = null,
-            reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            deletedByMessageIdHex = null,
-            invalidationStatus = null,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            sticker = null,
-            importedFrom = null,
-            recipientConfirmed = false,
-            historyImportProvenance = null,
         )
 
     /** Builds a projection event for the [account] label and [group] carrying the given messages and changes. */
@@ -401,7 +330,6 @@ class PollVotesPagerTest {
     fun onlyMatchingProjectionUpdatesTouchThePoll() {
         val remove = listOf(TimelineMessageChangeFfi.Remove("poll", TimelineRemoveReasonFfi.INVALIDATED))
         val other = listOf(TimelineMessageChangeFfi.Remove("other", TimelineRemoveReasonFfi.INVALIDATED))
-
         assertTrue(pollProjectionTouched(projectionEvent(changes = remove), "acct", "grp", "poll"))
         assertFalse(pollProjectionTouched(projectionEvent(changes = other), "acct", "grp", "poll"))
         assertFalse(pollProjectionTouched(projectionEvent(group = "x", changes = remove), "acct", "grp", "poll"))
@@ -415,9 +343,7 @@ class PollVotesPagerTest {
     fun upsertAndWindowMessageProjectionsTouchThePoll() {
         val trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE
 
-        /** An upsert of the record [id] as a live message. */
         fun upsert(id: String) = listOf(TimelineMessageChangeFfi.Upsert(trigger, record(id)))
-
         assertTrue(pollProjectionTouched(projectionEvent(changes = upsert("poll")), "acct", "grp", "poll"))
         assertFalse(pollProjectionTouched(projectionEvent(changes = upsert("other")), "acct", "grp", "poll"))
         assertTrue(pollProjectionTouched(projectionEvent(messages = listOf(record("poll"))), "acct", "grp", "poll"))
@@ -431,27 +357,22 @@ class PollVotesPagerTest {
             val gate = CompletableDeferred<Unit>()
             var calls = 0
             val pager =
-                PollVotesPager(
-                    reader = { _, _, _ ->
-                        when (calls++) {
-                            0 -> PollVotePageFfi(listOf(vote(1, "a")), true)
-                            1 -> {
-                                gate.await()
-                                PollVotePageFfi(listOf(vote(1, "b")), true)
-                            }
-                            else -> PollVotePageFfi(listOf(vote(2, "c")), false)
+                currentPager { _, _, _ ->
+                    when (calls++) {
+                        0 -> PollVotePageFfi(listOf(vote(1, "a")), true)
+                        1 -> {
+                            gate.await()
+                            PollVotePageFfi(listOf(vote(1, "b")), true)
                         }
-                    },
-                    isCurrent = { true },
-                )
+                        else -> PollVotePageFfi(listOf(vote(2, "c")), false)
+                    }
+                }
             pager.refresh()
-
             val reload = launch { pager.refresh() }
             runCurrent()
             pager.loadMore()
             gate.complete(Unit)
             reload.join()
-
             assertEquals(2, calls)
             assertEquals(listOf("b"), pager.votes.single().optionIds)
             assertEquals(PollVotesPhase.READY, pager.phase)
@@ -466,27 +387,22 @@ class PollVotesPagerTest {
             val gate = CompletableDeferred<Unit>()
             var calls = 0
             val pager =
-                PollVotesPager(
-                    reader = { _, _, _ ->
-                        when (calls++) {
-                            0 -> PollVotePageFfi(listOf(vote(1, "a")), true)
-                            1 -> {
-                                gate.await()
-                                PollVotePageFfi(listOf(vote(1, "b")), true)
-                            }
-                            else -> PollVotePageFfi(listOf(vote(2, "c")), false)
+                currentPager { _, _, _ ->
+                    when (calls++) {
+                        0 -> PollVotePageFfi(listOf(vote(1, "a")), true)
+                        1 -> {
+                            gate.await()
+                            PollVotePageFfi(listOf(vote(1, "b")), true)
                         }
-                    },
-                    isCurrent = { true },
-                )
+                        else -> PollVotePageFfi(listOf(vote(2, "c")), false)
+                    }
+                }
             pager.refresh()
             val reload = launch { pager.refresh() }
             runCurrent()
-
             reload.cancel()
             reload.join()
             pager.loadMore()
-
             assertEquals(3, calls)
             assertEquals(listOf("a", "c"), pager.votes.map { it.optionIds.single() })
             assertEquals(PollVotesPhase.READY, pager.phase)
@@ -495,7 +411,6 @@ class PollVotesPagerTest {
     /** A deleted or removed poll ends the sheet, while an edit-style upsert or an invalidated removal does not. */
     @Test
     fun deletedOrPrunedPollEndsTheSheet() {
-        /** An upsert of the poll record, deleted or poll-less on request. */
         fun upsert(
             poll: Boolean = true,
             deleted: Boolean = false,
@@ -506,7 +421,6 @@ class PollVotesPagerTest {
             ),
         )
 
-        /** A removal of the poll with [reason]. */
         fun remove(reason: TimelineRemoveReasonFfi) = listOf(TimelineMessageChangeFfi.Remove("poll", reason))
 
         /** Whether the poll watch treats these changes as ending the poll. */
@@ -514,7 +428,6 @@ class PollVotesPagerTest {
             val event = projectionEvent(changes = changes)
             return pollProjectionEnded(event, "acct", "grp", "poll")
         }
-
         assertTrue(ended(upsert(deleted = true)))
         assertTrue(ended(upsert(poll = false)))
         assertFalse(ended(upsert()))
@@ -540,13 +453,11 @@ class PollVotesPagerTest {
                     listOf(MarmotEventFfi.GroupJoined("a", "b", "c"), MarmotEventFfi.GroupJoined("x", "y", "z"), null),
                 )
             var touchedCount = 0
-
             observePollProjection(
                 nextEvent = { events.removeFirst() },
                 touched = { (it as MarmotEventFfi.GroupJoined).accountIdHex == "x" },
                 onTouched = { touchedCount++ },
             )
-
             assertEquals(1, touchedCount)
         }
 }

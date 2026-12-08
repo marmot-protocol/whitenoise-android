@@ -8,7 +8,6 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
@@ -52,15 +51,11 @@ class NotificationStartupOrderingTest {
     @Test
     fun coldBootstrapAttachesReceiverBeforeFirstPostStartFfiWork() =
         runBlocking {
-            val fixture = NotificationBootstrapTestFixture(context)
-            try {
+            NotificationBootstrapTestFixture(context).use { fixture ->
                 fixture.bootstrap()
                 fixture.awaitUpdateConsumed()
-
                 assertTrue(fixture.receiverWasAttachedAtPostStartEmission)
                 assertTrue(fixture.appState.phase is AppPhase.Onboarding)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -68,28 +63,22 @@ class NotificationStartupOrderingTest {
     fun coldGroupFirstPostUsesKnownLocalNameWithoutCanonicalNpubFfiWork() =
         runBlocking {
             shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    notificationUsersHaveDisplayNames = false,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                notificationUsersHaveDisplayNames = false,
+            ).use { fixture ->
                 withFirstCardEnrichmentBlocked {
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
-
                     val style = fixture.activeMessagingStyle()
                     assertEquals("Alice", style.latestSenderName())
                     assertEquals("General", style.conversationTitle?.toString())
                 }
-
                 assertEquals(
                     "the first complete card must use cached or deterministic identity text",
                     0,
                     fixture.npubCalls.get(),
                 )
-            } finally {
-                fixture.close()
             }
         }
 
@@ -98,26 +87,19 @@ class NotificationStartupOrderingTest {
     fun fastLocalContentIsCompleteOnTheOnlyFirstDrawWrite() =
         runBlocking {
             shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-            val accounts =
-                listOf(
-                    signingAccount("account-a", "self"),
-                    signingAccount("account-b", "other-self"),
-                )
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    notificationUsersHaveDisplayNames = false,
-                    notificationReceiverHasDisplayName = true,
-                    previewText = "**ready on first draw**",
-                    accounts = accounts,
-                    groupMemberAccountRefs = setOf("account-b"),
-                )
-            try {
+            val accounts = listOf(signingAccount("account-a", "self"), signingAccount("account-b", "other-self"))
+            NotificationBootstrapTestFixture(
+                context = context,
+                notificationUsersHaveDisplayNames = false,
+                notificationReceiverHasDisplayName = true,
+                previewText = "**ready on first draw**",
+                accounts = accounts,
+                groupMemberAccountRefs = setOf("account-b"),
+            ).use { fixture ->
                 withNotificationWriteCount { writes ->
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
                     delay(250L)
-
                     val notification = fixture.activeNotification()
                     val style = fixture.activeMessagingStyle()
                     assertEquals("Alice", style.latestSenderName())
@@ -133,8 +115,6 @@ class NotificationStartupOrderingTest {
                     assertTrue(fixture.markdownParseCalls.get() >= 1)
                     assertEquals(1, writes.get())
                 }
-            } finally {
-                fixture.close()
             }
         }
 
@@ -158,7 +138,6 @@ class NotificationStartupOrderingTest {
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
                     awaitWrites(writes, expected = 1)
-
                     assertEquals(
                         "already final",
                         fixture
@@ -169,11 +148,9 @@ class NotificationStartupOrderingTest {
                             .toString(),
                     )
                     assertEquals(1, writes.get())
-
                     releaseFirstRead.countDown()
                     fixture.awaitSenderDisplayNameCalls(expected = 2)
                     fixture.awaitNotificationEnrichmentAttempt()
-
                     assertEquals(
                         "already final",
                         fixture
@@ -201,48 +178,40 @@ class NotificationStartupOrderingTest {
             withNotificationWriteCount { writes ->
                 val refreshRequest = CompletableDeferred<String>()
                 val writesAtRefresh = AtomicInteger(-1)
-                val fixture =
-                    NotificationBootstrapTestFixture(
-                        context = context,
-                        previewText = "hello mention",
-                        accountIdHexResolver = { reference -> mentionHex.takeIf { reference == mentionNpub } },
-                        markdownDocumentFactory = {
-                            MarkdownDocumentFfi(
-                                truncated = false,
-                                blocks =
-                                    listOf(
-                                        MarkdownBlockFfi.Paragraph(
-                                            listOf(
-                                                MarkdownInlineFfi.Text("hello "),
-                                                MarkdownInlineFfi.NostrMention(
-                                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, mentionNpub),
-                                                ),
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    previewText = "hello mention",
+                    accountIdHexResolver = { reference -> mentionHex.takeIf { reference == mentionNpub } },
+                    markdownDocumentFactory = {
+                        stateBMarkdown().copy(
+                            blocks =
+                                listOf(
+                                    MarkdownBlockFfi.Paragraph(
+                                        listOf(
+                                            MarkdownInlineFfi.Text("hello "),
+                                            MarkdownInlineFfi.NostrMention(
+                                                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, mentionNpub),
                                             ),
                                         ),
                                     ),
-                                blankLinesBefore = ByteArray(0),
-                            )
-                        },
-                        onDisplayName = { _, accountIdHex ->
-                            "Alice".takeUnless { accountIdHex == mentionHex }
-                        },
-                        profileRefreshRequest = { accountIdHex ->
-                            if (accountIdHex == mentionHex) {
-                                writesAtRefresh.set(writes.get())
-                                refreshRequest.complete(accountIdHex)
-                            }
-                        },
-                    )
-                try {
+                                ),
+                        )
+                    },
+                    onDisplayName = { _, accountIdHex ->
+                        "Alice".takeUnless { accountIdHex == mentionHex }
+                    },
+                    profileRefreshRequest = { accountIdHex ->
+                        if (accountIdHex == mentionHex) {
+                            writesAtRefresh.set(writes.get())
+                            refreshRequest.complete(accountIdHex)
+                        }
+                    },
+                ).use { fixture ->
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
-
                     withTimeoutOrNull(500L) { refreshRequest.await() }
-
                     assertTrue(writesAtRefresh.get() == -1 || writesAtRefresh.get() >= 1)
                     assertEquals(1, writes.get())
-                } finally {
-                    fixture.close()
                 }
             }
         }
@@ -267,18 +236,15 @@ class NotificationStartupOrderingTest {
                 withNotificationWriteCount { writes ->
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
-
                     val fallback = fixture.activeNotification()
                     assertEquals(
                         "**resolved after fallback**",
                         fallback.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
                     )
                     assertEquals(0, fallback.flags and Notification.FLAG_ONLY_ALERT_ONCE)
-
                     releaseFirstRead.countDown()
                     fixture.awaitNotificationBody("resolved after fallback")
                     awaitWrites(writes, expected = 2)
-
                     val corrected = fixture.activeNotification()
                     assertTrue(corrected.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
                     assertEquals(2, writes.get())
@@ -304,10 +270,7 @@ class NotificationStartupOrderingTest {
             assertLateCorrectionRejectedAtFinalWrite(
                 accounts = listOf(signingAccount("account-a", "self")),
             ) { fixture ->
-                fixture.appState.setAppInForeground(
-                    foreground = true,
-                    dismissRetainedVisibleConversation = false,
-                )
+                fixture.appState.setAppInForeground(foreground = true, dismissRetainedVisibleConversation = false)
             }
         }
 
@@ -392,8 +355,7 @@ class NotificationStartupOrderingTest {
                         ) {
                             return
                         }
-                        // The correction registered before it parked, so the only registration after the park
-                        // is the newer update's. Counting registrations from the start raced extra passes.
+                        // Count only registrations after the park; counting from the start raced extra passes.
                         if (barrier == ConversationCardBarrier.AFTER_REGISTER && correctionClaimed.get()) {
                             newerRegistered.countDown()
                         }
@@ -425,21 +387,15 @@ class NotificationStartupOrderingTest {
                 fixture.awaitNotificationPosted()
                 awaitWrites(writes, expected = 1)
                 assertEquals(1, writes.get())
-
                 releaseFirstRead.countDown()
                 awaitLatch(correctionBeforeWrite)
                 fixture.emitUpdate(
-                    fixture.update.copy(
-                        messageIdHex = "message-b",
-                        previewText = "newer",
-                        timestampMs = 1_983L,
-                    ),
+                    fixture.update.copy(messageIdHex = "message-b", previewText = "newer", timestampMs = 1_983L),
                 )
                 awaitLatch(newerRegistered)
                 releaseCorrection.countDown()
                 awaitLatch(correctionFinished)
                 awaitWrites(writes, expected = 2)
-
                 assertFalse("the correction must be released by the test, not by its hang guard", parkTimedOut.get())
                 assertEquals(
                     listOf("**old fallback**", "newer"),
@@ -459,16 +415,7 @@ class NotificationStartupOrderingTest {
     fun contactNicknameFirstPostBypassesProfileBindingRead() =
         runBlocking {
             shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-            val account =
-                AccountSummaryFfi(
-                    label = "account-a",
-                    accountIdHex = "self",
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                )
+            val account = stateBAccount("account-a", "self")
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = context,
@@ -484,7 +431,6 @@ class NotificationStartupOrderingTest {
                 withFirstCardEnrichmentBlocked {
                     fixture.releaseNotificationDispatch()
                     fixture.awaitNotificationPosted()
-
                     assertEquals("Alice (work)", fixture.activeMessagingStyle().latestSenderName())
                 }
                 assertEquals(0, fixture.senderDisplayNameCalls.get())
@@ -498,20 +444,17 @@ class NotificationStartupOrderingTest {
     fun warmDmFirstPostUsesKnownLocalNameAndDmTitle() =
         runBlocking {
             shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    notificationUsersHaveDisplayNames = false,
-                    delayFirstNotificationDispatchAfterRuntimeStart = true,
-                    isDm = true,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                notificationUsersHaveDisplayNames = false,
+                delayFirstNotificationDispatchAfterRuntimeStart = true,
+                isDm = true,
+            ).use { fixture ->
                 withFirstCardEnrichmentBlocked {
                     fixture.bootstrap()
                     fixture.warmNpubCache()
                     fixture.releaseNotificationDispatch()
                     fixture.awaitNotificationPosted()
-
                     val notification = fixture.activeNotification()
                     val style =
                         requireNotNull(
@@ -522,8 +465,6 @@ class NotificationStartupOrderingTest {
                     assertEquals(null, style.conversationTitle)
                 }
                 assertEquals(0, fixture.npubCalls.get())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -531,73 +472,56 @@ class NotificationStartupOrderingTest {
     fun trulyUnresolvedFirstPostUsesWarmShortNpubFallback() =
         runBlocking {
             shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    notificationUsersHaveDisplayNames = false,
-                    localDisplayName = null,
-                    delayFirstNotificationDispatchAfterRuntimeStart = true,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                notificationUsersHaveDisplayNames = false,
+                localDisplayName = null,
+                delayFirstNotificationDispatchAfterRuntimeStart = true,
+            ).use { fixture ->
                 withFirstCardEnrichmentBlocked {
                     fixture.bootstrap()
                     fixture.warmNpubCache()
                     fixture.releaseNotificationDispatch()
                     fixture.awaitNotificationPosted()
-
                     assertEquals(
                         IdentityFormatter.short("npub1coldidentityfallback", prefix = 10, suffix = 8),
                         fixture.activeMessagingStyle().latestSenderName(),
                     )
                 }
-            } finally {
-                fixture.close()
             }
         }
 
     @Test
     fun coldBootstrapHasNoPostStartListenerDispatchGap() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    delayFirstNotificationDispatchAfterRuntimeStart = true,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                delayFirstNotificationDispatchAfterRuntimeStart = true,
+            ).use { fixture ->
                 fixture.bootstrap()
-
                 assertTrue(
                     "the first subscription attempt must begin without a post-start dispatcher hop",
                     fixture.receiverWasAttachedAtPostStartEmission,
                 )
-            } finally {
-                fixture.close()
             }
         }
 
     @Test
     fun subscriptionFailureIsBoundedAndTheSameRuntimeCanRecover() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    initiallyFailSubscriptions = true,
-                    receiverTimeoutMillis = 25L,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                initiallyFailSubscriptions = true,
+                receiverTimeoutMillis = 25L,
+            ).use { fixture ->
                 fixture.bootstrap()
-
                 assertTrue(fixture.appState.phase is AppPhase.Onboarding)
                 assertEquals(1, fixture.runtimeStartCalls.get())
                 assertTrue(fixture.subscriptionCalls.get() >= 1)
-
                 fixture.allowSubscriptions(recoveryTimeoutMillis = 2_000L)
                 fixture.ensureNotificationRuntimeStarted()
-
                 assertTrue(fixture.appState.phase is AppPhase.Onboarding)
                 assertEquals(1, fixture.runtimeStartCalls.get())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -620,15 +544,12 @@ class NotificationStartupOrderingTest {
                         bootstrap.join()
                         true
                     } ?: false
-
                 assertTrue("bootstrap must remain bounded while native subscription setup blocks", completedWithinBound)
                 assertTrue(fixture.appState.phase is AppPhase.Onboarding)
                 assertEquals(1, fixture.runtimeStartCalls.get())
                 assertEquals(1, fixture.subscriptionCalls.get())
-
                 fixture.allowSubscriptions(recoveryTimeoutMillis = 2_000L)
                 fixture.ensureNotificationRuntimeStarted()
-
                 assertTrue(fixture.appState.phase is AppPhase.Onboarding)
                 assertEquals(1, fixture.runtimeStartCalls.get())
                 assertEquals(1, fixture.subscriptionCalls.get())
@@ -642,51 +563,39 @@ class NotificationStartupOrderingTest {
     @Test
     fun cancelledBootstrapLeavesTheSharedListenerAndRuntimeReusable() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    initiallyBlockSubscriptions = true,
-                    receiverTimeoutMillis = 60_000L,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                initiallyBlockSubscriptions = true,
+                receiverTimeoutMillis = 60_000L,
+            ).use { fixture ->
                 val bootstrap =
                     async(start = CoroutineStart.UNDISPATCHED) {
                         fixture.bootstrap()
                     }
-
                 withTimeout(5_000L) {
                     while (fixture.subscriptionCalls.get() == 0) yield()
                 }
                 bootstrap.cancelAndJoin()
-
                 assertTrue(fixture.appState.phase is AppPhase.Bootstrapping)
                 assertEquals(1, fixture.runtimeStartCalls.get())
-
                 fixture.allowSubscriptions()
                 fixture.bootstrap()
-
                 assertTrue(fixture.appState.phase is AppPhase.Onboarding)
                 assertEquals(1, fixture.runtimeStartCalls.get())
                 assertEquals(1, fixture.subscriptionCalls.get())
-            } finally {
-                fixture.close()
             }
         }
 
     @Test
     fun repeatedStartupCallsReuseOneRuntimeAndReceiver() =
         runBlocking {
-            val fixture = NotificationBootstrapTestFixture(context)
-            try {
+            NotificationBootstrapTestFixture(context).use { fixture ->
                 fixture.bootstrap()
                 fixture.bootstrap()
                 fixture.ensureNotificationRuntimeStarted()
-
                 assertEquals(1, fixture.runtimeStartCalls.get())
                 assertEquals(1, fixture.subscriptionCalls.get())
                 assertTrue(fixture.appState.phase is AppPhase.Onboarding)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -694,17 +603,14 @@ class NotificationStartupOrderingTest {
     @Test
     fun backgroundRetryCannotReplaceAnActionableBootstrapFailureWithLoading() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    initiallyBlockRuntimeStartSynchronously = true,
-                    receiverTimeoutMillis = 5_000L,
-                    bootstrapActionableTimeoutMillis = 100L,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                initiallyBlockRuntimeStartSynchronously = true,
+                receiverTimeoutMillis = 5_000L,
+                bootstrapActionableTimeoutMillis = 100L,
+            ).use { fixture ->
                 fixture.bootstrap()
                 assertTrue(fixture.appState.phase is AppPhase.Failed)
-
                 val retry = async { runCatching { fixture.ensureNotificationRuntimeStarted() } }
                 var reclaimedLoading = false
                 while (!retry.isCompleted) {
@@ -712,11 +618,9 @@ class NotificationStartupOrderingTest {
                     yield()
                 }
                 retry.await()
-
                 assertFalse("background recovery must preserve the actionable failure", reclaimedLoading)
                 assertTrue(fixture.appState.phase is AppPhase.Failed)
                 assertEquals(1, fixture.runtimeStartCalls.get())
-
                 fixture.allowRuntimeStart()
                 // Releasing the native gate does not await process-owned bootstrap completion.
                 fixture.runWithMainLooperPumping {
@@ -725,32 +629,25 @@ class NotificationStartupOrderingTest {
                     }
                 }
                 fixture.ensureNotificationRuntimeStarted()
-
                 assertTrue(fixture.appState.phase is AppPhase.Onboarding)
                 assertEquals(1, fixture.runtimeStartCalls.get())
-            } finally {
-                fixture.close()
             }
         }
 
     @Test
     fun explicitRetryRestoresLoadingAndReusesTheInFlightBootstrapAttempt() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    initiallyBlockRuntimeStartSynchronously = true,
-                    bootstrapActionableTimeoutMillis = 100L,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                initiallyBlockRuntimeStartSynchronously = true,
+                bootstrapActionableTimeoutMillis = 100L,
+            ).use { fixture ->
                 fixture.bootstrap()
                 assertTrue(fixture.appState.phase is AppPhase.Failed)
-
                 val retry = async { fixture.retryBootstrap() }
                 withTimeout(1_000L) {
                     while (fixture.appState.phase !is AppPhase.Bootstrapping) yield()
                 }
-
                 assertEquals(1, fixture.runtimeStartCalls.get())
                 fixture.allowRuntimeStart()
                 retry.await()
@@ -763,8 +660,6 @@ class NotificationStartupOrderingTest {
                 }
                 assertTrue(fixture.appState.phase is AppPhase.Onboarding)
                 assertEquals(1, fixture.runtimeStartCalls.get())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -790,16 +685,7 @@ class NotificationStartupOrderingTest {
     private fun signingAccount(
         label: String,
         accountIdHex: String,
-    ): AccountSummaryFfi =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = accountIdHex,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    ): AccountSummaryFfi = stateBAccount(label, accountIdHex)
 
     /** Counts only successful synchronized notification write boundaries. */
     private suspend fun withNotificationWriteCount(block: suspend (AtomicInteger) -> Unit) {
@@ -842,8 +728,7 @@ class NotificationStartupOrderingTest {
             messageIdHex = fixtureIdentity,
             groupIdHex = fixtureIdentity,
             accounts = accounts,
-            // Only the sender's reads wait; the account-switch profile seed reads the signing account's own
-            // name during bootstrap and must not sit out the release latch.
+            // Only the sender's reads wait; the account's own name seed must not sit out the latch.
             onDisplayName = { call, _ ->
                 if (call > 0) releaseFirstRead.await(RACE_HANG_GUARD_MS, TimeUnit.MILLISECONDS)
                 "Alice"
@@ -920,13 +805,11 @@ class NotificationStartupOrderingTest {
                     .text
                     .toString(),
             )
-
             releaseFirstRead.countDown()
             awaitLatch(correctionBeforeWrite)
             invalidate(fixture)
             releaseCorrection.countDown()
             awaitLatch(correctionFinished)
-
             assertFalse("the correction must be released by the test, not by its hang guard", parkTimedOut.get())
             assertEquals(1, writes.get())
             assertEquals(
@@ -1007,10 +890,7 @@ class NotificationStartupOrderingTest {
     }
 
     private companion object {
-        /**
-         * Every race step waits on a barrier; this bound only stops a hung run. It is generous so a loaded CI
-         * runner cannot fail a correct interleaving (#4817).
-         */
+        /** Bounds only a hung run; every race step waits on a barrier (#4817). */
         const val RACE_HANG_GUARD_MS = 60_000L
     }
 }

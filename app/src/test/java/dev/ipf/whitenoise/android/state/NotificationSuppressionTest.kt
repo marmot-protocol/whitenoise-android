@@ -6,12 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Pins the lifecycle invariant behind issue #821: the active conversation may be
- * remembered across ordinary background/foreground, but task removal must clear
- * both halves so stale foreground-service process state cannot suppress a chat
- * after the UI is gone. Pure value-type tests, no Android context required.
- */
+/** #821: task removal clears the remembered active conversation; ordinary background/foreground keeps it. */
 class NotificationSuppressionTest {
     @Test
     fun foregroundWithOpenChatSuppressesThatChat() {
@@ -19,7 +14,6 @@ class NotificationSuppressionTest {
             NotificationSuppression()
                 .onForeground()
                 .onActiveConversation(groupIdHex = "group-a", accountRef = "account-a")
-
         assertTrue(state.inForeground)
         assertEquals("group-a", state.activeConversationGroupIdHex)
         assertEquals("account-a", state.activeConversationAccountRef)
@@ -34,9 +28,7 @@ class NotificationSuppressionTest {
                 .onActiveConversation(groupIdHex = "group-a", accountRef = "account-a")
                 .onBackground()
 
-        // The foreground half gates suppression while backgrounded, but the chat
-        // identity stays in memory so returning to the same mounted Activity can
-        // resume suppression without Compose re-running an unchanged effect.
+        // Backgrounding gates suppression but keeps the chat identity to resume on the same Activity.
         assertFalse(state.inForeground)
         assertEquals("group-a", state.activeConversationGroupIdHex)
         assertEquals("account-a", state.activeConversationAccountRef)
@@ -44,16 +36,13 @@ class NotificationSuppressionTest {
 
     @Test
     fun taskRemovedClearsEverythingEvenIfStopNeverRan() {
-        // Swipe-away from recents while a foreground service keeps the process
-        // alive: onStop may not have fired, so the active conversation could
-        // still be set when onTaskRemoved arrives.
+        // Swipe-away with a foreground service alive: onStop may not have run before onTaskRemoved.
         val state =
             NotificationSuppression(
                 inForeground = true,
                 activeConversationGroupIdHex = "group-a",
                 activeConversationAccountRef = "account-a",
             ).onTaskRemoved()
-
         assertFalse(state.inForeground)
         assertNull(state.activeConversationGroupIdHex)
         assertNull(state.activeConversationAccountRef)
@@ -67,8 +56,7 @@ class NotificationSuppressionTest {
                 .onActiveConversation(groupIdHex = "group-a", accountRef = "account-a")
                 .onActiveConversation(groupIdHex = null, accountRef = null)
 
-        // Returning to the chat list (still foreground) clears the active chat
-        // but stays foreground, matching the contrast case in the issue.
+        // Returning to the chat list clears the active chat but stays foreground.
         assertTrue(state.inForeground)
         assertNull(state.activeConversationGroupIdHex)
         assertNull(state.activeConversationAccountRef)
@@ -76,17 +64,13 @@ class NotificationSuppressionTest {
 
     @Test
     fun returningToForegroundResumesTheStillOpenChat() {
-        // After background → foreground, the still-mounted chat becomes visible
-        // again. Preserve its identity across the stop/start pair so foreground
-        // suppression resumes even if Compose does not re-run the unchanged
-        // DisposableEffect.
+        // Keep the chat identity across stop/start so suppression resumes without a re-run effect.
         val state =
             NotificationSuppression()
                 .onForeground()
                 .onActiveConversation(groupIdHex = "group-a", accountRef = "account-a")
                 .onBackground()
                 .onForeground()
-
         assertTrue(state.inForeground)
         assertEquals("group-a", state.activeConversationGroupIdHex)
         assertEquals("account-a", state.activeConversationAccountRef)

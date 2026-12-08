@@ -61,24 +61,19 @@ internal abstract class NotificationContentRetractionTestBase {
         timeline: () -> TimelinePageFfi,
         row: () -> ChatListRowFfi?,
     ) {
-        val fixture =
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = MESSAGE_ID,
-                emitStartupNotification = false,
-                onTimelineMessages = { _, _ -> timeline() },
-                onChatListRow = { _, _ -> row() },
-            )
-        try {
+        NotificationBootstrapTestFixture(
+            context = context,
+            groupIdHex = GROUP_ID,
+            messageIdHex = MESSAGE_ID,
+            emitStartupNotification = false,
+            onTimelineMessages = { _, _ -> timeline() },
+            onChatListRow = { _, _ -> row() },
+        ).use { fixture ->
             assertTrue(LocalNotificationPresenter(context).show(fixture.update, shortNpub = { "sender" }))
             assertTrue(cardActive())
-
             fixture.bootstrap()
             fixture.awaitRuntimeEventSubscription()
             awaitCardGone()
-        } finally {
-            fixture.close()
         }
     }
 
@@ -149,7 +144,6 @@ internal abstract class NotificationContentRetractionTestBase {
                 (texts + notification.extras.toString()).joinToString("|")
             }
 
-    /** One timeline row at [timelineAt]. */
     protected fun record(
         id: String,
         timelineAt: ULong,
@@ -170,13 +164,11 @@ internal abstract class NotificationContentRetractionTestBase {
             firstUnreadMessageIdHex = firstUnread,
         )
 
-    /** The platform notification manager. */
     protected fun manager(): NotificationManager = context.getSystemService(NotificationManager::class.java)
 
     /** Whether the fixture conversation's message card is in the tray. */
     protected fun cardActive() = manager().activeNotifications.any { it.tag == cardKey.tag && it.id == cardKey.id }
 
-    /** Pumps the main looper until the fixture card leaves the tray. */
     protected suspend fun awaitCardGone() {
         withTimeout(AWAIT_TIMEOUT_MS) {
             while (cardActive()) {
@@ -196,11 +188,7 @@ internal abstract class NotificationContentRetractionTestBase {
         }
     }
 
-    /**
-     * Runs [block] with the receipt and group-sync event streams' reopen backoff, reconciliation retry and read
-     * follow-up shortened to [millis] of real time, so a test that walks through a retry does not wait out
-     * production's seconds.
-     */
+    /** Runs [block] with receipt, group-sync and read follow-up delays shortened to [millis] of real time. */
     protected suspend fun <T> withShortReceiptLoopDelays(
         millis: Long = SHORT_RECEIPT_LOOP_DELAY_MS,
         block: suspend () -> T,

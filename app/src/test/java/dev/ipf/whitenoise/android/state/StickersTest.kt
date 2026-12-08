@@ -34,12 +34,10 @@ class StickersTest {
                     gate.await()
                     LoadedSticker("image", sticker(key.shortcode))
                 }, maxBytes = 1_000, sizeOf = { 1 })
-
             val first = async { cache.image(KEY) }
             val second = async { cache.image(KEY) }
             runCurrent()
             gate.complete(Unit)
-
             assertSame(first.await(), second.await())
             assertEquals("image", cache.cached(KEY)?.image)
             assertSame(first.await(), cache.image(KEY))
@@ -56,12 +54,10 @@ class StickersTest {
                     loads++
                     if (fail) error("offline") else LoadedSticker("image", sticker(key.shortcode))
                 }, maxBytes = 1_000, sizeOf = { 1 })
-
             assertNull(cache.image(KEY))
             assertTrue(cache.hasFailed(KEY))
             assertNull(cache.image(KEY))
             assertEquals(1, loads)
-
             fail = false
             assertEquals("image", cache.retry(KEY)?.image)
             assertFalse(cache.hasFailed(KEY))
@@ -77,13 +73,11 @@ class StickersTest {
                     gate.await()
                     LoadedSticker("image", sticker(key.shortcode))
                 }, maxBytes = 1_000, sizeOf = { 1 })
-
             val caller = async { cache.image(KEY) }
             runCurrent()
             caller.cancel()
             gate.complete(Unit)
             runCurrent()
-
             assertEquals("image", cache.cached(KEY)?.image)
         }
 
@@ -99,7 +93,6 @@ class StickersTest {
                     gate.await()
                     LoadedSticker("image", sticker(key.shortcode))
                 }, maxBytes = 1_000, sizeOf = { 1 })
-
             val caller = async { runCatching { cache.image(KEY) } }
             runCurrent()
             accountScope.cancel()
@@ -116,25 +109,15 @@ class StickersTest {
                 StickerAssetCache(backgroundScope, load = { key ->
                     LoadedSticker("image", sticker(key.shortcode))
                 }, maxBytes = 1_000, sizeOf = { 1 })
-
             cache.image(KEY)
             cache.trimMemory(PresentationMemoryTrim.EMPTY)
-
             assertNull(cache.cached(KEY))
         }
 
     @Test
     fun aFailedInstalledReadStillSettlesTheLibrary() =
         runTest {
-            val library =
-                StickerLibrary(
-                    packs = { _, _ -> error("offline") },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
-                    uninstallPack = { error("unused") },
-                )
-
+            val library = readLibrary(packs = { _, _ -> error("offline") })
             assertFalse(library.hasTriedInstalled)
             library.loadInstalledIfNeeded()
             assertTrue(library.hasTriedInstalled)
@@ -147,17 +130,11 @@ class StickersTest {
         runTest {
             var fail = true
             val library =
-                StickerLibrary(
+                readLibrary(
                     packs = { _, _ -> if (fail) error("offline") else listOf(pack("a", installed = true)) },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
-                    uninstallPack = { error("unused") },
                 )
-
             library.loadInstalledIfNeeded()
             assertTrue(library.installedReadFailed)
-
             fail = false
             library.reloadInstalled()
             assertFalse(library.installedReadFailed)
@@ -171,17 +148,12 @@ class StickersTest {
         runTest {
             var fail = false
             val library =
-                StickerLibrary(
+                readLibrary(
                     packs = { _, _ -> if (fail) error("offline") else listOf(pack("a", installed = true)) },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
                     uninstallPack = { fail = true },
                 )
-
             library.loadInstalledIfNeeded()
             assertTrue(library.isInstalled(coordinate("a")))
-
             library.uninstall(pack("a"))
             assertFalse(library.isInstalled(coordinate("a")))
             assertTrue(library.installedReadFailed)
@@ -194,7 +166,7 @@ class StickersTest {
             val staleRead = CompletableDeferred<Unit>()
             var reads = 0
             val library =
-                StickerLibrary(
+                readLibrary(
                     packs = { _, _ ->
                         reads++
                         if (reads == 2) {
@@ -206,18 +178,13 @@ class StickersTest {
                             emptyList()
                         }
                     },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
                     uninstallPack = {},
                 )
-
             library.loadInstalledIfNeeded()
             val stale = async { library.reloadInstalled() }
             runCurrent()
             library.uninstall(pack("a"))
             assertFalse(library.isInstalled(coordinate("a")))
-
             staleRead.complete(Unit)
             stale.await()
             assertFalse(library.isInstalled(coordinate("a")))
@@ -230,7 +197,7 @@ class StickersTest {
             val staleRead = CompletableDeferred<Unit>()
             var reads = 0
             val library =
-                StickerLibrary(
+                readLibrary(
                     packs = { _, _ ->
                         reads++
                         when (reads) {
@@ -242,18 +209,13 @@ class StickersTest {
                             else -> emptyList()
                         }
                     },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
                     uninstallPack = {},
                 )
-
             library.loadInstalledIfNeeded()
             val stale = async { library.reloadInstalled() }
             runCurrent()
             library.uninstall(pack("a"))
             assertFalse(library.installedReadFailed)
-
             staleRead.complete(Unit)
             stale.await()
             assertFalse(library.installedReadFailed)
@@ -267,7 +229,7 @@ class StickersTest {
             val olderRead = CompletableDeferred<Unit>()
             var reads = 0
             val library =
-                StickerLibrary(
+                readLibrary(
                     packs = { _, _ ->
                         if (++reads == 1) {
                             olderRead.await()
@@ -276,17 +238,12 @@ class StickersTest {
                             listOf(pack("a", installed = true))
                         }
                     },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
                     uninstallPack = {},
                 )
-
             val older = async { library.reloadInstalled() }
             runCurrent()
             library.reloadInstalled()
             assertTrue(library.isInstalled(coordinate("a")))
-
             olderRead.complete(Unit)
             older.await()
             assertFalse(library.installedReadFailed)
@@ -301,7 +258,7 @@ class StickersTest {
             val newerRead = CompletableDeferred<Unit>()
             var reads = 0
             val library =
-                StickerLibrary(
+                readLibrary(
                     packs = { _, _ ->
                         when (++reads) {
                             1 -> olderRead.await()
@@ -309,12 +266,8 @@ class StickersTest {
                         }
                         listOf(pack("a", installed = true))
                     },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
                     uninstallPack = {},
                 )
-
             val older = async { library.reloadInstalled() }
             runCurrent()
             val newer = async { library.reloadInstalled() }
@@ -333,14 +286,10 @@ class StickersTest {
     fun aFailedUninstallKeepsThePackInstalled() =
         runTest {
             val library =
-                StickerLibrary(
+                readLibrary(
                     packs = { _, _ -> listOf(pack("a", installed = true)) },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
                     uninstallPack = { error("storage") },
                 )
-
             library.loadInstalledIfNeeded()
             assertTrue(runCatching { library.uninstall(pack("a")) }.isFailure)
             assertTrue(library.isInstalled(coordinate("a")))
@@ -361,15 +310,12 @@ class StickersTest {
                     },
                     uninstallPack = { input -> installed.removeAll { it.coordinate == input } },
                 )
-
             library.loadInstalledIfNeeded()
             assertTrue(library.isInstalled(coordinate("a")))
             assertEquals(listOf(coordinate("b")), library.discover("").map { it.coordinate })
-
             library.install(pack("b"))
             assertTrue(library.isInstalled(coordinate("b")))
             assertEquals(emptyList<String>(), library.discover("").map { it.coordinate })
-
             library.uninstall(pack("a"))
             assertFalse(library.isInstalled(coordinate("a")))
         }
@@ -386,7 +332,6 @@ class StickersTest {
                     installPack = { error("unused") },
                     uninstallPack = { error("unused") },
                 )
-
             library.sync()
             library.sync()
             assertEquals(1, syncs)
@@ -411,7 +356,6 @@ class StickersTest {
                     },
                     uninstallPack = { error("unused") },
                 )
-
             library.install(library.lookUp(link))
             library.install(pack("browsed"))
             assertEquals(listOf(link, coordinate("browsed")), inputs)
@@ -430,7 +374,6 @@ class StickersTest {
                     uninstallPack = { error("unused") },
                     packShareLink = { coordinate -> link?.let { "$it?a=$coordinate" } },
                 )
-
             assertEquals("https://share?a=${coordinate("a")}", library("https://share").shareLink(pack("a")))
             assertEquals(null, library(null).shareLink(pack("a")))
         }
@@ -452,13 +395,11 @@ class StickersTest {
                     },
                     uninstallPack = { error("unused") },
                 )
-
             val offered = library.whiteNoisePacks()
             val links = WhiteNoiseStickerPacks.coordinates.map(WhiteNoiseStickerPacks::link)
             assertEquals(WhiteNoiseStickerPacks.coordinates, offered.map { it.coordinate })
             assertEquals(links, lookups)
             assertEquals(emptyList<String>(), installs)
-
             library.install(offered.first())
             assertEquals(links.take(1), installs)
         }
@@ -480,7 +421,6 @@ class StickersTest {
                     uninstallPack = { error("unused") },
                 )
             library.loadInstalledIfNeeded()
-
             assertEquals(emptyList<StickerPackFfi>(), library.whiteNoisePacks())
         }
 
@@ -499,6 +439,12 @@ class StickersTest {
             assertEquals(MarmotClient.bootstrapRelays, parameters.filter { it.first == "relay" }.map { it.second })
         }
     }
+
+    /** A library that reads packs; sync is a no-op and fetch or install must not run. */
+    private fun readLibrary(
+        packs: suspend (Boolean, String?) -> List<StickerPackFfi>,
+        uninstallPack: suspend (String) -> Unit = { error("unused") },
+    ) = StickerLibrary(packs, {}, { error("unused") }, { error("unused") }, uninstallPack)
 
     /** The pack coordinate a Sonar link names. */
     private fun linkedCoordinate(link: String): String {

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import org.junit.Assert.assertEquals
@@ -22,7 +23,6 @@ class RelayDefaultsRestoreCoverageTest {
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateRelayLists.kt")
                 .functionBody("restoreDefaultAccountRelays")
         val call = body.callArguments("publishRelayLists(").single()
-
         assertTrue(call, "whiteNoiseDefaultRelays(RelayListKind.Nip65)" in call)
         assertTrue(call, "whiteNoiseDefaultRelays(RelayListKind.Inbox)" in call)
         for (preserving in listOf("setAccountNip65Relays", "setAccountInboxRelays", "publishAccountRelays")) {
@@ -31,10 +31,7 @@ class RelayDefaultsRestoreCoverageTest {
         assertFalse("Restore must not read the projected defaults", projectedDefaults.containsMatchIn(body))
     }
 
-    /**
-     * Only the missing-list repair seeds a relay list from the projected `defaultRelays`, and #3818 owns that path.
-     * Any other relay-list write built from them fails here.
-     */
+    /** Only the missing-list repair (#3818) seeds a list from projected `defaultRelays`. */
     @Test
     fun onlyTheMissingListRepairSeedsAListFromProjectedDefaults() {
         val seeded =
@@ -51,14 +48,10 @@ class RelayDefaultsRestoreCoverageTest {
                             .map { (start, _) -> "${file.name}:${text.enclosingFunction(start)}" }
                     }
                 }.toList()
-
         assertEquals(listOf("AppStateRelayLists.kt:publishMissingAccountRelayKinds"), seeded)
     }
 
-    /**
-     * Only `whiteNoiseDefaultRelays` reads the NIP-65 constant, so sign-up, sign-in, recovery, onboarding and Restore
-     * all publish the same split, and changing it happens in one place.
-     */
+    /** Only `whiteNoiseDefaultRelays` reads the NIP-65 constant, so every path publishes the same split. */
     @Test
     fun onlyTheDefaultsReadTheNip65Constant() {
         val readers =
@@ -67,8 +60,14 @@ class RelayDefaultsRestoreCoverageTest {
                 .filter { it.isFile && it.extension == "kt" && "MarmotClient.accountRelays" in it.readText() }
                 .map { it.name }
                 .toList()
-
         assertEquals(listOf("WhiteNoiseDefaultRelays.kt"), readers)
+    }
+
+    /** NIP-65 gets the White Noise and general-purpose relays, and Inbox gets only the White Noise relays. */
+    @Test
+    fun eachListGetsTheSplitANewAccountPublishes() {
+        assertEquals(MarmotClient.accountRelays, whiteNoiseDefaultRelays(RelayListKind.Nip65))
+        assertEquals(MarmotClient.bootstrapRelays, whiteNoiseDefaultRelays(RelayListKind.Inbox))
     }
 
     private companion object {

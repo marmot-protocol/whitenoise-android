@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.CompromiseWarningReasonFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
@@ -26,7 +25,6 @@ class SignInAlertTierTest {
                 alertSignIn("rejected", state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE),
                 alertSignIn("mine"),
             )
-
         assertEquals(listOf("new"), signInsToReview(signIns, mine = setOf("mine")).map { it.slotIdHex })
     }
 
@@ -43,7 +41,6 @@ class SignInAlertTierTest {
     @Test
     fun timeNeverEscalates() {
         val old = alertSignIn("old").copy(appearedAt = 1u, lastSeenAt = 1u)
-
         assertEquals(SignInAlertTier.Review, signInAlertTier(signInsToReview(listOf(old), emptySet()), emptyList()))
     }
 
@@ -63,13 +60,10 @@ class SignInAlertTierTest {
     @Test
     fun aSignInIsAnnouncedOnce() {
         val first = plan(listOf(alertSignIn("a")))
-
         assertEquals(1, first.reviewCount)
         assertTrue(first.reviewAlerts)
         assertEquals(setOf("a"), first.announcedSignIns)
-
         val again = plan(listOf(alertSignIn("a")), announcedSignIns = first.announcedSignIns, shown = 1)
-
         assertNull(again.reviewCount)
         assertFalse(again.withdrawReview)
     }
@@ -78,7 +72,6 @@ class SignInAlertTierTest {
     @Test
     fun severalNewSignInsShareOneAlert() {
         val plan = plan(listOf(alertSignIn("a"), alertSignIn("b"), alertSignIn("c")))
-
         assertEquals(3, plan.reviewCount)
         assertTrue(plan.reviewAlerts)
     }
@@ -87,7 +80,6 @@ class SignInAlertTierTest {
     @Test
     fun aNewSignInBesideAnAnnouncedOneAlerts() {
         val plan = plan(listOf(alertSignIn("a"), alertSignIn("b")), announcedSignIns = setOf("a"), shown = 1)
-
         assertEquals(2, plan.reviewCount)
         assertTrue(plan.reviewAlerts)
     }
@@ -96,7 +88,6 @@ class SignInAlertTierTest {
     @Test
     fun aSmallerCountIsUpdatedQuietly() {
         val plan = plan(listOf(alertSignIn("b")), announcedSignIns = setOf("a", "b"), shown = 2)
-
         assertEquals(1, plan.reviewCount)
         assertFalse(plan.reviewAlerts)
     }
@@ -105,7 +96,6 @@ class SignInAlertTierTest {
     @Test
     fun nothingToReviewWithdraws() {
         val plan = plan(emptyList(), announcedSignIns = setOf("a"), shown = 1)
-
         assertNull(plan.reviewCount)
         assertTrue(plan.withdrawReview)
         assertEquals(setOf("a"), plan.announcedSignIns)
@@ -115,7 +105,6 @@ class SignInAlertTierTest {
     @Test
     fun aSignInMarkedMineIsNeverAnnounced() {
         val plan = plan(signInsToReview(listOf(alertSignIn("a")), mine = setOf("a")))
-
         assertNull(plan.reviewCount)
         assertTrue(plan.withdrawReview)
     }
@@ -126,10 +115,8 @@ class SignInAlertTierTest {
         val first = plan(emptyList(), warning = listOf(alertWarning("a")))
         assertTrue(first.postCompromise)
         assertFalse(first.withdrawCompromise)
-
         val again = plan(emptyList(), warning = listOf(alertWarning("a")), announcedWarning = first.announcedWarning)
         assertFalse(again.postCompromise)
-
         val more =
             plan(
                 emptyList(),
@@ -137,7 +124,6 @@ class SignInAlertTierTest {
                 announcedWarning = first.announcedWarning,
             )
         assertTrue(more.postCompromise)
-
         assertTrue(plan(emptyList(), announcedWarning = more.announcedWarning).withdrawCompromise)
     }
 
@@ -147,7 +133,6 @@ class SignInAlertTierTest {
         val first = alertWarning("a")
         val later = first.copy(occurredAt = 9u)
         val other = first.copy(reason = CompromiseWarningReasonFfi.FOREIGN_OWN_SLOT_KEY_PACKAGE)
-
         assertEquals(3, setOf(first, later, other).map(::compromiseWarningKey).toSet().size)
     }
 
@@ -164,18 +149,14 @@ class SignInAlertTierTest {
         externalSigning: Boolean = false,
         signedOut: Boolean = false,
         unlinked: Boolean = false,
-    ) = AccountSummaryFfi(
-        label = "account",
-        accountIdHex = "id",
+    ) = stateBAccount("account", "id").copy(
         localSigning = localSigning,
         externalSigning = externalSigning,
         signedOut = signedOut,
-        running = true,
         unlinked = unlinked,
     )
 }
 
-/** A new sign-in waiting for an answer in [slot]. */
 internal fun alertSignIn(
     slot: String,
     beforeThisDevice: Boolean = false,
@@ -193,7 +174,6 @@ internal fun alertSignIn(
     previouslyLinkedHere = false,
 )
 
-/** A rejected-sign-in warning item for [slot]. */
 internal fun alertWarning(slot: String) =
     CompromiseWarningItemFfi(
         reason = CompromiseWarningReasonFfi.REJECTED_SIGN_IN,

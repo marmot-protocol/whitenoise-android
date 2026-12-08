@@ -4,11 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * Sender labels announced by a notification. A device report on MarmotKit 0.10.0 showed a sender
- * introduced by their hexadecimal account key, so these pin the precedence: an account-scoped nickname,
- * then the sanitized profile name, and an identity never presented as if it were a name.
- */
+/** Sender label precedence: account nickname, then sanitized profile name; an identity never poses as a name. */
 class NotificationSenderLabelTest {
     /** An account-scoped nickname outranks the sender's own published profile name. */
     @Test
@@ -48,6 +44,33 @@ class NotificationSenderLabelTest {
     fun ordinaryNamesAreKept() {
         assertEquals("Nina", humanNotificationLabel(" Nina "))
         assertEquals("npub enthusiast", humanNotificationLabel("npub enthusiast"))
+    }
+
+    @Test
+    fun blankOrMissingNamesFallBackToTheProfileNameThenNull() {
+        assertEquals("Alice", notificationSenderNameOverride(contactNickname = "   ", localProfileName = "Alice"))
+        assertNull(notificationSenderNameOverride(contactNickname = "   ", localProfileName = "\t\n"))
+        assertNull(notificationSenderNameOverride(contactNickname = null, localProfileName = null))
+    }
+
+    @Test
+    fun authenticatedPayloadNameCanTemporarilyFillAColdProfileCache() {
+        assertEquals("Green Orca", notificationDisplayNameHint("  Green Orca  "))
+        assertEquals(
+            "Green Orca",
+            resolvedProfileDisplayName(profileDisplayName = null, notificationDisplayNameHint = "Green Orca"),
+        )
+        assertEquals(
+            "Alice",
+            resolvedProfileDisplayName(profileDisplayName = "Alice", notificationDisplayNameHint = "Green Orca"),
+        )
+    }
+
+    @Test
+    fun identityFallbacksNeverBecomeProfileHints() {
+        assertNull(notificationDisplayNameHint("npub1jc3ut4ehf7n0example"))
+        assertNull(notificationDisplayNameHint("npub1jc3ut...hsq6nt96"))
+        assertNull(notificationDisplayNameHint("a".repeat(64)))
     }
 
     private companion object {

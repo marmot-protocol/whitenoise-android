@@ -55,10 +55,7 @@ class LocalGroupDeleteAbandonmentTest {
             assertGlobalNotice(fixture, R.string.toast_chat_deleted_local)
         }
 
-    /**
-     * A second confirm that arrives while the first forget is still running, such as a double tap, submits nothing:
-     * the conversation's one mutation slot answers it false, so MDK forgets the reviewed chat exactly once.
-     */
+    /** A double-tap confirm during a running forget submits nothing, so MDK forgets the chat once. */
     @Test
     fun duplicateConfirmsWhileTheForgetRunsSubmitItOnce() =
         runTest {
@@ -120,10 +117,7 @@ class LocalGroupDeleteAbandonmentTest {
             assertEquals(AppText.Resource(R.string.toast_chat_deleted_local), fixture.state.transientNotice?.title)
         }
 
-    /**
-     * A failed forget restores the row with abandonment wording, and the notice's own Retry forgets exactly once
-     * and confirms the abandonment, never a local delete.
-     */
+    /** A failed forget restores the row; its notice's Retry forgets once and confirms abandonment. */
     @Test
     fun chatListAbandonmentFailureRestoresTheRowAndItsRetryForgetsOnceInAbandonmentWording() =
         runLocalGroupDeleteTest(controllers) {
@@ -163,10 +157,7 @@ class LocalGroupDeleteAbandonmentTest {
             assertEquals(AppText.Resource(R.string.toast_group_reset_done), fixture.state.transientNotice?.title)
         }
 
-    /**
-     * The chat-list bulk action's step abandons a reviewed chat through the same forget, with no handover to prepare
-     * and no departure. The batch dialog reports the outcome, so the step posts no per-chat success notice.
-     */
+    /** The bulk step abandons through the same forget with no handover or departure and posts no notice. */
     @Test
     fun bulkAbandonmentStepForgetsTheReviewedChatWithoutAnyDeparture() =
         runTest {
@@ -181,10 +172,7 @@ class LocalGroupDeleteAbandonmentTest {
             assertEquals("the batch dialog reports the outcome", null, fixture.state.transientNotice)
         }
 
-    /**
-     * Bulk Leave and delete on a direct chat still receiving, shaped as MDK presents it (a member row whose
-     * `canDeleteLocal` is false), forgets it so the next message cannot bring it back. A history-only delete would.
-     */
+    /** Bulk Leave and delete forgets a still-receiving direct chat so the next message cannot restore it. */
     @Test
     fun bulkLeaveAndDeleteOfAReceivingDirectChatForgetsIt() =
         runTest {
@@ -206,10 +194,7 @@ class LocalGroupDeleteAbandonmentTest {
             assertTrue(fixture.calls.none { it in DEPARTURE_MUTATIONS || it == "deleteGroupLocal" })
         }
 
-    /**
-     * A failed bulk step reports unfinished to the batch, which shows the reset wording and owns the one Retry, so the
-     * step posts no notice of its own whose Retry would bypass the batch's busy set. The row is restored.
-     */
+    /** A failed bulk step reports to the batch, which owns the one Retry; the row is restored. */
     @Test
     fun failedBulkAbandonmentStepLeavesReportingToTheBatch() =
         runTest {

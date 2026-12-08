@@ -91,10 +91,7 @@ class ReplyTargetPublicationCoverageTest {
                 "submitTaggedSticker",
             )
 
-        /**
-         * The App Review demo seeds its own conversation and replies only to messages it has already seen delivered,
-         * so its target is always an event id.
-         */
+        /** The App Review demo replies only to delivered messages, so its target is always an event id. */
         val PINNED_CALLS =
             listOf(
                 "createTaggedPoll <- state/PollConversationActions.kt#createPoll",

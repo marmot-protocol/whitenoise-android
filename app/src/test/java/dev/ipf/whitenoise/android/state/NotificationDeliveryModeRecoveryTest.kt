@@ -80,17 +80,15 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
     private fun assertFailedDisableClearBlocksPositiveWriter(fcm: Boolean) =
         runBlocking {
             val positive = AtomicInteger(0)
-            val fixture =
-                fixture(
-                    platform = RecordingNativePushFallbackPlatform(context),
-                    nativeEnabled = false,
-                    fcmAvailable = true,
-                    onSetNative = { account, enabled ->
-                        if (enabled) positive.incrementAndGet()
-                        settings(account, nativeEnabled = enabled)
-                    },
-                )
-            try {
+            fixture(
+                platform = RecordingNativePushFallbackPlatform(context),
+                nativeEnabled = false,
+                fcmAvailable = true,
+                onSetNative = { account, enabled ->
+                    if (enabled) positive.incrementAndGet()
+                    settings(account, nativeEnabled = enabled)
+                },
+            ).use { fixture ->
                 fixture.bootstrap()
                 val backing = context.getSharedPreferences("failed-disable-clear-$fcm", Context.MODE_PRIVATE)
                 backing.edit().clear().commit()
@@ -140,8 +138,6 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 assertTrue(fixture.upsertedPushRegistrations.isEmpty())
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertEquals(setOf(ACCOUNT_A, ACCOUNT_B), store.pendingDisables())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -150,19 +146,14 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
     fun rejectedLocalSelectionRestoresPreviousPreference() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context, startResults = ArrayDeque(listOf(false)))
-            val fixture = fixture(platform = platform, nativeEnabled = false)
-            try {
+            fixture(platform = platform, nativeEnabled = false).use { fixture ->
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(settings(ACCOUNT_A, nativeEnabled = true))
-
                 assertFalse(fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Local))
-
                 assertFalse(BackgroundConnectionPreferences.isEnabled(context))
                 assertFalse(fixture.appState.backgroundConnectionEnabled)
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertEquals(1, platform.stops.get())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -171,21 +162,16 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
     fun cancelledLocalSelectionRestoresPreviousPreference() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform = platform, nativeEnabled = false)
-            try {
+            fixture(platform = platform, nativeEnabled = false).use { fixture ->
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(settings(ACCOUNT_A, nativeEnabled = true))
                 val result = async { fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Local) }
                 awaitStart(fixture, platform)
-
                 result.cancelAndJoin()
-
                 assertFalse(BackgroundConnectionPreferences.isEnabled(context))
                 assertFalse(fixture.appState.backgroundConnectionEnabled)
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertEquals(1, platform.stops.get())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -219,11 +205,9 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 fixture.runWithMainLooperPumping {
                     withTimeout(5_000L) { while (disabling.count > 0L) yield() }
                 }
-
                 result.cancel()
                 releaseDisable.countDown()
                 fixture.runWithMainLooperPumping { result.join().also { acknowledgement.join() } }
-
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertTrue(fixture.appState.backgroundConnectionEnabled)
@@ -262,11 +246,9 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 fixture.runWithMainLooperPumping {
                     withTimeout(5_000L) { while (cleanupStarted.count > 0L) yield() }
                 }
-
                 result.cancel()
                 releaseCleanup.countDown()
                 fixture.runWithMainLooperPumping { result.join().also { acknowledgement.join() } }
-
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertEquals(0, platform.stops.get())
@@ -288,13 +270,11 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                         if (clearCalls.incrementAndGet() == 2) throw IOException("second cleanup unavailable")
                     },
                 )
-            val fixture =
-                fixture(
-                    platform = platform,
-                    nativeEnabled = false,
-                    accounts = listOf(account(ACCOUNT_A), account(ACCOUNT_B)),
-                )
-            try {
+            fixture(
+                platform = platform,
+                nativeEnabled = false,
+                accounts = listOf(account(ACCOUNT_A), account(ACCOUNT_B)),
+            ).use { fixture ->
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(settings(ACCOUNT_A, nativeEnabled = true))
                 fixture.replaceNotificationSettings(settings(ACCOUNT_B, nativeEnabled = true))
@@ -303,14 +283,11 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 val acknowledgement =
                     fixture.beginNativePushFallbackRuntimeAcknowledgement(platform.starts.last())
                         ?: error("Local service acknowledgement was not accepted")
-
                 assertFalse(fixture.runWithMainLooperPumping { result.await().also { acknowledgement.join() } })
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue(fixture.notificationSettings(ACCOUNT_B).nativePushEnabled)
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertEquals(0, platform.stops.get())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -325,7 +302,6 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 fixture.bootstrap()
                 awaitStart(fixture, platform)
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.last())
-
                 fixture.runWithMainLooperPumping {
                     withTimeout(2_000L) {
                         while (!fixture.appState.backgroundConnectionEnabled) yield()
@@ -350,14 +326,9 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                     accounts = listOf(account(ACCOUNT_A), account(ACCOUNT_B)),
                 )
             try {
-                fixture.replaceNotificationSettings(
-                    settings(ACCOUNT_A, localEnabled = false, nativeEnabled = false),
-                )
-                fixture.replaceNotificationSettings(
-                    settings(ACCOUNT_B, localEnabled = false, nativeEnabled = false),
-                )
+                fixture.replaceNotificationSettings(settings(ACCOUNT_A, localEnabled = false, nativeEnabled = false))
+                fixture.replaceNotificationSettings(settings(ACCOUNT_B, localEnabled = false, nativeEnabled = false))
                 fixture.appState.setAppInForeground(true)
-
                 fixture.bootstrap()
                 awaitStart(fixture, platform)
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.last())
@@ -379,13 +350,9 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
             val platform = RecordingNativePushFallbackPlatform(context)
             val fixture = fixture(platform = platform, nativeEnabled = true)
             try {
-                fixture.replaceNotificationSettings(
-                    settings(ACCOUNT_A, localEnabled = false, nativeEnabled = true),
-                )
+                fixture.replaceNotificationSettings(settings(ACCOUNT_A, localEnabled = false, nativeEnabled = true))
                 fixture.appState.setAppInForeground(true)
-
                 fixture.bootstrap()
-
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled)
                 awaitStart(fixture, platform)
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.last())
@@ -438,7 +405,6 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 }
                 startupReadMayFinish.countDown()
                 bootstrap.await()
-
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals(ACCOUNT_A, fixture.appState.activeAccountRef)
             } finally {
@@ -463,7 +429,6 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 fixture.appState.setAppInForeground(true)
                 awaitStart(fixture, platform)
                 fixture.acknowledgeNativePushFallbackRuntime(platform.starts.last())
-
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled)
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
@@ -479,18 +444,11 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, true)
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform = platform, nativeEnabled = false)
-            try {
+            fixture(platform = platform, nativeEnabled = false).use { fixture ->
                 fixture.bootstrap()
-                fixture.replaceNotificationSettings(
-                    settings(ACCOUNT_A, localEnabled = false, nativeEnabled = false),
-                )
-
+                fixture.replaceNotificationSettings(settings(ACCOUNT_A, localEnabled = false, nativeEnabled = false))
                 assertTrue(fixture.runOnMainLooperPumping { fixture.appState.setActiveAccount(ACCOUNT_A) })
-
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -499,23 +457,18 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
     fun explicitModeSelectionEnablesRenderingAfterOptOut() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture =
-                fixture(
-                    platform = platform,
-                    nativeEnabled = false,
-                    initialLocalEnabled = false,
-                    fcmAvailable = true,
-                )
-            try {
+            fixture(
+                platform = platform,
+                nativeEnabled = false,
+                initialLocalEnabled = false,
+                fcmAvailable = true,
+            ).use { fixture ->
                 fixture.bootstrap()
                 PushTokenStore.create(context).setToken("test-token")
-
                 assertTrue(fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm))
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled)
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertEquals(listOf(ACCOUNT_A), fixture.upsertedPushRegistrations)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -531,14 +484,12 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 fixture.appState.refreshLocalNotificationSettings()
                 PushTokenStore.create(context).recordPendingClear(ACCOUNT_A)
                 shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-
                 fixture.appState.setAppInForeground(true)
                 fixture.runWithMainLooperPumping {
                     withTimeout(2_000L) {
                         while (fixture.clearedPushRegistrations.isEmpty()) yield()
                     }
                 }
-
                 assertFalse(fixture.appState.localNotificationPermissionGranted)
                 assertTrue(platform.starts.isEmpty())
                 assertFalse(BackgroundConnectionPreferences.isEnabled(context))
@@ -555,20 +506,15 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
     fun activationPermissionRegrantPreservesRenderingOptOut() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform = platform, nativeEnabled = false)
-            try {
+            fixture(platform = platform, nativeEnabled = false).use { fixture ->
                 fixture.bootstrap()
-                fixture.replaceNotificationSettings(
-                    settings(ACCOUNT_A, localEnabled = false, nativeEnabled = true),
-                )
+                fixture.replaceNotificationSettings(settings(ACCOUNT_A, localEnabled = false, nativeEnabled = true))
                 shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-
                 assertTrue(fixture.runOnMainLooperPumping { fixture.appState.setActiveAccount(ACCOUNT_A) })
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled)
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue(platform.starts.isEmpty())
                 assertFalse(BackgroundConnectionPreferences.isEnabled(context))
-
                 shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
                 assertTrue(fixture.runOnMainLooperPumping { fixture.appState.setActiveAccount(ACCOUNT_A) })
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled)
@@ -579,11 +525,8 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                         while (fixture.notificationSettings(ACCOUNT_A).nativePushEnabled) yield()
                     }
                 }
-
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -609,7 +552,6 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 val acknowledgement =
                     fixture.beginNativePushFallbackRuntimeAcknowledgement(platform.starts.last())
                         ?: error("Local service acknowledgement was not accepted")
-
                 assertTrue(
                     fixture.runWithMainLooperPumping {
                         result.await().also { acknowledgement.join() }
@@ -629,16 +571,14 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
     fun partialLocalCutoverKeepsPersistentDeliveryEstablished() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture =
-                fixture(
-                    platform = platform,
-                    nativeEnabled = false,
-                    accounts = listOf(account(ACCOUNT_A), account(ACCOUNT_B)),
-                    onSetNative = { accountRef, enabled ->
-                        settings(accountRef, nativeEnabled = if (accountRef == ACCOUNT_B && !enabled) true else enabled)
-                    },
-                )
-            try {
+            fixture(
+                platform = platform,
+                nativeEnabled = false,
+                accounts = listOf(account(ACCOUNT_A), account(ACCOUNT_B)),
+                onSetNative = { accountRef, enabled ->
+                    settings(accountRef, nativeEnabled = if (accountRef == ACCOUNT_B && !enabled) true else enabled)
+                },
+            ).use { fixture ->
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(settings(ACCOUNT_A, nativeEnabled = true))
                 fixture.replaceNotificationSettings(settings(ACCOUNT_B, nativeEnabled = true))
@@ -647,7 +587,6 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 val acknowledgement =
                     fixture.beginNativePushFallbackRuntimeAcknowledgement(platform.starts.last())
                         ?: error("Local service acknowledgement was not accepted")
-
                 assertFalse(
                     fixture.runWithMainLooperPumping {
                         result.await().also { acknowledgement.join() }
@@ -656,8 +595,6 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue(fixture.notificationSettings(ACCOUNT_B).nativePushEnabled)
-            } finally {
-                fixture.close()
             }
         }
 

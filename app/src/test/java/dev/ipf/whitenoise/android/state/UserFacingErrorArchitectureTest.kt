@@ -24,7 +24,6 @@ class UserFacingErrorArchitectureTest {
                         "${file.relativeTo(sourceRoot)}:$line"
                     }
                 }.toList()
-
         assertTrue("Raw Throwable detail reached a UI sink:\n${violations.joinToString("\n")}", violations.isEmpty())
     }
 
@@ -44,7 +43,6 @@ class UserFacingErrorArchitectureTest {
                         "${file.relativeTo(sourceRoot)}:$line"
                     }
                 }.toList()
-
         assertTrue(
             "A system failure discarded its cause before requesting diagnostic Copy:\n" +
                 violations.joinToString("\n"),
@@ -59,10 +57,7 @@ class UserFacingErrorArchitectureTest {
             try {
                 prepareImage()
             } catch (_: Exception) {
-                appState.present(
-                    R.string.toast_couldnt_prepare_image,
-                    copyable = true,
-                )
+                appState.present(R.string.toast_couldnt_prepare_image, copyable = true)
             }
             """.trimIndent()
         val validation =
@@ -92,11 +87,7 @@ class UserFacingErrorArchitectureTest {
             try {
                 prepareImage()
             } catch (error: Exception) {
-                appState.presentFailure(
-                    R.string.toast_couldnt_prepare_image,
-                    "GROUP_IMAGE_PREPARE",
-                    error,
-                )
+                appState.presentFailure(R.string.toast_couldnt_prepare_image, "GROUP_IMAGE_PREPARE", error)
             }
             """.trimIndent()
         assertTrue(discardedCauseWithLegacyCopyLines(unsafe).isNotEmpty())
@@ -124,7 +115,6 @@ class UserFacingErrorArchitectureTest {
                     .resolve(context),
             )
             """.trimIndent()
-
         assertTrue(rawThrowableUiSinkLines(unsafe).isNotEmpty())
         assertFalse(rawThrowableUiSinkLines(safe).isNotEmpty())
     }
@@ -163,8 +153,7 @@ class UserFacingErrorArchitectureTest {
             )
         return systemCatch
             .findAll(source)
-            // No installed activity is an expected platform capability result,
-            // not a system failure with useful diagnostics.
+            // No installed activity is an expected capability result, not a system failure.
             .filterNot { it.groupValues[1].endsWith("ActivityNotFoundException") }
             .flatMap { catchMatch ->
                 val openBrace = source.indexOf('{', catchMatch.range.first)

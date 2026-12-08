@@ -1,20 +1,14 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupSystemPreviewNames
 import dev.ipf.whitenoise.android.core.MediaPreviewFallback
 import dev.ipf.whitenoise.android.core.MessageTextCopy
@@ -24,12 +18,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * Covers every arm of [ChatListItem.projectedPreviewText] — the chat row's
- * one-line preview. The special-kind arms encode real regressions: kind-1009
- * edits must not replace the preview with the edit payload, kind-1210 group
- * system rows must never leak their raw JSON content (issue #577).
- */
+/** Covers every [ChatListItem.projectedPreviewText] arm; edits and system rows must not leak payloads (#577). */
 class ProjectedPreviewTextTest {
     private val copy = MessageTextCopy.Default
 
@@ -38,7 +27,6 @@ class ProjectedPreviewTextTest {
         val single = item(preview = attachmentPreview(ChatListAttachmentKindFfi.PHOTO, count = 1u))
         val album = item(preview = attachmentPreview(ChatListAttachmentKindFfi.PHOTO, count = 3u))
         val mixed = item(preview = attachmentPreview(ChatListAttachmentKindFfi.MIXED, count = 2u))
-
         assertEquals(copy.mediaPhoto, single.projectedPreviewText(copy))
         assertEquals("${copy.mediaPhoto} (3)", album.projectedPreviewText(copy))
         assertEquals("${copy.mediaAlbum} (2)", mixed.projectedPreviewText(copy))
@@ -48,7 +36,6 @@ class ProjectedPreviewTextTest {
     fun captionStillBeatsTheProjectedAttachmentLabel() {
         val item =
             item(preview = attachmentPreview(ChatListAttachmentKindFfi.PHOTO, count = 1u, plaintext = "look at this"))
-
         assertEquals("look at this", item.projectedPreviewText(copy))
     }
 
@@ -61,6 +48,14 @@ class ProjectedPreviewTextTest {
     }
 
     @Test
+    fun messageStatusIndicatorTracksPendingConfirmedAndFailedStates() {
+        assertEquals(OutgoingMessageIndicator.Sending, MessageStatus.Pending.outgoingIndicator())
+        assertEquals(OutgoingMessageIndicator.Sent, MessageStatus.Sent.outgoingIndicator())
+        assertEquals(OutgoingMessageIndicator.Sent, MessageStatus.Received.outgoingIndicator())
+        assertEquals(OutgoingMessageIndicator.Failed, MessageStatus.Failed.outgoingIndicator())
+    }
+
+    @Test
     fun projectedDeliveryIndicatorSkipsDeletedLastMessages() {
         val delivered =
             item(preview = preview(plaintext = "x", deliveryState = ChatListMessageDeliveryStateFfi.DELIVERED))
@@ -69,7 +64,6 @@ class ProjectedPreviewTextTest {
                 preview =
                     preview(plaintext = "x", deleted = true, deliveryState = ChatListMessageDeliveryStateFfi.DELIVERED),
             )
-
         assertEquals(OutgoingMessageIndicator.Sent, delivered.projectedDeliveryIndicator())
         assertNull(deletedRow.projectedDeliveryIndicator())
     }
@@ -78,7 +72,6 @@ class ProjectedPreviewTextTest {
     @Test
     fun aLastMessageFromAnotherOwnDeviceGetsTheSentTick() {
         val fromOtherDevice = item(preview = preview(plaintext = "x"))
-
         assertEquals(OutgoingMessageIndicator.Sent, fromOtherDevice.projectedDeliveryIndicator("SENDER"))
         assertNull(fromOtherDevice.projectedDeliveryIndicator("someone-else"))
         assertNull(fromOtherDevice.projectedDeliveryIndicator())
@@ -88,7 +81,6 @@ class ProjectedPreviewTextTest {
     @Test
     fun aDeletedLastMessageFromAnotherOwnDeviceShowsNoTick() {
         val deleted = item(preview = preview(plaintext = "x", deleted = true))
-
         assertNull(deleted.projectedDeliveryIndicator("sender"))
     }
 
@@ -96,7 +88,6 @@ class ProjectedPreviewTextTest {
     fun projectedAttachmentKindSkipsTheLocalMediaResolve() {
         val projected = row("group-a", attachmentPreview(ChatListAttachmentKindFfi.PHOTO, count = 1u))
         val unprojected = row("group-a", preview(plaintext = ""))
-
         assertNull(chatRowNeedsMediaKindResolve(projected))
         assertEquals("preview-message", chatRowNeedsMediaKindResolve(unprojected))
     }
@@ -104,14 +95,12 @@ class ProjectedPreviewTextTest {
     @Test
     fun liveChatBodyRendersVerbatim() {
         val item = item(preview = preview(plaintext = "hello *world*"))
-
         assertEquals("hello *world*", item.projectedPreviewText(copy))
     }
 
     @Test
     fun deletedLastMessageShowsDeletedCopy() {
         val item = item(preview = preview(plaintext = "gone", deleted = true))
-
         assertEquals(copy.deleted, item.projectedPreviewText(copy))
     }
 
@@ -122,14 +111,12 @@ class ProjectedPreviewTextTest {
                 preview = preview(plaintext = "edited body payload", kind = 1009uL),
                 latest = latest(plaintext = "original body"),
             )
-
         assertEquals("original body", item.projectedPreviewText(copy))
     }
 
     @Test
     fun editRowWithoutALatestRecordFallsBackToEmptyCopy() {
         val item = item(preview = preview(plaintext = "edited body payload", kind = 1009uL))
-
         assertEquals("nothing here", item.projectedPreviewText(copy, empty = "nothing here"))
     }
 
@@ -137,9 +124,7 @@ class ProjectedPreviewTextTest {
     fun groupSystemRowNeverLeaksRawJsonIntoThePreview() {
         val rawJson = """{"type":"avatar_changed","actor":"deadbeef"}"""
         val item = item(preview = preview(plaintext = rawJson, kind = 1210uL))
-
         val text = item.projectedPreviewText(copy)
-
         assertFalse("raw kind-1210 JSON must not surface", text.contains("{"))
         // An unparseable payload resolves to the localized fallback copy.
         assertEquals(copy.groupSystem.fallback, text)
@@ -148,7 +133,6 @@ class ProjectedPreviewTextTest {
     @Test
     fun blankBodyOnAGenericKindFallsBackToMessageCopy() {
         val item = item(preview = preview(plaintext = "   ", kind = 9uL))
-
         assertEquals(copy.message, item.projectedPreviewText(copy))
     }
 
@@ -158,12 +142,8 @@ class ProjectedPreviewTextTest {
             item(
                 preview = preview(plaintext = "", kind = 9uL),
                 latest =
-                    latest(
-                        plaintext = "",
-                        tags = listOf(MessageTagFfi(listOf("imeta", "m image/png"))),
-                    ),
+                    latest(plaintext = "", tags = listOf(MessageTagFfi(listOf("imeta", "m image/png")))),
             )
-
         assertEquals(copy.mediaPhoto, item.projectedPreviewText(copy))
     }
 
@@ -174,7 +154,6 @@ class ProjectedPreviewTextTest {
                 preview = preview(plaintext = "", kind = 9uL),
                 resolvedMediaPreviewFallback = MediaPreviewFallback(kind = ReplyMediaKind.Video),
             )
-
         assertEquals(copy.mediaVideo, item.projectedPreviewText(copy))
     }
 
@@ -185,7 +164,6 @@ class ProjectedPreviewTextTest {
                 preview = preview(plaintext = "", kind = 9uL),
                 resolvedMediaPreviewFallback = MediaPreviewFallback(filename = "442929.jpg", kind = ReplyMediaKind.Photo),
             )
-
         assertEquals(copy.mediaPhoto, item.projectedPreviewText(copy))
     }
 
@@ -196,7 +174,6 @@ class ProjectedPreviewTextTest {
                 preview = preview(plaintext = "", kind = 9uL),
                 resolvedMediaPreviewFallback = MediaPreviewFallback(filename = "voice-2459ms.m4a", kind = ReplyMediaKind.Voice),
             )
-
         assertEquals(copy.mediaVoice, item.projectedPreviewText(copy))
     }
 
@@ -207,7 +184,6 @@ class ProjectedPreviewTextTest {
                 preview = preview(plaintext = "", kind = 9uL),
                 resolvedMediaPreviewFallback = MediaPreviewFallback(filename = "invoice.pdf", kind = ReplyMediaKind.Document),
             )
-
         assertEquals("invoice.pdf", item.projectedPreviewText(copy))
     }
 
@@ -218,21 +194,18 @@ class ProjectedPreviewTextTest {
                 preview = preview(plaintext = "", kind = 9uL),
                 resolvedMediaPreviewFallback = MediaPreviewFallback(kind = ReplyMediaKind.None),
             )
-
         assertEquals(copy.mediaAttachment, item.projectedPreviewText(copy))
     }
 
     @Test
     fun withoutAProjectionThePreviewComesFromTheLatestRecord() {
         val item = item(preview = null, latest = latest(plaintext = "from latest"))
-
         assertEquals("from latest", item.projectedPreviewText(copy))
     }
 
     @Test
     fun withoutProjectionOrLatestThePreviewIsTheEmptyPlaceholder() {
         val item = item(preview = null, latest = null)
-
         assertEquals("No messages yet", item.projectedPreviewText(copy))
         assertEquals("custom empty", item.projectedPreviewText(copy, empty = "custom empty"))
     }
@@ -241,7 +214,6 @@ class ProjectedPreviewTextTest {
     @Test
     fun membershipPreviewNamesTheAffectedSubjectNotTheActor() {
         val item = membershipItem(membershipEvent("member_removed"))
-
         assertEquals("Bob was removed", item.projectedPreviewText(copy, groupSystemNames = previewNames()))
     }
 
@@ -257,7 +229,6 @@ class ProjectedPreviewTextTest {
     @Test
     fun selfSubjectUsesTheSelfForm() {
         val names = previewNames(self = SUBJECT)
-
         assertEquals("You were added", membershipPreview("member_added", names))
         assertEquals("You were removed", membershipPreview("member_removed", names))
     }
@@ -268,7 +239,6 @@ class ProjectedPreviewTextTest {
         val npubOnly = previewNames(resolve = { SHORT_NPUB })
         val prepared = membershipItem(membershipEvent("member_added", subjectDisplayName = "Bobby"))
         val unprepared = membershipItem(membershipEvent("member_added", subjectDisplayName = null))
-
         assertEquals("Bobby was added", prepared.projectedPreviewText(copy, groupSystemNames = npubOnly))
         assertEquals("$SHORT_NPUB was added", unprepared.projectedPreviewText(copy, groupSystemNames = npubOnly))
     }
@@ -279,7 +249,6 @@ class ProjectedPreviewTextTest {
         var loaded: String? = null
         val names = previewNames(resolve = { loaded ?: SHORT_NPUB })
         val item = membershipItem(membershipEvent("member_added", subjectDisplayName = null))
-
         assertEquals("$SHORT_NPUB was added", item.projectedPreviewText(copy, groupSystemNames = names))
         loaded = "Bob"
         assertEquals("Bob was added", item.projectedPreviewText(copy, groupSystemNames = names))
@@ -295,9 +264,7 @@ class ProjectedPreviewTextTest {
                 "Bob"
             })
         val event = membershipEvent("member_removed").copy(provenance = GroupSystemEventProvenanceFfi.MEMBER_AUTHORED)
-
         val text = membershipItem(event).projectedPreviewText(copy, groupSystemNames = names)
-
         assertEquals(copy.groupSystem.fallback, text)
         assertEquals(emptyList<String>(), asked)
     }
@@ -306,7 +273,6 @@ class ProjectedPreviewTextTest {
     @Test
     fun withoutNamesThePreviewStaysNameFree() {
         val item = membershipItem(membershipEvent("member_removed"))
-
         assertEquals("Someone was removed", item.projectedPreviewText(copy))
     }
 
@@ -375,9 +341,7 @@ class ProjectedPreviewTextTest {
         attachmentCount: UInt = 0u,
         deliveryState: ChatListMessageDeliveryStateFfi = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
         groupSystem: GroupSystemEventFfi? = null,
-    ) = ChatListMessagePreviewFfi(
-        retentionSeconds = null,
-        retentionExpiresAt = null,
+    ) = stateBChatPreview().copy(
         messageIdHex = "preview-message",
         sender = "sender",
         senderDisplayName = "Sender",
@@ -386,112 +350,52 @@ class ProjectedPreviewTextTest {
         kind = kind,
         timelineAt = 10uL,
         deleted = deleted,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
         attachmentKind = attachmentKind,
         attachmentCount = attachmentCount,
         groupSystem = groupSystem,
         deliveryState = deliveryState,
-        sticker = null,
     )
 
     /** Builds the latest received message record with the given text and tags. */
     private fun latest(
         plaintext: String,
         tags: List<MessageTagFfi> = emptyList(),
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = stateBMessageRecord().copy(
         messageIdHex = "latest-message",
         direction = "received",
         groupIdHex = "group-a",
         sender = "sender",
         plaintext = plaintext,
         contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-        kind = 9uL,
         tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
         recordedAt = 5uL,
         receivedAt = 5uL,
-        sticker = null,
     )
 
     private fun row(
         groupId: String,
         preview: ChatListMessagePreviewFfi,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = stateBChatRow().copy(
         groupIdHex = groupId,
-        archived = false,
-        pendingConfirmation = false,
         title = "Group $groupId",
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
         lastMessage = preview,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
         updatedAt = 10uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
-        conversationKind = ChatConversationKindFfi.UNKNOWN,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
         lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     private fun group(id: String) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
+        stateBGroupRecord().copy(
             groupIdHex = id,
             protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
             endpoint = "endpoint-$id",
-            name = "",
-            description = "",
-            admins = emptyList(),
             relays = emptyList(),
             nostrGroupIdHex = "nostr-$id",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
+        stateBEncryptedMedia().copy(
             version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
             defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
         )
 

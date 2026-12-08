@@ -50,7 +50,7 @@ class RetainedAttachmentReadTest {
         appState =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext<Context>(),
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(StateBNoDrafts),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = ACCOUNT,
@@ -81,9 +81,7 @@ class RetainedAttachmentReadTest {
     fun materializationRunsOffTheMainThread() =
         runTest(dispatcher) {
             val plaintext = RecordingPlaintext(BYTES)
-
             val result = appState.readRetainedAttachmentBytes(ACCOUNT) { plaintext }
-
             assertArrayEquals(BYTES, result)
             assertNotNull("the plaintext was never read", plaintext.copiedOn)
             val mainThread = Looper.getMainLooper().thread
@@ -98,10 +96,8 @@ class RetainedAttachmentReadTest {
             val plaintext = ParkedPlaintext(BYTES)
             val read = async { appState.readRetainedAttachmentBytes(ACCOUNT) { plaintext } }
             plaintext.reading.await()
-
             appState.switchMediaSessionForTest(OTHER_ACCOUNT)
             plaintext.release()
-
             assertNull("old-account bytes were returned after the account changed", read.await())
             assertTrue("the rejected plaintext was not released", plaintext.closed)
         }
@@ -113,10 +109,8 @@ class RetainedAttachmentReadTest {
             val plaintext = ParkedPlaintext(BYTES)
             val read = async { appState.readRetainedAttachmentBytes(ACCOUNT) { plaintext } }
             plaintext.reading.await()
-
             appState.switchMediaSessionForTest(null)
             plaintext.release()
-
             assertEquals(ACCOUNT, appState.activeAccountRef)
             assertNull("bytes were returned across a media session reset", read.await())
             assertTrue(plaintext.closed)
@@ -127,13 +121,11 @@ class RetainedAttachmentReadTest {
     fun accountSwitchDuringTheOpenRejectsTheBytes() =
         runTest(dispatcher) {
             val plaintext = RecordingPlaintext(BYTES)
-
             val result =
                 appState.readRetainedAttachmentBytes(ACCOUNT) {
                     appState.switchMediaSessionForTest(OTHER_ACCOUNT)
                     plaintext
                 }
-
             assertNull(result)
             assertTrue(plaintext.closed)
         }
@@ -143,13 +135,11 @@ class RetainedAttachmentReadTest {
     fun staleAccountNeverOpensTheNativeSource() =
         runTest(dispatcher) {
             var opened = false
-
             val result =
                 appState.readRetainedAttachmentBytes(OTHER_ACCOUNT) {
                     opened = true
                     RecordingPlaintext(BYTES)
                 }
-
             assertNull(result)
             assertFalse("a stale account opened the retained source", opened)
         }
@@ -167,12 +157,10 @@ class RetainedAttachmentReadTest {
     fun anOversizedRetainedAssetIsRejectedBeforeItIsRead() =
         runTest(dispatcher) {
             val plaintext = UnreadablePlaintext(size = SMALL_BUDGET_BYTES + 1)
-
             val failure =
                 runCatching {
                     appState.readRetainedAttachmentBytes(ACCOUNT, maxBytes = SMALL_BUDGET_BYTES) { plaintext }
                 }.exceptionOrNull()
-
             assertTrue(
                 "expected a typed too-large failure, got $failure",
                 failure is AttachmentTooLargeToPresentException,
@@ -190,14 +178,12 @@ class RetainedAttachmentReadTest {
             val rejected = runCatching { appState.readRetainedAttachmentBytes(ACCOUNT) { over } }.exceptionOrNull()
             assertTrue(rejected is AttachmentTooLargeToPresentException)
             assertTrue(over.closed)
-
             val exact =
                 File.createTempFile("retained-exact", ".lease").also { file ->
                     RandomAccessFile(file, "rw").use { it.setLength(ATTACHMENT_PRESENTATION_MAX_BYTES) }
                 }
             val bytes =
                 appState.readRetainedAttachmentBytes(ACCOUNT) { AttachmentPlaintext.Lease(DiskByteCacheLease(exact)) }
-
             assertEquals(ATTACHMENT_PRESENTATION_MAX_BYTES, bytes?.size?.toLong())
             assertFalse("the lease was not released after the read", exact.exists())
         }
@@ -209,10 +195,8 @@ class RetainedAttachmentReadTest {
             val plaintext = ParkedPlaintext(BYTES)
             val read = async { appState.readRetainedAttachmentBytes(ACCOUNT) { plaintext } }
             plaintext.reading.await()
-
             read.cancel()
             plaintext.release()
-
             val outcome = runCatching { read.await() }.exceptionOrNull()
             assertTrue("a cancelled read must complete cancelled, got $outcome", outcome is CancellationException)
             assertFalse("the cancelled copy still wrote its bytes", plaintext.completed)
@@ -243,7 +227,6 @@ class RetainedAttachmentReadTest {
         /** Runs after the thread is noted and before the bytes are written. */
         protected open fun beforeWrite() = Unit
 
-        /** Notes that the lease was released. */
         override fun close() {
             closed = true
         }
@@ -280,20 +263,9 @@ class RetainedAttachmentReadTest {
             error("an oversized plaintext must be rejected before it is read")
         }
 
-        /** Notes that the lease was released. */
         override fun close() {
             closed = true
         }
-    }
-
-    /** Persists nothing, so the state never touches the real draft store. */
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

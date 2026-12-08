@@ -16,10 +16,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * MDK refuses group changes, advisorily, while the group may have moved past this device or its last change has not
- * reached every relay (#3289). The user decides once per caution; continuing acknowledges and retries.
- */
+/** #3289: MDK refuses changes while catching up or undelivered; the user decides once per caution. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GroupChangeAdmissionTest {
     private val asked = mutableListOf<GroupChangeCaution>()
@@ -31,7 +28,6 @@ class GroupChangeAdmissionTest {
     fun catchingUpRefusalIsAcknowledgedAndRetriedWhenTheUserContinues() =
         runTest {
             val attempts = scripted(MarmotKitException.GroupCatchingUp(GROUP))
-
             assertEquals("done", admit(proceed = true, attempts))
             assertEquals(listOf(GroupChangeCaution.CatchingUp), asked)
             assertEquals(listOf(GroupChangeCaution.CatchingUp), acknowledged)
@@ -44,7 +40,6 @@ class GroupChangeAdmissionTest {
         runTest {
             val attempts =
                 scripted(MarmotKitException.GroupCatchingUp(GROUP), MarmotKitException.GroupCommitUndelivered(GROUP))
-
             assertEquals("done", admit(proceed = true, attempts))
             val both = listOf(GroupChangeCaution.CatchingUp, GroupChangeCaution.Undelivered)
             assertEquals(both, asked)
@@ -57,9 +52,7 @@ class GroupChangeAdmissionTest {
     fun waitingAcknowledgesNothingAndEndsQuietly() =
         runTest {
             val attempts = scripted(MarmotKitException.GroupCommitUndelivered(GROUP))
-
             val failure = runCatching { admit(proceed = false, attempts) }.exceptionOrNull()
-
             assertTrue("$failure", failure is GroupChangeDeclinedException)
             assertTrue(
                 "a flow with a committed earlier step needs the refusal the user waited on",
@@ -77,9 +70,7 @@ class GroupChangeAdmissionTest {
         runTest {
             val second = MarmotKitException.GroupCatchingUp(GROUP)
             val attempts = scripted(MarmotKitException.GroupCatchingUp(GROUP), second)
-
             val failure = runCatching { admit(proceed = true, attempts) }.exceptionOrNull()
-
             assertSame(second, failure)
             assertEquals(listOf(GroupChangeCaution.CatchingUp), asked)
             assertEquals(2, attempts.count)
@@ -90,9 +81,7 @@ class GroupChangeAdmissionTest {
     fun aHiddenCautionIsAskedBeforeAnythingIsAcknowledged() =
         runTest {
             val attempts = scripted(MarmotKitException.GroupCatchingUp(GROUP))
-
             val failure = runCatching { admitHiding(listOf(GroupChangeAnswer.Wait), attempts) }.exceptionOrNull()
-
             assertTrue("$failure", failure is GroupChangeDeclinedException)
             assertEquals(listOf(listOf(GroupChangeCaution.CatchingUp, GroupChangeCaution.Undelivered)), sessions)
             assertTrue("consent was spent before every question was answered", acknowledged.isEmpty())
@@ -104,7 +93,6 @@ class GroupChangeAdmissionTest {
     fun continuingPastAHiddenCautionAcknowledgesBothBeforeOneRetry() =
         runTest {
             val attempts = scripted(MarmotKitException.GroupCatchingUp(GROUP))
-
             assertEquals("done", admitHiding(listOf(GroupChangeAnswer.Continue), attempts))
             val both = listOf(GroupChangeCaution.CatchingUp, GroupChangeCaution.Undelivered)
             assertEquals(listOf(both), sessions)
@@ -118,7 +106,6 @@ class GroupChangeAdmissionTest {
         runTest {
             val attempts = scripted(MarmotKitException.GroupCatchingUp(GROUP))
             var reads = 0
-
             val failure =
                 runCatching {
                     admitHiding(listOf(GroupChangeAnswer.Continue, GroupChangeAnswer.Wait), attempts) {
@@ -126,7 +113,6 @@ class GroupChangeAdmissionTest {
                         if (reads > 1) listOf(GroupChangeCaution.Undelivered) else emptyList()
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is GroupChangeDeclinedException)
             val oneAtATime = listOf(listOf(GroupChangeCaution.CatchingUp), listOf(GroupChangeCaution.Undelivered))
             assertEquals(oneAtATime, sessions)
@@ -140,7 +126,6 @@ class GroupChangeAdmissionTest {
         runTest {
             val attempts = scripted(MarmotKitException.GroupCatchingUp(GROUP))
             var wanted = true
-
             val failure =
                 runCatching {
                     admitGroupChange(
@@ -153,7 +138,6 @@ class GroupChangeAdmissionTest {
                         change = { attempts.attempt() },
                     )
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is GroupChangeDeclinedException)
             assertTrue(acknowledged.isEmpty())
             assertEquals(1, attempts.count)
@@ -165,7 +149,6 @@ class GroupChangeAdmissionTest {
         runTest {
             val attempts = scripted(MarmotKitException.GroupCatchingUp(GROUP))
             val admitted = mutableListOf<Boolean>()
-
             admitGroupChange(
                 ask = { GroupChangeAnswer.Continue },
                 acknowledge = { acknowledged += it },
@@ -174,7 +157,6 @@ class GroupChangeAdmissionTest {
                     attempts.attempt()
                 },
             )
-
             assertEquals(listOf(false, true), admitted)
             assertEquals("the marker leaked out of the retry", false, isAdmittedGroupChange())
         }
@@ -185,7 +167,6 @@ class GroupChangeAdmissionTest {
         runTest {
             val refusal = MarmotKitException.GroupCatchingUp(GROUP)
             val attempts = scripted(refusal)
-
             val failure =
                 runCatching {
                     admitGroupChange(
@@ -194,7 +175,6 @@ class GroupChangeAdmissionTest {
                         change = { attempts.attempt() },
                     )
                 }.exceptionOrNull()
-
             assertSame(refusal, failure)
             assertTrue(acknowledged.isEmpty())
             assertEquals(1, attempts.count)
@@ -217,11 +197,9 @@ class GroupChangeAdmissionTest {
                         change = { attempts.attempt() },
                     )
                 }
-
             run.cancel()
             acknowledging.complete(Unit)
             runCatching { run.await() }
-
             assertEquals(listOf(GroupChangeCaution.CatchingUp), acknowledged)
             assertEquals("the acknowledgement was left for some later change", 2, attempts.count)
         }
@@ -232,7 +210,6 @@ class GroupChangeAdmissionTest {
         runTest {
             val other = MarmotKitException.NotGroupAdmin(GROUP)
             val attempts = scripted(other)
-
             assertSame(other, runCatching { admit(proceed = true, attempts) }.exceptionOrNull())
             assertTrue(asked.isEmpty())
             assertEquals(1, attempts.count)
@@ -265,7 +242,6 @@ class GroupChangeAdmissionTest {
             question.answer(proceed = false)
             assertTrue(answered.await())
             assertNull(confirmations.pending)
-
             val abandoned =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     confirmations.ask(GroupChangeCaution.Undelivered, invite = false, TARGET)
@@ -288,7 +264,6 @@ class GroupChangeAdmissionTest {
                 async(start = CoroutineStart.UNDISPATCHED) {
                     confirmations.ask(GroupChangeCaution.CatchingUp, invite = false, other)
                 }
-
             checkNotNull(confirmations.pending).answer(proceed = true)
             runCurrent()
             val next = checkNotNull(confirmations.pending)
@@ -297,7 +272,6 @@ class GroupChangeAdmissionTest {
             runCurrent()
             assertEquals(other, confirmations.pending?.target)
             checkNotNull(confirmations.pending).answer(proceed = true)
-
             assertEquals(false, first.await())
             assertEquals(true, second.await())
         }
@@ -308,7 +282,6 @@ class GroupChangeAdmissionTest {
         val invite = groupChangeConfirmationText(GroupChangeCaution.CatchingUp, invite = true)
         val other = groupChangeConfirmationText(GroupChangeCaution.CatchingUp, invite = false)
         val undelivered = groupChangeConfirmationText(GroupChangeCaution.Undelivered, invite = true)
-
         assertEquals(R.string.group_change_catching_up_invite_message, invite.second)
         assertEquals(R.string.group_change_invite_anyway, invite.third)
         assertEquals(R.string.group_change_catching_up_message, other.second)
@@ -321,7 +294,6 @@ class GroupChangeAdmissionTest {
     fun aLastingRefusalGetsItsOwnUndeliveredWording() {
         val refused = groupChangeConfirmationText(GroupChangeCaution.Undelivered, invite = false, refused = true)
         val catchingUp = groupChangeConfirmationText(GroupChangeCaution.CatchingUp, invite = false, refused = true)
-
         assertEquals(R.string.group_change_refused_title, refused.first)
         assertEquals(R.string.group_change_refused_message, refused.second)
         assertEquals(R.string.group_change_continue_anyway, refused.third)
@@ -361,10 +333,7 @@ class GroupChangeAdmissionTest {
             change = { attempts.attempt() },
         )
 
-    /**
-     * Runs the admission loop where [hidden] reports the cautions behind each one, by default an undelivered refusal
-     * behind catching up, answering each question session with the next of [answers].
-     */
+    /** Runs admission where [hidden] reports each caution's hidden ones, answering sessions with [answers]. */
     private suspend fun admitHiding(
         answers: List<GroupChangeAnswer>,
         attempts: Scripted,

@@ -45,9 +45,7 @@ class ReplyTargetForSendTest {
             val pending = record(PENDING_ID)
             controller.replyingTo = pending
             var accepted = false
-
             controller.send("Reply", onAccepted = { accepted = true })
-
             assertEquals(emptyList<String>(), recorder.sendCalls())
             assertFalse(accepted)
             assertSame(pending, controller.replyingTo)
@@ -65,17 +63,12 @@ class ReplyTargetForSendTest {
             val controller = controller(appState(recorder.engine), customEmojiReader = { emptyList() })
             controller.replyingTo = record(PENDING_ID)
             controller.timeline = listOf(localSend(record(MESSAGE_ID), MessageStatus.Sent))
-
             controller.send("Reply")
-
             val (_, args) = recorder.calls.single { it.first == "replyToMessageWithClientToken" }
             assertEquals(listOf(TARGET_REF, GROUP_ID, MESSAGE_ID, "Reply"), args.take(4))
         }
 
-    /**
-     * A text MDK accepted before its row was projected still shows the client token on that row. The reply
-     * takes the event id from the acceptance map, and polls and stickers are offered for it.
-     */
+    /** A reply to a text accepted before projection takes the event id from the acceptance map. */
     @Test
     fun replyToATextAcceptedBeforeProjectionPublishesItsEventId() =
         runTest {
@@ -87,10 +80,8 @@ class ReplyTargetForSendTest {
             controller.timeline = listOf(localSend(record(PENDING_ID), MessageStatus.Pending))
             controller.acceptedPendingTextOptimisticIds[MESSAGE_ID] = PENDING_ID
             controller.replyingTo = record(PENDING_ID)
-
             assertTrue(controller.replyAllowsTaggedSend())
             controller.send("Reply")
-
             val (_, args) = recorder.calls.single { it.first == "replyToMessageWithClientToken" }
             assertEquals(listOf(TARGET_REF, GROUP_ID, MESSAGE_ID, "Reply"), args.take(4))
         }
@@ -105,9 +96,7 @@ class ReplyTargetForSendTest {
             controller.timeline = listOf(localSend(record(PENDING_ID), MessageStatus.Pending))
             val pending = record(PENDING_ID)
             controller.replyingTo = pending
-
             assertNull(controller.queueAttachments(listOf(photo()), caption = null))
-
             assertEquals(emptyList<String>(), recorder.sendCalls())
             assertSame(pending, controller.replyingTo)
             assertEquals(AppText.Resource(R.string.reply_target_not_sent), state.toast?.title)
@@ -125,9 +114,7 @@ class ReplyTargetForSendTest {
             val controller = controller(state)
             controller.replyingTo = record(PENDING_ID)
             controller.timeline = listOf(localSend(record(MESSAGE_ID), MessageStatus.Sent))
-
             val queued = controller.queueAttachments(listOf(photo()), caption = null)
-
             assertNotNull(queued)
             val (_, staged) = recorder.calls.single { it.first == "saveMessageDraftIfRevision" }
             assertEquals(MESSAGE_ID, staged[3])
@@ -157,7 +144,6 @@ class ReplyTargetForSendTest {
             val state = appState(recorder.engine, activeAccountRef = TARGET_REF)
             val controller = controller(state)
             controller.replyingTo = record(MESSAGE_ID)
-
             val queued =
                 controller.queueAttachments(
                     listOf(PendingAttachment(byteArrayOf(1, 2), "audio/mp4", "voice.m4a")),
@@ -165,25 +151,18 @@ class ReplyTargetForSendTest {
                     canQueue = current::get,
                     beforeQueue = { error("revoked source must not retire") },
                 )
-
             assertNull(queued)
             val (_, rollback) = recorder.calls.single { it.first == "clearMessageDraftIfRevision" }
             assertSame(staged, rollback[1])
             assertTrue(controller.timeline.isEmpty())
         }
 
-    /**
-     * Records every native call, without the trailing coroutine continuation, and answers the [answered] ones
-     * with [answer]. Any other call fails, like the background profile reads the app makes on its own.
-     */
+    /** Records every native call and answers the [answered] ones with [answer]; others fail. */
     private class NativeRecorder(
         private vararg val answered: String,
         private val answer: (List<Any?>) -> Any? = { error("unanswered") },
     ) {
-        /**
-         * Every call so far. Background reads land on MarmotKit's IO threads while a test reads this list, so it
-         * is copy-on-write and each read iterates a stable snapshot — a plain list throws mid-iteration.
-         */
+        /** Copy-on-write because background reads land on MarmotKit's IO threads during test reads. */
         val calls = CopyOnWriteArrayList<Pair<String, List<Any?>>>()
         val engine =
             native { name, args ->
@@ -217,22 +196,14 @@ class ReplyTargetForSendTest {
 
         /** A received chat message with [id], the shape the composer keeps as its reply selection. */
         fun record(id: String) =
-            AppMessageRecordFfi(
+            stateBMessageRecord().copy(
                 messageIdHex = id,
-                invalidated = false,
                 direction = "received",
                 groupIdHex = GROUP_ID,
                 sender = "f6".repeat(32),
                 plaintext = "Original",
                 contentTokens = EMPTY_MARKDOWN,
-                kind = 9uL,
-                tags = emptyList(),
                 sourceEpoch = 1uL,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
             )
 
         /** A row of the user's own send started under [PENDING_ID], now showing [record] in [status]. */

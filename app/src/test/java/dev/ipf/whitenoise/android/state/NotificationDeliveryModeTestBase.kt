@@ -5,7 +5,6 @@ import android.content.Context
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.PushRegistrationShareOutcomeFfi
-import dev.ipf.marmotkit.PushRegistrationShareStatusFfi
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
@@ -114,14 +113,7 @@ internal abstract class NotificationDeliveryModeTestBase {
     ) = NotificationSettingsFfi(ref, "$ref-id", localEnabled, nativeEnabled)
 
     /** Successful zero-group cleanup result for held registration-clear boundaries. */
-    protected fun completedPushRegistrationClear() =
-        PushRegistrationShareOutcomeFfi(
-            status = PushRegistrationShareStatusFfi.COMPLETE,
-            attemptedGroups = 0u,
-            succeededGroups = 0u,
-            failedGroups = 0u,
-            pendingGroups = 0u,
-        )
+    protected fun completedPushRegistrationClear() = stateBShareOutcome()
 
     protected companion object {
         const val ACCOUNT_A = "account-a"

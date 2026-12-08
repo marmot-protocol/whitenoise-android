@@ -3,16 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.applyChatListSearchAndFilter
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -27,10 +18,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 
-/**
- * A committed group rename reaches every chat-list projection immediately, without waiting for the
- * group-state subscription and without letting a stale snapshot undo it (#2696).
- */
+/** #2696: a committed rename reaches every chat-list projection at once and no stale snapshot undoes it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class GroupRenameChatListProjectionTest {
@@ -41,9 +29,7 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             val chats = seededChats(appState)
             val conversation = conversationController(appState)
-
             assertTrue(conversation.updateGroupProfile(NEW_NAME, "described"))
-
             assertEquals(NEW_NAME, conversation.group.name)
             assertEquals(NEW_NAME, conversation.title())
             flushChatListRecompute()
@@ -55,9 +41,7 @@ class GroupRenameChatListProjectionTest {
                 listOf(item.id),
                 applyChatListSearchAndFilter(chats.items, "Saturday", appState, GroupTitleCopy.Default).map { it.id },
             )
-            assertTrue(
-                applyChatListSearchAndFilter(chats.items, OLD_NAME, appState, GroupTitleCopy.Default).isEmpty(),
-            )
+            assertTrue(applyChatListSearchAndFilter(chats.items, OLD_NAME, appState, GroupTitleCopy.Default).isEmpty())
             chats.onCleared()
         }
 
@@ -71,28 +55,21 @@ class GroupRenameChatListProjectionTest {
                 conversationController(appState, description = "old details") { _, _, name, description ->
                     sent += name to description
                 }
-
             assertTrue(conversation.updateGroupProfile(" $OLD_NAME ", "   "))
-
             assertEquals(listOf<Pair<String?, String?>>(null to ""), sent)
             assertEquals("", conversation.group.description)
             assertEquals(OLD_NAME, conversation.group.name)
         }
 
-    /**
-     * A snapshot from before the clear, still in flight when it succeeds, cannot restore the old
-     * description, while a genuinely newer description still wins.
-     */
+    /** A pre-clear snapshot in flight cannot restore the cleared description; a newer description still wins. */
     @Test
     fun staleSnapshotCannotRestoreAClearedDescription() =
         runBlocking {
             val appState = testAppState()
             val conversation = conversationController(appState, description = "old details")
-
             assertTrue(conversation.updateGroupProfile(OLD_NAME, ""))
             conversation.applyGroupStateForTest(group(name = OLD_NAME).copy(description = "old details"))
             assertEquals("", conversation.group.description)
-
             conversation.applyGroupStateForTest(group(name = OLD_NAME).copy(description = "newer details"))
             assertEquals("newer details", conversation.group.description)
         }
@@ -105,9 +82,7 @@ class GroupRenameChatListProjectionTest {
             val sent = mutableListOf<Pair<String?, String?>>()
             val conversation =
                 conversationController(appState) { _, _, name, description -> sent += name to description }
-
             assertTrue(conversation.updateGroupProfile(NEW_NAME, ""))
-
             assertEquals(listOf<Pair<String?, String?>>(NEW_NAME to null), sent)
         }
 
@@ -121,18 +96,13 @@ class GroupRenameChatListProjectionTest {
                 conversationController(appState, description = "old details") { _, _, name, description ->
                     sent += name to description
                 }
-
             assertTrue(conversation.updateGroupProfile("", ""))
-
             assertEquals(listOf<Pair<String?, String?>>("" to ""), sent)
             assertEquals("", conversation.group.name)
             assertEquals("", conversation.group.description)
         }
 
-    /**
-     * A description another admin set while the editor was open is left alone by a rename, because
-     * the change check uses the values the editor opened with.
-     */
+    /** A rename leaves a description another admin changed while the editor was open. */
     @Test
     fun renameKeepsADescriptionChangedWhileTheEditorWasOpen() =
         runBlocking {
@@ -142,11 +112,7 @@ class GroupRenameChatListProjectionTest {
                 conversationController(appState, description = "set by another admin") { _, _, name, description ->
                     sent += name to description
                 }
-
-            assertTrue(
-                conversation.updateGroupProfile(NEW_NAME, "", openedName = OLD_NAME, openedDescription = ""),
-            )
-
+            assertTrue(conversation.updateGroupProfile(NEW_NAME, "", openedName = OLD_NAME, openedDescription = ""))
             assertEquals(listOf<Pair<String?, String?>>(NEW_NAME to null), sent)
             assertEquals("set by another admin", conversation.group.description)
         }
@@ -158,9 +124,7 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             var calls = 0
             val conversation = conversationController(appState, description = "same") { _, _, _, _ -> calls += 1 }
-
             assertTrue(conversation.updateGroupProfile(OLD_NAME, "same"))
-
             assertEquals(0, calls)
         }
 
@@ -173,7 +137,6 @@ class GroupRenameChatListProjectionTest {
             val conversation = conversationController(appState)
             assertTrue(conversation.updateGroupProfile(NEW_NAME, ""))
             flushChatListRecompute()
-
             val folderScoped =
                 applyChatListSearchAndFilter(
                     source = chats.items,
@@ -183,7 +146,6 @@ class GroupRenameChatListProjectionTest {
                     folderChatIds = setOf(GROUP_ID.lowercase()),
                 )
             assertEquals(NEW_NAME, chatListItemDisplayTitle(folderScoped.single(), appState, GroupTitleCopy.Default))
-
             chats.applyChatListRow(row(groupName = NEW_NAME).copy(archived = true))
             flushChatListRecompute()
             assertEquals(
@@ -201,16 +163,11 @@ class GroupRenameChatListProjectionTest {
             val chats = seededChats(appState)
             val conversation = conversationController(appState)
             assertTrue(conversation.updateGroupProfile(NEW_NAME, ""))
-
             chats.applyChatListRow(row(groupName = OLD_NAME))
             conversation.applyGroupStateForTest(group(name = OLD_NAME))
             flushChatListRecompute()
-
             assertEquals(NEW_NAME, conversation.group.name)
-            assertEquals(
-                NEW_NAME,
-                chatListItemDisplayTitle(chats.items.single(), appState, GroupTitleCopy.Default),
-            )
+            assertEquals(NEW_NAME, chatListItemDisplayTitle(chats.items.single(), appState, GroupTitleCopy.Default))
             chats.onCleared()
         }
 
@@ -222,16 +179,11 @@ class GroupRenameChatListProjectionTest {
             val chats = seededChats(appState)
             val conversation = conversationController(appState)
             assertTrue(conversation.updateGroupProfile(NEW_NAME, ""))
-
             chats.applyChatListRow(row(groupName = REMOTE_NAME))
             conversation.applyGroupStateForTest(group(name = REMOTE_NAME))
             flushChatListRecompute()
-
             assertEquals(REMOTE_NAME, conversation.group.name)
-            assertEquals(
-                REMOTE_NAME,
-                chatListItemDisplayTitle(chats.items.single(), appState, GroupTitleCopy.Default),
-            )
+            assertEquals(REMOTE_NAME, chatListItemDisplayTitle(chats.items.single(), appState, GroupTitleCopy.Default))
             chats.onCleared()
         }
 
@@ -242,15 +194,10 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             val chats = seededChats(appState)
             val conversation = conversationController(appState) { _, _, _, _ -> error("rejected") }
-
             assertFalse(conversation.updateGroupProfile(NEW_NAME, ""))
             flushChatListRecompute()
-
             assertEquals(OLD_NAME, conversation.group.name)
-            assertEquals(
-                OLD_NAME,
-                chatListItemDisplayTitle(chats.items.single(), appState, GroupTitleCopy.Default),
-            )
+            assertEquals(OLD_NAME, chatListItemDisplayTitle(chats.items.single(), appState, GroupTitleCopy.Default))
             chats.onCleared()
         }
 
@@ -261,11 +208,9 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             val chats = seededChats(appState)
             val conversation = conversationController(appState)
-
             assertTrue(conversation.updateGroupProfile("", ""))
             chats.applyChatListRow(row(groupName = OLD_NAME))
             flushChatListRecompute()
-
             assertClearedEverywhere(chats, appState)
             chats.onCleared()
         }
@@ -277,11 +222,9 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             val chats = seededChats(appState)
             val conversation = conversationController(appState)
-
             chats.foldGroupRecordForTest(group(name = ""))
             assertTrue(conversation.updateGroupProfile("", ""))
             flushChatListRecompute()
-
             assertClearedEverywhere(chats, appState)
             chats.onCleared()
         }
@@ -293,11 +236,9 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             val chats = seededChats(appState)
             val conversation = conversationController(appState)
-
             assertTrue(conversation.updateGroupProfile("", ""))
             chats.foldGroupRecordForTest(group(name = OLD_NAME))
             flushChatListRecompute()
-
             assertClearedEverywhere(chats, appState)
             chats.onCleared()
         }
@@ -309,20 +250,15 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             val chats = seededChats(appState)
             val conversation = conversationController(appState)
-
             assertTrue(conversation.updateGroupProfile("", ""))
             chats.applyChatListRow(row(groupName = ""))
             chats.foldGroupRecordForTest(group(name = OLD_NAME))
             flushChatListRecompute()
-
             assertClearedEverywhere(chats, appState)
             chats.onCleared()
         }
 
-    /**
-     * The conversation and chat-list subscriptions may both deliver the clear while the commit is in
-     * flight; the cleared name is still fenced against a later pre-clear group record.
-     */
+    /** A clear delivered during the commit still fences a later pre-clear group record. */
     @Test
     fun clearDeliveredDuringTheCommitIsStillFenced() =
         runBlocking {
@@ -335,11 +271,9 @@ class GroupRenameChatListProjectionTest {
                     chats.applyChatListRow(row(groupName = ""))
                     chats.foldGroupRecordForTest(group(name = ""))
                 }
-
             assertTrue(conversation.updateGroupProfile("", ""))
             chats.foldGroupRecordForTest(group(name = OLD_NAME))
             flushChatListRecompute()
-
             assertClearedEverywhere(chats, appState)
             chats.onCleared()
         }
@@ -351,14 +285,12 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             val chats = seededChats(appState)
             val conversation = conversationController(appState)
-
             assertTrue(conversation.updateGroupProfile("", ""))
             chats.applyChatListRow(row(groupName = ""))
             chats.foldGroupRecordForTest(group(name = ""))
             chats.foldGroupRecordForTest(group(name = OLD_NAME))
             chats.applyChatListRow(row(groupName = OLD_NAME))
             flushChatListRecompute()
-
             val item = chats.items.single()
             assertEquals(OLD_NAME, item.group.name)
             chats.onCleared()
@@ -371,13 +303,11 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             val chats = seededChats(appState)
             val conversation = conversationController(appState)
-
             assertTrue(conversation.updateGroupProfile("", ""))
             chats.applyChatListRow(row(groupName = ""))
             chats.foldGroupRecordForTest(group(name = NEW_NAME))
             chats.foldGroupRecordForTest(group(name = OLD_NAME))
             flushChatListRecompute()
-
             val item = chats.items.single()
             assertEquals(OLD_NAME, item.group.name)
             chats.onCleared()
@@ -394,12 +324,10 @@ class GroupRenameChatListProjectionTest {
                 conversationController(appState) { _, _, _, _ ->
                     conversation.applyGroupStateForTest(group(name = ""))
                 }
-
             assertTrue(conversation.updateGroupProfile(OLD_NAME, "described"))
             chats.applyChatListRow(row(groupName = ""))
             chats.applyChatListRow(row(groupName = OLD_NAME))
             flushChatListRecompute()
-
             val item = chats.items.single()
             assertEquals(OLD_NAME, item.group.name)
             chats.onCleared()
@@ -416,9 +344,7 @@ class GroupRenameChatListProjectionTest {
                     description = "Weekly plans",
                     updater = { _, _, _, _ -> error("rejected") },
                 )
-
             assertFalse(conversation.updateGroupProfile(OLD_NAME, ""))
-
             assertEquals("Weekly plans", conversation.group.description)
         }
 
@@ -429,10 +355,8 @@ class GroupRenameChatListProjectionTest {
             val appState = testAppState()
             val otherAccountChats = seededChats(appState, accountRef = OTHER_ACCOUNT_REF)
             val conversation = conversationController(appState)
-
             assertTrue(conversation.updateGroupProfile(NEW_NAME, ""))
             flushChatListRecompute()
-
             assertEquals(
                 OLD_NAME,
                 chatListItemDisplayTitle(otherAccountChats.items.single(), appState, GroupTitleCopy.Default),
@@ -449,12 +373,8 @@ class GroupRenameChatListProjectionTest {
             val conversation = conversationController(appState)
             assertTrue(conversation.updateGroupProfile(NEW_NAME, ""))
             chats.onCleared()
-
             val restarted = seededChats(appState, groupName = NEW_NAME)
-            assertEquals(
-                NEW_NAME,
-                chatListItemDisplayTitle(restarted.items.single(), appState, GroupTitleCopy.Default),
-            )
+            assertEquals(NEW_NAME, chatListItemDisplayTitle(restarted.items.single(), appState, GroupTitleCopy.Default))
             restarted.onCleared()
         }
 
@@ -510,126 +430,38 @@ class GroupRenameChatListProjectionTest {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
-            draftStore = DraftStore(InMemoryDraftPersistence()),
+            draftStore = DraftStore(StateBMemoryDrafts()),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
-                listOf(
-                    account(ACCOUNT_REF, ACCOUNT_ID),
-                    account(OTHER_ACCOUNT_REF, OTHER_ACCOUNT_ID),
-                ),
+                listOf(account(ACCOUNT_REF, ACCOUNT_ID), account(OTHER_ACCOUNT_REF, OTHER_ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
 
-    /** A signed-in account summary. */
     private fun account(
         label: String,
         accountIdHex: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = accountIdHex,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = stateBAccount(label, accountIdHex)
 
     /** An authoritative chat-list row whose prepared title matches its group name. */
     private fun row(groupName: String) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        stateBChatRow().copy(
             groupIdHex = GROUP_ID,
-            archived = false,
-            pendingConfirmation = false,
             title = groupName,
             groupName = groupName,
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
             conversationCreatedAt = 1uL,
             activitySortAt = 1uL,
-            updatedAt = 1uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
             conversationKind = ChatConversationKindFfi.GROUP,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
-    /** The group record behind the row. */
     private fun group(name: String) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
+        stateBGroupRecord().copy(
             groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
             profilePresent = true,
-            endpoint = "wss://relay.example",
             name = name,
-            description = "",
             admins = listOf(ACCOUNT_ID),
             relays = emptyList(),
             nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
-
-    /** Drafts play no part here, so persistence stays in memory. */
-    private class InMemoryDraftPersistence : DraftPersistence {
-        private val values = mutableMapOf<String, String>()
-
-        override fun read(): Map<String, String> = values.toMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) {
-            if (value == null) values.remove(key) else values[key] = value
-        }
-    }
 
     private companion object {
         const val RECOMPUTE_FLUSH_MS = 64L

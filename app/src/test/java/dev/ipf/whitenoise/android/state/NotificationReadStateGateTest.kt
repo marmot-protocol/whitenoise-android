@@ -38,22 +38,17 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
     @Test
     fun aDeletedCandidateWithoutAReadMarkerNeverPosts() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
-                    onTimelineMessages = { _, _ ->
-                        TimelinePageFfi(listOf(record(MESSAGE_ID, 12uL, deleted = true)), false, false)
-                    },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                groupIdHex = GROUP_ID,
+                messageIdHex = MESSAGE_ID,
+                onTimelineMessages = { _, _ ->
+                    TimelinePageFfi(listOf(record(MESSAGE_ID, 12uL, deleted = true)), false, false)
+                },
+            ).use { fixture ->
                 fixture.bootstrap()
                 fixture.awaitUpdateConsumed()
-
                 assertFalse(pumpFor(NO_POST_WINDOW_MS))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -61,19 +56,15 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
     @Test
     fun anUnprojectedCandidateStillPosts() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
-                    onChatListRow = { _, _ -> readRow(marker = OLDER_ID) },
-                    onTimelineMessages = { _, _ -> TimelinePageFfi(listOf(record(OLDER_ID, 12uL)), false, false) },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                groupIdHex = GROUP_ID,
+                messageIdHex = MESSAGE_ID,
+                onChatListRow = { _, _ -> readRow(marker = OLDER_ID) },
+                onTimelineMessages = { _, _ -> TimelinePageFfi(listOf(record(OLDER_ID, 12uL)), false, false) },
+            ).use { fixture ->
                 fixture.bootstrap()
                 fixture.awaitNotificationPosted()
-            } finally {
-                fixture.close()
             }
         }
 
@@ -106,7 +97,6 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
                 assertTrue(presenter.show(fixture.update, shortNpub = { "sender" }))
                 fixture.emitRuntimeEvent(readStateChanged(slowGroup))
                 awaitLatch(slowReading)
-
                 fixture.emitRuntimeEvent(deletion(MESSAGE_ID))
                 awaitCardGone()
             } finally {
@@ -503,21 +493,17 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
     fun aTransientReadStateFailureIsRetried() =
         runBlocking {
             val calls = AtomicInteger(0)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
-                    onChatListRow = { _, _ ->
-                        check(calls.incrementAndGet() > 1) { "transient failure" }
-                        null
-                    },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                groupIdHex = GROUP_ID,
+                messageIdHex = MESSAGE_ID,
+                onChatListRow = { _, _ ->
+                    check(calls.incrementAndGet() > 1) { "transient failure" }
+                    null
+                },
+            ).use { fixture ->
                 fixture.bootstrap()
                 fixture.awaitNotificationPosted()
-            } finally {
-                fixture.close()
             }
         }
 
@@ -547,7 +533,6 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
                 fixture.bootstrap()
                 fixture.awaitNotificationPosted()
                 releaseFirstRead.countDown()
-
                 fixture.awaitSenderDisplayNameCalls(expected = 2)
                 assertTrue(cardActive())
             } finally {

@@ -29,10 +29,8 @@ class TimelineMessageOverlayRetentionTest {
         val records = linkedMapOf(loaded.messageIdHex to loaded, stale.messageIdHex to stale)
         val windowIds = setOf(loaded.messageIdHex)
         val overlays = setOf(record.messageIdHex, loaded.messageIdHex, stale.messageIdHex)
-
         retainFailedOptimisticTextSend(optimistic, records, "msg:pending", record, 7uL)
         retainWindowMessageKeys(records, windowIds, optimistic.values)
-
         val failed = checkNotNull(optimistic["msg:pending"])
         assertEquals(MessageStatus.Failed, failed.status)
         assertEquals("copyable own body", failed.record.plaintext)
@@ -43,14 +41,9 @@ class TimelineMessageOverlayRetentionTest {
             setOf("loaded", "pending"),
             retainedMessageOverlayTargets(windowIds, optimistic.values.map { it.record.messageIdHex }, overlays),
         )
-        assertEquals(
-            30uL,
-            retentionHintForProjection(null, 0uL, failed.retentionAtSendSeconds, null),
-        )
-
+        assertEquals(30uL, retentionHintForProjection(null, 0uL, failed.retentionAtSendSeconds, null))
         optimistic.clear()
         retainWindowMessageKeys(records, windowIds, optimistic.values)
-
         assertEquals(setOf("loaded"), records.keys)
         assertEquals(setOf("loaded"), retainedMessageOverlayTargets(windowIds, emptySet(), overlays))
         assertNull(retentionHintForProjection(null, 0uL, null, failed.retentionAtSendSeconds))
@@ -66,11 +59,8 @@ class TimelineMessageOverlayRetentionTest {
                 timelineOrder = 2uL,
             )
         val anchors = mutableMapOf("loaded" to 1uL, "pending" to 2uL, "evicted" to 3uL)
-
         retainWindowMessageKeys(anchors, setOf("loaded"), listOf(pending))
-
         assertEquals(mapOf("loaded" to 1uL, "pending" to 2uL), anchors)
-
         val empty = mutableMapOf<String, ULong>()
         retainWindowMessageKeys(empty, setOf("loaded"), listOf(pending))
         assertEquals(emptyMap<String, ULong>(), empty)

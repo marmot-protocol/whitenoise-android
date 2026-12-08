@@ -1,17 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 
 /** Chat-list rows and controllers shared by the optimistic sent-preview tests. */
 internal object OptimisticSentPreviewFixtures {
@@ -69,20 +63,10 @@ internal object OptimisticSentPreviewFixtures {
     fun appState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(OptimisticPreviewDraftPersistence()),
+            draftStore = DraftStore(StateBMemoryDrafts()),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ACCOUNT_REF, ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
 
@@ -91,17 +75,10 @@ internal object OptimisticSentPreviewFixtures {
         title: String,
         activityAt: ULong,
     ): ChatListRowFfi =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        stateBChatRow().copy(
             groupIdHex = groupId,
-            archived = false,
-            pendingConfirmation = false,
             title = title,
             groupName = title,
-            avatarUrl = null,
-            avatar = null,
             lastMessage =
                 preview(
                     "message-$groupId",
@@ -109,27 +86,22 @@ internal object OptimisticSentPreviewFixtures {
                     activityAt,
                     ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
                 ),
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
-            conversationCreatedAt = 0uL,
             activitySortAt = activityAt,
             updatedAt = activityAt,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
-            conversationKind = ChatConversationKindFfi.UNKNOWN,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
+
+    /** This row with [messageId] as its last message at the row's own activity time. */
+    fun ChatListRowFfi.withLast(
+        messageId: String,
+        plaintext: String,
+        deliveryState: ChatListMessageDeliveryStateFfi,
+    ): ChatListRowFfi = copy(lastMessage = preview(messageId, plaintext, activitySortAt, deliveryState))
+
+    fun ChatsController.firstPreview(): ChatListMessagePreviewFfi? = items.first().projection?.lastMessage
+
+    fun ChatsController.singlePreview(): ChatListMessagePreviewFfi? = items.single().projection?.lastMessage
+
+    fun ChatsController.lastPreview(): ChatListMessagePreviewFfi? = items.last().projection?.lastMessage
 
     /** Builds a chat-list preview of a self-sent message with the given text, timestamp and delivery state. */
     fun preview(
@@ -138,43 +110,14 @@ internal object OptimisticSentPreviewFixtures {
         timelineAt: ULong,
         deliveryState: ChatListMessageDeliveryStateFfi = ChatListMessageDeliveryStateFfi.PENDING,
     ): ChatListMessagePreviewFfi =
-        ChatListMessagePreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        stateBChatPreview().copy(
             messageIdHex = messageId,
             sender = ACCOUNT_ID,
-            senderDisplayName = null,
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
             timelineAt = timelineAt,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            attachmentKind = null,
-            attachmentCount = 0u,
-            groupSystem = null,
             deliveryState = deliveryState,
-            sticker = null,
         )
 
     const val ACCOUNT_REF = "alice"
     const val ACCOUNT_ID = "alice-id"
-
-    private class OptimisticPreviewDraftPersistence : DraftPersistence {
-        private val values = mutableMapOf<String, String>()
-
-        override fun read(): Map<String, String> = values.toMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) {
-            if (value == null) values.remove(key) else values[key] = value
-        }
-    }
 }

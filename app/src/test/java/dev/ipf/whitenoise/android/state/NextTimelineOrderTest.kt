@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class NextTimelineOrderTest {
@@ -19,11 +21,46 @@ class NextTimelineOrderTest {
         assertEquals(4uL, nextTimelineOrder(emptySequence(), sequenceOf(3uL)))
     }
 
+    /** A queued optimistic item at 6 over a stale published 5 must push the next order to 7. */
     @Test
     fun inFlightOptimisticItemsAvoidBackToBackCollision() {
-        // The published timeline is stale at 5 while a queued optimistic item
-        // already holds 6. The next order must be 7, not a second 6 — if
-        // `pending` were ignored this would regress to 6.
         assertEquals(7uL, nextTimelineOrder(sequenceOf(5uL), sequenceOf(6uL)))
     }
+
+    @Test
+    fun retryReusesStoredOrderWhenSet() {
+        assertEquals(42uL, retriedTimelineOrder(42uL) { error("should not be called") })
+    }
+
+    /** 0uL is the unset sentinel; only then is a fresh order minted (regression for #101). */
+    @Test
+    fun retryFallsBackToFreshOrderWhenOrderIsUnsetSentinel() {
+        assertEquals(7uL, retriedTimelineOrder(0uL) { 7uL })
+    }
+
+    /** [withRecordedAtOverride] rewrites only `recordedAt` and keeps `receivedAt` as the arrival time. */
+    @Test
+    fun recordedAtOverrideRewritesRecordedAtAndNothingElse() {
+        val record = overrideRecord(recordedAt = 100uL)
+        val overridden = record.withRecordedAtOverride(42uL)
+        assertEquals(42uL, overridden.recordedAt)
+        assertEquals(record.copy(recordedAt = 42uL), overridden)
+        assertEquals(100uL, overridden.receivedAt)
+    }
+
+    @Test
+    fun nullRecordedAtOverrideReturnsTheRecordUnchanged() {
+        val record = overrideRecord(recordedAt = 100uL)
+        assertSame(record, record.withRecordedAtOverride(null))
+    }
+
+    private fun overrideRecord(recordedAt: ULong): AppMessageRecordFfi =
+        stateBMessageRecord().copy(
+            messageIdHex = "message-1",
+            groupIdHex = "group",
+            sender = "alice",
+            plaintext = "hello",
+            recordedAt = recordedAt,
+            receivedAt = recordedAt,
+        )
 }

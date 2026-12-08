@@ -21,7 +21,6 @@ class NativeAttachmentTransfersTest {
     @Test
     fun `native demand is reserved for explicit requests with exact identity`() {
         val target = NativeAttachmentTarget("11".repeat(32), "22".repeat(32), 3)
-
         assertTrue(shouldUseNativeExplicitDemand(AttachmentDownloadPriority.Interactive, target))
         assertFalse(shouldUseNativeExplicitDemand(AttachmentDownloadPriority.Automatic, target))
         assertFalse(shouldUseNativeExplicitDemand(AttachmentDownloadPriority.Interactive, null))
@@ -30,14 +29,8 @@ class NativeAttachmentTransfersTest {
     /** Native terminal and active states map without losing cancellation semantics. */
     @Test
     fun `native transfer states preserve terminal and active meaning`() {
-        assertEquals(
-            AttachmentTransferState.Available,
-            status(AttachmentTransferStateFfi.READY).toPresentationState(),
-        )
-        assertEquals(
-            AttachmentTransferState.Failed,
-            status(AttachmentTransferStateFfi.FAILED).toPresentationState(),
-        )
+        assertEquals(AttachmentTransferState.Available, status(AttachmentTransferStateFfi.READY).toPresentationState())
+        assertEquals(AttachmentTransferState.Failed, status(AttachmentTransferStateFfi.FAILED).toPresentationState())
         assertEquals(
             AttachmentTransferState.Cancelled,
             status(AttachmentTransferStateFfi.CANCELLED).toPresentationState(),
@@ -56,10 +49,7 @@ class NativeAttachmentTransfersTest {
         )
     }
 
-    /**
-     * A body parked for lack of free space ends observation, since MDK readmits it itself, and presents as a storage
-     * problem rather than an ordinary failure; every other failure still presents as Failed.
-     */
+    /** A storage-parked body ends observation (MDK readmits it) and presents as a storage problem, not Failed. */
     @Test
     fun `a storage-parked body ends observation and presents as storage`() {
         assertTrue(AttachmentTransferStateFfi.STORAGE_BLOCKED in NATIVE_TRANSFER_TERMINAL_FAILURES)
@@ -89,12 +79,7 @@ class NativeAttachmentTransfersTest {
         )
     }
 
-    /**
-     * Two source checks no behavior test reaches yet: acquisition demands only inside the observation that subscribed
-     * first, and the explicit native cancel survives its caller's cancellation within its own bound. Feed closing,
-     * session teardown and the explicit-cancel hop are owned by `cancelled subscription handoff closes native feed`
-     * and `MediaDownloadHostRegressionTest`.
-     */
+    /** Source checks: demands stay inside the first observation, and the explicit cancel survives its caller. */
     @Test
     fun `acquisition demands inside its observation and explicit cancel is bounded`() {
         val acquisition = source().readText().functionBody("WhiteNoiseAppState.acquireNativeAttachment")
@@ -127,9 +112,7 @@ class NativeAttachmentTransfersTest {
                         },
                     ) { null }
                 }
-
             owner.join()
-
             assertTrue(owner.isCancelled)
             assertTrue("cancellation stranded the native transfer subscription", closed.get())
         }
@@ -138,7 +121,6 @@ class NativeAttachmentTransfersTest {
     @Test
     fun `native terminal failures are non retryable`() {
         val failure = NativeAttachmentTerminalException(AttachmentTransferStateFfi.FAILED)
-
         assertFalse(isTransientAttachmentDownloadFailure(failure))
         assertFalse(shouldRetryAttachmentDownloadWork(transientRetrySpent = false, failure = failure))
     }
@@ -194,7 +176,6 @@ class NativeAttachmentTransfersTest {
             )
         }
 
-    /** Builds one transfer status fixture for presentation mapping. */
     private fun status(state: AttachmentTransferStateFfi) =
         AttachmentTransferStatusFfi(
             reference = null,

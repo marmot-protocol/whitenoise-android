@@ -4,11 +4,7 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -34,25 +30,15 @@ class ProcessRestorationLocalShellBeforeNotificationReceiverTest {
     fun signedOutAccountRestorationStaysOnboardingWithoutSigningIn() =
         runBlocking {
             val signedOutAccount =
-                AccountSummaryFfi(
-                    label = "signed-out-account",
-                    accountIdHex = "b".repeat(64),
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = true,
-                    running = false,
-                    unlinked = false,
-                )
+                stateBAccount("signed-out-account", "b".repeat(64)).copy(signedOut = true, running = false)
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = context,
                     accounts = listOf(signedOutAccount),
                     signInFailure = IllegalStateException("test sign-in failure"),
                 )
-
             try {
                 fixture.bootstrap()
-
                 assertEquals(AppPhase.Onboarding, fixture.appState.phase)
                 assertEquals(null, fixture.appState.activeAccountRef)
                 assertEquals(listOf(signedOutAccount), fixture.appState.accounts)
@@ -66,16 +52,7 @@ class ProcessRestorationLocalShellBeforeNotificationReceiverTest {
     @Test
     fun localProjectionIsUsefulBeforeReceiverConvergenceCompletes() =
         runBlocking {
-            val account =
-                AccountSummaryFfi(
-                    label = "account-a",
-                    accountIdHex = "a".repeat(64),
-                    localSigning = false,
-                    externalSigning = true,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                )
+            val account = stateBAccount("account-a", "a".repeat(64)).copy(localSigning = false, externalSigning = true)
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = context,
@@ -89,7 +66,6 @@ class ProcessRestorationLocalShellBeforeNotificationReceiverTest {
                 withTimeout(5_000L) {
                     while (fixture.appState.phase != AppPhase.Ready) yield()
                 }
-
                 assertEquals(account.label, fixture.appState.activeAccountRef)
                 assertEquals(
                     "the active account signer must be restored before the shell becomes operational",
@@ -160,37 +136,12 @@ class ProcessRestorationLocalShellBeforeNotificationReceiverTest {
     )
 
     private fun namedGroupRow() =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        stateBChatRow().copy(
             groupIdHex = "1".repeat(64),
-            archived = false,
-            pendingConfirmation = false,
             title = "Persisted release room",
             groupName = "Persisted release room",
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
             conversationCreatedAt = 1uL,
             activitySortAt = 1uL,
-            updatedAt = 1uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
             conversationKind = ChatConversationKindFfi.GROUP,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 }

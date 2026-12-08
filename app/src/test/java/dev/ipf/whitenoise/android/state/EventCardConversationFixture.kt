@@ -43,14 +43,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * A real conversation controller over a scripted window whose messages may name one previously resolved event card,
- * with native Markdown and a cached-card read that runs [cacheRead] first (#2238). [anchorPage] is the window MDK
- * answers a visible-row report with, [jumpOutcomes] its answers to exact-message jumps, and [seedOptimistic] puts the
- * reader's in-flight sends in place before the controller starts. [profileRead] runs before MDK's local profile read
- * answers, so a test can keep the first presentation unprepared. [compose] draws the controller's published rows the
- * way the conversation screen does and records every card state that composes.
- */
+/** A conversation controller over a scripted window that may name one resolved event card (#2238). */
 internal class EventCardConversationFixture(
     private val composeRule: ComposeContentTestRule,
     snapshotPage: TimelinePageFfi,
@@ -60,7 +53,7 @@ internal class EventCardConversationFixture(
     seedOptimistic: (WhiteNoiseAppState) -> Unit = {},
     private val cacheRead: () -> Unit,
     private val profileRead: () -> Unit = {},
-) {
+) : AutoCloseable {
     val cacheReads = AtomicInteger()
 
     /** How many times MDK parsed a message naming a `nostr:` card, so a test can tell a parse was not repeated. */
@@ -70,10 +63,7 @@ internal class EventCardConversationFixture(
     /** Every distinct row order the screen composed, oldest first, so a test can see what the reader saw. */
     val composedOrders: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
 
-    /**
-     * Which published rows the screen composes, as a scrolled list composes only the rows in view. Every row by
-     * default; a test narrows it to model rows off screen and widens it to scroll them in.
-     */
+    /** Rows the screen composes; every row by default, narrowed by a test to model off-screen rows. */
     var composesRow: (String) -> Boolean by mutableStateOf({ _: String -> true })
     private val scripts =
         ScriptedConversationLiveSubscriptions(
@@ -134,10 +124,7 @@ internal class EventCardConversationFixture(
         }
     }
 
-    /**
-     * Idles the main looper until [condition] holds, without moving its clock, so only real work settles it. A timeout
-     * reports this fixture's state, so a hang names the stage it stopped at.
-     */
+    /** Idles the main looper until [condition] holds without moving its clock; a timeout reports fixture state. */
     fun awaitIdleCondition(condition: () -> Boolean) {
         if (!contentSet) {
             // The rule's idle waits first wait seconds for a Compose root that never appears; idle Android directly.
@@ -147,8 +134,7 @@ internal class EventCardConversationFixture(
         try {
             composeRule.waitUntil(WAIT_MILLIS) {
                 shadowOf(Looper.getMainLooper()).idle()
-                // Controller writes happen outside composition. After many earlier Robolectric tests in the same JVM
-                // the global apply observer may not be scheduled on this test's looper, so flush them explicitly.
+                // Flush controller writes; the global apply observer may not run on this test's looper.
                 Snapshot.sendApplyNotifications()
                 condition()
             }
@@ -173,16 +159,13 @@ internal class EventCardConversationFixture(
     }
 
     /** Releases the controller, its scripted window and its native threads. */
-    fun close() {
+    override fun close() {
         controller.onCleared()
         awaitOpenedTimelineSubscriptionsClosed(scripts)
         nativeExecutor.shutdownNow()
     }
 
-    /**
-     * Answers Markdown and the cached card natively, runs [profileRead] before failing the local profile read, and
-     * fails every other native call as unavailable.
-     */
+    /** Answers Markdown and the cached card natively, runs [profileRead], fails every other native call. */
     private fun runtime(): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -272,10 +255,7 @@ internal class EventCardConversationFixture(
     }
 }
 
-/**
- * The controller's published rows, each through the bubble's document selection (stored tokens, else the bubble's
- * own fallback parse) into the screen's card resolver, recording every card state and every row order that composes.
- */
+/** Published rows through the bubble's document selection and card resolver, recording each state and order. */
 @Composable
 private fun PublishedCardRows(
     appState: WhiteNoiseAppState,

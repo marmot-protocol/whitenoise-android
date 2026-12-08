@@ -24,6 +24,27 @@ internal abstract class MessageForwardingTestBase {
             transport = transport,
         )
 
+    /** A forward of [messages] to [targets] through [transport], with the production defaults otherwise. */
+    protected fun CoroutineScope.forwardSession(
+        transport: ForwardTransport,
+        vararg messages: ForwardMessagePayload,
+        targets: List<String> = listOf("target"),
+        preparationTimeoutMillis: Long? = null,
+    ): ForwardSession =
+        if (preparationTimeoutMillis == null) {
+            ForwardSession(scope = this, messages = messages.toList(), targetGroupIds = targets, transport = transport)
+        } else {
+            ForwardSession(
+                scope = this,
+                messages = messages.toList(),
+                targetGroupIds = targets,
+                transport = transport,
+                preparationTimeoutMillis = preparationTimeoutMillis,
+            )
+        }
+
+    protected fun ForwardSession.onlyTarget(): ForwardTargetProgress = state.value.targets.single()
+
     protected fun textPayload(
         id: String,
         text: String,

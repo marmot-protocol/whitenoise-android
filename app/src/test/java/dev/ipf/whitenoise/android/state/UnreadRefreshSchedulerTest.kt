@@ -22,7 +22,6 @@ class UnreadRefreshSchedulerTest {
         runTest {
             val refreshes = mutableListOf<String>()
             val scheduler = scheduler { refreshes += it }
-
             scheduler.schedule("alice")
             scheduler.schedule("   ")
             scheduler.schedule("")
@@ -30,7 +29,6 @@ class UnreadRefreshSchedulerTest {
             repeat(20) { scheduler.schedule("alice") }
             scheduler.schedule("carol")
             scheduler.awaitIdle()
-
             assertEquals(listOf("alice", "bob", "carol"), refreshes)
         }
 
@@ -46,7 +44,6 @@ class UnreadRefreshSchedulerTest {
                         if (refreshes.isEmpty()) releaseFirst.await()
                         refreshes += ref
                     }
-
                 scheduler.schedule("alice")
                 advanceTimeBy(UnreadRefreshScheduler.DEFAULT_DRAIN_WINDOW_MILLIS + 1)
                 scheduler.schedule(second)
@@ -54,7 +51,6 @@ class UnreadRefreshSchedulerTest {
                 assertTrue("a parallel drain started for $second", refreshes.isEmpty())
                 releaseFirst.complete(Unit)
                 scheduler.awaitIdle()
-
                 assertEquals("$second was lost", listOf("alice", second), refreshes)
             }
         }
@@ -65,12 +61,10 @@ class UnreadRefreshSchedulerTest {
         runTest {
             val refreshes = mutableListOf<String>()
             val scheduler = scheduler { refreshes += it }
-
             scheduler.schedule("alice")
             runCurrent()
             scheduler.cancelAndClear()
             advanceUntilIdle()
-
             assertTrue(refreshes.isEmpty())
         }
 
@@ -95,7 +89,6 @@ class UnreadRefreshSchedulerTest {
                         throw cancelled
                     }
                 }
-
             scheduler.schedule("alice")
             advanceTimeBy(UnreadRefreshScheduler.DEFAULT_DRAIN_WINDOW_MILLIS + 1)
             assertTrue(refreshEntered)
@@ -105,7 +98,6 @@ class UnreadRefreshSchedulerTest {
             runCurrent()
             assertTrue(cleanupEntered)
             assertFalse("teardown returned while the active refresh was still cancelling", teardown.isCompleted)
-
             cleanupReleased.complete(Unit)
             teardown.await()
             assertTrue("active refresh was not cancelled before teardown returned", cancellationCleanedUp)
@@ -116,12 +108,10 @@ class UnreadRefreshSchedulerTest {
         runTest {
             val refreshes = mutableListOf<String>()
             val scheduler = scheduler { refreshes += it }
-
             scheduler.schedule("alice")
             scheduler.awaitIdle()
             scheduler.schedule("bob")
             scheduler.awaitIdle()
-
             assertEquals(listOf("alice", "bob"), refreshes)
         }
 

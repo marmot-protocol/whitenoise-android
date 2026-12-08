@@ -38,7 +38,6 @@ class NotificationJobSlotTest {
                 capturedGeneration = capturedBeforeSubscribe,
                 backoffMillis = 60_000L,
             )
-
             assertEquals(0L, currentTime)
         }
 
@@ -46,13 +45,11 @@ class NotificationJobSlotTest {
     fun listenerUsesTheNormalBackoffWithoutAReconnectWake() =
         runTest {
             val retryWake = MutableStateFlow(0L)
-
             awaitNotificationRetryWindow(
                 retryWake = retryWake,
                 capturedGeneration = retryWake.value,
                 backoffMillis = 1_000L,
             )
-
             assertEquals(1_000L, currentTime)
         }
 
@@ -68,7 +65,6 @@ class NotificationJobSlotTest {
                         backoffMillis = 60_000L,
                     )
                 }
-
             runCurrent()
             assertFalse(waiting.isCompleted)
             waiting.cancel()
@@ -79,14 +75,12 @@ class NotificationJobSlotTest {
     fun activeReceiverIsReusedWithoutWaiting() =
         runTest {
             var waited = false
-
             val ready =
                 awaitActiveNotificationReceiver(
                     isReceiverActive = { true },
                     listenerJob = Job(),
                     awaitReceiverActive = { waited = true },
                 )
-
             assertTrue(ready)
             assertFalse(waited)
         }
@@ -97,7 +91,6 @@ class NotificationJobSlotTest {
             var receiverActive = false
             val receiverAttached = CompletableDeferred<Unit>()
             val listenerJob = Job()
-
             val result =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     awaitActiveNotificationReceiver(
@@ -106,11 +99,9 @@ class NotificationJobSlotTest {
                         awaitReceiverActive = { receiverAttached.await() },
                     )
                 }
-
             assertFalse("the receiver was not active yet", result.isCompleted)
             receiverActive = true
             receiverAttached.complete(Unit)
-
             assertTrue(result.await())
             listenerJob.cancel()
         }
@@ -119,7 +110,6 @@ class NotificationJobSlotTest {
     fun reconnectStopsWaitingWhenTheOwningListenerEnds() =
         runTest {
             val listenerJob = Job()
-
             val result =
                 async {
                     awaitActiveNotificationReceiver(
@@ -128,9 +118,7 @@ class NotificationJobSlotTest {
                         awaitReceiverActive = { awaitCancellation() },
                     )
                 }
-
             listenerJob.complete()
-
             assertFalse(result.await())
         }
 
@@ -151,14 +139,10 @@ class NotificationJobSlotTest {
             }
         go.countDown()
         workers.forEach { it.join() }
-
         assertEquals(1, started.get())
     }
 
-    /**
-     * The slot stays reserved while its cancelled job is still stopping. The teardown gate is released
-     * in `finally`, so a failed reservation assertion ends the test instead of parking it (#3727).
-     */
+    /** #3727: the slot stays reserved while its cancelled job stops; the gate releases in `finally`. */
     @Test
     fun cancellationReservesTheSlotUntilTheOwnedJobHasStopped() =
         runTest {
@@ -178,13 +162,11 @@ class NotificationJobSlotTest {
                 }
             slot.startIfInactive { listener }
             runCurrent()
-
             val cancellation = launch { slot.cancelAndJoin() }
             var replacementStarts = 0
             try {
                 runCurrent()
                 assertTrue(cancellationEntered)
-
                 val duringCancellation =
                     slot.currentOrStart {
                         replacementStarts += 1
@@ -197,7 +179,6 @@ class NotificationJobSlotTest {
                 releaseCancellation.complete(Unit)
                 cancellation.join()
             }
-
             val afterCancellation =
                 slot.currentOrStart {
                     replacementStarts += 1

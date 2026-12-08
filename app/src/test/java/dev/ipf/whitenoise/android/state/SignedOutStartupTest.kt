@@ -40,10 +40,7 @@ class SignedOutStartupTest {
             }
         }
 
-    /**
-     * A remote-signer account whose pairing MDK erased (disconnected or signed out) reports no NIP-46 credentials.
-     * It must still never get an Amber callback, and Account keys must offer pairing again.
-     */
+    /** A remote-signer account whose pairing MDK erased never gets an Amber callback and is offered pairing. */
     @Test
     fun endedRemoteSignerPairingIsNotTakenForAnAmberAccount() =
         runBlocking {

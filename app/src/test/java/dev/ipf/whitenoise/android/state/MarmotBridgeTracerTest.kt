@@ -23,9 +23,7 @@ class MarmotBridgeTracerTest {
     fun disabledTracingRunsBlockWithoutEmittingSections() =
         runBlocking {
             val backend = RecordingTraceBackend(enabled = false)
-
             val result = MarmotBridgeTracer(backend).trace(MarmotTraceSection.INVITE_MEMBERS) { "result" }
-
             assertEquals("result", result)
             assertEquals(emptyList<String>(), backend.events)
         }
@@ -34,11 +32,9 @@ class MarmotBridgeTracerTest {
     fun enabledTracingPairsAsyncSectionAroundSuccessfulCall() =
         runBlocking {
             val backend = RecordingTraceBackend(enabled = true)
-
             MarmotBridgeTracer(backend).trace(MarmotTraceSection.REFRESH_GROUP_ROSTER) {
                 backend.events += "call"
             }
-
             assertEquals(
                 listOf(
                     "begin:${MarmotTraceSection.REFRESH_GROUP_ROSTER}:1",
@@ -62,13 +58,9 @@ class MarmotBridgeTracerTest {
             },
         )
         assertEquals(
-            listOf(
-                "begin:${MarmotTraceSection.PROMOTE_ADMIN}:1",
-                "end:${MarmotTraceSection.PROMOTE_ADMIN}:1",
-            ),
+            listOf("begin:${MarmotTraceSection.PROMOTE_ADMIN}:1", "end:${MarmotTraceSection.PROMOTE_ADMIN}:1"),
             failedBackend.events,
         )
-
         val cancelledBackend = RecordingTraceBackend(enabled = true)
         assertThrows(CancellationException::class.java) {
             runBlocking {

@@ -60,6 +60,31 @@ class WhiteNoiseAppStatePreferencesTest {
         assertEquals(SwipeAction.PinUnpin, state.chatLeft)
     }
 
+    @Test fun pullUnreadOptOutSurvivesRecreationWithoutChangingHorizontalBindings() {
+        val swipe = SwipePreferences(preferences)
+        assertTrue(swipe.state.pullUnread)
+        swipe.set(SwipeBinding.ChatLeft, SwipeAction.PinUnpin)
+        swipe.setPullUnread(false)
+        val recreated = SwipePreferences(preferences)
+        assertFalse(recreated.state.pullUnread)
+        assertEquals(SwipeAction.PinUnpin, recreated.state.chatLeft)
+        recreated.reset()
+        assertTrue(SwipePreferences(preferences).state.pullUnread)
+    }
+
+    @Test fun flipToShowQrOptInIsOffByDefaultSurvivesRecreationAndResets() {
+        val swipe = SwipePreferences(preferences)
+        assertFalse(swipe.state.flipToShowQr)
+        swipe.setPullUnread(false)
+        swipe.setFlipToShowQr(true)
+        val recreated = SwipePreferences(preferences)
+        assertTrue(recreated.state.flipToShowQr)
+        assertFalse(recreated.state.pullUnread)
+        recreated.reset()
+        assertFalse(SwipePreferences(preferences).state.flipToShowQr)
+        assertEquals(SwipePreferenceState(), SwipePreferences(preferences).state)
+    }
+
     /** An absent screenshot preference retains the existing enabled default. */
     @Test
     fun allowChatScreenshotsDefaultsOn() {
@@ -71,7 +96,6 @@ class WhiteNoiseAppStatePreferencesTest {
     fun allowChatScreenshotsPersistsRoundTrip() {
         ChatScreenshotPreferences.writeAllowChatScreenshots(preferences, true)
         assertTrue(ChatScreenshotPreferences.readAllowChatScreenshots(preferences))
-
         ChatScreenshotPreferences.writeAllowChatScreenshots(preferences, false)
         assertFalse(ChatScreenshotPreferences.readAllowChatScreenshots(preferences))
     }
@@ -80,9 +104,7 @@ class WhiteNoiseAppStatePreferencesTest {
     @Test
     fun allowChatScreenshotsContextReaderUsesAppPreferences() {
         val context = RuntimeEnvironment.getApplication().applicationContext
-
         ChatScreenshotPreferences.writeAllowChatScreenshots(preferences, false)
-
         assertFalse(ChatScreenshotPreferences.readAllowChatScreenshots(context))
     }
 
@@ -96,7 +118,6 @@ class WhiteNoiseAppStatePreferencesTest {
     @Test
     fun longMessageCollapsePersistsPerAccountGroup() {
         LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "group-a", false)
-
         assertFalse(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
         assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-b"))
         assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-b", "group-a"))
@@ -107,7 +128,6 @@ class WhiteNoiseAppStatePreferencesTest {
     fun longMessageCollapseReenabledReturnsToDefault() {
         LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "group-a", false)
         LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "group-a", true)
-
         assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
     }
 
@@ -115,7 +135,6 @@ class WhiteNoiseAppStatePreferencesTest {
     @Test
     fun longMessageCollapseNormalizesIds() {
         LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, " account-a ", " GROUP-A ", false)
-
         assertFalse(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
     }
 
@@ -124,7 +143,6 @@ class WhiteNoiseAppStatePreferencesTest {
     fun longMessageCollapseIgnoresBlankAccountOrGroup() {
         LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "", "group-a", false)
         LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "   ", false)
-
         assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
         assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "", "group-a"))
         assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", ""))
@@ -143,16 +161,13 @@ class WhiteNoiseAppStatePreferencesTest {
         val appState =
             WhiteNoiseAppState(
                 context = RuntimeEnvironment.getApplication().applicationContext,
-                draftStore = DraftStore(EmptyDraftPersistence()),
+                draftStore = DraftStore(StateBNoDrafts),
                 accountIdHexResolver = { null },
                 accounts = listOf(account("account-a", "self-a"), account("account-b", "self-b")),
                 activeAccountRef = "account-a",
             )
-
         assertEquals(0xFF112233, appState.globalBubbleColorArgb(BubbleTheme.Dark, BubbleSide.Mine))
-
         appState.updateGlobalBubbleColor(BubbleTheme.Dark, BubbleSide.Mine, 0xFF445566)
-
         assertEquals(
             0xFF445566,
             BubbleColorPreferences.readGlobalColor(
@@ -173,17 +188,14 @@ class WhiteNoiseAppStatePreferencesTest {
         val appState =
             WhiteNoiseAppState(
                 context = RuntimeEnvironment.getApplication().applicationContext,
-                draftStore = DraftStore(EmptyDraftPersistence()),
+                draftStore = DraftStore(StateBNoDrafts),
                 accountIdHexResolver = { null },
                 accounts = listOf(account("account-a", "self-a"), account("account-b", "self-b")),
                 activeAccountRef = "account-a",
             )
-
         assertEquals(0xFF112233, appState.actionColorArgb(BubbleTheme.Dark))
         assertEquals(0xFF445566, appState.actionColorArgb(BubbleTheme.Dark, accountRef = "account-b"))
-
         appState.updateActionColor(BubbleTheme.Dark, 0xFF778899)
-
         assertEquals(0xFF778899, ActionColorPreferences.readColor(preferences, "account-a", BubbleTheme.Dark))
         assertEquals(0xFF445566, ActionColorPreferences.readColor(preferences, "account-b", BubbleTheme.Dark))
     }
@@ -200,7 +212,6 @@ class WhiteNoiseAppStatePreferencesTest {
         ContactNicknamePreferences.writeNickname(preferences, "account-a", "CONTACT-A", "Alex Cousin")
         ContactNicknamePreferences.writeNickname(preferences, "account-b", "contact-a", "Alex Coworker")
         ContactNicknamePreferences.writeNickname(preferences, "account-a", "contact-b", "Other Alex")
-
         assertEquals("Alex Cousin", ContactNicknamePreferences.readNickname(preferences, "account-a", "contact-a"))
         assertEquals("Alex Coworker", ContactNicknamePreferences.readNickname(preferences, "account-b", "contact-a"))
         assertEquals("Other Alex", ContactNicknamePreferences.readNickname(preferences, "account-a", "contact-b"))
@@ -211,7 +222,6 @@ class WhiteNoiseAppStatePreferencesTest {
     fun contactNicknameBlankClearsOverride() {
         ContactNicknamePreferences.writeNickname(preferences, "account-a", "contact-a", "Alex Cousin")
         ContactNicknamePreferences.writeNickname(preferences, "account-a", "contact-a", "   ")
-
         assertEquals(null, ContactNicknamePreferences.readNickname(preferences, "account-a", "contact-a"))
     }
 
@@ -220,9 +230,7 @@ class WhiteNoiseAppStatePreferencesTest {
     fun contactNicknameClearAllForAccountDoesNotClearSimilarPrefixes() {
         ContactNicknamePreferences.writeNickname(preferences, "a", "contact-a", "short")
         ContactNicknamePreferences.writeNickname(preferences, "a:long", "contact-a", "long")
-
         assertTrue(ContactNicknamePreferences.clearAllForAccount(preferences, "a"))
-
         assertEquals(null, ContactNicknamePreferences.readNickname(preferences, "a", "contact-a"))
         assertEquals("long", ContactNicknamePreferences.readNickname(preferences, "a:long", "contact-a"))
         assertFalse(ContactNicknamePreferences.clearAllForAccount(preferences, "missing"))
@@ -240,7 +248,6 @@ class WhiteNoiseAppStatePreferencesTest {
         ContactNotesPreferences.writeNotes(preferences, "account-a", "CONTACT-A", "Met at conference")
         ContactNotesPreferences.writeNotes(preferences, "account-b", "contact-a", "Coworker on project X")
         ContactNotesPreferences.writeNotes(preferences, "account-a", "contact-b", "Other notes")
-
         assertEquals("Met at conference", ContactNotesPreferences.readNotes(preferences, "account-a", "contact-a"))
         assertEquals("Coworker on project X", ContactNotesPreferences.readNotes(preferences, "account-b", "contact-a"))
         assertEquals("Other notes", ContactNotesPreferences.readNotes(preferences, "account-a", "contact-b"))
@@ -251,7 +258,6 @@ class WhiteNoiseAppStatePreferencesTest {
     fun contactNotesBlankClearsOverride() {
         ContactNotesPreferences.writeNotes(preferences, "account-a", "contact-a", "Remember birthday")
         ContactNotesPreferences.writeNotes(preferences, "account-a", "contact-a", "   ")
-
         assertEquals(null, ContactNotesPreferences.readNotes(preferences, "account-a", "contact-a"))
     }
 
@@ -260,7 +266,6 @@ class WhiteNoiseAppStatePreferencesTest {
     fun contactNotesPreservesMultiline() {
         val notes = "Line one\nLine two\n\nLine four"
         ContactNotesPreferences.writeNotes(preferences, "account-a", "contact-a", notes)
-
         assertEquals(notes, ContactNotesPreferences.readNotes(preferences, "account-a", "contact-a"))
     }
 
@@ -269,9 +274,7 @@ class WhiteNoiseAppStatePreferencesTest {
     fun contactNotesClearAllForAccountDoesNotClearSimilarPrefixes() {
         ContactNotesPreferences.writeNotes(preferences, "a", "contact-a", "short")
         ContactNotesPreferences.writeNotes(preferences, "a:long", "contact-a", "long")
-
         assertTrue(ContactNotesPreferences.clearAllForAccount(preferences, "a"))
-
         assertEquals(null, ContactNotesPreferences.readNotes(preferences, "a", "contact-a"))
         assertEquals("long", ContactNotesPreferences.readNotes(preferences, "a:long", "contact-a"))
         assertFalse(ContactNotesPreferences.clearAllForAccount(preferences, "missing"))
@@ -281,14 +284,11 @@ class WhiteNoiseAppStatePreferencesTest {
     @Test
     fun contactNotesAccessPolicyUsesActiveAccountAndIgnoresSelf() {
         val accounts = listOf(account("account-a", "self-a"), account("account-b", "self-b"))
-
         assertNull(contactNicknameAccountRefForAccess("account-a", accounts, "self-a"))
         ContactNotesPreferences.writeNotes(preferences, "account-a", "contact-a", "Notes for Alex")
         ContactNotesPreferences.writeNotes(preferences, "account-b", "contact-a", "Other account notes")
-
         val activeAccountForContact = contactNicknameAccountRefForAccess("account-a", accounts, "contact-a")
         val otherAccountForContact = contactNicknameAccountRefForAccess("account-b", accounts, "contact-a")
-
         assertEquals(
             "Notes for Alex",
             ContactNotesPreferences.readNotes(preferences, activeAccountForContact, "contact-a"),
@@ -303,25 +303,15 @@ class WhiteNoiseAppStatePreferencesTest {
     @Test
     fun contactNicknameAccessPolicyUsesActiveAccountAndIgnoresSelf() {
         val accounts = listOf(account("account-a", "self-a"), account("account-b", "self-b"))
-
-        assertEquals(
-            "account-a",
-            contactNicknameAccountRefForAccess("account-a", accounts, "contact-a"),
-        )
-        assertEquals(
-            "account-a",
-            contactNicknameAccountRefForAccess("account-a", accounts, "CONTACT-A"),
-        )
+        assertEquals("account-a", contactNicknameAccountRefForAccess("account-a", accounts, "contact-a"))
+        assertEquals("account-a", contactNicknameAccountRefForAccess("account-a", accounts, "CONTACT-A"))
         assertNull(contactNicknameAccountRefForAccess(null, accounts, "contact-a"))
         assertNull(contactNicknameAccountRefForAccess("account-a", accounts, "self-a"))
         assertNull(contactNicknameAccountRefForAccess("account-a", accounts, "SELF-A"))
-
         ContactNicknamePreferences.writeNickname(preferences, "account-a", "contact-a", "Alex Cousin")
         ContactNicknamePreferences.writeNickname(preferences, "account-b", "contact-a", "Alex Coworker")
-
         val activeAccountForContact = contactNicknameAccountRefForAccess("account-a", accounts, "contact-a")
         val otherAccountForContact = contactNicknameAccountRefForAccess("account-b", accounts, "contact-a")
-
         assertEquals(
             "Alex Cousin",
             ContactNicknamePreferences.readNickname(preferences, activeAccountForContact, "contact-a"),
@@ -335,10 +325,7 @@ class WhiteNoiseAppStatePreferencesTest {
     /** Public-profile and private-name changes each invalidate presentation without overwriting the other revision. */
     @Test
     fun profilePresentationRevisionTracksProfileAndNicknameCountersSeparately() {
-        assertEquals(
-            ProfilePresentationRevision(profiles = 1, contactNicknames = 0),
-            ProfilePresentationRevision(1, 0),
-        )
+        assertEquals(ProfilePresentationRevision(profiles = 1, contactNicknames = 0), ProfilePresentationRevision(1, 0))
         assertFalse(ProfilePresentationRevision(1, 0) == ProfilePresentationRevision(0, 1))
     }
 
@@ -346,23 +333,5 @@ class WhiteNoiseAppStatePreferencesTest {
     private fun account(
         label: String,
         accountIdHex: String,
-    ): AccountSummaryFfi =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = accountIdHex,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
-}
-
-private class EmptyDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
+    ): AccountSummaryFfi = stateBAccount(label, accountIdHex)
 }
