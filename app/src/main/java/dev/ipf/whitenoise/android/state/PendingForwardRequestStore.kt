@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -82,39 +81,53 @@ internal class SerializedPendingForwardRequestStore(
         request: PendingForwardRequest,
         requireExistingId: Boolean = false,
     ): Boolean =
-        processMutex.withLock {
-            withContext(ioDispatcher) {
-                if (requireExistingId && delegate.load()?.requestId != request.requestId) return@withContext false
-                delegate.save(request).also { saved ->
-                    if (!saved) delegate.clear()
-                }
+        serialized {
+            if (requireExistingId && delegate.load()?.requestId != request.requestId) return@serialized false
+            delegate.save(request).also { saved ->
+                if (!saved) delegate.clear()
             }
         }
 
     /** Serializes one load behind the process mutex on the IO dispatcher. */
-    suspend fun load(): PendingForwardRequest? =
-        processMutex.withLock {
-            withContext(ioDispatcher) { delegate.load() }
-        }
+    suspend fun load(): PendingForwardRequest? = serialized { delegate.load() }
 
     /** Serializes one id-matched removal behind the process mutex. */
     suspend fun remove(requestId: String) {
-        processMutex.withLock { withContext(ioDispatcher) { delegate.remove(requestId) } }
+        serialized { delegate.remove(requestId) }
     }
 
     /** Removes the still-current entry under the save lock only after its owner predicate authorizes deletion. */
     suspend fun removeIf(shouldRemove: (PendingForwardRequest) -> Boolean): Boolean =
-        processMutex.withLock {
-            withContext(ioDispatcher) {
-                val request = delegate.load()?.takeIf(shouldRemove) ?: return@withContext false
-                delegate.remove(request.requestId)
-                true
-            }
+        serialized {
+            val request = delegate.load()?.takeIf(shouldRemove) ?: return@serialized false
+            delegate.remove(request.requestId)
+            true
         }
 
     /** Serializes an unconditional clear behind the process mutex. */
     suspend fun clear() {
-        processMutex.withLock { withContext(ioDispatcher) { delegate.clear() } }
+        serialized { delegate.clear() }
+    }
+
+    /**
+     * Takes the process mutex in the caller's order, then runs [block] and releases the mutex on the IO
+     * dispatcher, so the release never waits for the caller's dispatcher to run again.
+     */
+    private suspend fun <T> serialized(block: () -> T): T {
+        processMutex.lock()
+        var held = true
+        try {
+            return withContext(ioDispatcher) {
+                try {
+                    block()
+                } finally {
+                    held = false
+                    processMutex.unlock()
+                }
+            }
+        } finally {
+            if (held) processMutex.unlock()
+        }
     }
 
     private companion object {
