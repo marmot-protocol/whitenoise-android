@@ -38,6 +38,35 @@ internal data class FocusedMessageSourceBounds(
     val visible: Rect,
 )
 
+/** The transcript can draw again once the popup has drawn over its current, possibly moved row. */
+@Stable
+internal class FocusedMessageLanding(
+    initialBounds: FocusedMessageSourceBounds,
+) {
+    var bounds by mutableStateOf(initialBounds)
+        private set
+    var drawnBounds by mutableStateOf<FocusedMessageSourceBounds?>(null)
+        private set
+    private var presentedBounds by mutableStateOf<FocusedMessageSourceBounds?>(null)
+
+    /** Publish any reflow and keep the row hidden until the popup matches its geometry. */
+    fun canReveal(current: FocusedMessageSourceBounds?): Boolean {
+        if (current == null) return false
+        bounds = current
+        return current == presentedBounds
+    }
+
+    /** Accept the exact bounds the popup just drew, which may be older than the row. */
+    fun acknowledge(painted: FocusedMessageSourceBounds) {
+        drawnBounds = painted
+    }
+
+    /** Release a matching row after the frame with these popup bounds had time to present. */
+    fun present(drawn: FocusedMessageSourceBounds) {
+        presentedBounds = drawn
+    }
+}
+
 /** The row's drawing belongs to this menu opening and is released with the row. */
 @Stable
 internal class FocusedMessageSource(
@@ -54,11 +83,23 @@ internal class FocusedMessageSource(
     private var ownedByOverlay by mutableStateOf(false)
     var drawnInTranscript by mutableStateOf(false)
         private set
+    var landing by mutableStateOf<FocusedMessageLanding?>(null)
+        private set
 
     /** Retire the prior host draw when the popup takes over. */
     fun routeDrawingToOverlay(overlayOwnsDrawing: Boolean) {
-        if (overlayOwnsDrawing) drawnInTranscript = false
+        if (overlayOwnsDrawing && !ownedByOverlay) drawnInTranscript = false
+        if (!overlayOwnsDrawing) landing = null
         ownedByOverlay = overlayOwnsDrawing
+    }
+
+    /** Keep the transcript hidden until its live bounds match the returned popup picture. */
+    fun prepareLanding(bounds: FocusedMessageSourceBounds): FocusedMessageLanding {
+        routeDrawingToOverlay(true)
+        drawnInTranscript = false
+        val returning = FocusedMessageLanding(bounds)
+        landing = returning
+        return returning
     }
 
     private val ready: Boolean get() = recording != null && (!hasMedia || mediaCaptureComplete)
@@ -126,10 +167,11 @@ internal class FocusedMessageSource(
             // Draw the compact children so their live media layer updates beneath the retained source picture.
             mediaPass.record { this@with.drawContent() }
         }
-        if (!ownedByOverlay) {
+        val showInTranscript = !ownedByOverlay || landing?.canReveal(bounds()) == true
+        if (showInTranscript) {
             if (recording != null) drawPicture(this) else drawContent()
-            drawnInTranscript = true
         }
+        drawnInTranscript = showInTranscript
     }
 }
 

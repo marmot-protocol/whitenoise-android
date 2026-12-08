@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
@@ -26,6 +27,7 @@ import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -133,6 +135,24 @@ class FocusedMessageLiftCoverageTest {
         assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
         composeRule.runOnIdle { surface.dismiss() }
         assertEquals(original, pictureBounds())
+    }
+
+    /** A reflow between the return and the transcript draw requires a fresh popup picture. */
+    @Test
+    fun aMovedRowWaitsForThePopupToDrawAtItsNewPosition() {
+        val original = Rect(28f, 180f, 88f, 210f).let { FocusedMessageSourceBounds(it, it) }
+        val moved = Rect(28f, 220f, 88f, 250f).let { FocusedMessageSourceBounds(it, it) }
+        val landing = FocusedMessageLanding(original)
+
+        assertFalse(landing.canReveal(original))
+        landing.acknowledge(original)
+        landing.present(original)
+        assertFalse("the old popup drawing must not reveal the moved row", landing.canReveal(moved))
+        assertEquals(moved, landing.bounds)
+        landing.acknowledge(moved)
+        assertFalse("a draw alone does not mean the popup reached the screen", landing.canReveal(moved))
+        landing.present(checkNotNull(landing.drawnBounds))
+        assertTrue(landing.canReveal(moved))
     }
 
     private fun replyAction(): FocusedMessageAction =

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -61,16 +62,30 @@ internal class FocusedMessageLift(
 
     /** Wait for the transcript and clear the popup picture before dismissal can move the row. */
     suspend fun awaitTranscriptDraw() {
-        val transcript = source ?: return
-        if (exit?.landing == null || transcript.bounds() == null) return
-        transcript.routeDrawingToOverlay(false)
+        val transcript = source?.takeIf { exit?.landing != null } ?: return
+        val liveBounds = transcript.bounds() ?: return
+        val landing = transcript.prepareLanding(liveBounds)
         withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
-            snapshotFlow { transcript.drawnInTranscript }.first { it }
-            withFrameNanos {}
+            awaitAlignedTranscriptDraw(transcript, landing)
             clearLandingPicture = true
             snapshotFlow { landingPictureCleared }.first { it }
             withFrameNanos {}
         }
+        transcript.routeDrawingToOverlay(false)
+    }
+
+    /** Wait a frame after the popup draw so the row cannot reveal against the previous window buffer. */
+    private suspend fun awaitAlignedTranscriptDraw(
+        transcript: FocusedMessageSource,
+        landing: FocusedMessageLanding,
+    ) {
+        do {
+            val drawn = snapshotFlow { landing.drawnBounds?.takeIf { it == landing.bounds } }.filterNotNull().first()
+            withFrameNanos {}
+            landing.present(drawn)
+            snapshotFlow { transcript.drawnInTranscript || drawn != landing.bounds }.first { it }
+            withFrameNanos {}
+        } while (!landing.canReveal(transcript.bounds()) || !transcript.drawnInTranscript)
     }
 
     /** A completed overlay draw lets the close callback change the surrounding layout. */
@@ -78,12 +93,13 @@ internal class FocusedMessageLift(
         landingPictureCleared = true
     }
 
-    /** On the last return frame, the host and popup share the landing position again. */
+    /** Keep ownership until the returning popup and transcript have aligned their drawings. */
     fun ownsSource(
         frame: FocusedLiftFrame,
         presence: Float,
     ): Boolean {
-        if (exit != null) return presence > 0f
+        val returning = exit
+        if (returning != null) return returning.landing != null || presence > 0f
         return !frame.showPreview || presence >= 1f
     }
 
@@ -91,9 +107,10 @@ internal class FocusedMessageLift(
     fun frame(
         destination: Rect,
         progress: Float,
+        liveLanding: FocusedMessageSourceBounds? = null,
     ): FocusedLiftFrame {
         val returning = exit
-        if (returning != null) return returning.frame(progress)
+        if (returning != null) return returning.frame(progress, liveLanding)
         val start = origin
         return if (start == null) {
             FocusedLiftFrame(destination, destination, showPreview = true, opacity = progress)
@@ -114,9 +131,12 @@ private data class FocusedLiftExit(
     val progress: Float,
 ) {
     /** A vanished source fades the current frame in place. A visible source gets the same drawing back. */
-    fun frame(presence: Float): FocusedLiftFrame {
+    fun frame(
+        presence: Float,
+        liveLanding: FocusedMessageSourceBounds?,
+    ): FocusedLiftFrame {
         val remaining = (presence / progress).coerceIn(0f, 1f)
-        val end = landing ?: return start.copy(opacity = start.opacity * remaining)
+        val end = liveLanding ?: landing ?: return start.copy(opacity = start.opacity * remaining)
         return FocusedLiftFrame(
             bounds = lerp(end.full, start.bounds, remaining),
             clip = lerp(end.visible, start.clip, remaining),
@@ -146,16 +166,19 @@ internal fun Modifier.focusedLiftPreview(
             lift.target = Rect(screen, it.size.toSize())
         }
     }.drawWithContent {
-        val destination = lift.target ?: return@drawWithContent
-        if (!lift.ready || size.width <= 0f || size.height <= 0f) return@drawWithContent
         if (lift.clearLandingPicture) {
             lift.onLandingPictureCleared()
             return@drawWithContent
         }
-        val frame = lift.frame(destination, presence.value)
+        val destination = lift.target ?: return@drawWithContent
+        if (!lift.ready || size.width <= 0f || size.height <= 0f) return@drawWithContent
+        val progress = presence.value
+        val source = lift.source
+        val landing = source?.landing?.takeIf { progress <= 0f }
+        val landingBounds = landing?.bounds
+        val frame = lift.frame(destination, progress, landingBounds)
         val bounds = frame.bounds.translate(-destination.topLeft)
         val clip = frame.clip.translate(-destination.topLeft)
-        val source = lift.source
         clipRect(clip.left, clip.top, clip.right, clip.bottom) {
             drawLiftLayer(bounds, frame.opacity) {
                 if (source != null && source.drawingWidth > 0 && !frame.showPreview) {
@@ -169,9 +192,10 @@ internal fun Modifier.focusedLiftPreview(
                 }
             }
         }
+        if (landing != null && landingBounds != null) landing.acknowledge(landingBounds)
         // The recorded drawing has now reached the popup. Keep the layout footprint but suppress its second copy.
         if (source != null) {
-            source.routeDrawingToOverlay(lift.ownsSource(frame, presence.value))
+            source.routeDrawingToOverlay(lift.ownsSource(frame, progress))
         }
     }
 
