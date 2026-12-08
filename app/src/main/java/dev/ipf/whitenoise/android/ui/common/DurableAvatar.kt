@@ -3,11 +3,15 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.media.DisplayAvatarKey
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
@@ -42,6 +46,7 @@ internal fun rememberDurableAvatar(
     val cacheKey = accountRef?.let { ownedAsset?.takeIf { it.isRenderable() }?.cacheKey(it) }
     val pins = ownedPreparedGroupAvatarPixels(appState, accountRef, lifetime)
     val prepared = pins?.imageFor(ownedAsset, cacheKey)
+    val rowEdgePx = LocalChatRowAvatarEdgePx.current
     val displayed = remember(appState) { DisplayedAvatarPixels() }
     val owner = displayedAvatarOwner(ownedAsset, accountRef, appState.runtimeGeneration, lifetime)
     // The availability rides in the key so a `MISSING` asset with the same reference still re-runs the
@@ -71,15 +76,40 @@ internal fun rememberDurableAvatar(
                 }.value
             }
         }
-    val exact = loaded ?: prepared ?: seededImage
+    // A chat row draws its row-sized copy until its own load brings full pixels, which other surfaces then reuse.
+    val exact = loaded ?: prepared ?: rememberRowCopy(cacheKey, rowEdgePx, lifetime) ?: seededImage
     val shown = exact ?: displayed.retainedFor(owner) ?: pins?.retainedFor(ownedAsset)
     SideEffect {
         displayed.owner = owner
         displayed.image = shown
-        // Only exact loaded pixels may enter the window; a prior revision used as fallback stays prior.
-        pins?.recordCompleted(ownedAsset, exact)
+        // Only exact loaded pixels may enter the window; a prior revision used as fallback stays prior, and a
+        // row-sized copy never stands in for full pixels on another surface.
+        pins?.recordCompleted(ownedAsset, exact?.takeUnless(ChatRowAvatarPixels::isRowCopy))
     }
     return shown
+}
+
+/**
+ * The row-sized pixel edge of a chat-list row, provided only by the chat list, whose rows may then draw the
+ * [ChatRowAvatarPixels] copy of a stored picture. Null elsewhere, where a surface needs full decoded pixels.
+ */
+internal val LocalChatRowAvatarEdgePx = staticCompositionLocalOf<Int?> { null }
+
+/**
+ * The [ChatRowAvatarPixels] copy of [key] for a chat-list row, read on every composition so a resident copy shows on
+ * the row's first frame, or the copy the residency worker publishes while the row waits. Null off the chat list.
+ */
+@Composable
+private fun rememberRowCopy(
+    key: String?,
+    rowEdgePx: Int?,
+    lifetime: Long,
+): ImageBitmap? {
+    if (key == null || rowEdgePx == null) return null
+    val published by produceState<ImageBitmap?>(null, key, rowEdgePx, lifetime) {
+        value = ChatRowAvatarPixels.await(key, rowEdgePx)
+    }
+    return ChatRowAvatarPixels.get(key, rowEdgePx) ?: published
 }
 
 @Composable
