@@ -12,7 +12,9 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentsFor
+import dev.ipf.whitenoise.android.state.isOptimisticMessageId
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import java.util.IdentityHashMap
 
 /**
  * Projects every batch-selectable message in the rendered timeline to its selection entry, keyed by message
@@ -23,10 +25,42 @@ internal fun projectSelectableMessages(
     renderedTimeline: List<TimelineMessage>,
     controller: ConversationController,
     eligibilityNowSeconds: ULong,
-): Map<String, BatchMessageSelection> =
-    renderedTimeline
-        .mapNotNull { item -> selectableMessageProjection(item, controller, eligibilityNowSeconds) }
-        .associateBy { it.action.messageId }
+): Map<String, BatchMessageSelection> = SelectableMessageProjector(eligibilityNowSeconds).project(renderedTimeline, controller)
+
+/**
+ * Projects the rendered timeline like [projectSelectableMessages], reusing the previous pass's entry for a row
+ * whose [TimelineMessage] instance is unchanged, so an arriving message projects one row instead of all of them.
+ * The screen makes a new projector whenever an input shared by every row changes. Pending, failed and media rows
+ * are always re-projected because their entries also read send phases, local sends and the media cache.
+ */
+internal class SelectableMessageProjector(
+    private val eligibilityNowSeconds: ULong,
+) {
+    private var previous = IdentityHashMap<TimelineMessage, BatchMessageSelection?>()
+
+    fun project(
+        renderedTimeline: List<TimelineMessage>,
+        controller: ConversationController,
+    ): Map<String, BatchMessageSelection> {
+        val next = IdentityHashMap<TimelineMessage, BatchMessageSelection?>(renderedTimeline.size)
+        val projected = LinkedHashMap<String, BatchMessageSelection>(renderedTimeline.size)
+        renderedTimeline.forEach { item ->
+            val reusable = previous.containsKey(item) && item.reusesSelectionProjection(previous[item])
+            val selection =
+                if (reusable) previous[item] else selectableMessageProjection(item, controller, eligibilityNowSeconds)
+            next[item] = selection
+            if (selection != null) projected[selection.action.messageId] = selection
+        }
+        previous = next
+        return projected
+    }
+}
+
+/** True when the row's entry depends only on the row and the projector's shared inputs. */
+private fun TimelineMessage.reusesSelectionProjection(selection: BatchMessageSelection?): Boolean =
+    (status == MessageStatus.Received || status == MessageStatus.Sent) &&
+        selection?.action?.hasSaveableMedia != true &&
+        !isOptimisticMessageId(record.messageIdHex)
 
 /**
  * Reconciles only the selected snapshots when the cache or selection changes. Reading the revision inside

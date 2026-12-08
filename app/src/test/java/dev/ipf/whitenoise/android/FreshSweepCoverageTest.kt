@@ -15,29 +15,34 @@ class FreshSweepCoverageTest {
     @Test
     fun conversationSelectionDerivationsAreRememberedByTheirRealInputs() {
         val source = source("ui/conversation/ConversationScreen.kt")
-        val block = source.section("val selectableMessageProjections =", "LaunchedEffect(")
+        val block = source.section("val selectableMessageProjector =", "LaunchedEffect(")
 
-        assertTrue("selectable message projections must be memoized", "val selectableMessageProjections =\n        remember(" in block)
-        val projectionsStart = block.indexOf("val selectableMessageProjections =")
-        val selectableStart = block.indexOf("val selectableMessages =", projectionsStart)
-        val projectionsBlock = block.substring(projectionsStart, selectableStart)
+        val projectorStart = block.indexOf("val selectableMessageProjector =")
+        val selectableStart = block.indexOf("val selectableMessages =", projectorStart)
+        val projectionsBlock = block.substring(projectorStart, selectableStart)
         val selectableBlock = block.substring(selectableStart)
         val rememberStart = projectionsBlock.indexOf("remember(")
         val rememberEnd = projectionsBlock.indexOf(") {", rememberStart)
         assertTrue(
-            "selectable projections remember inputs must be present",
-            rememberStart >= 0 && rememberEnd > rememberStart,
+            "the projector must be remembered by the inputs every row reads",
+            "val selectableMessageProjector =\n        remember(" in projectionsBlock && rememberEnd > rememberStart,
         )
         val rememberInputs = projectionsBlock.substring(rememberStart, rememberEnd)
 
-        assertTrue("timeline changes must invalidate projections", "renderedTimeline" in rememberInputs)
         assertTrue("deletions must invalidate projections", "controller.deletedMessageIds" in rememberInputs)
         assertTrue("edits must invalidate projections", "controller.editsByTarget" in rememberInputs)
         assertTrue("retention expiry must invalidate projections", "eligibilityNowSeconds" in rememberInputs)
+        assertTrue("admin changes must invalidate projections", "controller.isSelfAdmin" in rememberInputs)
+        assertTrue("send capability must invalidate projections", "controller.canSendMessages" in rememberInputs)
+        assertTrue("self identity must invalidate projections", "conversationSelfAccountIdHex" in rememberInputs)
         // The remembered computation lives in its own file so the screen method stays within its DEX budget.
         assertTrue(
-            "remembered projections must run the shared projection",
-            "projectSelectableMessages(renderedTimeline, controller, eligibilityNowSeconds)" in projectionsBlock,
+            "timeline changes must re-run the projector",
+            "val selectableMessages =\n        remember(renderedTimeline, selectableMessageProjector)" in selectableBlock,
+        )
+        assertTrue(
+            "remembered projections must run the shared projector",
+            "selectableMessageProjector.project(renderedTimeline, controller)" in selectableBlock,
         )
         assertFalse("profile changes must not rebuild text projections", "appState.profileRevisionForCompose" in projectionsBlock)
         // The whole-timeline selectable map must never key on the profile
@@ -70,7 +75,7 @@ class FreshSweepCoverageTest {
     fun selectableMessageProjectionsSnapshotTextFromTheirRealInputs() {
         val source = source("ui/conversation/ConversationSelectableMessages.kt")
         val projection =
-            source.functionBody("projectSelectableMessages") +
+            source.functionBody("project") +
                 source.functionBody("selectableMessageProjection") +
                 source.functionBody("liveSelectableMessage")
 

@@ -687,27 +687,24 @@ internal fun ConversationScreen(
             renderedTimeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
         }
     val eligibilityNowSeconds = rememberForwardEligibilityNowSeconds(forwardEligibilityExpiries)
-    val selectableMessageProjections =
+    // A new projector, and so a full re-projection, whenever an input every row reads changes. Between those, an
+    // arrival projects only its own row. Moderation capability rides on admin, send and pending-confirmation state.
+    val selectableMessageProjector =
         remember(
-            renderedTimeline,
             controller.deletedMessageIds,
             controller.editsByTarget,
             conversationSelfAccountIdHex,
-            // Moderation capability rides on these; re-snapshot when they move
-            // so a promotion/demotion or roster verification is reflected.
             controller.isSelfAdmin,
             controller.canSendMessages,
             controller.group.pendingConfirmation,
             eligibilityNowSeconds,
-        ) {
-            projectSelectableMessages(renderedTimeline, controller, eligibilityNowSeconds)
+        ) { SelectableMessageProjector(eligibilityNowSeconds) }
+    // Display names are deliberately NOT resolved here: profileRevisionForCompose bumps on any profile resolution
+    // anywhere, so per-entry names would re-run whole-timeline passes. Names resolve only for the selected few, below.
+    val selectableMessages =
+        remember(renderedTimeline, selectableMessageProjector) {
+            selectableMessageProjector.project(renderedTimeline, controller)
         }
-    // Display names are deliberately NOT resolved here: this map spans the
-    // whole loaded timeline and profileRevisionForCompose bumps on any profile
-    // resolution anywhere, so an eager per-entry displayName() re-ran an O(n)
-    // pass (plus the downstream invalid-ids pass and reconcile effect) on
-    // every bump. Names are only shown for the selected few — resolved below.
-    val selectableMessages = selectableMessageProjections
     val orderedTimelineIds = remember(renderedTimeline) { renderedTimeline.map { it.presentationId } }
     val timelineSelectionById =
         remember(renderedTimeline, selectableMessages) {
