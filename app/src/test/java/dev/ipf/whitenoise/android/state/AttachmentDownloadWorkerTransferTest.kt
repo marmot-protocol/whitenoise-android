@@ -292,16 +292,12 @@ class AttachmentDownloadWorkerTransferTest {
             camera.stop().destroy()
             markInteractive()
             var downloaded = false
-            var promotions = 0
             val result =
                 worker(
                     runAttemptCount = 0,
                     target = request,
                     id = null,
-                    foreground = { _, _, _ ->
-                        promotions += 1
-                        SettableFuture.create<Void>().also { it.set(null) }
-                    },
+                    foreground = { _, _, _ -> throw AssertionError("Unexpected background promotion") },
                 ) { _, _, _ ->
                     downloaded = true
                     true
@@ -309,7 +305,6 @@ class AttachmentDownloadWorkerTransferTest {
 
             assertEquals(Result.success(), result)
             assertTrue(downloaded)
-            assertEquals(0, promotions)
             assertTrue(lines.isEmpty())
         }
 
