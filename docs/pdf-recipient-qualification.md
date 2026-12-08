@@ -22,7 +22,10 @@ Android 16 emulator. The retained source and recipient copies were rechecked.
 
 [#4787](https://github.com/marmot-protocol/whitenoise-android/pull/4787) covers
 rendering and generated inputs at the preparation boundary, including both
-metadata choices and file-backed staging.
+metadata choices and file-backed staging. The Android mixed batch checks each
+payload's raw markers and rendered pages. `DocumentUploadPrivacyCoverageTest`
+inflates the historical object streams and checks the private values there.
+The two checks inspect preparation output.
 
 ## Current acceptance
 

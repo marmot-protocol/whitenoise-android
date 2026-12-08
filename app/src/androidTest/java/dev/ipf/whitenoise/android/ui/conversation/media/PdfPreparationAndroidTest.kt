@@ -53,7 +53,8 @@ class PdfPreparationAndroidTest {
                 verifyMixedPreparation(reader, fixtures[1], fixtures[2])
             } finally {
                 try {
-                    fixtures.forEach { check(shares.delete(it.uri)) }
+                    val deletions = fixtures.map { shares.delete(it.uri) }
+                    check(deletions.all { it })
                 } finally {
                     state.mutationsScope.cancel()
                 }
@@ -67,7 +68,8 @@ class PdfPreparationAndroidTest {
         name: String,
     ): PdfFixture {
         val input = assets.open("pdf-preparation/$name.pdf.b64")
-        val original = input.use { Base64.getMimeDecoder().decode(it.readBytes()) }
+        val decoder = Base64.getMimeDecoder()
+        val original = input.use { decoder.decode(it.readBytes()) }
         val (uri, source) = shares.newFile()
         try {
             source.writeBytes(original)
