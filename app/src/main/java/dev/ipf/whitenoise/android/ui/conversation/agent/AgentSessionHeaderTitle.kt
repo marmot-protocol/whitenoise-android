@@ -21,7 +21,7 @@ import kotlinx.coroutines.channels.Channel
  * The newest agent session title for the open chat's header, or null while the chat does not show session titles, no
  * agent has posted in the loaded messages, or no session has a title. Each agent's latest session is read through the
  * same paced loop as the composer's agent button and read again when a session changes. Nothing is read while the chat
- * does not show the title. The list of agents keeps the last ones seen while the viewport moves past their rows.
+ * does not show the title. The list of agents keeps every one seen while the chat is open.
  */
 @Composable
 internal fun rememberAgentSessionHeaderTitle(
@@ -42,8 +42,9 @@ internal fun rememberAgentSessionHeaderTitle(
                 .distinctBy { it.lowercase() }
                 .filterNot { it.equals(viewer, ignoreCase = true) }
         }
-    if (window.isNotEmpty() && window != known.value) SideEffect { known.value = window }
-    val agents = window.ifEmpty { known.value }
+    // Agents found earlier stay while a history jump loads a window without them; their sessions are still read.
+    val agents = remember(window, known.value) { (known.value + window).distinctBy { it.lowercase() } }
+    if (agents != known.value) SideEffect { known.value = agents }
     val changes = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
     LaunchedEffect(changes) { observeAgentSessionChanges(controller, account, group, changes) }
     val reads =

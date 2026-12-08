@@ -63,6 +63,8 @@ internal fun rememberAgentComposerSelector(
     // Nothing is read while the viewer has removed the Agent shortcut from the toolbar.
     val pinned = ComposerShortcut.Agent in appState.composerToolbarPreference.value.displayedShortcuts
     val known = if (pinned) activity?.knownAgents.orEmpty() else emptyList()
+    // Without the button the viewer can neither see nor clear the picked agent, so the pick ends with it.
+    if (!pinned && activity?.messageTarget?.agent != null) SideEffect { activity.messageTarget.clear() }
     val agents = rememberAgentSelectorAgents(appState, controller, known)
     val current by rememberUpdatedState(agents)
     val slot: ComposerAgentSlot =

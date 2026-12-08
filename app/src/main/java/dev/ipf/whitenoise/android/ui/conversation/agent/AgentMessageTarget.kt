@@ -27,6 +27,10 @@ internal class AgentMessageTarget {
     ) {
         agent = if (targets(pubkeyHex) || npub.isBlank()) null else TargetAgent(pubkeyHex, npub)
     }
+
+    fun clear() {
+        agent = null
+    }
 }
 
 /** The picked agent's key and the npub its mention is written with. */

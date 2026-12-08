@@ -26,7 +26,17 @@ class AgentMessageAddressTest {
         assertEquals("  ", addressedToAgent("  ", NPUB))
     }
 
+    /** A picked command, alone or after the mention the picker writes for another agent, is sent as is. */
+    @Test
+    fun commandsAreSentAsPicked() {
+        listOf("/compact", "@$OTHER /review now", "nostr:$OTHER  /model fast").forEach { text ->
+            assertEquals(text, addressedToAgent(text, NPUB))
+        }
+        assertEquals("@$NPUB see @$OTHER /notes", addressedToAgent("see @$OTHER /notes", NPUB))
+    }
+
     private companion object {
         const val NPUB = "npub1agent0000000000000000000000000000000000000000000000000000"
+        const val OTHER = "npub1other0000000000000000000000000000000000000000000000000000"
     }
 }
