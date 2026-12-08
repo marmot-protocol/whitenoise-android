@@ -223,7 +223,7 @@
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeSelection.kt:endDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeSelection.kt:finishNotificationDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:PhotoDraftStager.kt:PhotoDraftStager$releaseOwned</ID>
-    <!-- SuspendFunInFinallySection / INSIDE_NONCANCELLABLE (35): The flagged call is withContext(NonCancellable + dispatcher) itself or runs inside it, the rule does not recognise NonCancellable combined with a dispatcher. -->
+    <!-- SuspendFunInFinallySection / INSIDE_NONCANCELLABLE (36): The flagged call is withContext(NonCancellable + dispatcher) itself or runs inside it, the rule does not recognise NonCancellable combined with a dispatcher. -->
     <ID>SuspendFunInFinallySection:AccountHistoryNoticeBanner.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:AccountSetupClient.kt:MarmotAccountSetupClient$withContext</ID>
     <ID>SuspendFunInFinallySection:AppHostSettings.kt:AppHostSettings$withContext</ID>
@@ -232,6 +232,7 @@
     <ID>SuspendFunInFinallySection:AppStateAccountAttention.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:AttachmentCollectionLaunch.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:AttachmentCollectionSender.kt:AttachmentCollectionSender$withContext</ID>
+    <ID>SuspendFunInFinallySection:AttachmentPlaintext.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:BlockList.kt:BlockListMirror$withContext</ID>
     <ID>SuspendFunInFinallySection:ChatsController.kt:ChatsController$withContext</ID>
     <ID>SuspendFunInFinallySection:ComposerImageDropImport.kt:ComposerImageDropImport$withContext</ID>

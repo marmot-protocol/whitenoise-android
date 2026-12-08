@@ -127,11 +127,7 @@ internal suspend fun <T> AttachmentPlaintext.useClosingOffMain(block: suspend (A
     try {
         block(this)
     } finally {
-        if (this is AttachmentPlaintext.Lease) {
-            withContext(NonCancellable) { withContext(Dispatchers.IO) { close() } }
-        } else {
-            close()
-        }
+        if (this is AttachmentPlaintext.Lease) withContext(NonCancellable + Dispatchers.IO) { close() } else close()
     }
 
 /**
