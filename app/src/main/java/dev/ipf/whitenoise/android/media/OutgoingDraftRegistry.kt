@@ -65,6 +65,18 @@ internal class OutgoingDraftRegistry(
         conversations.keys.removeIf { (owner, _) -> owner == account }
     }
 
+    /**
+     * Drops [conversation]'s drafts once [account] has left it or been removed, so a long session does not keep an
+     * entry for every chat it ever picked media in. While a send of the conversation still runs, its drafts stay, so a
+     * decode the send starts later cannot reach a draft begun after a rejoin; account teardown drops them then.
+     */
+    fun forgetConversation(
+        account: String,
+        conversation: String,
+    ) {
+        conversations.computeIfPresent(account to conversation) { _, drafts -> drafts.takeIf { it.hasRunningSend() } }
+    }
+
     /** How many conversations hold drafts, for the retention tests. */
     internal val conversationCount: Int get() = conversations.size
 

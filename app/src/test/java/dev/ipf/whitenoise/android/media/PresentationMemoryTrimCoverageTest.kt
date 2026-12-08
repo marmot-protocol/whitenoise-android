@@ -59,10 +59,12 @@ class PresentationMemoryTrimCoverageTest {
     /** Every image tier is wired, and trim cannot accidentally become account teardown or disk eviction. */
     @Test
     fun productionTrimKeepsTheCacheOwnershipBoundary() {
-        val callback =
-            source("WhiteNoiseApplication.kt")
-                .functionBody("onTrimMemory")
-                .filterNot(Char::isWhitespace)
+        val application = source("WhiteNoiseApplication.kt")
+        val callback = application.functionBody("releasePresentationMemory").filterNot(Char::isWhitespace)
+        listOf("onTrimMemory", "onLowMemory").forEach {
+            val body = application.functionBody(it).filterNot(Char::isWhitespace)
+            assertTrue("$it must release through the shared path", body.contains("releasePresentationMemory("))
+        }
         // Whole-name match, so the GroupAvatarImageLoader call cannot satisfy the AvatarImageLoader row.
         listOf(
             "AvatarImageLoader.trimMemory",
@@ -81,6 +83,7 @@ class PresentationMemoryTrimCoverageTest {
                 "mediaPlaintextCache.trimToSize",
                 "mediaThumbnailCache.trimToSize",
                 "publicJpegPreviewLoader.trimMemory",
+                "stickers.trimMemory",
             )
         stateTrims.forEach { assertTrue("missing app-cache trim: $it", state.contains(it)) }
         val trimBodies =
@@ -99,6 +102,21 @@ class PresentationMemoryTrimCoverageTest {
         destructiveCalls.forEach {
             assertFalse("trim must not retire active or durable ownership: $it", trimBodies.contains(it))
         }
+    }
+
+    /** A device-wide low-memory call empties the global image caches but never marks a shown UI hidden. */
+    @Test
+    fun lowMemoryCallbackEmptiesGlobalPixelsWithoutHidingTheUi() {
+        val application = ApplicationProvider.getApplicationContext<PresentationTrimTestApplication>()
+        val image = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
+        AvatarImageLoader.putCached("low-profile", image)
+        GroupAvatarImageLoader.putCached("low-group", image)
+        @Suppress("DEPRECATION")
+        application.onLowMemory()
+        assertNull(AvatarImageLoader.peek("low-profile"))
+        assertNull(GroupAvatarImageLoader.peek("low-group"))
+        assertFalse(MediaWorkerResidency.uiHidden)
+        assertNull(application.initializedAppState())
     }
 
     /** A UI-hidden callback stops spare decoder warming; a background-only trim of a shown app does not. */

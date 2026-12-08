@@ -53,6 +53,25 @@ class OutgoingDraftRegistryTest {
         assertEquals(1, registry.conversationCount)
     }
 
+    /** Leaving a chat drops its drafts, unless one of its sends still runs; other chats keep theirs. */
+    @Test
+    fun forgettingAConversationWaitsForItsRunningSends() {
+        val kept = registry.domain(ACCOUNT, "other-group", "slot-a")
+        val sent = registry.domain(ACCOUNT, GROUP, "slot-a")
+        val send = registry.beginSend(ACCOUNT, GROUP, listOf("slot-a"))
+
+        registry.forgetConversation(ACCOUNT, GROUP)
+        assertEquals(2, registry.conversationCount)
+        assertEquals(sent, registry.domain(ACCOUNT, GROUP, "slot-a"))
+
+        registry.endSend(send)
+        registry.forgetConversation(ACCOUNT, GROUP)
+        assertEquals(1, registry.conversationCount)
+        assertEquals(kept, registry.domain(ACCOUNT, "other-group", "slot-a"))
+        registry.forgetConversation(ACCOUNT, "never-picked")
+        assertEquals(1, registry.conversationCount)
+    }
+
     private companion object {
         const val ACCOUNT = "account"
         const val GROUP = "group"

@@ -101,6 +101,9 @@ internal class OutgoingDrafts(
         retired.forEach(retire)
     }
 
+    /** Whether a send [beginSend] started has not ended yet. */
+    fun hasRunningSend(): Boolean = synchronized(lock) { runningSends.isNotEmpty() }
+
     /** The draft [pick] joined, joining the current draft first if it has none. */
     private fun joinLocked(pick: String): String =
         joined.getOrPut(pick) {

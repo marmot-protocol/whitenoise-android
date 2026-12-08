@@ -43,6 +43,26 @@ class StaleOwnershipMapCoverageTest {
         assertTrue("conversations.keys.removeIf" in source("media/OutgoingDraftRegistry.kt"))
     }
 
+    /** Leaving or losing a chat drops its outgoing drafts unless a send of the chat still runs. */
+    @Test
+    fun chatRemovalForgetsOutgoingDrafts() {
+        val removal = source("state/AppStateCaptureOwners.kt").functionBody("retireCaptureTarget")
+        assertTrue(removal, "outgoingDrafts.forgetConversation(account, groupIdHex)" in removal)
+        val forget = source("media/OutgoingDraftRegistry.kt").functionBody("forgetConversation")
+        assertTrue(forget, "hasRunningSend()" in forget)
+    }
+
+    /** Every signed-in account's decoded stickers share one budget, which releases an account's images with it. */
+    @Test
+    fun stickerImagesShareOneBudgetAcrossAccounts() {
+        val actions = source("state/StickerConversationActions.kt")
+        assertEquals("one sticker image budget per process", 1, Regex("""StickerImages<\w+>\(""").findAll(actions).count())
+        val registry = actions.substringAfter("internal class AccountStickerRegistry")
+        assertTrue("images.forget(account)" in registry.functionBody("forget"))
+        assertFalse("an account must not get a budget of its own", Regex("""maxBytes\s*=""").containsMatchIn(actions))
+        assertTrue("stickers.trimMemory(trim)" in source("state/AppState.kt").functionBody("trimPresentationMemory"))
+    }
+
     /** A purged account's voice-note session bookkeeping goes with its drafts. */
     @Test
     fun voiceSessionBookkeepingIsPrunedWithThePurgedAccount() {
