@@ -83,18 +83,20 @@ internal class FocusedMessageSource(
         }
 
     /** Fits the whole natural media picture in the current frame and keeps it against its chat edge. */
-    fun drawTravelPicture(scope: DrawScope, bounds: Rect) =
-        with(scope) {
-            val width = drawingWidth.takeIf { it > 0 } ?: return@with
-            val widthScale = bounds.width / width
-            val factor = mediaPicture?.let { minOf(widthScale, bounds.height / it.height) } ?: widthScale
-            val alignRight = mine == (layoutDirection == LayoutDirection.Ltr)
-            val inset = if (alignRight) bounds.width - width * factor else 0f
-            withTransform({
-                translate(bounds.left + inset, bounds.top)
-                scale(factor, factor, Offset.Zero)
-            }) { drawPicture(this) }
-        }
+    fun drawTravelPicture(
+        scope: DrawScope,
+        bounds: Rect,
+    ) = with(scope) {
+        val width = drawingWidth.takeIf { it > 0 } ?: return@with
+        val widthScale = bounds.width / width
+        val factor = mediaPicture?.let { minOf(widthScale, bounds.height / it.height) } ?: widthScale
+        val alignRight = mine == (layoutDirection == LayoutDirection.Ltr)
+        val inset = if (alignRight) bounds.width - width * factor else 0f
+        withTransform({
+            translate(bounds.left + inset, bounds.top)
+            scale(factor, factor, Offset.Zero)
+        }) { drawPicture(this) }
+    }
 
     /** Use current, clipped coordinates so a detached or scrolled-out row cannot be a landing target. */
     fun bounds(): FocusedMessageSourceBounds? {
