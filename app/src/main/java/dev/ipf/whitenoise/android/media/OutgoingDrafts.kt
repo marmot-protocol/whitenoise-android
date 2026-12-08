@@ -101,6 +101,18 @@ internal class OutgoingDrafts(
         retired.forEach(retire)
     }
 
+    /** Whether a send [beginSend] started has not ended yet. */
+    fun hasRunningSend(): Boolean = synchronized(lock) { runningSends.isNotEmpty() }
+
+    /** Retires every draft a pick joined, and the current one if used, for a conversation that is gone. */
+    fun retireAll() {
+        val drafts =
+            synchronized(lock) {
+                joined.values.toHashSet().also { if (currentUsed) it += current }
+            }
+        drafts.forEach(retire)
+    }
+
     /** The draft [pick] joined, joining the current draft first if it has none. */
     private fun joinLocked(pick: String): String =
         joined.getOrPut(pick) {

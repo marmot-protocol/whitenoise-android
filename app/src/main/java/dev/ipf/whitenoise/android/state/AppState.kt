@@ -587,21 +587,14 @@ class WhiteNoiseAppState private constructor(
         if (plaintextRemoved > 0) bumpMediaCacheRevision()
         if (thumbnailsRemoved > 0) mediaThumbnailRevisionState.update { it + 1L }
         publicJpegPreviewLoader.trimMemory(trim)
-        accountStickers.values.forEach { it.assets.trimMemory(trim) }
+        stickers.trimMemory(trim)
     }
 
-    private val accountStickers = HashMap<String?, AccountStickers>()
+    /** Every account's sticker packs and images; the images share one budget. Main-confined. */
+    private val stickers = AccountStickerRegistry(this)
 
-    /**
-     * The sticker packs and images of [account], shared by its conversations. Main-confined; kept until the account
-     * is removed, so a conversation of another account never holds released stickers. Memory trims shrink them.
-     */
-    internal fun stickersFor(account: String?) = accountStickers.getOrPut(account) { AccountStickers(account, this) }
-
-    /** Drops [account]'s sticker state and cancels its downloads after the account is removed. */
-    private fun forgetStickers(account: String) {
-        accountStickers.remove(account)?.close()
-    }
+    /** The sticker packs and images of [account], shared by its conversations, kept until the account is removed. */
+    internal fun stickersFor(account: String?) = stickers.forAccount(account)
 
     /** Holds an actively displayed kept thumbnail through cache trims, never through explicit invalidation. */
     internal fun retainMediaThumbnail(cacheKey: String): AutoCloseable {
@@ -3881,7 +3874,7 @@ class WhiteNoiseAppState private constructor(
         pendingMessageEditHandoff.removeAccount(account)
         notificationReplyDraftHandoff.removeAccount(account)
         draftWriter.removeAccount(account)
-        forgetStickers(account)
+        stickers.forget(account)
         releaseCaptureOwners(account)
         stopTtsForRemovedAccount(account)
     }
@@ -3989,7 +3982,7 @@ class WhiteNoiseAppState private constructor(
             pendingMessageEditHandoff.removeAccount(wipedRef)
             notificationReplyDraftHandoff.removeAccount(wipedRef)
             draftWriter.removeAccount(wipedRef)
-            forgetStickers(wipedRef)
+            stickers.forget(wipedRef)
             clearRevokedConversationShortcutsForAccount(
                 accountRef = wipedRef,
                 includeUnscopedLegacy = retireSession && accounts.none { it.isSignedInSigningAccount() },

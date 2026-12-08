@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMetrics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,8 +18,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-// About 100 decoded stickers, so scrolling a large pack doesn't evict and re-download what was just shown.
-// Memory pressure still trims it (StickerAssetCache.trimMemory).
+// About 100 decoded stickers, so scrolling a large pack doesn't evict and re-download what was just shown. One budget
+// covers every signed-in account (StickerImages); memory pressure still trims it.
 private const val STICKER_IMAGE_CACHE_BYTES = 64L * 1024L * 1024L
 private const val STICKER_PACK_LIST_LIMIT = 100u
 
@@ -29,6 +30,7 @@ private const val STICKER_PACK_LIST_LIMIT = 100u
 internal class AccountStickers(
     val account: String?,
     appState: WhiteNoiseAppState,
+    private val images: StickerImages<ImageBitmap>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -36,7 +38,7 @@ internal class AccountStickers(
     val library: StickerLibrary = stickerLibraryFor(appState, account)
 
     /** Sticker images fetched and verified by MDK, decoded with the account's other public images. */
-    val assets: StickerAssetCache<ImageBitmap> = stickerAssetCacheFor(appState, account, scope)
+    val assets: StickerAssetCache<ImageBitmap> = stickerAssetCacheFor(appState, account, scope, images)
 
     /** Cancels this account's sticker downloads once the account is removed. */
     fun close() = scope.cancel()
@@ -69,6 +71,7 @@ private fun stickerAssetCacheFor(
     appState: WhiteNoiseAppState,
     accountRef: String?,
     scope: CoroutineScope,
+    images: StickerImages<ImageBitmap>,
 ): StickerAssetCache<ImageBitmap> {
     val domain = MediaTrustDomain.publicProfiles(accountRef)
     return StickerAssetCache(
@@ -88,9 +91,32 @@ private fun stickerAssetCacheFor(
             if (bitmap == null) Log.w("StickerAssetCache", "sticker_decode_failed")
             bitmap?.let { LoadedSticker(it.asImageBitmap(), asset.sticker) }
         },
-        maxBytes = STICKER_IMAGE_CACHE_BYTES,
-        sizeOf = { it.asAndroidBitmap().byteCount },
+        images = images,
+        account = accountRef,
     )
+}
+
+/**
+ * Every account's sticker packs and images. Each account keeps its packs until it is removed, so a conversation of
+ * another account never holds released stickers, while all of their decoded images share one budget: a signed-in
+ * account that is not in use cannot hold a full cache of its own. Main-confined.
+ */
+internal class AccountStickerRegistry(
+    private val appState: WhiteNoiseAppState,
+) {
+    private val accounts = HashMap<String?, AccountStickers>()
+    private val images = StickerImages<ImageBitmap>(STICKER_IMAGE_CACHE_BYTES) { it.asAndroidBitmap().byteCount }
+
+    fun forAccount(account: String?) = accounts.getOrPut(account) { AccountStickers(account, appState, images) }
+
+    /** Drops [account]'s sticker state, cancels its downloads and releases its images after the account is removed. */
+    fun forget(account: String) {
+        accounts.remove(account)?.close()
+        images.forget(account)
+    }
+
+    /** Releases decoded images down to [trim]'s share of the shared budget; shown stickers keep their bitmaps. */
+    fun trimMemory(trim: PresentationMemoryTrim) = images.trimMemory(trim)
 }
 
 /**
