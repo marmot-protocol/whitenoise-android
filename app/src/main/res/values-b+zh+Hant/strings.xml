@@ -1603,6 +1603,18 @@
     <string name="chat_muted_badge">已靜音</string>
     <string name="collapse_long_messages_subtitle">在此聊天中顯示長訊息的預覽。</string>
     <string name="search_members">搜尋成員</string>
+    <string name="member_list_sort_and_filter">排序與篩選</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="other">排序與篩選，已啟用 %1$d 項</item>
+    </plurals>
+    <string name="member_list_sort_by">排序方式</string>
+    <string name="member_list_show">顯示</string>
+    <string name="member_list_sort_default">預設順序</string>
+    <string name="member_list_sort_name_ascending">名稱 A–Z</string>
+    <string name="member_list_sort_name_descending">名稱 Z–A</string>
+    <string name="member_list_role_all">所有成員</string>
+    <string name="member_list_role_admins">管理員</string>
+    <string name="member_list_role_members">一般成員</string>
     <string name="recent_chats">最近的聊天</string>
     <string name="onboarding_login">登入</string>
     <string name="onboarding_login_with_amber">使用 Amber 登入</string>

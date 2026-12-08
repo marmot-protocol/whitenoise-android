@@ -1630,6 +1630,19 @@
     <string name="chat_muted_badge">Sessize alındı</string>
     <string name="collapse_long_messages_subtitle">Bu sohbetteki uzun mesajların önizlemesini gösterir.</string>
     <string name="search_members">Üye ara</string>
+    <string name="member_list_sort_and_filter">Sırala ve filtrele</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="one">Sırala ve filtrele, %1$d etkin</item>
+        <item quantity="other">Sırala ve filtrele, %1$d etkin</item>
+    </plurals>
+    <string name="member_list_sort_by">Sıralama ölçütü</string>
+    <string name="member_list_show">Göster</string>
+    <string name="member_list_sort_default">Varsayılan sıra</string>
+    <string name="member_list_sort_name_ascending">Ad A–Z</string>
+    <string name="member_list_sort_name_descending">Ad Z–A</string>
+    <string name="member_list_role_all">Tüm üyeler</string>
+    <string name="member_list_role_admins">Yöneticiler</string>
+    <string name="member_list_role_members">Normal üyeler</string>
     <string name="recent_chats">Son sohbetler</string>
     <string name="onboarding_login">Giriş yap</string>
     <string name="onboarding_login_with_amber">Amber ile giriş yap</string>

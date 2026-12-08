@@ -118,6 +118,7 @@ Follow [code structure](docs/code-structure.md) and the ownership maps for the
 - [Translations](docs/translating.md): priorities, resource checks, glossary and locale style notes, preview locales and release promotion.
 - [Issue/Project triage](.agents/issue-triage.md): follow live Project 7 steering before metadata writes.
 - [MarmotKit adoption](docs/updating-marmotkit.md): artifact pins and API compatibility.
+- [Formal models](.agents/skills/formal-models/SKILL.md): TLA+ models under `formal/` and the replay tests that tie them to the code.
 - [Performance](docs/performance.md) and [analytics](docs/product-analytics.md): measurement and MDK/host boundaries.
 - [Release flow](docs/release-flow.md) and [release pipeline](docs/android-release-pipeline.md):
   `develop` RC → `master` Stable soak → `vYYYY.MM.DD` promotion, signing, artifact
