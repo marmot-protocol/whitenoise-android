@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -177,27 +178,36 @@ internal fun Modifier.focusedLiftPreview(
         val landing = source?.landing?.takeIf { progress <= 0f }
         val landingBounds = landing?.bounds
         val frame = lift.frame(destination, progress, landingBounds)
-        val bounds = frame.bounds.translate(-destination.topLeft)
-        val clip = frame.clip.translate(-destination.topLeft)
-        clipRect(clip.left, clip.top, clip.right, clip.bottom) {
-            drawLiftLayer(bounds, frame.opacity) {
-                if (source != null && source.drawingWidth > 0 && !frame.showPreview) {
-                    source.drawTravelPicture(this, bounds)
-                } else {
-                    withTransform({
-                        translate(bounds.left, bounds.top)
-                        val factor = bounds.width / size.width
-                        scale(factor, factor, Offset.Zero)
-                    }) { this@drawWithContent.drawContent() }
-                }
-            }
-        }
+        drawFocusedPicture(source, destination, frame)
         if (landing != null && landingBounds != null) landing.acknowledge(landingBounds)
         // The recorded drawing has now reached the popup. Keep the layout footprint but suppress its second copy.
         if (source != null) {
             source.routeDrawingToOverlay(lift.ownsSource(frame, progress))
         }
     }
+
+/** Draw the frame’s chosen picture inside the part that was visible in the transcript. */
+private fun ContentDrawScope.drawFocusedPicture(
+    source: FocusedMessageSource?,
+    destination: Rect,
+    frame: FocusedLiftFrame,
+) {
+    val bounds = frame.bounds.translate(-destination.topLeft)
+    val clip = frame.clip.translate(-destination.topLeft)
+    clipRect(clip.left, clip.top, clip.right, clip.bottom) {
+        drawLiftLayer(bounds, frame.opacity) {
+            if (source != null && source.drawingWidth > 0 && !frame.showPreview) {
+                source.drawTravelPicture(this, bounds)
+            } else {
+                withTransform({
+                    translate(bounds.left, bounds.top)
+                    val factor = bounds.width / size.width
+                    scale(factor, factor, Offset.Zero)
+                }) { this@drawFocusedPicture.drawContent() }
+            }
+        }
+    }
+}
 
 /** Groups fractional opacity so text and backgrounds fade together. */
 private inline fun DrawScope.drawLiftLayer(
