@@ -54,13 +54,12 @@ class ContactPickerScreenshotTest : ShotsComposeTest() {
     }
 
     /** A caller that keeps Back while busy, like Add member waiting on the roster, still leaves through Back. */
-    @Test
-    fun busyPickerWithBackEnabledStillLeaves() {
+    @Test fun busyPickerWithBackEnabledStillLeaves() {
         var backs = 0
         setPicker(onBack = { backs += 1 }, busy = true, backEnabled = true)
-        rule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithContentDescription("Back").performClick()
         Espresso.pressBack()
-        rule.waitForIdle()
+        composeRule.waitForIdle()
         assertEquals(2, backs)
     }
 
