@@ -33,6 +33,18 @@ class AppForegroundOwnershipCoverageTest {
         assertTrue("appLockBackgroundSecureFlag.releaseUnless(" in resume)
     }
 
+    /** A task removed before Activity STOP still runs AppState's complete background transition. */
+    @Test
+    fun taskRemovalPublishesBackgroundBeforeResettingSuppression() {
+        val application = source("WhiteNoiseApplication.kt")
+        val onTaskRemoved = application.functionBody("onTaskRemoved")
+        val clearTracker = onTaskRemoved.indexOf("foregroundActivities.clearRemovedTask()")
+        val resetApp = onTaskRemoved.indexOf("appState.onTaskRemoved()")
+        assertTrue(clearTracker in 0 until resetApp)
+        val owner = application.propertyInitializerCall("foregroundActivities")
+        assertTrue("takeUnless { foreground && it.appInForeground }" in owner)
+    }
+
     /** Transfer workers use the started-activity decision before setting foreground and taking a ledger token. */
     @Test
     fun durableTransferForegroundAdmissionUsesTheActivityOwner() {

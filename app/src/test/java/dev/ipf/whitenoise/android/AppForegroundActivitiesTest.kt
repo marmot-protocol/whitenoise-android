@@ -52,7 +52,7 @@ class AppForegroundActivitiesTest {
         assertEquals(listOf(true, false), transitions)
     }
 
-    /** Task removal releases the old activity count even if Android omitted its stop callback. */
+    /** Task removal publishes background once even if Android delivers the old Activity stop late. */
     @Test
     fun taskRemovalAllowsTheNextTaskToEnterForeground() {
         val oldMain = Activity()
@@ -64,10 +64,11 @@ class AppForegroundActivitiesTest {
         tracker.onActivityPostStarted(oldMain)
         tracker.clearRemovedTask()
         assertFalse(tracker.hasStartedActivity)
+        assertEquals(listOf(true, false), transitions)
         tracker.onActivityPostStarted(newMain)
         tracker.onActivityPostStopped(oldMain)
         assertTrue(tracker.hasStartedActivity)
         tracker.onActivityPostStopped(newMain)
-        assertEquals(listOf(true, true, false), transitions)
+        assertEquals(listOf(true, false, true, false), transitions)
     }
 }

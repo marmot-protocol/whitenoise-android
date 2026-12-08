@@ -37,10 +37,12 @@ internal class AppForegroundActivities(
         activityLeft(activity)
     }
 
-    /** Task removal already applies the background transition, even when Android omitted a stop. */
+    /** Publishes the last background edge when task removal arrives before Android stops its activities. */
     fun clearRemovedTask() {
+        val lastStarted = started.lastOrNull() ?: return
         started.clear()
         hasStartedActivity = false
+        onChanged(lastStarted, false)
     }
 
     /** Publishes the last-activity edge once, after the current activity leaves. */
