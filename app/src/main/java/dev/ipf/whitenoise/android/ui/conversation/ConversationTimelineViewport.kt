@@ -288,26 +288,32 @@ internal fun conversationUnderlayScaffoldPadding(
 /** Paints native rows beneath rounded foreground chrome, but rejects covered pointer targets and hidden semantics. */
 @Composable
 internal fun Modifier.timelineReadingExposure(viewport: ConversationTimelineViewport): Modifier {
-    var bounds by remember { mutableStateOf<Rect?>(null) }
-    // Native scroll changes both row coordinates and layoutInfo every frame. Composition only
-    // needs the exposure transition; pointer hit testing below still reads the current geometry.
+    val row = remember { TimelineRowSpan() }
+    // Native scroll moves every row each frame. The row's span stays out of snapshot state, so a scrolled frame
+    // writes state only when the row crosses the clear band, and a moved band re-reads the latest span.
     val hidden by remember(viewport) {
         derivedStateOf {
-            val clear = viewport.readingBoundsInWindow
-            bounds?.let { row -> clear != null && (row.top >= clear.bottom || row.bottom <= clear.top) } == true
+            row.crossings
+            row.hiddenBy(viewport.readingBoundsInWindow)
         }
     }
     return this
         .onGloballyPositioned {
-            val position = it.positionInWindow()
-            bounds = Rect(position.x, position.y, position.x + it.size.width, position.y + it.size.height)
+            row.top = it.positionInWindow().y
+            row.bottom = row.top + it.size.height
+            row.placed = true
+            val nowHidden = row.hiddenBy(viewport.readingBoundsInWindow)
+            if (nowHidden != row.lastHidden) {
+                row.lastHidden = nowHidden
+                row.crossings++
+            }
         }.then(if (hidden) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier)
         .pointerInput(viewport) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val rowTop = bounds?.top ?: return@awaitEachGesture
+                if (!row.placed) return@awaitEachGesture
                 val visible = viewport.readingBoundsInWindow ?: return@awaitEachGesture
-                val outside = down.position.y + rowTop !in visible.top..<visible.bottom
+                val outside = down.position.y + row.top !in visible.top..<visible.bottom
                 if (outside) {
                     down.consume()
                     do {
@@ -317,4 +323,16 @@ internal fun Modifier.timelineReadingExposure(viewport: ConversationTimelineView
                 }
             }
         }
+}
+
+/** A row's latest vertical span in window coordinates; only [crossings] is snapshot state. */
+private class TimelineRowSpan {
+    var placed = false
+    var top = 0f
+    var bottom = 0f
+    var lastHidden = false
+    var crossings by mutableIntStateOf(0)
+
+    /** True when the row lies wholly outside the [clear] reading band. */
+    fun hiddenBy(clear: Rect?): Boolean = placed && clear != null && (top >= clear.bottom || bottom <= clear.top)
 }
