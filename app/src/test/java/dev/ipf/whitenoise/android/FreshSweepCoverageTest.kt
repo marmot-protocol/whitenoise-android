@@ -34,7 +34,13 @@ class FreshSweepCoverageTest {
         assertTrue("retention expiry must invalidate projections", "eligibilityNowSeconds" in rememberInputs)
         assertTrue("admin changes must invalidate projections", "controller.isSelfAdmin" in rememberInputs)
         assertTrue("send capability must invalidate projections", "controller.canSendMessages" in rememberInputs)
-        assertTrue("self identity must invalidate projections", "conversationSelfAccountIdHex" in rememberInputs)
+        // The projector carries no identity key because a controller's account never changes.
+        val controllerSource = source("state/ConversationController.kt")
+        assertTrue(
+            "self identity must stay fixed per controller",
+            "internal val conversationAccountIdHex =" in controllerSource &&
+                "get() = conversationAccountIdHex" in controllerSource,
+        )
         // The remembered computation lives in its own file so the screen method stays within its DEX budget.
         assertTrue(
             "timeline changes must re-run the projector",
