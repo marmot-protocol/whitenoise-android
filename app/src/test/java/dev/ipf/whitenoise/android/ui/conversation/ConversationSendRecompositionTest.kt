@@ -8,12 +8,15 @@ import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -22,6 +25,7 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -65,6 +69,8 @@ class ConversationSendRecompositionTest {
 
     private var controller: ConversationController? = null
     private var publishCount = 0
+    private var history = emptyList<TimelineMessageRecordFfi>()
+    private var liveTimeline: ScriptedConversationTimelineSubscription? = null
     private val originalTimeZone = TimeZone.getDefault()
 
     /** Removes the counting tracer and releases conversation-owned jobs and timestamp formatting. */
@@ -98,6 +104,47 @@ class ConversationSendRecompositionTest {
         assertTrue("rows re-run: $counts", counts.of("TimelineRow") <= 2)
         assertTrue("bubbles re-run: $counts", counts.of("messages.MessageBubble") <= 2)
         assertTrue("swipe glyphs re-run: $counts", counts.of("MessageReplySwipeGlyph") <= 2)
+    }
+
+    /**
+     * An incoming message changes only the transcript. The composer, its pill and its attachment menu read nothing an
+     * arrival moves, so none of them may recompose; on device that composer pass was most of an arrival's main-thread
+     * cost.
+     */
+    @Test
+    fun incomingMessageRecomposesNoComposerAndOnlyTheNewRowAndItsNeighbour() {
+        mountAtLiveTail()
+        receive(1)
+        settle(40)
+        val counts =
+            countCompositions {
+                receive(2)
+                settle(40)
+            }
+        assertTrue("screen re-run: $counts", counts.exactly(CONVERSATION_SCREEN) <= 1)
+        assertEquals("composer re-run: $counts", 0, counts.of("composer.ComposerBar"))
+        assertEquals("composer pill re-run: $counts", 0, counts.of("composer.ComposerPill"))
+        assertEquals("attachment menu re-run: $counts", 0, counts.of("composer.ComposerAttachmentMenu"))
+        assertTrue("rows re-run: $counts", counts.of("TimelineRow") <= 2)
+        assertTrue("bubbles re-run: $counts", counts.of("messages.MessageBubble") <= 2)
+    }
+
+    /**
+     * Scrolling moves only the list. The screen body may run once, when the view leaves the live tail, and the composer
+     * reads nothing a scroll offset moves; on device their passes were a third of each scrolled frame's main-thread work.
+     */
+    @Test
+    fun scrollingRecomposesTheScreenAtMostOnceAndNeverTheComposer() {
+        mountAtLiveTail()
+        settle(20)
+        val counts =
+            countCompositions {
+                composeRule.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown(durationMillis = 500) }
+                settle(40)
+            }
+        assertTrue("screen re-run: $counts", counts.exactly(CONVERSATION_SCREEN) <= 1)
+        assertEquals("composer re-run: $counts", 0, counts.of("composer.ComposerBar"))
+        assertEquals("composer pill re-run: $counts", 0, counts.of("composer.ComposerPill"))
     }
 
     /**
@@ -213,6 +260,18 @@ class ConversationSendRecompositionTest {
         awaitConversationCondition { publishCount == expectedPublishes }
     }
 
+    /** Publishes a live window of the history plus [count] received messages and waits until they all landed. */
+    private fun receive(count: Int) {
+        val conversation = checkNotNull(controller)
+        val incoming =
+            List(count) { index ->
+                val order = history.size + index + 1
+                timelineRecord(order.toString(16).padStart(64, '0'), order.toULong(), "Incoming $order")
+            }
+        checkNotNull(liveTimeline).emitWindow(timelinePage(*(history + incoming).toTypedArray()))
+        awaitConversationCondition { conversation.timeline.size == history.size + count }
+    }
+
     /** Advances whole frames and drives each one through the production draw, so draw-time writes happen too. */
     private fun settle(frames: Int) {
         repeat(frames) {
@@ -261,6 +320,8 @@ class ConversationSendRecompositionTest {
                 timelineRecord((index + 1).toString(16).padStart(64, '0'), (index + 1).toULong(), "History $index")
             }
         val timeline = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
+        history = records
+        liveTimeline = timeline
         val subscriptions = ScriptedConversationLiveSubscriptions(listOf(timeline), conversationTimelineTestGroup())
         val appState = conversationTimelineTestAppState(subscriptions.subscriptions)
         appState.draftStore.set(

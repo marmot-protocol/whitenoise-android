@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isUsableAgentItem
 import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
+import dev.ipf.whitenoise.android.ui.conversation.rememberTimelineDerived
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -59,13 +60,12 @@ internal fun rememberAgentWaitingItems(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): List<AgentItem> {
-    val timeline = controller.timeline
-    val waiting = remember(timeline) { timeline.waitingAgentItems() }
+    val waiting = rememberTimelineDerived(controller) { it.waitingAgentItems() }
     val account = controller.conversationAccountRef
     val group = controller.group.groupIdHex
     val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
     // A new session version can change rights while the waiting rows stay the same; its loaded row changes then.
-    val loadedSessions = remember(timeline, agents) { timeline.loadedSessionItems(agents) }
+    val loadedSessions = rememberTimelineDerived(controller, agents) { it.loadedSessionItems(agents) }
     val sessions by produceState<List<AgentItem>?>(null, waiting, loadedSessions, account, group) {
         value =
             if (waiting.isEmpty() || account == null) {
@@ -88,7 +88,7 @@ internal fun rememberAgentWaitingItems(
                     }
                 }.orEmpty()
         }
-    // The rows are re-derived on every timeline change; equal items keep their instance so the bar skips.
+    // A session read or roster change re-derives the rows; equal items keep their instance so the bar skips.
     return rememberEqualInstance(items)
 }
 

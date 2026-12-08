@@ -1205,14 +1205,7 @@ internal fun ConversationScreen(
             acceptedSendRevealedTranscript = true
             revealSentMessage()
         }
-    val exitConversation = {
-        scrollCoordinator.cancelForegroundRestoreForUserIntent()
-        dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
-            dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.NavigationRequested,
-        )
-        staged.onExit()
-        exitConversationRoute()
-    }
+    val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitConversationRoute)
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
     // Read the latest projections without changing every visible row callback when the timeline changes.
     val currentSelectableMessagesState = rememberUpdatedState(selectableMessages)

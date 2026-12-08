@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.latestAgentSession
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
+import dev.ipf.whitenoise.android.ui.conversation.rememberTimelineDerived
 
 /**
  * The slash commands of each agent that has worked in this chat, read from the agent's latest session item. Agents
@@ -25,9 +26,8 @@ import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
  */
 @Composable
 internal fun rememberAgentCommandSets(controller: ConversationController): List<AgentCommandSet> {
-    val timeline = controller.timeline
     val windowAgents =
-        remember(timeline) {
+        rememberTimelineDerived(controller) { timeline ->
             timeline.mapNotNullTo(LinkedHashSet()) { row ->
                 row.record.sender.takeIf { row.projected?.agentItem != null }
             }
@@ -36,7 +36,7 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
     var agents by remember(controller) { mutableStateOf(emptySet<String>()) }
     if (!agents.containsAll(windowAgents)) SideEffect { agents = agents + windowAgents }
     val sessionVersions =
-        remember(timeline) {
+        rememberTimelineDerived(controller) { timeline ->
             timeline.mapNotNull { row ->
                 row.projected
                     ?.takeIf { it.agentItem?.itemType == "session" }
@@ -64,6 +64,6 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
         read.map { (agent, commands) ->
             AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), commands)
         }
-    // Rebuilt on every timeline change; an equal list keeps its instance so the composer skips.
+    // Rebuilt on every recomposition here; an equal list keeps its instance so the composer skips.
     return rememberEqualInstance(sets)
 }
