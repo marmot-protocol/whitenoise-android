@@ -186,10 +186,15 @@ internal fun newestMessageOnScreen(
 internal suspend fun ConversationController.loadToNewestEdge(
     origin: PagingOrigin = PagingOrigin.EXPLICIT,
     stillWanted: () -> Boolean = { true },
-): Boolean =
-    loadConversationTimelineToNewest(
-        hasMoreAfter = { hasMoreAfterTimeline },
-        loadNewer = { stillWanted() && loadNewerTimelinePage(origin) },
-        returnToLatest = { returnToLatestWindow(stillWanted) },
-        awaitPageInFlight = { awaitPageInFlight() && stillWanted() },
-    )
+): Boolean = walkToNewestEdge(newestEdgePaging(origin), stillWanted)
+
+private fun ConversationController.newestEdgePaging(origin: PagingOrigin): NewestEdgePaging =
+    object : NewestEdgePaging {
+        override val hasMoreAfter: Boolean get() = hasMoreAfterTimeline
+
+        override suspend fun loadNewerPage(): Boolean = loadNewerTimelinePage(origin)
+
+        override suspend fun returnToLatest(stillWanted: () -> Boolean): Boolean = returnToLatestWindow(stillWanted)
+
+        override suspend fun awaitPageInFlight(): Boolean = this@newestEdgePaging.awaitPageInFlight()
+    }
