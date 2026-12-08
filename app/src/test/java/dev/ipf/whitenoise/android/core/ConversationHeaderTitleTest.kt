@@ -103,6 +103,36 @@ class ConversationHeaderTitleTest {
         )
     }
 
+    /** A chat with an agent session title shows it ahead of the nickname, prepared title and projection. */
+    @Test
+    fun agentSessionTitleWinsOverEveryOtherTitle() {
+        assertEquals(
+            "Fix login flow",
+            conversationHeaderTitle(
+                dmPeerAccountIdHex = PEER,
+                contactNickname = { "Alex Cousin" },
+                preparedTitle = "Project room",
+                projectedTitle = { FALLBACK },
+                agentSessionTitle = "  Fix login flow ",
+            ),
+        )
+    }
+
+    /** A blank session title falls back to the chat's usual title. */
+    @Test
+    fun blankAgentSessionTitleKeepsTheUsualTitle() {
+        assertEquals(
+            "Project room",
+            conversationHeaderTitle(
+                dmPeerAccountIdHex = null,
+                contactNickname = { null },
+                preparedTitle = "Project room",
+                projectedTitle = { FALLBACK },
+                agentSessionTitle = " \n ",
+            ),
+        )
+    }
+
     private companion object {
         const val PEER = "02"
         const val FALLBACK = "npub1abc…xyz"

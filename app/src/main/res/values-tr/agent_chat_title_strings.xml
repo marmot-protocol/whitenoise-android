@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_session_title_default">Sohbet adı olarak oturum başlıkları</string>
+    <string name="agent_session_title_default_subtitle">Ajan bulunan sohbetler başlıkta ajanın en yeni oturum başlığını gösterir. Tek bir sohbet için ayrıntılarından değiştirin. Yalnızca bu cihazda.</string>
+    <string name="agent_session_title_chat_name">Sohbet adı olarak oturum başlığı</string>
+    <string name="agent_session_title_chat_name_subtitle">Başlıkta sohbet adı yerine ajanın en yeni oturum başlığını gösterir. Yalnızca bu cihazda.</string>
+    <string name="agent_selector_target">Mesajlarımda bahset</string>
+    <string name="agent_selector_description_with_target">%1$s. Mesajların %2$s adlı ajandan bahsediyor</string>
+</resources>

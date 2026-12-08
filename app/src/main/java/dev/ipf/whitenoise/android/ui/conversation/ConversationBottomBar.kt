@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
+import dev.ipf.whitenoise.android.ui.conversation.agent.addressed
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentComposerSelector
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
@@ -275,7 +276,7 @@ internal fun ConversationBottomBar(
                                     onCancelReply = { controller.replyingTo = null },
                                     onSend = { text, onAccepted ->
                                         appState.launchMutation {
-                                            appState.sendConversationText(controller, text, onAccepted = onAccepted)
+                                            appState.sendConversationText(controller, agentActivity.addressed(controller, text), onAccepted = onAccepted)
                                         }
                                     },
                                     onSendWithPresentation = { text, onAccepted ->
@@ -283,7 +284,7 @@ internal fun ConversationBottomBar(
                                             var acceptedId: String? = null
                                             appState.sendConversationText(
                                                 controller = controller,
-                                                text = text,
+                                                text = agentActivity.addressed(controller, text),
                                                 onPresentationAccepted = { acceptedId = it },
                                                 onAccepted = { onAccepted(acceptedId) },
                                             )

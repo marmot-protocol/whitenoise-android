@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_session_title_default">Istuntojen otsikot keskustelujen niminä</string>
+    <string name="agent_session_title_default_subtitle">Keskustelut, joissa on agentti, näyttävät yläpalkissa sen uusimman istunnon otsikon. Muuta yksittäisen keskustelun asetusta sen tiedoissa. Vain tällä laitteella.</string>
+    <string name="agent_session_title_chat_name">Istunnon otsikko keskustelun nimenä</string>
+    <string name="agent_session_title_chat_name_subtitle">Näyttää yläpalkissa agentin uusimman istunnon otsikon keskustelun nimen sijaan. Vain tällä laitteella.</string>
+    <string name="agent_selector_target">Mainitse viesteissäni</string>
+    <string name="agent_selector_description_with_target">%1$s. Viestisi mainitsevat agentin %2$s</string>
+</resources>

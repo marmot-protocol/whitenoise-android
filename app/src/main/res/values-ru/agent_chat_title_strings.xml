@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_session_title_default">Названия сеансов вместо названий чатов</string>
+    <string name="agent_session_title_default_subtitle">В чатах с агентом в заголовке показывается название его последнего сеанса. Для отдельного чата это можно изменить в его сведениях. Только на этом устройстве.</string>
+    <string name="agent_session_title_chat_name">Название сеанса вместо названия чата</string>
+    <string name="agent_session_title_chat_name_subtitle">Показывает в заголовке название последнего сеанса агента вместо названия чата. Только на этом устройстве.</string>
+    <string name="agent_selector_target">Упоминать в моих сообщениях</string>
+    <string name="agent_selector_description_with_target">%1$s. Ваши сообщения упоминают %2$s</string>
+</resources>

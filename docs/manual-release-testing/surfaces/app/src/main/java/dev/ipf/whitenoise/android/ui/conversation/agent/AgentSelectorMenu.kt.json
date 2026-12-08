@@ -75,6 +75,22 @@
         "test_ids": [
           "CON-094"
         ]
+      },
+      {
+        "surface": "AgentSelectorTargetRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+        "anchor": "fun AgentSelectorTargetRow(",
+        "test_ids": [
+          "CON-100"
+        ]
+      },
+      {
+        "surface": "R.string.agent_selector_target",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+        "anchor": "R.string.agent_selector_target",
+        "test_ids": [
+          "CON-100"
+        ]
       }
     ]
   },

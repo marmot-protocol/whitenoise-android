@@ -79,6 +79,7 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentSessionHeaderTitle
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -144,6 +145,7 @@ internal fun ConversationTopBar(
             contactNickname = appState::contactNickname,
             preparedTitle = selectedChatPresentationTitle(controller.window.header?.selected, groupTitleCopy),
             projectedTitle = { controller.title(groupTitleCopy) },
+            agentSessionTitle = rememberAgentSessionHeaderTitle(appState, controller),
         )
     val liveGroup = controller.group
     val liveAvatarAccount = controller.avatarAccount
@@ -161,9 +163,7 @@ internal fun ConversationTopBar(
     val presentedAvatarAccount = if (freezeRoutePresentation) routeAvatarAccount else liveAvatarAccount
     val presentedMembersLoaded = if (freezeRoutePresentation) routeMembersLoaded else liveMembersLoaded
     val presentedMemberCount = if (freezeRoutePresentation) routeMemberCount else liveMemberCount
-    val liveRow =
-        appState
-            .currentGroupAvatarItem(controller.boundAccountRef, presentedGroup.groupIdHex)
+    val liveRow = appState.currentGroupAvatarItem(controller.boundAccountRef, presentedGroup.groupIdHex)
     val currentRow =
         liveRow
             ?.takeIf {

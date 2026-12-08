@@ -499,6 +499,10 @@
         {
           "declaration": "shortcutRow.key",
           "represented_by": "ChatHeader.search"
+        },
+        {
+          "declaration": "\"agent_session_title_default\"",
+          "represented_by": "ChatHeader.agent_session_title_default"
         }
       ]
     },

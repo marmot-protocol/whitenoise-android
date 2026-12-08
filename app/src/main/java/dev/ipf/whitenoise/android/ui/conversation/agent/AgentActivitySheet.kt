@@ -58,11 +58,12 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
     val progress = rememberAgentRequestProgress(controller)
+    val target = remember(controller) { AgentMessageTarget() }
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
     ObserveAgentSettlements(controller, progress, projected)
     ObserveAgentSettlementEvents(controller, progress)
     return remember(controller, showShortcut) {
-        ConversationAgentActivity(controller, showShortcut, agents, open, logOpen, threadPath, progress)
+        ConversationAgentActivity(controller, showShortcut, agents, open, logOpen, threadPath, progress, target)
     }
 }
 
@@ -75,6 +76,8 @@ internal class ConversationAgentActivity(
     private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
     val requestProgress: AgentRequestProgress,
+    /** The agent the viewer's messages go to, picked in the composer's agent menu. */
+    val messageTarget: AgentMessageTarget = AgentMessageTarget(),
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
