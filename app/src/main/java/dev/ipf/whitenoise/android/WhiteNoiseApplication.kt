@@ -150,6 +150,8 @@ open class WhiteNoiseApplication :
         if (android.os.Process.isIsolated()) return
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .install(this)
+        dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
+            .attach(this)
         DictationDiagnostics.attach(this)
         DmCreationDiagnostics.attach(this)
         StartupDiagnostics.bind(this)
@@ -181,6 +183,8 @@ open class WhiteNoiseApplication :
             .trimMemory(trim)
         dev.ipf.whitenoise.android.ui.conversation.media
             .trimRemoteGiphyMemory(trim)
+        dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+            .trimMemory(uiHidden = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
         initializedAppState()?.trimPresentationMemory(trim)
     }
 
