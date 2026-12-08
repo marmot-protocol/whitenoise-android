@@ -52,6 +52,15 @@
         ]
       },
       {
+        "surface": "Cold account worker shares its native client with app bootstrap",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "BackgroundAccountWorkerRuntime(",
+        "test_ids": [
+          "SET-099",
+          "GRP-017"
+        ]
+      },
+      {
         "surface": "Low-memory callback empties expendable image caches",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
         "anchor": "override fun onLowMemory(",

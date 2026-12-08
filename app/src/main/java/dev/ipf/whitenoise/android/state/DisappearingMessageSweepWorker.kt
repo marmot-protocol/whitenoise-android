@@ -12,10 +12,7 @@ import androidx.work.await
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
-import dev.ipf.whitenoise.android.core.MarmotClient
-import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -35,28 +32,6 @@ internal typealias HasRetentionSweepAccount = suspend (WhiteNoiseApplication) ->
 
 /** Background account work (expiry sweeps, history backups) runs only for a locally signed-in signing identity. */
 internal fun hasSignedInAccount(rows: List<AccountSummaryFfi>): Boolean = rows.any { it.isSignedInSigningAccount() }
-
-/**
- * Reads MDK's account inventory before starting its notification and relay runtime. Reuse an
- * already-open client when the app is active; a cold worker opens a temporary unstarted client
- * and closes it before returning. The root lease excludes foreground construction, which is
- * rechecked after waiting. A failed read propagates so WorkManager retries instead of mistaking
- * an unknown account set for an empty one.
- */
-internal suspend fun hasSignedInAccount(app: WhiteNoiseApplication): Boolean {
-    return withContext(Dispatchers.IO) {
-        MarmotClientRootGate.withLease {
-            val existing = app.initializedAppState()?.retentionSweepRuntimeOrNull()
-            if (existing != null) return@withLease hasSignedInAccount(existing.listAccounts())
-            val temporary = MarmotClient(app.applicationContext).marmot
-            try {
-                hasSignedInAccount(temporary.listAccounts())
-            } finally {
-                withContext(NonCancellable) { temporary.shutdownAndClose() }
-            }
-        }
-    }
-}
 
 /**
  * Periodic background sweep for expired messages in closed conversations (#745).
@@ -89,15 +64,11 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
     override suspend fun doWork(): Result {
         val app = applicationContext as? WhiteNoiseApplication ?: return Result.success()
         return runCatching {
-            withContext(Dispatchers.Main.immediate) {
-                if ((accountOverride ?: ::hasSignedInAccount)(app)) {
-                    val override = sweepOverride
-                    if (override != null) {
-                        override(app)
-                    } else {
-                        app.appState.sweepExpiredDisappearingMessages()
-                    }
-                }
+            val override = accountOverride
+            if (override == null) {
+                app.backgroundAccountWorkerRuntime.visit(skipped = Unit) { runSweep(app) }
+            } else if (withContext(Dispatchers.Main.immediate) { override(app) }) {
+                runSweep(app)
             }
             Result.success()
         }.getOrElse { error ->
@@ -109,6 +80,13 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
             Result.retry()
         }
     }
+
+    /** Hands the admitted sweep back to the existing main-confined app state. */
+    private suspend fun runSweep(app: WhiteNoiseApplication) =
+        withContext(Dispatchers.Main.immediate) {
+            val override = sweepOverride
+            if (override == null) app.appState.sweepExpiredDisappearingMessages() else override(app)
+        }
 
     companion object {
         private const val TAG = "DMSweepWorker"
