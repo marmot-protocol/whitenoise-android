@@ -21,7 +21,7 @@ class ValidatedInternetNetworkTrackerTest {
         physical.seedAtomically { mapOf(3L to true, 4L to false) }
         val initial = physical.identitySnapshot()
         physical.update(4L, true)
-        physical.remove(3L)
+        physical.update(3L, available = false)
         assertEquals(setOf(3L), initial)
         assertEquals(setOf(4L), physical.identitySnapshot())
     }
@@ -203,7 +203,7 @@ class ValidatedInternetNetworkTrackerTest {
         val tracker = ValidatedInternetNetworkTracker()
         tracker.seedAtomically { mapOf(1L to true) }
 
-        assertFalse(tracker.remove(networkHandle = 1L))
+        assertTrue(tracker.update(networkHandle = 1L, available = false))
         assertFalse(tracker.hasValidatedInternet())
     }
 
@@ -219,9 +219,9 @@ class ValidatedInternetNetworkTrackerTest {
             available = true,
         )
 
-        assertTrue(tracker.remove(networkHandle = 1L))
+        assertTrue(tracker.update(networkHandle = 1L, available = false))
         assertTrue(tracker.hasValidatedInternet())
-        assertFalse(tracker.remove(networkHandle = 2L))
+        assertTrue(tracker.update(networkHandle = 2L, available = false))
         assertFalse(tracker.hasValidatedInternet())
     }
 }
