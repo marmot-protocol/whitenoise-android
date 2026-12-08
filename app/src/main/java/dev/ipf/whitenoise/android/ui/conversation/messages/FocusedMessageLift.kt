@@ -5,6 +5,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -17,6 +19,10 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS = 180L
 
 /** Matches the preview to the actual source drawing across the host and popup windows. */
 @Stable
@@ -47,6 +53,17 @@ internal class FocusedMessageLift(
                 landing = source?.bounds()?.takeIf { motionEnabled && origin != null },
                 progress = progress,
             )
+    }
+
+    /** Keep the aligned popup picture until the visible row has painted its own copy again. */
+    suspend fun awaitTranscriptDraw() {
+        val transcript = source ?: return
+        if (exit?.landing == null || transcript.bounds() == null) return
+        transcript.routeDrawingToOverlay(false)
+        withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
+            snapshotFlow { transcript.drawnInTranscript }.first { it }
+            withFrameNanos {}
+        }
     }
 
     /** On the last return frame, the host and popup share the landing position again. */
@@ -149,7 +166,7 @@ internal fun Modifier.focusedLiftPreview(
         }
         // The recorded drawing has now reached the popup. Keep the layout footprint but suppress its second copy.
         if (source != null) {
-            source.ownedByOverlay = lift.ownsSource(frame, presence.value)
+            source.routeDrawingToOverlay(lift.ownsSource(frame, presence.value))
         }
     }
 

@@ -57,6 +57,7 @@ class FocusedMessageMediaLiftAndroidTest {
         val pixels = composeRule.onNodeWithTag("natural-message-source").captureToImage().toPixelMap()
         val originalEdge = pixels[pixels.width * 3 / 4, pixels.height / 2]
         assertTrue("natural bitmap must still cover the area beyond the compact child", originalEdge.red > 0.9f)
-        assertTrue("the original source pixels retain their color", originalEdge.blue > 0.9f && originalEdge.green < 0.1f)
+        assertTrue("the source retains its blue component", originalEdge.blue > 0.9f)
+        assertTrue("the source retains its green component", originalEdge.green < 0.1f)
     }
 }

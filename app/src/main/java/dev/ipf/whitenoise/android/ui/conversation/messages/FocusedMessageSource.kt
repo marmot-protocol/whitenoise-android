@@ -47,7 +47,15 @@ internal class FocusedMessageSource(
         private set
     var mediaCaptureComplete by mutableStateOf(false)
         private set
-    var ownedByOverlay by mutableStateOf(false)
+    private var ownedByOverlay by mutableStateOf(false)
+    var drawnInTranscript by mutableStateOf(false)
+        private set
+
+    /** Retire the prior host draw when the popup takes over. */
+    fun routeDrawingToOverlay(overlayOwnsDrawing: Boolean) {
+        if (overlayOwnsDrawing) drawnInTranscript = false
+        ownedByOverlay = overlayOwnsDrawing
+    }
 
     private val ready: Boolean get() = recording != null && (!hasMedia || mediaCaptureComplete)
     val canTravel: Boolean get() = ready && (!hasMedia || mediaPicture != null)
@@ -99,6 +107,7 @@ internal class FocusedMessageSource(
         }
         if (!ownedByOverlay) {
             if (recording != null) drawPicture(this) else drawContent()
+            drawnInTranscript = true
         }
     }
 }

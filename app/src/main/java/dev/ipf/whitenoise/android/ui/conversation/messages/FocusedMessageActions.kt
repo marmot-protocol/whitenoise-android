@@ -432,7 +432,7 @@ private fun FocusedLiftedMessage(
 private fun rememberFocusedMessageLift(source: FocusedMessageSource?): FocusedMessageLift {
     val motion = rememberSystemAnimationsEnabled()
     val lift = remember(source, motion) { FocusedMessageLift(source, motion) }
-    DisposableEffect(lift) { onDispose { source?.ownedByOverlay = false } }
+    DisposableEffect(lift) { onDispose { source?.routeDrawingToOverlay(false) } }
     return lift
 }
 
@@ -454,9 +454,10 @@ internal fun rememberFocusedMessagePopupMotion(
     rememberPopupSurfaceMotion(
         expanded = true,
         onDismiss = {
-            lift.source?.ownedByOverlay = false
+            lift.source?.routeDrawingToOverlay(false)
             onDismiss()
         },
         presentationReady = lift.ready,
         onCloseStart = lift::dismiss,
+        awaitExitFrame = lift::awaitTranscriptDraw,
     )

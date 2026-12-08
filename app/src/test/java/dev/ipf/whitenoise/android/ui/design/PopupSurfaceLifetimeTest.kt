@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -47,6 +48,40 @@ class PopupSurfaceLifetimeTest {
         publish { assertEquals(listOf("confirm"), actions) }
         rule.mainClock.advanceTimeBy(800)
         publish { assertEquals(listOf("confirm"), actions) }
+    }
+
+    /** The final popup frame covers the handoff while the host has yet to paint its destination. */
+    @Test
+    fun lastFrameStaysMountedUntilItsDestinationDraws() {
+        lateinit var surface: PopupSurfaceMotion
+        val destinationDrawn = CompletableDeferred<Unit>()
+        var dismissed = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                surface =
+                    rememberPopupSurfaceMotion(
+                        expanded = true,
+                        onDismiss = { dismissed++ },
+                        awaitExitFrame = { destinationDrawn.await() },
+                    )
+            }
+        }
+        rule.mainClock.advanceTimeBy(400)
+        publish { surface.dismiss() }
+        rule.mainClock.advanceTimeBy(400)
+        publish {
+            assertEquals(0f, surface.presence.value)
+            assertEquals(true, surface.visible)
+            assertFalse(surface.acceptsInput)
+            assertEquals(0, dismissed)
+            destinationDrawn.complete(Unit)
+        }
+        rule.mainClock.advanceTimeBy(48)
+        publish {
+            assertFalse(surface.visible)
+            assertEquals(1, dismissed)
+        }
     }
 
     @Test fun closeNowRunsTheFirstActionBeforeTheExitAndOnlyOnce() {
