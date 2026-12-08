@@ -1976,9 +1976,8 @@ internal fun MessageBubble(
                     // a caption is present; the shared frame owns the continuous
                     // outer shape, color, border, and single footer.
                     Column(
-                        // The swipe translation lives on the enclosing bubble
-                        // column so the reaction summary moves too; applying it
-                        // here as well would double-shift media messages.
+                        // Lift the sender and quote with the media and footer as one picture.
+                        modifier = focusedCapture.anchorModifier,
                         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -1986,7 +1985,6 @@ internal fun MessageBubble(
                         replyPreviewCard(false)
                         if (bodyOrWarningInsideBubble) {
                             MediaCaptionFrame(
-                                modifier = focusedCapture.anchorModifier,
                                 presentation = bubblePresentation,
                                 highlighted = highlighted,
                                 mine = mine,
@@ -2076,7 +2074,6 @@ internal fun MessageBubble(
                             }
                         } else {
                             MediaCaptionFrame(
-                                modifier = focusedCapture.anchorModifier,
                                 presentation = bubblePresentation,
                                 highlighted = highlighted,
                                 mine = mine,

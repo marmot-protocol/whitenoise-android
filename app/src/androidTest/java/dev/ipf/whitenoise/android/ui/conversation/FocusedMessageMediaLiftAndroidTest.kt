@@ -3,7 +3,11 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -30,7 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class FocusedMessageMediaLiftAndroidTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    /** The source still paints the natural pixels after its live media child becomes narrower. */
+    /** The quote and natural media stay in the same source picture after the media child narrows. */
     @Test
     fun compactMediaMeasurementDoesNotShrinkTheVisibleSource() {
         val compact = AtomicBoolean()
@@ -38,13 +42,14 @@ class FocusedMessageMediaLiftAndroidTest {
             val press = remember { MessageBubblePressState() }
             val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = true, mine = false)
             SideEffect { compact.set(capture.measureFocusedMedia) }
-            Box(
+            Column(
                 Modifier
-                    .size(60.dp, 30.dp)
+                    .width(60.dp)
                     .background(Color.Black)
                     .testTag("natural-message-source")
                     .then(capture.anchorModifier),
             ) {
+                Box(Modifier.fillMaxWidth().height(12.dp).background(Color.Cyan))
                 Box(
                     Modifier
                         .size(if (capture.measureFocusedMedia) 24.dp else 60.dp, 30.dp)
@@ -55,6 +60,8 @@ class FocusedMessageMediaLiftAndroidTest {
         }
         composeRule.waitUntil(timeoutMillis = 5_000) { compact.get() }
         val pixels = composeRule.onNodeWithTag("natural-message-source").captureToImage().toPixelMap()
+        val quote = pixels[pixels.width / 2, pixels.height / 8]
+        assertTrue("the source keeps the quote above its natural media", quote.green > 0.9f && quote.blue > 0.9f)
         val originalEdge = pixels[pixels.width * 3 / 4, pixels.height / 2]
         assertTrue("natural bitmap must still cover the area beyond the compact child", originalEdge.red > 0.9f)
         assertTrue("the source retains its blue component", originalEdge.blue > 0.9f)
