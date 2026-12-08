@@ -105,14 +105,10 @@ class HistoryBackupScheduleCoverageTest {
     @Test
     fun applicationWiresBackupToTheAccountOwnerAndPostFrameHandoff() {
         val application = appModuleSource("src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt")
-        val inventoryObserver = """
-            HistoryBackupWorker.observeAccountInventory(
-                this@WhiteNoiseApplication,
-                state.authoritativeAccounts,
-                historyBackupSchedulingReleased,
-            )
-        """.trimIndent()
-        assertTrue(inventoryObserver.filterNot(Char::isWhitespace) in application.filterNot(Char::isWhitespace))
+        val inventoryObserver =
+            "HistoryBackupWorker.observeAccountInventory(this@WhiteNoiseApplication," +
+                "state.authoritativeAccounts,historyBackupSchedulingReleased,)"
+        assertTrue(inventoryObserver in application.filterNot(Char::isWhitespace))
         val handoff = application.functionBody("ensurePeriodicWorkScheduled")
         assertTrue("historyBackupSchedulingReleased.value = true" in handoff)
         assertEquals("(false)", application.propertyInitializerCall("historyBackupSchedulingReleased"))
