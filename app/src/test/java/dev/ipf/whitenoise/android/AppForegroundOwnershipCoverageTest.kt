@@ -15,6 +15,8 @@ class AppForegroundOwnershipCoverageTest {
         assertTrue("registerActivityLifecycleCallbacks(foregroundActivities)" in application.functionBody("onCreate"))
         assertTrue("it is MainActivity || it is ConversationCameraActivity" in owner)
         assertTrue("state.setAppInForeground(" in owner)
+        assertTrue("hostsConversation = { it is MainActivity }" in owner)
+        assertTrue("initializedAppState()?.setConversationHostVisible(visible)" in owner)
         assertFalse("setAppInForeground(" in activity.functionBody("onStop"))
     }
 

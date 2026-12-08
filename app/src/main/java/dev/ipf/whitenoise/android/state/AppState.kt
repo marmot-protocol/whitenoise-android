@@ -1814,8 +1814,8 @@ class WhiteNoiseAppState private constructor(
         get() = conversationReadVisibilityState
 
     /** Publishes shared visibility to notifications, visible reads and dictation diagnostics. */
-    private fun updateNotificationSuppression(next: NotificationSuppression) {
-        if (next != suppression) notificationPostEpoch.advance()
+    internal fun updateNotificationSuppression(next: NotificationSuppression, advancePostEpoch: Boolean = true) {
+        if (advancePostEpoch && next != suppression) notificationPostEpoch.advance()
         suppression = next
         conversationReadVisibilityState.value = next
         dictationDiagnosticLifecycle.originVisibility({ conversationDictation }) {
@@ -4377,7 +4377,7 @@ class WhiteNoiseAppState private constructor(
     private fun dismissVisibleConversationNotifications() {
         val target =
             visibleConversationDismissalTarget(
-                appInForeground = appInForeground,
+                appInForeground = suppression.conversationHostInForeground,
                 appLockScreenVisible = appLock.screenVisible,
                 activeAccountRef = activeConversationAccountRef,
                 groupIdHex = activeConversationGroupIdHex,

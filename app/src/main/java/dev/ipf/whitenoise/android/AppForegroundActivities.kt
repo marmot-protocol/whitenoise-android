@@ -10,6 +10,8 @@ import android.os.Bundle
  */
 internal class AppForegroundActivities(
     private val tracks: (Activity) -> Boolean,
+    private val hostsConversation: (Activity) -> Boolean,
+    private val onConversationHostChanged: (Boolean) -> Unit,
     private val onChanged: (Activity, Boolean) -> Unit,
 ) : Application.ActivityLifecycleCallbacks {
     private val started = mutableSetOf<Activity>()
@@ -21,13 +23,17 @@ internal class AppForegroundActivities(
 
     /** Publishes after onStart has prepared the activity's state and inbound route. */
     override fun onActivityPostStarted(activity: Activity) {
-        if (tracks(activity) && started.add(activity) && started.size == 1) {
+        if (!tracks(activity) || !started.add(activity)) return
+        if (hostsConversation(activity) && started.count(hostsConversation) == 1) {
+            onConversationHostChanged(true)
+        }
+        if (started.size == 1) {
             hasStartedActivity = true
             onChanged(activity, true)
         }
     }
 
-    /** Ends foreground only after the final tracked activity has stopped. */
+    /** Updates conversation visibility and ends app foreground after the final tracked activity stops. */
     override fun onActivityPostStopped(activity: Activity) {
         activityLeft(activity)
     }
@@ -40,14 +46,20 @@ internal class AppForegroundActivities(
     /** Publishes the last background edge when task removal arrives before Android stops its activities. */
     fun clearRemovedTask() {
         val lastStarted = started.lastOrNull() ?: return
+        val hadConversationHost = started.any(hostsConversation)
         started.clear()
         hasStartedActivity = false
+        if (hadConversationHost) onConversationHostChanged(false)
         onChanged(lastStarted, false)
     }
 
-    /** Publishes the last-activity edge once, after the current activity leaves. */
+    /** Publishes each visibility edge once as its last matching activity leaves. */
     private fun activityLeft(activity: Activity) {
-        if (started.remove(activity) && started.isEmpty()) {
+        if (!started.remove(activity)) return
+        if (hostsConversation(activity) && started.none(hostsConversation)) {
+            onConversationHostChanged(false)
+        }
+        if (started.isEmpty()) {
             hasStartedActivity = false
             onChanged(activity, false)
         }

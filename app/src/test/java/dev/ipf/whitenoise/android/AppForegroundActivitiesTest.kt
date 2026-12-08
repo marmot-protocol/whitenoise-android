@@ -20,7 +20,12 @@ class AppForegroundActivitiesTest {
         val camera = Activity()
         val transitions = mutableListOf<Boolean>()
         val tracker =
-            AppForegroundActivities({ it === main || it === camera }) { _, foreground -> transitions += foreground }
+            AppForegroundActivities(
+                tracks = { it === main || it === camera },
+                hostsConversation = { it === main },
+                onConversationHostChanged = {},
+                onChanged = { _, foreground -> transitions += foreground },
+            )
 
         tracker.onActivityPostStarted(main)
         tracker.onActivityPostStarted(camera)
@@ -41,7 +46,14 @@ class AppForegroundActivitiesTest {
         val main = Activity()
         val trampoline = Activity()
         val transitions = mutableListOf<Boolean>()
-        val tracker = AppForegroundActivities({ it === main }) { _, foreground -> transitions += foreground }
+        val hostTransitions = mutableListOf<Boolean>()
+        val tracker =
+            AppForegroundActivities(
+                tracks = { it === main },
+                hostsConversation = { it === main },
+                onConversationHostChanged = { hostTransitions += it },
+                onChanged = { _, foreground -> transitions += foreground },
+            )
 
         tracker.onActivityPostStarted(trampoline)
         tracker.onActivityPostStarted(main)
@@ -50,6 +62,7 @@ class AppForegroundActivitiesTest {
         tracker.onActivityPostStopped(main)
         tracker.onActivityDestroyed(main)
         assertEquals(listOf(true, false), transitions)
+        assertEquals(listOf(true, false), hostTransitions)
     }
 
     /** Task removal publishes background once even if Android delivers the old Activity stop late. */
@@ -59,7 +72,12 @@ class AppForegroundActivitiesTest {
         val newMain = Activity()
         val transitions = mutableListOf<Boolean>()
         val tracker =
-            AppForegroundActivities({ it === oldMain || it === newMain }) { _, foreground -> transitions += foreground }
+            AppForegroundActivities(
+                tracks = { it === oldMain || it === newMain },
+                hostsConversation = { it === oldMain || it === newMain },
+                onConversationHostChanged = {},
+                onChanged = { _, foreground -> transitions += foreground },
+            )
 
         tracker.onActivityPostStarted(oldMain)
         tracker.clearRemovedTask()

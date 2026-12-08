@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.setConversationHostVisible
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
@@ -121,6 +122,8 @@ open class WhiteNoiseApplication :
     private val foregroundActivities =
         AppForegroundActivities(
             tracks = { it is MainActivity || it is ConversationCameraActivity },
+            hostsConversation = { it is MainActivity },
+            onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
             onChanged = { activity, foreground ->
                 initializedAppState()?.takeUnless { foreground && it.appInForeground }?.let { state ->
                     if (!foreground && !activity.isChangingConfigurations) state.recordAccountSetupBackground()
