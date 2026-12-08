@@ -66,7 +66,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/SendFailureNotices.kt",
         "anchor": "R.string.media_reply_draft_conflict",
         "test_ids": [
-          "MED-084"
+          "MED-086"
         ]
       }
     ],

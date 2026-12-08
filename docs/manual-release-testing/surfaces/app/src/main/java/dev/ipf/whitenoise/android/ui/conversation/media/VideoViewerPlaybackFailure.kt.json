@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoViewerPlaybackFailure.kt",
         "anchor": "fun VideoViewerPlaybackFailure(",
         "test_ids": [
-          "MED-084"
+          "MED-086"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoViewerPlaybackFailure.kt",
         "anchor": "R.string.nostr_video_playback_failed",
         "test_ids": [
-          "MED-084"
+          "MED-086"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoViewerPlaybackFailure.kt",
         "anchor": "R.string.retry",
         "test_ids": [
-          "MED-084"
+          "MED-086"
         ]
       }
     ]

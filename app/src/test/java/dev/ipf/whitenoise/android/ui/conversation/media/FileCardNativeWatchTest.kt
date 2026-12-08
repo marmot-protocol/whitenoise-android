@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
-import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -21,7 +20,6 @@ import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
@@ -31,10 +29,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A file card watches MDK's transfer feed only while a transfer is under way (#4902). An idle card the cache cannot
- * fill reads its native phase once and opens no feed. A transfer another owner started, such as a notification's
- * download, is still shown with its progress once that read finds it. The composable and controller are the
- * production ones; only the native boundary is replaced.
+ * A file card follows MDK's transfer of its attachment whoever started it, before or after the card opened (#4902).
+ * The composable and controller are the production ones; only the native boundary is replaced.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
@@ -74,49 +70,52 @@ class FileCardNativeWatchTest {
         fixture.close()
     }
 
-    /** An idle card offers Download after its one read and holds no transfer feed. */
-    @Test
-    fun anIdleCardOpensNoTransferFeed() {
-        composeRule.setContent { WhiteNoiseTheme { FileCard() } }
-
-        awaitDescribed(text(R.string.media_tap_to_download))
-        composeRule.waitForIdle()
-        assertEquals("an idle card holds no feed", 0, fixture.nativeSubscriptions.get())
-    }
-
     /**
      * A download MDK is already running when the card opens, which notification work can leave with no Android owner,
-     * shows its progress and is watched.
+     * shows its progress.
      */
     @Test
     fun aCardShowsATransferItDidNotStart() {
+        startNativeTransfer()
+
+        composeRule.setContent { WhiteNoiseTheme { FileCard() } }
+
+        awaitProgress()
+        fixture.calls.single().succeed(ByteArray(PAYLOAD_BYTES))
+    }
+
+    /**
+     * A download another owner starts after the card opened, as Save does, reaches the card: its transfer feed is
+     * already open and picks the new job up, so the card follows that transfer and its end.
+     */
+    @Test
+    fun aTransferStartedAfterTheCardOpenedReachesIt() {
+        composeRule.setContent { WhiteNoiseTheme { FileCard() } }
+        awaitDescribed(text(R.string.media_tap_to_download))
+
+        startNativeTransfer()
+
+        val started = fixture.calls.single()
+        composeRule.waitUntil(WAIT_MILLIS) { started.observed.isCompleted }
+        started.succeed(ByteArray(PAYLOAD_BYTES))
+    }
+
+    /** Starts MDK's download of the fixture's first attachment directly, as an owner other than this card does. */
+    private fun startNativeTransfer() {
         val native = qualifiedRequest(0)
         val target = AttachmentLocalTargetFfi(native.messageIdHex, checkNotNull(native.sourceMessageIdHex), 0u)
         runBlocking {
             fixture.state.marmotIo { requestExplicitAttachment(native.accountRef, native.groupIdHex, target) }
         }
+    }
 
-        composeRule.setContent { WhiteNoiseTheme { FileCard() } }
-
-        // A body of unknown size describes its progress by the bytes received so far.
+    /** Waits until the card describes download progress: a body of unknown size, by the bytes received so far. */
+    private fun awaitProgress() {
         val progress = text(R.string.media_download_body_unknown).substringAfter("%1\$s")
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             composeRule.onAllNodes(hasContentDescription(progress, substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
-        assertEquals("the card watches the running transfer", 1, fixture.nativeSubscriptions.get())
-        fixture.calls.single().succeed(ByteArray(PAYLOAD_BYTES))
-    }
-
-    /** A download that failed before the card opened shows as failed, so the first tap retries it, with no feed. */
-    @Test
-    fun aCardShowsAFailureFromBeforeItOpened() {
-        fixture.setNativePhase(0, AttachmentTransferStateFfi.FAILED)
-
-        composeRule.setContent { WhiteNoiseTheme { FileCard() } }
-
-        awaitDescribed(text(R.string.media_tap_to_retry))
-        assertEquals("a finished transfer holds no feed", 0, fixture.nativeSubscriptions.get())
     }
 
     /** The fixture's first attachment, received, as a projected PDF document. */

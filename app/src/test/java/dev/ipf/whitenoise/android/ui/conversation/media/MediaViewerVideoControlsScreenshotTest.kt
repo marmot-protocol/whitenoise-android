@@ -203,7 +203,7 @@ class MediaViewerVideoControlsScreenshotTest {
 
     /**
      * A decode failure leaves the cached file valid, so the viewer replaces its controls with a notice and Retry while
-     * Save stays in the chrome, and Retry prepares the same player again and plays it. A missing file shows no notice:
+     * Save stays in the chrome, and Retry plays the same player again. A missing file shows no notice:
      * the page downloads it again instead (#4902).
      */
     @Test
@@ -228,7 +228,6 @@ class MediaViewerVideoControlsScreenshotTest {
         settle()
 
         composeRule.runOnIdle { assertEquals(1, saves) }
-        composeRule.runOnIdle { assertEquals(1, player.prepares) }
         composeRule.runOnIdle { assertTrue("Retry plays the video again, not just readies it", player.playWhenReady) }
         composeRule.onNodeWithTag(VIDEO_VIEWER_FAILURE_TAG).assertDoesNotExist()
     }
@@ -520,7 +519,6 @@ class MediaViewerVideoControlsScreenshotTest {
         durationMs: Long?,
     ) : SimpleBasePlayer(Looper.getMainLooper()) {
         val seeks = mutableListOf<Long>()
-        var prepares = 0
         var pendingSeek: SettableFuture<Void?>? = null
         private var state =
             State
@@ -563,21 +561,18 @@ class MediaViewerVideoControlsScreenshotTest {
             }
         }
 
-        /** Counts each prepare, which recovers a failed player. */
-        override fun handlePrepare(): ListenableFuture<*> {
-            prepares++
-            state =
-                state
-                    .buildUpon()
-                    .setPlayerError(null)
-                    .setPlaybackState(Player.STATE_READY)
-                    .build()
-            return Futures.immediateVoidFuture()
-        }
-
-        /** Play/pause from the controller updates the scripted state. */
+        /** Play/pause updates the scripted state; playing a failed player restarts it, as the isolated player does. */
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+            val restart = playWhenReady && state.playerError != null
             state = state.buildUpon().setPlayWhenReady(playWhenReady, PLAY_REQUEST).build()
+            if (restart) {
+                state =
+                    state
+                        .buildUpon()
+                        .setPlayerError(null)
+                        .setPlaybackState(Player.STATE_READY)
+                        .build()
+            }
             return Futures.immediateVoidFuture()
         }
 

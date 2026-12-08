@@ -4,15 +4,14 @@ import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Invariant gate: what a deliberate Retry recovers stays limited to that Retry (#4902). Only the user's Retry lifts a
- * content's decode quarantine, so automatic loads keep their crash-loop protection. A file card's cached native state
- * read lasts only until the media cache changes or the user retries or cancels it, and an idle card holds no transfer
- * watch. A video the player fails to decode offers Retry without deleting a cached file that is still valid.
+ * content's decode quarantine, so automatic loads keep their crash-loop protection. A cached native state read lasts
+ * only until the media cache changes or the user retries or cancels the attachment. A video the player fails to
+ * decode offers Retry without deleting a cached file that is still valid.
  * `ConversationAttachmentRetryRecoveryTest` and `MediaViewerVideoControlsScreenshotTest` own the behavior.
  */
 class MediaRetryRecoveryCoverageTest {
@@ -47,26 +46,14 @@ class MediaRetryRecoveryCoverageTest {
         assertTrue("Cancel must drop the card's read", "nativeAttachmentStateReads.remove(" in cancel)
     }
 
-    /** A file card watches native progress only through the gated helper, never unconditionally. */
-    @Test
-    fun aFileCardWatchesNativeProgressOnlyWhileATransferShows() {
-        val card = appModuleSource("$MEDIA/MediaFileBubble.kt")
-        assertTrue("the card must use the gated helper", "rememberFileNativeProgress(" in card)
-        assertFalse("the card must not open its own watch", "attachmentNativeProgress(" in card)
-        val helper = appModuleSource("$MEDIA/TileTransfer.kt").functionBody("rememberFileNativeProgress")
-        assertTrue("the watch must be gated", "if (observing) controller.attachmentNativeProgress(" in helper)
-    }
-
-    /** The viewer's failure notice is shown only for failures the cached file survives, and Retry re-prepares. */
+    /** The viewer's failure notice is shown only for failures the cached file survives, and Retry plays again. */
     @Test
     fun aDecodeFailureOffersRetryWithoutDiscardingTheFile() {
         val controls = appModuleSource("$MEDIA/VideoViewerControls.kt")
         assertTrue(
             "the notice must replace the controls and retry by starting the player again",
-            "if (playback.failed) VideoViewerPlaybackFailure(player::retryPlayback" in controls,
+            "if (playback.failed) VideoViewerPlaybackFailure(player::play" in controls,
         )
-        val retry = appModuleSource("$MEDIA/VideoViewerPlaybackFailure.kt").functionBody("retryPlayback")
-        assertTrue("Retry must play, not only ready the player", "prepare()" in retry && "play()" in retry)
         val failed = controls.functionBody("of")
         assertTrue(
             "a cache-invalidating failure downloads again instead",

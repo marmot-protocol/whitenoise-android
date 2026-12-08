@@ -104,7 +104,8 @@ private const val SEEK_INACTIVE_TRACK_ALPHA = 0.38f
  * and never times them out, though a tap may still hide them, as Media3's own controller allowed.
  *
  * A playback failure that leaves the cached file valid, such as a decode error, replaces the controls with a notice
- * and Retry, which prepares the same player again and plays it; Save and Share stay in the chrome (#4902).
+ * and Retry, which plays the same player again: the isolated player's play clears the failure and prepares once it
+ * has audio focus, so a refused focus keeps the notice. Save and Share stay in the chrome (#4902).
  */
 @Composable
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -157,7 +158,7 @@ internal fun VideoViewerSurface(
             onScrubbingChange = { scrubbing = it },
             modifier = Modifier.matchParentSize(),
         )
-        if (playback.failed) VideoViewerPlaybackFailure(player::retryPlayback, Modifier.align(Alignment.Center))
+        if (playback.failed) VideoViewerPlaybackFailure(player::play, Modifier.align(Alignment.Center))
     }
 }
 
