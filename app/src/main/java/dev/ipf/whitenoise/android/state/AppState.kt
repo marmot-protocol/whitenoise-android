@@ -1814,7 +1814,10 @@ class WhiteNoiseAppState private constructor(
         get() = conversationReadVisibilityState
 
     /** Publishes shared visibility to notifications, visible reads and dictation diagnostics. */
-    internal fun updateNotificationSuppression(next: NotificationSuppression, advancePostEpoch: Boolean = true) {
+    internal fun updateNotificationSuppression(
+        next: NotificationSuppression,
+        advancePostEpoch: Boolean = true,
+    ) {
         if (advancePostEpoch && next != suppression) notificationPostEpoch.advance()
         suppression = next
         conversationReadVisibilityState.value = next
@@ -4315,12 +4318,8 @@ class WhiteNoiseAppState private constructor(
         foreground: Boolean,
         dismissRetainedVisibleConversation: Boolean = true,
     ) {
-        // Backgrounding flips off suppression without forgetting the still-open
-        // chat; returning to the same Activity then resumes foreground
-        // suppression without waiting for an unchanged Compose effect to re-run.
-        // Task removal is the destructive lifecycle edge that clears the open
-        // chat entirely, via onTaskRemoved(), so a foreground-service-kept
-        // process cannot keep silencing that chat after the UI is gone (#821).
+        // Retain the open chat across backgrounding so visibility can resume without recomposition.
+        // Only task removal clears that ownership, even if a service keeps the process alive (#821).
         updateNotificationSuppression(if (foreground) suppression.onForeground() else suppression.onBackground())
         AppUpdateForegroundState.isForeground = foreground
         if (!foreground) pushWakeRecovery.transferUnownedPushWakeRecovery()
