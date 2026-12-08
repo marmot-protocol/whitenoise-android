@@ -30,7 +30,7 @@ import kotlin.math.abs
 internal suspend fun notificationReactionChipArtwork(
     context: Context,
     choices: List<String>,
-    timeoutMs: Long = NOTIFICATION_EMOJI_PREPARE_TIMEOUT_MS,
+    timeoutMs: Long,
 ): Map<String, Bitmap> {
     if (choices.none(EmojiShortcodes::isShortcode)) return emptyMap()
     return try {

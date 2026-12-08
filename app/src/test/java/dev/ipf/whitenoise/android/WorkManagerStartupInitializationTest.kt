@@ -77,9 +77,9 @@ class WorkManagerStartupInitializationTest {
         assertEquals(2, invocations.get())
     }
 
-    /** Checks that cold startup schedules backups, even before an account opens History backups. */
+    /** The first-frame hook keeps app updates independent of a still-unread account inventory. */
     @Test
-    fun periodicWorkInitializationRegistersExpectedUniqueWork() {
+    fun periodicWorkInitializationWaitsForAnAuthoritativeBackupInventory() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
@@ -93,7 +93,7 @@ class WorkManagerStartupInitializationTest {
         scope.advanceUntilIdle()
 
         val workManager = WorkManager.getInstance(context)
-        assertEquals(1, workManager.getWorkInfosForUniqueWork("history_backup").get().size)
+        assertEquals(0, workManager.getWorkInfosForUniqueWork("history_backup").get().size)
         assertEquals(0, workManager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().size)
         assertEquals(
             if (BuildConfig.SELF_UPDATE_ENABLED) 1 else 0,

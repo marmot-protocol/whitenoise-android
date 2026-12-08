@@ -1,11 +1,41 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticStatus
 import dev.ipf.whitenoise.android.state.bootstrapRelayCount
+import kotlinx.coroutines.delay
 import java.util.UUID
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticStatus as RecordingStatus
+
+private const val PERFORMANCE_STATUS_REFRESH_MILLIS = 1_000L
+
+/** Owns the editable status shown by Diagnostics and updates it during a recording. */
+@Composable
+internal fun rememberDiagnosticsPerformanceStatus(readStatus: () -> RecordingStatus): MutableState<RecordingStatus> {
+    val status = remember { mutableStateOf(readStatus()) }
+    val latestReader = rememberUpdatedState(readStatus)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, status.value.active) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            status.value = latestReader.value()
+            while (status.value.active) {
+                delay(PERFORMANCE_STATUS_REFRESH_MILLIS)
+                status.value = latestReader.value()
+            }
+        }
+    }
+    return status
+}
 
 internal enum class DiagnosticsSection {
     Actions,
@@ -69,7 +99,7 @@ internal data class DiagnosticsState(
     val showEventLogEmptyState: Boolean,
     val sendToSelfEnabled: Boolean,
     val streamStatus: DiagnosticsStreamStatus,
-    val performanceStatus: PerformanceDiagnosticStatus,
+    val performanceStatus: RecordingStatus,
 )
 
 internal fun diagnosticsState(
@@ -80,7 +110,7 @@ internal fun diagnosticsState(
     eventCount: Int,
     streaming: Boolean,
     sendingPing: Boolean,
-    performanceStatus: PerformanceDiagnosticStatus,
+    performanceStatus: RecordingStatus,
 ): DiagnosticsState =
     DiagnosticsState(
         sections =

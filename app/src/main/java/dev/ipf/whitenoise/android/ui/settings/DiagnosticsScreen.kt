@@ -69,11 +69,9 @@ import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.statusColors
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal const val DIAGNOSTICS_CONTENT_TAG = "diagnostics-content"
-private const val PERFORMANCE_STATUS_REFRESH_MILLIS = 1_000L
 
 /** Settings page showing relay health and the live diagnostic event log, with a test ping and a log copy action. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,18 +90,11 @@ internal fun DiagnosticsScreen(
     // started, so only the current owner may clear the indicator. Never rendered, so not snapshot state.
     val streamingOwner = remember { arrayOfNulls<Any>(1) }
     var sendingPing by remember { mutableStateOf(false) }
-    var performanceStatus by remember { mutableStateOf(PerformanceDiagnostics.status()) }
+    var performanceStatus by rememberDiagnosticsPerformanceStatus(PerformanceDiagnostics::status)
     val scope = rememberCoroutineScope()
     val clipboard = rememberClipboardCopier()
     val sentPingFormat = stringResource(R.string.diagnostic_sent_ping_to_self)
     val sendToSelfFailedFormat = stringResource(R.string.diagnostic_send_to_self_failed)
-
-    LaunchedEffect(performanceStatus.active) {
-        while (performanceStatus.active) {
-            delay(PERFORMANCE_STATUS_REFRESH_MILLIS)
-            performanceStatus = PerformanceDiagnostics.status()
-        }
-    }
 
     fun appendLog(text: String) {
         entries = (entries + DiagnosticLogEntry(text = text)).takeLast(500)

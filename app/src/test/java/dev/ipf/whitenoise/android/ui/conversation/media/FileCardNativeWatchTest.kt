@@ -92,11 +92,18 @@ class FileCardNativeWatchTest {
     fun aTransferStartedAfterTheCardOpenedReachesIt() {
         composeRule.setContent { WhiteNoiseTheme { FileCard() } }
         awaitDescribed(text(R.string.media_tap_to_download))
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            fixture.nativeSubscriptions.get() > 0
+        }
 
         startNativeTransfer()
 
         val started = fixture.calls.single()
-        composeRule.waitUntil(WAIT_MILLIS) { started.observed.isCompleted }
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            started.observed.isCompleted
+        }
         started.succeed(ByteArray(PAYLOAD_BYTES))
 
         awaitDescribed(text(R.string.attachment_type_pdf_description))

@@ -10,8 +10,18 @@ import androidx.work.Operation
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
@@ -56,13 +66,40 @@ class HistoryBackupWorker(
                 .setRequiresBatteryNotLow(true)
                 .build()
 
-        /** Enqueues the visit, keeping an existing schedule so app restarts do not reset its cadence. */
-        fun schedule(context: Context): Operation {
+        /**
+         * Cancels persisted backup work as soon as the last signing account is gone. Keep the previous schedule
+         * when the inventory is unknown, and defer new work until the first-frame scheduling handoff.
+         */
+        internal suspend fun observeAccountInventory(
+            context: Context,
+            authoritativeAccounts: Flow<List<AccountSummaryFfi>?>,
+            schedulingReleased: Flow<Boolean>,
+        ) {
+            combine(authoritativeAccounts, schedulingReleased) { accounts, released ->
+                accounts?.let(::hasSignedInAccount)?.takeIf { eligible -> !eligible || released }
+            }.filterNotNull()
+                .distinctUntilChanged()
+                .onEach { eligible -> reconcileSchedule(context, eligible).await() }
+                .retryWhen { error, _ ->
+                    if (error !is Exception) return@retryWhen false
+                    Log.w(TAG, "backup scheduling will retry")
+                    delay(TimeUnit.MINUTES.toMillis(1))
+                    true
+                }.collect()
+        }
+
+        /** Keeps the cadence for an eligible inventory or cancels the unique job when signed out. */
+        internal fun reconcileSchedule(
+            context: Context,
+            eligible: Boolean,
+        ): Operation {
+            val manager = WorkManager.getInstance(context.applicationContext)
+            if (!eligible) return manager.cancelUniqueWork(UNIQUE_WORK_NAME)
             val request =
                 PeriodicWorkRequestBuilder<HistoryBackupWorker>(VISIT_INTERVAL_HOURS, TimeUnit.HOURS)
                     .setConstraints(constraints())
                     .build()
-            return WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            return manager.enqueueUniquePeriodicWork(
                 UNIQUE_WORK_NAME,
                 ExistingPeriodicWorkPolicy.KEEP,
                 request,

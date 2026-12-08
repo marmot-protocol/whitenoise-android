@@ -1,24 +1,18 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.notifications.ActiveNotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.notifications.NotificationProfileSchedule
-import dev.ipf.whitenoise.android.notifications.activeNotificationProfile
-import dev.ipf.whitenoise.android.notifications.nextNotificationProfileTransitionMs
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
-import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -31,27 +25,12 @@ private const val CLOCK_REFERENCE_EPOCH_SECONDS = 86_400L
 private const val SECONDS_PER_MINUTE = 60L
 private const val MILLIS_PER_SECOND = 1_000L
 
-/** Longest wait between re-evaluations, so a clock or time-zone change shows within a minute. */
-private const val NOTIFICATION_PROFILE_TICK_MS = 60_000L
-
-/**
- * The profile in force now, re-evaluated at its next transition (at most a minute apart) while composed.
- * Nothing ticks while no manual choice or switched-on schedule could change it, as with untouched starter profiles.
- */
+/** Displays the current notification profile through the store's shared ticker while this surface is started. */
 @Composable
 internal fun rememberActiveNotificationProfile(store: NotificationProfilePreferences): ActiveNotificationProfile? {
-    val state by store.state.collectAsState()
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(state) {
-        now = System.currentTimeMillis()
-        while (state.manual != null || state.profiles.any { it.schedule?.enabled == true }) {
-            val next = nextNotificationProfileTransitionMs(state, now, ZoneId.systemDefault())
-            val wait = ((next ?: Long.MAX_VALUE) - now).coerceIn(1L, NOTIFICATION_PROFILE_TICK_MS)
-            delay(wait)
-            now = System.currentTimeMillis()
-        }
-    }
-    return remember(state, now) { activeNotificationProfile(state, now, ZoneId.systemDefault()) }
+    val initial = remember(store) { store.active() }
+    val profile by store.activeForDisplay.collectAsStateWithLifecycle(initialValue = initial)
+    return profile
 }
 
 internal val NotificationProfileWeekdays =

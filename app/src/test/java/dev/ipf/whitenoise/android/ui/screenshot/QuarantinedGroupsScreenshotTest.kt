@@ -51,6 +51,28 @@ class QuarantinedGroupsScreenshotTest : ShotsComposeTest() {
     /** A failed rewind restore shows force-stop guidance in place of Retry. */
     @Test fun rewindRestoreLight() = capture("quarantine_rewind_restore_light", rewindRestore())
 
+    /** A group with unsupported encryption uses the read-only row and its own guidance. */
+    @Test fun unsupportedEncryptionLight() = capture("quarantine_unsupported_encryption_light", unsupportedEncryption())
+
+    /** The unsupported encryption guidance wraps on the read-only row in large-text RTL. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
+    fun unsupportedEncryptionDarkLargeRtl() =
+        capture(
+            "quarantine_unsupported_encryption_dark_large_rtl",
+            unsupportedEncryption(),
+            dark = true,
+            rtl = true,
+            scrollTo = "quarantine.reopen",
+        )
+
+    /** One group whose stored encryption is unavailable in this version. */
+    private fun unsupportedEncryption() =
+        QuarantinedGroupsUiState(
+            loaded = true,
+            rows = listOf(QuarantinedGroupRow(GROUP, AppGroupHydrationQuarantineReasonFfi.UNSUPPORTED_CIPHERSUITE)),
+        )
+
     /** One group quarantined for a failed rewind restore, which offers no Retry. */
     private fun rewindRestore() =
         QuarantinedGroupsUiState(
@@ -75,6 +97,7 @@ class QuarantinedGroupsScreenshotTest : ShotsComposeTest() {
         name: String?,
         state: QuarantinedGroupsUiState,
         rtl: Boolean = false,
+        dark: Boolean = false,
         scrollTo: String = "quarantine.recover",
     ) {
         composeRule.setContent {
@@ -83,7 +106,7 @@ class QuarantinedGroupsScreenshotTest : ShotsComposeTest() {
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = false) {
+                WhiteNoiseTheme(darkTheme = dark) {
                     QuarantinedGroupsContent(state, onBack = {}, onRefresh = {}, onRecover = {})
                 }
             }
