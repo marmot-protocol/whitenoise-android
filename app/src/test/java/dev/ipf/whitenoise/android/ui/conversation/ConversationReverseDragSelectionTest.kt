@@ -215,7 +215,6 @@ internal class ConversationReverseDragSelectionTest {
         }
     }
 
-    /** A middle-window bottom hold reveals newer rows; reversing across the anchor replaces the range. */
     @Test
     fun bottomEdgeHoldFromMiddleRevealsNewerRowsAndReversesAcrossAnchor() {
         withScrollableConversation { surface, evidence, ids ->
@@ -503,10 +502,7 @@ internal class ConversationReverseDragSelectionTest {
         }
     }
 
-    /**
-     * Advances frames until [reached] holds (at most [maxFrames]), then [EDGE_SETTLE_FRAMES] more so work the reaching
-     * frame scheduled lands. Callers assert [reached] afterwards, so a bound that is never reached still fails.
-     */
+    /** Advances frames until [reached] (at most [maxFrames]) plus [EDGE_SETTLE_FRAMES]; callers assert [reached]. */
     private fun advanceFramesUntil(
         maxFrames: Int,
         reached: () -> Boolean,

@@ -120,7 +120,6 @@ class ConversationAttachmentReaderFileBackedTest {
             source.close()
         }
 
-    /** A document above the native per-file ceiling is refused without leaving a partial snapshot. */
     @Test
     fun documentAboveThePerFileCeilingIsRefusedWithoutAPartialSnapshot() =
         runTest {
@@ -171,10 +170,7 @@ class ConversationAttachmentReaderFileBackedTest {
             assertTrue("the refused video leaves no snapshot", uploadSources.list().orEmpty().isEmpty())
         }
 
-    /**
-     * An image picked as a document decodes under the pick its caller names, as a resumed collection scopes its items,
-     * never under the bare URI a composer document with the same file would use.
-     */
+    /** An image picked as a document decodes under its caller's pick scope, never under the bare URI. */
     @Test
     fun anImageDocumentDecodesUnderTheCallersPick() {
         val uri = pick("photo.png", "image/png", PNG_SIGNATURE + ByteArray(64), declaredSize = null)
@@ -196,10 +192,7 @@ class ConversationAttachmentReaderFileBackedTest {
         }
     }
 
-    /**
-     * A video small enough for memory that follows a staged one still uploads from a file, so its two
-     * disk copies must fit beside the staged copy owed to the first, or it is left out for storage.
-     */
+    /** A small video after a staged one still needs room for two disk copies beside it, or is left out. */
     @Test
     fun anInMemoryVideoAfterAStagedOneIsLeftOutWhenItsCopiesDoNotFit() =
         runTest {
@@ -219,10 +212,7 @@ class ConversationAttachmentReaderFileBackedTest {
             outcome.attachments.forEach { checkNotNull(it.sourceFile).close() }
         }
 
-    /**
-     * A large tagged video's snapshot loses its private metadata in place before it is handed on: the staged file is
-     * exactly the scrubbed clip, keeps the reserved size, and is read-only again (#3376).
-     */
+    /** A large tagged video is scrubbed in place: exact clip, reserved size, read-only again (#3376). */
     @Test
     fun largeVideoSnapshotIsScrubbedBeforeItIsHandedOn() =
         runTest {
@@ -241,10 +231,7 @@ class ConversationAttachmentReaderFileBackedTest {
             source.close()
         }
 
-    /**
-     * A large video whose metadata cannot be removed is refused with the distinct failure: its snapshot is deleted,
-     * nothing is reported to the send, and the budget keeps every byte it had (#3376).
-     */
+    /** An unscrubbable large video is refused: snapshot deleted, nothing reported, budget kept (#3376). */
     @Test
     fun largeVideoWhoseMetadataCannotBeRemovedLeavesNoSnapshotOrReservation() =
         runTest {

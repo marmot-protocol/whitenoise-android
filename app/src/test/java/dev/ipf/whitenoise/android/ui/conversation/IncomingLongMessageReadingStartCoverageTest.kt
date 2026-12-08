@@ -48,11 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * #3558 gate: a live incoming append is classified, its production row is measured in the reading viewport, an
- * oversized row lands at its beginning, and that landing becomes a retained reading intent that later appends do not
- * pull back to the newest edge. Short rows, own sends and history readers keep the established tail behaviour.
- */
+/** #3558 gate: an oversized live arrival lands at its beginning and stays a retained reading intent. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -63,10 +59,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES, expectReadingStart = true))
     }
 
-    /**
-     * The landing hides Jump to newest only while it owns the viewport. Once the reader drags away the control comes
-     * back at once, while the finger is still down.
-     */
+    /** The landing hides Jump to newest only while it owns the viewport. */
     @Test
     fun draggingAwayFromALandedTallMessageBringsJumpToNewestBack() {
         verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES, expectReadingStart = true, dragAfterLanding = true))
@@ -79,19 +72,13 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES / 2, expectReadingStart = true, appearance = appearance))
     }
 
-    /**
-     * A burst whose first tall message is pushed off screen by a second tall one still starts at the first message,
-     * the first newly arrived line the reader has not seen.
-     */
+    /** A first tall arrival pushed offscreen by a second tall one is still where the burst starts. */
     @Test
     fun burstOfTallIncomingMessagesStartsAtTheFirstOne() {
         verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES, expectReadingStart = true, burstLines = TALL_BODY_LINES))
     }
 
-    /**
-     * A burst of short incoming messages that together overflow the viewport keeps following the tail, and its append
-     * is made of exactly one write, the offset-zero tail, with no measuring scroll of its off-screen rows.
-     */
+    /** A short burst overflowing the viewport keeps the tail with exactly one offset-zero write. */
     @Test
     fun burstOfShortIncomingMessagesKeepsFollowingTheTail() {
         verifyAppend(AppendCase(bodyLines = 1, expectReadingStart = false, shortBurstCount = SHORT_BURST_COUNT))
@@ -126,10 +113,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             }
         }
 
-    /**
-     * A burst decides over every incoming row it admitted, so its first oversized row keeps the landing even after a
-     * later arrival restarted the follow, and an own send or a changed scroll intent retires the burst.
-     */
+    /** A burst's first oversized row keeps the landing after a follow restart; a send or new intent retires it. */
     @Test
     fun burstKeepsItsFirstRowsUntilIntentChangesOrTheReaderSends() {
         val coordinator = ConversationScrollCoordinator(IncomingAppendTestList(600, listOf(80)))
@@ -147,10 +131,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         assertEquals(listOf("fifth"), queue.admit(listOf(row("fifth")), coordinator.intentToken).map { it.messageId })
     }
 
-    /**
-     * A row under the newest message (a pending membership row) takes space from the arrival: a message that would fit
-     * the viewport alone but not the space above that row lands at its beginning, and one that fits stays at the tail.
-     */
+    /** A row under the newest message takes space from the arrival when deciding whether it is oversized. */
     @Test
     fun aTrailingRowBelowTheNewestMessageCountsAgainstItsSpace() =
         runTest {
@@ -173,10 +154,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             }
         }
 
-    /**
-     * A trailing row only takes space from the newest message: an older burst row that fits the viewport alone is not
-     * oversized because of it, so a burst of rows that each fit still keeps the tail.
-     */
+    /** A trailing row only takes space from the newest message, not from older burst rows. */
     @Test
     fun aTrailingRowDoesNotMakeAnOlderFittingBurstRowOversized() =
         runTest {
@@ -198,10 +176,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             assertEquals(listOf(0 to 0), list.writes)
         }
 
-    /**
-     * A second arrival that restarts the follow while the first one's landing is still measuring joins the same burst:
-     * the interrupted command leaves the scroll intent alone, so the later decision still starts at the first row.
-     */
+    /** A second arrival during the first landing's measurement joins its burst and still starts at the first row. */
     @Test
     fun aLandingInterruptedByASecondArrivalStillStartsAtTheFirstRow() =
         runTest {
@@ -237,10 +212,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             assertEquals("first", revealed.anchor.messageId)
         }
 
-    /**
-     * A landing that measured an oversized row and was then cancelled by short arrivals that push that row out of the
-     * layout still starts at it: the burst keeps what the cancelled decision saw, and an own send clears it.
-     */
+    /** A cancelled landing that saw an oversized row still starts there; an own send clears it. */
     @Test
     fun anOversizedRowSeenBeforeACancelledLandingKeepsTheLanding() =
         runTest {
@@ -351,9 +323,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         }
     }
 
-    /**
-     * The screen's append path classifies rows, lands through the coordinator and hands the landing to its owner.
-     */
+    /** The screen's append path classifies rows, lands through the coordinator and hands the landing to its owner. */
     @Test
     fun productionAppendPathRoutesThroughTheIncomingLanding() {
         val source = productionSource("ConversationScreen.kt").withoutWhitespace()

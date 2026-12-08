@@ -46,10 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * A short cached transcript is at its physical end after its first measure, so it may paint in the frame
- * that measures it instead of waiting for the next composition to see the reveal gate open.
- */
+/** A short cached transcript paints in the frame that first measures it, not one composition later. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -73,12 +70,7 @@ class ConversationTranscriptRevealFrameTest {
         }
     }
 
-    /**
-     * Steps a paused frame clock from the first composition. Each step draws the root, then checks the
-     * composition-time reveal tag. The transcript draw must come in an earlier frame than the tag: the draw
-     * reads the gate after its own frame's measure, and the tag waits for recomposition. That early frame
-     * must already look like the recomposed one, so rows neither jump nor paint invisibly.
-     */
+    /** Steps a paused frame clock from the first composition. */
     @Test
     fun shortCachedTranscriptDrawsInTheFrameThatMeasuresIt() {
         var painted: ConversationTranscriptDraw? = null
@@ -109,11 +101,7 @@ class ConversationTranscriptRevealFrameTest {
         assertTrue("The early frame differs from the recomposed one ($frames): $difference", difference == null)
     }
 
-    /**
-     * A message link owns a clip layer shaped like its own text. Narrowing the window lays that text out again
-     * in the same pass that resizes the transcript, and the transcript must not come out wearing the link's
-     * clip: the newest row, far below the link, still paints its text.
-     */
+    /** A message link owns a clip layer shaped like its own text. */
     @Test
     fun relaidOutLinkDoesNotClipTheTranscript() {
         composeRule.mainClock.autoAdvance = false
@@ -311,10 +299,7 @@ class ConversationTranscriptRevealFrameTest {
         const val MESSAGE_ID_BYTES = 32
         const val LINK_SEGMENTS = 4
 
-        /**
-         * Few enough rows that the transcript stays shorter than its viewport at both widths. No scroll edge
-         * then changes with the resize, so the link's layer is the only one updating beside the transcript's.
-         */
+        /** Few enough rows that the transcript stays shorter than its viewport at both widths. */
         const val LINK_TRANSCRIPT_ROWS = 3
         val NARROW_HOST_WIDTH = 320.dp
     }

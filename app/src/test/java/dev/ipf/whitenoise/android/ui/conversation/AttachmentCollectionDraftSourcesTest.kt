@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
@@ -21,7 +20,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,9 +31,6 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AttachmentCollectionDraftSourcesTest {
-    @get:Rule
-    val strategyCache = FileProviderStrategyCacheRule()
-
     /** Both stored bodies stay readable from the journal after the composer releases its presentation files. */
     @Test
     fun laterDocumentRemainsReadableAfterComposerLeavesAndJournalReopens() =

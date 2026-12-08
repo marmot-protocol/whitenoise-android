@@ -1,8 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -108,38 +105,10 @@ class ConversationAutoReadResumeTest {
         )
     }
 
-    /** Builds a received message with the given id, timeline order and recorded time. */
     private fun message(
         id: String,
         timelineOrder: ULong,
         recordedAt: ULong = timelineOrder,
     ): TimelineMessage =
-        TimelineMessage(
-            id = "msg:$id",
-            record =
-                AppMessageRecordFfi(
-                    invalidated = false,
-                    messageIdHex = id,
-                    direction = "received",
-                    groupIdHex = "group",
-                    sender = "alice",
-                    plaintext = "text-$id",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = 9uL,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = recordedAt,
-                    receivedAt = recordedAt,
-                    sticker = null,
-                ),
-            status = MessageStatus.Received,
-            timelineOrder = timelineOrder,
-        )
+        ConversationCoreRecords.receivedRow(id, "text-$id", recordedAt = recordedAt, timelineOrder = timelineOrder)
 }

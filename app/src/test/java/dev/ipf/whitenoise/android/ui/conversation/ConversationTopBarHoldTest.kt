@@ -69,10 +69,7 @@ class ConversationTopBarHoldTest {
         assertTrue("a mouse hold on the timer explains Chat Details", host.shown != null)
     }
 
-    /**
-     * Renders the timer header, holds [tag] at [at], and returns whether the Chat Details explanation and the timer
-     * tooltip opened. [at] gets the timer's centre x in [tag]'s local coordinates.
-     */
+    /** Holds [tag] at [at] (timer-centre x) and returns whether the details explanation and timer tooltip opened. */
     private fun holdInTimerHeader(
         tag: String,
         at: TouchInjectionScope.(timerX: Float) -> Offset,

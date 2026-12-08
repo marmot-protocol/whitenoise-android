@@ -56,22 +56,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/**
- * Invariant gate for #3377: every PDF a person attaches through Files reaches MDK without its private document
- * metadata, and a PDF whose metadata cannot be removed (signed, encrypted or laid out in a way that cannot be
- * rewritten exactly) is never sent until the person chooses to send it as it is.
- *
- * Every case drives the real `ConversationMediaSender.sendStagedAttachments` against a controller that captures the
- * native upload requests, and reads the bytes MDK receives: the in-memory plaintext, and each `sourcePath` while the
- * upload holds it. A PDF is clean when no `WNPrivate*` value or the `Ghostscript` producer appears in its raw bytes
- * or in any FlateDecode stream, found by this test's own inflater rather than the production parser, and when its
- * length is unchanged. The cases cover:
- * - fresh Files picks in memory and staged to a file, with a plain text file beside them byte-for-byte
- * - legacy prepared Files drafts, cleaned on a copy that leaves the native draft's array untouched
- * - refused PDFs with no choice, fresh and prepared, which produce no upload request and the PDF notice
- * - refused PDFs the person chose to send as they are, through the prepared flag or the composer's choice
- * - an incoming share imported into private files and read through the same Files reader
- */
+/** Gate for #3377: Files PDFs reach MDK scrubbed, and unscrubbable PDFs are only sent once the person chooses. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DocumentUploadPrivacyCoverageTest {
@@ -94,10 +79,7 @@ class DocumentUploadPrivacyCoverageTest {
         File(context.cacheDir, MediaCacheDirs.UPLOAD_SOURCES).deleteRecursively()
     }
 
-    /**
-     * The fixtures carry their private values both in plain bytes and inside compressed streams, and this test's
-     * inflater finds the compressed ones, so a clean upload below is evidence rather than a blind scan.
-     */
+    /** The fixtures hide private values in plain and compressed bytes, and the inflater finds both. */
     @Test
     fun fixturesCarryMetadataTheScanFinds() {
         TAGGED.forEach { name -> assertTrue("$name is tagged", leaks(fixture(name)).isNotEmpty()) }
@@ -180,11 +162,7 @@ class DocumentUploadPrivacyCoverageTest {
             }
         }
 
-    /**
-     * A signed, an encrypted and an unsupported PDF with no choice never reach MDK: picked in memory, staged to a
-     * file, or reused from a prepared draft. Each send is rejected with the PDF notice and leaves the draft's array
-     * unchanged.
-     */
+    /** Signed, encrypted and unsupported PDFs without a choice never reach MDK and leave the draft unchanged. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun refusedPdfsWithoutAChoiceNeverReachMdk() =
@@ -214,10 +192,7 @@ class DocumentUploadPrivacyCoverageTest {
             }
         }
 
-    /**
-     * A photo picked through Files keeps its name, and a HEIC the provider reports as an opaque binary is never
-     * uploaded as a raw document.
-     */
+    /** A Files photo keeps its name, and a HEIC reported as opaque binary is never uploaded as a raw document. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun filesPhotosKeepTheirNamesAndOpaqueHeicIsNeverSentRaw() =
@@ -272,10 +247,7 @@ class DocumentUploadPrivacyCoverageTest {
             }
         }
 
-    /**
-     * Once the person confirms the composer's question, a fresh signed PDF pick reaches MDK with its original bytes,
-     * in memory and staged to a file.
-     */
+    /** After the person confirms, a signed PDF reaches MDK with its original bytes, in memory and staged. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun confirmedChoiceUploadsTheOriginal() =
@@ -408,10 +380,7 @@ class DocumentUploadPrivacyCoverageTest {
         fun upload(name: String): ByteArray = checkNotNull(uploads[name]) { "$name never reached MDK: ${uploads.keys}" }
     }
 
-    /**
-     * Sends [documents] through the real sender, with [prepared] drafts and the [choose] step a composer would take
-     * first, and waits until it is rejected or MDK has received [expectedUploads] attachments.
-     */
+    /** Sends [documents] through the real sender and waits for rejection or [expectedUploads] attachments. */
     private suspend fun TestScope.send(
         documents: List<Uri>,
         prepared: Map<Uri, PendingAttachment> = emptyMap(),
@@ -489,11 +458,7 @@ class DocumentUploadPrivacyCoverageTest {
             PRIVATE_PATTERN.findAll(String(data, Charsets.ISO_8859_1)).map { it.value }.toList()
         }
 
-    /**
-     * Every stream body in [bytes] that inflates as zlib or raw deflate, found by scanning for `stream` followed by
-     * an end of line. Independent of the production parser on purpose: it does not read dictionaries, lengths or
-     * filters, so a stream the scrubber misread is still inspected.
-     */
+    /** Every zlib or raw-deflate stream body in [bytes], found independently of the production parser. */
     private fun inflatedStreams(bytes: ByteArray): List<ByteArray> {
         val marker = "stream".toByteArray(Charsets.ISO_8859_1)
         val streams = mutableListOf<ByteArray>()

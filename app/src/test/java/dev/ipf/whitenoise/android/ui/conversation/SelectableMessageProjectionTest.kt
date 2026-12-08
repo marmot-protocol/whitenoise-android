@@ -71,10 +71,7 @@ class SelectableMessageProjectionTest {
         assertNull(valid.forwardBlockedReason)
     }
 
-    /**
-     * An edit the controller holds, such as one still awaiting its echo, is the text bulk copy and forward use for
-     * its own message only, while an unedited row keeps its original text.
-     */
+    /** A held edit is the copy and forward text for its own message only; unedited rows keep their text. */
     @Test
     fun bulkCopyAndForwardUseTheControllersEditedText() {
         val selections =
@@ -94,11 +91,7 @@ class SelectableMessageProjectionTest {
         assertEquals(textPayload(UNEDITED, UNEDITED_TEXT), unedited.forwardPayload)
     }
 
-    /**
-     * A row the projection already marks deleted, whose id was never tombstoned locally, is a confirmed placeholder
-     * for the author and for an admin viewing another member's message. Both route to a local hide even when the
-     * whole batch is deleted for everyone, never to the protocol delete.
-     */
+    /** Projection-deleted rows are confirmed placeholders that always route to a local hide. */
     @Test
     fun projectionDeletedPlaceholdersAreRoutedToLocalHideOnly() {
         val own =
@@ -144,10 +137,7 @@ class SelectableMessageProjectionTest {
         assertTrue(selections.isEmpty())
     }
 
-    /**
-     * In the Everyone scope a live row is deleted for everyone, while the author's own placeholder and an admin's view
-     * of another member's placeholder are only hidden locally: one protocol delete and two local hides.
-     */
+    /** Everyone scope: one protocol delete for the live row and local hides for the two placeholders. */
     @Test
     fun everyoneScopeSendsOnlyTheLiveRowToTheProtocolDelete() =
         runTest {
@@ -180,10 +170,7 @@ class SelectableMessageProjectionTest {
             assertEquals(listOf(OWN_DELETED, OTHER_DELETED), hidden)
         }
 
-    /**
-     * Eligibility is derived again from the current projection. A row that was deletable for everyone when the batch
-     * was selected but is projection-deleted by the time the dialog resolves reaches only the local hide.
-     */
+    /** Eligibility is derived again from the current projection. */
     @Test
     fun rowDeletedAfterSelectionIsNoLongerSentToTheProtocolDelete() {
         val first = timelineRecord(VALID, timelineAt = 1uL)
@@ -220,10 +207,7 @@ class SelectableMessageProjectionTest {
         text = text,
     )
 
-    /**
-     * Opens a controller on [records], applies [edits] as its edit state, then projects its rendered timeline as
-     * the screen's batch selection does.
-     */
+    /** Opens a controller on [records] with [edits] and projects its timeline as batch selection does. */
     private fun project(
         vararg records: TimelineMessageRecordFfi,
         edits: Map<String, EditState> = emptyMap(),

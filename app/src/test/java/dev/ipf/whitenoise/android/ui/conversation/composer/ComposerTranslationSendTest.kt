@@ -311,9 +311,7 @@ class ComposerTranslationSendTest {
         }
     }
 
-    /**
-     * Runs current main-looper work and lets the composer apply resulting state changes before checking [condition].
-     */
+    /** Runs main-looper work and lets the composer apply state before checking [condition]. */
     private fun awaitMain(condition: () -> Boolean) {
         repeat(MAX_FRAMES) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -420,10 +418,8 @@ class ComposerTranslationSendTest {
         lateinit var listener: ConversationDictationRecognitionListener
             private set
 
-        /** Has record audio permission. */
         override fun hasRecordAudioPermission() = true
 
-        /** Recognition is available. */
         override fun recognitionAvailable() = true
 
         /** Returns a session whose controls are no-ops. */

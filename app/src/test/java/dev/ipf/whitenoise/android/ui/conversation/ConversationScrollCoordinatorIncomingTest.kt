@@ -19,15 +19,10 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
     fun userGestureCancelsNewestPreparationBeforeItCanJump() =
         runTest {
             val writer = RecordingScrollWriter()
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = writer,
-                    initialMode = ConversationScrollMode.ReadingHistory("reader", 14),
-                )
+            val coordinator = readingCoordinator(writer, "reader", 14)
             val preparationStarted = CompletableDeferred<Unit>()
             val releasePreparation = CompletableDeferred<Unit>()
             var outcome: ConversationJumpToNewestOutcome? = null
-
             val jump =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     outcome =
@@ -46,10 +41,8 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                         )
                 }
             preparationStarted.await()
-
             coordinator.onUserGestureStarted(anchor(messageId = "gesture", listIndex = 12, pixelOffset = 7))
             jump.join()
-
             assertEquals(ConversationJumpToNewestOutcome.Cancelled, outcome)
             assertEquals(emptyList<ScrollWrite>(), writer.writes)
             assertEquals(ConversationScrollMode.ReadingHistory("gesture", 7), coordinator.mode)
@@ -61,7 +54,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             listOf(true, false).forEach { targetIsAligned ->
                 val writer = RecordingScrollWriter()
                 val coordinator = ConversationScrollCoordinator(writer)
-
                 val outcome =
                     coordinator.jumpToUnreadOrNewest(
                         pendingUnreadMessageId = "unread",
@@ -71,14 +63,8 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                         awaitLayout = {},
                         resolveTailIndex = { 88 },
                     )
-
                 assertEquals(ConversationJumpToNewestOutcome.Tail, outcome)
-                assertEquals(
-                    listOf(
-                        ScrollWrite.Snap(88, 0),
-                    ),
-                    writer.writes,
-                )
+                assertEquals(listOf(ScrollWrite.Snap(88, 0)), writer.writes)
                 assertEquals(ConversationScrollMode.FollowingTail, coordinator.mode)
             }
         }
@@ -87,12 +73,7 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
     fun jumpToUnreadOrNewest_completedButUnalignedTargetFallsThroughToTail() =
         runTest {
             val writer = RecordingScrollWriter()
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = writer,
-                    initialMode = ConversationScrollMode.ReadingHistory("reader", 14),
-                )
-
+            val coordinator = readingCoordinator(writer, "reader", 14)
             val outcome =
                 coordinator.jumpToUnreadOrNewest(
                     pendingUnreadMessageId = "unread",
@@ -102,7 +83,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                     awaitLayout = {},
                     resolveTailIndex = { 88 },
                 )
-
             assertEquals(ConversationJumpToNewestOutcome.Tail, outcome)
             assertEquals(
                 listOf(
@@ -124,7 +104,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                     writer = RecordingScrollWriter(),
                     onExplicitNavigation = { retireCount++ },
                 )
-
             coordinator.programmaticJump(targetMessageId = null, reason = ConversationScrollReason.ViewportChange) {
                 animateScrollToItem(1)
             }
@@ -134,7 +113,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             coordinator.programmaticJump(targetMessageId = null, reason = ConversationScrollReason.Send) {
                 animateScrollToItem(3)
             }
-
             assertEquals(2, retireCount)
         }
 
@@ -157,10 +135,8 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                         )
                 }
             writer.writeStarted.await()
-
             coordinator.onUserGestureStarted(anchor(messageId = "reader", listIndex = 12, pixelOffset = 24))
             jump.join()
-
             assertFalse(jump.isCancelled)
             assertEquals(ConversationJumpToNewestOutcome.Cancelled, outcome)
             assertEquals(ConversationScrollMode.ReadingHistory("reader", 24), coordinator.mode)
@@ -185,10 +161,8 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                         )
                 }
             writer.writeStarted.await()
-
             coordinator.onUserGestureStarted(anchor(messageId = "unread", listIndex = 40))
             jump.join()
-
             assertFalse(jump.isCancelled)
             assertEquals(ConversationJumpToNewestOutcome.Cancelled, outcome)
             assertEquals(ConversationScrollMode.ReadingHistory("unread", 0), coordinator.mode)
@@ -219,7 +193,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                         )
                 }
             writer.writeStarted.await()
-
             var searchCompleted = false
             val searchJump =
                 launch(start = CoroutineStart.UNDISPATCHED) {
@@ -234,7 +207,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             writer.releaseWrite.complete(Unit)
             unreadJump.join()
             searchJump.join()
-
             assertEquals(ConversationJumpToNewestOutcome.Cancelled, unreadOutcome)
             assertTrue(searchCompleted)
             assertEquals(1, retireCount)
@@ -245,11 +217,7 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
         runTest {
             val writer = RecordingScrollWriter()
             val prior = anchor(messageId = "prior", listIndex = 12, pixelOffset = 48)
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = writer,
-                    initialMode = ConversationScrollMode.ReadingHistory("prior", 48),
-                )
+            val coordinator = readingCoordinator(writer, "prior", 48)
             coordinator.settleReadingAt(prior)
             val bookmark = coordinator.bookmark(prior)
             coordinator.settleReadingAt(anchor(messageId = "search-match", listIndex = 40, pixelOffset = 120))
@@ -266,13 +234,11 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                             resolveAnchorIndex = { 27 },
                         )
                 }
-
             val newerAnchor = anchor(messageId = "newer", listIndex = 55, pixelOffset = 6)
             coordinator.onUserGestureStarted(newerAnchor)
             coordinator.onUserGestureSettled(newerAnchor, nearBottom = false)
             releasePaging.complete(Unit)
             delayedRestore.join()
-
             assertFalse(restored)
             assertTrue(writer.writes.isEmpty())
             assertEquals(ConversationScrollMode.ReadingHistory("newer", 6), coordinator.mode)
@@ -294,7 +260,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                         animateScrollToItem(20, 60)
                     }
                 }
-
             val followed =
                 coordinator.followTailIfAllowed(
                     resolveTailIndex = { 99 },
@@ -303,15 +268,8 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                 )
             releaseJump.complete(Unit)
             jump.join()
-
             assertFalse(followed)
-            assertEquals(
-                listOf(
-                    ScrollWrite.Snap(10, 0),
-                    ScrollWrite.Animate(20, 60),
-                ),
-                writer.writes,
-            )
+            assertEquals(listOf(ScrollWrite.Snap(10, 0), ScrollWrite.Animate(20, 60)), writer.writes)
         }
 
     @Test
@@ -320,9 +278,7 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             val writer = RecordingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
             coordinator.onUserGestureStarted(anchor(messageId = "reader", listIndex = 14, pixelOffset = 5))
-
             val restored = coordinator.reanchorReadingHistory { 30 }
-
             assertFalse(restored)
             assertTrue(writer.writes.isEmpty())
         }
@@ -334,18 +290,15 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             val started = CompletableDeferred<Unit>()
             val releaseRestore = CompletableDeferred<Unit>()
             var restored = false
-
             coordinator.launchResumeWork(this) {
                 started.complete(Unit)
                 releaseRestore.await()
                 restored = true
             }
             started.await()
-
             coordinator.cancel()
             releaseRestore.complete(Unit)
             runCurrent()
-
             assertFalse(restored)
         }
 
@@ -357,28 +310,22 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             val releaseFirst = CompletableDeferred<Unit>()
             var firstRestored = false
             var replacementRestored = false
-
             coordinator.launchResumeWork(this) {
                 firstStarted.complete(Unit)
                 releaseFirst.await()
                 firstRestored = true
             }
             firstStarted.await()
-
             coordinator.launchResumeWork(this) {
                 replacementRestored = true
             }
             releaseFirst.complete(Unit)
             runCurrent()
-
             assertFalse(firstRestored)
             assertTrue(replacementRestored)
         }
 
-    /**
-     * An oversized incoming landing is a retained reading intent: later tail follows, reaction settles and appends
-     * leave its beginning in place instead of pulling the reader to the newest edge.
-     */
+    /** An oversized incoming landing is retained: later follows, settles and appends leave its beginning in place. */
     @Test
     fun incomingReadingStartLandingSurvivesLaterTailCorrections() =
         runTest {
@@ -396,7 +343,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             assertEquals(ConversationReadingStartPlacement(0, 300), revealed.placement)
             assertEquals(ConversationScrollMode.ReadingHistory("long", 300), coordinator.mode)
             assertEquals(listOf(0 to 0, 0 to 300), list.writes)
-
             assertFalse(coordinator.followTailIfAllowed({ 0 }, ConversationScrollReason.NewMessage, frameCount = 0))
             assertFalse(
                 coordinator.settleTailAfterLayoutChange(
@@ -418,10 +364,7 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             assertEquals(ConversationScrollMode.ReadingHistory("long", 300), coordinator.mode)
         }
 
-    /**
-     * A passive tail correction, such as the membership-row follow, still in flight when a tall message arrives must
-     * not make the landing look like a history reader. The landing supersedes the correction and reaches the beginning.
-     */
+    /** An in-flight passive tail correction does not make a tall arrival's landing look like history reading. */
     @Test
     fun anIncomingLandingDuringAPassiveTailCorrectionStillRevealsTheBeginning() =
         runTest {
@@ -547,10 +490,7 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             assertEquals(listOf(0 to 0, 1 to 100), list.writes)
         }
 
-    /**
-     * When a later tall arrival pushes the burst's first tall row entirely above the viewport, the landing still
-     * reaches and measures that first row and starts at its beginning, not the later row's.
-     */
+    /** A later tall arrival pushing the first tall row offscreen still lands at that first row's beginning. */
     @Test
     fun burstLandsOnItsFirstRowWhenALaterTallRowPushesItOffScreen() =
         runTest {
@@ -560,10 +500,7 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             )
         }
 
-    /**
-     * Known limit: a tall first row hidden entirely behind a newer row that exactly fills the viewport is never laid
-     * out at the tail, so it cannot be seen to be oversized, and the burst keeps the single tail write.
-     */
+    /** Known limit: a tall first row hidden behind a viewport-filling newer row keeps the single tail write. */
     @Test
     fun oversizedRowHiddenBehindAFittingNewestRowKeepsTheTail() =
         runTest {
@@ -587,10 +524,7 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             assertEquals(listOf(0 to 0), list.writes)
         }
 
-    /**
-     * When a later oversized row pushes a short first row above the viewport, the burst lands on the short row's
-     * beginning, the first line the reader has not seen.
-     */
+    /** A short first row pushed offscreen by a later oversized row is where the burst lands. */
     @Test
     fun burstLandsOnAShortFirstRowPushedAboveByALaterOversizedRow() =
         runTest {
@@ -600,10 +534,7 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             )
         }
 
-    /**
-     * A burst of short rows that overflows the viewport, leaving its first row not laid out, keeps the single tail
-     * write: no measuring scroll is made for rows the tail layout did not reach.
-     */
+    /** A short burst overflowing the viewport keeps the single tail write, with no measuring scroll. */
     @Test
     fun overflowingShortBurstMakesOnlyTheTailWrite() =
         runTest {
@@ -673,17 +604,12 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
             assertEquals(listOf(0 to 0), list.writes)
         }
 
-    /**
-     * A distant global-search result (#1945) snaps near its row and animates only the last few rows, so landing
-     * never scrolls through the intervening history.
-     */
     @Test
     fun distantGlobalSearchResultSnapsNearThenAnimatesOnlyTheLastRows() =
         runTest {
             val writer = RecordingScrollWriter()
             val coordinator =
                 ConversationScrollCoordinator(writer = writer, initialMode = ConversationScrollMode.FollowingTail)
-
             val landed =
                 coordinator.programmaticJump(
                     targetMessageId = "result",
@@ -691,7 +617,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                 ) {
                     animateScrollToItem(900, 64)
                 }
-
             assertTrue(landed)
             assertEquals(listOf(ScrollWrite.Snap(890, 0), ScrollWrite.Animate(900, 64)), writer.writes)
         }
@@ -716,29 +641,20 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                 }
             runCurrent()
             blocking.releaseWrite.complete(Unit)
-
             assertFalse("the superseded landing never settles", first.await())
             assertTrue(second.await())
         }
 
-    /**
-     * After a landing moved the window onto a gone target, the reader's anchor is no longer in the window. It is
-     * loaded back first and restored at its own index, never at the raw index it had in the earlier window.
-     */
+    /** After a landing moved the window onto a gone target, the reader's anchor is no longer in the window. */
     @Test
     fun restoreAfterAMovedWindowReloadsTheAnchorInsteadOfUsingItsOldIndex() =
         runTest {
             val writer = RecordingScrollWriter()
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = writer,
-                    initialMode = ConversationScrollMode.ReadingHistory("reader", 48),
-                )
+            val coordinator = readingCoordinator(writer, "reader", 48)
             val bookmark = coordinator.bookmark(anchor(messageId = "reader", listIndex = 12, pixelOffset = 48))
             // The landing's window jump replaced the window around the dead target: "reader" is no longer in it.
             val window = mutableMapOf("dead" to 3)
             var reloads = 0
-
             val restored =
                 coordinator.restoreReaderAfterLanding(
                     bookmark = bookmark,
@@ -752,7 +668,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                     },
                     returnToNewest = { error("a reader in history does not return to the newest rows") },
                 )
-
             assertTrue(restored)
             assertEquals(1, reloads)
             assertEquals(listOf(ScrollWrite.Snap(31, 48)), writer.writes)
@@ -763,13 +678,8 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
     fun restoreThatCannotReloadTheAnchorWritesNothing() =
         runTest {
             val writer = RecordingScrollWriter()
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = writer,
-                    initialMode = ConversationScrollMode.ReadingHistory("reader", 48),
-                )
+            val coordinator = readingCoordinator(writer, "reader", 48)
             val bookmark = coordinator.bookmark(anchor(messageId = "reader", listIndex = 12, pixelOffset = 48))
-
             val restored =
                 coordinator.restoreReaderAfterLanding(
                     bookmark = bookmark,
@@ -778,7 +688,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                     rematerialize = { false },
                     returnToNewest = { error("not following the tail") },
                 )
-
             assertFalse(restored)
             assertTrue(writer.writes.isEmpty())
         }
@@ -792,7 +701,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                 ConversationScrollCoordinator(writer = writer, initialMode = ConversationScrollMode.FollowingTail)
             val bookmark = coordinator.bookmark(anchor(messageId = "newest", listIndex = 0))
             var returnedToNewest = false
-
             val restored =
                 coordinator.restoreReaderAfterLanding(
                     bookmark = bookmark,
@@ -804,7 +712,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                         40
                     },
                 )
-
             assertTrue(restored)
             assertTrue(returnedToNewest)
             assertTrue(coordinator.isFollowingTail)
@@ -823,15 +730,10 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
     fun aGestureDuringTheAnchorReloadCancelsTheRestore() =
         runTest {
             val writer = RecordingScrollWriter()
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = writer,
-                    initialMode = ConversationScrollMode.ReadingHistory("reader", 48),
-                )
+            val coordinator = readingCoordinator(writer, "reader", 48)
             val bookmark = coordinator.bookmark(anchor(messageId = "reader", listIndex = 12, pixelOffset = 48))
             val window = mutableMapOf<String, Int>()
             var owned = true
-
             val restored =
                 coordinator.restoreReaderAfterLanding(
                     bookmark = bookmark,
@@ -845,7 +747,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                     },
                     returnToNewest = { error("not following the tail") },
                 )
-
             assertFalse(restored)
             assertTrue(writer.writes.isEmpty())
         }
@@ -859,7 +760,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                 ConversationScrollCoordinator(writer = writer, initialMode = ConversationScrollMode.FollowingTail)
             val bookmark = coordinator.bookmark(anchor(messageId = "newest", listIndex = 0))
             var owned = true
-
             val restored =
                 coordinator.restoreReaderAfterLanding(
                     bookmark = bookmark,
@@ -871,7 +771,6 @@ class ConversationScrollCoordinatorIncomingTest : ConversationScrollCoordinatorT
                         40
                     },
                 )
-
             assertFalse(restored)
             assertTrue(writer.writes.isEmpty())
         }

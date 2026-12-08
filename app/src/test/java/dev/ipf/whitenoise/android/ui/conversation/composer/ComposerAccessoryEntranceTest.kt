@@ -29,10 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
-/**
- * A reply chosen while the composer is open fades and rises into place; a reply restored with the
- * draft is already settled on the first frame, and reduced motion never animates.
- */
+/** A live reply animates in; a restored reply is settled on the first frame; reduced motion never animates. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w240dp-h120dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

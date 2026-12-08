@@ -47,10 +47,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.foundation.layout.WindowInsets as ComposeWindowInsets
 
-/**
- * Input motion changes the available height on each frame. The keyboard leaves the composer and
- * transcript composition idle, and the emoji pane changes its layout without recomposing the composer.
- */
+/** Input motion changes the available height on each frame. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -73,11 +70,7 @@ class ConversationImeMotionRecompositionTest {
         }
     }
 
-    /**
-     * Plays a keyboard show through the same window-insets animation callbacks the platform drives. The
-     * animation target lands before the first frame and the visibility edge lands on the first frame; the
-     * frames after that only move the live inset and must run no ComposerBar or ConversationScreen scope.
-     */
+    /** Plays a keyboard show through the same window-insets animation callbacks the platform drives. */
     @Test
     fun midAnimationKeyboardFramesDoNotRecomposeComposerOrTranscriptHost() {
         val mountCounts = mutableMapOf<String, Int>()

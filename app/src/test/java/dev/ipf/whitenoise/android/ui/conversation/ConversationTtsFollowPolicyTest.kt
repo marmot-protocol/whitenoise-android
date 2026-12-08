@@ -23,11 +23,9 @@ class ConversationTtsFollowPolicyTest {
         val seeked = speaking(sessionId = 1, sentenceIndex = 1)
         policy.observe(seeked, ownsSession = true)
         policy.suppressNextFollowFor(seeked.followTarget())
-
         assertNull(policy.claimPendingTarget())
         policy.observe(seeked, ownsSession = true)
         assertNull(policy.claimPendingTarget())
-
         val next = speaking(sessionId = 1, sentenceIndex = 2)
         policy.observe(next, ownsSession = true)
         assertEquals(next.followTarget(), policy.claimPendingTarget())
@@ -39,10 +37,8 @@ class ConversationTtsFollowPolicyTest {
         val current = speaking(sessionId = 1, sentenceIndex = 0)
         policy.observe(current, ownsSession = true)
         assertEquals(current.followTarget(), policy.claimPendingTarget())
-
         policy.suppressNextFollowFor(current.followTarget())
         policy.observe(current, ownsSession = true)
-
         assertNull(policy.claimPendingTarget())
     }
 
@@ -53,9 +49,7 @@ class ConversationTtsFollowPolicyTest {
         policy.observe(current, ownsSession = true)
         policy.claimPendingTarget()
         policy.onUserDrag()
-
         policy.suppressNextFollowFor(current.followTarget())
-
         assertFalse(policy.isFollowEnabled)
         assertTrue(policy.showResumeAction)
         assertNull(policy.claimPendingTarget())
@@ -67,9 +61,7 @@ class ConversationTtsFollowPolicyTest {
         val pending = speaking(sessionId = 1, sentenceIndex = 2)
         policy.observe(pending, ownsSession = true)
         val stale = speaking(sessionId = 1, sentenceIndex = 1).followTarget()
-
         policy.suppressNextFollowFor(stale)
-
         assertEquals(pending.followTarget(), policy.claimPendingTarget())
     }
 
@@ -77,22 +69,17 @@ class ConversationTtsFollowPolicyTest {
     fun eachSentenceIsClaimedOnceAndWordProgressDoesNotCreateAnotherScroll() {
         val policy = ConversationTtsFollowPolicy()
         val first = speaking(sessionId = 1, sentenceIndex = 0)
-
         policy.observe(first, ownsSession = true)
         assertEquals(first.followTarget(), policy.claimPendingTarget())
         assertNull(policy.claimPendingTarget())
-
         policy.observe(
             first.copy(
                 passage =
-                    first.passage?.copy(
-                        visibleWord = listOf(TtsVisibleTextSpan("plain", 0, 5)),
-                    ),
+                    first.passage?.copy(visibleWord = listOf(TtsVisibleTextSpan("plain", 0, 5))),
             ),
             ownsSession = true,
         )
         assertNull(policy.claimPendingTarget())
-
         val second = speaking(sessionId = 1, sentenceIndex = 1)
         policy.observe(second, ownsSession = true)
         assertEquals(second.followTarget(), policy.claimPendingTarget())
@@ -104,7 +91,6 @@ class ConversationTtsFollowPolicyTest {
         val speaking = speaking(sessionId = 1, sentenceIndex = 0)
         val target = speaking.followTarget()
         policy.observe(speaking, ownsSession = true)
-
         assertEquals(target, policy.claimPendingTarget())
         assertTrue(policy.claimCorrectiveScroll(target))
         assertFalse(policy.claimCorrectiveScroll(target))
@@ -114,7 +100,6 @@ class ConversationTtsFollowPolicyTest {
         assertFalse(policy.claimCorrectiveScroll(target))
         assertFalse(policy.retryFailedFollowAttempt(target))
         assertFalse(policy.claimCorrectiveScroll(target))
-
         policy.observe(speaking, ownsSession = true)
         assertNull(policy.claimPendingTarget())
     }
@@ -125,11 +110,8 @@ class ConversationTtsFollowPolicyTest {
         val exactWord =
             sentenceFallback.copy(
                 passage =
-                    sentenceFallback.passage?.copy(
-                        visibleWord = listOf(TtsVisibleTextSpan("plain", 0, 5)),
-                    ),
+                    sentenceFallback.passage?.copy(visibleWord = listOf(TtsVisibleTextSpan("plain", 0, 5))),
             )
-
         assertEquals(sentenceFallback.conversationFollowSignal(), exactWord.conversationFollowSignal())
     }
 
@@ -139,7 +121,6 @@ class ConversationTtsFollowPolicyTest {
         val later = speaking(sessionId = 1, sentenceIndex = 2)
         policy.observe(later, ownsSession = true)
         policy.claimPendingRequest()
-
         val earlier = speaking(sessionId = 1, sentenceIndex = 1)
         policy.observe(earlier, ownsSession = true)
         assertEquals(
@@ -150,13 +131,10 @@ class ConversationTtsFollowPolicyTest {
             ),
             policy.claimPendingRequest(),
         )
-
         policy.observe(
             earlier.copy(
                 passage =
-                    earlier.passage?.copy(
-                        visibleWord = listOf(TtsVisibleTextSpan("plain", 0, 5)),
-                    ),
+                    earlier.passage?.copy(visibleWord = listOf(TtsVisibleTextSpan("plain", 0, 5))),
             ),
             ownsSession = true,
         )
@@ -167,25 +145,13 @@ class ConversationTtsFollowPolicyTest {
     fun reverseMessageNavigationUsesQueueOrderWhenTimestampsTie() {
         val policy = ConversationTtsFollowPolicy()
         policy.observe(
-            speaking(
-                sessionId = 1,
-                sentenceIndex = 0,
-                messageIdHex = "later",
-                messageIndex = 2,
-            ),
+            speaking(sessionId = 1, sentenceIndex = 0, messageIdHex = "later", messageIndex = 2),
             ownsSession = true,
         )
         policy.claimPendingRequest()
-
         val earlier =
-            speaking(
-                sessionId = 1,
-                sentenceIndex = 0,
-                messageIdHex = "earlier",
-                messageIndex = 1,
-            )
+            speaking(sessionId = 1, sentenceIndex = 0, messageIdHex = "earlier", messageIndex = 1)
         policy.observe(earlier, ownsSession = true)
-
         assertEquals(
             ConversationTtsFollowRequest(
                 earlier.followTarget(),
@@ -196,88 +162,48 @@ class ConversationTtsFollowPolicyTest {
         )
     }
 
+    /** A restored reverse target stays still; playback advancing before observation does not leak Reverse. */
     @Test
-    fun restoredReverseTargetKeepsVisibleSentenceStill() {
-        val policy = ConversationTtsFollowPolicy()
+    fun restoredReverseTargetKeepsVisibleSentenceStillAndDoesNotLeakWhenPlaybackAdvances() {
         val later = speaking(sessionId = 1, sentenceIndex = 2)
-        policy.observe(later, ownsSession = true)
-        policy.claimPendingRequest()
-
         val earlier = speaking(sessionId = 1, sentenceIndex = 1)
-        policy.observe(earlier, ownsSession = true)
-        assertEquals(TtsFollowDirection.Reverse, policy.claimPendingRequest()?.direction)
-
-        val saved = with(ConversationTtsFollowPolicy.Saver) { saveableScope.save(policy) }!!
-        val restored = ConversationTtsFollowPolicy.Saver.restore(saved)!!
-        restored.observe(earlier, ownsSession = true)
-        val restoredRequest = restored.claimPendingRequest()!!
-
-        assertEquals(TtsFollowDirection.Reverse, restoredRequest.direction)
-        assertEquals(
-            TtsFollowViewportDecision.Stay,
-            decide(
-                itemOffset = 0,
-                sentenceTop = 100,
-                sentenceBottom = 900,
-                direction = restoredRequest.direction,
-                anchorAtTop = restoredRequest.anchorAtTop,
-            ),
-        )
-    }
-
-    @Test
-    fun restoredReverseDirectionDoesNotLeakWhenPlaybackAdvancesBeforeObservation() {
-        val policy = ConversationTtsFollowPolicy()
-        val later = speaking(sessionId = 1, sentenceIndex = 2)
-        policy.observe(later, ownsSession = true)
-        policy.claimPendingRequest()
-
-        val earlier = speaking(sessionId = 1, sentenceIndex = 1)
-        policy.observe(earlier, ownsSession = true)
-        assertEquals(TtsFollowDirection.Reverse, policy.claimPendingRequest()?.direction)
-
-        val saved = with(ConversationTtsFollowPolicy.Saver) { saveableScope.save(policy) }!!
-        val restored = ConversationTtsFollowPolicy.Saver.restore(saved)!!
-        restored.observe(later, ownsSession = true)
-        val restoredRequest = restored.claimPendingRequest()!!
-
-        assertEquals(TtsFollowDirection.Forward, restoredRequest.direction)
-        assertEquals(
-            TtsFollowViewportDecision.Stay,
-            decide(
-                itemOffset = 0,
-                sentenceTop = 100,
-                sentenceBottom = 900,
-                direction = restoredRequest.direction,
-                anchorAtTop = restoredRequest.anchorAtTop,
-            ),
-        )
+        val rows = listOf(earlier to TtsFollowDirection.Reverse, later to TtsFollowDirection.Forward)
+        rows.forEach { (observed, direction) ->
+            val policy = ConversationTtsFollowPolicy()
+            policy.observe(later, ownsSession = true)
+            policy.claimPendingRequest()
+            policy.observe(earlier, ownsSession = true)
+            assertEquals(TtsFollowDirection.Reverse, policy.claimPendingRequest()?.direction)
+            val saved = with(ConversationTtsFollowPolicy.Saver) { saveableScope.save(policy) }!!
+            val restored = ConversationTtsFollowPolicy.Saver.restore(saved)!!
+            restored.observe(observed, ownsSession = true)
+            val restoredRequest = restored.claimPendingRequest()!!
+            assertEquals("restored then observed chunk ${observed.chunkIndex}", direction, restoredRequest.direction)
+            assertEquals(
+                TtsFollowViewportDecision.Stay,
+                decide(
+                    itemOffset = 0,
+                    sentenceTop = 100,
+                    sentenceBottom = 900,
+                    direction = restoredRequest.direction,
+                    anchorAtTop = restoredRequest.anchorAtTop,
+                ),
+            )
+        }
     }
 
     @Test
     fun restoredQueuePositionStillDetectsReverseMessageNavigation() {
         val policy = ConversationTtsFollowPolicy()
         val later =
-            speaking(
-                sessionId = 1,
-                sentenceIndex = 0,
-                messageIdHex = "later",
-                messageIndex = 2,
-            )
+            speaking(sessionId = 1, sentenceIndex = 0, messageIdHex = "later", messageIndex = 2)
         policy.observe(later, ownsSession = true)
         policy.claimPendingRequest()
-
         val saved = with(ConversationTtsFollowPolicy.Saver) { saveableScope.save(policy) }!!
         val restored = ConversationTtsFollowPolicy.Saver.restore(saved)!!
         val earlier =
-            speaking(
-                sessionId = 1,
-                sentenceIndex = 0,
-                messageIdHex = "earlier",
-                messageIndex = 1,
-            )
+            speaking(sessionId = 1, sentenceIndex = 0, messageIdHex = "earlier", messageIndex = 1)
         restored.observe(earlier, ownsSession = true)
-
         assertEquals(TtsFollowDirection.Reverse, restored.claimPendingRequest()?.direction)
     }
 
@@ -285,16 +211,12 @@ class ConversationTtsFollowPolicyTest {
     fun restoredFollowWithoutActiveTargetRoundTripsFailClosedToForward() {
         val legacyStateWithoutTarget = listOf(1L, true, true)
         val policy = ConversationTtsFollowPolicy.Saver.restore(legacyStateWithoutTarget)!!
-
         val saved = with(ConversationTtsFollowPolicy.Saver) { saveableScope.save(policy) }!!
         val restored = ConversationTtsFollowPolicy.Saver.restore(saved)!!
-
         assertTrue(restored.isFollowEnabled)
         assertFalse(restored.requestExplicitReveal())
-
         val current = speaking(sessionId = 1, sentenceIndex = 1)
         restored.observe(current, ownsSession = true)
-
         assertEquals(TtsFollowDirection.Forward, restored.claimPendingRequest()?.direction)
     }
 
@@ -307,7 +229,6 @@ class ConversationTtsFollowPolicyTest {
         policy.observe(speaking(sessionId = 1, sentenceIndex = 0), ownsSession = true)
         policy.claimPendingRequest()
         policy.observe(secondState, ownsSession = true)
-
         assertFalse(policy.claimPreposition(first))
         assertFalse(policy.claimCorrectiveScroll(first))
         assertTrue(policy.claimPreposition(second))
@@ -337,7 +258,6 @@ class ConversationTtsFollowPolicyTest {
             ),
         )
         assertNull(registry.completeSentenceBounds(target))
-
         registry.mountRow(target.messageIdHex, currentRow)
         registry.report(
             ConversationTtsSentenceLayoutReport(
@@ -350,7 +270,6 @@ class ConversationTtsFollowPolicyTest {
             ),
         )
         assertNull(registry.completeSentenceBounds(target))
-
         registry.report(
             ConversationTtsSentenceLayoutReport(
                 target = target,
@@ -371,7 +290,6 @@ class ConversationTtsFollowPolicyTest {
                 expectedCoverage = expected,
             ),
         )
-
         assertEquals(Rect(0f, 200f, 100f, 280f), registry.completeSentenceBounds(target))
     }
 
@@ -394,10 +312,8 @@ class ConversationTtsFollowPolicyTest {
             ),
         )
         assertEquals(Rect(0f, 300f, 100f, 400f), registry.completeSentenceBounds(target))
-
         registry.updateViewportBounds(Rect(0f, 100f, 100f, 1_000f))
         assertEquals(Rect(0f, 300f, 100f, 400f), registry.completeSentenceBounds(target))
-
         registry.report(
             ConversationTtsSentenceLayoutReport(
                 target = target,
@@ -411,10 +327,7 @@ class ConversationTtsFollowPolicyTest {
         assertEquals(Rect(0f, 400f, 100f, 500f), registry.completeSentenceBounds(target))
     }
 
-    /**
-     * The issue's geometry witness: paint-top 100 px under a settled 28 px fade leaves the opaque edge
-     * at 128 px, so a sentence aligned to the paint top is not yet revealed to speech.
-     */
+    /** A paint top of 100 px under a 28 px fade is not yet revealed to speech; the opaque edge is 128 px. */
     @Test
     fun aSentenceAtThePaintTopIsNotRevealedUnderASettledFade() {
         val opaque = checkNotNull(verticalEdgeFadeOpaqueRange(heightPx = 900f, topFadePx = 28f, bottomFadePx = 60f))
@@ -425,7 +338,6 @@ class ConversationTtsFollowPolicyTest {
         val coverage = setOf(TtsSentenceProjectionSegment("plain", 0, 10))
         registry.mountRow(target.messageIdHex, row)
         registry.updateViewportBounds(speech)
-
         listOf(100f to true, 128f to false).forEach { (top, needsReveal) ->
             registry.report(
                 ConversationTtsSentenceLayoutReport(
@@ -446,7 +358,6 @@ class ConversationTtsFollowPolicyTest {
     @Test
     fun followRelevantTransitionsChangeTheConversationFollowSignal() {
         val firstSentence = speaking(sessionId = 1, sentenceIndex = 0)
-
         assertNotEquals(firstSentence.conversationFollowSignal(), paused(firstSentence).conversationFollowSignal())
         assertNotEquals(
             firstSentence.conversationFollowSignal(),

@@ -153,10 +153,7 @@ class ConversationHistorySearchTest {
             assertEquals(listOf("load", "center", "highlight"), steps.calls)
         }
 
-    /**
-     * Centering records a new reading intent, which must not cancel the highlight of the landing that caused it:
-     * only a newer navigation or gesture does. This is why landed results showed no highlight on a device.
-     */
+    /** The landing's own reading intent keeps its highlight; only a newer navigation or gesture clears it. */
     @Test
     fun centeringsOwnIntentDoesNotCancelTheHighlight() =
         runTest {
@@ -251,7 +248,6 @@ class ConversationHistorySearchTest {
         assertFalse("a reader scroll withdraws the Retry", retry.pending)
     }
 
-    /** A landing superseded before it failed never offers a Retry. */
     @Test
     fun aLandingSupersededBeforeItFailedOffersNoRetry() {
         val retry = SearchTargetRetryState()
@@ -294,10 +290,7 @@ class ConversationHistorySearchTest {
         target: TimelineMessageRecordFfi?,
     ) = searchTargetLanding(hidden, availability, target, nowMillis = 1_000_000L)
 
-    /**
-     * Records each landing step. [supersedeAfter] ends navigation ownership after the named step, while
-     * [intentAdvancesAfter] only advances the reading intent, as centering itself does.
-     */
+    /** Records each landing step. */
     private class RecordingLanding(
         val hidden: Boolean = false,
         val availability: MessageAvailability = MessageAvailability.AVAILABLE,

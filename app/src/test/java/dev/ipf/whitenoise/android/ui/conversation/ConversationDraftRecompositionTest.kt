@@ -51,11 +51,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * Typing and cursor updates in the composer must never recompose [ConversationScreen], while
- * drafts hydrated after mount through storage restore, inbound share or dictation still fill the
- * mounted composer.
- */
+/** Typing never recomposes [ConversationScreen], yet drafts hydrated after mount still fill the composer. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -79,11 +75,6 @@ class ConversationDraftRecompositionTest {
             ?.cancel()
     }
 
-    /**
-     * Typing characters and moving the cursor do not recompose the ConversationScreen body. The cursor
-     * move is driven as the `setDraft(textChanged = false)` store write a selection change produces,
-     * not as a selection gesture through the field.
-     */
     @Test
     fun typingAndCursorMovesDoNotRecomposeConversationScreenBody() {
         val conversation = mountScreen()

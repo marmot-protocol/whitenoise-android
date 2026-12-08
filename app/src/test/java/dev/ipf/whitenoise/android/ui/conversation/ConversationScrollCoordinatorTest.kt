@@ -70,14 +70,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     @Test
     fun unmeasuredPublicationKeepsGateAndSafeAnchorUntilMeasurement() {
         val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
-        val restore =
-            ConversationForegroundRestoreBinding.begin(
-                coordinator,
-                ConversationForegroundSnapshot(
-                    coordinator.bookmark(anchor(messageId = "reader", listIndex = 4)),
-                    ConversationForegroundGeometry(720, 0, 96),
-                ),
-            )
+        val restore = ConversationForegroundRestoreBinding.begin(coordinator, readerSnapshot(coordinator))
         assertFalse(restore.releaseMeasuredFrame(true, false))
         assertTrue(coordinator.foregroundRestoreInProgress)
         assertTrue(coordinator.foregroundRestorePending)
@@ -90,14 +83,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     fun retainedPresentationRequiresSafeCurrentOwnerAndMeasurement() {
         val oldOwner = ConversationScrollCoordinator(RecordingScrollWriter())
         val currentOwner = ConversationScrollCoordinator(RecordingScrollWriter())
-        val restore =
-            ConversationForegroundRestoreBinding.begin(
-                oldOwner,
-                ConversationForegroundSnapshot(
-                    oldOwner.bookmark(anchor(messageId = "reader", listIndex = 4)),
-                    ConversationForegroundGeometry(720, 0, 96),
-                ),
-            )
+        val restore = ConversationForegroundRestoreBinding.begin(oldOwner, readerSnapshot(oldOwner))
         assertTrue(ConversationForegroundRestoreBinding.canPresentRetainedFrame(null, currentOwner, true))
         assertFalse(ConversationForegroundRestoreBinding.canPresentRetainedFrame(null, currentOwner, false))
         assertTrue(ConversationForegroundRestoreBinding.canPresentRetainedFrame(restore, oldOwner, true))
@@ -115,18 +101,12 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     fun replacementOwnerIsArmedAndOldOwnerCancellationCannotReleaseIt() {
         val oldOwner = ConversationScrollCoordinator(RecordingScrollWriter())
         val currentOwner = ConversationScrollCoordinator(RecordingScrollWriter())
-
-        fun snapshot(owner: ConversationScrollCoordinator) =
-            ConversationForegroundSnapshot(
-                owner.bookmark(anchor(messageId = "reader", listIndex = 4)),
-                ConversationForegroundGeometry(720, 0, 96),
-            )
-        val old = ConversationForegroundRestoreBinding.begin(oldOwner, snapshot(oldOwner))
-        val current = old.resume(currentOwner) { snapshot(currentOwner) }
+        val old = ConversationForegroundRestoreBinding.begin(oldOwner, readerSnapshot(oldOwner))
+        val current = old.resume(currentOwner) { readerSnapshot(currentOwner) }
         old.cancel()
         assertFalse(oldOwner.foregroundRestorePending)
         assertTrue(currentOwner.foregroundRestoreInProgress)
-        val newer = ConversationForegroundRestoreBinding.begin(currentOwner, snapshot(currentOwner))
+        val newer = ConversationForegroundRestoreBinding.begin(currentOwner, readerSnapshot(currentOwner))
         current.cancel()
         assertTrue(currentOwner.foregroundRestoreInProgress)
         newer.cancel()
@@ -137,11 +117,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     @Test
     fun tokenScopedCancellationCannotClearReplacementRestore() {
         val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
-        val snapshot =
-            ConversationForegroundSnapshot(
-                coordinator.bookmark(anchor(messageId = "retained", listIndex = 4)),
-                ConversationForegroundGeometry(720, 0, 96),
-            )
+        val snapshot = readerSnapshot(coordinator, "retained")
         val old = coordinator.beginForegroundRestore(snapshot)
         val current = coordinator.beginForegroundRestore(snapshot)
         coordinator.cancelForegroundRestore(old)
@@ -157,23 +133,11 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         runTest {
             val writer = BlockingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
-            val geometry = ConversationForegroundGeometry(720, 0, 96)
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        coordinator.bookmark(anchor(messageId = "retained", listIndex = 4)),
-                        geometry,
-                    ),
-                )
+            val token = coordinator.beginForegroundRestore(readerSnapshot(coordinator, "retained"))
             coordinator.releaseForegroundRestoreGate(token)
             val correction =
                 async {
-                    coordinator.completeForegroundRestore(
-                        token,
-                        geometry.copy(viewportHeightPx = 500),
-                        resolveAnchorIndex = { 4 },
-                        resolveTailIndex = { 9 },
-                    )
+                    coordinator.completeRestore(token, restoreGeometry.copy(viewportHeightPx = 500), 4, tailIndex = 9)
                 }
             runCurrent()
             assertTrue(writer.writeStarted.isCompleted)
@@ -188,35 +152,10 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     fun unchangedForegroundGeometryPerformsNoScrollWrite() =
         runTest {
             val writer = RecordingScrollWriter()
-            val anchor = anchor(messageId = "reader", listIndex = 18, pixelOffset = 72)
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = writer,
-                    initialMode = ConversationScrollMode.ReadingHistory("reader", 72),
-                )
-            val geometry =
-                ConversationForegroundGeometry(
-                    viewportHeightPx = 720,
-                    imeBottomPx = 0,
-                    bottomChromeHeightPx = 96,
-                )
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor),
-                        geometry = geometry,
-                        timelineStructure = timelineStructure("reader"),
-                    ),
-                )
+            val coordinator = readerCoordinator(writer)
+            val token = coordinator.beginRestoreAt(readerAnchor)
 
-            val restored =
-                coordinator.completeForegroundRestore(
-                    token = token,
-                    resumedGeometry = geometry,
-                    resumedTimelineStructure = timelineStructure("reader"),
-                    resolveAnchorIndex = { 31 },
-                    resolveTailIndex = { 99 },
-                )
+            val restored = coordinator.completeRestore(token, restoreGeometry, 31, 99, timelineStructure("reader"))
 
             assertTrue(restored)
             assertTrue(writer.writes.isEmpty())
@@ -229,29 +168,11 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         runTest {
             val writer = RecordingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
-            val pausedGeometry =
-                ConversationForegroundGeometry(
-                    viewportHeightPx = 420,
-                    imeBottomPx = 300,
-                    bottomChromeHeightPx = 396,
-                )
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor(messageId = "last", listIndex = 40)),
-                        geometry = pausedGeometry,
-                        timelineStructure = timelineStructure("last"),
-                    ),
-                )
+            val pausedGeometry = ConversationForegroundGeometry(420, 300, 396)
+            val token = coordinator.beginRestoreAt(lastAnchor, pausedGeometry)
 
-            val restored =
-                coordinator.completeForegroundRestore(
-                    token = token,
-                    resumedGeometry = pausedGeometry.copy(viewportHeightPx = 720, imeBottomPx = 0),
-                    resumedTimelineStructure = timelineStructure("last"),
-                    resolveAnchorIndex = { 40 },
-                    resolveTailIndex = { 42 },
-                )
+            val resumed = pausedGeometry.copy(viewportHeightPx = 720, imeBottomPx = 0)
+            val restored = coordinator.completeRestore(token, resumed, 40, 42, timelineStructure("last"))
 
             assertTrue(restored)
             assertEquals(listOf(ScrollWrite.Snap(42, 0)), writer.writes)
@@ -264,26 +185,10 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         runTest {
             val writer = BlockingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
-            val pausedGeometry = ConversationForegroundGeometry(720, 0, 96)
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor(messageId = "last", listIndex = 40)),
-                        geometry = pausedGeometry,
-                        timelineStructure = timelineStructure("last"),
-                    ),
-                )
+            val token = coordinator.beginRestoreAt(lastAnchor)
+            val resumed = restoreGeometry.copy(imeBottomPx = 280)
 
-            val completion =
-                launch {
-                    coordinator.completeForegroundRestore(
-                        token = token,
-                        resumedGeometry = pausedGeometry.copy(imeBottomPx = 280),
-                        resumedTimelineStructure = timelineStructure("last"),
-                        resolveAnchorIndex = { 40 },
-                        resolveTailIndex = { 42 },
-                    )
-                }
+            val completion = launch { coordinator.completeRestore(token, resumed, 40, 42, timelineStructure("last")) }
             writer.writeStarted.await()
 
             assertTrue(
@@ -302,39 +207,22 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             val writer = RecordingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
             val pausedGeometry = ConversationForegroundGeometry(420, 300, 396)
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor(messageId = "last", listIndex = 40)),
-                        geometry = pausedGeometry,
-                        timelineStructure = timelineStructure("last"),
-                    ),
-                )
+            val token = coordinator.beginRestoreAt(lastAnchor, pausedGeometry)
 
             coordinator.releaseForegroundRestoreGate(token)
 
             assertFalse(coordinator.foregroundRestoreInProgress)
             assertTrue(coordinator.foregroundRestorePending)
-            val restored =
-                coordinator.completeForegroundRestore(
-                    token = token,
-                    resumedGeometry = pausedGeometry.copy(viewportHeightPx = 720, imeBottomPx = 0),
-                    resumedTimelineStructure = timelineStructure("last"),
-                    resolveAnchorIndex = { 40 },
-                    resolveTailIndex = { 42 },
-                )
+            val resumed = pausedGeometry.copy(viewportHeightPx = 720, imeBottomPx = 0)
+            val restored = coordinator.completeRestore(token, resumed, 40, 42, timelineStructure("last"))
 
             assertTrue(restored)
             assertEquals(listOf(ScrollWrite.Snap(42, 0)), writer.writes)
         }
 
     @Test
-    fun searchRetriesWhenForegroundRestoreFinishesBeforeTheCancelledCommandReturns() {
+    fun searchRetriesOrYieldsWhenForegroundRestoreFinishesBeforeTheCancelledCommandReturns() {
         assertSearchAfterFastForegroundRestore(userTookOver = false)
-    }
-
-    @Test
-    fun searchYieldsToReadingIntentWhenForegroundRestoreFinishesFirst() {
         assertSearchAfterFastForegroundRestore(userTookOver = true)
     }
 
@@ -452,26 +340,12 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         runTest {
             val writer = RecordingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
-            val geometry = ConversationForegroundGeometry(720, 0, 96)
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor(messageId = "paused", listIndex = 18)),
-                        geometry = geometry,
-                        timelineStructure = timelineStructure("paused"),
-                    ),
-                )
+            val token = coordinator.beginRestoreAt(pausedAnchor)
 
             coordinator.releaseForegroundRestoreGate(token)
             coordinator.onUserGestureStarted(anchor(messageId = "gesture", listIndex = 12, pixelOffset = 24))
-            val restored =
-                coordinator.completeForegroundRestore(
-                    token = token,
-                    resumedGeometry = geometry.copy(viewportHeightPx = 700),
-                    resumedTimelineStructure = timelineStructure("paused"),
-                    resolveAnchorIndex = { 18 },
-                    resolveTailIndex = { 99 },
-                )
+            val resumed = restoreGeometry.copy(viewportHeightPx = 700)
+            val restored = coordinator.completeRestore(token, resumed, 18, 99, timelineStructure("paused"))
 
             assertFalse(restored)
             assertTrue(writer.writes.isEmpty())
@@ -482,29 +356,10 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         runTest {
             val writer = RecordingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
-            val geometry =
-                ConversationForegroundGeometry(
-                    viewportHeightPx = 720,
-                    imeBottomPx = 0,
-                    bottomChromeHeightPx = 96,
-                )
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor(messageId = "paused", listIndex = 18)),
-                        geometry = geometry,
-                    ),
-                )
+            val token = coordinator.beginRestoreAt(pausedAnchor, structure = timelineStructure())
 
-            val gestureAnchor = anchor(messageId = "gesture", listIndex = 12, pixelOffset = 24)
-            coordinator.onUserGestureStarted(gestureAnchor)
-            val restored =
-                coordinator.completeForegroundRestore(
-                    token = token,
-                    resumedGeometry = geometry.copy(viewportHeightPx = 700),
-                    resolveAnchorIndex = { 31 },
-                    resolveTailIndex = { 99 },
-                )
+            coordinator.onUserGestureStarted(anchor(messageId = "gesture", listIndex = 12, pixelOffset = 24))
+            val restored = coordinator.completeRestore(token, restoreGeometry.copy(viewportHeightPx = 700), 31, 99)
 
             assertFalse(restored)
             assertTrue(writer.writes.isEmpty())
@@ -517,19 +372,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         runTest {
             val writer = RecordingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
-            val geometry =
-                ConversationForegroundGeometry(
-                    viewportHeightPx = 720,
-                    imeBottomPx = 0,
-                    bottomChromeHeightPx = 96,
-                )
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor(messageId = "paused", listIndex = 18)),
-                        geometry = geometry,
-                    ),
-                )
+            val token = coordinator.beginRestoreAt(pausedAnchor, structure = timelineStructure())
 
             coordinator.programmaticJump(
                 targetMessageId = "newer",
@@ -538,13 +381,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             ) {
                 scrollToItem(44, 12)
             }
-            val restored =
-                coordinator.completeForegroundRestore(
-                    token = token,
-                    resumedGeometry = geometry.copy(viewportHeightPx = 700),
-                    resolveAnchorIndex = { 31 },
-                    resolveTailIndex = { 99 },
-                )
+            val restored = coordinator.completeRestore(token, restoreGeometry.copy(viewportHeightPx = 700), 31, 99)
 
             assertFalse(restored)
             assertEquals(listOf(ScrollWrite.Snap(44, 12)), writer.writes)
@@ -557,20 +394,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         runTest {
             val writer = RecordingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
-            val geometry =
-                ConversationForegroundGeometry(
-                    viewportHeightPx = 720,
-                    imeBottomPx = 0,
-                    bottomChromeHeightPx = 96,
-                )
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor(messageId = "last", listIndex = 40)),
-                        geometry = geometry,
-                        timelineStructure = timelineStructure("last"),
-                    ),
-                )
+            val token = coordinator.beginRestoreAt(lastAnchor)
 
             val followedWhilePaused =
                 coordinator.followTailIfAllowed(
@@ -583,14 +407,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             assertTrue(writer.writes.isEmpty())
             assertTrue(coordinator.foregroundRestoreInProgress)
 
-            val restored =
-                coordinator.completeForegroundRestore(
-                    token = token,
-                    resumedGeometry = geometry,
-                    resumedTimelineStructure = timelineStructure("last", "new"),
-                    resolveAnchorIndex = { 40 },
-                    resolveTailIndex = { 41 },
-                )
+            val restored = coordinator.completeRestore(token, restoreGeometry, 40, 41, timelineStructure("last", "new"))
 
             assertTrue(restored)
             assertEquals(listOf(ScrollWrite.Snap(41, 0)), writer.writes)
@@ -601,27 +418,9 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     fun backgroundStructureChangeDefersHistoryReanchorUntilForegroundCommit() =
         runTest {
             val writer = RecordingScrollWriter()
-            val anchor = anchor(messageId = "reader", listIndex = 18, pixelOffset = 72)
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = writer,
-                    initialMode = ConversationScrollMode.ReadingHistory("reader", 72),
-                )
-            coordinator.settleReadingAt(anchor)
-            val geometry =
-                ConversationForegroundGeometry(
-                    viewportHeightPx = 720,
-                    imeBottomPx = 0,
-                    bottomChromeHeightPx = 96,
-                )
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor),
-                        geometry = geometry,
-                        timelineStructure = timelineStructure("reader"),
-                    ),
-                )
+            val coordinator = readerCoordinator(writer)
+            coordinator.settleReadingAt(readerAnchor)
+            val token = coordinator.beginRestoreAt(readerAnchor)
 
             val reanchoredWhilePaused = coordinator.reanchorReadingHistory { 31 }
 
@@ -630,13 +429,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             assertTrue(coordinator.foregroundRestoreInProgress)
 
             val restored =
-                coordinator.completeForegroundRestore(
-                    token = token,
-                    resumedGeometry = geometry,
-                    resumedTimelineStructure = timelineStructure("older", "reader"),
-                    resolveAnchorIndex = { 31 },
-                    resolveTailIndex = { 99 },
-                )
+                coordinator.completeRestore(token, restoreGeometry, 31, 99, timelineStructure("older", "reader"))
 
             assertTrue(restored)
             assertEquals(listOf(ScrollWrite.Snap(31, 72)), writer.writes)
@@ -665,13 +458,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
                 }
             frameRequested.await()
 
-            coordinator.beginForegroundRestore(
-                ConversationForegroundSnapshot(
-                    scrollBookmark = coordinator.bookmark(anchor(messageId = "last", listIndex = 40)),
-                    geometry = ConversationForegroundGeometry(720, 0, 96),
-                    timelineStructure = timelineStructure("last"),
-                ),
-            )
+            coordinator.beginRestoreAt(lastAnchor)
             releaseFrame.complete(Unit)
             passiveScroll.join()
 
@@ -685,29 +472,11 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     fun readingHistoryResumeRestoresLogicalAnchorInsteadOfFollowingTransientBottomGeometry() =
         runTest {
             val writer = RecordingScrollWriter()
-            val anchor = anchor(messageId = "reader", listIndex = 18, pixelOffset = 72)
-            val coordinator =
-                ConversationScrollCoordinator(
-                    writer = writer,
-                    initialMode = ConversationScrollMode.ReadingHistory("reader", 72),
-                )
-            val pausedGeometry = ConversationForegroundGeometry(720, 0, 96)
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor),
-                        geometry = pausedGeometry,
-                        timelineStructure = timelineStructure("reader"),
-                    ),
-                )
+            val coordinator = readerCoordinator(writer)
+            val token = coordinator.beginRestoreAt(readerAnchor)
 
-            coordinator.completeForegroundRestore(
-                token = token,
-                resumedGeometry = pausedGeometry.copy(viewportHeightPx = 540),
-                resumedTimelineStructure = timelineStructure("reader"),
-                resolveAnchorIndex = { 31 },
-                resolveTailIndex = { 99 },
-            )
+            val resumed = restoreGeometry.copy(viewportHeightPx = 540)
+            coordinator.completeRestore(token, resumed, 31, 99, timelineStructure("reader"))
 
             assertEquals(listOf(ScrollWrite.Snap(31, 72)), writer.writes)
             assertEquals(ConversationScrollMode.ReadingHistory("reader", 72), coordinator.mode)
@@ -716,21 +485,12 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
 
     @Test
     fun transitionSnapshotUsesTheDurableHistoryAnchorInsteadOfTransientGeometry() {
-        val writer = RecordingScrollWriter()
-        val coordinator =
-            ConversationScrollCoordinator(
-                writer = writer,
-                initialMode = ConversationScrollMode.ReadingHistory("reader", 72),
-            )
-        val durable = anchor(messageId = "reader", listIndex = 18, pixelOffset = 72)
-        coordinator.settleReadingAt(durable)
+        val coordinator = readerCoordinator(RecordingScrollWriter())
+        coordinator.settleReadingAt(readerAnchor)
 
-        val snapshot =
-            coordinator.bookmark(
-                anchor(messageId = "transient", listIndex = 42, pixelOffset = 0),
-            )
+        val snapshot = coordinator.bookmark(anchor(messageId = "transient", listIndex = 42, pixelOffset = 0))
 
-        assertEquals(durable, snapshot.anchor)
+        assertEquals(readerAnchor, snapshot.anchor)
         assertEquals(ConversationScrollMode.ReadingHistory("reader", 72), snapshot.settledMode)
     }
 
@@ -756,11 +516,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     /** Collapsing history preserves its logical row instead of joining a new arrival or a clipped newer page. */
     @Test fun bodyCollapseInHistoryKeepsItsReadingAnchorAndDoesNotFollowIncoming() =
         runTest {
-            val coordinator =
-                ConversationScrollCoordinator(
-                    RecordingScrollWriter(),
-                    ConversationScrollMode.ReadingHistory("history", 12),
-                )
+            val coordinator = readingCoordinator(RecordingScrollWriter(), "history", 12)
             val landing = anchor(messageId = "history", listIndex = 8, pixelOffset = 12)
             coordinator.settleLandingAt(
                 landing,
@@ -779,11 +535,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
     /** A landing that rests at the newest edge follows the tail like a drag that ends there, and drops its anchor. */
     @Test
     fun landingAtTheNewestEdgeResumesTailFollowing() {
-        val coordinator =
-            ConversationScrollCoordinator(
-                writer = RecordingScrollWriter(),
-                initialMode = ConversationScrollMode.ReadingHistory("older", 0),
-            )
+        val coordinator = readingCoordinator(RecordingScrollWriter(), "older", 0)
         val transient = anchor(messageId = "transient", listIndex = 0)
 
         coordinator.settleLandingAt(anchor(messageId = "mention", listIndex = 0), atNewestEdge = true)
@@ -978,23 +730,10 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         runTest {
             val writer = RecordingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
-            val pausedGeometry = ConversationForegroundGeometry(720, 0, 96)
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(
-                        scrollBookmark = coordinator.bookmark(anchor(messageId = "last", listIndex = 40)),
-                        geometry = pausedGeometry,
-                        timelineStructure = timelineStructure("last"),
-                    ),
-                )
+            val token = coordinator.beginRestoreAt(lastAnchor)
 
-            coordinator.completeForegroundRestore(
-                token = token,
-                resumedGeometry = pausedGeometry.copy(imeBottomPx = 280),
-                resumedTimelineStructure = timelineStructure("last"),
-                resolveAnchorIndex = { 40 },
-                resolveTailIndex = { 42 },
-            )
+            val resumed = restoreGeometry.copy(imeBottomPx = 280)
+            coordinator.completeRestore(token, resumed, 40, 42, timelineStructure("last"))
 
             assertEquals(listOf(ScrollWrite.Snap(42, 0)), writer.writes)
             assertTrue(coordinator.isFollowingTail)
@@ -1095,6 +834,19 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             assertEquals(frame + 1, writer.writes.size)
             assertTrue(writer.writes.all { it == ScrollWrite.Snap(0, 0) })
         }
+
+    private val readerAnchor = anchor(messageId = "reader", listIndex = 18, pixelOffset = 72)
+    private val lastAnchor = anchor(messageId = "last", listIndex = 40)
+
+    private val pausedAnchor = anchor(messageId = "paused", listIndex = 18)
+
+    private fun readerCoordinator(writer: ConversationScrollWriter) =
+        ConversationScrollCoordinator(writer, ConversationScrollMode.ReadingHistory("reader", 72))
+
+    private fun readerSnapshot(
+        owner: ConversationScrollCoordinator,
+        messageId: String = "reader",
+    ) = ConversationForegroundSnapshot(owner.bookmark(anchor(messageId = messageId, listIndex = 4)), restoreGeometry)
 
     private fun sourceFile(name: String): File =
         listOf(

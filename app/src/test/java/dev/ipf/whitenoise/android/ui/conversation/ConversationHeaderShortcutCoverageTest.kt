@@ -7,9 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Header shortcuts reuse the chat details owners instead of copying their commands; timer editing stays in Chat Info.
- */
+/** Header shortcuts reuse the chat details owners' commands; timer editing stays in Chat Info. */
 class ConversationHeaderShortcutCoverageTest {
     // The screen builds the header's inputs; its top bar slot renders the header from them.
     private val topBarSlot = appModuleSource("$UI/conversation/ConversationTopBarSlot.kt")
@@ -58,9 +56,7 @@ class ConversationHeaderShortcutCoverageTest {
         assertContains(conversation, "onSearch = headerInputs.openSearch")
     }
 
-    /**
-     * Members and Add members open the details pages through the auto-open routes the empty-group prompt already uses.
-     */
+    /** Members and Add members open through the empty-group prompt's auto-open routes. */
     @Test
     fun groupShortcutsReuseTheDetailsRoutes() {
         assertContains(conversation, "autoOpenMembers = openMembersOnDetails")
@@ -85,10 +81,7 @@ class ConversationHeaderShortcutCoverageTest {
         assertContains(accountActions, "resolveConversationAutoRead(")
     }
 
-    /**
-     * Mute and Read aloud write through the active account, so a notification-routed open must not offer them
-     * before the switch to the chat's account lands, and the read-aloud write rechecks at tap time.
-     */
+    /** Mute and Read aloud wait for the chat's account to become active and recheck at tap time. */
     @Test
     fun headerAccountActionsWaitForTheChatsAccount() {
         val ownerCheck = "controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)"

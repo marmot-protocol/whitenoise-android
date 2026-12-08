@@ -12,9 +12,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -25,11 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * The mounted jump badge across successive window replacements (#2726): the number it shows must
- * come from the one owner, hold while history pages replace the window, never flash 0 or a
- * page-local count on the way, and carry the `999+` boundary and the first frame the same way.
- */
+/** The jump badge count has one owner and holds across window replacements without flashing (#2726). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class ConversationUnreadBadgeComposeTest {
@@ -75,11 +68,7 @@ class ConversationUnreadBadgeComposeTest {
         }
     }
 
-    /**
-     * Steps [frames] frames one at a time. On every frame the badge must read [expected] or still
-     * [previous] (null = no badge) — the reconciling effect lands one frame after the input changed,
-     * and the frame in between must show the old number, never 0 — and by the end it must read [expected].
-     */
+    /** Steps [frames] frames one at a time. */
     private fun assertBadgeThroughFrames(
         expected: String?,
         previous: String? = expected,
@@ -101,10 +90,7 @@ class ConversationUnreadBadgeComposeTest {
         if (expected != null) composeRule.onNodeWithText(expected).assertExists()
     }
 
-    /**
-     * The jump control announces its action plus the actual unread count once, even where the badge shows `999+`:
-     * the badge adds no text to the control's label.
-     */
+    /** The jump control announces the actual unread count once, even when the badge shows `999+`. */
     @Test
     fun jumpControlAnnouncesTheActualUnreadCountBeyondTheVisualCap() {
         var count by mutableIntStateOf(1030)
@@ -178,10 +164,7 @@ class ConversationUnreadBadgeComposeTest {
         assertBadgeThroughFrames("1", previous = null)
     }
 
-    /**
-     * The `999+` cap (#2970) holds across a page, steps down to an exact three-digit count as rows are
-     * read inside a partial window, and recounts at the tail.
-     */
+    /** The `999+` cap (#2970) holds across a page, steps to an exact count in a partial window, recounts at tail. */
     @Test
     fun nineHundredNinetyNinePlusHoldsAcrossPagesAndStepsDownAsRowsAreRead() {
         val inputs =
@@ -205,7 +188,6 @@ class ConversationUnreadBadgeComposeTest {
         assertBadgeThroughFrames("990")
     }
 
-    /** A mid-history open shows the projection, not the page, and keeps it across forward pages. */
     @Test
     fun midHistoryOpenShowsTheProjectionAcrossForwardPages() {
         val inputs =
@@ -284,29 +266,6 @@ class ConversationUnreadBadgeComposeTest {
         until: Int,
     ): List<TimelineMessage> = (from until until).map { received("r$it") }
 
-    /** One received row with the fields the badge reads. */
     private fun received(id: String): TimelineMessage =
-        TimelineMessage(
-            id = "msg:$id",
-            record =
-                AppMessageRecordFfi(
-                    invalidated = false,
-                    messageIdHex = id,
-                    direction = "received",
-                    groupIdHex = "group",
-                    sender = "peer",
-                    plaintext = "text-$id",
-                    contentTokens =
-                        MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-                    kind = 9uL,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 1uL,
-                    receivedAt = 1uL,
-                    sticker = null,
-                ),
-            status = MessageStatus.Received,
-        )
+        ConversationCoreRecords.receivedRow(id, "text-$id", sender = "peer")
 }

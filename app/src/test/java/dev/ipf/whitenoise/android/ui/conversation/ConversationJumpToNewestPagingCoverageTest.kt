@@ -40,11 +40,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Jump to newest against a history page already in flight (#4863). A page request that is still running answers
- * "no progress" without trying, so the tap's tail preparation must wait that page out and try the window again,
- * instead of reading the busy answer as a finished page and dropping the tap.
- */
+/** Jump to newest against a history page already in flight (#4863). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationJumpToNewestPagingCoverageTest {
@@ -58,11 +54,7 @@ class ConversationJumpToNewestPagingCoverageTest {
         controller?.onCleared()
     }
 
-    /**
-     * The tap's return to the latest goes first, MDK does not answer it, and an older page queued behind it is still
-     * running when the tap falls back to paging newer. The same tap waits for that page, returns the window to the
-     * latest, and reaches the newest edge.
-     */
+    /** An unanswered return waits for the older page in flight, then returns to the latest and reaches the edge. */
     @Test
     fun aJumpAheadOfAHistoryPageInFlightStillReachesTheNewestEdge() {
         val (conversation, subscription) = parkedConversation()
@@ -75,10 +67,7 @@ class ConversationJumpToNewestPagingCoverageTest {
         assertTrue(conversation.window.followsLatest)
     }
 
-    /**
-     * A reader who takes over while the tap waits for the page in flight, by dragging or by a newer navigation, keeps
-     * the window where it is: the walk stops after the wait instead of returning the window to the latest again.
-     */
+    /** A reader taking over during the page wait keeps the window where it is. */
     @Test
     fun aJumpWhoseReaderTookOverDuringTheWaitLeavesTheWindowAlone() {
         val (conversation, subscription) = parkedConversation()
@@ -92,10 +81,7 @@ class ConversationJumpToNewestPagingCoverageTest {
         assertTrue(conversation.hasMoreAfterTimeline)
     }
 
-    /**
-     * The page in flight brings the window to the newest edge after the reader took over: the walk has nothing left to
-     * page, and its closing return to the latest still leaves the window where the reader is.
-     */
+    /** A page reaching the edge after a takeover leaves the window where the reader is. */
     @Test
     fun aPageReachingTheNewestEdgeAfterATakeoverLeavesTheWindowAlone() {
         val (conversation, subscription) = parkedConversation()
@@ -113,10 +99,7 @@ class ConversationJumpToNewestPagingCoverageTest {
         assertFalse(conversation.window.followsLatest)
     }
 
-    /**
-     * A return still waiting for the window guard when the reader takes over never moves the window once it gets the
-     * guard, and the walk pages nothing either.
-     */
+    /** A return waiting on the window guard during a takeover never moves the window or pages. */
     @Test
     fun aReturnWaitingForTheGuardDuringATakeoverLeavesTheWindowAlone() {
         val (conversation, subscription) = parkedConversation()
@@ -133,10 +116,7 @@ class ConversationJumpToNewestPagingCoverageTest {
         assertTrue(conversation.hasMoreAfterTimeline)
     }
 
-    /**
-     * A page that is not in flight and makes no progress still ends the tap, so a window the engine cannot move never
-     * holds the jump open and the reader can tap again.
-     */
+    /** An idle page that makes no progress ends the tap so the reader can tap again. */
     @Test
     fun aJumpWhosePageMakesNoProgressStillEnds() {
         val (conversation, subscription) = parkedConversation()
@@ -145,10 +125,7 @@ class ConversationJumpToNewestPagingCoverageTest {
         assertTrue(conversation.hasMoreAfterTimeline)
     }
 
-    /**
-     * A page already in flight answers no progress without trying; the walk waits it out and asks the window it left
-     * to return to the latest, instead of giving the tap up (#4863).
-     */
+    /** An in-flight page is waited out and the window asked to return, instead of giving the tap up (#4863). */
     @Test
     fun jumpToBottomWaitsOutAPageInFlightThenReturnsToLatest() =
         runTest {
@@ -203,15 +180,7 @@ class ConversationJumpToNewestPagingCoverageTest {
             assertEquals(listOf(4, 3), listOf(pageLoads, waits))
         }
 
-    /**
-     * Queues a tap's walk to the newest edge ahead of an older page on the held window guard, then lets MDK leave the
-     * tap's first return unanswered while the page is held in flight. The tap goes on after the wait only while
-     * [wanted] holds, and [onPageAnswer] runs as the page answers. Returns once the tap is shown waiting for the page.
-     *
-     * The tap asks [wanted] first under the guard for its return, then once more before paging newer. Nothing between
-     * that second ask and the wait suspends, so the second ask is the checkpoint: a caller that changes [wanted] after
-     * this returns changes it for the check that follows the wait.
-     */
+    /** Holds an older page in flight behind an unanswered tap return; [wanted] is checked before paging newer. */
     private fun holdPageBehindJump(
         conversation: ConversationController,
         subscription: ScriptedConversationTimelineSubscription,

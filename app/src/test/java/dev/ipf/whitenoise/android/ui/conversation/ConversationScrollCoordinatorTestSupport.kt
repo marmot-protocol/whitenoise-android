@@ -23,7 +23,6 @@ abstract class ConversationScrollCoordinatorTestSupport {
             val writer = RecordingScrollWriter()
             val coordinator = ConversationScrollCoordinator(writer)
             val before = anchor(messageId = "paused", listIndex = 18)
-            val geometry = ConversationForegroundGeometry(720, 0, 96)
             val originalIntent = coordinator.intentToken.revision
             var attempts = 0
 
@@ -43,18 +42,8 @@ abstract class ConversationScrollCoordinatorTestSupport {
             runCurrent()
             assertEquals(1, attempts)
 
-            val token =
-                coordinator.beginForegroundRestore(
-                    ConversationForegroundSnapshot(coordinator.bookmark(before), geometry),
-                )
-            assertTrue(
-                coordinator.completeForegroundRestore(
-                    token = token,
-                    resumedGeometry = geometry,
-                    resolveAnchorIndex = { 18 },
-                    resolveTailIndex = { 0 },
-                ),
-            )
+            val token = coordinator.beginRestoreAt(before, structure = timelineStructure())
+            assertTrue(coordinator.completeRestore(token, restoreGeometry, anchorIndex = 18, tailIndex = 0))
             assertFalse(coordinator.foregroundRestorePending)
             assertFalse(search.isCompleted)
             if (userTookOver) coordinator.onUserGestureStarted(before)
@@ -123,11 +112,42 @@ abstract class ConversationScrollCoordinatorTestSupport {
         messageId = messageId,
     )
 
+    internal fun readingCoordinator(
+        writer: ConversationScrollWriter,
+        messageId: String,
+        pixelOffset: Int,
+    ) = ConversationScrollCoordinator(writer, ConversationScrollMode.ReadingHistory(messageId, pixelOffset))
+
     internal fun timelineStructure(vararg messageIds: String) =
         ConversationTimelineStructure(
             rowKeys = messageIds.map { messageId -> "msg:$messageId" to messageId },
             olderHeaderCount = 0,
         )
+
+    internal val restoreGeometry = ConversationForegroundGeometry(720, 0, 96)
+
+    /** Pauses at [at]; the snapshot structure defaults to the anchor's own row. */
+    internal fun ConversationScrollCoordinator.beginRestoreAt(
+        at: ConversationScrollAnchor,
+        geometry: ConversationForegroundGeometry = restoreGeometry,
+        structure: ConversationTimelineStructure = at.messageId?.let { timelineStructure(it) } ?: timelineStructure(),
+    ) = beginForegroundRestore(ConversationForegroundSnapshot(bookmark(at), geometry, structure))
+
+    /** Resumes [token]; a null [structure] keeps the paused snapshot's structure. */
+    internal suspend fun ConversationScrollCoordinator.completeRestore(
+        token: ConversationForegroundRestoreToken,
+        geometry: ConversationForegroundGeometry,
+        anchorIndex: Int?,
+        tailIndex: Int,
+        structure: ConversationTimelineStructure? = null,
+    ): Boolean {
+        val resolveAnchor: (ConversationScrollAnchor) -> Int? = { anchorIndex }
+        return if (structure == null) {
+            completeForegroundRestore(token, geometry, resolveAnchorIndex = resolveAnchor) { tailIndex }
+        } else {
+            completeForegroundRestore(token, geometry, structure, null, resolveAnchor) { tailIndex }
+        }
+    }
 
     internal data class SentTailGeometry(
         val tailOffset: Int,

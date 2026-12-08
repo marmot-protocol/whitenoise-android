@@ -122,10 +122,7 @@ open class PollMessageTestFixtures(
         override fun close() = Unit
     }
 
-    /**
-     * UniFFI's no-pointer constructor registers Android's cleaner, which the Robolectric JVM module boundary
-     * cannot access, so the inert subclass is allocated without running it.
-     */
+    /** Allocates the inert subclass without UniFFI's cleaner, which Robolectric's module boundary blocks. */
     private fun queuedEventsSubscription(): EventsSubscription {
         val unsafeClass = Class.forName("sun.misc.Unsafe")
         val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)

@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeReceiveContentImageUri
@@ -23,7 +22,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,16 +34,10 @@ import java.io.InputStream
 import java.util.Collections
 import kotlin.coroutines.CoroutineContext
 
-/**
- * #3715: a composer image drop never blocks the main thread on the source app's provider, keeps the combined
- * attachment limit and never stages a result after its conversation lost ownership.
- */
+/** #3715: image drops never block on the provider, keep the limit, and never stage after losing ownership. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ReceiveContentImportCoverageTest {
-    @get:Rule
-    val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
     // Robolectric builds the test instance before it sets up this test's application, so anything bound to the
     // application is resolved lazily from inside the test.
     private val context by lazy { ApplicationProvider.getApplicationContext<Context>() }

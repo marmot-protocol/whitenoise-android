@@ -11,10 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The reading-start settle shared by the mention button and notification landing, driven through a
- * recording writer so every write, its animation flag and its order are asserted exactly.
- */
+/** The shared reading-start settle, with every write, animation flag and order asserted. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationReadingStartNavigationTest {
     /** A measured short row is reached in one non-animated write at the signed reading-start offset. */

@@ -123,7 +123,6 @@ class ConversationImportedShareExitTest {
             assertEquals(listOf("foreign-video-id"), gateway.current?.mediaAttachments?.map { it.id })
         }
 
-    /** Exiting a chat with imported shares removes both private-share leases and staged native draft copies. */
     @Test
     fun releaseExitingImportedSharesRemovesNativeDraftCopiesAndPrivateShareLeases() =
         withShareExit("exit-share") { dispatcher, context, shareFiles ->
@@ -261,7 +260,6 @@ class ConversationImportedShareExitTest {
             }
         }
 
-    /** Exiting while a send claim or collection admission is in flight preserves native draft copies. */
     @Test
     fun exitWhileSendOrCollectionAdmissionIsInFlightPreservesNativeDraftCopies() =
         withShareExit("exit-inflight-send") { dispatcher, context, shareFiles ->

@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -13,12 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * #4373: an unread-mention jump whose lookup loaded another window and then found nothing to show puts the reader
- * back on their row and offset, unless a drag, a newer jump or an account switch took navigation first. The
- * behavioural cases drive the production lookup, mention search, navigation owner and scroll coordinator over a
- * paged transcript; the source checks pin how the jump and the navigator wire them.
- */
+/** #4373: an empty mention-jump lookup returns the reader to their row unless navigation was taken first. */
 class ConversationMentionJumpReturnCoverageTest {
     @Test
     fun aLookupThatPagedAwayAndFailedReturnsTheReaderToTheirRowAndOffset() =
@@ -184,10 +176,7 @@ class ConversationMentionJumpReturnCoverageTest {
             assertEquals("a jump that put the reader back is done", null, returned.unreturnedBookmark())
         }
 
-    /**
-     * A reader in the oldest window of a [historySize]-row transcript, reading [READER] at [READER_OFFSET], taps the
-     * jump. The read [boundary] sits in a later window and no row mentions them.
-     */
+    /** A reader in the oldest window reads [READER] and taps the jump; the read [boundary] sits in a later window. */
     private class MentionJumpHarness(
         private val boundary: String,
         historySize: Int = HISTORY,
@@ -428,33 +417,6 @@ class ConversationMentionJumpReturnCoverageTest {
         const val READER = "m4"
         const val READER_OFFSET = 48
 
-        fun message(id: String): TimelineMessage =
-            TimelineMessage(
-                id = "msg:$id",
-                record =
-                    AppMessageRecordFfi(
-                        invalidated = false,
-                        messageIdHex = id,
-                        direction = "received",
-                        groupIdHex = "group",
-                        sender = "peer",
-                        plaintext = "body-$id",
-                        contentTokens =
-                            MarkdownDocumentFfi(
-                                truncated = false,
-                                blocks = emptyList(),
-                                blankLinesBefore = ByteArray(0),
-                            ),
-                        kind = 9uL,
-                        tags = emptyList(),
-                        sourceEpoch = null,
-                        retentionSeconds = null,
-                        retentionExpiresAt = null,
-                        recordedAt = 1uL,
-                        receivedAt = 1uL,
-                        sticker = null,
-                    ),
-                status = MessageStatus.Received,
-            )
+        fun message(id: String): TimelineMessage = ConversationCoreRecords.receivedRow(id, "body-$id", sender = "peer")
     }
 }

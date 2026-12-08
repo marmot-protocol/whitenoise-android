@@ -51,15 +51,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/**
- * #3553: the composer's "Sending as" confirmation is a non-focusable popup in its own window. An outside
- * press must close it exactly once and never reach what lies beneath — including the avatar that opened
- * it, which would otherwise reopen it on the same tap. Taps here are injected at screen coordinates
- * through Robolectric's window dispatcher, so they hit-test the popup, scrim and host windows in z-order
- * the way a finger does; a semantic click would bypass that boundary. Outside taps aim at the composer
- * row (avatar, Send): Robolectric places the scrim window at its anchor without the WindowManager's
- * on-screen clamping, so only the anchor's row and below are covered by it in this harness.
- */
+/** #3553: the composer's "Sending as" confirmation is a non-focusable popup in its own window. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ComposerSendingIdentityDismissCoverageTest {
@@ -141,10 +133,7 @@ class ComposerSendingIdentityDismissCoverageTest {
         composeRule.onNodeWithText(DRAFT).assertIsDisplayed().assertIsFocused()
     }
 
-    /**
-     * While open, the popup holds the only overlay Back callback — the focused composer stands its own down —
-     * and invoking it closes the popup, after which the composer's callback returns.
-     */
+    /** The open popup holds the only overlay Back callback; closing it returns the composer's. */
     @Test
     fun backClosesTheConfirmationThroughOneOverlayCallback() {
         render()
@@ -161,11 +150,7 @@ class ComposerSendingIdentityDismissCoverageTest {
         composeRule.onNodeWithText(DRAFT).assertIsDisplayed()
     }
 
-    /**
-     * With the keyboard up, the composer's pre-IME Back interceptor must let a Back key pass while the
-     * confirmation is open, so Back closes only the confirmation and the draft keeps focus; once it is
-     * closed, the interceptor owns Back again and dismisses the keyboard as before.
-     */
+    /** With the keyboard up, Back closes only the confirmation; after that it dismisses the keyboard again. */
     @Test
     fun preImeBackWhileOpenLeavesTheKeyboardAndClosesOnlyTheConfirmation() {
         render()
@@ -223,10 +208,7 @@ class ComposerSendingIdentityDismissCoverageTest {
         composeRule.onNodeWithText(DRAFT).assertIsDisplayed()
     }
 
-    /**
-     * Before Android 13 only the composer's pre-IME catch runs ahead of the keyboard, so with the keyboard up it
-     * closes the confirmation itself and keeps the draft focused; the next Back dismisses the keyboard as before.
-     */
+    /** Before Android 13 the composer's pre-IME catch closes the confirmation, keeping the draft focused. */
     @Test
     @Config(sdk = [30])
     fun preTiramisuPreImeBackClosesOnlyTheConfirmation() {
@@ -258,10 +240,7 @@ class ComposerSendingIdentityDismissCoverageTest {
         assertEquals(ltr.y, rtl.y)
     }
 
-    /**
-     * The popup owns Back alone: no BackHandler or pre-IME handler of the confirmation's own competes with it. An extra
-     * handler leaves every Back test here passing, so this reads the composable.
-     */
+    /** The popup owns Back alone: no BackHandler or pre-IME handler of the confirmation's own competes with it. */
     @Test
     fun confirmationRegistersNoBackOwnerOfItsOwn() {
         val body = sendingIdentitySource().functionBody("ComposerSendingIdentity")
