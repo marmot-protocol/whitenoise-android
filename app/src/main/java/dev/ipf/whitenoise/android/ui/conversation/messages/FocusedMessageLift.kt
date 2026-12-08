@@ -27,7 +27,6 @@ internal class FocusedMessageLift(
     var target by mutableStateOf<Rect?>(null)
     var ready by mutableStateOf(false)
         private set
-    val sourceReady: Boolean get() = source?.ready != false
     private var origin by mutableStateOf<FocusedMessageSourceBounds?>(null)
     private var exit by mutableStateOf<FocusedLiftExit?>(null)
 

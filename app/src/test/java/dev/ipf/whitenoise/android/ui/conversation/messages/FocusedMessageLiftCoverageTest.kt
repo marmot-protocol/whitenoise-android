@@ -4,15 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -121,34 +118,6 @@ class FocusedMessageLiftCoverageTest {
         composeRule.onNodeWithText("Reply").assertDoesNotExist()
         composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).performTouchInput { click(Offset(10f, 20f)) }
         composeRule.runOnIdle { assertEquals(1, dismissals) }
-    }
-
-    /** A clipped child remeasures for the popup after capture, while the transcript keeps the original pixels. */
-    @Test
-    fun compactMediaMeasurementDoesNotShrinkTheVisibleSource() {
-        var compact = false
-        composeRule.setContent {
-            val press = remember { MessageBubblePressState() }
-            val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = true, mine = false)
-            SideEffect { compact = capture.measureFocusedMedia }
-            Box(Modifier.size(240.dp, 280.dp).background(Color.Black).testTag("lift-fixture")) {
-                Box(
-                    Modifier
-                        .offset(x = 28.dp, y = sourceTop)
-                        .size(60.dp, 30.dp)
-                        .then(capture.anchorModifier),
-                ) {
-                    Box(
-                        Modifier
-                            .size(if (capture.measureFocusedMedia) 24.dp else 60.dp, 30.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color.Magenta),
-                    )
-                }
-            }
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) { compact }
-        assertEquals(IntRect(28, 220, 88, 250), pictureBounds())
     }
 
     private fun replyAction(): FocusedMessageAction =

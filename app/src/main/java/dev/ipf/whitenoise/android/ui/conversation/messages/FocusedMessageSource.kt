@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -40,6 +39,7 @@ internal data class FocusedMessageSourceBounds(
 @Stable
 internal class FocusedMessageSource(
     private val hasMedia: Boolean,
+    private val press: MessageBubblePressState,
 ) {
     var recording by mutableStateOf<GraphicsLayer?>(null)
         private set
@@ -48,9 +48,8 @@ internal class FocusedMessageSource(
     var mediaCaptureComplete by mutableStateOf(false)
         private set
     var ownedByOverlay by mutableStateOf(false)
-    var coordinates: LayoutCoordinates? = null
 
-    val ready: Boolean get() = recording != null && (!hasMedia || mediaCaptureComplete)
+    private val ready: Boolean get() = recording != null && (!hasMedia || mediaCaptureComplete)
     val canTravel: Boolean get() = ready && (!hasMedia || mediaPicture != null)
     val drawingWidth: Int get() = mediaPicture?.width ?: recording?.size?.width ?: 0
 
@@ -72,7 +71,7 @@ internal class FocusedMessageSource(
 
     /** Use current, clipped coordinates so a detached or scrolled-out row cannot be a landing target. */
     fun bounds(): FocusedMessageSourceBounds? {
-        val layout = coordinates?.takeIf { it.isAttached } ?: return null
+        val layout = press.messageCoordinates[0]?.takeIf { it.isAttached } ?: return null
         val full = layout.boundsInWindow(clipBounds = false)
         val visible = layout.boundsInWindow()
         val screen = layout.positionOnScreen()
@@ -123,11 +122,8 @@ internal fun rememberFocusedMessageCapture(
     hasMedia: Boolean,
     mine: Boolean,
 ): FocusedMessageCapture {
-    val source = remember(press, active, hasMedia) { if (active) FocusedMessageSource(hasMedia) else null }
-    val anchor = Modifier.onPlaced {
-        press.messageCoordinates[0] = it
-        source?.coordinates = it
-    }
+    val source = remember(press, active, hasMedia) { if (active) FocusedMessageSource(hasMedia, press) else null }
+    val anchor = Modifier.onPlaced { press.messageCoordinates[0] = it }
     if (source == null) return FocusedMessageCapture(null, anchor, Modifier, null, false)
     val original = rememberGraphicsLayer()
     val recording = source.recording
