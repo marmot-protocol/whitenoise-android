@@ -8,9 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardEligibility
@@ -18,6 +20,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.PollCard
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
@@ -348,9 +351,12 @@ private fun MessageBubbleFocusedPreview(
         } else {
             null
         }
-    val mediaOnly = hasMedia && !bodyOrWarningInsideBubble && completedTranscript == null
-    if (visiblePoll != null || mediaOnly) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (visiblePoll != null || (hasMedia && !bodyOrWarningInsideBubble && completedTranscript == null)) {
+        Column(
+            horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (focused.showSenderName) FocusedPreviewSender(appState.displayName(record.sender), record.sender)
             replyPreview?.let { preview ->
                 ReplyPreviewCard(
                     appState = appState,
@@ -460,4 +466,18 @@ private fun MessageBubbleFocusedPreview(
                 },
         )
     }
+}
+
+/** Keeps the source's group author above the quote and artwork in the compact preview. */
+@Composable
+private fun FocusedPreviewSender(
+    name: String,
+    sender: String,
+) {
+    EmojiLabel(
+        name,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = groupAuthorColor(sender),
+    )
 }

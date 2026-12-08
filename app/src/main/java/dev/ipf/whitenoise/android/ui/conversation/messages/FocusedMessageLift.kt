@@ -141,15 +141,10 @@ internal fun Modifier.focusedLiftPreview(
         val bounds = frame.bounds.translate(-destination.topLeft)
         val clip = frame.clip.translate(-destination.topLeft)
         val source = lift.source
-        val drawingWidth = source?.drawingWidth ?: 0
         clipRect(clip.left, clip.top, clip.right, clip.bottom) {
             drawLiftLayer(bounds, frame.opacity) {
-                if (source != null && drawingWidth > 0 && !frame.showPreview) {
-                    withTransform({
-                        translate(bounds.left, bounds.top)
-                        val factor = bounds.width / drawingWidth
-                        scale(factor, factor, Offset.Zero)
-                    }) { source.drawPicture(this) }
+                if (source != null && source.drawingWidth > 0 && !frame.showPreview) {
+                    source.drawTravelPicture(this, bounds)
                 } else {
                     withTransform({
                         translate(bounds.left, bounds.top)

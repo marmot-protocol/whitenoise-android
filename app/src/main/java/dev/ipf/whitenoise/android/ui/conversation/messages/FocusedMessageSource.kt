@@ -11,10 +11,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -24,6 +26,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -40,6 +43,7 @@ internal data class FocusedMessageSourceBounds(
 internal class FocusedMessageSource(
     private val hasMedia: Boolean,
     private val press: MessageBubblePressState,
+    private val mine: Boolean,
 ) {
     var recording by mutableStateOf<GraphicsLayer?>(null)
         private set
@@ -76,6 +80,20 @@ internal class FocusedMessageSource(
         with(scope) {
             val bitmap = mediaPicture
             if (bitmap != null) drawImage(bitmap) else recording?.let { drawLayer(it) }
+        }
+
+    /** Fits the whole natural media picture in the current frame and keeps it against its chat edge. */
+    fun drawTravelPicture(scope: DrawScope, bounds: Rect) =
+        with(scope) {
+            val width = drawingWidth.takeIf { it > 0 } ?: return@with
+            val widthScale = bounds.width / width
+            val factor = mediaPicture?.let { minOf(widthScale, bounds.height / it.height) } ?: widthScale
+            val alignRight = mine == (layoutDirection == LayoutDirection.Ltr)
+            val inset = if (alignRight) bounds.width - width * factor else 0f
+            withTransform({
+                translate(bounds.left + inset, bounds.top)
+                scale(factor, factor, Offset.Zero)
+            }) { drawPicture(this) }
         }
 
     /** Use current, clipped coordinates so a detached or scrolled-out row cannot be a landing target. */
@@ -132,7 +150,10 @@ internal fun rememberFocusedMessageCapture(
     hasMedia: Boolean,
     mine: Boolean,
 ): FocusedMessageCapture {
-    val source = remember(press, active, hasMedia) { if (active) FocusedMessageSource(hasMedia, press) else null }
+    val source =
+        remember(press, active, hasMedia, mine) {
+            if (active) FocusedMessageSource(hasMedia, press, mine) else null
+        }
     val anchor = Modifier.onPlaced { press.messageCoordinates[0] = it }
     if (source == null) return FocusedMessageCapture(null, anchor, Modifier, null, false)
     val original = rememberGraphicsLayer()
