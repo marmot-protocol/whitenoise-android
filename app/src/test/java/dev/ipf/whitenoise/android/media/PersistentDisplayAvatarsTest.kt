@@ -55,6 +55,47 @@ class PersistentDisplayAvatarsTest {
         assertNull(reader.read(replaced, reader.generation(key.accountRef)))
     }
 
+    /** A person's picture is kept only once known still, and its still copy reads back under either key. */
+    @Test
+    fun aPersonsPictureIsKeptOnlyWhenItIsKnownToBeStill() {
+        val cache = cache()
+        val person = key.copy(stillOnly = true)
+        val generation = cache.generation(key.accountRef)
+        cache.write(person, DisplayAvatarPixels(bitmap, true), generation)
+        cache.write(person, DisplayAvatarPixels(bitmap, null), generation)
+        assertNull("a moving or unclassified person picture is not written", cache.read(person, generation))
+
+        cache.write(person, DisplayAvatarPixels(bitmap, false), generation)
+        val still = checkNotNull(cache.read(person, generation))
+        assertEquals(false, still.animated)
+        still.bitmap.recycle()
+        cache.writeStartupPack(key.accountRef, listOf(person), generation)
+        val packed = cache.readStartupPack(key.accountRef, listOf(person), generation)
+        assertEquals("the pack returns the requested key", setOf(person), packed.keys)
+        packed.values.forEach { it.bitmap.recycle() }
+        // The marker is not part of the entry's identity, so retiring the plain key removes the same file.
+        val plain = checkNotNull(cache.read(key, generation))
+        plain.bitmap.recycle()
+        cache.retireSelections(key.accountRef, listOf(key))
+        assertFalse(cache.hasEntry(person))
+    }
+
+    /** Another surface's animated copy of the same picture never shows as a person's still picture. */
+    @Test
+    fun aPersonsPictureNeverReadsAnAnimatedCopy() {
+        val cache = cache()
+        val person = key.copy(stillOnly = true)
+        val generation = cache.generation(key.accountRef)
+        cache.write(key, DisplayAvatarPixels(bitmap, true), generation)
+        cache.writeStartupPack(key.accountRef, listOf(key), generation)
+
+        assertNull(cache.read(person, generation))
+        assertTrue(cache.readStartupPack(key.accountRef, listOf(person), generation).isEmpty())
+        val plain = checkNotNull(cache.read(key, generation))
+        assertEquals(true, plain.animated)
+        plain.bitmap.recycle()
+    }
+
     @Test
     fun clearingOneAccountRetiresLateWritesAndPreservesOtherAccounts() {
         val cache = cache()
