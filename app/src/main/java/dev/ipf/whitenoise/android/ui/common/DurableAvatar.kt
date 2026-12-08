@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -106,10 +105,12 @@ private fun rememberRowCopy(
     lifetime: Long,
 ): ImageBitmap? {
     if (key == null || rowEdgePx == null) return null
-    val published by produceState<ImageBitmap?>(null, key, rowEdgePx, lifetime) {
-        value = ChatRowAvatarPixels.await(key, rowEdgePx)
-    }
-    return ChatRowAvatarPixels.get(key, rowEdgePx) ?: published
+    // Keyed so a copy published for an earlier picture is dropped when the row's picture changes.
+    val published =
+        key(key, rowEdgePx, lifetime) {
+            produceState<ImageBitmap?>(null) { value = ChatRowAvatarPixels.await(key, rowEdgePx) }
+        }
+    return ChatRowAvatarPixels.get(key, rowEdgePx) ?: published.value
 }
 
 @Composable

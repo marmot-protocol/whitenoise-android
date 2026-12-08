@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.common
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
@@ -16,6 +17,7 @@ import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.ui.navigation.ReturnFixture
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -68,6 +70,36 @@ class ChatRowAvatarFullPixelsTest {
         assertSame("the first frame draws the row copy", rowCopy, frames.first())
         assertSame("the row then draws the full pixels it loaded", AvatarImageLoader.cachedImage(key), frames.last())
         assertEquals("one stored read", 1, fixture.avatarReads.get())
+    }
+
+    @Test
+    fun aCopyPublishedForAnEarlierPictureIsDroppedWhenThePictureChanges() {
+        // Only the first picture has stored bytes; the replacement has nothing to load.
+        val fixture =
+            ReturnFixture(readAvatars = { references -> references.filter { it == REFERENCE }.map(::storedAvatar) })
+        fixture.appState.setAppInForeground(true)
+        val first =
+            AvatarAssetFfi(TARGET, REFERENCE, AvatarAvailabilityFfi.READY, AvatarAcquisitionStateFfi.IDLE, 1uL, 1_024uL)
+        val second = first.copy(reference = "row-reference-2", contentRevision = 2uL)
+        val asset = mutableStateOf(first)
+        val frames = mutableListOf<ImageBitmap?>()
+        rule.setContent {
+            CompositionLocalProvider(LocalChatRowAvatarEdgePx provides ROW_EDGE) {
+                val image = rememberDurableAvatar(fixture.appState, asset.value, ACCOUNT)
+                SideEffect { frames += image }
+            }
+        }
+        rule.waitForIdle()
+        // The residency worker publishes the first picture's copy while the row waits for it.
+        val rowCopy = ImageBitmap(ROW_EDGE, ROW_EDGE)
+        val firstKey = checkNotNull(first.cacheKey(ACCOUNT))
+        assertTrue(ChatRowAvatarPixels.put(firstKey, rowCopy, ROW_EDGE, ChatRowAvatarPixels.epoch()))
+        rule.waitForIdle()
+
+        rule.runOnIdle { asset.value = second }
+        rule.waitForIdle()
+
+        assertNull("the row does not keep the earlier picture's copy", frames.last())
     }
 
     private fun storedAvatar(reference: String): AvatarBytesFfi {
