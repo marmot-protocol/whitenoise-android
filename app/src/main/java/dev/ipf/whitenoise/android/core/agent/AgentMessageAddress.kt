@@ -3,7 +3,8 @@ package dev.ipf.whitenoise.android.core.agent
 /**
  * [text] addressed to an agent: its mention first, as the mention picker writes it, so the agent hears the message in a
  * group. A blank line parts the mention from a leading Markdown block. Unchanged when there is no agent, the
- * text is blank, it already names the agent as a whole npub, or it is an agent command, which already names its agent.
+ * text is blank, it already names the agent as a whole npub, or it is a command the picker wrote after another agent's
+ * mention. A `/command` typed without a mention gets the agent's mention, so an agent hears it.
  */
 internal fun addressedToAgent(
     text: String,
@@ -11,7 +12,7 @@ internal fun addressedToAgent(
 ): String {
     val named = agentNpub.isNullOrBlank() || namesNpub(text, agentNpub)
     val separator = if (BlockStart.containsMatchIn(text)) "\n\n" else " "
-    return if (named || text.isBlank() || isCommand(text)) text else "@$agentNpub$separator$text"
+    return if (named || text.isBlank() || isPickedCommand(text)) text else "@$agentNpub$separator$text"
 }
 
 /** Whether [text] holds [npub] as a whole word, not inside a longer token. */
@@ -20,12 +21,10 @@ private fun namesNpub(
     npub: String,
 ): Boolean = Regex("(?<![0-9a-z])${Regex.escape(npub)}(?![0-9a-z])", RegexOption.IGNORE_CASE).containsMatchIn(text)
 
-/** A `/command` draft, after any mentions the command picker put in front of it; a path like `/tmp/x` is not one. */
-private fun isCommand(text: String): Boolean = CommandStart.containsMatchIn(text.replaceFirst(LeadingMentions, ""))
+/** A `/command` after the mentions the command picker puts in front of it; that mention already names its agent. */
+private fun isPickedCommand(text: String): Boolean = PickedCommand.containsMatchIn(text)
 
-private val LeadingMentions = Regex("""^(\s*(@|nostr:)npub1[0-9a-z]+)*\s*""", RegexOption.IGNORE_CASE)
-
-private val CommandStart = Regex("""^/[^\s/]+(\s|$)""")
+private val PickedCommand = Regex("""^\s*((@|nostr:)npub1[0-9a-z]+\s+)+/[^\s/]+(\s|$)""", RegexOption.IGNORE_CASE)
 
 /**
  * A code fence, quote, list item, heading, thematic break or indented code: Markdown blocks that open only at the start

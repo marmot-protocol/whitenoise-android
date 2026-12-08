@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** A message sent to the composer's chosen agent starts with that agent's mention, written once. */
 class AgentMessageAddressTest {
+    /** The mention leads the text, written as `@npub` like a mention the picker inserts. */
     @Test
     fun mentionGoesFirstAsThePickerWritesIt() {
         assertEquals("@$NPUB please check the build", addressedToAgent("please check the build", NPUB))
@@ -26,12 +27,14 @@ class AgentMessageAddressTest {
         assertEquals("  ", addressedToAgent("  ", NPUB))
     }
 
-    /** A picked command, alone or after the mention the picker writes for another agent, is sent as is. */
+    /** A command after the mention the picker writes for another agent is sent as is; a bare one gets the mention. */
     @Test
-    fun commandsAreSentAsPicked() {
-        listOf("/compact", "@$OTHER /review now", "nostr:$OTHER  /model fast").forEach { text ->
+    fun pickedCommandsKeepTheirAgent() {
+        listOf("@$OTHER /review now", "nostr:$OTHER  /model fast").forEach { text ->
             assertEquals(text, addressedToAgent(text, NPUB))
         }
+        assertEquals("@$NPUB /compact", addressedToAgent("/compact", NPUB))
+        assertEquals("@$NPUB /tmp fails", addressedToAgent("/tmp fails", NPUB))
         assertEquals("@$NPUB see @$OTHER /notes", addressedToAgent("see @$OTHER /notes", NPUB))
     }
 

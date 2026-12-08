@@ -15,9 +15,11 @@ import dev.ipf.whitenoise.android.state.ConversationController
  */
 @Stable
 internal class AgentMessageTarget {
+    /** The picked agent, or null while messages are sent as typed. */
     var agent by mutableStateOf<TargetAgent?>(null)
         private set
 
+    /** Whether [pubkeyHex] is the picked agent, in any case. */
     fun targets(pubkeyHex: String): Boolean = agent?.pubkeyHex.equals(pubkeyHex, ignoreCase = true)
 
     /** Picks the agent, or clears the choice when it is already picked. */
@@ -28,6 +30,7 @@ internal class AgentMessageTarget {
         agent = if (targets(pubkeyHex) || npub.isBlank()) null else TargetAgent(pubkeyHex, npub)
     }
 
+    /** Drops the choice, so messages are sent as typed again. */
     fun clear() {
         agent = null
     }
@@ -41,8 +44,9 @@ internal data class TargetAgent(
 )
 
 /**
- * [text] as sent from the composer: with the targeted agent's mention first in a group chat. An edit, a direct chat, or
- * an agent no longer among the chat's known agents leaves the text as typed.
+ * [text] as sent from the composer: with the targeted agent's mention first in a group chat. An edit or a direct chat
+ * leaves the text as typed. Any agent the menu offers can be targeted, including one seen only in another member's
+ * activity, so the mention does not depend on the agent having posted.
  */
 internal fun ConversationAgentActivity?.addressed(
     controller: ConversationController,
@@ -50,8 +54,7 @@ internal fun ConversationAgentActivity?.addressed(
 ): String {
     val agent = this?.messageTarget?.agent
     val group = !controller.isDirectConversation && controller.editingMessageId == null
-    val known = this?.knownAgents.orEmpty().any { it.equals(agent?.pubkeyHex, ignoreCase = true) }
-    return if (agent != null && group && known) addressedToAgent(text, agent.npub) else text
+    return if (agent != null && group) addressedToAgent(text, agent.npub) else text
 }
 
 /**

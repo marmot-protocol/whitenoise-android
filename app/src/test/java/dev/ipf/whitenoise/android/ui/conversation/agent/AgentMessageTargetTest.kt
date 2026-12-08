@@ -8,6 +8,7 @@ import org.junit.Test
 
 /** The composer's message target is one agent at a time, picked and cleared from the agent menu. */
 class AgentMessageTargetTest {
+    /** Picking another agent moves the target to it; picking the targeted agent again clears it. */
     @Test
     fun pickingTogglesAndMovesBetweenAgents() {
         val target = AgentMessageTarget()
@@ -28,7 +29,7 @@ class AgentMessageTargetTest {
         assertNull(target.agent)
     }
 
-    /** Picking A and jumping to history where only B posted keeps A among the known agents. */
+    /** A history jump where only B posted keeps A in the menu, so a picked A can still be seen and cleared. */
     @Test
     fun historyJumpKeepsEarlierAgentsKnown() {
         val target = AgentMessageTarget()
