@@ -101,7 +101,8 @@ internal class PopupSurfaceMotion(
 /**
  * Delay a user dismissal until its last frame, even when the caller conditionally owns the window. A dialog's caller
  * removes it in the same callback that acts, so its terminal action waits for the exit; a menu stays composed through
- * its exit and acts at once through [PopupSurfaceMotion.closeNow].
+ * its exit and acts at once through [PopupSurfaceMotion.closeNow]. [onCloseStart] receives the current presence
+ * of the surface once a close has been accepted, including an interrupted entry.
  */
 @Composable
 @Suppress("LongParameterList", "CyclomaticComplexMethod", "LongMethod")
@@ -115,6 +116,7 @@ internal fun rememberPopupSurfaceMotion(
     onDismissStart: () -> Unit = {},
     presentationReady: Boolean = true,
     inputDuringEntry: Boolean = false,
+    onCloseStart: (Float) -> Unit = {},
 ): PopupSurfaceMotion {
     val motion = rememberSystemAnimationsEnabled() && animate
     var completion by remember(ownerKey, expanded) { mutableStateOf<PopupCloseRequest?>(null) }
@@ -152,7 +154,10 @@ internal fun rememberPopupSurfaceMotion(
     }
     val close: (() -> Unit) -> Boolean = { action ->
         val accepted = expanded && completion == null
-        if (accepted) completion = PopupCloseRequest(action)
+        if (accepted) {
+            onCloseStart(if (motion) presence.value else 1f)
+            completion = PopupCloseRequest(action)
+        }
         accepted
     }
     return PopupSurfaceMotion(
@@ -169,10 +174,7 @@ internal fun rememberPopupSurfaceMotion(
         inputAllowed = inputAllowed,
         presence = if (motion) presence else rememberUpdatedState(if (expanded && completion == null) 1f else 0f),
         dismiss = {
-            if (dismissEnabled() && expanded && completion == null) {
-                completion = PopupCloseRequest(onDismiss)
-                onDismissStart()
-            }
+            if (dismissEnabled() && close(onDismiss)) onDismissStart()
         },
         requestClose = close,
         cancelClose = { completion?.consumed = true },

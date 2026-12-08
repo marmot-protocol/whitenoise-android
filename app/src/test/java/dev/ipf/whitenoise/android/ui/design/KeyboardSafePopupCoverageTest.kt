@@ -212,8 +212,8 @@ class KeyboardSafePopupCoverageTest {
             "The stack must remain transparent until its layout, its placement and the preview are ready",
             "measured = it.width > 0 && it.height > 0" in focusedBody &&
                 "stackVisible = measured && previewReady && travel.placed && !imeVisible" in focusedBody &&
-                ".focusedStackAlpha(stackVisible)" in focusedBody &&
-                ".focusedStackInputGuard(stackVisible)" in focusedBody &&
+                ".focusedStackAlpha(stackDrawable)" in focusedBody &&
+                ".focusedStackInputGuard(controlsVisible)" in focusedBody &&
                 "alpha = if (visible) 1f else 0f" in visibilitySource &&
                 "Modifier.clearAndSetSemantics {}.pointerInput(Unit)" in visibilitySource &&
                 "awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }" in visibilitySource,

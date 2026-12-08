@@ -36,21 +36,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -379,33 +374,6 @@ internal fun MessageBubble(
         if (!isActionMenuOpen) pressState.longPressTtsStart = null
     }
     val hasReports = item.projected?.hasReports == true
-    val focusedMessageLayer = if (isActionMenuOpen) rememberGraphicsLayer() else null
-    var focusedMediaReady by remember(item.presentationId, focusedMessageLayer) { mutableStateOf(false) }
-    val focusedWindowWidth =
-        LocalWindowInfo.current.containerSize.width
-            .takeIf { it > 0 } ?: Int.MAX_VALUE
-    val focusedMediaWidthLimit =
-        with(LocalDensity.current) {
-            (minOf(focusedWindowWidth, 560.dp.roundToPx()) - 32.dp.roundToPx()).coerceAtLeast(1)
-        }
-    val focusedMediaCaptureModifier =
-        Modifier
-            .focusedMediaFootprint(
-                focused = isActionMenuOpen,
-                maximumPreviewWidth = focusedMediaWidthLimit,
-                mine = mine,
-            ).onSizeChanged { pressState.focusedMediaSize = it }
-            .drawWithContent {
-                if (focusedMessageLayer != null) {
-                    focusedMessageLayer.record { this@drawWithContent.drawContent() }
-                    focusedMediaReady = true
-                    drawLayer(focusedMessageLayer)
-                } else {
-                    drawContent()
-                }
-            }
-    val actionAnchorBoundsModifier =
-        Modifier.onPlaced { coordinates -> pressState.messageCoordinates[0] = coordinates }
     val swipeSettings = appState.swipePreferences.state
     val swipeRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeAccount = controller.boundAccountRef
@@ -1541,6 +1509,7 @@ internal fun MessageBubble(
                                 sharedUser != null ||
                                 remoteGiphyMedia != null
                         )
+                val focusedCapture = rememberFocusedMessageCapture(pressState, isActionMenuOpen, hasMedia, mine)
                 val stickerRef = record.sticker?.takeIf { !deleted && !persistedFailure && !isPollRecord }
                 val stickerAlone =
                     stickerRef != null &&
@@ -1897,7 +1866,7 @@ internal fun MessageBubble(
                     }
                 if (visiblePoll != null) {
                     Column(
-                        Modifier.fillMaxWidth().then(actionAnchorBoundsModifier),
+                        Modifier.fillMaxWidth().then(focusedCapture.anchorModifier),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         senderNameLabel(false)
@@ -1934,7 +1903,7 @@ internal fun MessageBubble(
                 } else if (stickerAlone && stickerRef != null) {
                     // A sticker with nothing beside it replaces the bubble.
                     Column(
-                        actionAnchorBoundsModifier,
+                        focusedCapture.anchorModifier,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                     ) {
@@ -1970,7 +1939,7 @@ internal fun MessageBubble(
                 } else if (loneEmoji != null) {
                     // A lone custom emoji replaces the bubble like a sticker; its text bubble returns if art is lost.
                     Column(
-                        actionAnchorBoundsModifier,
+                        focusedCapture.anchorModifier,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                     ) {
@@ -2017,7 +1986,7 @@ internal fun MessageBubble(
                         replyPreviewCard(false)
                         if (bodyOrWarningInsideBubble) {
                             MediaCaptionFrame(
-                                modifier = actionAnchorBoundsModifier,
+                                modifier = focusedCapture.anchorModifier,
                                 presentation = bubblePresentation,
                                 highlighted = highlighted,
                                 mine = mine,
@@ -2028,7 +1997,7 @@ internal fun MessageBubble(
                                 media = {
                                     LookaheadScope {
                                         Column(
-                                            modifier = focusedMediaCaptureModifier,
+                                            modifier = focusedCapture.mediaModifier,
                                             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                                             verticalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
@@ -2053,7 +2022,7 @@ internal fun MessageBubble(
                                                 showPendingPlaceholder = showPendingPlaceholder,
                                                 fileFooterWarning = fileFooterWarning,
                                                 onMediaLongPress = onMediaLongPress,
-                                                focusedPreview = isActionMenuOpen,
+                                                focusedPreview = focusedCapture.measureFocusedMedia,
                                                 hasCaption = mediaCaption != null,
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
                                                 audioTranscription = audioTranscription,
@@ -2107,7 +2076,7 @@ internal fun MessageBubble(
                             }
                         } else {
                             MediaCaptionFrame(
-                                modifier = actionAnchorBoundsModifier,
+                                modifier = focusedCapture.anchorModifier,
                                 presentation = bubblePresentation,
                                 highlighted = highlighted,
                                 mine = mine,
@@ -2118,7 +2087,7 @@ internal fun MessageBubble(
                                 media = {
                                     LookaheadScope {
                                         Column(
-                                            modifier = focusedMediaCaptureModifier,
+                                            modifier = focusedCapture.mediaModifier,
                                             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                                             verticalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
@@ -2143,7 +2112,7 @@ internal fun MessageBubble(
                                                 showPendingPlaceholder = showPendingPlaceholder,
                                                 fileFooterWarning = fileFooterWarning,
                                                 onMediaLongPress = onMediaLongPress,
-                                                focusedPreview = isActionMenuOpen,
+                                                focusedPreview = focusedCapture.measureFocusedMedia,
                                                 hasCaption = mediaCaption != null,
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
                                                 audioTranscription = audioTranscription,
@@ -2211,7 +2180,7 @@ internal fun MessageBubble(
                         modifier =
                             Modifier
                                 .then(selectionBounds)
-                                .then(actionAnchorBoundsModifier)
+                                .then(focusedCapture.anchorModifier)
                                 .composerSendDestination(
                                     item.presentationId,
                                     composerSendMotion,
@@ -2366,8 +2335,9 @@ internal fun MessageBubble(
                             footerLabel = footerLabel,
                             timestampColor = timestampColor,
                             pollTimestampColor = pollTimestampColor,
-                            focusedMessageLayer = focusedMessageLayer,
-                            previewReady = !hasMedia || focusedMediaReady,
+                            focusedMessageLayer = focusedCapture.mediaLayer,
+                            previewReady = !hasMedia || focusedCapture.mediaReady,
+                            liftSource = focusedCapture.source,
                         ),
                 )
                 // Keep the host composed through its exit; deleted messages target an empty summary.

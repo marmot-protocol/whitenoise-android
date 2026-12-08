@@ -84,7 +84,6 @@ internal fun MessageBubbleActionMenuHost(
     val onToggleSelection = inputs.onToggleSelection
     val bodyTextToRender = focused.bodyTextToRender
     val displayedMarkdownDocument = focused.displayedMarkdownDocument
-    val hasMedia = focused.hasMedia
     val showOutgoingStatus = focused.showOutgoingStatus
     MessageActionMenu(
         // A placeholder offers local removal and selection. Batch or partial
@@ -225,7 +224,7 @@ internal fun MessageBubbleActionMenuHost(
                             appState::mentionDisplayName,
                         ).text,
                     mediaLabels =
-                        if (hasMedia) {
+                        if (focused.hasMedia) {
                             mediaReferences.map { it.fileName }.filter(String::isNotBlank).ifEmpty {
                                 listOf(
                                     focused.mediaPendingName?.takeIf(String::isNotBlank)
@@ -253,6 +252,7 @@ internal fun MessageBubbleActionMenuHost(
                 ""
             },
         previewReady = focused.previewReady,
+        liftSource = focused.liftSource,
         preview = {
             MessageBubbleFocusedPreview(
                 controller = controller,
@@ -334,10 +334,7 @@ private fun MessageBubbleFocusedPreview(
             }
         } else if (hasMedia) {
             {
-                FocusedRenderedMessagePreview(
-                    layer = checkNotNull(focusedMessageLayer),
-                    sourceSize = pressState.focusedMediaSize,
-                )
+                focusedMessageLayer?.let { FocusedRenderedMessagePreview(it, pressState.focusedMediaSize) }
             }
         } else if (stickerRef != null) {
             {

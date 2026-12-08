@@ -43,4 +43,5 @@ internal class MessageBubbleFocusedContent(
     val focusedMessageLayer: GraphicsLayer?,
     /** True without media; with media, once [focusedMessageLayer] holds a drawing. */
     val previewReady: Boolean,
+    val liftSource: FocusedMessageSource? = null,
 )

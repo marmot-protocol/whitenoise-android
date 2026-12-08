@@ -36,6 +36,38 @@
         "test_ids": [
           "MSG-041"
         ]
+      },
+      {
+        "surface": "Continuous focused-message lift and return",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+        "anchor": ".focusedLiftPreview(lift, presence)",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "surface": "FocusedLiftedMessage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+        "anchor": "fun FocusedLiftedMessage(",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "surface": "FocusedMenuReactions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+        "anchor": "fun FocusedMenuReactions(",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "surface": "PrepareFocusedLift",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+        "anchor": "fun PrepareFocusedLift(",
+        "test_ids": [
+          "MSG-004"
+        ]
       }
     ],
     "settings_controls": [
