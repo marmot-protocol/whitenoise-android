@@ -143,7 +143,7 @@ internal class ValidatedInternetNetworkTracker {
      * Publish the initial network snapshot without letting callback updates race
      * ahead of, and then get overwritten by, that snapshot. The caller must
      * register the callback inside [snapshot] before reading current networks.
-     * Callback [update]/[remove] calls share this monitor, so any delivery during
+     * Callback [update] calls share this monitor, so any delivery during
      * the seed is applied immediately after the snapshot handoff.
      */
     @Synchronized

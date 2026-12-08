@@ -160,7 +160,7 @@ class AppNetworkConnectivityTest {
 
     /** Both callback orders keep the route-based push check if validation falls away before settlement. */
     @Test
-    fun routeRestorationStillChecksPendingPushWhenValidationIsBrief() {
+    fun routeRestorationSchedulesPushDrainWhenValidationIsBrief() {
         connectivity.usableValidatedInternetRecovery.seed(false, false)
 
         connectivity.noteActiveNetworkSnapshot(isOnline = true)
