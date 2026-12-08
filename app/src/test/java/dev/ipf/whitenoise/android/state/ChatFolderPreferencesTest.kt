@@ -93,7 +93,6 @@ class ChatFolderPreferencesTest {
     @Test
     fun firstReadSeedsAllFourStandardFoldersInOrder() {
         val folders = store.foldersFor("acct-a")
-
         assertEquals(
             listOf(SystemFolderKind.CHATS, SystemFolderKind.UNREAD, SystemFolderKind.ARCHIVED, SystemFolderKind.GROUPS),
             folders.map { it.systemKind },
@@ -121,18 +120,15 @@ class ChatFolderPreferencesTest {
         val created = store.createFolder("acct-a", "Work", "Team chats")
         assertNotNull(created)
         val id = created!!.id
-
         assertTrue(store.renameFolder("acct-a", id, "Work stuff"))
         assertTrue(store.editFolderDescription("acct-a", id, "All of it"))
         assertTrue(store.setChatInFolder("acct-a", id, "GROUP1", included = true))
-
         val reloaded = ChatFolderPreferences(ApplicationProvider.getApplicationContext())
         val folder = reloaded.foldersFor("acct-a").first { it.id == id }
         assertEquals("Work stuff", folder.name)
         assertEquals("All of it", folder.description)
         assertEquals(4, folder.order)
         assertEquals(setOf("group1"), reloaded.membershipFor("acct-a", id))
-
         assertTrue(reloaded.setChatInFolder("acct-a", id, "group1", included = false))
         assertEquals(emptySet<String>(), reloaded.membershipFor("acct-a", id))
         assertTrue(reloaded.deleteFolder("acct-a", id))
@@ -145,9 +141,7 @@ class ChatFolderPreferencesTest {
         val folder = store.createFolder("acct-a", "Work")!!
         store.setChatInFolder("acct-a", folder.id, "g1", included = true)
         store.setFolderRule("acct-a", folder.id, ChatFolderRule(setOf("aa"), unreadOnly = false, includeMuted = true))
-
         assertTrue(store.deleteFolder("acct-a", folder.id))
-
         val raw = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
         assertTrue(raw.all.keys.none { it.contains(folder.id) })
     }
@@ -158,19 +152,14 @@ class ChatFolderPreferencesTest {
         store.foldersFor("acct-a")
         val unreadId = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
         val groupsId = ChatFolderPreferences.SYSTEM_FOLDER_GROUPS_ID
-
         assertTrue(store.renameFolder("acct-a", unreadId, "Catch up"))
         assertTrue(store.setFolderRule("acct-a", unreadId, ChatFolderRule(unreadOnly = true, keyword = "work")))
         assertTrue(store.deleteFolder("acct-a", groupsId))
-
         val reloaded = ChatFolderPreferences(context)
         val folders = reloaded.foldersFor("acct-a")
         assertEquals("Catch up", folders.first { it.id == unreadId }.name)
         assertEquals(SystemFolderKind.UNREAD, folders.first { it.id == unreadId }.systemKind)
-        assertEquals(
-            ChatFolderRule(unreadOnly = true, keyword = "work"),
-            reloaded.folderRule("acct-a", unreadId),
-        )
+        assertEquals(ChatFolderRule(unreadOnly = true, keyword = "work"), reloaded.folderRule("acct-a", unreadId))
         assertTrue(folders.none { it.id == groupsId })
     }
 
@@ -178,7 +167,6 @@ class ChatFolderPreferencesTest {
     fun deletingEveryFolderIsAValidStateThatSurvivesReload() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         store.foldersFor("acct-a").forEach { assertTrue(store.deleteFolder("acct-a", it.id)) }
-
         assertEquals(emptyList<ChatFolder>(), store.foldersFor("acct-a"))
         // A stored empty list is user intent, not corruption — no reseeding
         // on a fresh instance (a reload/app-update stand-in).
@@ -192,17 +180,12 @@ class ChatFolderPreferencesTest {
         val unreadId = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
         assertTrue(store.renameFolder("acct-a", ChatFolderPreferences.SYSTEM_FOLDER_GROUPS_ID, "Teams"))
         assertTrue(store.deleteFolder("acct-a", unreadId))
-
         assertTrue(store.restoreDefaultFolders("acct-a"))
-
         val folders = store.foldersFor("acct-a")
         // The restored default re-appears at the end with its default rule;
         // the surviving (renamed) defaults are untouched.
         assertEquals(unreadId, folders.last().id)
-        assertEquals(
-            ChatFolderRule(unreadOnly = true, includeMuted = true),
-            store.folderRule("acct-a", unreadId),
-        )
+        assertEquals(ChatFolderRule(unreadOnly = true, includeMuted = true), store.folderRule("acct-a", unreadId))
         assertEquals("Teams", folders.first { it.systemKind == SystemFolderKind.GROUPS }.name)
         // Nothing missing → nothing to do, and no duplicates ever.
         assertFalse(store.restoreDefaultFolders("acct-a"))
@@ -223,7 +206,6 @@ class ChatFolderPreferencesTest {
             .edit()
             .putString("cf:acct-legacy:folders", legacyFolders)
             .commit()
-
         val migrated = ChatFolderPreferences(context)
         val unreadId = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
         migrated.foldersFor("acct-legacy")
@@ -231,7 +213,6 @@ class ChatFolderPreferencesTest {
             ChatFolderRule(unreadOnly = true, includeMuted = true),
             migrated.folderRule("acct-legacy", unreadId),
         )
-
         // Clearing a seeded rule afterwards is user intent — the one-time
         // backfill must not resurrect it on the next load.
         assertTrue(migrated.setFolderRule("acct-legacy", unreadId, null))
@@ -242,14 +223,7 @@ class ChatFolderPreferencesTest {
     @Test
     fun reorderAssignsPositionsAndKeepsUnmentionedFoldersBehind() {
         val custom = store.createFolder("acct-a", "Family")!!
-
-        assertTrue(
-            store.reorderFolders(
-                "acct-a",
-                listOf(custom.id, ChatFolderPreferences.SYSTEM_FOLDER_GROUPS_ID),
-            ),
-        )
-
+        assertTrue(store.reorderFolders("acct-a", listOf(custom.id, ChatFolderPreferences.SYSTEM_FOLDER_GROUPS_ID)))
         val ordered = store.foldersFor("acct-a").map { it.id }
         assertEquals(custom.id, ordered[0])
         assertEquals(ChatFolderPreferences.SYSTEM_FOLDER_GROUPS_ID, ordered[1])
@@ -266,7 +240,6 @@ class ChatFolderPreferencesTest {
                 includeMuted = false,
                 keyword = "work",
             )
-
         assertTrue(store.setFolderRule("acct-a", folder.id, rule))
         assertEquals(rule, store.folderRule("acct-a", folder.id))
         // Rules ride the state flow so folder consumers observe rule edits.
@@ -295,9 +268,7 @@ class ChatFolderPreferencesTest {
             .edit()
             .putString("cf:acct-a:r:${folder.id}", """{"includeMemberPubkeys":["aa"]}""")
             .commit()
-
         val reloaded = ChatFolderPreferences(context)
-
         assertEquals(
             ChatFolderRule(includeMemberPubkeys = setOf("aa"), unreadOnly = false, includeMuted = false),
             reloaded.folderRule("acct-a", folder.id),
@@ -322,9 +293,7 @@ class ChatFolderPreferencesTest {
         val a = store.createFolder("acct-a", "Mine")!!
         store.createFolder("acct-b", "Theirs")
         assertTrue(store.setChatInFolder("acct-a", a.id, "g1", included = true))
-
         assertTrue(store.clearAllForAccount("acct-a"))
-
         // acct-a is reseeded fresh (the wipe removed its seed marker too);
         // acct-b is untouched.
         assertTrue(store.foldersFor("acct-a").all { it.systemKind != null })

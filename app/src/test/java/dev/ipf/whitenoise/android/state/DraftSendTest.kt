@@ -13,8 +13,6 @@ import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -68,7 +66,6 @@ class DraftSendTest {
             val matching = ScriptedEngine(draft = content("cap", attachments = listOf(jpeg("a.jpg"))))
             matching.marmot.sendComposerMedia("acct", "group", listOf(reference("a.jpg", "image/jpeg")), "cap")
             assertEquals(listOf("selectedMessageDraft", "sendMessageDraft"), matching.calls)
-
             val mismatched = ScriptedEngine(draft = content("cap", attachments = listOf(jpeg("a.jpg"))))
             mismatched.marmot.sendComposerMedia("acct", "group", listOf(reference("b.pdf", "application/pdf")), "cap")
             assertEquals(listOf("selectedMessageDraft", "sendMediaAttachments"), mismatched.calls)
@@ -81,9 +78,7 @@ class DraftSendTest {
             val stored = descriptor("clip.mp4", "video/mp4").copy(fileBacked = true)
             val engine = ScriptedEngine(draft = content("old", attachments = listOf(jpeg("a.jpg"), stored)))
             val references = listOf(reference("a.jpg", "image/jpeg"), reference("clip.mp4", "video/mp4"))
-
             engine.marmot.sendComposerMedia("acct", "group", references, "new caption")
-
             assertEquals(
                 listOf("selectedMessageDraft", "saveMessageDraftInputsIfRevision", "sendMessageDraft"),
                 engine.calls,
@@ -110,10 +105,7 @@ class DraftSendTest {
                 val draft = content("cap", attachments = listOf(jpeg("a.jpg")))
                 val engine = ScriptedEngine(draft = draft, draftSendFailure = refusal)
                 engine.marmot.sendComposerMedia("acct", "group", listOf(reference("a.jpg", "image/jpeg")), "cap")
-                assertEquals(
-                    listOf("selectedMessageDraft", "sendMessageDraft", "sendMediaAttachments"),
-                    engine.calls,
-                )
+                assertEquals(listOf("selectedMessageDraft", "sendMessageDraft", "sendMediaAttachments"), engine.calls)
             }
         }
 
@@ -130,7 +122,6 @@ class DraftSendTest {
                 runCatching {
                     engine.marmot.sendComposerMedia("acct", "group", listOf(reference("a.jpg", "image/jpeg")), "cap")
                 }.exceptionOrNull()
-
             assertTrue(failure is MarmotKitException.MediaUnfetchable)
             assertFalse("sendMediaAttachments" in engine.calls)
         }
@@ -141,10 +132,7 @@ class DraftSendTest {
         runTest {
             for (engine in listOf(
                 ScriptedEngine(draft = content("cap", attachments = listOf(jpeg("b.jpg")))),
-                ScriptedEngine(
-                    draft = content("cap", attachments = listOf(jpeg("a.jpg"))),
-                    conflictOnSave = true,
-                ),
+                ScriptedEngine(draft = content("cap", attachments = listOf(jpeg("a.jpg"))), conflictOnSave = true),
             )) {
                 val failure =
                     runCatching {
@@ -156,7 +144,6 @@ class DraftSendTest {
                             clientToken = "stable-token",
                         )
                     }.exceptionOrNull()
-
                 assertTrue(failure is IllegalStateException)
                 assertFalse("sendMediaAttachments" in engine.calls)
             }
@@ -262,12 +249,7 @@ private class ScriptedEngine private constructor() : Marmot(NoPointer) {
 
     private fun record(source: String): SendSummaryFfi {
         calls += source
-        return SendSummaryFfi(
-            published = 1u,
-            messageIds = listOf(if (source == "sendMessageDraft") "draft" else source),
-            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-        )
+        return StateRecords.sendSummary(messageIds = listOf(if (source == "sendMessageDraft") "draft" else source))
     }
 
     companion object {

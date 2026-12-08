@@ -17,7 +17,6 @@ class ConversationWindowJumpRetryTest {
         runTest {
             var published = false
             var jumps = 0
-
             val result =
                 retryConversationWindowJump(
                     subscription = ScriptedConversationTimelineSubscription(snapshotPage = targetPage()),
@@ -32,7 +31,6 @@ class ConversationWindowJumpRetryTest {
                         launch { published = true }
                     },
                 )
-
             assertEquals(ConversationWindowJumpResult.AVAILABLE, result)
             assertEquals(1, jumps)
         }
@@ -43,7 +41,6 @@ class ConversationWindowJumpRetryTest {
         runTest {
             var ownsNavigation = true
             var jumps = 0
-
             val result =
                 retryConversationWindowJump(
                     subscription = ScriptedConversationTimelineSubscription(snapshotPage = targetPage()),
@@ -56,7 +53,6 @@ class ConversationWindowJumpRetryTest {
                     installPage = { launch { ownsNavigation = false } },
                     isCurrent = { ownsNavigation },
                 )
-
             assertEquals(ConversationWindowJumpResult.RETRYABLE, result)
             assertEquals(1, jumps)
         }
@@ -67,7 +63,6 @@ class ConversationWindowJumpRetryTest {
         runTest {
             var published = false
             var jumps = 0
-
             val result =
                 retryConversationWindowJump(
                     subscription = ScriptedConversationTimelineSubscription(snapshotPage = targetPage()),
@@ -85,7 +80,6 @@ class ConversationWindowJumpRetryTest {
                     },
                     installPage = { launch { published = true } },
                 )
-
             assertEquals(ConversationWindowJumpResult.AVAILABLE, result)
             assertEquals(CONVERSATION_JUMP_RETRY_ATTEMPTS, jumps)
         }
@@ -95,7 +89,6 @@ class ConversationWindowJumpRetryTest {
     fun advancedWindowWithoutTheTargetStaysRetryable() =
         runTest {
             var jumps = 0
-
             val result =
                 retryConversationWindowJump(
                     subscription = ScriptedConversationTimelineSubscription(snapshotPage = targetPage()),
@@ -115,7 +108,6 @@ class ConversationWindowJumpRetryTest {
                     },
                     installPage = {},
                 )
-
             assertEquals(ConversationWindowJumpResult.RETRYABLE, result)
             assertEquals(1, jumps)
         }

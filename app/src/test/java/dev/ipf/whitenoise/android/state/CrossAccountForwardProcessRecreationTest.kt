@@ -48,9 +48,7 @@ class CrossAccountForwardProcessRecreationTest {
 
     /** Builds the encrypted store over the temp directory with a fixed key. */
     private fun store(): EncryptedPendingForwardRequestStore =
-        EncryptedPendingForwardRequestStore(
-            DiskByteCache(dir, maxBytes = 512 * 1024, keyProvider = keyProvider),
-        )
+        EncryptedPendingForwardRequestStore(DiskByteCache(dir, maxBytes = 512 * 1024, keyProvider = keyProvider))
 
     /** Builds one complete media attachment reference. */
     private fun reference(fileName: String) =
@@ -132,7 +130,6 @@ class CrossAccountForwardProcessRecreationTest {
             first.refresh(persistence, true, valid) { error("live entry must stay intact") }
             assertNull(first.visible)
             assertEquals(live, store().load())
-
             val waiting = ForwardPickerRestoration()
             waiting.refresh(persistence, false, valid) { error("inventory not available") }
             persistence.openPickerIds.add(live.requestId)
@@ -171,9 +168,7 @@ class CrossAccountForwardProcessRecreationTest {
     fun requestRoundTripsAcrossStoreRecreationPreservingIdentityAndOrder() {
         val request = request()
         assertTrue(store().save(request))
-
         val restored = store().load()
-
         assertEquals(request, restored)
         assertEquals(
             listOf("01".repeat(32), "02".repeat(32)),
@@ -192,9 +187,7 @@ class CrossAccountForwardProcessRecreationTest {
                 .decodeToString()
                 .replace(Regex(""","?"sourceEpochIdentity":"[^"]*""""), "")
                 .encodeToByteArray()
-
         val restored = checkNotNull(decodePendingForwardRequest(legacy))
-
         val media = restored.payloads[1] as ForwardMessagePayload.Media
         assertEquals(listOf("first.png", "second.png"), media.attachments.map { it.reference.fileName })
         assertEquals(listOf(null, null), media.attachments.map { it.reference.sourceEpochIdentity })
@@ -204,13 +197,7 @@ class CrossAccountForwardProcessRecreationTest {
     @Test
     fun plaintextNeverReachesDiskUnencrypted() {
         assertTrue(store().save(request()))
-
-        val onDisk =
-            dir
-                .walkTopDown()
-                .filter(File::isFile)
-                .joinToString("") { it.readBytes().decodeToString() }
-
+        val onDisk = dir.walkTopDown().filter(File::isFile).joinToString("") { it.readBytes().decodeToString() }
         assertFalse("private forwarded text" in onDisk)
         assertFalse("private caption" in onDisk)
         assertFalse("account-a" in onDisk)
@@ -222,9 +209,7 @@ class CrossAccountForwardProcessRecreationTest {
         val store = store()
         assertTrue(store.save(request(requestId = "request-1")))
         assertTrue(store.save(request(requestId = "request-2", destination = null, selected = emptyList())))
-
         val restored = store.load()
-
         assertEquals("request-2", restored?.requestId)
         assertNull(restored?.destinationAccountRef)
         assertTrue(restored!!.selectedGroupIds.isEmpty())
@@ -235,10 +220,8 @@ class CrossAccountForwardProcessRecreationTest {
     fun removalIsIdMatchedSoAStaleDismisserCannotDeleteANewerRequest() {
         val store = store()
         assertTrue(store.save(request(requestId = "request-2")))
-
         store.remove("request-1")
         assertEquals("request-2", store.load()?.requestId)
-
         store.remove("request-2")
         assertNull(store.load())
     }

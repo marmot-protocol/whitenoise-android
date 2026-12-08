@@ -11,7 +11,6 @@ class AccountUnreadRefreshLifecycleTest {
     @Test
     fun previousPositive_partialSummary_successfulZeroFoldConvergesWithoutFalseZeroState() {
         val previous = confirmed(unreadCount = 5uL)
-
         val partial =
             accountUnreadValueAfterRefresh(
                 rawCount = null,
@@ -19,12 +18,10 @@ class AccountUnreadRefreshLifecycleTest {
                 exactUnreadCount = null,
                 exactHasManualUnread = null,
             )
-
         assertEquals("retained evidence must not be destroyed", 5uL, partial.unreadCount)
         assertEquals(AccountUnreadFreshness.UNKNOWN, partial.freshness)
         assertEquals("unknown is not a confirmed zero or positive badge", 0uL, partial.confirmedUnreadCount())
         assertFalse(partial.showsUnreadDot())
-
         val reconciled =
             accountUnreadValueAfterRefresh(
                 rawCount = null,
@@ -32,7 +29,6 @@ class AccountUnreadRefreshLifecycleTest {
                 exactUnreadCount = 0uL,
                 exactHasManualUnread = false,
             )
-
         assertEquals(0uL, reconciled.unreadCount)
         assertEquals(AccountUnreadFreshness.CONFIRMED, reconciled.freshness)
         assertEquals(0uL, reconciled.confirmedUnreadCount())
@@ -55,7 +51,6 @@ class AccountUnreadRefreshLifecycleTest {
                 exactUnreadCount = null,
                 exactHasManualUnread = null,
             )
-
         assertEquals(AccountUnreadFreshness.UNKNOWN, failed.freshness)
         assertEquals(7uL, recovered.confirmedUnreadCount())
         assertTrue(recovered.showsUnreadDot())
@@ -67,13 +62,8 @@ class AccountUnreadRefreshLifecycleTest {
             rawAccountUnreadValues(
                 accounts = listOf(account("active", "aa"), account("background", "bb")),
                 rawCountsByAccountId = mapOf("aa" to 3uL),
-                previous =
-                    mapOf(
-                        "active" to confirmed(2uL),
-                        "background" to confirmed(4uL),
-                    ),
+                previous = mapOf("active" to confirmed(2uL), "background" to confirmed(4uL)),
             )
-
         assertEquals(3uL, values.getValue("active").confirmedUnreadCount())
         assertTrue(values.getValue("active").showsUnreadDot())
         assertEquals(AccountUnreadFreshness.UNKNOWN, values.getValue("background").freshness)
@@ -97,7 +87,6 @@ class AccountUnreadRefreshLifecycleTest {
                 exactUnreadCount = 0uL,
                 exactHasManualUnread = false,
             )
-
         assertEquals(AccountUnreadFreshness.UNKNOWN, cold.freshness)
         assertFalse(cold.showsUnreadDot())
         assertEquals(AccountUnreadFreshness.CONFIRMED, localRows.freshness)
@@ -117,7 +106,6 @@ class AccountUnreadRefreshLifecycleTest {
         val guard = body.indexOf("if (!refreshIsCurrent()) return", startIndex = summary)
         val interim = body.indexOf("val interimPublication", startIndex = summary)
         val interimWrite = body.substring(interim).substringBefore("if (!loadMemberRosters) return")
-
         assertTrue("the list must be rechecked after the summary read", summary >= 0 && guard in summary until interim)
         assertTrue("the interim write carries its generation", "generation = refreshGeneration" in interimWrite)
         val exact = accountUnreadRefreshSource().functionBody("refreshEffectiveAccountUnreadCount")

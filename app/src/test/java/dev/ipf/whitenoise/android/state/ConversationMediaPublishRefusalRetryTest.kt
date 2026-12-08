@@ -27,10 +27,7 @@ class ConversationMediaPublishRefusalRetryTest {
     /** A stale-epoch refusal uploads the retained bytes again on Retry instead of resending the refused references. */
     @Test
     fun staleEpochRefusalUploadsAgainOnRetry() {
-        assertPublishRefusalRetry(
-            MarmotKitException.MediaReferenceStaleEpoch(sourceEpoch = 2uL, currentEpoch = 2uL),
-            expectedUploads = 2,
-        )
+        assertPublishRefusalRetry(MarmotKitException.MediaReferenceStaleEpoch(sourceEpoch = 2uL, currentEpoch = 2uL), 2)
     }
 
     /** Any other publish failure keeps the uploaded references, so Retry publishes them without uploading again. */
@@ -67,29 +64,18 @@ class ConversationMediaPublishRefusalRetryTest {
                     val optimistic = controller.timeline.single()
                     applyProjection(
                         controller,
-                        projectedMediaMessage(
-                            recordedAt = optimistic.record.recordedAt,
-                            reference = reference,
-                        ),
+                        projectedMediaMessage(recordedAt = optimistic.record.recordedAt, reference = reference),
                     )
                     acceptedPendingSummary()
                 },
             )
-
         controller.retryMembers()
         controller.sendAttachments(attachments = listOf(pendingVideo()), caption = null)
-
         val failedMessage = controller.timeline.single()
         assertEquals(MessageStatus.Failed, failedMessage.status)
         controller.retryFailedSend(failedMessage)
-
         assertEquals(2, publishAttempts)
         assertEquals(expectedUploads, uploadAttempts)
-        assertEquals(
-            CONFIRMED_MESSAGE_ID,
-            controller.timeline
-                .single()
-                .record.messageIdHex,
-        )
+        assertEquals(CONFIRMED_MESSAGE_ID, controller.soleTimelineMessageId)
     }
 }

@@ -71,13 +71,11 @@ class AttachmentDownloadWorkerTransferTest {
         runTest {
             markInteractive()
             var liveWhileDownloading = -1
-
             val result =
                 worker(runAttemptCount = 0) { _, _, _ ->
                     liveWhileDownloading = ledger.liveCount()
                     true
                 }.doWork()
-
             assertEquals(Result.success(), result)
             assertEquals(1, liveWhileDownloading)
             assertEquals(0, ledger.liveCount())
@@ -90,13 +88,11 @@ class AttachmentDownloadWorkerTransferTest {
     fun anAutomaticTransferIsNeverCounted() =
         runTest {
             var liveWhileDownloading = -1
-
             val result =
                 worker(runAttemptCount = 0) { _, _, _ ->
                     liveWhileDownloading = ledger.liveCount()
                     true
                 }.doWork()
-
             assertEquals(Result.success(), result)
             assertEquals(0, liveWhileDownloading)
             assertTrue(lines.isEmpty())
@@ -109,11 +105,9 @@ class AttachmentDownloadWorkerTransferTest {
         runTest {
             markInteractive()
             val download: PerformDurableAttachmentDownload = { _, _, _ -> throw java.io.IOException("synthetic") }
-
             assertEquals(Result.retry(), worker(0, request, download).doWork())
             assertEquals(0, ledger.liveCount())
             assertEquals(Result.failure(), worker(1, request, download).doWork())
-
             assertEquals(0, ledger.liveCount())
             assertEquals(listOf("retrying", "failed"), outcomes())
             assertEquals(listOf("0", "1"), lines.beginAttempts())
@@ -127,7 +121,6 @@ class AttachmentDownloadWorkerTransferTest {
                 val download: PerformDurableAttachmentDownload = { _, _, _ ->
                     throw AttachmentAutomaticPolicyDeferredException(MediaAutoDownloadType.Video, hold)
                 }
-
                 assertEquals(hold.reason, Result.success(), worker(0, request, download).doWork())
             }
             assertFalse(attachmentIntentStore(appContext).hasSpentTransientRetry(request))
@@ -141,7 +134,6 @@ class AttachmentDownloadWorkerTransferTest {
             val download: PerformDurableAttachmentDownload = { _, _, _ ->
                 throw AttachmentAutomaticPolicyDeferredException(null, AutomaticAttachmentHold.AccountsUnloaded)
             }
-
             assertEquals(Result.retry(), worker(0, request, download).doWork())
         }
 
@@ -159,7 +151,6 @@ class AttachmentDownloadWorkerTransferTest {
                     NetworkType.UNMETERED,
                 )
             }
-
             listOf(0, 1, 7, 8, 9, 40, 500).forEach { run ->
                 assertEquals("run $run", Result.retry(), worker(run, request, download).doWork())
             }
@@ -183,9 +174,7 @@ class AttachmentDownloadWorkerTransferTest {
                     NetworkType.UNMETERED,
                 )
             }
-
             assertEquals(Result.retry(), worker(3, request, id = queued.id, download = download).doWork())
-
             assertEquals(NetworkType.UNMETERED, queuedWork().constraints.requiredNetworkType)
         }
 
@@ -197,7 +186,6 @@ class AttachmentDownloadWorkerTransferTest {
     fun pendingPermissionWaitsWithoutSpendingTheFailureRetry() =
         runTest {
             val download: PerformDurableAttachmentDownload = { _, _, _ -> throw AttachmentPermissionPendingException() }
-
             listOf(0, 1, 2, 30).forEach { run ->
                 assertEquals("run $run", Result.retry(), worker(run, request, download).doWork())
             }
@@ -209,9 +197,7 @@ class AttachmentDownloadWorkerTransferTest {
     fun aBodyThatWasNotRetainedIsReportedAsFailed() =
         runTest {
             markInteractive()
-
             assertEquals(Result.failure(), worker(runAttemptCount = 0) { _, _, _ -> false }.doWork())
-
             assertEquals(0, ledger.liveCount())
             assertEquals(listOf("failed"), outcomes())
         }
@@ -232,10 +218,8 @@ class AttachmentDownloadWorkerTransferTest {
             runCurrent()
             entered.await()
             assertEquals(1, ledger.liveCount())
-
             run.cancel(CancellationException("fixture://private-stop-context"))
             runCurrent()
-
             assertTrue(run.isCancelled)
             assertEquals(0, ledger.liveCount())
             assertEquals(listOf("stopped"), outcomes())
@@ -264,10 +248,8 @@ class AttachmentDownloadWorkerTransferTest {
                 }
             runCurrent()
             foregroundRequested.await()
-
             run.cancel(CancellationException("fixture://stopped-before-foreground"))
             runCurrent()
-
             assertTrue(run.isCancelled)
             assertFalse(downloaded)
             assertEquals(listOf("stopped"), outcomes())
@@ -296,14 +278,12 @@ class AttachmentDownloadWorkerTransferTest {
             assertEquals(0, ledger.liveCount())
             assertTrue("the stop must keep the reader's request", intents.isInteractive(request))
             assertFalse("a stop is not a failure", intents.hasSpentTransientRetry(request))
-
             var liveDuringRetry = -1
             val retry =
                 worker(runAttemptCount = 0) { _, _, _ ->
                     liveDuringRetry = ledger.liveCount()
                     true
                 }.doWork()
-
             assertEquals(Result.success(), retry)
             assertEquals(1, liveDuringRetry)
             assertEquals(0, ledger.liveCount())
@@ -324,11 +304,9 @@ class AttachmentDownloadWorkerTransferTest {
             val first = async { worker(0, request) { _, _, _ -> awaitBoth(both, gate) }.doWork() }
             val second = async { worker(0, other) { _, _, _ -> awaitBoth(both, gate) }.doWork() }
             runCurrent()
-
             assertEquals(2, ledger.liveCount())
             gate.complete(Unit)
             runCurrent()
-
             assertEquals(Result.success(), first.await())
             assertEquals(Result.success(), second.await())
             assertEquals(0, ledger.liveCount())

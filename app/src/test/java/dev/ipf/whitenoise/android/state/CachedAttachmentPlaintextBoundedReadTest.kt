@@ -80,12 +80,10 @@ class CachedAttachmentPlaintextBoundedReadTest {
     fun aDiskEntryAboveTheBudgetIsRejectedWithoutALeftoverLease() =
         runTest(dispatcher) {
             fixture.state.diskMediaCache.put(request(0).cacheKey(), ByteArray(LARGE_ENTRY_BYTES) { it.toByte() })
-
             val failure =
                 runCatching {
                     controller.cachedAttachmentPlaintext(request(0).messageIdHex, 0, maxBytes = BUDGET_BYTES)
                 }.exceptionOrNull()
-
             assertTrue(
                 "expected a typed too-large failure, got $failure",
                 failure is AttachmentTooLargeToPresentException,
@@ -100,9 +98,7 @@ class CachedAttachmentPlaintextBoundedReadTest {
         runTest(dispatcher) {
             val bytes = ByteArray(SMALL_ENTRY_BYTES * 2) { (it * 5).toByte() }
             fixture.state.diskMediaCache.put(request(0).cacheKey(), bytes)
-
             val read = controller.cachedAttachmentPlaintext(request(0).messageIdHex, 0, maxBytes = BUDGET_BYTES)
-
             assertArrayEquals(bytes, read)
             assertEquals(emptyList<String>(), leaseFileNames())
         }
@@ -115,12 +111,10 @@ class CachedAttachmentPlaintextBoundedReadTest {
     fun aLocalReadWithACallerBudgetRejectsAnOversizedEntry() =
         runTest(dispatcher) {
             fixture.state.diskMediaCache.put(request(0).cacheKey(), ByteArray(LARGE_ENTRY_BYTES) { it.toByte() })
-
             val failure =
                 runCatching {
                     localAttachmentBytes(controller, request(0).messageIdHex, 0, mine = false, maxBytes = BUDGET_BYTES)
                 }.exceptionOrNull()
-
             assertTrue(
                 "expected a typed too-large failure, got $failure",
                 failure is AttachmentTooLargeToPresentException,
@@ -138,12 +132,10 @@ class CachedAttachmentPlaintextBoundedReadTest {
         runTest(dispatcher) {
             val tightBudget = SMALL_ENTRY_BYTES / 4L
             fixture.state.diskMediaCache.put(request(0).cacheKey(), ByteArray(SMALL_ENTRY_BYTES / 2) { it.toByte() })
-
             val failure =
                 runCatching {
                     localAttachmentBytes(controller, request(0).messageIdHex, 0, mine = false, maxBytes = tightBudget)
                 }.exceptionOrNull()
-
             assertTrue(
                 "expected a typed too-large failure, got $failure",
                 failure is AttachmentTooLargeToPresentException,
@@ -165,12 +157,10 @@ class CachedAttachmentPlaintextBoundedReadTest {
                 .orEmpty()
                 .filter { it.isFile && "lease" !in it.name && it.length() > 0 }
                 .forEach { entry -> entry.writeBytes(ByteArray(entry.length().toInt()) { 0x5A }) }
-
             val failure =
                 runCatching {
                     localAttachmentBytes(controller, request(0).messageIdHex, 0, mine = false, maxBytes = BUDGET_BYTES)
                 }.exceptionOrNull()
-
             assertTrue(
                 "expected a typed too-large failure, got $failure",
                 failure is AttachmentTooLargeToPresentException,
@@ -187,12 +177,10 @@ class CachedAttachmentPlaintextBoundedReadTest {
     fun aRetainedBodyAboveTheBudgetIsRefusedWithoutCopyingIt() =
         runTest(dispatcher) {
             fixture.retainNatively(0, ByteArray(LARGE_ENTRY_BYTES) { it.toByte() })
-
             val failure =
                 runCatching {
                     localAttachmentBytes(controller, request(0).messageIdHex, 0, mine = false, maxBytes = BUDGET_BYTES)
                 }.exceptionOrNull()
-
             assertTrue(
                 "expected a typed too-large failure, got $failure",
                 failure is AttachmentTooLargeToPresentException,
@@ -207,9 +195,7 @@ class CachedAttachmentPlaintextBoundedReadTest {
         runTest(dispatcher) {
             val bytes = ByteArray(SMALL_ENTRY_BYTES / 2) { (it * 7).toByte() }
             fixture.state.diskMediaCache.put(request(0).cacheKey(), bytes)
-
             val read = controller.cachedAttachmentPlaintext(request(0).messageIdHex, 0, maxBytes = BUDGET_BYTES)
-
             assertArrayEquals(bytes, read)
         }
 

@@ -45,7 +45,6 @@ class ChatListInitialRecoveryTest {
                 assertNotNull("$boundary must expose recovery", fixture.controller.error)
                 assertFalse(fixture.controller.hasLoadedLocalSnapshot)
                 val opens = fixture.windowOpens.get() to fixture.chatsOpens.get()
-
                 repeat(5) { fixture.controller.retryLoad() }
                 assertNull(fixture.controller.error)
                 assertTrue(fixture.controller.isLoading)
@@ -53,7 +52,6 @@ class ChatListInitialRecoveryTest {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CHAT_LIST_ACTIONABLE_START_MILLIS))
                 assertNotNull(fixture.controller.error)
                 assertEquals(opens, fixture.windowOpens.get() to fixture.chatsOpens.get())
-
                 fixture.release.countDown()
                 awaitInitialRecoveryCondition { fixture.controller.hasLoadedLocalSnapshot }
                 assertNull(fixture.controller.error)

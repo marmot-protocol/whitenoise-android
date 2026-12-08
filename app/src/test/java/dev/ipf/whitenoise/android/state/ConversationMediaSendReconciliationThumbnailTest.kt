@@ -39,9 +39,9 @@ import java.time.Duration
 /** Covers native echo ordering while host-only thumbnail decoding suspends. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@OptIn(ExperimentalCoroutinesApi::class)
 class ConversationMediaSendReconciliationThumbnailTest {
     /** A native echo during asynchronous thumbnail preparation must inherit the pending row identity. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun nativeEchoDuringThumbnailDecodeKeepsPendingPresentationIdentity() =
         runTest {
@@ -80,12 +80,7 @@ class ConversationMediaSendReconciliationThumbnailTest {
                     null,
                 )
                 assertTrue(pendingId.isNotEmpty())
-                assertEquals(
-                    CONFIRMED_MESSAGE_ID,
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex,
-                )
+                assertEquals(CONFIRMED_MESSAGE_ID, controller.soleTimelineMessageId)
                 assertEquals(pendingId, controller.timeline.single().presentationId)
             } finally {
                 finishMediaFixture(controller, state)
@@ -98,7 +93,6 @@ class ConversationMediaSendReconciliationThumbnailTest {
      * from, whatever draft is current by then. The poster retires nothing: its draft's worker retires once the send
      * that owns it has ended.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun justSentPosterDecodesInItsSentDraftsDomain() =
         runTest {

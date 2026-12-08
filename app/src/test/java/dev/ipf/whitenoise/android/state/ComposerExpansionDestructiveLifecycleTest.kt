@@ -27,16 +27,11 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val request = dictationRequest(fixture.appState, "typed")
             retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
             val other = retainExpansion(fixture.appState, OTHER_GROUP)
-
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, fixture.calls.send.get())
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
-            assertNull(fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(
-                other,
-                fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, OTHER_GROUP),
-            )
+            assertNull(fixture.expansion(GROUP_ID))
+            assertEquals(other, fixture.expansion(OTHER_GROUP))
         }
 
     @Test
@@ -45,18 +40,13 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val fixture = fixture(attachConversationController = false)
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             var pendingCallbacks = 0
-            val request =
-                dictationRequest(fixture.appState, "typed").copy(
-                    onPendingShown = { pendingCallbacks += 1 },
-                )
+            val request = dictationRequest(fixture.appState, "typed").copy(onPendingShown = { pendingCallbacks += 1 })
             retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, fixture.calls.send.get())
             assertEquals(1, pendingCallbacks)
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
-            assertNull(fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
+            assertNull(fixture.expansion(GROUP_ID))
         }
 
     /** With staged media, a detached Send releases its claim before transport so the transcript can be kept. */
@@ -80,9 +70,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             var rejected = 0
             val request =
                 dictationRequest(fixture.appState, "typed").copy(onDispatchRejectedBeforeTransport = { rejected++ })
-
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, rejected)
             assertEquals(0, fixture.calls.send.get())
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
@@ -99,9 +87,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val settled = mutableListOf<Boolean>()
             val request = dictationRequest(fixture.appState, "typed").copy(onTextSendSettled = { settled += it })
-
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, fixture.calls.tokenSend.get())
             assertEquals(0, fixture.calls.legacySend.get())
             assertEquals(listOf(true), settled)
@@ -116,9 +102,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val settled = mutableListOf<Boolean>()
             val request = dictationRequest(fixture.appState, "typed").copy(onTextSendSettled = { settled += it })
-
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(2, fixture.calls.tokenSend.get())
             val tokens = fixture.calls.sendTokens
             assertEquals(listOf(tokens.first(), tokens.first()), tokens)
@@ -137,16 +121,11 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             var pending = 0
             val request = dictationRequest(fixture.appState, "typed").copy(onPendingShown = { pending += 1 })
             val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-
             assertTrue(runCatching { fixture.appState.sendDictationTranscriptIfOriginUnchanged(request) }.isFailure)
-
             assertEquals(1, fixture.calls.send.get())
             assertEquals(0, pending)
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(
-                retained,
-                fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
     @Test
@@ -168,18 +147,13 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                     )
                 if (editBeforeClaim) fixture.conversationController.editingMessageId = REPLY_MESSAGE_ID
                 val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-
                 assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
                 assertEquals(if (editBeforeClaim) 0 else 1, claims)
                 assertEquals(if (editBeforeClaim) 0 else 1, rejections)
                 assertEquals(0, fixture.calls.send.get())
                 assertEquals(REPLY_MESSAGE_ID, fixture.conversationController.editingMessageId)
                 assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
+                assertEquals(retained, fixture.expansion(GROUP_ID))
             }
         }
 
@@ -200,9 +174,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                         onDispatchRejectedBeforeTransport = { rejections += 1 },
                         onPendingShown = { pending += 1 },
                     )
-
                 assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
                 assertEquals(if (guardRefusal) 1 else 0, rejections)
                 assertEquals(if (guardRefusal) 0 else 1, pending)
                 assertEquals(if (guardRefusal) 0 else 1, fixture.calls.send.get())
@@ -218,12 +190,8 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(typed))
             var rejections = 0
             val request =
-                dictationRequest(fixture.appState, typed).copy(
-                    onDispatchRejectedBeforeTransport = { rejections += 1 },
-                )
-
+                dictationRequest(fixture.appState, typed).copy(onDispatchRejectedBeforeTransport = { rejections += 1 })
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(0, fixture.calls.send.get())
             assertEquals(1, rejections)
             assertEquals(typed, fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
@@ -244,9 +212,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                         true
                     },
                 )
-
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(staleRequest))
-
             assertEquals(0, dispatchClaims)
             assertEquals(0, fixture.calls.send.get())
             assertEquals("newer", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
@@ -266,9 +232,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                         true
                     },
                 )
-
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(0, dispatchClaims)
             assertEquals(0, fixture.calls.send.get())
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
@@ -286,9 +250,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                         true
                     },
                 )
-
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, fixture.calls.send.get())
         }
 
@@ -311,17 +273,12 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                     onDispatchRejectedBeforeTransport = { preTransportRejections += 1 },
                 )
             val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, dispatchClaims)
             assertEquals(1, preTransportRejections)
             assertEquals(0, fixture.calls.send.get())
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(
-                retained,
-                fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
     @Test
@@ -345,7 +302,6 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                 )
             try {
                 assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
                 assertEquals(1, dispatchClaims)
                 assertEquals(1, preTransportRejections)
                 assertEquals(0, fixture.calls.send.get())
@@ -376,15 +332,11 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
             try {
                 assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
                 assertEquals(1, dispatchClaims)
                 assertEquals(1, preTransportRejections)
                 assertEquals(0, fixture.calls.send.get())
                 assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
+                assertEquals(retained, fixture.expansion(GROUP_ID))
             } finally {
                 fixture.appState.detachConversationController(fixture.conversationController)
             }
@@ -397,15 +349,10 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val request = dictationRequest(fixture.appState, "typed")
             val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, fixture.calls.send.get())
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(
-                retained,
-                fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
     @Test
@@ -415,13 +362,9 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val request = dictationRequest(fixture.appState, "typed")
             val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(
-                retained,
-                fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
     @Test
@@ -435,15 +378,10 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                     fixture.appState,
                     draftGeneration = fixture.appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID),
                 )
-
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(0, fixture.calls.send.get())
             assertEquals("newer", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(
-                retained,
-                fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
     @Test
@@ -453,15 +391,10 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val request = dictationRequest(fixture.appState, "typed").copy(beginDispatch = { false })
             val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(0, fixture.calls.send.get())
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(
-                retained,
-                fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
     @Test
@@ -471,16 +404,11 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val request = dictationRequest(fixture.appState, "typed")
             val other = retainExpansion(fixture.appState, OTHER_GROUP)
-
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertTrue(fixture.appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID) > request.expectedDraftRevision)
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
-            assertNull(fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(
-                other,
-                fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, OTHER_GROUP),
-            )
+            assertNull(fixture.expansion(GROUP_ID))
+            assertEquals(other, fixture.expansion(OTHER_GROUP))
         }
 
     @Test
@@ -495,9 +423,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             appState = fixture.appState
             val request = dictationRequest(appState)
             retainExpansion(appState, draftGeneration = request.expectedDraftRevision)
-
             assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, fixture.calls.send.get())
             assertEquals("newer", appState.draftFor(ACCOUNT_REF, GROUP_ID))
             assertNull(appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
@@ -521,9 +447,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             appState = fixture.appState
             val request = dictationRequest(appState)
             retainExpansion(appState, draftGeneration = request.expectedDraftRevision)
-
             assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, fixture.calls.send.get())
             assertTrue(appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
             assertEquals(newer, appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
@@ -542,11 +466,8 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                     onResult(true)
                 }
             var pendingCallbacks = 0
-            val request =
-                dictationRequest(fixture.appState, "typed").copy(onPendingShown = { pendingCallbacks += 1 })
-
+            val request = dictationRequest(fixture.appState, "typed").copy(onPendingShown = { pendingCallbacks += 1 })
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(listOf("typed spoken"), captions)
             assertEquals(0, fixture.calls.send.get())
             assertEquals(1, pendingCallbacks)
@@ -567,9 +488,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                     onPendingShown = { error("nothing was published") },
                     onDispatchRejectedBeforeTransport = { releasedClaims += 1 },
                 )
-
             assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(0, dispatches)
             assertEquals(0, fixture.calls.send.get())
             assertEquals(1, releasedClaims)
@@ -585,9 +504,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.conversationController.stagedAttachmentSender =
                 StagedAttachmentSender(hasStaged = { false }, isBusy = { false }) { _, _ -> error("empty shelf") }
             val request = dictationRequest(fixture.appState, "typed")
-
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
             assertEquals(1, fixture.calls.send.get())
         }
 }

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,7 +64,6 @@ class DisappearingReadAnchorTest {
     @Test
     fun groupSystemReadAnchorPartitionsOrdinaryRowsUsingTheCompleteOrder() {
         val messageOrder = firstMessageOrder(listOf("before", "retention-change", "after"))
-
         assertFalse(
             isDisappearingSendTimeExpiryDeferred(
                 record = message(direction = "received", id = "before", timelineAt = 100uL),
@@ -100,26 +98,15 @@ class DisappearingReadAnchorTest {
     /** Group-system history is excluded from local message expiry. */
     @Test
     fun groupSystemHistoryNeverParticipatesInLocalMessageExpiry() {
-        val groupSystem =
-            message(
-                direction = "received",
-                id = "retention-change",
-                timelineAt = 100uL,
-                kind = 1210uL,
-            )
+        val groupSystem = message("received", "retention-change", 100uL, 1210uL)
         val expiredAtSendTime =
             DisappearingMessageSweep.LocalExpiryRow(
                 timelineAtSeconds = groupSystem.recordedAt,
                 retentionAtSendSeconds = 60uL,
             )
-
         assertFalse(shouldApplyLocalDisappearingExpiry(groupSystem))
         assertFalse(
-            isTimelineRecordLocallyExpired(
-                nowMillis = 1_000_000L,
-                record = groupSystem,
-                row = expiredAtSendTime,
-            ),
+            isTimelineRecordLocallyExpired(nowMillis = 1_000_000L, record = groupSystem, row = expiredAtSendTime),
         )
     }
 
@@ -127,7 +114,6 @@ class DisappearingReadAnchorTest {
     @Test
     fun ordinaryProjectedMessageRequiresItsOwnPinnedExpiry() {
         val chatMessage = message(direction = "received", id = "chat-message", timelineAt = 100uL)
-
         assertFalse(
             isTimelineRecordLocallyExpired(
                 nowMillis = 1_000_000L,
@@ -155,26 +141,11 @@ class DisappearingReadAnchorTest {
         timelineAt: ULong,
         kind: ULong = 9uL,
     ): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = id,
             direction = direction,
-            groupIdHex = "group",
-            sender = "sender",
-            plaintext = "hi",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
             kind = kind,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
             recordedAt = timelineAt,
             receivedAt = timelineAt,
-            sticker = null,
         )
 }

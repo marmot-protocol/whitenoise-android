@@ -34,28 +34,28 @@ import java.util.concurrent.CountDownLatch
 @Config(sdk = [36], qualifiers = "en")
 @Suppress("LargeClass") // Scenarios share one controller fixture; split by topic from a larger suite.
 internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDestructiveLifecycleFixture() {
+    /** Runs [block] against a seeded chat-list controller that is cleared afterwards. */
+    private inline fun LifecycleFixture.withChats(block: (ChatsController) -> Unit) {
+        val controller = seededChatsController()
+        try {
+            block(controller)
+        } finally {
+            controller.onCleared()
+        }
+    }
+
     @Test
     fun successfulChatListLeaveClearsOnlyTheRemovedConversationGeometry() =
         runBlocking {
             val fixture = fixture()
             val retained = retainExpansion(fixture.appState, GROUP_ID)
             val other = retainExpansion(fixture.appState, OTHER_GROUP)
-            val controller = fixture.seededChatsController()
-            try {
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
+            fixture.withChats { controller ->
+                assertEquals(retained, fixture.expansion(GROUP_ID))
                 assertTrue(controller.leaveGroup(GROUP_ID))
-
                 assertEquals(1, fixture.calls.leave.get())
-                assertNull(fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(
-                    other,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, OTHER_GROUP),
-                )
-            } finally {
-                controller.onCleared()
+                assertNull(fixture.expansion(GROUP_ID))
+                assertEquals(other, fixture.expansion(OTHER_GROUP))
             }
         }
 
@@ -92,7 +92,6 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                     chats.foldGroupRecordForTest(fixture.groupRecord)
                     assertEquals(transcript, scope.result("recording"))
                     assertTrue(scope.shown("message"))
-
                     chats.foldGroupRecordForTest(
                         pending.copy(leaveRequestPending = false, leaveRequestedAtMs = null, leaveBlocked = false),
                     )
@@ -113,17 +112,10 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
         runBlocking {
             val fixture = fixture(failLeave = true)
             val retained = retainExpansion(fixture.appState, GROUP_ID)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertFalse(controller.leaveGroup(GROUP_ID))
-
                 assertEquals(1, fixture.calls.leave.get())
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
-            } finally {
-                controller.onCleared()
+                assertEquals(retained, fixture.expansion(GROUP_ID))
             }
         }
 
@@ -136,25 +128,15 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             val other = retainExpansion(fixture.appState, OTHER_GROUP)
             val removedTake = saveVoiceDraft(GROUP_ID)
             val retainedTake = saveVoiceDraft(OTHER_GROUP)
-            val controller = fixture.seededChatsController()
-            try {
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
+            fixture.withChats { controller ->
+                assertEquals(retained, fixture.expansion(GROUP_ID))
                 assertTrue(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
                 shadowOf(Looper.getMainLooper()).idle()
-
                 assertEquals(1, fixture.calls.delete.get())
                 assertFalse(removedTake.exists())
                 assertTrue(retainedTake.isFile)
-                assertNull(fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(
-                    other,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, OTHER_GROUP),
-                )
-            } finally {
-                controller.onCleared()
+                assertNull(fixture.expansion(GROUP_ID))
+                assertEquals(other, fixture.expansion(OTHER_GROUP))
             }
         }
 
@@ -165,18 +147,11 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             val fixture = fixture(failDelete = true)
             val retainedTake = saveVoiceDraft(GROUP_ID)
             val retained = retainExpansion(fixture.appState, GROUP_ID)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertFalse(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
                 assertTrue(retainedTake.isFile)
-
                 assertEquals(1, fixture.calls.delete.get())
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
-            } finally {
-                controller.onCleared()
+                assertEquals(retained, fixture.expansion(GROUP_ID))
             }
         }
 
@@ -219,7 +194,6 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                 val selection = appState.accountSwitchHandoff
                 fixture.calls.onChatListRow = { selection.beginRequest("another-profile") }
                 appState.reconcileCaptureEviction(VoiceNoteKey(account, GROUP_ID), appState.marmot())
-
                 assertEquals(1, fixture.calls.chatListRow.get())
                 assertEquals(membership == SelfMembershipFfi.MEMBER, take.isFile)
                 assertTrue(retainedTake.isFile)
@@ -235,9 +209,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             val appState = fixture.appState
             val key = VoiceNoteKey(ACCOUNT_REF, GROUP_ID)
             fixture.calls.onChatListRow = { throw MarmotKitException.TransportClosed() }
-
             appState.reconcileCaptureEviction(key, appState.marmot())
-
             assertEquals(1, fixture.calls.chatListRow.get())
             assertTrue(take.isFile)
             val context = ApplicationProvider.getApplicationContext<Context>()
@@ -275,7 +247,6 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                     finishRead.countDown()
                 }
             readback.join()
-
             assertEquals(1, fixture.calls.chatListRow.get())
             assertFalse(removedTranscript.active)
             assertTrue(otherTranscript.active)
@@ -297,7 +268,6 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             val otherTranscript = VoiceTranscriptionScope(cache, ACCOUNT_REF, automatic = false, group = OTHER_GROUP)
             removedTranscript.storeResult("recording", AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, "Cached words"))
             lateinit var replacement: File
-
             val cleanupComplete =
                 appState.deleteChatGroupLocalWithRecovery(
                     LocalGroupRemovalRequest(ACCOUNT_REF, GROUP_ID, forgetProtocol = false),
@@ -308,7 +278,6 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                         appState.voiceNotes.bind(key) { true }
                     },
                 )
-
             assertEquals(1, fixture.calls.delete.get())
             assertFalse(cleanupComplete)
             assertFalse(removedTranscript.active)
@@ -353,9 +322,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                 val chatRestored = directory.setWritable(true)
                 assertTrue(accountRestored && chatRestored)
             }
-
             appState.reconcileCaptureEviction(key, runtime)
-
             assertFalse(directory.exists())
             assertFalse(appState.voiceDraftEvictions.contains(key))
         }
@@ -387,7 +354,6 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                     finishRead.countDown()
                 }
             readback.join()
-
             assertTrue(replacement.isFile)
             assertEquals(replacement, appState.awaitRestoredVoiceDraft(key))
             assertTrue(appState.voiceDraftEvictions.contains(key))
@@ -401,17 +367,14 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             // The test blocks Robolectric's main thread during deletion, so finish its queued draft write first.
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
             retainExpansion(fixture.appState, GROUP_ID)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
                 assertEquals(2, fixture.calls.delete.get())
                 assertEquals(2, fixture.calls.chatListRow.get())
                 assertTrue(controller.items.none { it.group.groupIdHex == GROUP_ID })
-                assertNull(fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
+                assertNull(fixture.expansion(GROUP_ID))
                 assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -419,15 +382,12 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun committedLocalDeleteWithLostResponseDoesNotRepeatWipe() =
         runBlocking {
             val fixture = fixture(deleteTransportFailures = 1, commitBeforeTransportFailure = true)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
                 assertEquals(1, fixture.calls.delete.get())
                 assertEquals(2, fixture.calls.chatListRow.get())
                 assertTrue(controller.items.none { it.group.groupIdHex == GROUP_ID })
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -438,16 +398,13 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("remove locally"))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
             retainExpansion(fixture.appState, GROUP_ID)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
                 assertEquals(1, fixture.calls.delete.get())
                 assertTrue(controller.items.none { it.group.groupIdHex == GROUP_ID })
                 assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
-                assertNull(fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
-            } finally {
-                controller.onCleared()
+                assertNull(fixture.expansion(GROUP_ID))
             }
         }
 
@@ -459,19 +416,13 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("still drafting"))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
             val retained = retainExpansion(fixture.appState, GROUP_ID)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertFalse(controller.deleteGroupLocalFromChatList(GROUP_ID, notify = false))
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
                 assertEquals(IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS, fixture.calls.delete.get())
                 assertEquals(1, controller.items.count { it.group.groupIdHex == GROUP_ID })
                 assertEquals("still drafting", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
-            } finally {
-                controller.onCleared()
+                assertEquals(retained, fixture.expansion(GROUP_ID))
             }
         }
 
@@ -480,12 +431,9 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun leaveAndDeleteWaitsForLeaveBeforeDeleting() =
         runBlocking {
             val fixture = fixture()
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("leave", "delete"), fixture.calls.order)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -495,16 +443,10 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
         runBlocking {
             val fixture = fixture(failLeave = true)
             val retained = retainExpansion(fixture.appState)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("leave"), fixture.calls.order)
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
-            } finally {
-                controller.onCleared()
+                assertEquals(retained, fixture.expansion(GROUP_ID))
             }
         }
 
@@ -513,14 +455,11 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun leaveAndDeleteReportsIncompleteCleanup() =
         runBlocking {
             val fixture = fixture(failDelete = true)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("leave", "delete"), fixture.calls.order)
                 assertEquals(1, fixture.calls.leave.get())
                 assertTrue(controller.items.single().removedFromGroup(ACCOUNT_ID))
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -529,8 +468,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun unconfirmedLeaveNeverDeletesHistory() =
         runBlocking {
             val fixture = fixture(leaveConfirmed = false)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("leave"), fixture.calls.order)
                 assertEquals(0, fixture.calls.delete.get())
@@ -538,8 +476,6 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                     AppText.Resource(dev.ipf.whitenoise.android.R.string.toast_leave_not_confirmed_history_kept),
                     fixture.appState.transientNotice?.title,
                 )
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -558,17 +494,11 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                         ),
                 )
             val retained = retainExpansion(fixture.appState)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(runCatching { controller.prepareChatListDeparture(GROUP_ID) }.isFailure)
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertTrue(fixture.calls.order.isEmpty())
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
-            } finally {
-                controller.onCleared()
+                assertEquals(retained, fixture.expansion(GROUP_ID))
             }
         }
 
@@ -577,16 +507,13 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun soleMemberDepartureForgetsProtocolState() =
         runBlocking {
             val fixture = fixture(soleMember = true, groupRecord = group().copy(admins = listOf(ACCOUNT_ID)))
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("forget"), fixture.calls.order)
                 assertEquals(0, fixture.calls.leave.get())
                 assertEquals(0, fixture.calls.delete.get())
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
                 assertTrue(controller.items.isEmpty())
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -595,15 +522,12 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun soleAdminOfSharedGroupCannotLeaveAndDelete() =
         runBlocking {
             val fixture = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID)))
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertTrue(fixture.calls.order.isEmpty())
                 assertEquals(0, fixture.calls.leave.get())
                 assertEquals(0, fixture.calls.delete.get())
                 assertFalse(controller.items.isEmpty())
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -623,13 +547,10 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun failedAuthoritativeRosterNeverMutatesEvenWhenCachedMembersExist() =
         runBlocking {
             val fixture = fixture(failRosterRead = true)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertTrue(fixture.calls.order.isEmpty())
                 assertFalse(controller.items.isEmpty())
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -637,12 +558,9 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun administratorWithAnotherAdminDemotesBeforeLeavingAndDeleting() =
         runBlocking {
             val fixture = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID, PEER_ID)))
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("demote", "leave", "delete"), fixture.calls.order)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -650,16 +568,13 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun acceptedHandoverAndDemotionAreNotRepeatedAfterRejectedLeave() =
         runBlocking {
             val fixture = fixture(failLeave = true, groupRecord = group().copy(admins = listOf(ACCOUNT_ID)))
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 val candidate = controller.prepareChatListDeparture(GROUP_ID).single()
                 assertFalse(controller.transferAdminThenDeleteFromChatList(GROUP_ID, candidate))
                 assertEquals(listOf("promote", "demote", "leave"), fixture.calls.order)
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("promote", "demote", "leave", "leave"), fixture.calls.order)
                 assertEquals(0, fixture.calls.delete.get())
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -667,13 +582,10 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun staleAdministratorSuccessorCannotBeGrantedOrDeleted() =
         runBlocking {
             val fixture = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID)))
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 val stale = AppGroupMemberRecordFfi(memberIdHex = "departed-member", account = null, local = false)
                 assertFalse(controller.transferAdminThenDeleteFromChatList(GROUP_ID, stale))
                 assertTrue(fixture.calls.order.isEmpty())
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -681,13 +593,10 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun missingProjectionStillLeavesJoinedNativeGroupBeforeDeleting() =
         runBlocking {
             val fixture = fixture(missingProjection = MissingProjection.JOINED)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(controller.prepareChatListDeparture(GROUP_ID).isEmpty())
                 assertTrue(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("leave", "delete"), fixture.calls.order)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -699,15 +608,12 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                     missingProjection = MissingProjection.JOINED,
                     groupRecord = group().copy(admins = listOf(ACCOUNT_ID)),
                 )
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 val candidate = controller.prepareChatListDeparture(GROUP_ID).single()
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertTrue(fixture.calls.order.isEmpty())
                 assertTrue(controller.transferAdminThenDeleteFromChatList(GROUP_ID, candidate))
                 assertEquals(listOf("promote", "demote", "leave", "delete"), fixture.calls.order)
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -715,13 +621,10 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun missingProjectionWithUnavailableRosterPreservesHistory() =
         runBlocking {
             val fixture = fixture(missingProjection = MissingProjection.JOINED, failRosterRead = true)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(runCatching { controller.prepareChatListDeparture(GROUP_ID) }.isFailure)
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertTrue(fixture.calls.order.isEmpty())
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -729,8 +632,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun exactNativeAbsenceAllowsCleanupWithoutRepeatedLeave() =
         runBlocking {
             val fixture = fixture(missingProjection = MissingProjection.UNKNOWN_GROUP)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(controller.prepareChatListDeparture(GROUP_ID).isEmpty())
                 assertTrue(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 // Exact native absence retires the projection without replaying a destructive command.
@@ -738,8 +640,6 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
                 assertTrue(controller.items.isEmpty())
                 assertFalse(fixture.appState.localGroupDeleteCleanupJournal.hasPending())
-            } finally {
-                controller.onCleared()
             }
         }
 
@@ -747,13 +647,10 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
     fun unknownGroupForAnotherTargetNeverAuthorizesDeletion() =
         runBlocking {
             val fixture = fixture(missingProjection = MissingProjection.WRONG_GROUP)
-            val controller = fixture.seededChatsController()
-            try {
+            fixture.withChats { controller ->
                 assertTrue(runCatching { controller.prepareChatListDeparture(GROUP_ID) }.isFailure)
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertTrue(fixture.calls.order.isEmpty())
-            } finally {
-                controller.onCleared()
             }
         }
 }

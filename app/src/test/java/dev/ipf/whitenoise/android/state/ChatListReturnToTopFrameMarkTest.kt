@@ -45,7 +45,6 @@ class ChatListReturnToTopFrameMarkTest {
             subscriptions.first.beforeCommand = { throw MarmotKitException.ChatWindowStale() }
             subscriptions.first.emitRows(listOf(group, pinned))
             awaitWithoutAdvancingTime { windows.frame().revision > before }
-
             var mark: ChatListFrameMark? = null
             val command = bindScope.launch { mark = controller.returnChatListToTopFrame(ChatListViewFfi.CHATS) }
             awaitWithoutAdvancingTime { command.isCompleted }
@@ -53,7 +52,6 @@ class ChatListReturnToTopFrameMarkTest {
             assertTrue(live.windows === windows)
             assertEquals(windows.frame().revision, live.revision)
             assertFalse("the debounced frame is not presented yet", controller.chatListFramePresented(live))
-
             awaitChatListCondition { controller.chatListFramePresented(live) }
         } finally {
             controller.onCleared()
@@ -86,7 +84,6 @@ class ChatListReturnToTopFrameMarkTest {
                 "nothing is presented while the list is hidden",
                 controller.chatListFramePresented(ChatListFrameMark(windows, current)),
             )
-
             controller.setChatListVisible(true)
             awaitChatListCondition {
                 controller.items.size == 2 &&
@@ -103,7 +100,6 @@ class ChatListReturnToTopFrameMarkTest {
                 "the frame shown is presented but not superseded, so a stale retry must wait",
                 controller.chatListFrameSuperseded(ChatListFrameMark(windows, shown)),
             )
-
             subscriptions.first.close()
             awaitChatListCondition { controller.chatListWindows.let { it != null && it !== windows } }
             assertTrue(

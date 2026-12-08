@@ -11,7 +11,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptPhase
@@ -53,12 +52,10 @@ class ConversationVisibleReadObserverTest {
             departing.storeResult("recording", complete)
             departing.setShown("message", true)
             other.storeResult("recording", complete)
-
             val pending = row.copy(selfMembership = SelfMembershipFfi.LEFT, leaveRequestPending = true)
             state.publishConversationChatListRow(account, pending)
             assertEquals(complete, departing.result("recording"))
             assertTrue(departing.shown("message"))
-
             val removed = row.copy(selfMembership = SelfMembershipFfi.REMOVED)
             state.publishConversationChatListRow(account, removed)
             departing.storeResult("recording", complete)
@@ -66,11 +63,9 @@ class ConversationVisibleReadObserverTest {
             assertNull(newScope.result("recording"))
             assertFalse(newScope.shown("message"))
             assertEquals(complete, other.result("recording"))
-
             val afterDeparture = cache.groupEpoch(account, row.groupIdHex)
             state.publishConversationChatListRow(account, removed)
             assertEquals(afterDeparture, cache.groupEpoch(account, row.groupIdHex))
-
             state.publishConversationChatListRow(account, row.copy(selfMembership = SelfMembershipFfi.MEMBER))
             state.publishConversationChatListRow(account, removed)
             assertEquals(afterDeparture + 1, cache.groupEpoch(account, row.groupIdHex))
@@ -208,12 +203,9 @@ class ConversationVisibleReadObserverTest {
         val fixture = fixture(row)
         runBlocking { fixture.bootstrap() }
         val state = fixture.appState
-        val first =
-            observerSubscription()
-        val second =
-            observerSubscription()
-        val scripted =
-            ScriptedConversationLiveSubscriptions(listOf(first, second), conversationTimelineTestGroup())
+        val first = observerSubscription()
+        val second = observerSubscription()
+        val scripted = ScriptedConversationLiveSubscriptions(listOf(first, second), conversationTimelineTestGroup())
         state.liveSubscriptionOverrides.conversation = scripted.subscriptions
         val controller = controller(state, row)
         awaitTimeline(controller, first)
@@ -280,7 +272,6 @@ class ConversationVisibleReadObserverTest {
             awaitReads(fixture, controller, 1)
             awaitAnchor(controller, subscription)
             assertEquals(listOf(ConversationTimelineTestIds.MESSAGE_B), subscription.anchorReports)
-
             composeRule.runOnIdle { state.clearActiveConversation() }
             composeRule.waitForIdle()
             composeRule.runOnIdle {
@@ -291,7 +282,6 @@ class ConversationVisibleReadObserverTest {
             assertEquals(1, fixture.markReadCalls.get())
             activate(state, row.groupIdHex)
             awaitReads(fixture, controller, 2)
-
             composeRule.runOnIdle {
                 state.setAppInForeground(false)
                 controller.applyAuthoritativeChatListRow(ConversationTimelineTestIds.ACCOUNT_REF, row)
@@ -332,7 +322,6 @@ class ConversationVisibleReadObserverTest {
             composeRule.waitForIdle()
             advanceAndroidWork()
             assertEquals(0, fixture.markReadCalls.get())
-
             composeRule.runOnIdle { state.holdConversationReads(false) }
             awaitReads(fixture, controller, 1)
         } finally {
@@ -371,8 +360,7 @@ class ConversationVisibleReadObserverTest {
 
     /** Supplies a real controller subscription path with one retained native timeline record. */
     private fun installTimeline(state: WhiteNoiseAppState): ScriptedConversationTimelineSubscription {
-        val subscription =
-            observerSubscription()
+        val subscription = observerSubscription()
         val scripted =
             ScriptedConversationLiveSubscriptions(
                 timelineScripts = listOf(subscription),
@@ -483,14 +471,9 @@ class ConversationVisibleReadObserverTest {
 
     /** Builds the running local account used by both the native fixture and controller ownership checks. */
     private fun account() =
-        AccountSummaryFfi(
+        StateRecords.accountSummary(
             label = ConversationTimelineTestIds.ACCOUNT_REF,
             accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
         )
 
     private class ReadLifecycleOwner : LifecycleOwner {

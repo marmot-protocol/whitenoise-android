@@ -2,23 +2,12 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaFileUploadRequestFfi
@@ -33,7 +22,6 @@ import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
@@ -121,18 +109,7 @@ internal fun mediaSendReconciliationAppState() =
         context = ApplicationProvider.getApplicationContext(),
         draftStore = DraftStore(TestDraftPersistence()),
         accountIdHexResolver = { ACCOUNT_ID },
-        accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = ACCOUNT_REF,
-                    accountIdHex = ACCOUNT_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+        accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
         activeAccountRef = ACCOUNT_REF,
     )
 
@@ -231,53 +208,29 @@ internal object ConversationMediaSendFixtures {
         message: TimelineMessageRecordFfi,
     ) {
         controller.testApplyLiveTimelineChanges(
-            listOf(
-                TimelineMessageChangeFfi.Upsert(
-                    trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE,
-                    message = message,
-                ),
-            ),
+            listOf(TimelineMessageChangeFfi.Upsert(trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE, message = message)),
         )
     }
 
     /** Returns a native upload result referencing one validated synthetic attachment. */
     fun uploadResult(reference: MediaAttachmentReferenceFfi) =
         MediaUploadResultFfi(
-            attachments =
-                listOf(
-                    MediaUploadAttachmentResultFfi(
-                        reference = reference,
-                        encryptedSizeBytes = 4uL,
-                    ),
-                ),
-            sent =
-                SendSummaryFfi(
-                    published = 1u,
-                    messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                    acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-                    maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                ),
+            attachments = listOf(MediaUploadAttachmentResultFfi(reference = reference, encryptedSizeBytes = 4uL)),
+            sent = StateRecords.sendSummary(messageIds = listOf(CONFIRMED_MESSAGE_ID)),
         )
 
     /** Represents durable acceptance without waiting for relay publication. */
     fun acceptedPendingSummary() =
-        SendSummaryFfi(
+        StateRecords.sendSummary(
             published = 0u,
             messageIds = listOf(CONFIRMED_MESSAGE_ID),
             acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
         )
 
     /** Pins one immutable encrypted-media identity independent of its optimistic message ID. */
     fun mediaReference() =
         MediaAttachmentReferenceFfi(
-            locators =
-                listOf(
-                    MediaLocatorFfi(
-                        kind = "blossom-v1",
-                        value = "https://blossom.example/photo.jpg",
-                    ),
-                ),
+            locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://blossom.example/photo.jpg")),
             ciphertextSha256 = "a".repeat(64),
             plaintextSha256 = "b".repeat(64),
             nonceHex = "c".repeat(24),
@@ -296,54 +249,23 @@ internal object ConversationMediaSendFixtures {
     fun projectedMediaMessage(
         recordedAt: ULong,
         reference: MediaAttachmentReferenceFfi,
-    ) = TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
-        clientToken = null,
+    ) = StateRecords.timelineRecord(
         messageIdHex = CONFIRMED_MESSAGE_ID,
         sourceMessageIdHex = "d4".repeat(32),
-        direction = "sent",
         groupIdHex = GROUP_ID,
         sender = ACCOUNT_ID,
-        plaintext = "hello",
         contentTokens = emptyMarkdownDocument(),
-        kind = 9uL,
         tags = listOf(mediaImetaTag()),
         timelineAt = recordedAt,
         receivedAt = recordedAt,
-        replyToMessageIdHex = null,
-        replyPreview = null,
-        mediaJson = null,
         media = MessageAttachments.acceptedOutcomes(listOf(reference)),
-        thread = null,
-        poll = null,
-        groupSystem = null,
-        hasReports = false,
-        edit = null,
         reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
-        invalidationStatus = null,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        sticker = null,
-        importedFrom = null,
-        recipientConfirmed = false,
-        historyImportProvenance = null,
     )
 
     /** Provides authoritative self-membership for send-admission guards. */
     fun memberSnapshot() =
         GroupMemberSnapshot(
-            listOf(
-                AppGroupMemberRecordFfi(
-                    memberIdHex = ACCOUNT_ID,
-                    account = ACCOUNT_REF,
-                    local = true,
-                ),
-            ),
+            listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true)),
         )
 
     /** Returns the native roster used to admit this account to media mutations. */
@@ -371,115 +293,38 @@ internal object ConversationMediaSendFixtures {
 
     /** Provides a stable group generation for accepted sends and canonical replacement. */
     fun group() =
-        AppGroupRecordFfi(
+        StateRecords.groupRecord(
             groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Retry group",
-            description = "",
             admins = listOf(ACCOUNT_ID),
             relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "04".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia = encryptedMediaComponent(),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
 
     /** Matches the existing encrypted-media capability expected by the upload path. */
-    fun encryptedMediaComponent() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.example",
-                    ),
-                ),
-        )
+    fun encryptedMediaComponent() = StateRecords.encryptedMedia()
 
     /** Supplies the pre-send authoritative row for optimistic chat-list reconciliation. */
     fun chatListRow() =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        StateRecords.chatListRow(
             groupIdHex = GROUP_ID,
-            archived = false,
-            pendingConfirmation = false,
             title = "Retry group",
             groupName = "Retry group",
-            avatarUrl = null,
-            avatar = null,
             lastMessage =
-                ChatListMessagePreviewFfi(
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
+                StateRecords.chatListPreview(
                     messageIdHex = "d4".repeat(32),
                     sender = ACCOUNT_ID,
-                    senderDisplayName = null,
                     plaintext = "before send",
                     contentTokens = emptyMarkdownDocument(),
-                    kind = 9uL,
-                    timelineAt = 10uL,
-                    deleted = false,
-                    deletionSource = DeletionSourceFfi.UNKNOWN,
-                    attachmentKind = null,
-                    attachmentCount = 0u,
-                    groupSystem = null,
-                    deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-                    sticker = null,
                 ),
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
-            conversationCreatedAt = 0uL,
             activitySortAt = 10uL,
             updatedAt = 10uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
-            conversationKind = ChatConversationKindFfi.UNKNOWN,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     /** Keeps media fixtures independent of asynchronous Markdown hydration. */
-    fun emptyMarkdownDocument() =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = emptyList(),
-            blankLinesBefore = ByteArray(0),
-        )
+    fun emptyMarkdownDocument() = StateRecords.markdown()
 
     class TestDraftPersistence : DraftPersistence {
         override fun read(): Map<String, String> = emptyMap()
@@ -574,7 +419,6 @@ internal object ConversationMediaSendFixtures {
                 mediaImetaTagsBuilder = { _, _, _ -> listOf(mediaImetaTag()) },
                 markdownParser = { emptyMarkdownDocument() },
             )
-
         controller.retryMembers()
         assertEquals(true, controller.canSendMessages)
         val seeded =
@@ -587,7 +431,6 @@ internal object ConversationMediaSendFixtures {
             )
         val pending = controller.timeline.single().record
         assertEquals(replyTarget, MessageProjector.replyTargetMessageId(pending))
-
         if (cancelBeforeUpload) {
             assertTrue(controller.deleteMessage(pending, presentFailure = false))
             controller.uploadQueued(seeded)
@@ -595,9 +438,7 @@ internal object ConversationMediaSendFixtures {
             assertEquals(emptyList<TimelineMessage>(), controller.timeline)
             return@runTest
         }
-
         controller.uploadQueued(seeded)
-
         assertEquals(1, calls.count { it == "uploadMediaWithClientToken" })
         assertFalse(calls.contains("sendMediaAttachments"))
         assertEquals(replyTarget != null, calls.contains("sendMessageDraftWithClientToken"))

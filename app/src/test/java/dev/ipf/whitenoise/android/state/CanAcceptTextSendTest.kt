@@ -22,35 +22,18 @@ import org.junit.Test
 class CanAcceptTextSendTest {
     @Test
     fun acceptsKnownSeededMemberBeforeLiveRosterHydrates() {
-        assertTrue(
-            acceptsText(
-                membersVerified = false,
-                isSelfMember = false,
-                seededSelfMember = true,
-            ),
-        )
+        assertTrue(acceptsText(membersVerified = false, isSelfMember = false, seededSelfMember = true))
     }
 
     @Test
     fun rejectsWhenCurrentMembershipRemovedDespitePositiveSeed() {
-        assertFalse(
-            acceptsText(
-                membersVerified = true,
-                isSelfMember = false,
-                seededSelfMember = true,
-            ),
-        )
+        assertFalse(acceptsText(membersVerified = true, isSelfMember = false, seededSelfMember = true))
     }
 
     @Test
     fun rejectsAfterLocalSelfLeaveDespitePositiveSeed() {
         assertFalse(
-            acceptsText(
-                membersVerified = false,
-                isSelfMember = false,
-                seededSelfMember = true,
-                selfLeft = true,
-            ),
+            acceptsText(membersVerified = false, isSelfMember = false, seededSelfMember = true, selfLeft = true),
         )
     }
 
@@ -73,13 +56,7 @@ class CanAcceptTextSendTest {
 
     @Test
     fun rejectsWhenMembershipIsUnknown() {
-        assertFalse(
-            acceptsText(
-                membersVerified = false,
-                isSelfMember = false,
-                seededSelfMember = false,
-            ),
-        )
+        assertFalse(acceptsText(membersVerified = false, isSelfMember = false, seededSelfMember = false))
     }
 
     @Test
@@ -89,10 +66,7 @@ class CanAcceptTextSendTest {
 
     @Test
     fun rejectsDisbandingAndDisbandedGroups() {
-        listOf(
-            true to false,
-            false to true,
-        ).forEach { (disbanding, disbanded) ->
+        listOf(true to false, false to true).forEach { (disbanding, disbanded) ->
             assertFalse(
                 acceptsText(
                     membersVerified = false,

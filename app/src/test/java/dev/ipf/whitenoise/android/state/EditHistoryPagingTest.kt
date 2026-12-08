@@ -22,13 +22,11 @@ class EditHistoryPagingTest {
                     "v5" to page(listOf("v3", "v4"), hasMoreBefore = true),
                     "v3" to page(listOf("v1", "v2"), hasMoreBefore = false),
                 )
-
             val history =
                 collectEditHistory { before ->
                     cursors += before?.messageIdHex
                     pages.getValue(before?.messageIdHex)
                 }
-
             assertEquals(listOf(null, "v5", "v3"), cursors)
             assertEquals(listOf("v1", "v2", "v3", "v4", "v5", "v6"), history.map { it.messageIdHex })
         }
@@ -43,7 +41,6 @@ class EditHistoryPagingTest {
                     reads += 1
                     page(listOf("v1"), hasMoreBefore = false)
                 }
-
             assertEquals(1, reads)
             assertEquals(listOf("v1"), history.map { it.messageIdHex })
         }
@@ -58,7 +55,6 @@ class EditHistoryPagingTest {
                     reads += 1
                     page(listOf("v$reads"), hasMoreBefore = true)
                 }
-
             assertEquals(EDIT_HISTORY_MAX_PAGES, reads)
             assertEquals(EDIT_HISTORY_MAX_PAGES, history.size)
         }

@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListAnchorOutcomeFfi
 import dev.ipf.marmotkit.ChatListPageDirectionFfi
@@ -52,10 +51,7 @@ internal fun awaitChatListCondition(condition: () -> Boolean) {
 
 /** Builds a numeric-only diagnostics collector without enabling logcat output. */
 internal fun testRecoveryDiagnostics(): NotificationNetworkRecoveryDiagnostics =
-    NotificationNetworkRecoveryDiagnostics(
-        traceFactory = { null },
-        traceRecorder = { _, _, _, _, _, _, _ -> },
-    )
+    NotificationNetworkRecoveryDiagnostics(traceFactory = { null }, traceRecorder = { _, _, _, _, _, _, _ -> })
 
 /** Builds an app state whose live chat-list sources are fully controlled by this test. */
 internal fun chatListTestAppState(
@@ -86,14 +82,9 @@ internal fun chatListTestAppState(
         accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
         accounts =
             listOf(
-                AccountSummaryFfi(
+                StateRecords.accountSummary(
                     label = ConversationTimelineTestIds.ACCOUNT_REF,
                     accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
                 ),
             ),
         activeAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
@@ -256,7 +247,6 @@ internal object ChatListReconnectFixtures {
         private val pinnedId = pinned.groupIdHex
         private val otherWindows = CopyOnWriteArrayList<TerminatingChatListSubscription>()
         private val groupStreams = CopyOnWriteArrayList<ScriptedChatsSubscription>()
-
         val liveSubscriptions =
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, view ->

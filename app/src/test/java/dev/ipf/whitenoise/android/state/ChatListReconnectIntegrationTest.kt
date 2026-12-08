@@ -65,7 +65,6 @@ class ChatListReconnectIntegrationTest {
                     trigger = ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE,
                 ),
             )
-
             awaitChatListCondition {
                 controller.items
                     .singleOrNull()
@@ -106,26 +105,17 @@ class ChatListReconnectIntegrationTest {
         val subscriptions = DroppedChatSubscriptions(pinned, group)
         val appState = chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions)
         val controller = testChatsController(appState)
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+        runBound(controller, subscriptions::closeAll) {
             awaitChatListCondition {
                 subscriptions.first.nextUpdateStarted.isCompleted && controller.items.size == 2
             }
             subscriptions.first.emitRows(listOf(group))
-
             awaitChatListCondition { subscriptions.first.closed }
             assertEquals(setOf(pinned.groupIdHex, group.groupIdHex), controller.items.map { it.id }.toSet())
-
             controller.retryLoad()
             awaitChatListCondition { subscriptions.second.nextUpdateStarted.isCompleted }
             assertEquals(setOf(pinned.groupIdHex, group.groupIdHex), controller.items.map { it.id }.toSet())
             assertEquals(2, subscriptions.activeOpenCount.get())
-        } finally {
-            controller.onCleared()
-            subscriptions.closeAll()
-            bindScope.cancel()
-            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -137,9 +127,7 @@ class ChatListReconnectIntegrationTest {
         val subscriptions = DroppedChatSubscriptions(pinned, group)
         val controller =
             testChatsController(chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions))
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+        runBound(controller, subscriptions::closeAll) {
             awaitChatListCondition { subscriptions.first.nextUpdateStarted.isCompleted && controller.items.size == 2 }
             val anchor = ChatListAnchorOutcomeFfi.Retained(group.groupIdHex, 1u)
             subscriptions.first.emitRows(listOf(pinned, group), anchor)
@@ -151,7 +139,6 @@ class ChatListReconnectIntegrationTest {
             awaitChatListCondition {
                 subscriptions.first.closed || controller.chatRows.map { it.groupIdHex } == listOf(group.groupIdHex)
             }
-
             controller.setChatListVisible(true)
             assertEquals(
                 "return must retain the known active chat while its window is recovered",
@@ -162,11 +149,6 @@ class ChatListReconnectIntegrationTest {
             controller.retryLoad()
             awaitChatListCondition { subscriptions.second.nextUpdateStarted.isCompleted }
             assertEquals(setOf(pinned.groupIdHex, group.groupIdHex), controller.items.map { it.id }.toSet())
-        } finally {
-            controller.onCleared()
-            subscriptions.closeAll()
-            bindScope.cancel()
-            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -184,20 +166,13 @@ class ChatListReconnectIntegrationTest {
         val subscriptions = DroppedChatSubscriptions(pinned, group)
         val controller =
             testChatsController(chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions))
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+        runBound(controller, subscriptions::closeAll) {
             awaitChatListCondition { subscriptions.first.nextUpdateStarted.isCompleted && controller.items.size == 2 }
             subscriptions.beforeKeyedLookup = { controller.chatListWindows?.close() }
             subscriptions.pinnedProjection = null
             subscriptions.first.emitRows(listOf(group))
             awaitChatListCondition { subscriptions.first.closed }
             assertEquals(setOf(pinned.groupIdHex, group.groupIdHex), controller.items.map { it.id }.toSet())
-        } finally {
-            controller.onCleared()
-            subscriptions.closeAll()
-            bindScope.cancel()
-            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -221,9 +196,7 @@ class ChatListReconnectIntegrationTest {
         }
         val controller =
             testChatsController(chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions))
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+        runBound(controller, subscriptions::closeAll, release = release) {
             awaitChatListCondition { subscriptions.first.nextUpdateStarted.isCompleted && controller.items.size == 2 }
             subscriptions.first.emitRows(listOf(group))
             awaitChatListCondition { entered.isCompleted }
@@ -236,12 +209,6 @@ class ChatListReconnectIntegrationTest {
                 setOf(group.groupIdHex, archived.groupIdHex),
                 controller.chatRows.map { it.groupIdHex }.toSet(),
             )
-        } finally {
-            release.complete(Unit)
-            controller.onCleared()
-            subscriptions.closeAll()
-            bindScope.cancel()
-            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -259,9 +226,7 @@ class ChatListReconnectIntegrationTest {
         }
         val controller =
             testChatsController(chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions))
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+        runBound(controller, subscriptions::closeAll, release = release) { bindScope ->
             awaitChatListCondition { subscriptions.first.nextUpdateStarted.isCompleted && controller.items.size == 2 }
             subscriptions.groupProjection = null
             subscriptions.second.commandRows = listOf(pinned, group)
@@ -276,12 +241,6 @@ class ChatListReconnectIntegrationTest {
             awaitChatListCondition { subscriptions.second.nextUpdateStarted.isCompleted }
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(setOf(pinned.groupIdHex, group.groupIdHex), controller.chatRows.map { it.groupIdHex }.toSet())
-        } finally {
-            release.complete(Unit)
-            controller.onCleared()
-            subscriptions.closeAll()
-            bindScope.cancel()
-            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -357,7 +316,6 @@ class ChatListReconnectIntegrationTest {
             awaitChatListCondition { teardown.isCompleted }
             assertFalse(subscriptions.first.closed)
             assertTrue(oldCommand.isActive)
-
             bindScope.launch { controller.bind("replacement-account") }
             awaitChatListCondition {
                 subscriptions.second.nextUpdateStarted.isCompleted &&
@@ -368,7 +326,6 @@ class ChatListReconnectIntegrationTest {
             assertFalse(oldCommand.isCancelled)
             assertEquals("replacement-account", controller.boundAccountRef)
             assertEquals(listOf(replacementRow.groupIdHex), controller.items.map { it.id })
-
             subscriptions.second.commandRows = listOf(replacementRow, freshRow)
             bindScope.launch { controller.returnChatListToTop() }
             awaitChatListCondition { controller.items.size == 2 }
@@ -405,21 +362,13 @@ class ChatListReconnectIntegrationTest {
             subscriptions.pinnedProjection = authoritative
             val appState = chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions)
             val controller = testChatsController(appState)
-            val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-            bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-            try {
+            runBound(controller, subscriptions::closeAll) {
                 awaitChatListCondition {
                     subscriptions.first.nextUpdateStarted.isCompleted && controller.items.size == 2
                 }
                 subscriptions.first.emitRows(listOf(group))
-
                 awaitChatListCondition { controller.items.map { it.id } == listOf(group.groupIdHex) }
                 assertEquals(1, subscriptions.activeOpenCount.get())
-            } finally {
-                controller.onCleared()
-                subscriptions.closeAll()
-                bindScope.cancel()
-                shadowOf(Looper.getMainLooper()).idle()
             }
         }
     }
@@ -433,12 +382,9 @@ class ChatListReconnectIntegrationTest {
             fixture.chats.publishTestRow(fixture.directRow, ChatListUpdateTriggerFfi.SNAPSHOT_REFRESH)
             assertTrue(fixture.conversation.isDm)
             val replay = advanceThroughNewerGroupRow(fixture)
-
             assertFalse(fixture.conversation.isDm)
             assertEquals(ChatConversationKindFfi.GROUP, fixture.conversation.latestChatListRow?.conversationKind)
-
             fixture.chats.publishTestRow(replay.staleRow, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
-
             assertFalse(fixture.conversation.isDm)
             assertEquals(ChatConversationKindFfi.GROUP, fixture.conversation.latestChatListRow?.conversationKind)
             assertEquals(
@@ -565,37 +511,27 @@ class ChatListReconnectIntegrationTest {
                 marmotAccessObserver = { marmotCalls.incrementAndGet() },
             )
         val controller = testChatsController(appState)
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+        runBound(controller, subscriptions::closeAll) {
             awaitChatListCondition {
                 subscriptions.hasStarted(0) && marmotCalls.get() == EXPECTED_BIND_MARMOT_CALLS
             }
             val initialAttempt = controller.connectionState.sessionAttemptId
             subscriptions.terminate(0)
             controller.retryLoad()
-
             awaitChatListCondition { subscriptions.hasStarted(1) }
             assertTrue(controller.connectionState.sessionAttemptId > initialAttempt)
             val secondAttempt = controller.connectionState.sessionAttemptId
             subscriptions.terminateChats(1)
             controller.retryLoad()
-
             awaitChatListCondition { subscriptions.hasStarted(2) }
             assertTrue(controller.connectionState.sessionAttemptId > secondAttempt)
             assertEquals(ConversationTimelineTestIds.ACCOUNT_REF, controller.connectionState.accountRef)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
-
             assertEquals(
                 "stream reopening must not repeat full catch-up",
                 EXPECTED_BIND_MARMOT_CALLS,
                 marmotCalls.get(),
             )
-        } finally {
-            controller.onCleared()
-            subscriptions.closeAll()
-            bindScope.cancel()
-            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -630,30 +566,17 @@ class ChatListReconnectIntegrationTest {
                 memberSnapshotRetryDelay = { Long.MAX_VALUE },
                 memberSnapshotLoader = { _, _ -> emptyList() },
             )
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+        runBound(controller, subscriptions::closeAll) {
             awaitChatListCondition {
                 subscriptions.openAttempts.get() == 1 && marmotCalls.get() == EXPECTED_BIND_MARMOT_CALLS
             }
             controller.retryLoad()
-
             awaitChatListCondition {
                 subscriptions.hasStableStreamStarted() &&
                     controller.connectionState.phase == ChatListConnectionPhase.Idle
             }
-
-            assertEquals(
-                "the reopen must observe the original catch-up",
-                EXPECTED_BIND_MARMOT_CALLS,
-                marmotCalls.get(),
-            )
+            assertEquals("the reopen must observe the original catch-up", EXPECTED_BIND_MARMOT_CALLS, marmotCalls.get())
             assertEquals(2, subscriptions.openAttempts.get())
-        } finally {
-            controller.onCleared()
-            subscriptions.closeAll()
-            bindScope.cancel()
-            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -686,12 +609,8 @@ class SmartFolderWindowResetTest {
         val archived = newest.copy(groupIdHex = "cc".repeat(32), archived = true)
         val subscriptions = DroppedChatSubscriptions(older, newest)
         val controller =
-            testChatsController(
-                chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions),
-            )
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+            testChatsController(chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions))
+        runBound(controller, subscriptions::closeAll) { bindScope ->
             awaitChatListCondition { subscriptions.first.nextUpdateStarted.isCompleted && controller.items.size == 2 }
             subscriptions.groupProjection = null
             subscriptions.first.emitRows(listOf(older))
@@ -706,11 +625,26 @@ class SmartFolderWindowResetTest {
                     controller.items.map { it.id } == listOf(newest.groupIdHex) &&
                     controller.archivedItems.map { it.id } == listOf(archived.groupIdHex)
             }
-        } finally {
-            controller.onCleared()
-            subscriptions.closeAll()
-            bindScope.cancel()
-            shadowOf(Looper.getMainLooper()).idle()
         }
+    }
+}
+
+/** Binds [controller] to the test account, runs [block], then releases, clears and closes everything. */
+private fun runBound(
+    controller: ChatsController,
+    close: () -> Unit,
+    release: CompletableDeferred<Unit>? = null,
+    block: (bindScope: CoroutineScope) -> Unit,
+) {
+    val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
+    try {
+        block(bindScope)
+    } finally {
+        release?.complete(Unit)
+        controller.onCleared()
+        close()
+        bindScope.cancel()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 }

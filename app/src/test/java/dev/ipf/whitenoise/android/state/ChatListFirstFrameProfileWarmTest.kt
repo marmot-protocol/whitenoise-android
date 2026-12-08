@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -48,9 +47,7 @@ class ChatListFirstFrameProfileWarmTest {
                     },
                     profileRefreshRequest = {},
                 )
-
             appState.warmProfilePresentationsBlocking(listOf(PEER_ID, FALLBACK_PEER_ID))
-
             assertEquals(0, profileBackedDisplayNameReads.get())
             assertEquals(1, fallbackDisplayNameReads.get())
             assertEquals(PEER_NAME, appState.chatMemberTitleCached(PEER_ID))
@@ -73,14 +70,11 @@ class ChatListFirstFrameProfileWarmTest {
                     profileDisplayNameReader = { PEER_NAME },
                     profileRefreshRequest = { relayRefreshRequests += 1 },
                 )
-
             val warm = async { appState.warmProfilePresentationsBlocking(listOf(PEER_ID)) }
             readStarted.await()
-
             assertFalse("the first-frame boundary must await the local profile read", warm.isCompleted)
             releaseRead.complete(Unit)
             warm.await()
-
             assertEquals(PEER_NAME, appState.chatMemberTitleCached(PEER_ID))
             assertEquals(PEER_AVATAR, appState.avatarUrl(PEER_ID))
             assertEquals("local materialization must not start relay refresh", 0, relayRefreshRequests)
@@ -112,7 +106,6 @@ class ChatListFirstFrameProfileWarmTest {
                         },
                         profileRefreshRequest = { error("relay unavailable") },
                     )
-
                 val profileScope =
                     WhiteNoiseAppState::class.java
                         .getDeclaredField("profileScope")
@@ -123,12 +116,10 @@ class ChatListFirstFrameProfileWarmTest {
                 readStarted.await()
                 val warm = async { appState.warmProfilePresentationsBlocking(listOf(PEER_ID)) }
                 runCurrent()
-
                 assertFalse("the warm must await the shared local read", warm.isCompleted)
                 assertEquals("the lazy and blocking paths must not duplicate userProfile", 1, profileReads)
                 releaseRead.complete(Unit)
                 warm.await()
-
                 assertEquals(1, profileReads)
                 assertEquals("a persisted profile must not trigger a redundant displayName read", 0, displayNameReads)
                 assertEquals(PEER_NAME, appState.chatMemberTitleCached(PEER_ID))
@@ -161,16 +152,7 @@ class ChatListFirstFrameProfileWarmTest {
     }
 
     /** Builds the running local-signing active account summary. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_ID,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)
 
     private fun peerProfile() =
         UserProfileMetadataFfi(

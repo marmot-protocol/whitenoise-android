@@ -41,7 +41,6 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             listAccountsFailure = IllegalStateException("synthetic read failure")
             val state = appState()
             markReady(state)
-
             assertEquals(SignOutCompletion.AccountCleanupIncomplete, state.signOutActiveAccount())
             assertEquals(accountRef, state.activeAccountRef)
             assertEquals(AppPhase.Ready, state.phase)
@@ -60,7 +59,6 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             additionalAccounts =
                 listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             val state = appState(profileReader = { null })
-
             assertEquals(SignOutCompletion.RelayCleanupIncomplete, state.signOutActiveAccount())
             assertEquals(otherAccountRef, state.activeAccountRef)
             assertEquals(AppPhase.Ready, state.phase)
@@ -79,11 +77,9 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
                 .edit()
                 .putString("active_account", accountRef)
                 .commit()
-
             dev.ipf.whitenoise.android.ui.settings
                 .signOutActiveAccount(state, deleteKeyPackages = true)
             awaitUiSignOut(state)
-
             assertEquals(AppText.Resource(R.string.toast_couldnt_sign_out), state.toast?.title)
             assertNull(state.transientNotice)
             assertEquals(accountRef, state.activeAccountRef)
@@ -105,11 +101,9 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             persistSignedOutBeforePartialFailure = true
             val state = appState()
             markReady(state)
-
             dev.ipf.whitenoise.android.ui.settings
                 .signOutActiveAccount(state, deleteKeyPackages = true)
             awaitUiSignOut(state)
-
             assertEquals(AppText.Resource(R.string.toast_signed_out_relay_cleanup_incomplete), state.toast?.title)
             assertNull(state.activeAccountRef)
             assertEquals(AppPhase.Onboarding, state.phase)
@@ -128,11 +122,9 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             persistSignedOutBeforePartialFailure = true
             val state = appState()
             markReady(state)
-
             dev.ipf.whitenoise.android.ui.settings
                 .signOutActiveAccount(state, deleteKeyPackages = true)
             awaitUiSignOut(state)
-
             assertEquals(AppText.Resource(R.string.toast_signed_out_local_cleanup_incomplete), state.toast?.title)
             assertNull(state.activeAccountRef)
             assertEquals(AppPhase.Onboarding, state.phase)
@@ -167,18 +159,13 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             quarantinedGroupsReply = {
                 if (quarantinedAttempts.incrementAndGet() == 1) error("transient quarantinedGroups lock")
                 listOf(
-                    AppQuarantinedGroupFfi(
-                        quarantinedGroup,
-                        AppGroupHydrationQuarantineReasonFfi.OPEN_MLS_LOAD_FAILED,
-                    ),
+                    AppQuarantinedGroupFfi(quarantinedGroup, AppGroupHydrationQuarantineReasonFfi.OPEN_MLS_LOAD_FAILED),
                 )
             }
             val ownerPrefs = context.getSharedPreferences(CONVERSATION_CHANNEL_OWNERS_PREFS, Context.MODE_PRIVATE)
             ownerPrefs.edit().clear().commit()
             val state = appState()
-
             val captured = checkNotNull(state.captureAccountKnownGroupIds(accountRef))
-
             assertEquals(2, chatAttempts.get())
             assertEquals(2, quarantinedAttempts.get())
             assertTrue(chatGroup in captured)
@@ -206,9 +193,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
                 controller.setChatListVisible(false)
                 controller.applyChatListRow(chatRow(mountedGroup))
                 controller.setChatListVisible(true)
-
                 val captured = checkNotNull(state.captureAccountKnownGroupIds(accountRef))
-
                 assertEquals(3, chatAttempts.get())
                 assertTrue(mountedGroup in captured)
                 assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
@@ -240,11 +225,9 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
                 assertEquals(0, signOutCalls.get())
                 assertEquals(0, nativeDisableCalls.get())
                 assertEquals(accountRef, state.activeAccountRef)
-
                 assertNull(state.signOutAndWipeActiveAccount())
                 assertEquals(0, wipeCalls.get())
                 assertEquals(accountRef, state.activeAccountRef)
-
                 chatListReply = { listOf(chatRow(unmountedGroup)) }
                 quarantinedGroupsReply = { emptyList() }
                 assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
@@ -271,7 +254,6 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
                 val captured = checkNotNull(recoveringState.captureAccountKnownGroupIds(accountRef))
                 assertEquals(3, transientAttempts.get())
                 assertTrue(groupHex in captured)
-
                 ownerPrefs.edit().clear().commit()
                 val persistentAttempts = AtomicInteger(0)
                 val failingState =
@@ -287,7 +269,6 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
                 assertEquals(0, signOutCalls.get())
                 assertEquals(0, nativeDisableCalls.get())
                 assertEquals(accountRef, failingState.activeAccountRef)
-
                 assertNull(failingState.signOutAndWipeActiveAccount())
                 assertEquals(6, persistentAttempts.get())
                 assertEquals(0, wipeCalls.get())

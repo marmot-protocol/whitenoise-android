@@ -3,12 +3,10 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelinePageFfi
@@ -46,10 +44,10 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 @Suppress("LargeClass") // Scenarios share one controller fixture; split by topic from a larger suite.
+@OptIn(ExperimentalCoroutinesApi::class)
 internal class ConversationSendRetryIntegrationTest : ConversationSendRetryIntegrationFixture() {
     /** Native maintenance cannot delay a later send after fresh admission, readmission or committed retry. */
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Suppress("LongMethod") // Admission histories share the held native boundary and exact projection assertions.
     fun durableSendsSkipRecoveryWait() =
         runBlocking {
@@ -95,7 +93,7 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                         }
                     val state = appState(initialMarmotRuntime = AppMarmotRuntime("test", native))
                     val noLines = ByteArray(0)
-                    val ast = MarkdownDocumentFfi(blocks = emptyList(), truncated = false, blankLinesBefore = noLines)
+                    val ast = StateRecords.markdown(blankLinesBefore = noLines)
                     val controller =
                         ConversationController(
                             appState = state,
@@ -166,23 +164,15 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val appState = appState()
             appState.setDraft(GROUP_ID, TextFieldValue("queued safely"))
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        assertEquals(null, appState.draftFor(GROUP_ID))
-                        SendSummaryFfi(
-                            published = 0u,
-                            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    assertEquals(null, appState.draftFor(GROUP_ID))
+                    StateRecords.sendSummary(
+                        published = 0u,
+                        messageIds = listOf(CONFIRMED_MESSAGE_ID),
+                        acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                    )
+                }
             appState.sendConversationText(controller, "queued safely")
-
             assertEquals(null, appState.draftFor(GROUP_ID))
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
         }
@@ -192,64 +182,38 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
         runTest {
             val appState = appState()
             val chatsController =
-                attachedChatsController(
-                    appState = appState,
-                    accountRef = ACCOUNT_REF,
-                    row = chatListRow(),
-                )
+                attachedChatsController(appState = appState, accountRef = ACCOUNT_REF, row = chatListRow())
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        SendSummaryFfi(
-                            published = 0u,
-                            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    StateRecords.sendSummary(
+                        published = 0u,
+                        messageIds = listOf(CONFIRMED_MESSAGE_ID),
+                        acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                    )
+                }
             controller.send("hello")
             chatsController.setChatListVisible(true)
-            val optimisticMessageId =
-                controller.timeline
-                    .single()
-                    .record.messageIdHex
+            val optimisticMessageId = controller.soleTimelineMessageId
             val optimisticPreview =
                 chatsController.items
                     .single()
                     .projection
                     ?.lastMessage
             assertEquals(optimisticMessageId, optimisticPreview?.messageIdHex)
-            assertEquals(
-                ChatListMessageDeliveryStateFfi.PENDING,
-                optimisticPreview?.deliveryState,
-            )
-
+            assertEquals(ChatListMessageDeliveryStateFfi.PENDING, optimisticPreview?.deliveryState)
             chatsController.setChatListVisible(false)
             applyProjection(
                 controller,
-                projectedMessage(
-                    recordedAt = 20uL,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                ),
+                projectedMessage(recordedAt = 20uL, retentionSeconds = null, retentionExpiresAt = null),
             )
             chatsController.setChatListVisible(true)
-
             val confirmedPreview =
                 chatsController.items
                     .single()
                     .projection
                     ?.lastMessage
             assertEquals(CONFIRMED_MESSAGE_ID, confirmedPreview?.messageIdHex)
-            assertEquals(
-                ChatListMessageDeliveryStateFfi.DELIVERED,
-                confirmedPreview?.deliveryState,
-            )
+            assertEquals(ChatListMessageDeliveryStateFfi.DELIVERED, confirmedPreview?.deliveryState)
         }
 
     /** An accepted-pending send settles the projection that arrived before the send returned. */
@@ -268,46 +232,35 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             chatsController.applyChatListRow(chatListRow())
             lateinit var controller: ConversationController
             controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        controller.testApplyLiveTimelineChanges(
-                            listOf(
-                                TimelineMessageChangeFfi.Upsert(
-                                    trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE,
-                                    message =
-                                        projectedMessage(
-                                            recordedAt = 20uL,
-                                            retentionSeconds = null,
-                                            retentionExpiresAt = null,
-                                        ),
-                                ),
+                textController(appState) { _, _, _, _ ->
+                    controller.testApplyLiveTimelineChanges(
+                        listOf(
+                            TimelineMessageChangeFfi.Upsert(
+                                trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE,
+                                message =
+                                    projectedMessage(
+                                        recordedAt = 20uL,
+                                        retentionSeconds = null,
+                                        retentionExpiresAt = null,
+                                    ),
                             ),
-                        )
-                        SendSummaryFfi(
-                            published = 0u,
-                            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
-                    },
-                )
-
+                        ),
+                    )
+                    StateRecords.sendSummary(
+                        published = 0u,
+                        messageIds = listOf(CONFIRMED_MESSAGE_ID),
+                        acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                    )
+                }
             controller.send("hello")
             chatsController.setChatListVisible(true)
-
             val confirmedPreview =
                 chatsController.items
                     .single()
                     .projection
                     ?.lastMessage
             assertEquals(CONFIRMED_MESSAGE_ID, confirmedPreview?.messageIdHex)
-            assertEquals(
-                ChatListMessageDeliveryStateFfi.DELIVERED,
-                confirmedPreview?.deliveryState,
-            )
+            assertEquals(ChatListMessageDeliveryStateFfi.DELIVERED, confirmedPreview?.deliveryState)
         }
 
     @Test
@@ -315,22 +268,15 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
         runTest {
             val appState = appState()
             val chatsController =
-                attachedChatsController(
-                    appState = appState,
-                    accountRef = ACCOUNT_REF,
-                    row = chatListRow(),
-                )
+                attachedChatsController(appState = appState, accountRef = ACCOUNT_REF, row = chatListRow())
             val conversationController = acceptedPendingConversationController(appState)
-
             conversationController.send("hello")
             val sentRow = sentChatListRow()
             val incomingMessageId = "0a".repeat(32)
             val incomingRow = incomingChatListRow(sentRow, incomingMessageId)
-
             chatsController.applyNewLastMessage(incomingRow)
             chatsController.setChatListVisible(true)
             assertIncomingOwnsChatListProjection(chatsController, incomingMessageId)
-
             chatsController.setChatListVisible(false)
             chatsController.applyNewLastMessage(sentRow)
             chatsController.setChatListVisible(true)
@@ -344,21 +290,14 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             lateinit var controller: ConversationController
             var acceptedPresentationId: String? = null
             controller =
-                ConversationController(
-                    appState = appState(),
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        assertEquals(listOf("presentation", "optimistic"), callbacks)
-                        SendSummaryFfi(
-                            published = 0u,
-                            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
-                    },
-                )
-
+                textController(appState()) { _, _, _, _ ->
+                    assertEquals(listOf("presentation", "optimistic"), callbacks)
+                    StateRecords.sendSummary(
+                        published = 0u,
+                        messageIds = listOf(CONFIRMED_MESSAGE_ID),
+                        acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                    )
+                }
             controller.send(
                 text = "hello",
                 onPresentationAccepted = { id ->
@@ -375,7 +314,6 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                 onAccepted = { callbacks += "optimistic" },
                 onDurablyAccepted = { callbacks += "durable" },
             )
-
             assertEquals(listOf("presentation", "optimistic", "durable"), callbacks)
             assertEquals(acceptedPresentationId, controller.timeline.single().presentationId)
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
@@ -396,17 +334,10 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                         assertEquals(30uL, pending.retentionAtSendSeconds)
                         assertEquals(null, pending.record.retentionSeconds)
                         assertEquals(null, pending.record.retentionExpiresAt)
-                        SendSummaryFfi(
-                            published = 1u,
-                            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
+                        StateRecords.sendSummary(messageIds = listOf(CONFIRMED_MESSAGE_ID))
                     },
                 )
-
             controller.send("hello")
-
             val sent = controller.timeline.single()
             assertEquals(MessageStatus.Sent, sent.status)
             assertEquals(30uL, sent.retentionAtSendSeconds)
@@ -420,11 +351,7 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
         runTest {
             val recordedAt = (System.currentTimeMillis() / 1_000L).toULong()
             val waitingProjection =
-                projectedMessage(
-                    recordedAt = recordedAt,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                )
+                projectedMessage(recordedAt = recordedAt, retentionSeconds = null, retentionExpiresAt = null)
             lateinit var controller: ConversationController
             controller =
                 ConversationController(
@@ -440,24 +367,13 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                                 ),
                             ),
                         )
-                        SendSummaryFfi(
-                            published = 1u,
-                            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
+                        StateRecords.sendSummary(messageIds = listOf(CONFIRMED_MESSAGE_ID))
                     },
                 )
-
             controller.send("hello")
             assertEquals(30uL, controller.timeline.single().retentionAtSendSeconds)
-
             controller.testRefreshCurrentTimeline(ACCOUNT_REF) {
-                TimelinePageFfi(
-                    messages = listOf(waitingProjection),
-                    hasMoreBefore = false,
-                    hasMoreAfter = false,
-                )
+                TimelinePageFfi(messages = listOf(waitingProjection), hasMoreBefore = false, hasMoreAfter = false)
             }
             assertEquals(30uL, controller.timeline.single().retentionAtSendSeconds)
         }
@@ -470,35 +386,28 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             var attempts = 0
             lateinit var controller: ConversationController
             controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        attempts += 1
-                        val optimisticRecordedAt =
-                            controller.timeline
-                                .single()
-                                .record.recordedAt
-                        applyProjection(
-                            controller,
-                            projectedMessage(
-                                recordedAt = optimisticRecordedAt,
-                                retentionSeconds = null,
-                                retentionExpiresAt = null,
-                                sourceMessageIdHex = null,
-                            ),
-                        )
-                        throw MarmotKitException.Publish("send event timed out")
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    attempts += 1
+                    val optimisticRecordedAt =
+                        controller.timeline
+                            .single()
+                            .record.recordedAt
+                    applyProjection(
+                        controller,
+                        projectedMessage(
+                            recordedAt = optimisticRecordedAt,
+                            retentionSeconds = null,
+                            retentionExpiresAt = null,
+                            sourceMessageIdHex = null,
+                        ),
+                    )
+                    throw MarmotKitException.Publish("send event timed out")
+                }
             controller.send(
                 text = "hello",
                 onAccepted = { callbacks += "optimistic" },
                 onDurablyAccepted = { callbacks += "durable" },
             )
-
             assertEquals(1, attempts)
             assertEquals(listOf("optimistic", "durable"), callbacks)
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
@@ -511,18 +420,11 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val appState = appState()
             var attempts = 0
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        attempts += 1
-                        throw MarmotKitException.Publish("send event timed out")
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    attempts += 1
+                    throw MarmotKitException.Publish("send event timed out")
+                }
             controller.send("hello")
-
             assertEquals(1, attempts)
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
             assertEquals(null, appState.toast)
@@ -536,27 +438,15 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             var attempts = 0
             lateinit var controller: ConversationController
             controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        attempts += 1
-                        assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-                        if (attempts < acceptingAttempt) {
-                            throw MarmotKitException.Publish("connect relay failed")
-                        }
-                        SendSummaryFfi(
-                            published = 1u,
-                            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    attempts += 1
+                    assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+                    if (attempts < acceptingAttempt) {
+                        throw MarmotKitException.Publish("connect relay failed")
+                    }
+                    StateRecords.sendSummary(messageIds = listOf(CONFIRMED_MESSAGE_ID))
+                }
             controller.send("hello")
-
             assertEquals(acceptingAttempt, attempts)
             assertEquals(MessageStatus.Sent, controller.timeline.single().status)
             assertEquals(null, appState.toast)
@@ -571,21 +461,15 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             var attempts = 0
             lateinit var controller: ConversationController
             controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        attempts += 1
-                        if (attempts == 1) {
-                            firstAttemptStarted.complete(Unit)
-                            throw MarmotKitException.Publish("connect relay failed")
-                        }
-                        allowRetryToSucceed.await()
-                        successfulSendSummary()
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    attempts += 1
+                    if (attempts == 1) {
+                        firstAttemptStarted.complete(Unit)
+                        throw MarmotKitException.Publish("connect relay failed")
+                    }
+                    allowRetryToSucceed.await()
+                    successfulSendSummary()
+                }
             val send = async { controller.send("hello") }
             firstAttemptStarted.await()
             val otherCommitCompleted = CompletableDeferred<Unit>()
@@ -596,13 +480,11 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                     }
                 }
             yield()
-
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
             assertTrue(
                 "an offline send must release the group commit lock before retry backoff",
                 otherCommitCompleted.isCompleted,
             )
-
             allowRetryToSucceed.complete(Unit)
             otherCommit.await()
             send.await()
@@ -616,39 +498,28 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val firstAttemptStarted = CompletableDeferred<Unit>()
             var firstAttempts = 0
             val controller =
-                ConversationController(
-                    appState = appState(),
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, text ->
-                        attempts += text
-                        if (text == "first") {
-                            firstAttempts += 1
-                            if (firstAttempts == 1) {
-                                firstAttemptStarted.complete(Unit)
-                                throw MarmotKitException.Publish("connect relay failed")
-                            }
+                textController(appState()) { _, _, _, text ->
+                    attempts += text
+                    if (text == "first") {
+                        firstAttempts += 1
+                        if (firstAttempts == 1) {
+                            firstAttemptStarted.complete(Unit)
+                            throw MarmotKitException.Publish("connect relay failed")
                         }
-                        SendSummaryFfi(
-                            published = 1u,
-                            messageIds = listOf(if (text == "first") "11".repeat(32) else "22".repeat(32)),
-                            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
-                    },
-                )
-
+                    }
+                    StateRecords.sendSummary(
+                        messageIds = listOf(if (text == "first") "11".repeat(32) else "22".repeat(32)),
+                    )
+                }
             val first = async { controller.send("first") }
             firstAttemptStarted.await()
             val second = async { controller.send("second") }
             delay(SEND_RETRY_BACKOFF_MS / 4)
-
             assertEquals(
                 "a later text must not publish while the earlier text is backing off",
                 listOf("first"),
                 attempts,
             )
-
             first.await()
             second.await()
             assertEquals(listOf("first", "first", "second"), attempts)
@@ -660,30 +531,18 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             var attempts = 0
             var accepted = 0
             val controller =
-                ConversationController(
-                    appState = appState(),
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { replyTarget, account, groupIdHex, text ->
-                        attempts += 1
-                        assertEquals(null, replyTarget)
-                        assertEquals(ACCOUNT_REF, account)
-                        assertEquals(GROUP_ID, groupIdHex)
-                        assertEquals("hello", text)
-                        if (attempts == 1) {
-                            throw MarmotKitException.Publish("connect relay failed")
-                        }
-                        SendSummaryFfi(
-                            published = 1u,
-                            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
-                    },
-                )
-
+                textController(appState()) { replyTarget, account, groupIdHex, text ->
+                    attempts += 1
+                    assertEquals(null, replyTarget)
+                    assertEquals(ACCOUNT_REF, account)
+                    assertEquals(GROUP_ID, groupIdHex)
+                    assertEquals("hello", text)
+                    if (attempts == 1) {
+                        throw MarmotKitException.Publish("connect relay failed")
+                    }
+                    StateRecords.sendSummary(messageIds = listOf(CONFIRMED_MESSAGE_ID))
+                }
             controller.send(" hello ") { accepted += 1 }
-
             assertEquals(2, attempts)
             assertEquals(1, accepted)
             assertEquals(listOf(CONFIRMED_MESSAGE_ID), controller.timeline.map { it.record.messageIdHex })
@@ -703,7 +562,6 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
 
     /** A message MDK refuses to edit gets its original text back, says why, and offers no Retry that cannot work. */
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun aMessageMdkWillNotEditGetsItsOriginalTextBack() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -735,7 +593,6 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                 original.await()
                 withTimeout(5_000) { refused.await() }
                 runCurrent()
-
                 val shown = controller.timeline.single()
                 assertEquals("the refused revision is still shown", "original", controller.displayedText(shown.record))
                 assertEquals("a Retry that can never succeed was offered", MessageStatus.Sent, shown.status)
@@ -749,7 +606,6 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
 
     /** A pending edit MDK refuses as not editable closes the editor, instead of repeating the refusal on every Send. */
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun aPendingEditMdkWillNotAcceptClosesTheEditor() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -771,7 +627,6 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                 )
                 controller.beginMessageEdit(CONFIRMED_MESSAGE_ID)
                 controller.send("revision")
-
                 assertNull("the editor stayed open on a message that can never be edited", controller.editingMessageId)
                 assertEquals(AppText.Resource(R.string.error_message_not_editable), state.toast?.detail)
                 assertFalse(controller.timeline.any { it.status == MessageStatus.Failed })
@@ -790,22 +645,14 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val appState = appState()
             var attempts = 0
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        attempts += 1
-                        if (attempts == 1) throw MarmotKitException.Publish("signer rejected event")
-                        successfulSendSummary()
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    attempts += 1
+                    if (attempts == 1) throw MarmotKitException.Publish("signer rejected event")
+                    successfulSendSummary()
+                }
             appState.sendConversationText(controller, "retry me")
             assertNotNull("the first failure must be reported", appState.toast)
-
             controller.retryFailedSend(controller.timeline.single())
-
             assertNull("a recovered send must not keep claiming it failed", appState.toast)
         }
 
@@ -816,25 +663,17 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val appState = appState()
             var attempts = 0
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        attempts += 1
-                        if (attempts == 1) throw MarmotKitException.Publish("signer rejected event")
-                        successfulSendSummary().copy(
-                            published = 0u,
-                            acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                        )
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    attempts += 1
+                    if (attempts == 1) throw MarmotKitException.Publish("signer rejected event")
+                    successfulSendSummary().copy(
+                        published = 0u,
+                        acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                    )
+                }
             appState.sendConversationText(controller, "accept me")
             assertNotNull(appState.toast)
-
             controller.retryFailedSend(controller.timeline.single())
-
             assertNull(appState.toast)
         }
 
@@ -844,16 +683,9 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
         runTest {
             val appState = appState()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ -> throw MarmotKitException.Publish("signer rejected event") },
-                )
-
+                textController(appState) { _, _, _, _ -> throw MarmotKitException.Publish("signer rejected event") }
             appState.sendConversationText(controller, "keep failing")
             controller.retryFailedSend(controller.timeline.single())
-
             assertNotNull("a still-failing send must keep its error", appState.toast)
             assertEquals(MessageStatus.Failed, controller.timeline.single().status)
         }
@@ -865,23 +697,15 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val appState = appState()
             var attempts = 0
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        attempts += 1
-                        if (attempts == 1) throw MarmotKitException.Publish("signer rejected event")
-                        successfulSendSummary()
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    attempts += 1
+                    if (attempts == 1) throw MarmotKitException.Publish("signer rejected event")
+                    successfulSendSummary()
+                }
             appState.sendConversationText(controller, "retry me")
             appState.present(R.string.toast_group_updated)
             val unrelated = appState.toast
-
             controller.retryFailedSend(controller.timeline.single())
-
             assertEquals("an unrelated notice must survive another send's recovery", unrelated, appState.toast)
         }
 
@@ -891,12 +715,7 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
         runTest {
             val appState = appState()
             val failing =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ -> throw MarmotKitException.Publish("signer rejected event") },
-                )
+                textController(appState) { _, _, _, _ -> throw MarmotKitException.Publish("signer rejected event") }
             val recovering =
                 ConversationController(
                     appState = appState,
@@ -904,13 +723,10 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                     initialMemberSnapshot = memberSnapshot(),
                     textPublisher = { _, _, _, _ -> successfulSendSummary() },
                 )
-
             appState.sendConversationText(failing, "this one failed")
             val failureNotice = appState.toast
             assertNotNull(failureNotice)
-
             appState.sendConversationText(recovering, "this one worked")
-
             assertEquals("another chat's failure is still true", failureNotice, appState.toast)
         }
 
@@ -922,17 +738,11 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val events = mutableListOf<String>()
             lateinit var controller: ConversationController
             controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { replyTarget, _, _, text ->
-                        events += "publish:$replyTarget:$text"
-                        successfulSendSummary()
-                    },
-                )
+                textController(appState) { replyTarget, _, _, text ->
+                    events += "publish:$replyTarget:$text"
+                    successfulSendSummary()
+                }
             controller.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
-
             controller.send(
                 text = "  ordered  ",
                 onAccepted = { events += "accepted" },
@@ -947,7 +757,6 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                 },
                 onDurablyAccepted = { events += "durable" },
             )
-
             assertEquals(listOf("presented", "accepted", "publish:$REPLY_MESSAGE_ID:ordered", "durable"), events)
             assertEquals(MessageStatus.Sent, controller.timeline.single().status)
             assertTrue(controller.optimisticSendPhases.isEmpty())
@@ -962,16 +771,10 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             lateinit var controller: ConversationController
             var presentedKey: String? = null
             controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        events += "publish"
-                        throw MarmotKitException.Publish("relay rejected event")
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    events += "publish"
+                    throw MarmotKitException.Publish("relay rejected event")
+                }
             controller.send(
                 text = "fails",
                 onAccepted = { events += "accepted" },
@@ -983,7 +786,6 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
                 onPresentationAccepted = { presentedKey = it },
                 onDurablyAccepted = { events += "durable" },
             )
-
             assertEquals(listOf("accepted", "publish", "terminal"), events)
             val failed = controller.timeline.single()
             assertEquals("the failed row keeps the optimistic key", presentedKey, failed.id)
@@ -997,20 +799,15 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val appState = appState()
             val events = mutableListOf<String>()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ -> throw IllegalStateException("GroupStateError::UseAfterEviction") },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    throw IllegalStateException("GroupStateError::UseAfterEviction")
+                }
             controller.send(
                 text = "evicted",
                 onAccepted = { events += "accepted" },
                 onTerminalFailure = { events += "terminal" },
                 onDurablyAccepted = { events += "durable" },
             )
-
             assertEquals(listOf("accepted", "terminal"), events)
             assertTrue(controller.timeline.isEmpty())
             assertFalse(controller.isSelfMember)
@@ -1024,20 +821,13 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val appState = appState()
             val events = mutableListOf<String>()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ -> throw MarmotKitException.Publish("send event timed out") },
-                )
-
+                textController(appState) { _, _, _, _ -> throw MarmotKitException.Publish("send event timed out") }
             controller.send(
                 text = "uncertain",
                 onAccepted = { events += "accepted" },
                 onTerminalFailure = { events += "terminal" },
                 onDurablyAccepted = { events += "durable" },
             )
-
             assertEquals(listOf("accepted"), events)
             val pending = controller.timeline.single()
             assertEquals(MessageStatus.Pending, pending.status)
@@ -1053,24 +843,17 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             lateinit var controller: ConversationController
             var retryRow: TimelineMessage? = null
             controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { replyTarget, _, _, text ->
-                        published += replyTarget to text
-                        if (published.size == 1) throw MarmotKitException.Publish("relay rejected event")
-                        retryRow = controller.timeline.single()
-                        successfulSendSummary()
-                    },
-                )
+                textController(appState) { replyTarget, _, _, text ->
+                    published += replyTarget to text
+                    if (published.size == 1) throw MarmotKitException.Publish("relay rejected event")
+                    retryRow = controller.timeline.single()
+                    successfulSendSummary()
+                }
             controller.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
             controller.send("reply once")
             val failed = controller.timeline.single()
             controller.replyingTo = timelineAppMessage("e5".repeat(32))
-
             controller.retryFailedSend(failed)
-
             assertEquals(listOf(REPLY_MESSAGE_ID to "reply once", REPLY_MESSAGE_ID to "reply once"), published)
             assertEquals(failed.id, retryRow?.id)
             assertEquals(failed.record.messageIdHex, retryRow?.record?.messageIdHex)
@@ -1087,23 +870,16 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             var attempts = 0
             var durable = 0
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        attempts += 1
-                        throw MarmotKitException.Publish("relay rejected event")
-                    },
-                )
+                textController(appState) { _, _, _, _ ->
+                    attempts += 1
+                    throw MarmotKitException.Publish("relay rejected event")
+                }
             controller.send("hello", onDurablyAccepted = { durable += 1 })
             val failed = controller.timeline.single()
             assertNotNull(appState.toast)
             val committed = projectedMessage(failed.record.recordedAt, null, null, sourceMessageIdHex = null)
             applyProjection(controller, committed)
-
             controller.retryFailedSend(failed)
-
             assertEquals("a committed send is never published again", 1, attempts)
             assertEquals(1, durable)
             assertNull("durable acceptance retires the first attempt's notice", appState.toast)
@@ -1119,27 +895,20 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
             val retryAttemptFailed = CompletableDeferred<Unit>()
             var attempts = 0
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        attempts += 1
-                        if (attempts == 1) throw MarmotKitException.Publish("relay rejected event")
-                        retryAttemptFailed.complete(Unit)
-                        throw MarmotKitException.Publish("connect relay failed")
-                    },
-                )
+                textController(appState) { _, _, _, _ ->
+                    attempts += 1
+                    if (attempts == 1) throw MarmotKitException.Publish("relay rejected event")
+                    retryAttemptFailed.complete(Unit)
+                    throw MarmotKitException.Publish("connect relay failed")
+                }
             controller.send("cancel my retry")
             val failed = controller.timeline.single()
-
             val retry = async { controller.retryFailedSend(failed) }
             retryAttemptFailed.await()
             yield()
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
             assertTrue(controller.deleteMessage(controller.timeline.single().record, presentFailure = false))
             retry.await()
-
             assertEquals(2, attempts)
             assertTrue(controller.timeline.isEmpty())
             assertEquals(OptimisticSendPhase.CANCELLED, controller.optimisticSendPhases[failed.id])

@@ -38,7 +38,6 @@ class ConversationWindowHandleTest {
     fun snapshotBecomesPageAndFrame() {
         val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1", "m2")))
         val handle = FfiConversationWindowHandle(fake, release = fake::release)
-
         val page = handle.snapshot()
         assertEquals(listOf("m1", "m2"), page?.messages?.map { it.messageIdHex })
         assertTrue(page?.hasMoreBefore == true)
@@ -57,7 +56,6 @@ class ConversationWindowHandleTest {
             fake.emit(snapshot(sequence = 5uL, messageIds = listOf("dup")))
             fake.emit(snapshot(sequence = 4uL, messageIds = listOf("old")))
             fake.emit(snapshot(sequence = 6uL, messageIds = listOf("m1", "m2")))
-
             val next = handle.nextWindow()
             assertEquals(listOf("m1", "m2"), next?.messages?.map { it.messageIdHex })
             assertEquals(6uL, handle.latestWindowFrame()?.revision?.sequence)
@@ -70,11 +68,9 @@ class ConversationWindowHandleTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             val initial = handle.snapshot()
-
             val paged = handle.paginateBackwards(50u).pageOrCurrent()
             assertEquals(listOf(1uL to ConversationPageDirectionFfi.OLDER), fake.pageCalls)
             assertEquals(listOf("m1", "m1-older"), paged.messages.map { it.messageIdHex })
-
             fake.failNextCommandWith = MarmotKitException.ConversationWindowStale()
             val fallback = handle.paginateForwards(50u).pageOrCurrent()
             assertSame(paged, fallback)
@@ -93,9 +89,7 @@ class ConversationWindowHandleTest {
                 fake.emit(replacement)
                 handle.nextWindow()
             }
-
             val outcome = handle.paginateBackwards(50u)
-
             assertTrue(outcome is TimelinePageOutcome.Advanced)
             assertSame(handle.latestInstalledWindow()?.page, outcome.pageOrCurrent())
             assertEquals(1, fake.pageCalls.size)
@@ -112,7 +106,6 @@ class ConversationWindowHandleTest {
             fake.beforeCommandReply = { fake.emit(it) }
             assertTrue(handle.paginateBackwards(50u) is TimelinePageOutcome.Advanced)
             fake.emit(snapshot(sequence = 3uL, messageIds = listOf("next")))
-
             assertEquals(listOf("next"), handle.nextWindow()?.messages?.map { it.messageIdHex })
             assertEquals(1, fake.pageCalls.size)
         }
@@ -128,9 +121,7 @@ class ConversationWindowHandleTest {
                 fake.emit(snapshot(sequence = 3uL, messageIds = listOf("newer-viewport")))
                 handle.nextWindow()
             }
-
             val outcome = handle.paginateBackwards(50u) as TimelinePageOutcome.Advanced
-
             assertEquals(listOf("newer-viewport"), outcome.page.messages.map { it.messageIdHex })
             assertEquals(1, fake.pageCalls.size)
             assertEquals(3uL, handle.latestWindowFrame()?.revision?.sequence)
@@ -147,9 +138,7 @@ class ConversationWindowHandleTest {
                 fake.emit(completed.copy(revision = completed.revision.copy(sequence = 3uL)))
                 handle.nextWindow()
             }
-
             val outcome = handle.paginateBackwards(50u) as TimelinePageOutcome.Advanced
-
             assertSame(handle.latestInstalledWindow()?.page, outcome.page)
             assertEquals(listOf("m1", "m1-older"), outcome.page.messages.map { it.messageIdHex })
             assertEquals(3uL, handle.latestWindowFrame()?.revision?.sequence)
@@ -177,9 +166,7 @@ class ConversationWindowHandleTest {
                         handle.nextWindow()
                         throw failure
                     }
-
                     val outcome = handle.paginateBackwards(50u) as TimelinePageOutcome.Unchanged
-
                     assertEquals(reason, outcome.reason)
                     assertEquals(ConversationWindowRevisionFfi("gen", 1uL), outcome.requestedRevision)
                     assertSame(handle.latestInstalledWindow()?.page, outcome.current)
@@ -201,7 +188,6 @@ class ConversationWindowHandleTest {
             val initial = handle.snapshot()
             // The fake's command replies use generation "gen", distinct from the installed handle.
             val outcome = handle.paginateBackwards(50u) as TimelinePageOutcome.Unchanged
-
             assertEquals(ConversationWindowUnchangedReason.SUPERSEDED, outcome.reason)
             assertSame(initial, outcome.current)
             assertEquals("active", handle.latestWindowFrame()?.revision?.generation)
@@ -218,7 +204,6 @@ class ConversationWindowHandleTest {
                 fake.emit(replacement)
                 handle.nextWindow()
             }
-
             assertSame(handle.setVisibleAnchor("m1"), handle.latestInstalledWindow()?.page)
             val jumped = handle.jumpToMessage("m1") as ConversationJumpOutcome.Window
             assertTrue(jumped.outcome is TimelinePageOutcome.Advanced)
@@ -235,14 +220,12 @@ class ConversationWindowHandleTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
-
             fake.failNextCommandWith = MarmotKitException.ConversationWindowNotReady()
             val delayed = handle.jumpToMessage("m1") as ConversationJumpOutcome.Window
             assertEquals(
                 ConversationWindowUnchangedReason.NOT_READY,
                 (delayed.outcome as TimelinePageOutcome.Unchanged).reason,
             )
-
             fake.failNextCommandWith = MarmotKitException.ConversationWindowMessageNotRetained()
             assertSame(ConversationJumpOutcome.Missing, handle.jumpToMessage("gone"))
         }
@@ -254,7 +237,6 @@ class ConversationWindowHandleTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
-
             fake.failNextCommandWith = MarmotKitException.InvalidHex("Invalid character '-' at position 8")
             assertNull(handle.setVisibleAnchor("0d2b6c1e-4f6a-4b1e-9c1d-optimistic"))
             assertEquals(1uL, handle.latestWindowFrame()?.revision?.sequence)
@@ -267,7 +249,6 @@ class ConversationWindowHandleTest {
             val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
-
             val paged = handle.paginateBackwards(50u).pageOrCurrent()
             val installed = handle.latestInstalledWindow()
             assertSame(paged, installed?.page)
@@ -284,7 +265,6 @@ class ConversationWindowHandleTest {
             handle.snapshot()
             fake.failNextReceiveWith = MarmotKitException.ConversationWindowNotReady()
             fake.emit(snapshot(sequence = 2uL, messageIds = listOf("m1", "m2")))
-
             val next = handle.nextWindow()
             assertEquals(listOf("m1", "m2"), next?.messages?.map { it.messageIdHex })
             assertEquals(1, fake.receiveFailures)
@@ -298,7 +278,6 @@ class ConversationWindowHandleTest {
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
             fake.failNextReceiveWith = MarmotKitException.ConversationWindowQuery("closed")
-
             assertNull(handle.nextWindow())
         }
 
@@ -308,7 +287,6 @@ class ConversationWindowHandleTest {
         val fake = FakeConversationWindow(snapshot(sequence = 1uL, messageIds = listOf("m1")))
         fake.failNextSnapshotWith = MarmotKitException.ConversationWindowNotReady()
         val handle = FfiConversationWindowHandle(fake, release = fake::release)
-
         assertNull(handle.snapshot())
         assertNull(handle.latestWindowFrame())
     }
@@ -321,7 +299,6 @@ class ConversationWindowHandleTest {
             val release: () -> Unit = { throw MarmotKitException.ConversationWindowQuery("gone") }
             val handle = FfiConversationWindowHandle(fake, release = release)
             fake.failCancelWith = MarmotKitException.ConversationWindowQuery("gone")
-
             handle.cancel()
             handle.close()
         }
@@ -346,9 +323,7 @@ class ConversationWindowHandleTest {
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             val initial = handle.snapshot()
             fake.failNextCommandWith = MarmotKitException.ConversationWindowTimedOut()
-
             val outcome = handle.paginateBackwards(50u)
-
             val unchanged = outcome as TimelinePageOutcome.Unchanged
             assertEquals(ConversationWindowUnchangedReason.TIMED_OUT, unchanged.reason)
             assertSame(initial, unchanged.current)
@@ -362,13 +337,8 @@ class ConversationWindowHandleTest {
             val handle = FfiConversationWindowHandle(fake, release = fake::release)
             handle.snapshot()
             fake.failNextCommandWith = MarmotKitException.ConversationWindowNotReady()
-
             val outcome = handle.paginateBackwards(50u)
-
-            assertEquals(
-                ConversationWindowUnchangedReason.NOT_READY,
-                (outcome as TimelinePageOutcome.Unchanged).reason,
-            )
+            assertEquals(ConversationWindowUnchangedReason.NOT_READY, (outcome as TimelinePageOutcome.Unchanged).reason)
             assertTrue(fake.pageCalls.isEmpty())
         }
 
@@ -381,9 +351,7 @@ class ConversationWindowHandleTest {
             handle.snapshot()
             val paged = handle.paginateBackwards(50u).pageOrCurrent()
             fake.failNextCommandWith = MarmotKitException.ConversationWindowStale()
-
             val outcome = handle.paginateForwards(50u)
-
             val unchanged = outcome as TimelinePageOutcome.Unchanged
             assertEquals(ConversationWindowUnchangedReason.SUPERSEDED, unchanged.reason)
             assertSame(paged, unchanged.current)
@@ -398,7 +366,6 @@ class ConversationWindowHandleTest {
             handle.snapshot()
             val paged = handle.paginateBackwards(50u).pageOrCurrent()
             fake.failNextCommandWith = MarmotKitException.ConversationWindowTimedOut()
-
             assertSame(paged, handle.paginateBackwards(50u).pageOrCurrent())
         }
 }

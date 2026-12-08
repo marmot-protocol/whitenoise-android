@@ -34,10 +34,8 @@ class DisappearingVisitStartReadTest {
             val savedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
             withMarkReadController(initialRow = null, onRead = { savedRow }) { mounted ->
                 assertNull(mounted.visitStartRead.value)
-
                 mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, savedRow)
                 mounted.markReadUpTo(SECOND)
-
                 assertEquals(SECOND, mounted.visitStartRead.value?.messageId)
                 assertTrue(mounted.readAnchoredAtSeconds.isEmpty())
                 assertFalse(checkNotNull(mounted.retainedExpiryRow(SECOND)).second.deferSendTimeExpiry)
@@ -63,12 +61,10 @@ class DisappearingVisitStartReadTest {
                     yield()
                     // Held before any read state changes: the optimistic cursor is still unset.
                     assertNull(mounted.lastReadMessageId)
-
                     val firstRow = readCursorRow(lastReadId = null, lastReadAt = null)
                     mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, firstRow)
                     read.await()
                 }
-
                 assertEquals(1, calls)
                 assertNull(checkNotNull(mounted.visitStartRead.value).messageId)
                 assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
@@ -96,7 +92,6 @@ class DisappearingVisitStartReadTest {
                     viewedFirst.await()
                 }
                 mounted.markReadUpTo(SECOND)
-
                 assertEquals(2, calls)
                 assertNull(mounted.readAnchoredAtSeconds[SECOND])
                 assertEquals(PAST_EXPIRES_AT.toLong() * 1_000L, mounted.retainedRowExpiryDeadlineMillis(SECOND))
@@ -112,10 +107,8 @@ class DisappearingVisitStartReadTest {
                 // The fixture rejects initializeChatReadState, standing in for a failed native answer.
                 mounted.initializeReadState(ACCOUNT_REF)
                 assertNull(mounted.visitStartRead.value)
-
                 mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, savedRow)
                 mounted.markReadUpTo(SECOND)
-
                 assertEquals(SECOND, mounted.visitStartRead.value?.messageId)
                 assertNull(mounted.readAnchoredAtSeconds[SECOND])
                 assertEquals(PAST_EXPIRES_AT.toLong() * 1_000L, mounted.retainedRowExpiryDeadlineMillis(SECOND))
@@ -138,12 +131,10 @@ class DisappearingVisitStartReadTest {
                     val read = async { mounted.markReadUpTo(SECOND) }
                     yield()
                     mounted.appState.setAppInForeground(false, dismissRetainedVisibleConversation = false)
-
                     val firstRow = readCursorRow(lastReadId = null, lastReadAt = null)
                     mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, firstRow)
                     read.await()
                 }
-
                 assertEquals(0, calls)
                 assertNull(mounted.lastReadMessageId)
             }
@@ -156,10 +147,8 @@ class DisappearingVisitStartReadTest {
             withMarkReadController(initialRow = null, onRead = { null }) { mounted ->
                 assertFalse(mounted.isRetainedRowGone(SECOND))
                 val revision = mounted.readAnchorRevision
-
                 val savedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
                 mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, savedRow)
-
                 assertEquals(revision + 1, mounted.readAnchorRevision)
                 assertTrue(mounted.isRetainedRowGone(SECOND))
             }

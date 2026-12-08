@@ -21,8 +21,6 @@ internal fun awaitConversationCondition(
 /** Waits for every opened fixture stream to release its native-shaped subscription. */
 internal fun awaitOpenedTimelineSubscriptionsClosed(subscriptions: ScriptedConversationLiveSubscriptions) {
     awaitConversationCondition {
-        subscriptions.timelineScripts
-            .take(subscriptions.timelineSubscriptionOpenCount)
-            .all { it.closeCallCount >= 1 }
+        subscriptions.timelineScripts.take(subscriptions.timelineSubscriptionOpenCount).all { it.closeCallCount >= 1 }
     }
 }

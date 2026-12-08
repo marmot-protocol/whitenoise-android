@@ -63,9 +63,9 @@ import org.robolectric.annotation.Config
 /** Large picks staged to private files go through MDK's file upload with the composer's send semantics. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@OptIn(ExperimentalCoroutinesApi::class)
 class ConversationFileBackedMediaSendTest {
     /** A mixed album is sent from paths; temporary snapshots and the pick's own file are both gone afterwards. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun mixedAlbumUploadsFromPathsAndDeletesEverySnapshotAfterAcceptance() =
         runTest {
@@ -84,7 +84,6 @@ class ConversationFileBackedMediaSendTest {
                 controller.retryMembers()
                 val cover = PendingAttachment(VIDEO_BYTES, "image/jpeg", "cover.jpg")
                 controller.sendAttachments(listOf(cover, video), "trip")
-
                 val request = requests.single()
                 assertFalse(request.send)
                 assertEquals("trip", request.caption)
@@ -94,12 +93,7 @@ class ConversationFileBackedMediaSendTest {
                 assertEquals(videoFile.absolutePath, request.attachments[1].sourcePath)
                 val coverSnapshot = java.io.File(request.attachments[0].sourcePath)
                 assertFalse("the in-memory item's temporary snapshot is call-scoped", coverSnapshot.exists())
-                assertEquals(
-                    CONFIRMED_MESSAGE_ID,
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex,
-                )
+                assertEquals(CONFIRMED_MESSAGE_ID, controller.soleTimelineMessageId)
                 assertNull(
                     "a file-backed item must not seed the host cache with an empty array",
                     state.cachedMediaPlaintext(mediaCacheKey(ACCOUNT_REF, GROUP_ID, CONFIRMED_MESSAGE_ID, 1)),
@@ -115,7 +109,6 @@ class ConversationFileBackedMediaSendTest {
      * A failed transfer keeps the pick's private snapshot, and Retry uploads the very same file. The failed
      * attempt's bytes are forgotten, and a Retry starts its own count rather than resuming a stale one.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun failedTransferKeepsItsSnapshotAndRetryReusesTheSamePath() =
         runTest {
@@ -139,24 +132,16 @@ class ConversationFileBackedMediaSendTest {
             try {
                 controller.retryMembers()
                 controller.sendAttachments(listOf(video), null)
-
                 val failed = controller.timeline.single()
                 assertEquals(MessageStatus.Failed, failed.status)
                 assertTrue("a failed send keeps its snapshot for Retry", videoFile.exists())
                 val failedProgress = controller.pendingUploadProgress(failed.record.messageIdHex)?.value
                 assertNull("a failed send shows no bytes", failedProgress)
                 retained().reportTransferProgress(3 * (STAGED_VIDEO_BYTES + 16L))
-
                 controller.retryFailedSend(failed)
-
                 assertEquals("each attempt starts without bytes", listOf(null, null), progressAtAttemptStart)
                 assertEquals(listOf(videoFile.absolutePath, videoFile.absolutePath), paths)
-                assertEquals(
-                    CONFIRMED_MESSAGE_ID,
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex,
-                )
+                assertEquals(CONFIRMED_MESSAGE_ID, controller.soleTimelineMessageId)
                 awaitDeleted(videoFile)
             } finally {
                 finishMediaFixture(controller, state)
@@ -176,7 +161,6 @@ class ConversationFileBackedMediaSendTest {
     fun cancelReachesATransferThatHoldsTheCommitLock() = assertCancelStopsRunningTransfer(holdCommitLock = true)
 
     /** Runs one file-backed send until its transfer is running, then cancels it through the bubble's delete. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     private fun assertCancelStopsRunningTransfer(holdCommitLock: Boolean) =
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
@@ -207,10 +191,8 @@ class ConversationFileBackedMediaSendTest {
                 transferRunning.await()
                 val pending = controller.timeline.single()
                 assertEquals(MessageStatus.Pending, pending.status)
-
                 assertTrue(controller.deleteMessageResult(pending.record, presentFailure = false).isSuccess)
                 send.join()
-
                 assertTrue(stopped.isCompleted)
                 assertFalse(published)
                 assertTrue("a cancelled send leaves no row, failed or pending", controller.timeline.isEmpty())
@@ -223,7 +205,6 @@ class ConversationFileBackedMediaSendTest {
         }
 
     /** A reply keeps every attachment in memory; a file-backed item is refused before any row exists. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun replyRefusesAFileBackedItemWhileAnOrdinarySendQueuesIt() =
         runTest {
@@ -248,7 +229,6 @@ class ConversationFileBackedMediaSendTest {
                     state.toast?.title,
                 )
                 assertTrue("a refused pick stays with its caller", checkNotNull(video.sourceFile).file.exists())
-
                 assertTrue(controller.queueAttachments(listOf(video), caption = null, replyTarget = null) != null)
             } finally {
                 finishMediaFixture(controller, state)
@@ -257,7 +237,6 @@ class ConversationFileBackedMediaSendTest {
         }
 
     /** Once the upload has its references, the snapshot goes even while MDK still owns the unpublished send. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun uploadedSnapshotIsReleasedWhileTheSendIsStillPending() =
         runTest {
@@ -272,7 +251,6 @@ class ConversationFileBackedMediaSendTest {
             try {
                 controller.retryMembers()
                 controller.sendAttachments(listOf(video), null)
-
                 assertEquals(
                     "the accepted-pending send keeps its retained entry",
                     1,
@@ -286,7 +264,6 @@ class ConversationFileBackedMediaSendTest {
         }
 
     /** In-memory sends that overflow the retained heap evict each other, never a failed file-backed send. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun failedFileBackedSendSurvivesHeapPressureAndRetriesFromItsSnapshot() =
         runTest {
@@ -305,10 +282,8 @@ class ConversationFileBackedMediaSendTest {
                 controller.sendAttachments(listOf(video), null)
                 val failed = controller.timeline.single()
                 assertEquals(MessageStatus.Failed, failed.status)
-
                 val first = controller.queueAttachments(listOf(inMemoryDocument("first.pdf")), caption = null)
                 controller.queueAttachments(listOf(inMemoryDocument("second.pdf")), caption = null)
-
                 assertTrue(controller.pendingAttachmentsList(failed.record.messageIdHex).isNotEmpty())
                 assertTrue(videoFile.exists())
                 assertTrue(
@@ -327,7 +302,6 @@ class ConversationFileBackedMediaSendTest {
      * Cancel pressed while the send waits behind another upload for the commit lock is kept, so the send
      * never transfers once it gets the lock and nothing is published.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun cancelWhileWaitingBehindAnotherUploadStopsItBeforeAnyTransfer() =
         runTest {
@@ -363,11 +337,9 @@ class ConversationFileBackedMediaSendTest {
                 val pending = controller.timeline.single()
                 val cancel = async { controller.deleteMessageResult(pending.record, presentFailure = false) }
                 runCurrent()
-
                 otherUploadDone.complete(Unit)
                 otherUpload.join()
                 send.join()
-
                 assertTrue(cancel.await().isSuccess)
                 assertEquals(0, transfers)
                 assertFalse(published)
@@ -382,7 +354,6 @@ class ConversationFileBackedMediaSendTest {
         }
 
     /** A large document picked in the composer is staged privately, sent from its path and deleted once sent. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun composerSendStagesALargeDocumentAndDeletesItOnceSent() =
         runTest {
@@ -401,7 +372,6 @@ class ConversationFileBackedMediaSendTest {
             try {
                 controller.retryMembers()
                 sender.sendStagedAttachments(imageSlots = emptyList(), documentUris = listOf(uri), caption = "")
-
                 val staged = java.io.File(uploaded.await())
                 assertEquals(
                     uploadSourcesDirectory(state.appContext.cacheDir).canonicalFile,
@@ -419,7 +389,6 @@ class ConversationFileBackedMediaSendTest {
      * A draft photo picked with a large video no longer shares the video's album: the collection plan sends the
      * video alone first (#2576), so the album never spends its ciphertext bound and nothing is left out.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun aDraftPhotoPickedWithALargeVideoSendsInItsOwnMessage() =
         runTest {
@@ -450,7 +419,6 @@ class ConversationFileBackedMediaSendTest {
                     caption = "",
                     preparedImageAttachments = mapOf("photo" to draftPhoto()),
                 )
-
                 val videoName = uploaded.first.await().single()
                 assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
                 val photoState = awaitPhotoQueuedOrSettled(state)
@@ -506,7 +474,6 @@ class ConversationFileBackedMediaSendTest {
                     caption = "",
                     preparedImageAttachments = mapOf("photo" to draftPhoto()),
                 )
-
                 val videoName = uploaded.first.await().single()
                 assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
                 val photoState = awaitPhotoQueuedOrSettled(state)
@@ -558,7 +525,6 @@ class ConversationFileBackedMediaSendTest {
                     documentUris = listOf(document),
                     caption = "",
                 )
-
                 val videoName = uploaded.first.await().single()
                 assertTrue(videoName.matches(Regex("capture_\\d+\\.mp4")))
                 assertEquals(1, uploaded.second.await().size)
@@ -599,7 +565,6 @@ class ConversationFileBackedMediaSendTest {
     }
 
     /** A reply keeps picks in memory, so a large document is refused with the size notice, not a draft conflict. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun composerReplyRefusesALargeDocumentWithTheSizeNotice() =
         runTest {
@@ -621,7 +586,6 @@ class ConversationFileBackedMediaSendTest {
                     caption = "",
                     onRejected = { rejected.complete(Unit) },
                 )
-
                 rejected.await()
                 assertEquals(
                     AppText.Resource(dev.ipf.whitenoise.android.R.string.media_file_too_large),
@@ -637,7 +601,6 @@ class ConversationFileBackedMediaSendTest {
         }
 
     /** Two documents picked together that cannot share the in-memory budget are both sent, not just the first. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun composerSendsTwoLargeDocumentsPickedTogether() =
         runTest {
@@ -654,7 +617,6 @@ class ConversationFileBackedMediaSendTest {
             try {
                 controller.retryMembers()
                 composerSender(state, controller).sendStagedAttachments(emptyList(), picks, caption = "")
-
                 bothSent.await()
                 assertEquals(listOf("first.bin", "second.bin"), sent.sorted())
                 assertTrue(controller.timeline.none { it.status == MessageStatus.Failed })

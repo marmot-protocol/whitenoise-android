@@ -63,7 +63,6 @@ class AttachmentDownloadCacheRaceTest {
                     bytes
                 }
             assertSame(bytes, first.await())
-
             // The second caller already observed a miss before the first owner
             // published; it arrives at admission after the in-flight entry retires.
             val late =

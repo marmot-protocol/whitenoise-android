@@ -167,9 +167,7 @@ class AppStateRuntimeListenerTeardownDelegationTest {
         val state = state { error("not subscribed") }
         val generation = state.notificationRuntimeRecoveryGeneration()
         assertTrue(state.notificationRuntimeRecoveryAllowed(generation))
-
         state.networkNotificationRecoverySuppressed = true
-
         assertFalse(state.notificationRuntimeRecoveryAllowed(generation))
     }
 

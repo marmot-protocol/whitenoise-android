@@ -53,14 +53,12 @@ class AppLockTimestampPersistenceTest {
                         assertTrue(lock.evaluationPending)
                         assertFalse(lock.notificationActionsAllowed)
                         assertEquals(0L, lock.promptRequestId)
-
                         lock.onAppBackgrounded()
                         assertTrue(lock.screenVisible)
                         assertTrue(lock.evaluationPending)
                         lock.onAppForegrounded(expired)
                         runCurrent()
                         assertFalse(lock.evaluationPending)
-
                         assertEquals(available, lock.screenVisible)
                         assertEquals(available, lock.promptRequestId > 0L)
                     } finally {
@@ -249,11 +247,9 @@ class AppLockTimestampPersistenceTest {
                 assertEquals(listOf(AppLockBaseline(10_000L, unlockedAtElapsed)), writes)
                 state.appLock.maybeShowForForeground(10_001L)
                 assertFalse(state.appLock.screenVisible)
-
                 // Wall clock before the baseline: expired.
                 state.appLock.maybeShowForForeground(5_000L)
                 assertTrue(state.appLock.screenVisible)
-
                 state.appLock.sessions.clear()
                 state.appLock.markUnlockSucceeded(10_000L, dismissRetainedVisibleConversation = false)
                 assertFalse(state.appLock.screenVisible)

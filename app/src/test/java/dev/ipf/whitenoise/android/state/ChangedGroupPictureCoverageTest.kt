@@ -68,10 +68,8 @@ class ChangedGroupPictureCoverageTest {
     fun dirtyPresentationOfTheReplacedPictureYieldsToTheRowsCurrentPicture() {
         val presentation = groupPresentation(OLD_HASH, PresentationResolutionFfi.LAST_KNOWN)
         val row = groupRow(NEW_HASH)
-
         assertTrue(presentation.selectsSupersededGroupPicture(row))
         val item = chatListItemFromProjection(row, presentation, asset("old-reference"))
-
         assertNull("the replaced picture's stored bytes are never adopted", item.selectedAvatarAsset)
         assertEquals("the row shows its current picture", NEW_HASH, item.group.imageHashHex)
         assertEquals(row.groupIdHex, item.selectedAvatarSeed)
@@ -83,7 +81,6 @@ class ChangedGroupPictureCoverageTest {
         val dirtyCurrent = groupPresentation(NEW_HASH, PresentationResolutionFfi.LAST_KNOWN)
         val cached = groupPresentation(OLD_HASH, PresentationResolutionFfi.CACHED)
         val row = groupRow(NEW_HASH)
-
         assertFalse(dirtyCurrent.selectsSupersededGroupPicture(row))
         assertFalse("only a dirty presentation can be superseded", cached.selectsSupersededGroupPicture(row))
         assertEquals(asset("new"), chatListItemFromProjection(row, dirtyCurrent, asset("new")).selectedAvatarAsset)
@@ -99,7 +96,6 @@ class ChangedGroupPictureCoverageTest {
                 avatar = SelectedAvatarFfi.RemoteImage("https://example.invalid/peer.png", "peer"),
                 avatarSource = PresentationSourceFfi.PEER_PROFILE,
             )
-
         assertFalse(dirty.selectsSupersededGroupPicture(groupRow(null)))
         assertFalse(peer.selectsSupersededGroupPicture(groupRow(NEW_HASH)))
     }
@@ -111,7 +107,6 @@ class ChangedGroupPictureCoverageTest {
         val dirtyUrl =
             dirtyImage.copy(avatar = SelectedAvatarFfi.RemoteImage("https://example.invalid/old.png", "old-url"))
         val urlRow = groupRow(null).copy(avatarUrl = "https://example.invalid/new.png")
-
         assertTrue(dirtyImage.selectsSupersededGroupPicture(urlRow))
         assertTrue(dirtyUrl.selectsSupersededGroupPicture(urlRow))
         assertTrue(dirtyUrl.selectsSupersededGroupPicture(groupRow(NEW_HASH)))
@@ -126,15 +121,8 @@ class ChangedGroupPictureCoverageTest {
         val stored = presented(OTHER, asset("stored"))
         val missing = presented(MISSING_GROUP, asset("pending", AvatarAvailabilityFfi.MISSING))
         val entering = presented(ENTERING, asset("entering"))
-        val shown =
-            mapOf(
-                GROUP to asset("old"),
-                OTHER to asset("stored"),
-                MISSING_GROUP to asset("before"),
-            )
-
+        val shown = mapOf(GROUP to asset("old"), OTHER to asset("stored"), MISSING_GROUP to asset("before"))
         val selections = changedDurableAvatarSelections(listOf(changed, stored, missing, entering), ACCOUNT, shown)
-
         assertEquals(listOf(asset("new")), selections.map { it.first })
     }
 
@@ -143,7 +131,6 @@ class ChangedGroupPictureCoverageTest {
     fun aPictureStoredForARowShowingInitialsIsPrepared() {
         val ready = presented(GROUP, asset("downloaded"))
         val shown = mapOf(GROUP to asset("downloaded", AvatarAvailabilityFfi.MISSING), OTHER to null)
-
         assertEquals(
             listOf(asset("downloaded")),
             changedDurableAvatarSelections(listOf(ready), ACCOUNT, shown).map { it.first },
@@ -157,7 +144,6 @@ class ChangedGroupPictureCoverageTest {
             checkNotNull(asset("new").cacheKey(ACCOUNT)),
             AvatarScreenshotFixtures.distinctAvatarBitmap(Color.RED),
         )
-
         assertTrue(
             changedDurableAvatarSelections(
                 listOf(presented(GROUP, asset("new"))),
@@ -172,7 +158,6 @@ class ChangedGroupPictureCoverageTest {
     fun aChangedPictureIsDecodedBeforeTheFramePublishes() =
         runBlocking {
             val fixture = NativeAvatars { listOf(payload("new")) }
-
             withTimeout(SETTLE_TIMEOUT_MS) {
                 fixture.state.prepareChangedChatListAvatars(
                     ACCOUNT,
@@ -180,7 +165,6 @@ class ChangedGroupPictureCoverageTest {
                     mapOf(GROUP to asset("old")),
                 )
             }
-
             assertEquals(1, fixture.reads.get())
             assertEquals("preparation never starts acquisition", 0, fixture.requests.get())
             assertNotNull(AvatarImageLoader.cachedImage(checkNotNull(asset("new").cacheKey(ACCOUNT))))

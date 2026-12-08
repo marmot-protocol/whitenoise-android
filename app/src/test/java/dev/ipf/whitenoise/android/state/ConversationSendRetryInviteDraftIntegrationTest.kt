@@ -2,9 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
-import dev.ipf.marmotkit.SendSummaryFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -24,6 +21,7 @@ import org.robolectric.annotation.Config
 /** Invite acceptance contention retries and composer draft ownership across durable acceptance (#2016). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@OptIn(ExperimentalCoroutinesApi::class)
 internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSendRetryIntegrationFixture() {
     @Test
     fun acceptInviteRetriesAClosedRuntimeWorkerWithoutRollingBackOrReportingAnError() =
@@ -45,9 +43,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                         group(pendingConfirmation = false)
                     },
                 )
-
             assertTrue(controller.acceptInvite(notify = false))
-
             assertEquals(2, attempts)
             assertFalse(controller.group.pendingConfirmation)
             assertEquals(null, appState.toast)
@@ -73,9 +69,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                         group(pendingConfirmation = false)
                     },
                 )
-
             assertTrue(controller.acceptInvite(notify = false))
-
             assertEquals(2, attempts)
             assertFalse(controller.group.pendingConfirmation)
             assertEquals(null, appState.toast)
@@ -92,7 +86,6 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                     MarmotKitException.AccountSessionBusy(),
                     MarmotKitException.StorageBusy("database is locked"),
                 )
-
             transientFailures.forEach { transientFailure ->
                 val appState = appState()
                 var attempts = 0
@@ -109,9 +102,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                             group(pendingConfirmation = false)
                         },
                     )
-
                 assertTrue(controller.acceptInvite(notify = false))
-
                 assertEquals(2, attempts)
                 assertFalse(controller.group.pendingConfirmation)
                 assertEquals(null, appState.toast)
@@ -134,9 +125,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                         throw MarmotKitException.StorageBusy("database is locked")
                     },
                 )
-
             assertFalse(controller.acceptInvite(notify = false))
-
             assertEquals(IDEMPOTENT_CONTENTION_RETRY_ATTEMPTS, attempts)
             assertTrue(controller.group.pendingConfirmation)
             assertTrue(appState.toast?.diagnosticReport?.contains("operation=GROUP_INVITE_ACCEPT") == true)
@@ -145,7 +134,6 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
 
     /** Cancellation restores truthful invite state without presenting an error. */
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun cancellingInviteAcceptanceDuringContentionBackoffRollsBackSilently() =
         runTest {
             val appState = appState()
@@ -161,21 +149,17 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                     },
                 )
             val acceptance = async { controller.acceptInvite(notify = false) }
-
             advanceTimeBy(10_000L)
             runCurrent()
             assertEquals(5, attempts)
             assertFalse(controller.group.pendingConfirmation)
-
             acceptance.cancelAndJoin()
-
             assertTrue(controller.group.pendingConfirmation)
             assertEquals(null, appState.toast)
         }
 
     /** A catch-up longer than the original retry budget retains one optimistic acceptance. */
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun acceptsInviteAfterTenSecondsOfWorkerContention() =
         runTest {
             val appState = appState()
@@ -195,7 +179,6 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                     },
                 )
             val acceptance = async { controller.acceptInvite(notify = false) }
-
             advanceTimeBy(10_000L)
             assertFalse(acceptance.isCompleted)
             assertFalse(controller.acceptInvite(notify = false))
@@ -231,11 +214,9 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                 )
             val firstAcceptance = async { controller.acceptInvite(notify = false) }
             firstAttemptStarted.await()
-
             assertFalse(controller.acceptInvite(notify = false))
             assertEquals(1, attempts)
             assertEquals(null, appState.toast)
-
             releaseFirstAttempt.complete(Unit)
             assertTrue(firstAcceptance.await())
             assertEquals(2, attempts)
@@ -247,9 +228,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
         val appState = appState()
         appState.setDraft(GROUP_ID, TextFieldValue("hello"))
         val pendingClear = requireNotNull(appState.captureDraftForSend(ACCOUNT_REF, GROUP_ID))
-
         appState.clearDraftAfterSuccessfulSend(pendingClear)
-
         assertEquals(null, appState.draftFor(GROUP_ID))
     }
 
@@ -259,9 +238,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
         appState.setDraft(GROUP_ID, TextFieldValue("first message"))
         val pendingClear = requireNotNull(appState.captureDraftForSend(ACCOUNT_REF, GROUP_ID))
         appState.setDraft(GROUP_ID, TextFieldValue("next message"))
-
         appState.clearDraftAfterSuccessfulSend(pendingClear)
-
         assertEquals("next message", appState.draftFor(GROUP_ID))
     }
 
@@ -278,18 +255,11 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                 appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID),
             )
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        assertNull(appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
-                        throw MarmotKitException.Publish("relay rejected event")
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    assertNull(appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
+                    throw MarmotKitException.Publish("relay rejected event")
+                }
             appState.sendConversationText(controller, "restore height")
-
             assertEquals(
                 manualExpansion(240f),
                 appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
@@ -311,25 +281,14 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             val publishStarted = CompletableDeferred<Unit>()
             val finishPublish = CompletableDeferred<Unit>()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        publishStarted.complete(Unit)
-                        finishPublish.await()
-                        SendSummaryFfi(
-                            published = 1u,
-                            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-                            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-                        )
-                    },
-                )
+                textController(appState) { _, _, _, _ ->
+                    publishStarted.complete(Unit)
+                    finishPublish.await()
+                    StateRecords.sendSummary(messageIds = listOf(CONFIRMED_MESSAGE_ID))
+                }
             val send = async { appState.sendConversationText(controller, "first") }
             publishStarted.await()
             assertNull(appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
-
             appState.setDraft(GROUP_ID, TextFieldValue("next"))
             appState.composerExpansionStateRetention.update(
                 ACCOUNT_REF,
@@ -339,7 +298,6 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             )
             finishPublish.complete(Unit)
             send.await()
-
             assertEquals(
                 manualExpansion(300f),
                 appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
@@ -352,17 +310,10 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             val appState = appState()
             appState.setDraft(GROUP_ID, TextFieldValue("survives restart"))
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        throw MarmotKitException.Publish("relay rejected event")
-                    },
-                )
-
+                textController(appState) { _, _, _, _ ->
+                    throw MarmotKitException.Publish("relay rejected event")
+                }
             appState.sendConversationText(controller, "survives restart")
-
             assertEquals("survives restart", appState.draftFor(GROUP_ID))
             assertEquals(MessageStatus.Failed, controller.timeline.single().status)
         }

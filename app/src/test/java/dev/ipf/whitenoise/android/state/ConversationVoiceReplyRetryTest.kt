@@ -74,7 +74,6 @@ class ConversationVoiceReplyRetryTest {
                 assertNull(review.clip)
                 assertFalse(recording.exists())
                 assertFalse(review.send(clip))
-
                 state.mutationsScope.coroutineContext.job.children
                     .toList()
                     .forEach { it.join() }

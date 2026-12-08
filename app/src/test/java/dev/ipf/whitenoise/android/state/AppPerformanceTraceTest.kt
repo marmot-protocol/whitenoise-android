@@ -19,10 +19,8 @@ class AppPerformanceTraceTest {
     fun staleControllerFrameDoesNotReleaseTheDeferredUnreadFold() {
         val host = RecordingHost(activeAccountRef = "bob")
         val trace = AppPerformanceTrace(StartupPerformanceDiagnostics(nowMs = { 0L }), host)
-
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "alice", rowCount = 3)
         assertEquals(0, host.firstFrameReleases)
-
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "bob", rowCount = 3)
         assertEquals(1, host.firstFrameReleases)
     }
@@ -37,7 +35,6 @@ class AppPerformanceTraceTest {
         val host = RecordingHost(activeAccountRef = "alice-account")
         val trace = AppPerformanceTrace(StartupPerformanceDiagnostics(nowMs = { 0L }), host)
         trace.updatePendingAccountSwitchTrace(label = "bob-account", switchingAccounts = true)
-
         // The outgoing account's controller is still active and draws before the switch publishes.
         trace.recordAccountSwitchLocalRowsReady(accountRef = "alice-account", rowCount = 1)
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "alice-account", rowCount = 1)
@@ -45,13 +42,11 @@ class AppPerformanceTraceTest {
         trace.recordAccountSwitchLocalRowsReady(accountRef = "bob-account", rowCount = 2)
         trace.recordAccountSwitchMemberDerivedLocalReady(accountRef = "bob-account", rowCount = 2)
         assertEquals(emptyList<String>(), switchLogs())
-
         host.activeAccountRef = "bob-account"
         trace.recordAccountSwitchLocalRowsReady(accountRef = "bob-account", rowCount = 3)
         trace.recordAccountSwitchMemberDerivedLocalReady(accountRef = "bob-account", rowCount = 3)
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "bob-account", rowCount = 3)
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "bob-account", rowCount = 3)
-
         val logs = switchLogs()
         assertEquals(
             listOf("cached-chat-rows-ready", "member-derived-local-ready", "first-local-frame"),

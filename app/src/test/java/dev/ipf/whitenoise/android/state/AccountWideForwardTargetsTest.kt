@@ -42,9 +42,7 @@ class AccountWideForwardTargetsTest {
                     listOf(presentedRow(RETAINED), presentedRow(BEYOND), invitation(INVITE))
                 }
             controller.applyChatListRow(chatRow(RETAINED))
-
             val beyond = controller.loadAccountWideForwardTargets()
-
             assertEquals(listOf(ACCOUNT_REF to true), reads)
             assertEquals(listOf(BEYOND), beyond?.items()?.map { it.group.groupIdHex })
         }
@@ -93,7 +91,6 @@ class AccountWideForwardTargetsTest {
                 controller.applyChatListRow(chatRow(RETAINED).copy(manuallyMarkedUnread = true))
                 assertTrue(snapshot.hasCurrentMembership)
                 assertEquals(listOf(BEYOND), snapshot.items().map { it.id })
-
                 controller.applyChatListSubscriptionUpdate(
                     ACCOUNT_REF,
                     ChatListSubscriptionUpdateFfi.RemoveRow(ChatListUpdateTriggerFfi.REMOVED, RETAINED),
@@ -145,7 +142,6 @@ class AccountWideForwardTargetsTest {
                     controller.closeLiveSubscriptionsForAccountTeardown(account)
                     listOf(presentedRow(BEYOND))
                 }
-
             assertNull(controller.loadAccountWideForwardTargets())
         }
 
@@ -163,9 +159,7 @@ class AccountWideForwardTargetsTest {
         val retained = chatListItemFromProjection(chatRow(RETAINED).copy(activitySortAt = 5uL))
         val staleCopyOfRetained = chatListItemFromProjection(chatRow(RETAINED).copy(activitySortAt = 1uL))
         val beyond = chatListItemFromProjection(chatRow(BEYOND).copy(activitySortAt = 9uL))
-
         val merged = mergeForwardTargets(listOf(retained), listOf(staleCopyOfRetained, beyond))
-
         assertEquals(listOf(BEYOND, RETAINED), merged.map { it.group.groupIdHex })
         assertSame(retained, merged.single { it.group.groupIdHex == RETAINED })
         assertSame(retained, mergeForwardTargets(listOf(retained), null).single())

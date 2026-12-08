@@ -65,10 +65,8 @@ class AppReadAloudLanguageRecheckTest {
             val first = frenchOnly()
             val second = frenchOnly()
             readAloud = readAloudOver(first, second)
-
             assertTrue(confirmIn(Locale.US))
             assertTrue(readAloud.ttsLacksVoiceFor(Locale.US))
-
             // Without a recheck the German start would wait on a consent prompt, so a deadline fails it instead.
             Locale.setDefault(Locale.GERMANY)
             assertTrue(confirmIn(Locale.GERMANY))
@@ -88,16 +86,13 @@ class AppReadAloudLanguageRecheckTest {
             val hung = frenchOnly()
             val recovered = frenchOnly()
             readAloud = readAloudOver(first, hung, recovered, silent = hung)
-
             assertTrue(confirmIn(Locale.US))
             assertTrue(readAloud.ttsLacksVoiceFor(Locale.US))
-
             // The first start after the change rechecks, and that connection never initializes.
             Locale.setDefault(Locale.GERMANY)
             assertFalse(confirmIn(Locale.GERMANY))
             assertSame(first, readAloud.attachedTtsHandle?.textToSpeech)
             assertTrue("the recheck is still due", readAloud.ttsLacksVoiceFor(Locale.US))
-
             assertTrue(confirmIn(Locale.GERMANY))
             assertSame(recovered, readAloud.attachedTtsHandle?.textToSpeech)
             assertTrue(readAloud.ttsLacksVoiceFor(Locale.GERMANY))
@@ -111,12 +106,10 @@ class AppReadAloudLanguageRecheckTest {
             val recovered = frenchOnly()
             readAloud = readAloudOver(first, hung, recovered, silent = hung)
             assertTrue(confirmIn(Locale.US))
-
             catalog.packages = listOf(ENGINE, LOCAL_ENGINE)
             Locale.setDefault(Locale.GERMANY)
             confirmIn(Locale.GERMANY)
             assertNull(readAloud.attachedTtsHandle)
-
             assertTrue(confirmIn(Locale.GERMANY))
             assertSame(recovered, readAloud.attachedTtsHandle?.textToSpeech)
         }
@@ -134,12 +127,10 @@ class AppReadAloudLanguageRecheckTest {
             readAloud = readAloudOver(local, vendor)
             readAloud.refreshTtsAvailability()
             assertSame(local, readAloud.attachedTtsHandle?.textToSpeech)
-
             catalog.packages = listOf(LOCAL_ENGINE, ENGINE)
             catalog.defaultPackage = ENGINE
             Locale.setDefault(Locale.GERMANY)
             readAloud.refreshTtsAvailability()
-
             assertEquals(listOf(LOCAL_ENGINE, ENGINE), readAloud.ttsResolution?.engines?.map { it.packageName })
             assertSame(vendor, readAloud.attachedTtsHandle?.textToSpeech)
             assertTrue(readAloud.ttsEngineNeedsAcknowledgment())

@@ -21,9 +21,7 @@ class ChatHistoryImportsTest {
     fun aReadPublishesEachChatsState() =
         runTest {
             val imports = ChatHistoryImports(ACCOUNT, readImports = { listOf(ChatHistoryImportFfi("ABCD", RECEIVING)) })
-
             imports.refresh()
-
             assertEquals(RECEIVING, imports.state("abcd"))
             assertNull(imports.state("other"))
         }
@@ -43,9 +41,7 @@ class ChatHistoryImportsTest {
                 )
             imports.refresh()
             fail = true
-
             imports.refresh()
-
             assertEquals(RECEIVING, imports.state("group"))
         }
 
@@ -57,9 +53,7 @@ class ChatHistoryImportsTest {
             val imports = ChatHistoryImports(ACCOUNT, readImports = { listed })
             imports.refresh()
             listed = emptyList()
-
             imports.refresh()
-
             assertNull(imports.state("group"))
         }
 
@@ -77,9 +71,7 @@ class ChatHistoryImportsTest {
                     },
                     owns = { owned },
                 )
-
             imports.refresh()
-
             assertTrue(imports.byGroup.isEmpty())
         }
 
@@ -103,9 +95,7 @@ class ChatHistoryImportsTest {
                     MarmotEventFfi.LinkedDevicesChanged("id", ACCOUNT),
                     null,
                 )
-
             imports.observe { events.removeFirst() }
-
             assertEquals(2, reads)
         }
 
@@ -135,7 +125,6 @@ class ChatHistoryImportsTest {
     @Test
     fun aRenamedSourceDeviceUsesItsCurrentName() {
         val source = importedHistorySource(deviceRow("slot", "Tablet"), imported("slot", "Desk tablet"))
-
         assertEquals(ImportedHistorySource.Device("Desk tablet"), source)
     }
 
@@ -143,7 +132,6 @@ class ChatHistoryImportsTest {
     @Test
     fun anotherDevicesImportStateDoesNotRenameTheRow() {
         val source = importedHistorySource(deviceRow("slot", "Tablet"), imported("other-slot", "Laptop"))
-
         assertEquals(ImportedHistorySource.Device("Tablet"), source)
     }
 
@@ -162,7 +150,6 @@ class ChatHistoryImportsTest {
     fun aBackupRowIsLabelledAsABackup() {
         val backup = BackupHistorySourceFfi("key", "backup", "head", 1u)
         val record = row("restored").copy(historyImportProvenance = HistoryImportProvenanceFfi.Backup(backup))
-
         assertEquals(ImportedHistorySource.Backup, importedHistorySource(record, null))
     }
 
@@ -171,7 +158,6 @@ class ChatHistoryImportsTest {
     fun theBoundaryIsWhereImportedRowsEnd() {
         val imported = deviceRow("slot", "Tablet")
         val live = row("live")
-
         assertEquals(ImportedHistorySource.Device("Tablet"), importedHistoryBoundary(imported, live, null))
         assertNull(importedHistoryBoundary(imported, deviceRow("slot", "Tablet"), null))
         assertNull(importedHistoryBoundary(live, row("live-2"), null))
@@ -184,7 +170,6 @@ class ChatHistoryImportsTest {
     fun aChangeOfSourceIsAlsoABoundary() {
         val first = deviceRow("slot-a", "Tablet")
         val second = deviceRow("slot-b", "Laptop")
-
         assertEquals(ImportedHistorySource.Device("Tablet"), importedHistoryBoundary(first, second, null))
     }
 

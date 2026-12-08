@@ -147,7 +147,6 @@ class AttachmentPlaintextResolverTest {
         runTest {
             var cleared = false
             val request = MediaDownloadIntegrationFixture.qualifiedRequest()
-
             val failure =
                 runCatching {
                     materializeAttachmentAcquisition(
@@ -156,7 +155,6 @@ class AttachmentPlaintextResolverTest {
                         afterSuccess = { cleared = true },
                     )
                 }.exceptionOrNull()
-
             assertTrue(failure is java.io.IOException)
             assertFalse(cleared)
         }
@@ -168,7 +166,6 @@ class AttachmentPlaintextResolverTest {
             val expected = byteArrayOf(1, 9)
             var promoted = false
             var cleared = false
-
             val resolved =
                 resolveAttachmentPlaintext(
                     loadMemory = { expected },
@@ -177,7 +174,6 @@ class AttachmentPlaintextResolverTest {
                     clearInteractiveIntent = { cleared = true },
                     loadMiss = { error("cache miss must not run") },
                 )
-
             assertFalse(promoted)
             assertTrue(cleared)
             assertArrayEquals(expected, (resolved as AttachmentPlaintext.Bytes).bytes)
@@ -190,7 +186,6 @@ class AttachmentPlaintextResolverTest {
             val expected = byteArrayOf(7, 8)
             var promoted: ByteArray? = null
             var cleared = false
-
             val resolved =
                 resolveAttachmentPlaintext(
                     loadMemory = { null },
@@ -201,7 +196,6 @@ class AttachmentPlaintextResolverTest {
                     clearInteractiveIntent = { cleared = true },
                     loadMiss = { error("cache miss must not run") },
                 )
-
             assertArrayEquals(expected, promoted)
             assertTrue(cleared)
             assertArrayEquals(expected, (resolved as AttachmentPlaintext.Bytes).bytes)
@@ -216,7 +210,6 @@ class AttachmentPlaintextResolverTest {
             val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
             var cached = false
             var cleared = false
-
             val resolved =
                 resolveAttachmentPlaintext(
                     loadMemory = { null },
@@ -225,7 +218,6 @@ class AttachmentPlaintextResolverTest {
                     clearInteractiveIntent = { cleared = true },
                     loadMiss = { error("cache miss must not run") },
                 )
-
             assertSame(lease, resolved)
             assertFalse(cached)
             assertTrue(cleared)
@@ -241,7 +233,6 @@ class AttachmentPlaintextResolverTest {
             val file = File.createTempFile("attachment-plaintext", ".lease")
             val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
             val failure = IllegalStateException("post-load bookkeeping failed")
-
             val thrown =
                 runCatching {
                     resolveAttachmentPlaintext(
@@ -252,7 +243,6 @@ class AttachmentPlaintextResolverTest {
                         loadMiss = { error("cache miss must not run") },
                     )
                 }.exceptionOrNull()
-
             assertSame(failure, thrown)
             assertFalse(file.exists())
         }
@@ -263,7 +253,6 @@ class AttachmentPlaintextResolverTest {
         runTest {
             val file = File.createTempFile("attachment-plaintext", ".lease")
             val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
-
             val thrown =
                 runCatching {
                     resolveAttachmentPlaintext(
@@ -277,7 +266,6 @@ class AttachmentPlaintextResolverTest {
                         loadMiss = { error("cache miss must not run") },
                     )
                 }.exceptionOrNull()
-
             assertTrue(thrown is CancellationException)
             assertFalse(file.exists())
         }
@@ -296,7 +284,6 @@ class AttachmentPlaintextResolverTest {
                     clearInteractiveIntent = { cleared = true },
                     loadMiss = { AttachmentPlaintext.Bytes(expected) },
                 )
-
             assertTrue(resolved is AttachmentPlaintext.Bytes)
             assertArrayEquals(expected, (resolved as AttachmentPlaintext.Bytes).bytes)
             assertFalse(cleared)

@@ -70,9 +70,9 @@ import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@OptIn(ExperimentalCoroutinesApi::class)
 class ConversationMediaSendReconciliationIntegrationTest {
     /** A cancelled fixture waits for controller and mutation cleanup before releasing Main. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun cancelledFixtureOwnerWaitsForControllerAndMutationCleanup() =
         runTest {
@@ -140,7 +140,6 @@ class ConversationMediaSendReconciliationIntegrationTest {
     fun mediaLibraryRetryFailureWithNoOpenDestinationReportsOnce() = assertLibraryRetry(accepted = false)
 
     /** Exercises the shipping controller through the generated native boundary with no conversation route. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Suppress("LongMethod") // One ordered native admission retains both null-destination outcomes and cleanup.
     private fun assertLibraryRetry(accepted: Boolean) =
         runTest {
@@ -247,7 +246,6 @@ class ConversationMediaSendReconciliationIntegrationTest {
     fun failedFileSiblingReleasesConfirmedSendPosition() = assertPendingFileOrder(failSecond = true)
 
     /** Drives real queue, publish and projection handoffs, including both scheduling patterns. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Suppress("LongMethod") // The intermediate and settled frames are essential to the ordering regression.
     private fun assertPendingFileOrder(failSecond: Boolean) =
         runTest {
@@ -395,12 +393,7 @@ class ConversationMediaSendReconciliationIntegrationTest {
         checkNotNull(reveal).join()
         assertEquals(listOf(0), snaps)
         assertTrue(coordinator.isFollowingTail)
-        assertEquals(
-            CONFIRMED_MESSAGE_ID,
-            controller.timeline
-                .single()
-                .record.messageIdHex,
-        )
+        assertEquals(CONFIRMED_MESSAGE_ID, controller.soleTimelineMessageId)
     }
 
     /** Rejects animation so an intermediate glide cannot masquerade as a correct final position. */
@@ -454,7 +447,6 @@ class ConversationMediaSendReconciliationIntegrationTest {
                     },
                 )
             controller.retryMembers()
-
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.sendAttachments(
@@ -471,13 +463,10 @@ class ConversationMediaSendReconciliationIntegrationTest {
                 }
             uploadStarted.await()
             val pending = controller.timeline.single().record
-
             assertEquals(true, controller.deleteMessage(pending, presentFailure = false))
             assertEquals(emptyList<TimelineMessage>(), controller.timeline)
-
             finishUpload.complete(Unit)
             send.await()
-
             assertEquals(0, publishCalls)
             assertEquals(emptyList<TimelineMessage>(), controller.timeline)
             assertEquals(emptyList<PendingAttachment>(), controller.pendingAttachmentsList(pending.messageIdHex))
@@ -486,18 +475,12 @@ class ConversationMediaSendReconciliationIntegrationTest {
     /** Exercises the production voice-note path without an injected publisher or uploader. */
     @Test
     fun draftlessVoiceNoteUsesTokenBoundNativeAdmission() =
-        assertDraftlessMediaUsesTokenBoundNativeAdmission(
-            mediaType = "audio/ogg",
-            fileName = "voice-note.ogg",
-        )
+        assertDraftlessMediaUsesTokenBoundNativeAdmission(mediaType = "audio/ogg", fileName = "voice-note.ogg")
 
     /** Exercises the production contact-share path without an injected publisher or uploader. */
     @Test
     fun draftlessContactShareUsesTokenBoundNativeAdmission() =
-        assertDraftlessMediaUsesTokenBoundNativeAdmission(
-            mediaType = "text/vcard",
-            fileName = "contact.vcf",
-        )
+        assertDraftlessMediaUsesTokenBoundNativeAdmission(mediaType = "text/vcard", fileName = "contact.vcf")
 
     @Test
     fun acceptedPendingReturnSettlesAProjectionThatArrivedFirstAndReleasesUploadState() =
@@ -520,15 +503,11 @@ class ConversationMediaSendReconciliationIntegrationTest {
                         optimisticKey = optimistic.id
                         applyProjection(
                             controller,
-                            projectedMediaMessage(
-                                recordedAt = optimistic.record.recordedAt,
-                                reference = reference,
-                            ),
+                            projectedMediaMessage(recordedAt = optimistic.record.recordedAt, reference = reference),
                         )
                         acceptedPendingSummary()
                     },
                 )
-
             controller.retryMembers()
             controller.sendAttachments(
                 attachments =
@@ -542,18 +521,12 @@ class ConversationMediaSendReconciliationIntegrationTest {
                 caption = "hello",
             )
             chatsController.setChatListVisible(true)
-
             val confirmedPreview =
                 chatsController.items
                     .single()
                     .projection
                     ?.lastMessage
-            assertEquals(
-                CONFIRMED_MESSAGE_ID,
-                controller.timeline
-                    .single()
-                    .record.messageIdHex,
-            )
+            assertEquals(CONFIRMED_MESSAGE_ID, controller.soleTimelineMessageId)
             assertEquals(
                 emptyList<PendingAttachment>(),
                 controller.pendingAttachmentsList(optimisticKey.removePrefix("msg:")),
@@ -581,13 +554,11 @@ class ConversationMediaSendReconciliationIntegrationTest {
                         mediaImetaTagsBuilder = { _, _, _ -> listOf(mediaImetaTag()) },
                         mediaPublisher = { _, _, _, _ -> acceptedPendingSummary() },
                     )
-
                 controller.retryMembers()
                 controller.sendAttachments(
                     attachments = listOf(PendingAttachment(byteArrayOf(1, 2, 3, 4), "image/jpeg", "photo.jpg")),
                     caption = null,
                 )
-
                 val phases =
                     PerformanceDiagnostics
                         .exportLines()
@@ -654,18 +625,13 @@ class ConversationMediaSendReconciliationIntegrationTest {
                         retainedDuringPublish = controller.pendingAttachmentsList(optimistic.record.messageIdHex)
                         applyProjection(
                             controller,
-                            projectedMediaMessage(
-                                recordedAt = optimistic.record.recordedAt,
-                                reference = reference,
-                            ),
+                            projectedMediaMessage(recordedAt = optimistic.record.recordedAt, reference = reference),
                         )
                         acceptedPendingSummary()
                     },
                 )
-
             controller.retryMembers()
             controller.sendAttachments(attachments = listOf(pendingVideo()), caption = null)
-
             val failedMessage = controller.timeline.single()
             assertEquals(MessageStatus.Failed, failedMessage.status)
             assertTrue("a refused upload must not publish", retainedDuringPublish.isEmpty())
@@ -674,32 +640,20 @@ class ConversationMediaSendReconciliationIntegrationTest {
                 listOf(VIDEO_MEDIA_TYPE),
                 controller.pendingAttachmentsList(failedMessage.record.messageIdHex).map { it.mediaType },
             )
-
             controller.retryFailedSend(failedMessage)
-
             assertEquals(2, uploadAttempts)
             assertEquals(
                 "the retry must reuse the retained bytes rather than the picker's Uri",
                 listOf(VIDEO_MEDIA_TYPE),
                 retainedDuringPublish.map { it.mediaType },
             )
-            assertEquals(
-                CONFIRMED_MESSAGE_ID,
-                controller.timeline
-                    .single()
-                    .record.messageIdHex,
-            )
+            assertEquals(CONFIRMED_MESSAGE_ID, controller.soleTimelineMessageId)
             assertEquals(
                 "the confirmed bubble must own the poster source before the pending copy is released",
                 VIDEO_BYTES.toList(),
-                appState
-                    .cachedMediaPlaintext(mediaCacheKey(ACCOUNT_REF, GROUP_ID, CONFIRMED_MESSAGE_ID, 0))
-                    ?.toList(),
+                appState.cachedMediaPlaintext(mediaCacheKey(ACCOUNT_REF, GROUP_ID, CONFIRMED_MESSAGE_ID, 0))?.toList(),
             )
-            assertEquals(
-                emptyList<PendingAttachment>(),
-                controller.pendingAttachmentsList(CONFIRMED_MESSAGE_ID),
-            )
+            assertEquals(emptyList<PendingAttachment>(), controller.pendingAttachmentsList(CONFIRMED_MESSAGE_ID))
         }
 
     /** A voice reply carries one exact target in its pending row and token-bound native draft admission. */

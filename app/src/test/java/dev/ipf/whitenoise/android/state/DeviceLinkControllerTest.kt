@@ -33,52 +33,34 @@ class DeviceLinkControllerTest {
         val commands = mutableListOf<String>()
         var commandResult: suspend () -> DeviceLinkSnapshotFfi = { linkSnapshot() }
 
-        /** Records the command and answers with the scripted result. */
-        override suspend fun startDeviceLink(accountRef: String): DeviceLinkSnapshotFfi {
-            commands += "start:$accountRef"
+        /** Records [command] and answers with the scripted result. */
+        private suspend fun record(command: String): DeviceLinkSnapshotFfi {
+            commands += command
             return commandResult()
         }
 
-        /** Records the command and answers with the scripted result. */
-        override suspend fun confirmDeviceLinkMatch(accountRef: String): DeviceLinkSnapshotFfi {
-            commands += "confirm:$accountRef"
-            return commandResult()
-        }
+        override suspend fun startDeviceLink(accountRef: String) = record("start:$accountRef")
 
-        /** Records the command and answers with the scripted result. */
-        override suspend fun cancelDeviceLink(accountRef: String): DeviceLinkSnapshotFfi {
-            commands += "cancel:$accountRef"
-            return commandResult()
-        }
+        override suspend fun confirmDeviceLinkMatch(accountRef: String) = record("confirm:$accountRef")
 
-        /** Records the command with its prompt and choices and answers with the scripted result. */
+        override suspend fun cancelDeviceLink(accountRef: String) = record("cancel:$accountRef")
+
         override suspend fun linkDevice(
             accountRef: String,
             promptId: String,
             choices: DeviceLinkChoices,
-        ): DeviceLinkSnapshotFfi {
-            commands += "link:$accountRef:$promptId:$choices"
-            return commandResult()
-        }
+        ) = record("link:$accountRef:$promptId:$choices")
 
-        /** Records the command with its prompt and answers with the scripted result. */
         override suspend fun declineDeviceLink(
             accountRef: String,
             promptId: String,
-        ): DeviceLinkSnapshotFfi {
-            commands += "decline:$accountRef:$promptId"
-            return commandResult()
-        }
+        ) = record("decline:$accountRef:$promptId")
 
-        /** Records the dismissal with its move and device and answers with the scripted result. */
         override suspend fun dismissDeviceGroupMoveSibling(
             accountRef: String,
             moveId: String,
             slotIdHex: String,
-        ): DeviceLinkSnapshotFfi {
-            commands += "dismiss:$accountRef:$moveId:$slotIdHex"
-            return commandResult()
-        }
+        ) = record("dismiss:$accountRef:$moveId:$slotIdHex")
 
         /** Counts the read and answers with the scripted snapshot. */
         override suspend fun deviceLinkSnapshot(accountRef: String): DeviceLinkSnapshotFfi {
@@ -101,21 +83,9 @@ class DeviceLinkControllerTest {
         runTest {
             val native = Native(devices = { listOf(device("a", isThisDevice = true), device("b")) })
             val controller = DeviceLinkController(ACCOUNT, native)
-
             controller.refreshRoster()
-
-            assertEquals(
-                "a",
-                controller.roster.roster
-                    ?.thisDevice
-                    ?.slotIdHex,
-            )
-            assertEquals(
-                listOf("b"),
-                controller.roster.roster
-                    ?.others
-                    ?.map { it.slotIdHex },
-            )
+            assertEquals("a", controller.thisSlot)
+            assertEquals(listOf("b"), controller.otherSlots)
             assertFalse(controller.roster.readFailed)
             assertFalse(controller.roster.refreshing)
             assertEquals(listOf(ACCOUNT), native.accounts)
@@ -129,16 +99,9 @@ class DeviceLinkControllerTest {
             val controller = DeviceLinkController(ACCOUNT, native)
             controller.refreshRoster()
             native.devices = { throw MarmotKitException.TransportClosed() }
-
             controller.refreshRoster()
-
             assertTrue(controller.roster.readFailed)
-            assertEquals(
-                listOf("b"),
-                controller.roster.roster
-                    ?.others
-                    ?.map { it.slotIdHex },
-            )
+            assertEquals(listOf("b"), controller.otherSlots)
         }
 
     /** A failure before any successful read leaves no roster rather than an empty one. */
@@ -147,9 +110,7 @@ class DeviceLinkControllerTest {
         runTest {
             val native = Native(devices = { throw MarmotKitException.TransportClosed() })
             val controller = DeviceLinkController(ACCOUNT, native)
-
             controller.refreshRoster()
-
             assertNull(controller.roster.roster)
             assertTrue(controller.roster.readFailed)
         }
@@ -162,16 +123,9 @@ class DeviceLinkControllerTest {
             val controller = DeviceLinkController(ACCOUNT, native)
             controller.refreshRoster()
             native.devices = { listOf(device("a", isThisDevice = true)) }
-
             controller.refreshRoster()
-
             assertFalse(controller.roster.readFailed)
-            assertEquals(
-                "a",
-                controller.roster.roster
-                    ?.thisDevice
-                    ?.slotIdHex,
-            )
+            assertEquals("a", controller.thisSlot)
         }
 
     /** A read that returns after the controller retired is dropped. */
@@ -189,11 +143,9 @@ class DeviceLinkControllerTest {
             val controller = DeviceLinkController(ACCOUNT, native)
             val read = launch { controller.refreshRoster() }
             runCurrent()
-
             controller.retire()
             gate.complete(Unit)
             read.join()
-
             assertNull(controller.roster.roster)
             assertFalse(controller.current)
         }
@@ -214,13 +166,11 @@ class DeviceLinkControllerTest {
             val controller = DeviceLinkController(ACCOUNT, native, owns = { owned })
             val read = launch { controller.refreshLink() }
             runCurrent()
-
             owned = false
             gate.complete(Unit)
             read.join()
             controller.refreshLink()
             controller.refreshRoster()
-
             assertNull(controller.link)
             assertEquals(1, native.linkReads)
             assertEquals(0, native.rosterReads)
@@ -235,9 +185,7 @@ class DeviceLinkControllerTest {
             val controller = DeviceLinkController(ACCOUNT, native)
             controller.refreshLink()
             native.snapshot = { throw MarmotKitException.TransportClosed() }
-
             controller.refreshLink()
-
             assertEquals(shown, controller.link)
             assertTrue(controller.linkReadFailed)
         }
@@ -256,7 +204,6 @@ class DeviceLinkControllerTest {
             observing.join()
             controller.refreshLink()
             controller.start()
-
             assertTrue(native.commands.isEmpty())
             assertEquals(1, native.rosterReads)
             assertEquals(0, native.linkReads)
@@ -274,21 +221,17 @@ class DeviceLinkControllerTest {
             val observing = launch { controller.observe { events.receive() } }
             runCurrent()
             assertEquals(1 to 1, native.rosterReads to native.linkReads)
-
             events.send(MarmotEventFfi.LinkedDevicesChanged("id", ACCOUNT))
             runCurrent()
             assertEquals(2 to 1, native.rosterReads to native.linkReads)
-
             events.send(MarmotEventFfi.DeviceLinkChanged("id", ACCOUNT))
             runCurrent()
             assertEquals(2 to 2, native.rosterReads to native.linkReads)
-
             events.send(MarmotEventFfi.LinkedDevicesChanged("other", "other-account"))
             events.send(MarmotEventFfi.DeviceLinkChanged("other", "other-account"))
             events.send(MarmotEventFfi.KeyPackageRefreshOverdueChanged("id", ACCOUNT))
             runCurrent()
             assertEquals(2 to 2, native.rosterReads to native.linkReads)
-
             events.send(null)
             observing.join()
         }
@@ -307,12 +250,10 @@ class DeviceLinkControllerTest {
             val events = Channel<MarmotEventFfi?>(Channel.UNLIMITED)
             val observing = launch { controller.observe { events.receive() } }
             runCurrent()
-
             repeat(5) { events.send(MarmotEventFfi.LinkedDevicesChanged("id", ACCOUNT)) }
             runCurrent()
             gate.complete(Unit)
             runCurrent()
-
             assertEquals(2, native.rosterReads)
             events.send(null)
             observing.join()
@@ -324,16 +265,9 @@ class DeviceLinkControllerTest {
         runTest {
             val native = Native(devices = { listOf(device("a", isThisDevice = true)) })
             val controller = DeviceLinkController(ACCOUNT, native)
-
             val observing = async { controller.observe { throw MarmotKitException.TransportClosed() } }
             observing.await()
-
-            assertEquals(
-                "a",
-                controller.roster.roster
-                    ?.thisDevice
-                    ?.slotIdHex,
-            )
+            assertEquals("a", controller.thisSlot)
             assertEquals(1, native.linkReads)
         }
 
@@ -349,7 +283,6 @@ class DeviceLinkControllerTest {
                     device("new", linkedAt = 20u),
                 ),
             )
-
         assertEquals("self", roster.thisDevice?.slotIdHex)
         assertEquals(listOf("new", "old"), roster.others.map { it.slotIdHex })
         assertEquals(listOf("removing"), roster.removing.map { it.slotIdHex })
@@ -369,7 +302,6 @@ class DeviceLinkControllerTest {
                     device("gone", linkedBy = "missing"),
                 ),
             )
-
         assertNull(roster.thisDevice?.linkedByLabel)
         assertEquals("Phone", roster.device("named")?.linkedByLabel)
         assertEquals("", roster.device("unnamed")?.linkedByLabel)
@@ -394,7 +326,6 @@ class DeviceLinkControllerTest {
                     ),
                 ),
             ).others.single()
-
         assertEquals(
             LinkedDeviceRow(
                 slotIdHex = "slot",
@@ -416,7 +347,6 @@ class DeviceLinkControllerTest {
     @Test
     fun anEmptyNativeRosterIsEmpty() {
         val roster = linkedDeviceRoster(emptyList())
-
         assertTrue(roster.isEmpty)
         assertFalse(roster.hasOtherDevices)
     }
@@ -429,9 +359,7 @@ class DeviceLinkControllerTest {
             val returned = linkSnapshot(stalled = true)
             native.commandResult = { returned }
             val controller = DeviceLinkController(ACCOUNT, native)
-
             controller.start()
-
             assertEquals(returned, controller.link)
             assertNull(controller.running)
             assertEquals(listOf("start:$ACCOUNT"), native.commands)
@@ -444,14 +372,12 @@ class DeviceLinkControllerTest {
             val native = Native()
             val controller = DeviceLinkController(ACCOUNT, native)
             val choices = DeviceLinkChoices(label = "Desk", addToAllChats = false, bringHistory = false)
-
             controller.start()
             controller.confirmMatch()
             controller.cancel()
             controller.link("p1", choices)
             controller.decline("p2")
             controller.dismissMoveSibling("m1", "slot")
-
             assertEquals(
                 listOf(
                     "start:$ACCOUNT",
@@ -481,11 +407,9 @@ class DeviceLinkControllerTest {
             runCurrent()
             val read = launch { controller.refreshLink() }
             runCurrent()
-
             gate.complete(Unit)
             command.join()
             read.join()
-
             assertEquals(listOf("command", "read"), order)
             assertEquals(true, controller.link?.deviceGroupStalled)
         }
@@ -504,12 +428,10 @@ class DeviceLinkControllerTest {
             val first = launch { controller.confirmMatch() }
             runCurrent()
             assertEquals(DeviceLinkCommand.ConfirmMatch, controller.running)
-
             controller.confirmMatch()
             controller.cancel()
             gate.complete(Unit)
             first.join()
-
             assertEquals(listOf("confirm:$ACCOUNT"), native.commands)
             assertNull(controller.running)
         }
@@ -524,9 +446,7 @@ class DeviceLinkControllerTest {
             val shown = controller.link
             val error = MarmotKitException.TransportClosed()
             native.commandResult = { throw error }
-
             controller.link("p1", DeviceLinkChoices())
-
             assertEquals(DeviceLinkCommandFailure(DeviceLinkCommand.Link, error), controller.failure)
             assertEquals(shown, controller.link)
             assertNull(controller.running)
@@ -547,12 +467,10 @@ class DeviceLinkControllerTest {
             val controller = DeviceLinkController(ACCOUNT, native)
             val command = launch { controller.start() }
             runCurrent()
-
             controller.retire()
             gate.complete(Unit)
             command.join()
             controller.cancel()
-
             assertNull(controller.link)
             assertNull(controller.failure)
             assertEquals(listOf("start:$ACCOUNT"), native.commands)
@@ -614,3 +532,9 @@ class DeviceLinkControllerTest {
         )
     }
 }
+
+/** The slot id of this device in the published roster. */
+private val DeviceLinkController.thisSlot get() = roster.roster?.thisDevice?.slotIdHex
+
+/** The slot ids of the other devices in the published roster. */
+private val DeviceLinkController.otherSlots get() = roster.roster?.others?.map { it.slotIdHex }

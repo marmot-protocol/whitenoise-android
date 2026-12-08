@@ -31,9 +31,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 @Suppress("LargeClass") // Scenarios share one controller fixture; split by topic from a larger suite.
+@OptIn(ExperimentalCoroutinesApi::class)
 internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryIntegrationFixture() {
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun fixtureCleanupWaitsForAnOwnedIoContinuationToReturnToMain() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -93,7 +93,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun confirmedProjectionUsesNativeEditsOnlyWhenItsLedgerTokenIsRetained() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -138,7 +137,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun replacementControllerKeepsNewRevisionsInTheNativeSubmissionOrder() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -186,7 +184,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun publishedOriginalBeforeProjectionKeepsBothRevisionsOnTheNativePath() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -224,7 +221,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun canonicalPendingTargetKeepsTheOriginalNativeClientToken() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -237,10 +233,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 controller.send("hello")
-                val originalToken =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val originalToken = controller.soleTimelineMessageId
                 applyProjection(
                     controller,
                     projectedMessage(5uL, null, null, sourceMessageIdHex = null).copy(clientToken = originalToken),
@@ -257,7 +250,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun oneDiscardRemovesAFailedOriginalAfterItsEarlierEditWasRejected() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -287,10 +279,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
                 controller.retryMembers()
                 val originalSend = async(start = CoroutineStart.UNDISPATCHED) { controller.send("hello") }
                 originalStarted.await()
-                val originalToken =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val originalToken = controller.soleTimelineMessageId
                 controller.beginMessageEdit(originalToken)
                 controller.send("rejected revision")
                 runCurrent()
@@ -309,7 +298,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun temporaryTargetRetryReplacesAnAuthoritativelyRejectedEditToken() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -331,11 +319,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 controller.send("hello")
-                controller.beginMessageEdit(
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex,
-                )
+                controller.beginMessageEdit(controller.soleTimelineMessageId)
                 controller.send("retained revision")
                 settleNativePresentation()
                 assertEquals(MessageStatus.Failed, controller.timeline.single().status)
@@ -351,7 +335,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun disposingControllerCancelsItsPendingEditStatusRead() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -372,10 +355,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 controller.send("hello")
-                val originalToken =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val originalToken = controller.soleTimelineMessageId
                 controller.beginMessageEdit(originalToken)
                 controller.send("revision")
                 applyNativeEditProjection(controller, originalToken, "revision", "edit-id")
@@ -393,7 +373,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun durableEditThroughAppStatePreservesThePreEditDraft() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -414,11 +393,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
                 controller.retryMembers()
                 controller.send("hello")
                 state.setDraft(GROUP_ID, TextFieldValue("separate unsent draft"))
-                controller.beginMessageEdit(
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex,
-                )
+                controller.beginMessageEdit(controller.soleTimelineMessageId)
                 val newMessageAccepted = state.sendConversationText(controller, "edited body") { sendCallbacks += 1 }
                 settleNativePresentation()
                 assertFalse(newMessageAccepted)
@@ -440,7 +415,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
     fun editPublicationBeforeLostAdmissionReplyDismissesTheEditor() = publicationBeforeAdmissionReply(true)
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun rapidPendingRevisionsEnterNativeAdmissionInSubmissionOrder() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -456,10 +430,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 controller.send("hello")
-                val token =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val token = controller.soleTimelineMessageId
                 controller.beginMessageEdit(token)
                 val older = async(start = CoroutineStart.UNDISPATCHED) { controller.send("older") }
                 val newer = async(start = CoroutineStart.UNDISPATCHED) { controller.send("newer") }
@@ -483,7 +454,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun nativePendingEditIsDurableBeforeOriginalDeliveryAndSettlesByExactEditId() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -504,10 +474,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 val original = async(start = CoroutineStart.UNDISPATCHED) { controller.send("hello") }
-                val token =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val token = controller.soleTimelineMessageId
                 controller.beginMessageEdit(token)
                 controller.send("revision")
                 assertNull(controller.editingMessageId)
@@ -537,7 +504,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun nativeEditEventConfirmsPublicationWhileEngineOwnershipKeepsTheClockPending() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -554,10 +520,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 controller.send("hello")
-                val originalToken =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val originalToken = controller.soleTimelineMessageId
                 controller.beginMessageEdit(originalToken)
                 controller.send("revision")
                 applyNativeEditProjection(controller, originalToken, "revision", "edit-id")
@@ -584,7 +547,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun failedNativeAdmissionRetainsEditorAndRetriesTheSameRevisionToken() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -599,10 +561,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 val original = async(start = CoroutineStart.UNDISPATCHED) { controller.send("hello") }
-                val token =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val token = controller.soleTimelineMessageId
                 controller.beginMessageEdit(token)
                 controller.send("retained revision")
                 assertEquals(token, controller.editingMessageId)
@@ -620,7 +579,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun lateNativeEditFailureCannotReplaceANewerSubmittedRevision() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -639,10 +597,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 val original = async(start = CoroutineStart.UNDISPATCHED) { controller.send("hello") }
-                val token =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val token = controller.soleTimelineMessageId
                 controller.beginMessageEdit(token)
                 val older = async { controller.send("older") }
                 olderEditStarted.await()
@@ -668,7 +623,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun editAfterAcceptedPendingReturnStaysOnTheTemporaryBubbleUntilProjection() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -682,10 +636,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 controller.send("hello")
-                val token =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val token = controller.soleTimelineMessageId
                 controller.beginMessageEdit(token)
                 controller.send("accepted pending revision")
                 assertEquals("accepted pending revision", controller.displayedText(controller.timeline.single().record))
@@ -700,7 +651,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun lostNativeEditAcknowledgementSettlesFromNativeStatusAfterTargetReprojects() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -718,10 +668,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 controller.send("hello")
-                val token =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val token = controller.soleTimelineMessageId
                 controller.beginMessageEdit(token)
                 controller.send("recovered revision")
                 applyNativeEditProjection(controller, token, "recovered revision", "edit-id")
@@ -736,7 +683,6 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
         }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun identicalProjectionDuringNativeStatusReadRechecksWithoutAnotherSend() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -761,10 +707,7 @@ internal class ConversationSendRetryEditIntegrationTest : ConversationSendRetryI
             try {
                 controller.retryMembers()
                 controller.send("hello")
-                val token =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val token = controller.soleTimelineMessageId
                 controller.beginMessageEdit(token)
                 controller.send("recovered revision")
                 applyNativeEditProjection(controller, token, "recovered revision", "edit-id")

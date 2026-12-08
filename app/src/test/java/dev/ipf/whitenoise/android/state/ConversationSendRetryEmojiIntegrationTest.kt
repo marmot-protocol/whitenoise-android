@@ -94,38 +94,28 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             var published = 0
             val appState = appState()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = { listOf(partyArtwork()) },
-                    customEmojiSender = { _, _, _, ensureCurrent, publishLock ->
-                        uploadStarted.complete(Unit)
-                        releaseUpload.await()
-                        publishLock {
-                            ensureCurrent()
-                            published += 1
-                            successfulSendSummary()
-                        }
-                    },
-                )
-
+                customEmojiController(appState) { _, _, _, ensureCurrent, publishLock ->
+                    uploadStarted.complete(Unit)
+                    releaseUpload.await()
+                    publishLock {
+                        ensureCurrent()
+                        published += 1
+                        successfulSendSummary()
+                    }
+                }
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     appState.sendConversationText(controller, "hi :party:")
                 }
             uploadStarted.await()
             val pending = controller.timeline.single().record
-
             // Other group mutations take the same lock and must not wait for the upload.
             withTimeout(5_000) { appState.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) { } }
             // Cancel must also complete without waiting for the upload.
             withTimeout(5_000) { assertTrue(controller.deleteMessage(pending, presentFailure = false)) }
             assertTrue(controller.timeline.isEmpty())
-
             releaseUpload.complete(Unit)
             send.await()
-
             assertEquals(0, published)
             assertTrue(controller.timeline.isEmpty())
         }
@@ -142,24 +132,17 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             val finishPublish = CompletableDeferred<Unit>()
             val appState = appState()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = { listOf(partyArtwork()) },
-                    customEmojiSender = { _, _, _, ensureCurrent, publishLock ->
-                        val summary =
-                            publishLock {
-                                ensureCurrent()
-                                publishing.complete(Unit)
-                                finishPublish.await()
-                                successfulSendSummary()
-                            }
-                        yield()
-                        summary
-                    },
-                )
-
+                customEmojiController(appState) { _, _, _, ensureCurrent, publishLock ->
+                    val summary =
+                        publishLock {
+                            ensureCurrent()
+                            publishing.complete(Unit)
+                            finishPublish.await()
+                            successfulSendSummary()
+                        }
+                    yield()
+                    summary
+                }
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     appState.sendConversationText(controller, "hi :party:")
@@ -169,7 +152,6 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             val cancel = async { controller.deleteMessage(pending, presentFailure = false) }
             runCurrent()
             finishPublish.complete(Unit)
-
             assertFalse("a published send must not be cancelled away", cancel.await())
             send.await()
             assertEquals(1, controller.timeline.size)
@@ -183,25 +165,18 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             val finishPublish = CompletableDeferred<Unit>()
             val appState = appState()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = { listOf(partyArtwork()) },
-                    customEmojiSender = { _, _, _, ensureCurrent, publishLock ->
-                        try {
-                            publishLock {
-                                ensureCurrent()
-                                publishing.complete(Unit)
-                                finishPublish.await()
-                                throw MarmotKitException.TransportClosed()
-                            }
-                        } finally {
-                            yield()
+                customEmojiController(appState) { _, _, _, ensureCurrent, publishLock ->
+                    try {
+                        publishLock {
+                            ensureCurrent()
+                            publishing.complete(Unit)
+                            finishPublish.await()
+                            throw MarmotKitException.TransportClosed()
                         }
-                    },
-                )
-
+                    } finally {
+                        yield()
+                    }
+                }
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     appState.sendConversationText(controller, "hi :party:")
@@ -211,7 +186,6 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             val cancel = async { controller.deleteMessage(pending, presentFailure = false) }
             runCurrent()
             finishPublish.complete(Unit)
-
             assertFalse("an uncertain publish must not be cancelled away", cancel.await())
             send.await()
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
@@ -228,9 +202,7 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                     sends += 1
                     throw EmojiUploadFailure(IllegalStateException("blob server rejected the image"))
                 }
-
             appState.sendConversationText(controller, "hi :party:")
-
             assertEquals(1, sends)
             assertEquals(MessageStatus.Failed, controller.timeline.single().status)
         }
@@ -245,19 +217,15 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             var sends = 0
             val appState = appState()
             val controller =
-                ConversationController(
+                customEmojiController(
                     appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = { throw MarmotKitException.Publish("relay did not acknowledge event") },
-                    customEmojiSender = { _, _, _, _, _ ->
+                    reader = { throw MarmotKitException.Publish("relay did not acknowledge event") },
+                    sender = { _, _, _, _, _ ->
                         sends += 1
                         successfulSendSummary()
                     },
                 )
-
             appState.sendConversationText(controller, "meet at 10:30:45")
-
             assertEquals(0, sends)
             assertEquals(MessageStatus.Failed, controller.timeline.single().status)
         }
@@ -270,23 +238,19 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             var sends = 0
             val appState = appState()
             val controller =
-                ConversationController(
+                customEmojiController(
                     appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = {
+                    reader = {
                         lookups += 1
                         if (lookups == 1) throw MarmotKitException.TransportClosed()
                         listOf(partyArtwork())
                     },
-                    customEmojiSender = { _, _, _, _, _ ->
+                    sender = { _, _, _, _, _ ->
                         sends += 1
                         successfulSendSummary()
                     },
                 )
-
             appState.sendConversationText(controller, "hi :party:")
-
             assertEquals(2, lookups)
             assertEquals(1, sends)
         }
@@ -299,11 +263,9 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             var sends = 0
             val appState = appState()
             val controller =
-                ConversationController(
+                customEmojiController(
                     appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = { text ->
+                    reader = { text ->
                         lookups += 1
                         val offline = lookups == 1
                         resolveConversationEmojiArtwork(
@@ -316,14 +278,12 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                             partyArtwork()
                         }
                     },
-                    customEmojiSender = { _, _, _, _, _ ->
+                    sender = { _, _, _, _, _ ->
                         sends += 1
                         successfulSendSummary()
                     },
                 )
-
             appState.sendConversationText(controller, "hi :party:")
-
             assertEquals(2, lookups)
             assertEquals(1, sends)
         }
@@ -335,11 +295,9 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             val sent = mutableListOf<List<String>>()
             val appState = appState()
             val controller =
-                ConversationController(
+                customEmojiController(
                     appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = { text ->
+                    reader = { text ->
                         resolveConversationEmojiArtwork(
                             Nip30Emoji.shortcodesIn(text),
                             mapOf(":party:" to partyArtwork()),
@@ -347,14 +305,12 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                             deviceOffline = { true },
                         ) { _, _, limit -> throw AttachmentTooLargeToPresentException(limit, limit + 1) }
                     },
-                    customEmojiSender = { _, _, artwork, _, _ ->
+                    sender = { _, _, artwork, _, _ ->
                         sent += artwork.map { it.shortcode }
                         successfulSendSummary()
                     },
                 )
-
             appState.sendConversationText(controller, "hi :party: :huge:")
-
             assertEquals(listOf(listOf(":party:")), sent)
             assertNotEquals(MessageStatus.Failed, controller.timeline.single().status)
         }
@@ -368,16 +324,14 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             val published = mutableListOf<String>()
             val appState = appState()
             val controller =
-                ConversationController(
+                customEmojiController(
                     appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = { text ->
-                        if (':' !in text) return@ConversationController emptyList()
+                    reader = { text ->
+                        if (':' !in text) return@customEmojiController emptyList()
                         lookupFailed.complete(Unit)
                         throw MarmotKitException.TransportClosed()
                     },
-                    customEmojiSender = { _, text, _, _, _ ->
+                    sender = { _, text, _, _, _ ->
                         published += text
                         successfulSendSummary()
                     },
@@ -456,9 +410,7 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                     sends += 1
                     throw MarmotKitException.TransportClosed()
                 }
-
             appState.sendConversationText(controller, "hi :party:")
-
             assertEquals(1, sends)
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
         }
@@ -472,9 +424,7 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                 emojiController(appState) {
                     throw EmojiChatChangedException(MarmotKitException.InvalidMediaReference("stale"))
                 }
-
             appState.sendConversationText(controller, "hi :party:")
-
             assertEquals(MessageStatus.Failed, controller.timeline.single().status)
         }
 
@@ -485,18 +435,10 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             var publishes = 0
             val appState = appState()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = { listOf(partyArtwork()) },
-                    customEmojiSender = { _, _, _, ensureCurrent, publishLock ->
-                        staleEpochTwice(ensureCurrent, publishLock, onPublish = { publishes += 1 })
-                    },
-                )
-
+                customEmojiController(appState) { _, _, _, ensureCurrent, publishLock ->
+                    staleEpochTwice(ensureCurrent, publishLock, onPublish = { publishes += 1 })
+                }
             appState.sendConversationText(controller, "hi :party:")
-
             assertEquals(2, publishes)
             assertEquals(MessageStatus.Failed, controller.timeline.single().status)
         }
@@ -510,37 +452,27 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             var publishes = 0
             val appState = appState()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    customEmojiReader = { listOf(partyArtwork()) },
-                    customEmojiSender = { _, _, _, ensureCurrent, publishLock ->
-                        staleEpochTwice(
-                            ensureCurrent,
-                            publishLock,
-                            betweenAttempts = {
-                                betweenAttempts.complete(Unit)
-                                resume.await()
-                            },
-                            onPublish = { publishes += 1 },
-                        )
-                    },
-                )
-
+                customEmojiController(appState) { _, _, _, ensureCurrent, publishLock ->
+                    staleEpochTwice(
+                        ensureCurrent,
+                        publishLock,
+                        betweenAttempts = {
+                            betweenAttempts.complete(Unit)
+                            resume.await()
+                        },
+                        onPublish = { publishes += 1 },
+                    )
+                }
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     appState.sendConversationText(controller, "hi :party:")
                 }
             betweenAttempts.await()
             val pending = controller.timeline.single().record
-
             assertTrue(withTimeout(5_000) { controller.deleteMessage(pending, presentFailure = false) })
             assertTrue(controller.timeline.isEmpty())
-
             resume.complete(Unit)
             send.await()
-
             assertEquals(1, publishes)
             assertTrue(controller.timeline.isEmpty())
         }
@@ -557,9 +489,7 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                     if (sends == 1) throw EmojiUploadFailure(MarmotKitException.TransportClosed())
                     successfulSendSummary()
                 }
-
             appState.sendConversationText(controller, "hi :party:")
-
             assertEquals(2, sends)
         }
 }

@@ -215,11 +215,9 @@ class AppLockSettingsTest {
     @Test
     fun unlockSessionBeginsExactlyOnceUntilItsTerminalResult() {
         val first = attachedSession()
-
         assertEquals(1L, first.activeSessionId)
         assertEquals(first, first.begin())
         assertEquals(null, first.terminate(sessionId = 99L, hostId = 10))
-
         val terminated = requireNotNull(first.terminate(sessionId = 1L, hostId = 10))
         assertEquals(null, terminated.activeSessionId)
         assertEquals(2L, terminated.begin().activeSessionId)
@@ -229,24 +227,13 @@ class AppLockSettingsTest {
     fun unlockSessionAcceptsCurrentSuccessOnlyOnceAndIgnoresStaleCallbacks() {
         val first = attachedSession()
         val completed =
-            requireNotNull(
-                first.complete(
-                    sessionId = 1L,
-                    hostId = 10,
-                    foregroundReturnExpiresAtElapsedRealtime = null,
-                ),
-            )
-
+            requireNotNull(first.complete(sessionId = 1L, hostId = 10, foregroundReturnExpiresAtElapsedRealtime = null))
         assertEquals(null, completed.activeSessionId)
         assertEquals(
             null,
             completed.complete(sessionId = 1L, hostId = 10, foregroundReturnExpiresAtElapsedRealtime = null),
         )
-
-        val second =
-            requireNotNull(
-                completed.begin().attachHost(2L, hostId = 20, replaceExistingHost = false),
-            )
+        val second = requireNotNull(completed.begin().attachHost(2L, hostId = 20, replaceExistingHost = false))
         assertEquals(
             null,
             second.complete(sessionId = 1L, hostId = 10, foregroundReturnExpiresAtElapsedRealtime = null),
@@ -259,13 +246,8 @@ class AppLockSettingsTest {
         val active = attachedSession()
         val completed =
             requireNotNull(
-                active.complete(
-                    sessionId = 1L,
-                    hostId = 10,
-                    foregroundReturnExpiresAtElapsedRealtime = 5_000L,
-                ),
+                active.complete(sessionId = 1L, hostId = 10, foregroundReturnExpiresAtElapsedRealtime = 5_000L),
             )
-
         assertTrue(completed.foregroundReturnIsValid(nowElapsedRealtime = 4_999L))
         assertFalse(completed.foregroundReturnIsValid(nowElapsedRealtime = 5_001L))
         val consumed = completed.clearForegroundReturn()
@@ -279,7 +261,6 @@ class AppLockSettingsTest {
         val active = attachedSession()
         val terminated = requireNotNull(active.terminate(sessionId = 1L, hostId = 10))
         val retry = terminated.begin()
-
         assertEquals(null, terminated.activeSessionId)
         assertEquals(2L, retry.activeSessionId)
         assertEquals(null, retry.foregroundReturnExpiresAtElapsedRealtime)
@@ -288,19 +269,10 @@ class AppLockSettingsTest {
     @Test
     fun recreatedHostInvalidatesCallbacksFromTheReplacedActivity() {
         val firstHost =
-            requireNotNull(
-                AppUnlockSessionState()
-                    .begin()
-                    .attachHost(1L, hostId = 10, replaceExistingHost = false),
-            )
+            requireNotNull(AppUnlockSessionState().begin().attachHost(1L, hostId = 10, replaceExistingHost = false))
         assertEquals(null, firstHost.attachHost(1L, hostId = 20, replaceExistingHost = false))
-
         val replacement = requireNotNull(firstHost.attachHost(1L, hostId = 20, replaceExistingHost = true))
-
-        assertEquals(
-            null,
-            replacement.complete(1L, hostId = 10, foregroundReturnExpiresAtElapsedRealtime = null),
-        )
+        assertEquals(null, replacement.complete(1L, hostId = 10, foregroundReturnExpiresAtElapsedRealtime = null))
         assertEquals(null, replacement.terminate(1L, hostId = 10))
         assertTrue(replacement.owns(1L, hostId = 20))
         assertEquals(
@@ -314,7 +286,6 @@ class AppLockSettingsTest {
     @Test
     fun unlockSessionIdsNeverUseTheUninitializedZeroSentinel() {
         val wrapped = AppUnlockSessionState(latestSessionId = Long.MAX_VALUE).begin()
-
         assertEquals(1L, wrapped.activeSessionId)
         assertEquals(1L, wrapped.latestSessionId)
     }
@@ -322,14 +293,11 @@ class AppLockSettingsTest {
     @Test
     fun controllerDistinguishesUnlaunchedAndHostedSessionsBeforeReattachment() {
         val controller = AppUnlockSessionController()
-
         assertTrue(controller.begin())
         assertFalse(controller.hasAttachedHost)
         assertTrue(controller.attachHost(sessionId = 1L, hostId = 10L, replaceExistingHost = false))
         assertTrue(controller.hasAttachedHost)
-
         controller.clear()
-
         assertEquals(null, controller.activeSessionId)
         assertFalse(controller.hasAttachedHost)
         assertTrue(controller.begin())
@@ -346,9 +314,5 @@ class AppLockSettingsTest {
     }
 
     private fun attachedSession(): AppUnlockSessionState =
-        requireNotNull(
-            AppUnlockSessionState()
-                .begin()
-                .attachHost(1L, hostId = 10, replaceExistingHost = false),
-        )
+        requireNotNull(AppUnlockSessionState().begin().attachHost(1L, hostId = 10, replaceExistingHost = false))
 }

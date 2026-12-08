@@ -10,7 +10,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
@@ -92,11 +91,9 @@ class AccountResidueCleanupTest {
             val state = appState()
             seedFinishedRecords(LEAVING)
             seedFinishedRecords(STAYING)
-
             state.clearWipedAccountResidue(STAYING, wipedShareAccount = null, knownGroupIds = setOf(GROUP))
             assertFinishedRecords(STAYING, present = false)
             assertFinishedRecords(LEAVING, present = true)
-
             state.clearWipedAccountResidue(LEAVING, wipedShareAccount = null, knownGroupIds = setOf(GROUP))
             assertFinishedRecords(LEAVING, present = false)
         }
@@ -105,9 +102,7 @@ class AccountResidueCleanupTest {
     fun theSpecReplacingUnfinishedTransfersKeepsTheirTagsButNoTransfer() {
         val work = AttachmentDownloadWorker.buildRequest(transfer(LEAVING), AttachmentDownloadPriority.Automatic)
         manager.enqueue(work).result.get()
-
         val inert = inertAttachmentWork(checkNotNull(manager.getWorkInfoById(work.id).get()))
-
         assertEquals(work.id, inert.id)
         assertEquals(work.tags, inert.tags)
         assertEquals(Data.EMPTY, inert.workSpec.input)
@@ -123,14 +118,12 @@ class AccountResidueCleanupTest {
             val exports = File(context.cacheDir, AUDIT_LOG_SHARE_DIRECTORY).apply { mkdirs() }
             File(exports, "staged.zip").writeText("audit copy")
             val capture = cameraCapture()
-
             state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true)
             state.clearWipedAccountResidue(
                 LEAVING,
                 wipedShareAccount = accountId(LEAVING),
                 knownGroupIds = setOf(GROUP),
             )
-
             assertSeeded(state, LEAVING, present = false)
             assertSeeded(state, STAYING, present = true)
             assertQueued(LEAVING, present = false)
@@ -152,10 +145,8 @@ class AccountResidueCleanupTest {
             val translation = TranslationPreferences(context)
             shadowOf(Looper.getMainLooper()).idle()
             val before = translation.changes.value
-
             state.clearWipedAccountResidue(LEAVING, wipedShareAccount = null, knownGroupIds = setOf(GROUP))
             shadowOf(Looper.getMainLooper()).idle()
-
             assertTrue(translation.changes.value > before)
         }
 
@@ -165,9 +156,7 @@ class AccountResidueCleanupTest {
             val state = appState()
             seed(state, LEAVING)
             val capture = cameraCapture()
-
             state.clearSignedOutAccountResidue(LEAVING)
-
             assertSeeded(state, LEAVING, present = true)
             assertFalse(capture.exists())
         }
@@ -179,9 +168,7 @@ class AccountResidueCleanupTest {
             seed(state, LEAVING)
             seed(state, STAYING)
             val token = state.accountListLifetime.advance()
-
             state.scheduleAccountResidueReconciliation(listOf(account(STAYING, signedOut = true)), token)
-
             withTimeout(5_000) {
                 while (mainKeys(LEAVING).any(state.preferences::contains)) delay(10)
                 while (vibration().pattern(LEAVING, GROUP) != ConversationVibrationPattern.SYSTEM_DEFAULT) delay(10)
@@ -210,7 +197,6 @@ class AccountResidueCleanupTest {
         assertTrue(mainPreferenceAccountKey("media_auto_download_matrix:ab12", departing))
         assertFalse(mainPreferenceAccountKey("media_auto_download_matrix:ab123", departing))
         assertFalse(mainPreferenceAccountKey("media_auto_download_matrix:default", departing))
-
         val retained = AccountResidueMatch.absentFrom(listOf(account(STAYING)))
         assertFalse(mainPreferenceAccountKey("collapse_long_messages:$STAYING:$GROUP", retained))
         assertTrue(mainPreferenceAccountKey("collapse_long_messages:$LEAVING:$GROUP", retained))
@@ -415,14 +401,11 @@ class AccountResidueCleanupTest {
     private fun account(
         label: String,
         signedOut: Boolean = false,
-    ) = AccountSummaryFfi(
+    ) = StateRecords.accountSummary(
         label = label,
         accountIdHex = accountId(label),
-        localSigning = true,
-        externalSigning = false,
         signedOut = signedOut,
         running = !signedOut,
-        unlinked = false,
     )
 
     private fun accountId(label: String) =

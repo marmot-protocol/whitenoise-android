@@ -55,9 +55,7 @@ class AttachmentDownloadRestartScopeTest {
                 activeAccountRef = ACCOUNT_A,
                 preferences = preferences,
             )
-
         appState.restartAutomaticAttachmentDownloads()
-
         assertFalse(appState.automaticAttachmentDownloadSuppressed(REQUEST_A))
         assertTrue("another account's cancel survives", appState.automaticAttachmentDownloadSuppressed(REQUEST_B))
     }

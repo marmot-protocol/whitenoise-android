@@ -40,10 +40,8 @@ class ConversationEmojiAcquisitionTest {
                     )
                 val source =
                     ConversationEmojiSource(request(0).messageIdHex, 0, reference(0).copy(plaintextSha256 = sha))
-
                 val artwork =
                     controller.readConversationEmojiArtwork(":remote:", source, AttachmentDownloadPriority.Interactive)
-
                 assertArrayEquals(bytes, artwork.bytes)
                 assertEquals(1, fixture.explicitDemands.get())
                 assertEquals(0, fixture.automaticDemands.get())

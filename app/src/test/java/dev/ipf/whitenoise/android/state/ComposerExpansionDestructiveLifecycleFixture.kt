@@ -3,16 +3,12 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
@@ -29,8 +25,6 @@ import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
@@ -67,13 +61,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         payload = "$text spoken".trim(),
     )
 
-    protected fun successfulSendSummary() =
-        SendSummaryFfi(
-            published = 1u,
-            messageIds = listOf("dictation-commit"),
-            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-        )
+    protected fun successfulSendSummary() = StateRecords.sendSummary(messageIds = listOf("dictation-commit"))
 
     /** Blocks both filesystem operations while leaving the independent retirement journal writable. */
     protected suspend fun assertRemovedTakeRetired(forgetProtocol: Boolean) {
@@ -95,7 +83,6 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 )
             assertEquals(listOf(if (forgetProtocol) "forget" else "delete"), original.calls.order)
             assertTrue(take.isFile)
-
             val restarted = fixture(attachConversationController = false).appState
             val rejoined = restarted.marmotIo { chatListRow(ACCOUNT_REF, GROUP_ID) }
             assertEquals(SelfMembershipFfi.MEMBER, rejoined?.selfMembership)
@@ -342,9 +329,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             else -> {
                 calls.order.add("demote")
                 projection.group =
-                    projection.group.copy(
-                        admins = projection.group.admins.filterNot { it == ACCOUNT_ID },
-                    )
+                    projection.group.copy(admins = projection.group.admins.filterNot { it == ACCOUNT_ID })
                 lifecycleGroupMutation(projection.group, projection.soleMember)
             }
         }
@@ -424,16 +409,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         }
 
     /** Creates a signed-in local account matching the self member returned by the native fixture. */
-    protected fun account() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_ID,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    protected fun account() = StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)
 
     protected fun lifecycleGroupMutation(
         group: AppGroupRecordFfi,
@@ -557,6 +533,8 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 controller.applyLocalGroupUpdate(groupRecord)
                 controller.setChatListVisible(true)
             }
+
+        fun expansion(group: String) = appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, group)
     }
 
     /** Counts authoritative native mutations so false results cannot pass via an earlier guard. */
@@ -586,89 +564,27 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
 
         /** Builds the one stable group used by both leave and delete controller routes. */
         fun group() =
-            AppGroupRecordFfi(
-                selfMembership = SelfMembershipFfi.MEMBER,
+            StateRecords.groupRecord(
                 groupIdHex = GROUP_ID,
-                protocolProfile = AppProtocolProfileFfi.LEGACY,
-                profilePresent = false,
                 endpoint = "endpoint",
                 name = "Group",
-                description = "",
                 admins = listOf(PEER_ID),
-                relays = emptyList(),
                 nostrGroupIdHex = "nostr-group",
-                avatarUrl = null,
-                avatarDim = null,
-                avatarThumbhash = null,
-                imageHashHex = null,
-                encryptedMedia = encryptedMedia(),
-                archived = false,
-                pendingConfirmation = false,
-                unrecoverable = false,
-                welcomerAccountIdHex = null,
-                viaWelcomeMessageIdHex = null,
-                disappearingMessageSecs = 0uL,
-                leaveRequestPending = false,
-                leaveRequestedAtMs = null,
-                leaveBlocked = false,
-                disbanding = false,
-                disbanded = false,
-                disbandRequest = null,
             )
 
         /** Mirrors the stable row consumed by the production chat-list mutation methods. */
         fun groupRow() =
-            ChatListRowFfi(
-                selfMembership = SelfMembershipFfi.MEMBER,
-                unreadMentionCount = 0uL,
-                unreadMention = false,
+            StateRecords.chatListRow(
                 groupIdHex = GROUP_ID,
-                archived = false,
-                pendingConfirmation = false,
                 title = "Group",
                 groupName = "Group",
-                avatarUrl = null,
-                avatar = null,
-                lastMessage = null,
-                unreadCount = 0uL,
-                hasUnread = false,
-                firstUnreadMessageIdHex = null,
-                lastReadMessageIdHex = null,
-                lastReadTimelineAt = null,
                 conversationCreatedAt = 1uL,
                 activitySortAt = 1uL,
-                updatedAt = 1uL,
-                leaveRequestPending = false,
-                leaveRequestedAtMs = null,
-                leaveBlocked = false,
-                manuallyMarkedUnread = false,
                 conversationKind = ChatConversationKindFfi.GROUP,
-                muted = false,
-                mutedUntilMs = null,
-                pinned = false,
-                pinnedPosition = null,
-                lifecycleState = GroupLifecycleStateFfi.STABLE,
-                disbanding = false,
-                disbandRequest = null,
             )
 
         /** Supplies the encrypted-media component required by current group records. */
-        fun encryptedMedia() =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints =
-                    listOf(
-                        AppBlobEndpointFfi(
-                            locatorKind = "blossom-v1",
-                            baseUrl = "https://blossom.example",
-                        ),
-                    ),
-            )
+        fun encryptedMedia() = StateRecords.encryptedMedia()
     }
 
     /** Empty draft gateway keeps lifecycle tests focused on group commit ordering. */

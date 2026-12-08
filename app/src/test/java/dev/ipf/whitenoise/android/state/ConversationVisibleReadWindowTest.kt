@@ -8,7 +8,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
@@ -456,14 +455,9 @@ class ConversationVisibleReadWindowTest {
 
         /** The fixture's running local account. */
         fun account() =
-            AccountSummaryFfi(
+            StateRecords.accountSummary(
                 label = ConversationTimelineTestIds.ACCOUNT_REF,
                 accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                localSigning = true,
-                externalSigning = false,
-                signedOut = false,
-                running = true,
-                unlinked = false,
             )
     }
 }

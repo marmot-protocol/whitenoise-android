@@ -3,19 +3,11 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -50,8 +42,8 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
 /** Shared controller fixture for the optimistic send and relay retry integration tests (#2016). */
+@OptIn(ExperimentalCoroutinesApi::class)
 internal abstract class ConversationSendRetryIntegrationFixture {
-    @OptIn(ExperimentalCoroutinesApi::class)
     protected fun publicationBeforeAdmissionReply(loseReply: Boolean) =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -69,10 +61,7 @@ internal abstract class ConversationSendRetryIntegrationFixture {
             try {
                 controller.retryMembers()
                 controller.send("hello")
-                val originalToken =
-                    controller.timeline
-                        .single()
-                        .record.messageIdHex
+                val originalToken = controller.soleTimelineMessageId
                 controller.beginMessageEdit(originalToken)
                 val edit = async(start = CoroutineStart.UNDISPATCHED) { controller.send("revision") }
                 applyNativeEditProjection(controller, originalToken)
@@ -118,6 +107,30 @@ internal abstract class ConversationSendRetryIntegrationFixture {
     /** The `:party:` emoji image these tests send. */
     protected fun partyArtwork() = LocalEmojiArtwork(":party:", "party.png", "image/png", byteArrayOf(1))
 
+    /** A controller on the fixture group whose text sends run [publish] instead of a native call. */
+    protected fun textController(
+        appState: WhiteNoiseAppState,
+        publish: suspend (String?, String, String, String) -> SendSummaryFfi,
+    ) = ConversationController(
+        appState = appState,
+        initialGroup = group(),
+        initialMemberSnapshot = memberSnapshot(),
+        textPublisher = publish,
+    )
+
+    /** A controller on the fixture group whose custom emoji reads and sends run [reader] and [sender]. */
+    protected fun customEmojiController(
+        appState: WhiteNoiseAppState,
+        reader: suspend (String) -> List<LocalEmojiArtwork> = { listOf(partyArtwork()) },
+        sender: CustomEmojiSender,
+    ) = ConversationController(
+        appState = appState,
+        initialGroup = group(),
+        initialMemberSnapshot = memberSnapshot(),
+        customEmojiReader = reader,
+        customEmojiSender = sender,
+    )
+
     /** A controller whose text uses one custom emoji and whose emoji send runs [send] instead of a native call. */
     protected fun emojiController(
         appState: WhiteNoiseAppState,
@@ -160,13 +173,7 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         throw EmojiChatChangedException(checkNotNull(last))
     }
 
-    protected fun successfulSendSummary() =
-        SendSummaryFfi(
-            published = 1u,
-            messageIds = listOf(CONFIRMED_MESSAGE_ID),
-            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-        )
+    protected fun successfulSendSummary() = StateRecords.sendSummary(messageIds = listOf(CONFIRMED_MESSAGE_ID))
 
     /** A controller whose publisher projects the send before returning an accepted-pending summary. */
     protected fun acceptedPendingConversationController(appState: WhiteNoiseAppState): ConversationController {
@@ -190,11 +197,10 @@ internal abstract class ConversationSendRetryIntegrationFixture {
                             ),
                         ),
                     )
-                    SendSummaryFfi(
+                    StateRecords.sendSummary(
                         published = 0u,
                         messageIds = listOf(CONFIRMED_MESSAGE_ID),
                         acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                        maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
                     )
                 },
             )
@@ -238,11 +244,7 @@ internal abstract class ConversationSendRetryIntegrationFixture {
     protected fun ChatsController.applyNewLastMessage(row: ChatListRowFfi) {
         applyChatListSubscriptionUpdate(
             accountRef = ACCOUNT_REF,
-            update =
-                ChatListSubscriptionUpdateFfi.Row(
-                    trigger = ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE,
-                    row = row,
-                ),
+            update = ChatListSubscriptionUpdateFfi.Row(trigger = ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE, row = row),
         )
     }
 
@@ -256,7 +258,6 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         assertEquals(1uL, projection?.unreadCount)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     protected fun TestScope.settleNativePresentation() {
         // Optimistic ID handoff preserves one drawn frame before publishing subsequent mutations.
         repeat(4) {
@@ -332,30 +333,14 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         draftStore = DraftStore(TestDraftPersistence()),
         accountIdHexResolver = { ACCOUNT_ID },
         accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = ACCOUNT_REF,
-                    accountIdHex = ACCOUNT_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ) + additionalAccounts,
+            listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)) + additionalAccounts,
         activeAccountRef = ACCOUNT_REF,
         initialMarmotRuntime = initialMarmotRuntime,
     )
 
     protected fun memberSnapshot() =
         GroupMemberSnapshot(
-            listOf(
-                AppGroupMemberRecordFfi(
-                    memberIdHex = ACCOUNT_ID,
-                    account = ACCOUNT_REF,
-                    local = true,
-                ),
-            ),
+            listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true)),
         )
 
     protected fun authoritativeRoster() =
@@ -383,108 +368,31 @@ internal abstract class ConversationSendRetryIntegrationFixture {
     protected fun group(
         disappearingMessageSecs: ULong = 0uL,
         pendingConfirmation: Boolean = false,
-    ) = AppGroupRecordFfi(
+    ) = StateRecords.groupRecord(
         groupIdHex = GROUP_ID,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
         profilePresent = true,
         name = "Retry group",
-        description = "",
         admins = listOf(ACCOUNT_ID),
         relays = listOf("wss://relay.example"),
         nostrGroupIdHex = "04".repeat(32),
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints =
-                    listOf(
-                        AppBlobEndpointFfi(
-                            locatorKind = "blossom-v1",
-                            baseUrl = "https://blossom.example",
-                        ),
-                    ),
-            ),
         disappearingMessageSecs = disappearingMessageSecs,
-        archived = false,
         pendingConfirmation = pendingConfirmation,
-        unrecoverable = false,
-        selfMembership = SelfMembershipFfi.MEMBER,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
     )
 
     /** Builds the retry group's chat list row as an active member with a last-message preview. */
     protected fun chatListRow() =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        StateRecords.chatListRow(
             groupIdHex = GROUP_ID,
-            archived = false,
-            pendingConfirmation = false,
             title = "Retry group",
             groupName = "Retry group",
-            avatarUrl = null,
-            avatar = null,
             lastMessage =
-                ChatListMessagePreviewFfi(
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
+                StateRecords.chatListPreview(
                     messageIdHex = "d4".repeat(32),
                     sender = ACCOUNT_ID,
-                    senderDisplayName = null,
                     plaintext = "before send",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = 9uL,
-                    timelineAt = 10uL,
-                    deleted = false,
-                    deletionSource = DeletionSourceFfi.UNKNOWN,
-                    attachmentKind = null,
-                    attachmentCount = 0u,
-                    groupSystem = null,
-                    deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-                    sticker = null,
                 ),
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
-            conversationCreatedAt = 0uL,
             activitySortAt = 10uL,
             updatedAt = 10uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
-            conversationKind = ChatConversationKindFfi.UNKNOWN,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     /** Builds the confirmed sent timeline record with the given recording time and retention fields. */
@@ -493,47 +401,16 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         retentionSeconds: ULong?,
         retentionExpiresAt: ULong?,
         sourceMessageIdHex: String? = "d4".repeat(32),
-    ) = TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
-        clientToken = null,
+    ) = StateRecords.timelineRecord(
         messageIdHex = CONFIRMED_MESSAGE_ID,
         sourceMessageIdHex = sourceMessageIdHex,
-        direction = "sent",
         groupIdHex = GROUP_ID,
         sender = ACCOUNT_ID,
-        plaintext = "hello",
-        contentTokens =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = emptyList(),
-                blankLinesBefore = ByteArray(0),
-            ),
-        kind = 9uL,
-        tags = emptyList(),
         timelineAt = recordedAt,
         receivedAt = recordedAt,
-        replyToMessageIdHex = null,
-        replyPreview = null,
-        mediaJson = null,
-        media = emptyList(),
-        thread = null,
-        poll = null,
-        groupSystem = null,
-        hasReports = false,
-        edit = null,
         reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
-        invalidationStatus = null,
-        sourceEpoch = null,
         retentionSeconds = retentionSeconds,
         retentionExpiresAt = retentionExpiresAt,
-        sticker = null,
-        importedFrom = null,
-        recipientConfirmed = false,
-        historyImportProvenance = null,
     )
 
     /** Creates the density-independent manual-height record used by send lifecycle assertions. */
@@ -589,12 +466,7 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         message: TimelineMessageRecordFfi,
     ) {
         controller.testApplyLiveTimelineChanges(
-            listOf(
-                TimelineMessageChangeFfi.Upsert(
-                    trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE,
-                    message = message,
-                ),
-            ),
+            listOf(TimelineMessageChangeFfi.Upsert(trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE, message = message)),
         )
     }
 }

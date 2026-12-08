@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.audio.kotlinFunctionBody
 import dev.ipf.whitenoise.android.chatsControllerSource
 import org.junit.Assert.assertEquals
@@ -16,28 +15,10 @@ class AccountSwitchLocalSnapshotOrderingTest {
     fun profileSeedSetIncludesEveryVisibleOtherAccountAndExcludesOverflow() {
         val accounts =
             (1..6).map { index ->
-                AccountSummaryFfi(
-                    label = "account-$index",
-                    accountIdHex = "id-$index",
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                )
+                StateRecords.accountSummary(label = "account-$index", accountIdHex = "id-$index")
             }
-
-        val seeds =
-            accountSwitchProfileSeedIds(
-                directPeerIds = listOf("peer", "ID-1"),
-                accounts = accounts,
-                targetAccountRef = "account-2",
-            )
-
-        assertEquals(
-            listOf("peer", "ID-1", "id-3", "id-4"),
-            seeds,
-        )
+        val seeds = accountSwitchProfileSeedIds(listOf("peer", "ID-1"), accounts, targetAccountRef = "account-2")
+        assertEquals(listOf("peer", "ID-1", "id-3", "id-4"), seeds)
         assertEquals(MAX_TOP_BAR_OTHER_ACCOUNTS + 1, seeds.size)
     }
 
@@ -52,8 +33,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
             val presentation: Boolean,
             val topBar: Boolean,
         )
-        val rejected =
-            AccountSwitchPreloadPolicy.entries.map { Case(true, false, it, false, false, false) }
+        val rejected = AccountSwitchPreloadPolicy.entries.map { Case(true, false, it, false, false, false) }
         val cases =
             rejected +
                 listOf(
@@ -101,10 +81,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
         val seededTrace = body.indexOf("recordAccountSwitchLocalSnapshotRendered", startIndex = seededSnapshot)
         val seededCatchUp = body.indexOf("appState.launchCatchUpAccounts()", startIndex = seededRenderFrame)
         val seededRecompute =
-            body.indexOf(
-                "recompute(scheduleBackgroundEnrichment = false)",
-                startIndex = seededCatchUp,
-            )
+            body.indexOf("recompute(scheduleBackgroundEnrichment = false)", startIndex = seededCatchUp)
         val capturedEpoch = body.indexOf("val epoch = bindEpoch")
         val firstSnapshot = body.indexOf("liveSubscriptions.openFolderSource(")
         val secondSnapshot = body.indexOf("chatStream.snapshot()")
@@ -116,7 +93,6 @@ class AccountSwitchLocalSnapshotOrderingTest {
         val catchUp = body.indexOf("connectionOwner.launchCatchUp()", startIndex = renderFrame)
         val initialValidation = body.indexOf("connectionOwner.beginSubscriptionValidation")
         val retryAttempt = body.indexOf("connectionOwner.beginSessionAttempt", startIndex = initialValidation)
-
         assertTrue(
             "the catch-up gate must be scoped to the bind rather than a retry iteration",
             catchUpGate in 0..<retryLoop,
@@ -174,7 +150,6 @@ class AccountSwitchLocalSnapshotOrderingTest {
             presentation.indexOf("ensureAccountSwitchRequestIsCurrent", startIndex = directProfiles)
         val topBarAwait = presentation.indexOf("topBarProfilesDeferred.await()", startIndex = directProfilesGuard)
         val topBarGuard = presentation.indexOf("ensureAccountSwitchRequestIsCurrent", startIndex = topBarAwait)
-
         assertTrue("setActiveAccount must execute the tested preload plan", "if (plan.loadLocalRows)" in projection)
         assertTrue(
             "setActiveAccount must hand the tested plan itself to the loader",
@@ -201,7 +176,6 @@ class AccountSwitchLocalSnapshotOrderingTest {
         val lock = body.indexOf("synchronized(lock)")
         val selection = body.indexOf("profilePresentationIdsNeedingWarm", startIndex = lock)
         val reads = body.indexOf("coroutineScope", startIndex = selection)
-
         assertTrue("warm selection must observe both profile caches under their shared lock", lock >= 0)
         assertTrue("profile selection must happen while the shared lock is held", selection > lock)
         assertTrue("profile I/O must start only after the atomic selection", reads > selection)
@@ -226,7 +200,6 @@ class AccountSwitchLocalSnapshotOrderingTest {
         val profileWarm = body.indexOf("warmProfilePresentationsBlocking", startIndex = staleCheck)
         val secondStaleCheck = body.indexOf("initialMemberProjectionIsCurrent", startIndex = profileWarm)
         val publish = body.indexOf("applyInitialMemberIdProjections", startIndex = secondStaleCheck)
-
         assertTrue("the current cache generation must be captured before suspension", capturedEpoch >= 0)
         assertTrue("the batch FFI read must follow the generation snapshot", ffiRead > capturedEpoch)
         assertTrue("live invalidation must be checked after the FFI read", staleCheck > ffiRead)
@@ -252,7 +225,6 @@ class AccountSwitchLocalSnapshotOrderingTest {
         val admitted = recovery.kotlinFunctionBody("performAdmittedAccountCatchUp")
         val foreground = recovery.kotlinFunctionBody("catchUpAfterForegroundActivation")
         val drain = recovery.kotlinFunctionBody("drainPendingPushWakeCatchUpIfNeeded")
-
         assertTrue("isCatchUpKeyCurrent(key)" in admitted.substringBefore("if (claim != null)"))
         assertTrue("settle(nativeSucceeded) { isCatchUpKeyCurrent(key) }" in admitted)
         assertTrue("trigger = PerformanceTrigger.FOREGROUND," in foreground)
@@ -280,7 +252,6 @@ class AccountSwitchLocalSnapshotOrderingTest {
                 activationStillWanted = true,
                 preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
             )
-
         assertTrue("interactive account switches must still preload SQLite chat rows", interactive.loadLocalRows)
         assertFalse(
             "interactive account switches must skip member/direct-peer presentation reads before activation",
@@ -313,7 +284,6 @@ class AccountSwitchLocalSnapshotOrderingTest {
         val selectCall = selectionSlot.substringAfter("selection.select(appState, label) {")
         val dismiss = selectCall.indexOf("close()")
         val reset = selectCall.indexOf("switched()")
-
         assertTrue("the sheet must dismiss at activation before reporting the switch", dismiss >= 0 && reset > dismiss)
     }
 
