@@ -38,7 +38,7 @@ import dev.ipf.whitenoise.android.core.EditVersion
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,7 +65,6 @@ class ScreenReaderMessageRowStopCoverageTest {
 
     private var surface: SwipeTestSurface? = null
 
-    /** Ends any read-aloud a test started, so its auto-read continuation closes with the scripted feed. */
     @After
     fun stopReadingAloud() {
         surface?.appState?.stopSpeaking()
@@ -74,7 +73,6 @@ class ScreenReaderMessageRowStopCoverageTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val engine = FakeSessionEngine()
 
-    /** The row offers its available actions in menu order, then the actions its text forwards. */
     @Test
     fun rowActionsKeepMenuOrderDropUnavailableEntriesAndEndWithForwardedTextActions() {
         val performed = mutableListOf<String>()
@@ -89,25 +87,17 @@ class ScreenReaderMessageRowStopCoverageTest {
                 listOf(forwarded).keyedByLabel(),
                 leading = emptySet(),
             )
-
         assertEquals(listOf("Reply", "Info", "Read aloud from here"), actions.map { it.label })
         assertTrue(actions[1].action?.invoke() == true)
         assertEquals(listOf("info"), performed)
     }
 
-    /**
-     * A long message forwards one read-aloud action per paragraph. The row keeps its own actions first, offers
-     * one entry per distinct label, and stays below Compose's limit of 32 custom actions, which throws while an
-     * accessibility service such as TalkBack reads the row.
-     */
     @Test
     fun longMessageRowStaysBelowTheCustomActionLimit() {
         val own = (1..8).map { MessageRowAction("Action $it", available = true) {} }
         val sentences = List(40) { CustomAccessibilityAction("Choose sentence to read") { true } }
         val links = (1..40).map { CustomAccessibilityAction("Copy link: https://example.com/$it") { true } }
-
         val actions = messageRowCustomActions(own, (sentences + links).keyedByLabel(), setOf("Choose sentence to read"))
-
         assertTrue("got ${actions.size} actions", actions.size <= MAX_ROW_CUSTOM_ACTIONS)
         assertTrue(MAX_ROW_CUSTOM_ACTIONS < 32)
         assertEquals(own.map { it.label }, actions.take(own.size).map { it.label })
@@ -124,9 +114,7 @@ class ScreenReaderMessageRowStopCoverageTest {
         val own = (1..10).map { MessageRowAction("Action $it", available = true) {} }
         val links = (1..30).map { CustomAccessibilityAction("Copy link: https://example.com/$it") { true } }
         val chooser = CustomAccessibilityAction("Choose sentence to read") { true }
-
         val actions = messageRowCustomActions(own, (links + chooser).keyedByLabel(), setOf(chooser.label))
-
         assertEquals(MAX_ROW_CUSTOM_ACTIONS, actions.size)
         assertEquals(chooser.label, actions[own.size].label)
     }
@@ -153,7 +141,6 @@ class ScreenReaderMessageRowStopCoverageTest {
                 copied += "numbered"
                 true
             }
-
         val actions =
             messageRowCustomActions(
                 emptyList(),
@@ -164,7 +151,6 @@ class ScreenReaderMessageRowStopCoverageTest {
                 ),
                 leading = emptySet(),
             )
-
         assertEquals(
             listOf("Copy link: shared", "Copy link: shared (2)", "Copy link: shared (3)"),
             actions.map { it.label },
@@ -173,10 +159,6 @@ class ScreenReaderMessageRowStopCoverageTest {
         assertEquals(listOf("first", "numbered", "second"), copied)
     }
 
-    /**
-     * The same address linked from two paragraphs is one copy action on the row, not a numbered duplicate, and the
-     * registry keeps each label's key so the row can tell repeated addresses from different ones.
-     */
     @Test
     fun oneAddressLinkedFromTwoParagraphsKeepsOneCopyAction() {
         val copied = mutableListOf<String>()
@@ -191,9 +173,7 @@ class ScreenReaderMessageRowStopCoverageTest {
             copied += "second"
             true
         }
-
         val actions = messageRowCustomActions(emptyList(), registry.forwarded, leading = emptySet())
-
         assertEquals(listOf(key, key), registry.forwarded.map { it.key })
         assertEquals(listOf(label), actions.map { it.label })
         actions.single().action?.invoke()
@@ -206,10 +186,8 @@ class ScreenReaderMessageRowStopCoverageTest {
         val first = Any()
         val second = Any()
         val ran = mutableListOf<String>()
-
         registry.update(first, emptyList()) { false }
         assertTrue(registry.actions.isEmpty())
-
         registry.update(first, listOf("Read aloud from here")) { index ->
             ran += "first:$index"
             true
@@ -223,10 +201,8 @@ class ScreenReaderMessageRowStopCoverageTest {
             listOf("Read aloud from here", "Read aloud from here", "Copy link"),
             registry.actions.map { it.label },
         )
-
         registry.actions[2].action?.invoke()
         assertEquals(listOf("second:1"), ran)
-
         registry.update(first, listOf("Read aloud from here", "Copy link")) { true }
         assertEquals(4, registry.actions.size)
         registry.remove(first)
@@ -239,7 +215,6 @@ class ScreenReaderMessageRowStopCoverageTest {
         var openedProfile = false
         val bodyShown = mutableStateOf(true)
         val registry = MessageRowTextActions()
-
         setMergedRow(registry, bodyShown, onSpeak = { spoke = true }, onOpenProfile = { openedProfile = true })
         composeRule.waitForIdle()
 
@@ -252,14 +227,12 @@ class ScreenReaderMessageRowStopCoverageTest {
                 .children
                 .isEmpty(),
         )
-
         val row = composeRule.onNodeWithTag(ROW).fetchSemanticsNode().config
         // Chrome reads as text in place, so the row speaks in rendered order.
         val spoken = row.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
         assertEquals(listOf("Alice", "Replying to Bob: lunch?", "Sure, noon works", "Edited"), spoken)
         assertFalse(row.contains(SemanticsProperties.ContentDescription))
         assertFalse(row.contains(SemanticsActions.OnClick))
-
         val labels = row[SemanticsActions.CustomActions].map { it.label }
         assertEquals(listOf("Open profile", "Read aloud from here"), labels)
         row[SemanticsActions.CustomActions][1].action?.invoke()
@@ -280,12 +253,6 @@ class ScreenReaderMessageRowStopCoverageTest {
         )
     }
 
-    /**
-     * The quote card, the sender name's spoken label and the GIPHY bubble's edited label yield to the row. No
-     * production-row test renders a reply quote, a named sender or an edited GIPHY bubble, so this reads them;
-     * `productionRowReadsItsChromeAsTextAndOffersItsActions` owns the avatar, the sender's focus stop, the reaction
-     * summary and the text edited label.
-     */
     @Test
     fun quoteAndGiphyEditedLabelYieldToTheRow() {
         val bubble = appModuleSource("$MESSAGES/MessageBubble.kt")
@@ -296,11 +263,6 @@ class ScreenReaderMessageRowStopCoverageTest {
         assertTrue(giphy.contains("editedLabelTarget(label, footer.onEditedClick)"))
     }
 
-    /**
-     * The plain-text renderer forwards its read-aloud actions, links forward one key per address, and the row ranks
-     * the read-aloud labels ahead of the cap. No production-row test reaches these, so this reads them;
-     * `productionMarkdownRowForwardsReadAloudAndLinkActions` owns the registry and the Markdown forwarding.
-     */
     @Test
     fun plainTextLinkKeysAndReadAloudRankingReachTheRow() {
         val compactMarkdown =
@@ -319,15 +281,10 @@ class ScreenReaderMessageRowStopCoverageTest {
         assertTrue(plain.contains("ForwardTextActionsToMessageRow(sentenceActions)"))
     }
 
-    /**
-     * On the production row the avatar, sender name and edited label add no focus stop of their own: the row reads
-     * the edited label and the reaction summary as its text and offers Open profile, View who reacted and Edit history.
-     */
     @Test
     fun productionRowReadsItsChromeAsTextAndOffersItsActions() {
         val surface = productionSurface(edited = true)
         renderProductionRow(surface, plainDocument())
-
         val tag = messageBubbleRowTestTag(SWIPE_TEST_MESSAGE_ID)
         val merged = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config
         val spoken = merged.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
@@ -350,16 +307,11 @@ class ScreenReaderMessageRowStopCoverageTest {
         assertEquals("nested stops: ${ownStops.map { it.config }}", 0, ownStops.size)
     }
 
-    /**
-     * While a two-paragraph message is read aloud, its Markdown paragraphs forward the row-wide sentence chooser, not
-     * each paragraph's own read-from-here action, and the link's copy action.
-     */
     @Test
     fun productionMarkdownRowForwardsReadAloudAndLinkActions() {
         val surface = productionSurface(edited = false)
         renderProductionRow(surface, linkDocument())
         startReadingAloud(surface, linkDocument())
-
         val labels = productionRowActions()
         assertTrue("missing sentence chooser in $labels", string(R.string.tts_choose_sentence) in labels)
         assertTrue("missing link in $labels", labels.any { LINK in it })
@@ -385,50 +337,46 @@ class ScreenReaderMessageRowStopCoverageTest {
         return surface
     }
 
-    /** Composes the production timeline row, which owns the row's text-action registry, parsing to [document]. */
     private fun renderProductionRow(
         surface: SwipeTestSurface,
         document: MarkdownDocumentFfi,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                TimelineRowMessageBubble(
-                    messageIdHex = SWIPE_TEST_MESSAGE_ID,
-                    item = surface.item,
-                    controller = surface.controller,
-                    appState = surface.appState,
-                    highlighted = false,
-                    selectionMode = false,
-                    textSelectionMode = false,
-                    onTextSelectionModeChange = {},
-                    onTextSelectionBoundsChange = {},
-                    batchSelectable = true,
-                    selected = false,
-                    onToggleSelection = {},
-                    rangeDragActive = false,
-                    onDragSelectionStart = {},
-                    onDragSelection = { false },
-                    onDragSelectionEnd = {},
-                    onDragSelectionCancel = {},
-                    quickReactionEmojis = emptyList(),
-                    recentEmojis = emptyList(),
-                    onEmojiUsed = {},
-                    isActionMenuOpen = false,
-                    onActionMenuOpenChange = {},
-                    onQuickReactionsSave = {},
-                    onReplyPreviewClick = {},
-                    showSenderName = true,
-                    showSenderAvatar = true,
-                    collapseLongMessages = false,
-                    readOnly = false,
-                    parseMarkdown = { document },
-                )
-            }
+        composeRule.setThemed {
+            TimelineRowMessageBubble(
+                messageIdHex = SWIPE_TEST_MESSAGE_ID,
+                item = surface.item,
+                controller = surface.controller,
+                appState = surface.appState,
+                highlighted = false,
+                selectionMode = false,
+                textSelectionMode = false,
+                onTextSelectionModeChange = {},
+                onTextSelectionBoundsChange = {},
+                batchSelectable = true,
+                selected = false,
+                onToggleSelection = {},
+                rangeDragActive = false,
+                onDragSelectionStart = {},
+                onDragSelection = { false },
+                onDragSelectionEnd = {},
+                onDragSelectionCancel = {},
+                quickReactionEmojis = emptyList(),
+                recentEmojis = emptyList(),
+                onEmojiUsed = {},
+                isActionMenuOpen = false,
+                onActionMenuOpenChange = {},
+                onQuickReactionsSave = {},
+                onReplyPreviewClick = {},
+                showSenderName = true,
+                showSenderAvatar = true,
+                collapseLongMessages = false,
+                readOnly = false,
+                parseMarkdown = { document },
+            )
         }
         composeRule.waitForIdle()
     }
 
-    /** Starts reading the row's message aloud as this conversation's session, then waits for its first utterance. */
     private fun startReadingAloud(
         surface: SwipeTestSurface,
         document: MarkdownDocumentFfi,
@@ -457,7 +405,6 @@ class ScreenReaderMessageRowStopCoverageTest {
         composeRule.waitForIdle()
     }
 
-    /** The custom action labels the production row offers. */
     private fun productionRowActions(): List<String> =
         composeRule
             .onNodeWithTag(messageBubbleRowTestTag(SWIPE_TEST_MESSAGE_ID), useUnmergedTree = true)
@@ -465,7 +412,6 @@ class ScreenReaderMessageRowStopCoverageTest {
             .config[SemanticsActions.CustomActions]
             .map { it.label }
 
-    /** The message body as one plain paragraph. */
     private fun plainDocument(text: String = SWIPE_TEST_MESSAGE_BODY) =
         MarkdownDocumentFfi(
             truncated = false,
@@ -473,7 +419,6 @@ class ScreenReaderMessageRowStopCoverageTest {
             blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text)))),
         )
 
-    /** The message body as a sentence that links to [LINK], then a second paragraph. */
     private fun linkDocument() =
         MarkdownDocumentFfi(
             truncated = false,
@@ -500,7 +445,6 @@ class ScreenReaderMessageRowStopCoverageTest {
     /** Forwards each action keyed by its own label, as a renderer does for actions that are not links. */
     private fun List<CustomAccessibilityAction>.keyedByLabel() = map { ForwardedTextAction(it, it.label) }
 
-    /** A merged row shaped like a message bubble: sender, quote, body text and edited label. */
     private fun setMergedRow(
         registry: MessageRowTextActions,
         bodyShown: MutableState<Boolean>,

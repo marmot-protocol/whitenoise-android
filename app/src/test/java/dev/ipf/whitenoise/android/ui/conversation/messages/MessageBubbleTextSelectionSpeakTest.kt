@@ -50,7 +50,6 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         val item = timelineMessage("First sentence. Second sentence.")
         val controller = conversationController(appState)
         var actionMenuOpen by mutableStateOf(false)
-
         composeRule.setContent {
             WhiteNoiseTheme {
                 Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOST_TAG)) {
@@ -67,18 +66,15 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
             }
         }
         composeRule.waitForIdle()
-
         longPressOnMessageText("Second sentence")
         composeRule.waitForIdle()
         assertTrue(actionMenuOpen)
-
         composeRule
             .messageAction(app.getString(R.string.read_aloud))
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         waitForTts(engine, appState)
-
         assertTrue(
             engine.spoken
                 .first()
@@ -230,7 +226,6 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         val item = timelineMessage("First sentence. Second sentence.")
         val controller = conversationController(appState)
         var actionMenuOpen by mutableStateOf(false)
-
         composeRule.setContent {
             WhiteNoiseTheme {
                 Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOST_TAG)) {
@@ -247,16 +242,13 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
             }
         }
         composeRule.waitForIdle()
-
         doubleTapOnMessageText("First sentence")
         waitForTts(engine, appState)
         val originalSessionId = appState.ttsController.state.value.sessionId
         val submissionsBeforeSeek = engine.spoken.size
         assertTrue(appState.ownsTtsAutoReadSession(GROUP_ID))
-
         doubleTapOnMessageText("Second sentence")
         composeRule.waitForIdle()
-
         assertFalse(actionMenuOpen)
         assertEquals(null, controller.editingMessageId)
         assertEquals(originalSessionId, appState.ttsController.state.value.sessionId)
@@ -265,7 +257,6 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         assertEquals("Second sentence.", engine.spoken.last().text)
     }
 
-    /** Double-tapping your own text while read-aloud is idle opens it for editing instead of starting speech. */
     @Test
     fun doubleTapOwnMessageTextOpensEditWhileReadAloudIsIdle() {
         val engine = FakeSessionEngine()
@@ -273,10 +264,8 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         val item = ownTimelineMessage("First sentence. Second sentence.")
         val controller = conversationController(appState)
         renderSingleBubble(item, controller, appState)
-
         doubleTapOnMessageText("Second sentence")
         composeRule.waitForIdle()
-
         assertEquals(item.record.messageIdHex, controller.editingMessageId)
         assertTrue(engine.spoken.isEmpty())
         assertFalse(appState.ownsTtsAutoReadSession(GROUP_ID))
@@ -289,14 +278,11 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         val item = ownTimelineMessage("First sentence. Second sentence.")
         val controller = conversationController(appState)
         renderSingleBubble(item, controller, appState)
-
         doubleTapOnMessageText("Second sentence")
         composeRule.waitForIdle()
-
         assertEquals(item.record.messageIdHex, controller.editingMessageId)
     }
 
-    /** A link in your own message keeps its own activation; double-tapping it never opens the editor. */
     @Test
     fun doubleTapOnALinkInYourOwnMessageDoesNotEdit() {
         val engine = FakeSessionEngine()
@@ -304,10 +290,8 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         val item = ownCopy(timelineMessageWithAutolink())
         val controller = conversationController(appState)
         renderSingleBubble(item, controller, appState)
-
         doubleTapOnMessageText("https://example.com")
         composeRule.waitForIdle()
-
         assertEquals(null, controller.editingMessageId)
         assertTrue(engine.spoken.isEmpty())
     }
@@ -325,25 +309,20 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         // The first tap lands on the link's last glyph, the second on the plain space after it, within touch slop.
         doubleTapAcross(linkEnd, spaceAfterLink)
         composeRule.waitForIdle()
-
         assertEquals(null, controller.editingMessageId)
     }
 
-    /** Double-tapping the empty width beside your own bubble is not a text gesture and never edits. */
     @Test
     fun doubleTapBesideYourOwnBubbleDoesNotEdit() {
         val appState = appStateWithTts()
         val item = ownTimelineMessage("Short note.")
         val controller = conversationController(appState)
         renderSingleBubble(item, controller, appState)
-
         doubleTapAt(Offset(4f, messageTextPositionOnHost("Short note").y))
         composeRule.waitForIdle()
-
         assertEquals(null, controller.editingMessageId)
     }
 
-    /** Text selection mode and read-only chats keep their restrictions: double-tapping your own text never edits. */
     @Test
     fun doubleTapOwnMessageTextDoesNotEditInTextSelectionOrReadOnlyChats() {
         val appState = appStateWithTts()
@@ -366,11 +345,9 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
             }
         }
         composeRule.waitForIdle()
-
         doubleTapOnMessageText("Second sentence")
         composeRule.waitForIdle()
         assertEquals(null, controller.editingMessageId)
-
         composeRule.runOnIdle {
             textSelectionMode = false
             readOnly = true
@@ -380,7 +357,6 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         assertEquals(null, controller.editingMessageId)
     }
 
-    /** While this conversation is being read aloud, double-tapping your own text seeks there and does not edit. */
     @Test
     fun doubleTapOwnMessageTextSeeksWhileReadAloudOwnsTheConversation() {
         val engine = FakeSessionEngine()
@@ -399,16 +375,13 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         assertTrue(started)
         val originalSessionId = appState.ttsController.state.value.sessionId
         renderSingleBubble(item, controller, appState)
-
         doubleTapOnMessageText("Second sentence")
         composeRule.waitForIdle()
-
         assertEquals(null, controller.editingMessageId)
         assertEquals(originalSessionId, appState.ttsController.state.value.sessionId)
         assertEquals(1, appState.ttsController.state.value.sentenceIndexWithinMessage)
     }
 
-    /** Double tap seeks past the stored Markdown prefix in the full body during active read-aloud. */
     @Test
     fun doubleTapSeeksInsideActiveTruncatedMessageProjection() {
         val engine = FakeSessionEngine()
@@ -416,7 +389,6 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         val item = timelineMessage("First sentence. Second sentence.", tokenizedPrefix = "First sentence.")
         val controller = conversationController(appState)
         var actionMenuOpen by mutableStateOf(false)
-
         composeRule.setContent {
             WhiteNoiseTheme {
                 Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOST_TAG)) {
@@ -441,10 +413,8 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
             .performClick()
         waitForTts(engine, appState)
         val originalSessionId = appState.ttsController.state.value.sessionId
-
         doubleTapOnMessageText("Second sentence")
         composeRule.waitForIdle()
-
         assertEquals(originalSessionId, appState.ttsController.state.value.sessionId)
         assertEquals(1, appState.ttsController.state.value.sentenceIndexWithinMessage)
         assertEquals("Second sentence.", engine.spoken.last().text)
@@ -463,17 +433,10 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
                 }
             }
         }
-        assertTrue(
-            appState.speakAloudAutoRead(
-                GROUP_ID,
-                listOf(projectedTtsEntry(item)),
-                Locale.getDefault(),
-            ),
-        )
+        assertTrue(appState.speakAloudAutoRead(GROUP_ID, listOf(projectedTtsEntry(item)), Locale.getDefault()))
         waitForTts(engine, appState)
         assertTrue(appState.ownsTtsAutoReadSession(GROUP_ID))
         composeRule.mainClock.autoAdvance = false
-
         singleTapOnMessageText("https://example.com")
         assertEquals(null, shadowOf(app).nextStartedActivity)
         composeRule.mainClock.advanceTimeBy(
@@ -482,7 +445,6 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
                 .toLong() + 1L,
         )
         composeRule.waitForIdle()
-
         val opened = shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, opened?.action)
         assertEquals("https://example.com", opened?.dataString)
@@ -501,18 +463,11 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
                 }
             }
         }
-        assertTrue(
-            appState.speakAloudAutoRead(
-                GROUP_ID,
-                listOf(projectedTtsEntry(item)),
-                Locale.getDefault(),
-            ),
-        )
+        assertTrue(appState.speakAloudAutoRead(GROUP_ID, listOf(projectedTtsEntry(item)), Locale.getDefault()))
         waitForTts(engine, appState)
         composeRule.mainClock.autoAdvance = false
         val sessionId = appState.ttsController.state.value.sessionId
         val submissionsBeforeSeek = engine.spoken.size
-
         doubleTapOnMessageText("https://example.com")
         composeRule.mainClock.advanceTimeBy(
             android.view.ViewConfiguration
@@ -520,7 +475,6 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
                 .toLong() + 1L,
         )
         composeRule.waitForIdle()
-
         assertEquals(null, shadowOf(app).nextStartedActivity)
         assertEquals(sessionId, appState.ttsController.state.value.sessionId)
         assertEquals(1, appState.ttsController.state.value.sentenceIndexWithinMessage)
@@ -551,7 +505,6 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
         val sessionId = appState.ttsController.state.value.sessionId
         val submissionsBeforeSeek = engine.spoken.size
         composeRule.mainClock.autoAdvance = false
-
         doubleTapOnMessageText("https://example.com")
         composeRule.mainClock.advanceTimeBy(
             android.view.ViewConfiguration
@@ -559,7 +512,6 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
                 .toLong() + 1L,
         )
         composeRule.waitForIdle()
-
         composeRule.waitUntil(timeoutMillis = 10_000) {
             shadowOf(android.os.Looper.getMainLooper()).idle()
             engine.spoken.size > submissionsBeforeSeek

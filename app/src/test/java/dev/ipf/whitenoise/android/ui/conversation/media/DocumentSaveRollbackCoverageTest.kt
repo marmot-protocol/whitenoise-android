@@ -281,7 +281,6 @@ class DocumentSaveRollbackCoverageTest {
             selectDestination = { destination },
         )
 
-    /** The first stream writes one byte. The reopening records the partial size before it truncates. */
     private fun recordPartialWrite(afterWrite: () -> Unit): List<Long> {
         val sizesBeforeOpen = mutableListOf<Long>()
         var closed = false

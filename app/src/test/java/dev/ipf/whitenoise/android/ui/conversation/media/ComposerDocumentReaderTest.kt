@@ -70,7 +70,6 @@ class ComposerDocumentReaderTest {
         assertFalse(selection.isCurrent(listOf(uri), emptyMap(), false))
     }
 
-    /** The restored large PDF previews from its existing private file, with no inline bytes or new reader copy. */
     @Test
     fun restoredPdfUsesItsBackedPresentationFile() =
         runTest {

@@ -52,9 +52,7 @@ class TextAttachmentDownloadsSaveTest {
     @Test
     fun ownerLostDuringTheCopyDeletesThePendingEntryWithoutPicker() {
         var current = true
-
         val failure = saveWhileWriting(isCurrent = { current }) { current = false }
-
         assertTrue(failure is CancellationException)
         assertEquals(MediaStore.Downloads.EXTERNAL_CONTENT_URI, provider.insertedCollection)
         assertEquals(1, provider.insertedValues?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
@@ -67,7 +65,6 @@ class TextAttachmentDownloadsSaveTest {
     @Test
     fun cancellationDuringTheCopyDeletesThePendingEntryWithoutPicker() {
         val failure = saveWhileWriting(isCurrent = { true }) { save -> save.cancel() }
-
         assertTrue(failure is CancellationException)
         assertNull("the entry must never be published", provider.updatedValues)
         assertEquals(1, provider.deleteCount)
@@ -78,7 +75,6 @@ class TextAttachmentDownloadsSaveTest {
     @Test
     fun currentOwnerPublishesTheWrittenEntry() {
         val failure = saveWhileWriting(isCurrent = { true }) {}
-
         assertNull(failure)
         assertEquals(0, provider.updatedValues?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
         assertEquals(0, provider.deleteCount)
@@ -86,7 +82,6 @@ class TextAttachmentDownloadsSaveTest {
         assertArrayEquals(PAYLOAD, outputFile.readBytes())
     }
 
-    /** Starts the reader's Save, runs [whileWriting] once the copy is inside its first write, then lets it finish. */
     private fun saveWhileWriting(
         isCurrent: () -> Boolean,
         whileWriting: (Job) -> Unit,

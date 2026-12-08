@@ -47,7 +47,6 @@ import java.util.TimeZone
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h240dp-mdpi")
 class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() {
-    /** Selecting a scrolled filename keeps the source viewport and copies the visible word through the native menu. */
     @Test
     @Suppress("LongMethod")
     @Config(qualifiers = "en-w360dp-h240dp-mdpi")
@@ -135,7 +134,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
         }
     }
 
-    /** A fitting code leaf must leave horizontal movement available to the bubble's real reply action. */
     @Test
     fun swipeOnFittingCodeBlockBeginsReply() {
         withCodePathClock {
@@ -213,7 +211,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
         return controller
     }
 
-    /** Starts on the source's clipped visible text, rather than the outer bubble gutter. */
     private fun swipeSource(
         text: String,
         right: Boolean,
@@ -250,7 +247,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
         }
     }
 
-    /** Select text from action menu speak clears mode and starts at pressed sentence. */
     @Test
     @Suppress("LongMethod")
     fun selectTextFromActionMenuSpeakClearsModeAndStartsAtPressedSentence() {
@@ -260,7 +256,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
         val controller = conversationController(appState)
         var textSelectionMode by mutableStateOf(false)
         var actionMenuOpen by mutableStateOf(false)
-
         composeRule.setContent {
             WhiteNoiseTheme {
                 Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOST_TAG)) {
@@ -277,11 +272,9 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
             }
         }
         composeRule.waitForIdle()
-
         longPressOnMessageText("Second sentence")
         composeRule.waitForIdle()
         assertTrue(actionMenuOpen)
-
         composeRule
             .messageAction(app.getString(R.string.select_text))
             .performScrollTo()
@@ -290,10 +283,8 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
         composeRule.waitForIdle()
         assertTrue(textSelectionMode)
         assertNativeSpeakDisplayed()
-
         clickNativeSpeak()
         waitForTts(engine, appState)
-
         composeRule.runOnIdle {
             assertFalse(textSelectionMode)
             assertFalse(
@@ -313,7 +304,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
         }
     }
 
-    /** Native selection menu speak uses same speak path. */
     @Test
     @Suppress("LongMethod")
     fun nativeSelectionMenuSpeakUsesSameSpeakPath() {
@@ -323,7 +313,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
         val controller = conversationController(appState)
         var textSelectionMode by mutableStateOf(false)
         var actionMenuOpen by mutableStateOf(false)
-
         composeRule.setContent {
             WhiteNoiseTheme {
                 Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOST_TAG)) {
@@ -340,7 +329,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
             }
         }
         composeRule.waitForIdle()
-
         longPressOnMessageText("Accessibility sentence")
         composeRule.waitForIdle()
         composeRule
@@ -350,10 +338,8 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
             .performClick()
         composeRule.waitForIdle()
         assertNativeSpeakDisplayed()
-
         clickNativeSpeak()
         waitForTts(engine, appState)
-
         assertTrue(
             engine.spoken
                 .first()
@@ -362,7 +348,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
         )
     }
 
-    /** Native selection menu replaces system read aloud and keeps other process text actions. */
     @Test
     @Suppress("LongMethod")
     fun nativeSelectionMenuReplacesSystemReadAloudAndKeepsOtherProcessTextActions() {
@@ -386,7 +371,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
         val controller = conversationController(appState)
         var textSelectionMode by mutableStateOf(false)
         var actionMenuOpen by mutableStateOf(false)
-
         composeRule.setContent {
             WhiteNoiseTheme {
                 Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOST_TAG)) {
@@ -403,7 +387,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
             }
         }
         composeRule.waitForIdle()
-
         longPressOnMessageText("Selected sentence")
         composeRule.waitForIdle()
         composeRule
@@ -412,7 +395,6 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
-
         composeRule.runOnIdle {
             val labels =
                 checkNotNull(nativeTextMenuProvider.dataProvider)

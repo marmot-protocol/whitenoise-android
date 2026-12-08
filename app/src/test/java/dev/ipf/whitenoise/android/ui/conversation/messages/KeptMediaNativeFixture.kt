@@ -61,7 +61,6 @@ internal class KeptMediaNativeFixture(
             .set(state, AppMarmotRuntime("kept-media-test", boundary))
     }
 
-    /** Publishes state owned by native work without starting any host transfer. */
     fun publish(phase: AttachmentTransferStateFfi) {
         synchronized(feeds) {
             latest = AttachmentTransferSnapshotFfi(listOf(AttachmentTransferStatusFfi(null, phase, 1u, 0u, null, null)))
@@ -89,12 +88,10 @@ internal class KeptMediaNativeFixture(
         /** Waits for the next synthetic native replacement. */
         override suspend fun next(): AttachmentTransferSnapshotFfi? = snapshots.receiveCatching().getOrNull()
 
-        /** Wakes the observer on disposal. */
         override fun cancel() {
             snapshots.close()
         }
 
-        /** Releases the fake observation channel. */
         override fun close() {
             snapshots.close()
         }

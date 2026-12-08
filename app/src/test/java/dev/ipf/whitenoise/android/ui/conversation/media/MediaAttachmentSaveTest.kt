@@ -12,7 +12,6 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.IntentCompat
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.BoundedPlaintextSink
@@ -25,7 +24,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,9 +38,6 @@ import kotlin.coroutines.cancellation.CancellationException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MediaAttachmentSaveTest {
-    @get:Rule
-    val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
     private lateinit var outputFile: File
     private lateinit var provider: RecordingMediaProvider
 
@@ -63,7 +58,6 @@ class MediaAttachmentSaveTest {
     fun imageAttachmentSavesToPicturesCollection() {
         val saved =
             saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "photo.png", "IMAGE/PNG") {}
-
         assertTrue(saved)
         assertEquals(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, provider.insertedCollection)
     }
@@ -72,7 +66,6 @@ class MediaAttachmentSaveTest {
     fun videoAttachmentSavesToMoviesCollection() {
         val saved =
             saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "clip.mp4", "video/mp4") {}
-
         assertTrue(saved)
         assertEquals(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, provider.insertedCollection)
     }
@@ -81,7 +74,6 @@ class MediaAttachmentSaveTest {
     fun fileAttachmentSavesSanitizedBytesToDownloadsCollection() {
         val source = AttachmentPlaintext.Bytes(PAYLOAD)
         val saved = saveAttachmentToMediaStore(context(), source, "../report.pdf", "application/pdf") {}
-
         assertTrue(saved)
         assertEquals(MediaStore.Downloads.EXTERNAL_CONTENT_URI, provider.insertedCollection)
         assertEquals("report.pdf", provider.insertedValues?.getAsString(MediaStore.Downloads.DISPLAY_NAME))
@@ -121,14 +113,11 @@ class MediaAttachmentSaveTest {
         }
     }
 
-    /** A multi-chunk image streams into Pictures and is never collected into one array. */
     @Test
     fun streamedImageIsCopiedWithoutAWholeArray() {
         val size = PATTERN_PERIOD * 1024L * 3 + 17
         val source = PatternPlaintext(size)
-
         val saved = saveAttachmentToMediaStore(context(), source, "large.png", "image/png") {}
-
         assertTrue(saved)
         assertEquals(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, provider.insertedCollection)
         assertEquals(size, outputFile.length())
@@ -142,35 +131,29 @@ class MediaAttachmentSaveTest {
         }
     }
 
-    /** The streamed overload routes videos and documents exactly like the byte overload. */
     @Test
     fun streamedSourceRoutesVideosAndDocumentsLikeTheByteOverload() {
         val source = AttachmentPlaintext.Bytes(PAYLOAD)
         assertTrue(saveAttachmentToMediaStore(context(), source, "clip.mp4", "video/mp4") {})
         assertEquals(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, provider.insertedCollection)
         assertArrayEquals(PAYLOAD, outputFile.readBytes())
-
         assertTrue(saveAttachmentToMediaStore(context(), source, "../report.pdf", "application/pdf") {})
         assertEquals(MediaStore.Downloads.EXTERNAL_CONTENT_URI, provider.insertedCollection)
         assertEquals("report.pdf", provider.insertedValues?.getAsString(MediaStore.Downloads.DISPLAY_NAME))
         assertArrayEquals(PAYLOAD, outputFile.readBytes())
     }
 
-    /** A failed streamed image write reports its stage and removes the pending gallery entry. */
     @Test
     fun streamedImageWriteFailureDeletesThePendingEntry() {
         provider.writeFailure = java.io.IOException("disk full")
-
         val failure =
             runCatching {
                 saveImageToGallery(context(), AttachmentPlaintext.Bytes(PAYLOAD), "photo.png", "image/png") {}
             }.exceptionOrNull()
-
         assertEquals(AttachmentSaveStage.MEDIASTORE_WRITE, (failure as AttachmentSaveException).stage)
         assertEquals(1, provider.deleteCount)
     }
 
-    /** Revoking the owner during the write leaves no publicly readable gallery entry. */
     @Test
     fun ownerChangedDuringImageWriteDeletesPendingEntryBeforePublication() {
         var ownerCurrent = true
@@ -191,7 +174,6 @@ class MediaAttachmentSaveTest {
                     if (!ownerCurrent) throw CancellationException("owner changed")
                 }
             }.exceptionOrNull()
-
         assertTrue(failure is CancellationException)
         assertEquals(null, provider.updatedValues)
         assertEquals(1, provider.deleteCount)
@@ -258,7 +240,6 @@ class MediaAttachmentSaveTest {
             }
         }
 
-    /** The destination picker's copy rechecks the owner, so a save revoked while the picker was open rethrows. */
     @Test
     fun ownerRevokedWhileThePickerIsOpenFailsTheFallbackCopy() =
         runTest {
@@ -307,7 +288,6 @@ class MediaAttachmentSaveTest {
         val source = File.createTempFile("materialized-attachment", ".apk")
         try {
             source.writeBytes(PAYLOAD)
-
             val saved =
                 saveDocumentToDownloads(
                     context(),
@@ -315,7 +295,6 @@ class MediaAttachmentSaveTest {
                     "agent-build.apk",
                     "application/vnd.android.package-archive",
                 ) {}
-
             assertTrue(saved)
             assertEquals(MediaStore.Downloads.EXTERNAL_CONTENT_URI, provider.insertedCollection)
             assertEquals("agent-build.apk", provider.insertedValues?.getAsString(MediaStore.Downloads.DISPLAY_NAME))
@@ -328,7 +307,6 @@ class MediaAttachmentSaveTest {
     @Test
     fun documentFallbackIntentUsesSafeNameAndOriginalMime() {
         val intent = createDocumentIntent("../agent-build.apk", ANDROID_PACKAGE_MIME)
-
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
         assertTrue(intent.categories?.contains(Intent.CATEGORY_OPENABLE) == true)
         assertEquals(ANDROID_PACKAGE_MIME, intent.type)
@@ -339,7 +317,6 @@ class MediaAttachmentSaveTest {
     fun packageInstallPermissionIntentReturnsThroughActivityResult() {
         val context = context()
         val intent = androidPackageInstallPermissionIntent(context)
-
         assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, intent.action)
         assertEquals("package:${context.packageName}", intent.data.toString())
         assertEquals(0, intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -349,7 +326,6 @@ class MediaAttachmentSaveTest {
     fun attachmentOpenIntentTargetsInstallerAndGrantsReadAccessThroughClipData() {
         val uri = Uri.parse("content://${context().packageName}.files/agent-build.apk")
         val intent = attachmentOpenIntent(uri, ANDROID_PACKAGE_MIME)
-
         assertEquals(Intent.ACTION_INSTALL_PACKAGE, intent.action)
         assertEquals(uri, intent.data)
         assertEquals(ANDROID_PACKAGE_MIME, intent.type)
@@ -361,7 +337,6 @@ class MediaAttachmentSaveTest {
     fun attachmentOpenIntentKeepsGeneralDocumentsOnActionView() {
         val uri = Uri.parse("content://${context().packageName}.files/release-notes.pdf")
         val intent = attachmentOpenIntent(uri, "application/pdf")
-
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals("application/pdf", intent.type)
     }
@@ -470,14 +445,7 @@ class MediaAttachmentSaveTest {
             val source = videoSource()
             try {
                 val result =
-                    shareVideo(
-                        capturing,
-                        source,
-                        "clip.mp4",
-                        "video/mp4",
-                        VIDEO_CHOOSER_TITLE,
-                        accountRef = "account",
-                    )
+                    shareVideo(capturing, source, "clip.mp4", "video/mp4", VIDEO_CHOOSER_TITLE, accountRef = "account")
 
                 assertTrue("${result.exceptionOrNull()}", result.exceptionOrNull() is ActivityNotFoundException)
                 assertTrue(capturing.launched.isEmpty())
@@ -597,7 +565,6 @@ class MediaAttachmentSaveTest {
     fun mediaStoreOpenFailureIsPreservedForDiagnosticPresentation() {
         val openFailure = java.io.IOException("credential-bearing content://secret must not reach UI")
         provider.outputFailure = openFailure
-
         val failure =
             runCatching {
                 saveAttachmentToMediaStore(
@@ -607,7 +574,6 @@ class MediaAttachmentSaveTest {
                     "image/png",
                 ) {}
             }.exceptionOrNull()
-
         assertTrue(failure is AttachmentSaveException)
         assertEquals(AttachmentSaveStage.MEDIASTORE_OPEN, (failure as AttachmentSaveException).stage)
         assertSame(openFailure, failure.cause)
@@ -617,7 +583,6 @@ class MediaAttachmentSaveTest {
     fun mediaStoreWriteFailureReportsWriteStage() {
         val writeFailure = java.io.IOException("local write failed")
         provider.writeFailure = writeFailure
-
         val failure =
             runCatching {
                 saveAttachmentToMediaStore(
@@ -627,7 +592,6 @@ class MediaAttachmentSaveTest {
                     "image/png",
                 ) {}
             }.exceptionOrNull()
-
         assertTrue(failure is AttachmentSaveException)
         assertEquals(AttachmentSaveStage.MEDIASTORE_WRITE, (failure as AttachmentSaveException).stage)
         assertSame(writeFailure, failure.cause)
@@ -641,12 +605,10 @@ class MediaAttachmentSaveTest {
                 ContentValues(),
             ) ?: error("test provider did not return a destination")
         val missingSource = File(outputFile.parentFile, "missing-source-${outputFile.name}")
-
         val failure =
             runCatching {
                 copyDocumentToDestination(context(), missingSource, destination)
             }.exceptionOrNull()
-
         assertTrue(failure is AttachmentSaveException)
         assertEquals(AttachmentSaveStage.DOCUMENT_DESTINATION_WRITE, (failure as AttachmentSaveException).stage)
         assertEquals(1, provider.outputCloseCount)
@@ -655,7 +617,6 @@ class MediaAttachmentSaveTest {
     @Test
     fun mediaStoreZeroRowFinalizationFailsAndDeletesPendingEntry() {
         provider.updateResult = 0
-
         listOf(
             Triple("photo.png", "image/png", MediaStore.Images.Media.EXTERNAL_CONTENT_URI),
             Triple("clip.mp4", "video/mp4", MediaStore.Video.Media.EXTERNAL_CONTENT_URI),
@@ -665,7 +626,6 @@ class MediaAttachmentSaveTest {
                 runCatching {
                     saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), fileName, mediaType) {}
                 }.exceptionOrNull()
-
             assertTrue(failure is AttachmentSaveException)
             assertEquals(AttachmentSaveStage.MEDIASTORE_FINALIZE, (failure as AttachmentSaveException).stage)
             assertEquals(collection, provider.insertedCollection)
@@ -677,13 +637,11 @@ class MediaAttachmentSaveTest {
     fun mediaStoreInsertRetriesOneNullProviderResult() {
         var attempt = 0
         var retries = 0
-
         val inserted =
             retryNullableMediaStoreInsert(onRetry = { retries++ }) {
                 attempt += 1
                 if (attempt == 1) null else "content://media/downloads/1"
             }
-
         assertEquals("content://media/downloads/1", inserted)
         assertEquals(2, attempt)
         assertEquals(1, retries)
@@ -695,7 +653,6 @@ class MediaAttachmentSaveTest {
             runCatching {
                 retryNullableMediaStoreInsert<String>(attempts = 2, onRetry = {}) { null }
             }.exceptionOrNull()
-
         assertTrue(failure is AttachmentSaveException)
         assertEquals(AttachmentSaveStage.MEDIASTORE_INSERT, (failure as AttachmentSaveException).stage)
         assertEquals("IO", failure.diagnosticErrorCode)
@@ -705,7 +662,6 @@ class MediaAttachmentSaveTest {
     @Test(expected = CancellationException::class)
     fun mediaStoreCancellationIsNeverReducedToSaveFailure() {
         provider.outputFailure = CancellationException("cancelled")
-
         saveAttachmentToMediaStore(context(), AttachmentPlaintext.Bytes(PAYLOAD), "private-name.png", "image/png") {}
     }
 
@@ -718,7 +674,6 @@ class MediaAttachmentSaveTest {
         return dir.listFiles().orEmpty().toList()
     }
 
-    /** Registers an external app that accepts a shared file of [mediaType]. */
     private fun registerVideoShareTarget(mediaType: String) {
         shadowOf(context().packageManager).addResolveInfoForIntent(
             Intent(Intent.ACTION_SEND).setType(mediaType),
@@ -753,7 +708,6 @@ class MediaAttachmentSaveTest {
         var sawBoundedSink = false
             private set
 
-        /** Writes the pattern one chunk at a time, never as one array. */
         override fun copyTo(output: OutputStream) {
             copies += 1
             if (output is BoundedPlaintextSink) sawBoundedSink = true
@@ -766,7 +720,6 @@ class MediaAttachmentSaveTest {
             }
         }
 
-        /** The fixture owns no external resource. */
         override fun close() = Unit
     }
 

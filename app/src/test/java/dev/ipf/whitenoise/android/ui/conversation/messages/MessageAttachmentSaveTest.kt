@@ -9,7 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentDestinationCancelledException
 import dev.ipf.whitenoise.android.ui.conversation.media.rethrowParentCancellation
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,17 +28,14 @@ class MessageAttachmentSaveTest {
     fun saveActionIsShownForAttachmentAndInvokesCallback() {
         var saveClicks = 0
         renderActionMenu(canSave = true, onSave = { saveClicks++ })
-
         composeRule.onNodeWithText(string(R.string.save_attachments)).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-
         assertEquals(1, saveClicks)
     }
 
     @Test
     fun saveActionIsHiddenWithoutAttachment() {
         renderActionMenu(canSave = false)
-
         composeRule.onNodeWithText(string(R.string.save_attachments)).assertDoesNotExist()
     }
 
@@ -47,7 +44,6 @@ class MessageAttachmentSaveTest {
         DocumentDestinationCancelledException().rethrowParentCancellation()
     }
 
-    /** A parent cancellation is rethrown so it still cancels the attachment batch. */
     @Test(expected = CancellationException::class)
     fun parentCancellationStillEscapesAttachmentBatch() {
         CancellationException("parent cancelled").rethrowParentCancellation()
@@ -73,38 +69,36 @@ class MessageAttachmentSaveTest {
         canSave: Boolean,
         onSave: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MessageActionMenu(
-                    expanded = true,
-                    anchorBoundsInWindow = null,
-                    anchorWindowYPx = 0f,
-                    canReply = false,
-                    canReact = false,
-                    canDelete = false,
-                    canEdit = false,
-                    canForward = false,
-                    canSelect = false,
-                    canCopyText = false,
-                    canSpeak = false,
-                    canSelectText = false,
-                    canSave = canSave,
-                    quickReactionEmojis = emptyList(),
-                    onDismissRequest = {},
-                    onReact = {},
-                    onOpenEmojiPicker = {},
-                    onReply = {},
-                    onEdit = {},
-                    onForward = {},
-                    onSelect = {},
-                    onSelectText = {},
-                    onCopyText = {},
-                    onSpeak = {},
-                    onSave = onSave,
-                    onInfo = {},
-                    onDelete = {},
-                )
-            }
+        composeRule.setThemed {
+            MessageActionMenu(
+                expanded = true,
+                anchorBoundsInWindow = null,
+                anchorWindowYPx = 0f,
+                canReply = false,
+                canReact = false,
+                canDelete = false,
+                canEdit = false,
+                canForward = false,
+                canSelect = false,
+                canCopyText = false,
+                canSpeak = false,
+                canSelectText = false,
+                canSave = canSave,
+                quickReactionEmojis = emptyList(),
+                onDismissRequest = {},
+                onReact = {},
+                onOpenEmojiPicker = {},
+                onReply = {},
+                onEdit = {},
+                onForward = {},
+                onSelect = {},
+                onSelectText = {},
+                onCopyText = {},
+                onSpeak = {},
+                onSave = onSave,
+                onInfo = {},
+                onDelete = {},
+            )
         }
         composeRule.waitForIdle()
     }

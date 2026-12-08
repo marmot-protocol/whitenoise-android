@@ -26,34 +26,29 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.MsgMediaBubble
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.conversation.timelineRowTtsHighlightPassage
 import dev.ipf.whitenoise.android.ui.conversation.timelineRowTtsReadAloudProgress
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -132,13 +127,10 @@ abstract class MessageBubbleTextGestureFixture {
         }
     }
 
-    /** Double-taps the first character run matching [substring] in the rendered message text. */
     protected fun doubleTapOnMessageText(substring: String) = doubleTapAt(messageTextPositionOnHost(substring))
 
-    /** Performs two taps at one host position, spaced inside the platform double-tap window. */
     protected fun doubleTapAt(pressOnHost: Offset) = doubleTapAcross(pressOnHost, pressOnHost)
 
-    /** Performs a tap at [first] and another at [second], spaced inside the platform double-tap window. */
     protected fun doubleTapAcross(
         first: Offset,
         second: Offset,
@@ -146,9 +138,7 @@ abstract class MessageBubbleTextGestureFixture {
         composeRule.onNodeWithTag(MESSAGE_HOST_TAG).performTouchInput {
             down(first)
             up()
-            advanceEventTime(
-                (viewConfiguration.doubleTapMinTimeMillis + viewConfiguration.doubleTapTimeoutMillis) / 2,
-            )
+            advanceEventTime((viewConfiguration.doubleTapMinTimeMillis + viewConfiguration.doubleTapTimeoutMillis) / 2)
             down(second)
             up()
         }
@@ -185,11 +175,7 @@ abstract class MessageBubbleTextGestureFixture {
                 y = textBounds.top.value + glyphBounds.top + (glyphBounds.height / 2f),
             )
         val hostBounds = composeRule.onNodeWithTag(MESSAGE_HOST_TAG).getUnclippedBoundsInRoot()
-        val pressOnHost =
-            Offset(
-                x = pressInRoot.x - hostBounds.left.value,
-                y = pressInRoot.y - hostBounds.top.value,
-            )
+        val pressOnHost = Offset(x = pressInRoot.x - hostBounds.left.value, y = pressInRoot.y - hostBounds.top.value)
 
         return pressOnHost
     }
@@ -211,7 +197,6 @@ abstract class MessageBubbleTextGestureFixture {
         }
     }
 
-    /** Message bubble host. */
     @Composable
     @Suppress("LongParameterList")
     protected fun messageBubbleHost(
@@ -226,34 +211,18 @@ abstract class MessageBubbleTextGestureFixture {
     ) {
         val ttsState by appState.ttsController.state.collectAsState()
         CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides nativeTextMenuProvider) {
-            MessageBubble(
+            MsgMediaBubble(
                 item = item,
                 controller = controller,
                 appState = appState,
-                highlighted = false,
-                selectionMode = false,
                 textSelectionMode = textSelectionMode,
                 onTextSelectionModeChange = onTextSelectionModeChange,
-                onTextSelectionBoundsChange = {},
-                batchSelectable = true,
-                selected = false,
-                onToggleSelection = {},
-                rangeDragActive = false,
-                onDragSelectionStart = {},
-                onDragSelection = { false },
-                onDragSelectionEnd = {},
-                onDragSelectionCancel = {},
-                quickReactionEmojis = emptyList(),
-                recentEmojis = emptyList(),
-                onEmojiUsed = {},
                 isActionMenuOpen = isActionMenuOpen,
                 onActionMenuOpenChange = onActionMenuOpenChange,
-                onQuickReactionsSave = {},
-                onReplyPreviewClick = {},
                 ttsHighlightPassage = timelineRowTtsHighlightPassage(item.record.messageIdHex, ttsState),
                 ttsReadAloudProgress = timelineRowTtsReadAloudProgress(item.record.messageIdHex, ttsState),
                 readOnly = readOnly,
-            )
+            ).Content()
         }
     }
 
@@ -266,30 +235,11 @@ abstract class MessageBubbleTextGestureFixture {
         }
     }
 
-    /** App state with one signed-in account, a healthy conversation feed and, unless disabled, usable speech. */
     internal fun appStateWithTts(
         engine: FakeSessionEngine = FakeSessionEngine(),
         usableTts: Boolean = true,
     ): WhiteNoiseAppState {
-        val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(EmptyDraftPersistence()),
-                accountIdHexResolver = { null },
-                accounts =
-                    listOf(
-                        AccountSummaryFfi(
-                            label = ACCOUNT_REF,
-                            accountIdHex = ACCOUNT_ID,
-                            localSigning = true,
-                            externalSigning = false,
-                            signedOut = false,
-                            running = true,
-                            unlinked = false,
-                        ),
-                    ),
-                activeAccountRef = ACCOUNT_REF,
-            )
+        val appState = conversationAppState(ACCOUNT_REF, ACCOUNT_ID)
         // Gesture tests require a healthy native feed; feed loss is covered separately.
         appState.liveSubscriptionOverrides.conversation =
             ScriptedConversationLiveSubscriptions(
@@ -304,7 +254,6 @@ abstract class MessageBubbleTextGestureFixture {
     protected fun conversationController(appState: WhiteNoiseAppState): ConversationController =
         ConversationController(appState = appState, initialGroup = group())
 
-    /** Builds a received timeline message with the given body and optionally truncated content tokens. */
     protected fun timelineMessage(
         body: String,
         tokenizedPrefix: String? = null,
@@ -313,10 +262,8 @@ abstract class MessageBubbleTextGestureFixture {
         return TimelineMessage(
             id = "msg:$messageId",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                appMessageRecord(
                     messageIdHex = messageId,
-                    direction = "received",
                     groupIdHex = GROUP_ID,
                     sender = SENDER_ID,
                     plaintext = body,
@@ -331,14 +278,6 @@ abstract class MessageBubbleTextGestureFixture {
                                 ),
                             blankLinesBefore = byteArrayOf(),
                         ),
-                    kind = 9uL,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 1uL,
-                    receivedAt = 1uL,
-                    sticker = null,
                 ),
             status = MessageStatus.Received,
         )
@@ -349,10 +288,7 @@ abstract class MessageBubbleTextGestureFixture {
 
     /** Re-addresses a fixture message as sent by this account. */
     protected fun ownCopy(item: TimelineMessage): TimelineMessage =
-        item.copy(
-            record = item.record.copy(direction = "sent", sender = ACCOUNT_ID),
-            status = MessageStatus.Sent,
-        )
+        item.copy(record = item.record.copy(direction = "sent", sender = ACCOUNT_ID), status = MessageStatus.Sent)
 
     /** Mounts one production bubble in the tagged host used by the gesture helpers. */
     protected fun renderSingleBubble(
@@ -360,17 +296,15 @@ abstract class MessageBubbleTextGestureFixture {
         controller: ConversationController,
         appState: WhiteNoiseAppState,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOST_TAG)) {
-                    messageBubbleHost(
-                        item = item,
-                        controller = controller,
-                        appState = appState,
-                        textSelectionMode = false,
-                        onTextSelectionModeChange = {},
-                    )
-                }
+        composeRule.setThemed {
+            Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOST_TAG)) {
+                messageBubbleHost(
+                    item = item,
+                    controller = controller,
+                    appState = appState,
+                    textSelectionMode = false,
+                    onTextSelectionModeChange = {},
+                )
             }
         }
         composeRule.waitForIdle()
@@ -383,24 +317,19 @@ abstract class MessageBubbleTextGestureFixture {
             record =
                 item.record.copy(
                     contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks =
-                                listOf(
-                                    MarkdownBlockFfi.Paragraph(
-                                        inlines =
-                                            listOf(
-                                                MarkdownInlineFfi.Text("First sentence. Read "),
-                                                MarkdownInlineFfi.Autolink(
-                                                    url = "https://example.com",
-                                                    kind = MarkdownAutolinkKindFfi.URI,
-                                                    classification = MarkdownLinkDestinationKindFfi.WEB,
-                                                ),
-                                                MarkdownInlineFfi.Text(" now. Third sentence."),
-                                            ),
+                        markdownDocumentOf(
+                            MarkdownBlockFfi.Paragraph(
+                                inlines =
+                                    listOf(
+                                        MarkdownInlineFfi.Text("First sentence. Read "),
+                                        MarkdownInlineFfi.Autolink(
+                                            url = "https://example.com",
+                                            kind = MarkdownAutolinkKindFfi.URI,
+                                            classification = MarkdownLinkDestinationKindFfi.WEB,
+                                        ),
+                                        MarkdownInlineFfi.Text(" now. Third sentence."),
                                     ),
-                                ),
-                            blankLinesBefore = byteArrayOf(),
+                            ),
                         ),
                 ),
         )
@@ -417,59 +346,12 @@ abstract class MessageBubbleTextGestureFixture {
         }
 
     protected fun group() =
-        AppGroupRecordFfi(
+        conversationTimelineTestGroup().copy(
             groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
             name = "Speak group",
-            description = "",
             admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
             nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
-
-    protected class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     protected companion object {
         const val ACCOUNT_REF = "personal"

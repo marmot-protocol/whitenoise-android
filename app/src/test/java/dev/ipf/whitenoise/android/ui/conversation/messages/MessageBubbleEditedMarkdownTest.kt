@@ -1,40 +1,23 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
-import dev.ipf.whitenoise.android.core.EditState
-import dev.ipf.whitenoise.android.core.EditVersion
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.EditedMarkdownBodyHarness
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.editedMarkdownDocument
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.editedMarkdownRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.editedMarkdownState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -68,7 +51,6 @@ class MessageBubbleEditedMarkdownTest {
     @Test
     fun editedMarkdownSourceTextRequiresKindNineEdit() {
         val editState = editState("Edited *value*")
-
         assertEquals(
             "Edited *value*",
             messageBubbleEditedMarkdownSourceText(
@@ -106,9 +88,8 @@ class MessageBubbleEditedMarkdownTest {
 
     @Test
     fun editedDisplayMarkdownDocumentStaysAvailableWithoutTts() {
-        val document = editedDocument("value")
+        val document = editedMarkdownDocument("value")
         val editState = editState("Edited *value*")
-
         assertEquals(
             document,
             messageBubbleEditedDisplayMarkdownDocument(
@@ -128,11 +109,7 @@ class MessageBubbleEditedMarkdownTest {
 
     @Test
     fun normalEditedMarkdownRendersWithoutActiveTts() {
-        renderEditedMarkdownHarness(
-            textSelectionMode = false,
-            effectivePassage = null,
-        )
-
+        renderEditedMarkdownHarness(textSelectionMode = false, effectivePassage = null)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Edited value").assertExists()
         capture("message_bubble_edited_markdown_normal_light")
@@ -140,11 +117,7 @@ class MessageBubbleEditedMarkdownTest {
 
     @Test
     fun editedMarkdownStaysRenderedDuringTextSelection() {
-        renderEditedMarkdownHarness(
-            textSelectionMode = true,
-            effectivePassage = null,
-        )
-
+        renderEditedMarkdownHarness(textSelectionMode = true, effectivePassage = null)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Edited value").assertExists()
         capture("message_bubble_edited_markdown_text_selection_light")
@@ -152,7 +125,7 @@ class MessageBubbleEditedMarkdownTest {
 
     @Test
     fun activeEditedMarkdownKeepsMarkdownWhileHighlighting() {
-        val editedDocument = editedDocument("value")
+        val editedDocument = editedMarkdownDocument("value")
         val projection =
             messageSpeakableProjection(
                 bodyText = "Edited *value*",
@@ -167,23 +140,10 @@ class MessageBubbleEditedMarkdownTest {
                 visibleWord = listOf(TtsVisibleTextSpan("b0/n1/n0", 0, 5)),
             )
         val resolver =
-            buildTtsLeafHighlightResolver(
-                passage,
-                MESSAGE_ID,
-                projection,
-                preparedHighlightSpeech(projection),
-            )
+            buildTtsLeafHighlightResolver(passage, MESSAGE_ID, projection, preparedHighlightSpeech(projection))
         assertNotNull("resolver must be built for the active passage", resolver)
-        assertNotNull(
-            "the rendered leaf must resolve to a highlight range",
-            resolver!!("b0/n1/n0", "value"),
-        )
-
-        renderEditedMarkdownHarness(
-            textSelectionMode = false,
-            effectivePassage = passage,
-        )
-
+        assertNotNull("the rendered leaf must resolve to a highlight range", resolver!!("b0/n1/n0", "value"))
+        renderEditedMarkdownHarness(textSelectionMode = false, effectivePassage = passage)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Edited value").assertExists()
         capture("message_bubble_edited_markdown_active_playback_light")
@@ -197,184 +157,38 @@ class MessageBubbleEditedMarkdownTest {
         textSelectionMode: Boolean,
         effectivePassage: TtsPassage?,
     ) {
-        val editedDocument = editedDocument("value")
+        val editedDocument = editedMarkdownDocument("value")
         val editedText = "Edited *value*"
         val record = editedRecord()
         val projection =
-            messageSpeakableProjection(
-                bodyText = editedText,
-                document = editedDocument,
-                mentionDisplayName = null,
-            )
+            messageSpeakableProjection(bodyText = editedText, document = editedDocument, mentionDisplayName = null)
         assertNotNull(projection)
         val appState = appState()
         val controller = ConversationController(appState = appState, initialGroup = group())
-        val item =
-            TimelineMessage(
-                id = "msg:$MESSAGE_ID",
-                record = record,
-                status = MessageStatus.Received,
-            )
+        val item = TimelineMessage(id = "msg:$MESSAGE_ID", record = record, status = MessageStatus.Received)
 
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                EditedMarkdownDisplayHarness(
-                    item = item,
-                    record = record,
-                    controller = controller,
-                    appState = appState,
-                    bodyText = editedText,
-                    bodyMarkdownDocument = editedDocument,
-                    textSelectionMode = textSelectionMode,
-                    effectivePassage =
-                        effectivePassage?.copy(
-                            projectionId = projection!!.projectionId,
-                        ),
-                    projection = projection!!,
-                )
-            }
+        composeRule.setThemed {
+            EditedMarkdownBodyHarness(
+                item = item,
+                controller = controller,
+                appState = appState,
+                bodyText = editedText,
+                bodyMarkdownDocument = editedDocument,
+                textSelectionMode = textSelectionMode,
+                effectivePassage = effectivePassage?.copy(projectionId = projection!!.projectionId),
+                projection = projection!!,
+                modifier = Modifier.testTag(EDITED_MARKDOWN_TAG),
+            )
         }
     }
 
-    private fun editState(text: String) =
-        EditState(
-            latestText = text,
-            count = 1,
-            versions =
-                listOf(
-                    EditVersion(
-                        messageIdHex = MESSAGE_ID,
-                        text = text,
-                        recordedAt = 2uL,
-                    ),
-                ),
-        )
+    private fun editState(text: String) = editedMarkdownState(MESSAGE_ID, text)
 
-    private fun editedDocument(word: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        inlines =
-                            listOf(
-                                MarkdownInlineFfi.Text("Edited "),
-                                MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text(word))),
-                            ),
-                    ),
-                ),
-        )
+    private fun editedRecord() = editedMarkdownRecord(MESSAGE_ID, "group", "alice")
 
-    /** Builds a received record whose original body renders bold markdown, for edit tests. */
-    private fun editedRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
-            messageIdHex = MESSAGE_ID,
-            direction = "received",
-            groupIdHex = "group",
-            sender = "alice",
-            plaintext = "Original **value**",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blankLinesBefore = byteArrayOf(),
-                    blocks =
-                        listOf(
-                            MarkdownBlockFfi.Paragraph(
-                                inlines =
-                                    listOf(
-                                        MarkdownInlineFfi.Text("Original "),
-                                        MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("value"))),
-                                    ),
-                            ),
-                        ),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
-        )
+    private fun appState() = conversationAppState(ACCOUNT_REF, ACCOUNT_ID)
 
-    /** Builds an app state with a single running, locally signing active account. */
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(EmptyDraftPersistence()),
-            accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
-        )
-
-    private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = "Edited markdown group",
-            description = "",
-            admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun group() = msgMediaGroup(GROUP_ID, "Edited markdown group", listOf(ACCOUNT_ID))
 
     private companion object {
         val ORIGINAL_TIME_ZONE: TimeZone = TimeZone.getDefault()
@@ -386,65 +200,3 @@ class MessageBubbleEditedMarkdownTest {
 }
 
 private const val EDITED_MARKDOWN_TAG = "edited-markdown-display"
-
-@Composable
-private fun EditedMarkdownDisplayHarness(
-    item: TimelineMessage,
-    record: AppMessageRecordFfi,
-    controller: ConversationController,
-    appState: WhiteNoiseAppState,
-    bodyText: String,
-    bodyMarkdownDocument: MarkdownDocumentFfi,
-    textSelectionMode: Boolean,
-    effectivePassage: TtsPassage?,
-    projection: dev.ipf.whitenoise.android.ui.SpeakableTextProjection,
-) {
-    val resolver =
-        rememberTtsLeafHighlightResolver(
-            passage = effectivePassage,
-            messageIdHex = record.messageIdHex,
-            projection = projection,
-            prepared = preparedHighlightSpeech(projection),
-        )
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        modifier = Modifier.width(320.dp).testTag(EDITED_MARKDOWN_TAG),
-    ) {
-        Column {
-            BubbleBodyFooterAndRetry(
-                item = item,
-                record = record,
-                controller = controller,
-                appState = appState,
-                bodyText = bodyText,
-                bodyMarkdownDocument = bodyMarkdownDocument,
-                deleted = false,
-                persistedFailure = false,
-                textSelectionMode = textSelectionMode,
-                customBubbleColorActive = false,
-                selectableTextLayoutReporter = { _, _, _ -> },
-                markdownLinkLayoutReporter = { _, _, _, _ -> },
-                onCopyMarkdownLink = {},
-                plainTextSelectionModifier = Modifier,
-                onPlainTextLayout = {},
-                ttsLeafHighlightResolver = resolver,
-                ttsReadAloudProgress = null,
-                selectionWrapper = { content -> content() },
-                collapsible = false,
-                replyPreviewPresent = false,
-                hasMedia = false,
-                bubbleBackgroundColor = MaterialTheme.colorScheme.surface,
-                bubbleContentColor = MaterialTheme.colorScheme.onSurface,
-                timestampColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                showStatus = false,
-                editedLabel = null,
-                onEditedClick = null,
-                footerOnVisualMedia = false,
-                footerOnPendingVisual = false,
-                invalidationWarning = null,
-                mine = false,
-                onExpand = {},
-            )
-        }
-    }
-}

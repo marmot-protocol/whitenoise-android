@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteBreakdown
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,7 +30,9 @@ import org.robolectric.annotation.GraphicsMode
  * scopes the capability model permits, "Delete for me" never reaches the
  * remote path, an in-flight delete-for-everyone disables the destructive
  * choices (the repeated-tap guard), and a failed operation leaves the surface
- * visible instead of silently vanishing under the error toast.
+ * visible instead of silently vanishing under the error toast. The multi-select
+ * dialog offers the for-everyone choice only when the selection carries at
+ * least one for-everyone-capable message and shares the same in-flight guard.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -53,18 +57,16 @@ class MessageDeleteDialogBehaviorTest {
         onDeleteForMe: () -> Unit = {},
         onCancel: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                MessageDeleteDialog(
-                    capability = capability,
-                    mine = mine,
-                    senderDisplayName = senderDisplayName,
-                    deleteInFlight = deleteInFlight,
-                    onDeleteForEveryone = onDeleteForEveryone,
-                    onDeleteForMe = onDeleteForMe,
-                    onDismissRequest = onCancel,
-                )
-            }
+        composeRule.setThemed(darkTheme = false) {
+            MessageDeleteDialog(
+                capability = capability,
+                mine = mine,
+                senderDisplayName = senderDisplayName,
+                deleteInFlight = deleteInFlight,
+                onDeleteForEveryone = onDeleteForEveryone,
+                onDeleteForMe = onDeleteForMe,
+                onDismissRequest = onCancel,
+            )
         }
     }
 
@@ -91,7 +93,6 @@ class MessageDeleteDialogBehaviorTest {
         composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertDoesNotExist()
     }
 
-    /** A moderator with both actions sees the local and everyone scope beneath the sender's title. */
     @Test
     fun moderatorConfirmationExplainsBothScopes() {
         renderDialog(
@@ -199,5 +200,110 @@ class MessageDeleteDialogBehaviorTest {
         assertEquals(1, attempts)
         composeRule.onNodeWithText(string(R.string.delete_message_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertIsEnabled()
+    }
+
+    @Test
+    fun busyWrapperRejectsDismissalThenAcceptsItWhenIdle() {
+        val busy = mutableStateOf(true)
+        var dismissed = 0
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setThemed {
+            BatchMessageDeleteDialog(
+                selectedCount = 2,
+                breakdown = BatchDeleteBreakdown(deleteForEveryone = 0, hideLocally = 2),
+                deleteInFlight = busy.value,
+                onDeleteForEveryone = {},
+                onDeleteForMe = {},
+                onDismissRequest = { dismissed++ },
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText(string(R.string.cancel)).performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.runOnIdle {
+            assertEquals(0, dismissed)
+            busy.value = false
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithText(string(R.string.delete_for_me)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.cancel)).performClick()
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.runOnIdle { assertEquals(1, dismissed) }
+    }
+
+    private fun renderBatchDialog(
+        selectedCount: Int,
+        breakdown: BatchDeleteBreakdown,
+        deleteInFlight: Boolean = false,
+    ) {
+        composeRule.setThemed(darkTheme = false) {
+            BatchMessageDeleteDialog(
+                selectedCount = selectedCount,
+                breakdown = breakdown,
+                deleteInFlight = deleteInFlight,
+                onDeleteForEveryone = {},
+                onDeleteForMe = {},
+                onDismissRequest = {},
+            )
+        }
+    }
+
+    /** A mixed selection states the count for each outcome before the user chooses either action. */
+    @Test
+    fun mixedSelectionExplainsBothScopesWithTheirCounts() {
+        renderBatchDialog(selectedCount = 3, breakdown = BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 1))
+        composeRule.onNodeWithText(string(R.string.batch_delete_mixed_scope, 2, 1)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.delete_for_me)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.cancel)).assertIsDisplayed()
+    }
+
+    @Test
+    fun onlyLocalChoiceRendersWhenNoMessageCanBeDeletedForEveryone() {
+        renderBatchDialog(selectedCount = 2, breakdown = BatchDeleteBreakdown(deleteForEveryone = 0, hideLocally = 2))
+        composeRule.onNodeWithText(string(R.string.delete_for_me)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.cancel)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertDoesNotExist()
+    }
+
+    @Test
+    fun inFlightDisablesDestructiveChoicesButNotCancel() {
+        renderBatchDialog(
+            selectedCount = 3,
+            breakdown = BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 1),
+            deleteInFlight = true,
+        )
+        composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertIsNotEnabled()
+        composeRule.onNodeWithText(string(R.string.delete_for_me)).assertIsNotEnabled()
+        composeRule.onNodeWithText(string(R.string.cancel)).assertIsEnabled()
+    }
+
+    @Test
+    fun batchRepeatedTapsLaunchExactlyOneDelete() {
+        var everyoneTaps = 0
+        composeRule.setContent {
+            // Mirrors the screen wiring: the first tap flips the in-flight flag
+            // which disables the option before a second tap can land.
+            var inFlight by remember { mutableStateOf(false) }
+            WhiteNoiseTheme(darkTheme = false) {
+                BatchMessageDeleteDialog(
+                    selectedCount = 2,
+                    breakdown = BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 0),
+                    deleteInFlight = inFlight,
+                    onDeleteForEveryone = {
+                        if (inFlight) return@BatchMessageDeleteDialog
+                        everyoneTaps += 1
+                        inFlight = true
+                    },
+                    onDeleteForMe = {},
+                    onDismissRequest = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText(string(R.string.delete_for_everyone)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.delete_for_everyone)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, everyoneTaps)
     }
 }

@@ -17,9 +17,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
@@ -27,8 +24,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.timelineRecord
-import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
 import dev.ipf.whitenoise.android.ui.conversation.emptyPaintDocument
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.MsgMediaTimelineRow
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import dev.ipf.whitenoise.android.ui.conversation.paintTestAppState
 import dev.ipf.whitenoise.android.ui.conversation.paintTestGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -54,7 +53,6 @@ class ForwardMenuHandoffTest {
     /** Checks that forwarding consumes the search restore through picker dismissal. */
     @Test fun forwardingDoesNotDismissAndRestoreConversationSearch() = assertHandoff(MessageMenuKeyboardOwner.Search)
 
-    /** Checks media eligibility loss retires both windows without restoring the keyboard. */
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun mediaEligibilityLossClosesThePickerAndMenuWithoutRestoringTheKeyboard() {
@@ -66,7 +64,6 @@ class ForwardMenuHandoffTest {
         assertHandoff(MessageMenuKeyboardOwner.Composer, loseTextEligibility = true)
     }
 
-    /** Exercises the real row and picker handoff, eligibility changes, and keyboard restore suppression. */
     @Suppress("LongMethod") // Keeps the production row, callbacks and picker assertions in one test fixture.
     private fun assertHandoff(
         owner: MessageMenuKeyboardOwner,
@@ -104,27 +101,11 @@ class ForwardMenuHandoffTest {
         composeRule.setContent {
             sourceView = LocalView.current
             WhiteNoiseTheme {
-                TimelineRowMessageBubble(
+                MsgMediaTimelineRow(
                     messageIdHex = record.messageIdHex,
                     item = item,
                     controller = controller,
                     appState = appState,
-                    highlighted = false,
-                    selectionMode = false,
-                    textSelectionMode = false,
-                    onTextSelectionModeChange = {},
-                    onTextSelectionBoundsChange = {},
-                    batchSelectable = false,
-                    selected = false,
-                    onToggleSelection = {},
-                    rangeDragActive = false,
-                    onDragSelectionStart = {},
-                    onDragSelection = { false },
-                    onDragSelectionEnd = {},
-                    onDragSelectionCancel = {},
-                    quickReactionEmojis = emptyList(),
-                    recentEmojis = emptyList(),
-                    onEmojiUsed = {},
                     isActionMenuOpen = menuOpen,
                     onActionMenuOpenChange = { open ->
                         menuOpen = open
@@ -134,14 +115,8 @@ class ForwardMenuHandoffTest {
                         keyboard.cancel()
                         handoffs += 1
                     },
-                    onQuickReactionsSave = {},
-                    onReplyPreviewClick = {},
-                    showSenderName = false,
-                    showSenderAvatar = false,
-                    collapseLongMessages = false,
-                    readOnly = false,
                     parseMarkdown = { record.contentTokens },
-                )
+                ).Content()
             }
         }
         if (media) drawMediaSource(sourceView)
@@ -185,7 +160,6 @@ class ForwardMenuHandoffTest {
         composeRule.runOnIdle { assertEquals(0, restorations) }
     }
 
-    /** Draws the source view so a newly opened media menu has a captured layer. */
     private fun drawMediaSource(sourceView: View) {
         // Each menu opening creates a source layer, which idle synchronization alone does not draw.
         composeRule.runOnIdle {
@@ -199,38 +173,22 @@ class ForwardMenuHandoffTest {
         composeRule.waitForIdle()
     }
 
-    /** Builds a synthetic PDF attachment reference for the media eligibility scenario. */
     private fun mediaReference() =
-        MediaAttachmentReferenceFfi(
+        attachmentReference(
             locators = listOf(MediaLocatorFfi("blossom-v1", "https://media.example/document.pdf")),
             ciphertextSha256 = "a".repeat(64),
             plaintextSha256 = "b".repeat(64),
             nonceHex = "c".repeat(24),
             fileName = "document.pdf",
             mediaType = "application/pdf",
-            version = EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 1uL,
-            dim = null,
-            thumbhash = null,
         )
 
-    /** Builds a synthetic received text record in the requested group. */
     private fun forwardRecord(group: String) =
-        AppMessageRecordFfi(
-            invalidated = false,
+        appMessageRecord(
             messageIdHex = "33".repeat(32),
-            direction = "received",
             groupIdHex = group,
             sender = "44".repeat(32),
             plaintext = "Forward this message",
             contentTokens = emptyPaintDocument(),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 }

@@ -1,9 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.wipeSharedPlaintext
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -50,11 +51,7 @@ class DocumentAttachmentArtifactTest {
     @Test
     fun incompleteLegacyHashesCannotAliasDifferentMessages() =
         runTest {
-            val reference =
-                reference().copy(
-                    plaintextSha256 = "",
-                    ciphertextSha256 = "",
-                )
+            val reference = reference().copy(plaintextSha256 = "", ciphertextSha256 = "")
 
             val first =
                 materializeDocumentAttachment(context, "account", "ab".repeat(32), 0, reference) {
@@ -87,8 +84,7 @@ class DocumentAttachmentArtifactTest {
         }
 
     private fun reference() =
-        MediaAttachmentReferenceFfi(
-            locators = emptyList(),
+        attachmentReference(
             ciphertextSha256 = "12".repeat(32),
             plaintextSha256 = "34".repeat(32),
             nonceHex = "56".repeat(12),
@@ -96,7 +92,13 @@ class DocumentAttachmentArtifactTest {
             mediaType = "application/vnd.android.package-archive",
             version = EncryptedMediaVersionFfi.V2,
             sourceEpoch = 7uL,
-            dim = null,
-            thumbhash = null,
         )
+
+    @Test
+    fun acceptedOriginalDoesNotRemoveCopiesAppendedDuringSend() {
+        val a = Uri.parse("content://documents/A")
+        val b = Uri.parse("content://documents/B")
+        assertEquals(listOf(a, b), removeAcceptedDocumentOccurrences(listOf(a, a, b), listOf(a)))
+        assertEquals(listOf(a, b), removeAcceptedDocumentOccurrences(listOf(a, a, a, b), listOf(a, a)))
+    }
 }

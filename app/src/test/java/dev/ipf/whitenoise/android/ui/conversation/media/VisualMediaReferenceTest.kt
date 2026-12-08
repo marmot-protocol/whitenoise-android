@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,16 +43,12 @@ class VisualMediaReferenceTest {
         }
 
     private fun reference(sourceEpoch: ULong) =
-        MediaAttachmentReferenceFfi(
-            locators = emptyList(),
+        attachmentReference(
             ciphertextSha256 = "aa".repeat(32),
             plaintextSha256 = "bb".repeat(32),
             nonceHex = "cc".repeat(12),
             fileName = "media.bin",
             mediaType = "application/octet-stream",
-            version = EncryptedMediaVersionFfi.V1,
             sourceEpoch = sourceEpoch,
-            dim = null,
-            thumbhash = null,
         )
 }

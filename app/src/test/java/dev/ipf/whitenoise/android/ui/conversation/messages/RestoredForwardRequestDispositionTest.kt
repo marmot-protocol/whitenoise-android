@@ -44,33 +44,21 @@ class RestoredForwardRequestDispositionTest {
         isOwnerSignedIn = signedIn::contains,
     )
 
-    /** A fully valid request restores, including one with no destination chosen yet. */
     @Test
     fun validRequestsRestore() {
         assertEquals(RestoredForwardDisposition.Restore, disposition(request()))
         assertEquals(RestoredForwardDisposition.Restore, disposition(request(destination = null)))
     }
 
-    /** A request for another conversation or another source owner is left alone. */
     @Test
     fun foreignConversationOrOwnerIsIgnored() {
-        assertEquals(
-            RestoredForwardDisposition.Ignore,
-            disposition(request(), boundGroupIdHex = "ff".repeat(32)),
-        )
-        assertEquals(
-            RestoredForwardDisposition.Ignore,
-            disposition(request(), boundAccountRef = "account-z"),
-        )
+        assertEquals(RestoredForwardDisposition.Ignore, disposition(request(), boundGroupIdHex = "ff".repeat(32)))
+        assertEquals(RestoredForwardDisposition.Ignore, disposition(request(), boundAccountRef = "account-z"))
     }
 
-    /** A signed-out source owner discards the request instead of restoring it. */
     @Test
     fun signedOutSourceIsDiscarded() {
-        assertEquals(
-            RestoredForwardDisposition.Discard,
-            disposition(request(), signedIn = setOf("account-b")),
-        )
+        assertEquals(RestoredForwardDisposition.Discard, disposition(request(), signedIn = setOf("account-b")))
     }
 
     /** The surviving profile's first unrelated conversation also retires a forward from a removed profile. */
@@ -87,22 +75,14 @@ class RestoredForwardRequestDispositionTest {
         )
     }
 
-    /** A signed-out chosen destination discards the request rather than re-owning it. */
     @Test
     fun signedOutDestinationIsDiscardedNotSubstituted() {
-        assertEquals(
-            RestoredForwardDisposition.Discard,
-            disposition(request(), signedIn = setOf("account-a")),
-        )
+        assertEquals(RestoredForwardDisposition.Discard, disposition(request(), signedIn = setOf("account-a")))
     }
 
-    /** Origin matching is case-insensitive like the rest of the group-id handling. */
     @Test
     fun originMatchIsCaseInsensitive() {
-        assertEquals(
-            RestoredForwardDisposition.Restore,
-            disposition(request(origin = ORIGIN.uppercase())),
-        )
+        assertEquals(RestoredForwardDisposition.Restore, disposition(request(origin = ORIGIN.uppercase())))
     }
 
     private companion object {

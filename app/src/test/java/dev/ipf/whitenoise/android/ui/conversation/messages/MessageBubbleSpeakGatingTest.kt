@@ -1,10 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.emptyMarkdownDocument
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,12 +18,8 @@ class MessageBubbleSpeakGatingTest {
         val pdf =
             message(
                 plaintext = "",
-                tags =
-                    listOf(
-                        MessageTagFfi(listOf("imeta", "m application/pdf", "filename report.pdf")),
-                    ),
+                tags = listOf(MessageTagFfi(listOf("imeta", "m application/pdf", "filename report.pdf"))),
             )
-
         assertTrue(
             "regression guard: bubble display fallback is nonblank while copy/TTS text is absent",
             MessageProjector.displayBody(pdf).isNotBlank(),
@@ -41,12 +38,7 @@ class MessageBubbleSpeakGatingTest {
     @Test
     fun plainTextEditedTextAndCaptionsRemainSpeakableWhenEngineExists() {
         val text = message(plaintext = "hello")
-        val captioned =
-            message(
-                plaintext = "caption",
-                tags = listOf(MessageTagFfi(listOf("imeta", "m image/png"))),
-            )
-
+        val captioned = message(plaintext = "caption", tags = listOf(MessageTagFfi(listOf("imeta", "m image/png"))))
         assertTrue(
             messageBubbleCanSpeak(
                 text,
@@ -79,7 +71,6 @@ class MessageBubbleSpeakGatingTest {
     @Test
     fun speakAloudRequiresUsableEngine() {
         val text = message(plaintext = "hello")
-
         assertFalse(
             messageBubbleCanSpeak(
                 text,
@@ -94,30 +85,18 @@ class MessageBubbleSpeakGatingTest {
     @Test
     fun speakFromHereSkipsCaptionlessAttachmentsAndContinuesWithText() =
         runTest {
-            val emptyDocument =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = byteArrayOf(),
-                )
+            val emptyDocument = emptyMarkdownDocument()
             val captionlessPdf =
                 message(
                     id = "pdf",
                     plaintext = "",
-                    tags =
-                        listOf(
-                            MessageTagFfi(listOf("imeta", "m application/pdf", "filename report.pdf")),
-                        ),
+                    tags = listOf(MessageTagFfi(listOf("imeta", "m application/pdf", "filename report.pdf"))),
                 )
             val text = message(id = "text", plaintext = "hello")
 
             val entries =
                 ttsSpeakFromHereCandidates(
-                    timeline =
-                        listOf(
-                            timelineMessage(captionlessPdf),
-                            timelineMessage(text),
-                        ),
+                    timeline = listOf(timelineMessage(captionlessPdf), timelineMessage(text)),
                     selected = captionlessPdf,
                 ).mapNotNull { record ->
                     projectTtsSpeakableEntry(
@@ -139,31 +118,9 @@ class MessageBubbleSpeakGatingTest {
             status = dev.ipf.whitenoise.android.state.MessageStatus.Received,
         )
 
-    /** Builds a received message record with the given id, text and tags. */
     private fun message(
         id: String = "message",
         plaintext: String,
         tags: List<MessageTagFfi> = emptyList(),
-    ) = AppMessageRecordFfi(
-        invalidated = false,
-        messageIdHex = id,
-        direction = "received",
-        groupIdHex = "group",
-        sender = "alice",
-        plaintext = plaintext,
-        contentTokens =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = emptyList(),
-                blankLinesBefore = byteArrayOf(),
-            ),
-        kind = 9uL,
-        tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
-    )
+    ) = appMessageRecord(messageIdHex = id, groupIdHex = "group", sender = "alice", plaintext = plaintext, tags = tags)
 }

@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.state.AttachmentDownloadIntentStore
 import dev.ipf.whitenoise.android.state.AttachmentInstallerHandoffRequest
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
@@ -20,7 +19,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,12 +32,8 @@ import kotlin.coroutines.cancellation.CancellationException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ReceivedApkAttachmentOpenIntegrationTest {
-    @get:Rule
-    val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
     private val artifacts = mutableListOf<File>()
 
-    /** Warms Robolectric's FileProvider roots before tests dispatch from background contexts. */
     @Before
     fun setUp() {
         // Robolectric lazily parses FileProvider roots and cannot perform that
@@ -49,7 +43,6 @@ class ReceivedApkAttachmentOpenIntegrationTest {
         fileProviderUri(applicationContext(), seed)
     }
 
-    /** Removes generated artifacts and resets FileProvider's process-local strategy cache. */
     @After
     fun tearDown() {
         artifacts.forEach(File::delete)
@@ -59,9 +52,7 @@ class ReceivedApkAttachmentOpenIntegrationTest {
     @Test
     fun installerPermissionRecoveryTargetsThisApplicationPackage() {
         val context = applicationContext()
-
         val intent = androidPackageInstallPermissionIntent(context)
-
         assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, intent.action)
         assertEquals("package:${context.packageName}", intent.data?.toString())
     }
@@ -174,10 +165,7 @@ class ReceivedApkAttachmentOpenIntegrationTest {
                 listOf(
                     artifact("not-an-apk.bin").apply { writeText("not a zip") },
                     zipWithManifest("plain-manifest.zip", "<manifest />".toByteArray()),
-                    zipWithManifest(
-                        "forged-header.zip",
-                        byteArrayOf(0x03, 0x00, 0x08, 0x00, 0x7f, 0x00, 0x00, 0x00),
-                    ),
+                    zipWithManifest("forged-header.zip", byteArrayOf(0x03, 0x00, 0x08, 0x00, 0x7f, 0x00, 0x00, 0x00)),
                 )
 
             invalidArtifacts.forEach { source ->

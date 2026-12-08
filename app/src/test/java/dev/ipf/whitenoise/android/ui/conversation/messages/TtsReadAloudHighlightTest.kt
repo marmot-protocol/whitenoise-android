@@ -13,40 +13,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TtsReadAloudHighlightTest {
+    /**
+     * Half-open ranges map to an exclusive end, a single character stays non-collapsed, surrogate
+     * pairs keep UTF-16 boundaries and the end clamps to the text length.
+     */
     @Test
-    fun halfOpenIntRangeConvertsToExclusiveTextRangeEnd() {
-        val textRange = ttsHighlightTextRange(6 until 12, textLength = 20)
-
-        assertEquals(TextRange(6, 12), textRange)
-    }
-
-    @Test
-    fun singleCharacterHighlightUsesNonCollapsedTextRange() {
-        val textRange = ttsHighlightTextRange(3 until 4, textLength = 10)
-
-        assertEquals(TextRange(3, 4), textRange)
-        assertTrue(!textRange.collapsed)
-    }
-
-    @Test
-    fun supplementaryUnicodeHighlightRespectsUtf16CodeUnitBoundaries() {
-        val emoji = "a\uD83D\uDE00b"
-        val textRange = ttsHighlightTextRange(1 until 3, textLength = emoji.length)
-
-        assertEquals(TextRange(1, 3), textRange)
-    }
-
-    @Test
-    fun highlightRangeClampsToTextLength() {
-        val textRange = ttsHighlightTextRange(8 until 20, textLength = 12)
-
-        assertEquals(TextRange(8, 12), textRange)
+    fun highlightRangeMapsToExclusiveNonCollapsedClampedTextRange() {
+        listOf(
+            Triple(6 until 12, 20, TextRange(6, 12)),
+            Triple(3 until 4, 10, TextRange(3, 4)),
+            Triple(1 until 3, "a\uD83D\uDE00b".length, TextRange(1, 3)),
+            Triple(8 until 20, 12, TextRange(8, 12)),
+        ).forEach { (range, textLength, expected) ->
+            val textRange = ttsHighlightTextRange(range, textLength = textLength)
+            assertEquals("range=$range length=$textLength", expected, textRange)
+            assertTrue("range=$range collapsed", !textRange.collapsed)
+        }
     }
 
     @Test
     fun sentenceMarkerUsesTheLogicalStartEdge() {
         val box = Rect(left = 10f, top = 2f, right = 50f, bottom = 22f)
-
         assertEquals(10f, ttsSentenceMarkerLeft(box, 2f, ResolvedTextDirection.Ltr))
         assertEquals(48f, ttsSentenceMarkerLeft(box, 2f, ResolvedTextDirection.Rtl))
     }
@@ -62,7 +49,6 @@ class TtsReadAloudHighlightTest {
                 TtsHighlightBox(Rect(40f, 20f, 60f, 40f), ResolvedTextDirection.Rtl),
                 TtsHighlightBox(Rect(65f, 20f, 85f, 40f), ResolvedTextDirection.Rtl),
             )
-
         assertEquals(listOf(boxes[1], boxes[3]), ttsSentenceMarkerBoxes(boxes))
     }
 
@@ -77,14 +63,8 @@ class TtsReadAloudHighlightTest {
                 TtsHighlightBox(Rect(30f, 0f, 40f, 20f), ResolvedTextDirection.Rtl),
                 TtsHighlightBox(Rect(0f, 20f, 10f, 40f), ResolvedTextDirection.Ltr),
             )
-
         assertEquals(
-            listOf(
-                TtsHighlightBox(Rect(0f, 0f, 20f, 20f), ResolvedTextDirection.Ltr),
-                boxes[2],
-                boxes[3],
-                boxes[4],
-            ),
+            listOf(TtsHighlightBox(Rect(0f, 0f, 20f, 20f), ResolvedTextDirection.Ltr), boxes[2], boxes[3], boxes[4]),
             boxes.mergeAdjacentHighlightBoxes(),
         )
     }
@@ -98,7 +78,6 @@ class TtsReadAloudHighlightTest {
                 Triple(0xFF3F4849L, 0xFFBEC8C9L, false),
                 Triple(0xFF000000L, 0xFFB0A000L, true),
             )
-
         cases.forEach { (background, content, amoled) ->
             val style =
                 resolveTtsReadAloudHighlightStyle(
@@ -169,7 +148,6 @@ class TtsReadAloudHighlightTest {
                 wordAccent = 0xFF00FFFFL,
                 amoled = true,
             )
-
         assertTrue(style.sentenceFill != background)
         assertTrue(style.sentenceMarker and 0xFFL != 0L || style.wordMarker and 0xFFL != 0L)
     }

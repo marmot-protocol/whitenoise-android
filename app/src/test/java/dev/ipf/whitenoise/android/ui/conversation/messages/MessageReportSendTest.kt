@@ -56,7 +56,6 @@ class MessageReportSendTest {
             assertFalse(surfaces.reportCopyPending)
         }
 
-    /** A locked retry after a failed team copy sends only the copy, and the report then finishes. */
     @Test
     fun aLockedRetrySendsOnlyTheTeamCopy() =
         runTest {
@@ -95,7 +94,6 @@ class MessageReportSendTest {
             assertEquals(null to R.string.report_team_sent, presented.last())
         }
 
-    /** When the group refuses the report, the team copy still goes, and one notice says what each audience got. */
     @Test
     fun aGroupRefusalStillSendsTheTeamCopy() =
         runTest {
@@ -114,7 +112,6 @@ class MessageReportSendTest {
             assertNull(surfaces.reportGroupResult)
         }
 
-    /** A failed group report with an accepted team copy gives one notice saying both, replacing the controller's. */
     @Test
     fun aGroupFailureWithAnAcceptedTeamCopySaysBoth() =
         runTest {
@@ -124,7 +121,6 @@ class MessageReportSendTest {
             assertEquals(listOf(R.string.report_message_failed to R.string.report_team_sent), presented)
         }
 
-    /** A failed group report and a failed team copy keep the controller's own notice, with the copy's error inline. */
     @Test
     fun aGroupFailureWithAFailedTeamCopyKeepsTheControllersNotice() =
         runTest {
@@ -135,7 +131,6 @@ class MessageReportSendTest {
             assertEquals(R.string.report_team_failed, surfaces.reportError)
         }
 
-    /** After the group refuses for good and the copy fails, the retry goes to the White Noise team alone. */
     @Test
     fun aRefusedGroupIsNotAskedAgainOnRetry() =
         runTest {
@@ -160,7 +155,6 @@ class MessageReportSendTest {
             assertFalse(surfaces.reportGroupRefused)
         }
 
-    /** After dismissal, a late team failure is shown alone when the controller already showed the group failure. */
     @Test
     fun aLateTeamFailureAfterAShownGroupFailureIsShownAlone() =
         runTest {
@@ -196,7 +190,6 @@ class MessageReportSendTest {
             assertTrue(presented.isEmpty())
         }
 
-    /** A remembered group report outlives this bubble's state, so a new bubble for the message sends only the copy. */
     @Test
     fun aGroupReportOutlivesTheBubbleThatSentIt() =
         runTest {
@@ -213,7 +206,6 @@ class MessageReportSendTest {
             assertTrue(registry.groupResults.isEmpty())
         }
 
-    /** While the team copy is still sending, a recreated bubble sees the report in flight and the group's answer. */
     @Test
     fun aBubbleRecreatedMidSendCannotReportToTheGroupAgain() =
         runTest {
@@ -235,7 +227,6 @@ class MessageReportSendTest {
             assertEquals(1, groupSends)
         }
 
-    /** A team copy that fails after the reader dismissed the sheet is shown in one notice with the group's answer. */
     @Test
     fun aFailureAfterDismissalIsShownWithTheGroupAnswer() =
         runTest {
@@ -257,7 +248,6 @@ class MessageReportSendTest {
             assertEquals(ReportAudience.TeamMessage, surfaces.effectiveReportAudience(ReportAudience.GroupAndTeam))
         }
 
-    /** Sends whose group report fails in a way the controller already showed with its diagnostics. */
     private fun failingGroup() =
         MessageReportSends(
             group = { GroupAnswer(R.string.report_message_failed, took = false, alreadyShown = true) },

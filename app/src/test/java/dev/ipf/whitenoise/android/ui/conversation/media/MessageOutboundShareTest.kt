@@ -9,8 +9,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
@@ -18,6 +16,7 @@ import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +73,6 @@ class MessageOutboundShareTest {
         )
     }
 
-    /** A pending file-backed item has no in-memory copy, so its message is shareable only once confirmed. */
     @Test
     fun pendingFileBackedItemIsShareableOnlyAfterConfirmation() {
         val directory = File(context.cacheDir, "share-gate")
@@ -99,7 +97,6 @@ class MessageOutboundShareTest {
     fun confirmedProtocolIdentitiesReplaceRetainedOptimisticDescriptors() {
         val confirmed = listOf(reference("current.pdf", "application/pdf"))
         val sources = messageShareAttachmentSources(confirmed, listOf(pending("stale.pdf", "application/pdf")))
-
         assertEquals(1, sources.size)
         assertTrue(sources.single() is MessageShareAttachmentSource.Confirmed)
         assertEquals("current.pdf", sources.single().fileName)
@@ -112,12 +109,10 @@ class MessageOutboundShareTest {
                 references = emptyList(),
                 retained = listOf(pending("one.txt", "text/plain"), pending("two.pdf", "application/pdf")),
             )
-
         assertEquals(listOf(0, 1), sources.map(MessageShareAttachmentSource::attachmentIndex))
         assertEquals(listOf("one.txt", "two.pdf"), sources.map(MessageShareAttachmentSource::fileName))
     }
 
-    /** Staging sanitizes each name and publishes a readable FileProvider stream for every source. */
     @Test
     fun stagingSanitizesNamesAndPublishesEveryReadableFileProviderStream() =
         runTest {
@@ -154,7 +149,6 @@ class MessageOutboundShareTest {
             assertEquals(listOf("release.pdf", "notesprivate.txt"), streams.map { displayName(it.uri) })
         }
 
-    /** Recipients read each attachment's own name while the cache files behind equal names stay distinct. */
     @Test
     fun recipientsSeeTheAttachmentsOwnNamesForConfirmedRetainedAndDuplicateFiles() =
         runTest {
@@ -162,10 +156,7 @@ class MessageOutboundShareTest {
             val confirmed =
                 messageShareAttachmentSources(
                     references =
-                        listOf(
-                            reference("story.pdf", "application/pdf"),
-                            reference("story.pdf", "application/pdf"),
-                        ),
+                        listOf(reference("story.pdf", "application/pdf"), reference("story.pdf", "application/pdf")),
                     retained = emptyList(),
                 )
             val retained =
@@ -220,7 +211,6 @@ class MessageOutboundShareTest {
             assertTrue(sharedFiles().isEmpty())
         }
 
-    /** Cancellation while resolving propagates and deletes everything already staged for the set. */
     @Test
     fun cancellationPropagatesAndDeletesPartialPlaintextSet() =
         runTest {
@@ -243,7 +233,6 @@ class MessageOutboundShareTest {
             assertTrue(sharedFiles().isEmpty())
         }
 
-    /** A set staged after its activity stopped opens no chooser, deletes its plaintext and cancels, not fails. */
     @Test
     fun aHostStoppedDuringStagingCancelsTheLaunchAndDeletesTheSet() =
         runTest {
@@ -286,7 +275,6 @@ class MessageOutboundShareTest {
         assertTrue(messageHasShareablePayload("caption", listOf(reference("notes.txt", "text/plain")), emptyList()))
     }
 
-    /** A chooser that fails to launch deletes the completed staged set. */
     @Test
     fun launchFailureDeletesCompletedPlaintextSet() =
         runTest {
@@ -310,7 +298,6 @@ class MessageOutboundShareTest {
             assertTrue(sharedFiles().isEmpty())
         }
 
-    /** Cancellation while launching the chooser deletes the completed staged set. */
     @Test
     fun launchCancellationDeletesCompletedPlaintextSet() =
         runTest {
@@ -335,10 +322,6 @@ class MessageOutboundShareTest {
             assertTrue(sharedFiles().isEmpty())
         }
 
-    /**
-     * A large attachment's private file lease stages complete under the raised share ceiling, streamed or moved
-     * rather than read into memory, and the lease is released.
-     */
     @Test
     fun aLargeLeaseStagesCompleteAndIsReleased() =
         runTest {
@@ -364,7 +347,6 @@ class MessageOutboundShareTest {
             staged.deletePlaintext()
         }
 
-    /** A lease on the shared cache's volume is moved into the share, not copied, so a large file is written once. */
     @Test
     fun aLeaseIsMovedIntoTheShareRatherThanCopied() =
         runTest {
@@ -388,7 +370,6 @@ class MessageOutboundShareTest {
             staged.deletePlaintext()
         }
 
-    /** A cancelled Share stops copying a large source at its next chunk and leaves nothing staged. */
     @Test
     fun aCancelledShareStopsCopyingAndLeavesNothingStaged() =
         runBlocking {
@@ -432,10 +413,6 @@ class MessageOutboundShareTest {
             assertTrue(sharedFiles().isEmpty())
         }
 
-    /**
-     * A share cancelled after its source was resolved but before staging switched to IO still closes that source, so
-     * the decrypted lease file is deleted and nothing is staged.
-     */
     @Test
     fun aShareCancelledBeforeStagingStartsClosesTheResolvedLease() =
         runTest {
@@ -465,7 +442,6 @@ class MessageOutboundShareTest {
             assertTrue(sharedFiles().isEmpty())
         }
 
-    /** Every resolved source is closed, including those staged before a later one fails. */
     @Test
     fun everyResolvedSourceIsClosedWhenALaterOneFails() =
         runTest {
@@ -507,7 +483,6 @@ class MessageOutboundShareTest {
         assertTrue(runCatching { boundedShareTotal(almostFull, 9L) }.exceptionOrNull() is IOException)
     }
 
-    /** A reader's Share stages the attachment's whole file under its own name, without a caption, and opens it. */
     @Test
     fun aReaderShareStagesTheWholeFileUnderItsOwnName() =
         runTest {
@@ -527,7 +502,6 @@ class MessageOutboundShareTest {
             assertArrayEquals(bytes, context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
         }
 
-    /** A reader closed while its file was staged opens no share sheet and leaves no plaintext behind. */
     @Test
     fun aReaderClosedDuringStagingSharesNothingAndDeletesTheFile() =
         runTest {
@@ -571,7 +545,6 @@ class MessageOutboundShareTest {
             assertTrue(sharedFiles().isEmpty())
         }
 
-    /** With no app to share to, the attachment is never read or decrypted, and nothing is staged. */
     @Test
     fun withNoShareTargetTheAttachmentIsNeverRead() =
         runTest {
@@ -597,7 +570,6 @@ class MessageOutboundShareTest {
         read: suspend () -> AttachmentPlaintext,
     ) = shareAttachmentExternally(context, "account", 0, reference("notes.md", MARKDOWN), "Share", isCurrent, read)
 
-    /** Registers an external app that accepts a shared file of [mediaType]. */
     private fun registerShareTarget(mediaType: String) {
         val application = ApplicationInfo().apply { packageName = SHARE_TARGET_PACKAGE }
         shadowOf(context.packageManager).addResolveInfoForIntent(
@@ -620,17 +592,13 @@ class MessageOutboundShareTest {
     private fun reference(
         fileName: String,
         mediaType: String,
-    ) = MediaAttachmentReferenceFfi(
+    ) = attachmentReference(
         locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://cdn.example.test/blob")),
         ciphertextSha256 = "a".repeat(64),
         plaintextSha256 = "b".repeat(64),
         nonceHex = "c".repeat(48),
         fileName = fileName,
         mediaType = mediaType,
-        version = EncryptedMediaVersionFfi.V1,
-        sourceEpoch = 1uL,
-        dim = null,
-        thumbhash = null,
     )
 
     private fun pending(

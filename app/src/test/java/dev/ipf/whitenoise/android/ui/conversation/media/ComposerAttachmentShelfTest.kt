@@ -34,7 +34,7 @@ import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.TimelineReplyDisplay
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -52,25 +52,22 @@ class ComposerAttachmentShelfTest {
     @get:Rule val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** Visual shelf uses prototype card geometry and independent actions. */
     @Test
     fun visualShelfUsesPrototypeCardGeometryAndIndependentActions() {
         val image = createLandscapePhoto("shelf-landscape.png")
         val slot = PendingMediaSlot("landscape-slot", Uri.fromFile(image))
         var preview = -1
         var removed: PendingMediaSlot? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp)) {
-                    ComposerAttachmentShelf(
-                        listOf(slot),
-                        emptyList(),
-                        emptyMap(),
-                        onPreview = { preview = it },
-                        onRemoveMedia = { removed = it },
-                        onRemoveDocument = {},
-                    )
-                }
+        composeRule.setThemed {
+            Surface(Modifier.width(360.dp)) {
+                ComposerAttachmentShelf(
+                    listOf(slot),
+                    emptyList(),
+                    emptyMap(),
+                    onPreview = { preview = it },
+                    onRemoveMedia = { removed = it },
+                    onRemoveDocument = {},
+                )
             }
         }
         composeRule.waitUntil(5_000) {
@@ -97,64 +94,57 @@ class ComposerAttachmentShelfTest {
         assertEquals(0, preview)
     }
 
-    /** A staged photo's divider retains an 8 dp gap above the AMOLED reply outline. */
     @Test
     fun composerReplyAmoledKeepsGapAfterStagedPhoto() {
         val slot = PendingMediaSlot("reply-photo", Uri.fromFile(createLandscapePhoto("reply-staged-photo.png")))
         val parent = timelineAppMessage("parent")
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                Surface(Modifier.width(360.dp)) {
-                    ComposerBar(
-                        replyingTo = parent,
-                        replyingToDisplay = TimelineReplyDisplay(sender = "alice", body = "Parent message"),
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { _, _ -> },
-                        initialDraft = TextFieldValue("Reply draft"),
-                        hasPendingAttachments = true,
-                        attachmentContent = {
-                            ComposerAttachmentShelf(
-                                mediaSlots = listOf(slot),
-                                documentUris = emptyList(),
-                                prepared = emptyMap(),
-                                onPreview = {},
-                                onRemoveMedia = {},
-                                onRemoveDocument = {},
-                            )
-                        },
-                    )
-                }
+        composeRule.setThemed(darkTheme = true, amoled = true) {
+            Surface(Modifier.width(360.dp)) {
+                ComposerBar(
+                    replyingTo = parent,
+                    replyingToDisplay = TimelineReplyDisplay(sender = "alice", body = "Parent message"),
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> },
+                    initialDraft = TextFieldValue("Reply draft"),
+                    hasPendingAttachments = true,
+                    attachmentContent = {
+                        ComposerAttachmentShelf(
+                            mediaSlots = listOf(slot),
+                            documentUris = emptyList(),
+                            prepared = emptyMap(),
+                            onPreview = {},
+                            onRemoveMedia = {},
+                            onRemoveDocument = {},
+                        )
+                    },
+                )
             }
         }
-
         val shelf = composeRule.onNodeWithTag("conversation.composer.attachments")
         val dismiss = composeRule.onNodeWithContentDescription(context.getString(R.string.cancel_reply))
         // The dismiss target starts at the reply's top edge, one divider pixel plus 8 dp after the shelf.
         assertEquals(9.dp, dismiss.getUnclippedBoundsInRoot().top - shelf.getUnclippedBoundsInRoot().bottom)
     }
 
-    /** Utility shelf keeps filename and removal at large text in rtl. */
     @Test
     fun utilityShelfKeepsFilenameAndRemovalAtLargeTextInRtl() {
         val name = "quarterly-report-final.pdf"
         var removed = -1
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(1f, 2f),
-                    LocalLayoutDirection provides LayoutDirection.Rtl,
-                ) {
-                    Surface(Modifier.width(240.dp)) {
-                        ComposerAttachmentShelf(
-                            emptyList(),
-                            listOf(Uri.parse("file:///private/$name")),
-                            emptyMap(),
-                            onPreview = {},
-                            onRemoveMedia = {},
-                            onRemoveDocument = { removed = it },
-                        )
-                    }
+        composeRule.setThemed(darkTheme = true) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f, 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                Surface(Modifier.width(240.dp)) {
+                    ComposerAttachmentShelf(
+                        emptyList(),
+                        listOf(Uri.parse("file:///private/$name")),
+                        emptyMap(),
+                        onPreview = {},
+                        onRemoveMedia = {},
+                        onRemoveDocument = { removed = it },
+                    )
                 }
             }
         }
@@ -172,7 +162,6 @@ class ComposerAttachmentShelfTest {
         assertEquals(0, removed)
     }
 
-    /** Sizing and filename suffix remain bounded. */
     @Test
     fun sizingAndFilenameSuffixRemainBounded() {
         assertEquals(68, composerVisualAttachmentWidth(0.1f))
@@ -186,19 +175,17 @@ class ComposerAttachmentShelfTest {
     fun pendingShelfCannotRemoveOrPreviewACapturedOccurrence() {
         var previews = 0
         var removals = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ComposerAttachmentShelfCard(
-                    label = "A.pdf",
-                    kind = ComposerAttachmentCardKind.File,
-                    video = false,
-                    bitmap = null,
-                    onPreview = { previews++ },
-                    onRemove = { removals++ },
-                    enabled = false,
-                    modifier = Modifier.testTag("pending.card"),
-                )
-            }
+        composeRule.setThemed {
+            ComposerAttachmentShelfCard(
+                label = "A.pdf",
+                kind = ComposerAttachmentCardKind.File,
+                video = false,
+                bitmap = null,
+                onPreview = { previews++ },
+                onRemove = { removals++ },
+                enabled = false,
+                modifier = Modifier.testTag("pending.card"),
+            )
         }
         composeRule.onNodeWithTag("pending.card").assertIsNotEnabled()
         composeRule
@@ -212,29 +199,27 @@ class ComposerAttachmentShelfTest {
     @Test
     fun visualCardsKeepOpeningThePreviewAndUnsupportedCardsStayInert() {
         var previews = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp)) {
-                    androidx.compose.foundation.layout.Row {
-                        ComposerAttachmentShelfCard(
-                            label = "photo.jpg",
-                            kind = ComposerAttachmentCardKind.Visual,
-                            video = false,
-                            bitmap = null,
-                            onPreview = { previews++ },
-                            onRemove = {},
-                            modifier = Modifier.testTag("visual.card"),
-                        )
-                        ComposerAttachmentShelfCard(
-                            label = "card.vcf",
-                            kind = ComposerAttachmentCardKind.Contact,
-                            video = false,
-                            bitmap = null,
-                            onPreview = null,
-                            onRemove = {},
-                            modifier = Modifier.testTag("contact.card"),
-                        )
-                    }
+        composeRule.setThemed {
+            Surface(Modifier.width(360.dp)) {
+                androidx.compose.foundation.layout.Row {
+                    ComposerAttachmentShelfCard(
+                        label = "photo.jpg",
+                        kind = ComposerAttachmentCardKind.Visual,
+                        video = false,
+                        bitmap = null,
+                        onPreview = { previews++ },
+                        onRemove = {},
+                        modifier = Modifier.testTag("visual.card"),
+                    )
+                    ComposerAttachmentShelfCard(
+                        label = "card.vcf",
+                        kind = ComposerAttachmentCardKind.Contact,
+                        video = false,
+                        bitmap = null,
+                        onPreview = null,
+                        onRemove = {},
+                        modifier = Modifier.testTag("contact.card"),
+                    )
                 }
             }
         }
@@ -251,23 +236,20 @@ class ComposerAttachmentShelfTest {
         val uri = Uri.parse("file:///private/notes.pdf")
         var opened = 0
         var removed = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ComposerAttachmentShelf(
-                    mediaSlots = emptyList(),
-                    documentUris = listOf(uri),
-                    prepared = emptyMap(),
-                    preparedDocuments =
-                        mapOf(uri to ComposerDocumentReaderTest.prepared("application/pdf", "notes.pdf")),
-                    onPreview = { error("must use document callback") },
-                    onOpenDocument = {
-                        assertEquals(uri, it)
-                        opened++
-                    },
-                    onRemoveMedia = {},
-                    onRemoveDocument = { removed++ },
-                )
-            }
+        composeRule.setThemed {
+            ComposerAttachmentShelf(
+                mediaSlots = emptyList(),
+                documentUris = listOf(uri),
+                prepared = emptyMap(),
+                preparedDocuments = mapOf(uri to ComposerDocumentReaderTest.prepared("application/pdf", "notes.pdf")),
+                onPreview = { error("must use document callback") },
+                onOpenDocument = {
+                    assertEquals(uri, it)
+                    opened++
+                },
+                onRemoveMedia = {},
+                onRemoveDocument = { removed++ },
+            )
         }
         composeRule.onNodeWithTag("conversation.composer.attachment.0").assertHasClickAction().performClick()
         assertEquals(1, opened)
@@ -286,20 +268,17 @@ class ComposerAttachmentShelfTest {
 
     @Test fun unpreparedAndUnsupportedDocumentsAreInert() {
         val uri = Uri.parse("file:///private/archive.zip")
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ComposerAttachmentShelf(
-                    emptyList(),
-                    listOf(uri),
-                    emptyMap(),
-                    onPreview = {},
-                    onRemoveMedia = {},
-                    onRemoveDocument = {},
-                    preparedDocuments =
-                        mapOf(uri to ComposerDocumentReaderTest.prepared("application/zip", "archive.zip")),
-                    onOpenDocument = { error("unsupported") },
-                )
-            }
+        composeRule.setThemed {
+            ComposerAttachmentShelf(
+                emptyList(),
+                listOf(uri),
+                emptyMap(),
+                onPreview = {},
+                onRemoveMedia = {},
+                onRemoveDocument = {},
+                preparedDocuments = mapOf(uri to ComposerDocumentReaderTest.prepared("application/zip", "archive.zip")),
+                onOpenDocument = { error("unsupported") },
+            )
         }
         composeRule.onNodeWithTag("conversation.composer.attachment.0").assertHasNoClickAction()
     }
@@ -307,20 +286,18 @@ class ComposerAttachmentShelfTest {
     @Test fun preparingDocumentsAreInertButRemovable() {
         val uri = Uri.parse("file:///private/notes.txt")
         var removed = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ComposerAttachmentShelf(
-                    emptyList(),
-                    listOf(uri),
-                    emptyMap(),
-                    onPreview = {},
-                    onRemoveMedia = {},
-                    onRemoveDocument = { removed++ },
-                    preparing = true,
-                    preparedDocuments = mapOf(uri to ComposerDocumentReaderTest.prepared("text/plain", "notes.txt")),
-                    onOpenDocument = { error("preparing") },
-                )
-            }
+        composeRule.setThemed {
+            ComposerAttachmentShelf(
+                emptyList(),
+                listOf(uri),
+                emptyMap(),
+                onPreview = {},
+                onRemoveMedia = {},
+                onRemoveDocument = { removed++ },
+                preparing = true,
+                preparedDocuments = mapOf(uri to ComposerDocumentReaderTest.prepared("text/plain", "notes.txt")),
+                onOpenDocument = { error("preparing") },
+            )
         }
         composeRule.onNodeWithTag("conversation.composer.attachment.0").assertHasNoClickAction()
         composeRule
@@ -329,7 +306,6 @@ class ComposerAttachmentShelfTest {
         assertEquals(1, removed)
     }
 
-    /** Card geometry and the shelf height follow the prototype table for every kind. */
     @Test
     fun cardGeometryFollowsThePrototypeTable() {
         assertEquals(149 to 112, composerAttachmentCardSize(ComposerAttachmentCardKind.Visual))

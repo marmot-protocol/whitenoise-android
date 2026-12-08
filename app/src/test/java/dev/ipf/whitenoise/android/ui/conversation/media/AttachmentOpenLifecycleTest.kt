@@ -99,7 +99,6 @@ class AttachmentOpenLifecycleTest {
                 attachmentIndex = 0,
             )
         val request = AttachmentOpenRequest(transfer, navigationGeneration = 7L)
-
         assertTrue(
             attachmentOpenDestinationVisible(
                 selectedDestination = request.destination,
@@ -142,7 +141,6 @@ class AttachmentOpenLifecycleTest {
     fun coldNavigationSessionsCannotReuseLegacyOrAnotherSessionsGeneration() {
         val first = newAttachmentOpenNavigationGeneration(UUID(1L, 2L))
         val second = newAttachmentOpenNavigationGeneration(UUID(4L, 8L))
-
         assertTrue(first < 0L)
         assertTrue(second < 0L)
         assertNotEquals(first, second)
@@ -186,7 +184,6 @@ class AttachmentOpenLifecycleTest {
             assertFalse(resumed.await())
         }
 
-    /** A download intent is retired exactly once across recreated owners, and nothing is opened either time. */
     @Test
     fun aDownloadIntentIsRetiredOnceAcrossRecreatedOwners() =
         runTest {
@@ -203,7 +200,6 @@ class AttachmentOpenLifecycleTest {
             assertFalse(intentAvailable)
         }
 
-    /** A download intent stays pending until the bytes are ready in place, then is retired. */
     @Test
     fun aDownloadIntentIsRetiredOnlyOnceTheBytesAreReady() =
         runTest {
@@ -255,7 +251,6 @@ class AttachmentOpenLifecycleTest {
             assertTrue(consumed)
         }
 
-    /** A failed launch of an explicitly opened file restores its claimed intent for a later owner. */
     @Test
     fun failedDispatchRestoresTheClaimedIntentForALaterOwner() =
         runTest {
@@ -279,7 +274,6 @@ class AttachmentOpenLifecycleTest {
             assertEquals(1, restoreCount)
         }
 
-    /** A reported launch failure restores the intent without escaping the effect. */
     @Test
     fun reportedDispatchFailureRestoresTheIntentWithoutEscapingTheEffect() =
         runTest {
@@ -299,7 +293,6 @@ class AttachmentOpenLifecycleTest {
             assertTrue(reportedFailure is IllegalStateException)
         }
 
-    /** An explicit open of a file evicted since its download waits out durable work, then launches exactly once. */
     @Test
     fun foregroundFailureThenDurableCompletionDispatchesThePendingOpenExactlyOnce() =
         runTest {
@@ -461,10 +454,6 @@ class AttachmentOpenLifecycleTest {
             assertEquals(0, failureCount)
         }
 
-    /**
-     * Durable completion re-enters visual materialization so the download lands in place, then retires the intent;
-     * nothing is opened.
-     */
     @Test
     fun durableCompletionRestartsVisualMaterializationAndRetiresTheDownloadIntent() =
         runTest {
@@ -498,7 +487,6 @@ class AttachmentOpenLifecycleTest {
             assertFalse(intentAvailable)
         }
 
-    /** Cancellation of an explicit launch propagates instead of being reported as a launch failure. */
     @Test(expected = CancellationException::class)
     fun dispatchCancellationStillPropagates() {
         runBlocking {

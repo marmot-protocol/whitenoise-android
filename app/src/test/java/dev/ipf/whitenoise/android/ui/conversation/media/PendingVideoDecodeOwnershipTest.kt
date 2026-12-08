@@ -23,7 +23,6 @@ import java.util.concurrent.TimeUnit
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class PendingVideoDecodeOwnershipTest {
-    /** Cancels a poster request during decode and verifies that late pixels never transfer into the pending tile. */
     @Test
     fun cancellationRecyclesTheLatePosterBeforeTilePublication() =
         runBlocking {
@@ -57,7 +56,6 @@ class PendingVideoDecodeOwnershipTest {
             assertNull(published)
         }
 
-    /** Completes a poster decode normally and verifies that its caller receives an unrecycled owned bitmap. */
     @Test
     fun successfulDecodeTransfersTheLivePosterToItsCaller() =
         runTest {
