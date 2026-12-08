@@ -23,13 +23,21 @@
           "SET-005",
           "NAV-019"
         ]
+      },
+      {
+        "surface": "WhiteNoiseMenuSectionLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseMenus.kt",
+        "anchor": "private fun WhiteNoiseMenuSectionLabel(",
+        "test_ids": [
+          "GRP-054"
+        ]
       }
     ],
     "source_coverage": [
       {
-        "surface": "Stable animated popup edge-mask render target",
+        "surface": "Animated popup edge mask bound to the menu scroll state",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseMenus.kt",
-        "anchor": ".scrollEdgeFade(menuScrollState, stableRenderTarget = true)",
+        "anchor": ".scrollEdgeFade(menuScrollState)",
         "test_ids": [
           "SCR-001",
           "SCR-002",

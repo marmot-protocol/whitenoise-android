@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.MAX_VIEWPORT_FADE_FRACTION
+import dev.ipf.whitenoise.android.ui.common.rememberThemeBackdrop
 import dev.ipf.whitenoise.android.ui.common.scrollEdgeFade
 import dev.ipf.whitenoise.android.ui.common.scrollEdgeFadeState
 import dev.ipf.whitenoise.android.ui.common.verticalEdgeFade
@@ -46,9 +47,8 @@ internal fun transcriptEdgeFadeStops(
 /**
  * Dissolves the content towards the chrome at each edge.
  *
- * The content itself is masked rather than covered by a scrim: a scrim only disappears against a
- * background of a known flat colour, while a mask works over any theme, including a true-black
- * AMOLED surface, and leaves whatever is behind the bar untouched.
+ * This form masks the content itself, so it works over any backdrop. The live transcript below
+ * paints its bands in the screen's background colour instead, which needs no offscreen buffer.
  */
 internal fun Modifier.transcriptEdgeFade(
     topFade: Dp,
@@ -133,6 +133,11 @@ private fun LazyListState.transcriptTopFadeActive(): Boolean = canScrollForward
  * and uses the ordinary reversed-list edge cues instead.
  *
  * [geometry] receives the mask this paints, so read aloud can keep sentences inside its opaque interval.
+ *
+ * The conversation scaffold paints the theme background behind the whole transcript, including its
+ * [sideGutter] on each side, so the bands are painted in that colour over the rows. Over one flat
+ * opaque colour that is the same image as masking the rows, without rendering every scrolled frame
+ * offscreen.
  */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -141,8 +146,10 @@ internal fun Modifier.transcriptEdgeFade(
     composerOverlap: Dp,
     fadeHeight: Dp = TRANSCRIPT_EDGE_FADE_HEIGHT,
     geometry: TranscriptEdgeFadeGeometry? = null,
+    sideGutter: Dp = 0.dp,
 ): Modifier {
     val density = LocalDensity.current
+    val backdrop = rememberThemeBackdrop()
     if (composerOverlap <= 0.dp) {
         // Matches scrollEdgeFade, which suspends its mask under the keyboard.
         val masking = !WindowInsets.isImeVisible
@@ -150,7 +157,13 @@ internal fun Modifier.transcriptEdgeFade(
             val spec = TranscriptEdgeFadeSpec(listState, with(density) { fadeHeight.toPx() }, 0f, masking)
             SideEffect { owner.publish(spec) }
         }
-        return scrollEdgeFade(listState, reverseLayout = true, fadeHeight = fadeHeight)
+        return scrollEdgeFade(
+            listState,
+            reverseLayout = true,
+            fadeHeight = fadeHeight,
+            backdrop = backdrop,
+            backdropReach = sideGutter,
+        )
     }
     geometry?.let { owner ->
         val spec =
@@ -166,5 +179,7 @@ internal fun Modifier.transcriptEdgeFade(
     return verticalEdgeFade(
         topFade = { if (listState.transcriptTopFadeActive()) topFade else 0.dp },
         bottomFade = { composerOverlap },
+        backdrop = backdrop,
+        backdropReach = sideGutter,
     )
 }

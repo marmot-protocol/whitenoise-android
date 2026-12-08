@@ -10,11 +10,14 @@ SCENARIOS = {
     "failed-then-retried": ("video", ("idle_download_seen", "failed_seen", "completed")),
     "unknown-length": ("image", ("idle_download_seen", "no_total", "completed")),
 }
-# The fixture emulator renders en-US, whose NumberFormat groups 1,000 to 1,023 of a unit, as in "1,008.0 KB".
+# The fixture emulator renders en-US sizes in 1,000 steps: whole bytes spelled out ("512 bytes"), then kB, MB and GB,
+# each wrapped in Unicode first-strong isolates. NumberFormat may still group thousands, as in "1,008.0 kB".
 NUMBER = r"((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
-KNOWN_BYTES = re.compile(rf"^{NUMBER} ([KMG]?B) of {NUMBER} ([KMG]?B)$")
-UNKNOWN_BYTES = re.compile(rf"^{NUMBER} ([KMG]?B) received$")
-UNITS = {"B": 1, "KB": 1024, "MB": 1024 ** 2, "GB": 1024 ** 3}
+UNIT = r"(bytes?|B|[kK]B|MB|GB)"
+KNOWN_BYTES = re.compile(rf"^{NUMBER} {UNIT} of {NUMBER} {UNIT}$")
+UNKNOWN_BYTES = re.compile(rf"^{NUMBER} {UNIT} received$")
+UNITS = {"byte": 1, "bytes": 1, "B": 1, "kB": 1000, "KB": 1000, "MB": 1000 ** 2, "GB": 1000 ** 3}
+ISOLATES = str.maketrans("", "", "\u2066\u2067\u2068\u2069")
 CANCEL_ACK_LIMIT_MS = 30_000
 
 
@@ -40,6 +43,7 @@ def _check_row(name, media, required, row, violations):
         if row.get(field) is not True:
             violations.append(f"{name}: {field} was not observed")
     text = row.get("bytes_text")
+    text = text.translate(ISOLATES) if isinstance(text, str) else text
     if name == "known-cancel-again":
         match = KNOWN_BYTES.match(text) if isinstance(text, str) else None
         if not match or not 0 < _bytes(match[1], match[2]) < _bytes(match[3], match[4]):

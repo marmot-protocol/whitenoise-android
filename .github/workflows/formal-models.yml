@@ -1,0 +1,56 @@
+name: Formal models
+
+# Model-checks the TLA+ specs under formal/ with the pinned TLC release and fails
+# when a committed state graph no longer matches its spec. The Kotlin replay
+# tests that read those graphs run with the other unit tests in Android CI.
+on:
+  pull_request:
+    branches: [master, develop]
+    paths:
+      - 'formal/**'
+      - 'app/src/test/resources/formal/**'
+      - '.github/workflows/formal-models.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'formal/**'
+      - 'app/src/test/resources/formal/**'
+      - '.github/workflows/formal-models.yml'
+
+concurrency:
+  group: formal-models-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  newest-edge-walk:
+    name: Newest-edge walk model
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check the model, its expected failures and the committed graph
+        run: python3 formal/conversation-window/verify_newest_edge_walk.py --check
+
+  account-session:
+    name: Account session model
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check the model, its expected failures and the committed graph
+        run: python3 formal/account-session/verify_account_session.py --check

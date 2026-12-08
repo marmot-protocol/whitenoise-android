@@ -1928,6 +1928,20 @@
     <string name="vibration_pattern_android_override">%1$s · Android settings</string>
     <string name="chat_muted_badge">Muted</string>
     <string name="search_members">Search members</string>
+    <!-- Full group Members page: the menu beside member search that orders and narrows the roster. -->
+    <string name="member_list_sort_and_filter">Sort and filter</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="one">Sort and filter, %1$d active</item>
+        <item quantity="other">Sort and filter, %1$d active</item>
+    </plurals>
+    <string name="member_list_sort_by">Sort by</string>
+    <string name="member_list_show">Show</string>
+    <string name="member_list_sort_default">Default order</string>
+    <string name="member_list_sort_name_ascending">Name A–Z</string>
+    <string name="member_list_sort_name_descending">Name Z–A</string>
+    <string name="member_list_role_all">All members</string>
+    <string name="member_list_role_admins">Admins</string>
+    <string name="member_list_role_members">Regular members</string>
     <string name="recent_chats">Recent chats</string>
     <string name="onboarding_login">Sign in</string>
     <string name="onboarding_sign_up">Sign up</string>
