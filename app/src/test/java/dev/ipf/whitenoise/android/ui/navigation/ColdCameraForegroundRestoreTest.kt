@@ -35,7 +35,8 @@ class ColdCameraForegroundRestoreTest {
             application.fixtureState = state
             assertFalse(state.appLock.foregroundWorkAllowed)
 
-            val main = Robolectric.buildActivity(MainActivity::class.java, Intent(application, MainActivity::class.java))
+            val mainLaunch = Intent(application, MainActivity::class.java)
+            val main = Robolectric.buildActivity(MainActivity::class.java, mainLaunch)
             main.create().start()
             try {
                 assertTrue(state.appInForeground)

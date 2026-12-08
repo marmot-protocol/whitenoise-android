@@ -500,7 +500,8 @@ class MainActivity : AppCompatActivity() {
             activityClass = warmResumeLifecycleClass,
         )
         if (::appState.isInitialized) {
-            foregroundHostReady.replace(appState.beginHostPerformance(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY))
+            val readyAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY)
+            foregroundHostReady.replace(readyAttempt)
             // A stopped Activity receives onStart before onNewIntent when a notification or chat link brings its
             // task forward. Defer the retained-conversation dismissal until onResume sees if this entry routes away.
             if (!appState.appInForeground) {
