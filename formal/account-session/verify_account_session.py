@@ -32,17 +32,17 @@ FIELDS = (["scenario", "gen", "active", "signedOut", "leaving", "runtime"]
 # (name, cfg overrides, invariant or None for Terminates, expected outcome)
 EXPECTED_FAILURES = [
     ("unfair", {"SPECIFICATION": "UnfairSpec"}, None, "liveness"),
-    # A selection superseded while queued for the gate needs three requests.
-    ("mutant noRestoreCheck", {"Mutant": '"noRestoreCheck"', "Scenarios": '{"both"}'}, "NoStalePrepare",
-     "NoStalePrepare"),
+    ("mutant noRestoreCheck", {"Mutant": '"noRestoreCheck"'}, "NoStalePrepare", "NoStalePrepare"),
     ("mutant noRecheck", {"Mutant": '"noRecheck"'}, "NoStalePublish", "NoStalePublish"),
     ("mutant noEffectFence", {"Mutant": '"noEffectFence"'}, "NoStaleEffect", "NoStaleEffect"),
+    ("mutant noPostWorkFence", {"Mutant": '"noPostWorkFence"'}, "NoStaleEffect", "NoStaleEffect"),
     ("mutant noRetire", {"Mutant": '"noRetire"'}, "NoStaleEffect", "NoStaleEffect"),
     ("mutant successorBegin", {"Mutant": '"successorBegin"'}, "SuccessorYields", "SuccessorYields"),
 ] + [
     (f"witness {w}", {}, w, w)
     for w in ["WitnessSupersededDuringHide", "WitnessSuccessorPublished", "WitnessSuccessorYields",
-              "WitnessSignedOutReselected", "WitnessRefreshCut", "WitnessSuccessorRequeued"]
+              "WitnessSignedOutReselected", "WitnessRefreshCut", "WitnessSuccessorRequeued",
+              "WitnessRouteStandsDown", "WitnessPostWorkCut"]
 ]
 
 

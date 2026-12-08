@@ -43,10 +43,12 @@ Model a resumed coroutine as dispatched later with a separate `Resume` step. Add
    shortest prefix and continuation, and compares the projected state after each one. Call `runCurrent()` only after
    answering a call the code awaits; outside events must not run it. Queue a foreign lock holder with
    `launch(start = UNDISPATCHED) { mutex.lock() }`: `Mutex.unlock` hands ownership to the waiter before it runs.
-   TLC labels each edge with the top-level disjunct of `Next` it came from, so keep every action a named disjunct
-   (not wrapped in a helper operator) and list unchanged variables explicitly. With several coroutines, attribute
-   each fake call to its caller with `CoroutineName`, and split independent scenarios into separate initial states
-   when the joint graph is too large to replay; check the joint configuration in TLC without exporting it.
+   TLC labels each edge with the innermost named operator on the path to it whose body is not a disjunction: it looks
+   through `\/`, `\E` and calls to such operators. Give every action its own operator with a conjunction body (an
+   environment wrapper whose body is a disjunction keeps the inner names) and list unchanged variables explicitly. With
+   several coroutines, attribute each fake call to its caller with `CoroutineName`, and split independent scenarios into
+   separate initial states when the joint graph is too large to replay; check the joint configuration in TLC without
+   exporting it.
 5. **Show the replay can fail.** Break the production code in each place the model constrains and confirm the test
    fails. List those mutations in the PR.
 6. **Register it.** Pin TLC by version and SHA-256 (the same `tla2tools.jar` MDK uses), add a job to
@@ -56,4 +58,7 @@ Model a resumed coroutine as dispatched later with a separate `Resume` step. Add
    production source may name them in the README and the gate registry instead. Production source changes still
    need manual-guide fragments and the repository's lint rules.
 
-State results as "holds within these bounds", never as proof that the app is correct.
+State results as "holds within these bounds", never as proof that the app is correct. Scheduling assumptions are
+bounds too: say where the test dispatcher's order differs from production (`Dispatchers.Main.immediate` can run a
+resumed waiter inline) and why it does not matter, and model every suspension the callers add (a `beforePrepare`
+hook, a post-activation wait), not only the ones inside the function under test.

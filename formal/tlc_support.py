@@ -55,23 +55,39 @@ def tla_jar(explicit: str | None) -> Path:
     return DEFAULT_JAR
 
 
+_SECTION = re.compile(
+    r"(SPECIFICATION|INIT|NEXT|CONSTANTS?|INVARIANTS?|PROPERT(?:Y|IES)|CONSTRAINTS?|ACTION_CONSTRAINTS?"
+    r"|SYMMETRY|VIEW|ALIAS|POSTCONDITION|CHECK_DEADLOCK)\b\s*(.*)"
+)
+
+
 def config(fair_cfg: str, overrides: dict[str, str], invariant: str | None) -> str:
-    """The fair config with constants or the specification replaced and one property kept."""
+    """The fair config with constants or the specification replaced and one property kept.
+
+    With an invariant, that invariant replaces the config's invariants and temporal properties; without one, the
+    config's temporal properties stay and its invariants go. Every other section (constraints, symmetry, view)
+    passes through unchanged.
+    """
     out, section = [], None
     for line in fair_cfg.splitlines():
         stripped = line.strip()
-        if stripped in {"CONSTANTS", "INVARIANTS", "PROPERTY"}:
-            section = stripped
-            if section == "CONSTANTS":
-                out.append(line)
+        if m := _SECTION.fullmatch(stripped):
+            section, rest = m.group(1), m.group(2)
+            if section == "SPECIFICATION":
+                out.append(f"SPECIFICATION {overrides.get('SPECIFICATION', rest)}")
+                continue
+        dropped = section is not None and (
+            section.startswith("INVARIANT") or (invariant is not None and section.startswith("PROPERT"))
+        )
+        if dropped or (section == "SPECIFICATION" and not m):
             continue
-        if stripped.startswith("SPECIFICATION"):
-            out.append(f"SPECIFICATION {overrides.get('SPECIFICATION', stripped.split()[1])}")
-            continue
-        if section == "CONSTANTS" and "=" in stripped:
+        if section is not None and section.startswith("CONSTANT") and "=" in stripped and not m:
             name = stripped.split("=")[0].strip()
             out.append(f"    {name} = {overrides.get(name, stripped.split('=', 1)[1].strip())}")
-    out += ["INVARIANTS", f"    {invariant}"] if invariant else ["PROPERTY", "    Terminates"]
+            continue
+        out.append(line)
+    if invariant:
+        out += ["INVARIANTS", f"    {invariant}"]
     return "\n".join(out) + "\n"
 
 
@@ -145,8 +161,9 @@ def parse_value(text: str) -> Any:
     return parsed
 
 
-def parse_dot(path: Path) -> tuple[dict[str, State], list[tuple[str, str, str]]]:
-    states, edges = {}, []
+def parse_dot(path: Path) -> tuple[dict[str, State], list[tuple[str, str, str]], set[str]]:
+    """The states, labeled edges and initial states (TLC fills those) of a `-dump dot,actionlabels` graph."""
+    states, edges, initial = {}, [], set()
     node = re.compile(r'^(-?\d+) \[label="(.*)"')
     edge = re.compile(r'^(-?\d+) -> (-?\d+) \[label="(\w+)"')
     for line in path.read_text().splitlines():
@@ -158,7 +175,9 @@ def parse_dot(path: Path) -> tuple[dict[str, State], list[tuple[str, str, str]]]
                 key, value = part.removeprefix("/\\\\ ").split(" = ", 1)
                 fields[key] = parse_value(value.replace('\\"', '"'))
             states[m.group(1)] = fields
-    return states, edges
+            if line.endswith(",style = filled]"):
+                initial.add(m.group(1))
+    return states, edges, initial
 
 
 def field_value(state: State, name: str) -> Any:
@@ -181,7 +200,7 @@ class Export:
     constants: dict[str, Any] = field(default_factory=dict)
 
 
-def export_graph(states: dict[str, State], edges, export: Export) -> str:
+def export_graph(states: dict[str, State], edges, initial: set[str], export: Export) -> str:
     """The graph between suspension points; the code's steps in between are deterministic."""
     successors: dict[str, list[tuple[str, str]]] = {key: [] for key in states}
     for source, action, target in edges:
@@ -196,8 +215,9 @@ def export_graph(states: dict[str, State], edges, export: Export) -> str:
             key = following.pop()
         return key
 
-    reached_by = {target for _, _, target in edges}
-    roots = [key for key in states if key not in reached_by]
+    roots = [key for key in states if key in initial]
+    if not roots:
+        sys.exit("error: the TLC graph marks no initial state")
     seen, frontier, kept = set(roots), list(roots), []
     while frontier:
         source = frontier.pop()

@@ -223,13 +223,23 @@ private class ModelAccounts : AppAccountSessionActivation {
             coordinator.activateAfterSignOutIfCurrent(
                 retired,
                 AccountSessionActivationRequest(actor.target),
-                beforePrepare = { generation ->
-                    actor.myGen = generation
-                    true
-                },
+                beforePrepare = { generation -> route(actor, generation) },
                 ownerIsCurrent = { runtime == runtimeAtStart },
             )
         receipt?.let { coordinator.refreshAfterSignOut(it) }
+    }
+
+    /**
+     * The callers' `beforePrepare` (`routePendingAccountSetup`) with no account setup pending: it reads native setup
+     * state, then stands down if a newer request replaced this one meanwhile.
+     */
+    private suspend fun route(
+        actor: ModelActor,
+        generation: Long,
+    ): Boolean {
+        actor.myGen = generation
+        actor.await("Route")
+        return coordinator.handoff.isCurrent(generation)
     }
 
     /** Applies one model action. Starts and answers run the coordinator to its next suspension. */
@@ -246,10 +256,8 @@ private class ModelAccounts : AppAccountSessionActivation {
                     scope.launch(CoroutineName(actor.name)) {
                         coordinator.activate(
                             AccountSessionActivationRequest(actor.target),
-                            beforePrepare = { generation ->
-                                actor.myGen = generation
-                                true
-                            },
+                            awaitPostActivationWork = { actor.await("PostWork") },
+                            beforePrepare = { generation -> route(actor, generation) },
                         )
                     }
             }
@@ -292,7 +300,11 @@ private class ModelAccounts : AppAccountSessionActivation {
         val job = actor.job
         return when {
             job == null -> "Idle"
-            job.isCompleted -> "Done"
+            job.isCompleted -> {
+                // The model has no cancellation or failure: an actor ends only by returning.
+                check(!job.isCancelled) { "${actor.name} ended abnormally" }
+                "Done"
+            }
             actor.awaiting != null -> checkNotNull(actor.awaiting)
             actor.name == "so" && !actor.signedOutNatively -> "SoLock"
             actor.name == "so" && actor.myGen == 0L -> "SuccLock"

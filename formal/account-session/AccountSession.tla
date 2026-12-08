@@ -10,8 +10,9 @@
 (* Mutex is FIFO and hands ownership to its first waiter on unlock; a      *)
 (* coroutine woken by a completion or a handoff waits in `ready` and runs  *)
 (* before anything outside the coordinator happens. The environment        *)
-(* answers native calls (prepare, the local projection read, shortcut      *)
-(* hiding, the four post-activation refreshes, native sign-out) and may    *)
+(* answers native and caller calls (the setup read in beforePrepare,     *)
+(* prepare, the local projection read, shortcut hiding, the caller's       *)
+(* post-activation work, the four refreshes, native sign-out) and may      *)
 (* replace the runtime once.                                               *)
 (*                                                                         *)
 (* `gen` is the handoff's request generation: every selection and the      *)
@@ -48,7 +49,8 @@ actorVars == <<pc, target, myGen, switching, prepRt, prepOk, effects>>
 soVars == <<scenario, soRequested, soRt, soEpoch, soGen>>
 ghosts == <<ghostStalePrepare, ghostStalePublish, ghostStaleEffect, ghostSuccessorOverride>>
 
-PCs == {"Idle", "Start", "LockRestore", "Prepare", "Projection", "LockPublish", "Hide", "Effect", "Done",
+PCs == {"Idle", "Start", "Route", "LockRestore", "Prepare", "Projection", "LockPublish", "Hide", "PostWork", "Effect",
+        "Done",
         "SoStart", "SoLock", "SoNative", "SuccLock"}
 
 Init ==
@@ -112,12 +114,22 @@ SetPc(x, p) == pc' = [pc EXCEPT ![x] = p]
 -----------------------------------------------------------------------------
 (* The coordinator. Each action runs one coroutine from where it resumed to its next suspension. *)
 
-\* activate(): beginRequest, then commitCurrentRequest's first withLifetime.
+\* activate(): beginRequest, then beforePrepare, which reads native setup state (suspends).
 Start(x) ==
     /\ Running(x) /\ pc[x] = "Start"
     /\ gen' = gen + 1 /\ myGen' = [myGen EXCEPT ![x] = gen + 1]
-    /\ SetPc(x, "LockRestore") /\ LockOrQueue(x)
-    /\ UNCHANGED <<active, signedOut, leaving, runtime, target, switching, prepRt, prepOk, effects, soVars, ghosts>>
+    /\ SetPc(x, "Route") /\ ready' = Tail(ready)
+    /\ UNCHANGED <<active, signedOut, leaving, runtime, holder, waiters, target, switching, prepRt, prepOk, effects,
+                   soVars, ghosts>>
+
+\* beforePrepare returns: a replaced request stands down, else commitCurrentRequest's first withLifetime.
+Routed(x) ==
+    /\ Running(x) /\ pc[x] = "Route"
+    /\ IF Current(x)
+       THEN SetPc(x, "LockRestore") /\ LockOrQueue(x)
+       ELSE SetPc(x, "Done") /\ ready' = Tail(ready) /\ UNCHANGED <<holder, waiters>>
+    /\ UNCHANGED <<gen, active, signedOut, leaving, runtime, target, myGen, switching, prepRt, prepOk, effects,
+                   soVars, ghosts>>
 
 \* restoreIfCurrent: a still-wanted selection calls prepare inside the gate, else releases it.
 Restore(x) ==
@@ -147,7 +159,8 @@ Projected(x) ==
     /\ UNCHANGED <<gen, active, signedOut, leaving, runtime, target, myGen, switching, prepRt, prepOk, effects,
                    soVars, ghosts>>
 
-(* publish, then (successor: after finishRequest) refreshActivatedAccount's first admission. *)
+(* publish. An explicit selection then awaits the caller's post-activation work (startup and notification *)
+(* routing pass a suspending one); the successor admits its first refresh at once (refreshAfterSignOut).  *)
 Publish(x) ==
     /\ active' = target[x]
     /\ ghostStalePublish' = (ghostStalePublish \/ StalePublish(x))
@@ -155,8 +168,10 @@ Publish(x) ==
            (ghostSuccessorOverride \/ (x = "so" /\ \E e \in Explicit : pc[e] # "Idle" /\ myGen[e] > soGen))
     /\ holder' = NextHolder /\ waiters' = IF waiters = <<>> THEN <<>> ELSE Tail(waiters)
     /\ ready' = Tail(ready) \o Woken
-    \* The first admission reads the state just published.
-    /\ IF CanPublish(x) /\ Current(x)
+    \* The successor's first admission reads the state just published.
+    /\ IF x # "so"
+       THEN SetPc(x, "PostWork") /\ UNCHANGED <<effects, ghostStaleEffect>>
+       ELSE IF CanPublish(x) /\ Current(x)
        THEN /\ SetPc(x, "Effect") /\ effects' = [effects EXCEPT ![x] = 1]
             /\ ghostStaleEffect' = (ghostStaleEffect \/ Gone(x) \/ prepRt[x] # runtime)
        ELSE /\ SetPc(x, "Done") /\ UNCHANGED <<effects, ghostStaleEffect>>
@@ -184,12 +199,13 @@ Hidden(x) ==
     /\ UNCHANGED <<gen, signedOut, leaving, runtime, target, myGen, switching, prepRt, prepOk, soVars,
                    ghostStalePrepare>>
 
-\* refreshActivatedAccount: every later refresh is admitted only for the still-current activation.
+\* refreshActivatedAccount: each refresh is admitted only for the still-current activation.
 Refreshed(x) ==
-    /\ Running(x) /\ pc[x] = "Effect"
+    /\ Running(x) /\ pc[x] \in {"PostWork", "Effect"}
     /\ ready' = Tail(ready)
-    /\ IF effects[x] < Effects /\ (Mutant = "noEffectFence" \/ StillCurrent(x))
-       THEN /\ effects' = [effects EXCEPT ![x] = @ + 1] /\ UNCHANGED pc
+    /\ IF effects[x] < Effects /\ (Mutant = "noEffectFence" \/ (Mutant = "noPostWorkFence" /\ pc[x] = "PostWork")
+                                   \/ StillCurrent(x))
+       THEN /\ effects' = [effects EXCEPT ![x] = @ + 1] /\ SetPc(x, "Effect")
             /\ ghostStaleEffect' = (ghostStaleEffect \/ StaleEffect(x))
        ELSE /\ SetPc(x, "Done") /\ UNCHANGED <<effects, ghostStaleEffect>>
     /\ UNCHANGED <<gen, active, signedOut, leaving, runtime, holder, waiters, target, myGen, switching, prepRt,
@@ -228,16 +244,18 @@ SoNative ==
     /\ UNCHANGED <<gen, runtime, target, myGen, switching, prepRt, prepOk, effects, soVars, ghosts>>
 
 \* Under the gate: no account shown, owner current, and the retirement still newest (beginRequestIfCurrent).
+\* Then the gate is released and beforePrepare suspends, as for a selection.
 SuccLock ==
     /\ Running("so") /\ pc["so"] = "SuccLock" /\ holder = "so"
     /\ IF active = None /\ runtime = soRt /\ (gen = soGen \/ Mutant = "successorBegin")
        THEN /\ gen' = gen + 1 /\ myGen' = [myGen EXCEPT !["so"] = gen + 1]
-            /\ SetPc("so", "LockRestore") /\ ReleaseThenLock("so")
-       ELSE /\ SetPc("so", "Done") /\ ReleaseThenSuspend /\ UNCHANGED <<gen, myGen>>
+            /\ SetPc("so", "Route")
+       ELSE /\ SetPc("so", "Done") /\ UNCHANGED <<gen, myGen>>
+    /\ ReleaseThenSuspend
     /\ UNCHANGED <<active, signedOut, leaving, runtime, target, switching, prepRt, prepOk, effects, soVars, ghosts>>
 
 Step(x) ==
-    \/ Start(x) \/ Restore(x) \/ Prepared(x) \/ Projected(x) \/ Admit(x) \/ Hidden(x) \/ Refreshed(x)
+    \/ Start(x) \/ Routed(x) \/ Restore(x) \/ Prepared(x) \/ Projected(x) \/ Admit(x) \/ Hidden(x) \/ Refreshed(x)
 SignOutStep == SoStart \/ SoLock \/ SoNative \/ SuccLock
 
 -----------------------------------------------------------------------------
@@ -269,9 +287,9 @@ PrepareDone(x, ok) ==
     /\ UNCHANGED <<gen, active, leaving, runtime, holder, waiters, pc, target, myGen, switching, effects,
                    soVars, ghosts>>
 
-\* The projection read, shortcut hiding or a refresh returns.
+\* The setup read, the projection read, shortcut hiding, the post-activation work or a refresh returns.
 Answer(x) ==
-    /\ Quiet /\ pc[x] \in {"Projection", "Hide", "Effect"}
+    /\ Quiet /\ pc[x] \in {"Route", "Projection", "Hide", "PostWork", "Effect"}
     /\ ready' = <<x>>
     /\ UNCHANGED <<gen, active, signedOut, leaving, runtime, holder, waiters, actorVars, soVars, ghosts>>
 
@@ -342,6 +360,10 @@ WitnessSuccessorYields ==
 WitnessSignedOutReselected == ~(\E e \in Explicit : pc[e] = "Effect" /\ target[e] = soRequested /\ myGen[e] > soGen
                                                     /\ soGen > 0)
 WitnessRefreshCut == ~(\E x \in Actors : pc[x] = "Done" /\ effects[x] \in 1..(Effects - 1))
+\* A selection replaced while beforePrepare reads stands down there.
+WitnessRouteStandsDown == ~(\E x \in Actors : pc[x] = "Route" /\ ~Current(x) /\ Quiet)
+\* The first refresh admission matters: the activation can be replaced during the post-activation work.
+WitnessPostWorkCut == ~(\E x \in Explicit : pc[x] = "PostWork" /\ ~StillCurrent(x) /\ Quiet)
 \* Unlock-then-lock after native sign-out lets a selection queued behind it take the gate first.
 WitnessSuccessorRequeued == ~(Quiet /\ pc["so"] = "SuccLock" /\ holder \in Explicit)
 =============================================================================
