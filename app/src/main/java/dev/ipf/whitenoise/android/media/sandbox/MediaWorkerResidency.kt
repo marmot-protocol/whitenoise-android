@@ -84,7 +84,10 @@ internal object MediaWorkerResidency {
  * How long a connected clean spare no claim took stays: [MediaWorkerPool.SPARE_IDLE_MS] while the UI is shown. While
  * hidden, a spare whose start straddled the trim goes as soon as a claim waiting on it could have taken it.
  */
-internal fun unclaimedSpareIdleMs(): Long = if (MediaWorkerResidency.uiHidden) HIDDEN_SPARE_IDLE_MS else MediaWorkerPool.SPARE_IDLE_MS
+internal fun spareIdleMs(): Long {
+    val hidden = MediaWorkerResidency.uiHidden
+    return if (hidden) HIDDEN_SPARE_IDLE_MS else MediaWorkerPool.SPARE_IDLE_MS
+}
 
 /** A waiting claim takes a connected worker within milliseconds; this leaves it ample time. */
 private const val HIDDEN_SPARE_IDLE_MS = 1_000L

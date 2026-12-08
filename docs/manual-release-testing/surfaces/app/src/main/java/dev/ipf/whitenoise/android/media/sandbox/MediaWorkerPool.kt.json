@@ -6,7 +6,7 @@
       {
         "surface": "An unclaimed clean spare retires after its idle time",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaWorkerPool.kt",
-        "anchor": "spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, unclaimedSpareIdleMs()) }",
+        "anchor": "spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, spareIdleMs()) }",
         "test_ids": [
           "MED-084"
         ]

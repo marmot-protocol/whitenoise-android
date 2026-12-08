@@ -284,7 +284,7 @@ internal class MediaWorkerPool(
                 retireNow
             }
         if (retireNow) retire(worker)
-        spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, unclaimedSpareIdleMs()) }
+        spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, spareIdleMs()) }
     }
 
     /**
@@ -455,7 +455,7 @@ internal class MediaWorkerPool(
                 // Resume the existing retirement reason without shortening a served request's grace.
                 resumeRetirementAfterBinding(worker)
                 dispose(worker)
-                spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, unclaimedSpareIdleMs()) }
+                spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, spareIdleMs()) }
             }
 
             override fun onServiceDisconnected(name: ComponentName) = disconnected(worker)
