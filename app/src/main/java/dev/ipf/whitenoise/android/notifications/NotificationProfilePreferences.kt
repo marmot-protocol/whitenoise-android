@@ -2,12 +2,23 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.transformLatest
 import org.json.JSONObject
 import java.time.ZoneId
 import java.util.Locale
+
+/** Recheck an upcoming transition periodically to pick up changes to the wall clock and zone. */
+private const val DISPLAY_TRANSITION_MAX_WAIT_MS = 60_000L
 
 /**
  * Device-local notification profiles (#3601): names, schedules and allowed chat ids, with the user's latest
@@ -21,10 +32,29 @@ internal class NotificationProfilePreferences(
     private val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
     private val clock: () -> Long = System::currentTimeMillis,
+    displayScope: CoroutineScope = CoroutineScope(Dispatchers.Default),
 ) {
     private val mutationLock = Any()
     private val _state = MutableStateFlow(load(context))
     val state: StateFlow<NotificationProfilesState> = _state.asStateFlow()
+
+    /** One presentation ticker for started collectors. Notification delivery evaluates the current rules directly. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeForDisplay =
+        state
+            .transformLatest { profileState ->
+                while (true) {
+                    val nowMs = clock()
+                    val zone = ZoneId.systemDefault()
+                    emit(activeNotificationProfile(profileState, nowMs, zone))
+                    val scheduled = profileState.profiles.any { it.schedule?.enabled == true }
+                    if (profileState.manual == null && !scheduled) break
+                    val next = nextNotificationProfileTransitionMs(profileState, nowMs, zone)
+                    val wait = next?.minus(nowMs)?.coerceIn(1L, DISPLAY_TRANSITION_MAX_WAIT_MS)
+                    delay(wait ?: DISPLAY_TRANSITION_MAX_WAIT_MS)
+                }
+            }.distinctUntilChanged()
+            .shareIn(displayScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     /** The profile in force now, if any. */
     fun active(

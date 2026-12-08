@@ -7,6 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.RetainedRowWatch
@@ -74,20 +77,11 @@ internal fun PollVotesHost(
     // re-evaluated both when it is read and when that read is confirmed and anchored.
     // The remembered deadline outlives effect restarts, so a restart after the row was trimmed still knows it.
     val remembered = remember(open.owner) { arrayOfNulls<Long>(1) }
-    LaunchedEffect(open.owner, open.poll, controller.lastReadMessageId, controller.readAnchorRevision) {
-        var deadlineMillis: Long? = remembered[0]
-        while (true) {
-            when (val watch = controller.watchRetainedRow(open.owner.messageId, deadlineMillis)) {
-                RetainedRowWatch.Gone -> {
-                    host.dismissIf(open.owner)
-                    return@LaunchedEffect
-                }
-                RetainedRowWatch.Unwatched -> return@LaunchedEffect
-                is RetainedRowWatch.Waiting -> {
-                    deadlineMillis = watch.deadlineMillis
-                    remembered[0] = deadlineMillis
-                    delay(watch.delayMillis)
-                }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, open.owner, open.poll, controller.lastReadMessageId, controller.readAnchorRevision) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (controller.awaitWatchedPollExpiry(open.owner.messageId, remembered)) {
+                host.dismissIf(open.owner)
             }
         }
     }
@@ -99,4 +93,21 @@ internal fun PollVotesHost(
         onDismissRequest = host::dismiss,
         onPollEnded = { host.dismissIf(open.owner) },
     )
+}
+
+/** Waits for the selected row's expiry, retaining its known deadline if paging drops the row. */
+private suspend fun ConversationController.awaitWatchedPollExpiry(
+    messageId: String,
+    remembered: Array<Long?>,
+): Boolean {
+    while (true) {
+        when (val watch = watchRetainedRow(messageId, remembered[0])) {
+            RetainedRowWatch.Gone -> return true
+            RetainedRowWatch.Unwatched -> return false
+            is RetainedRowWatch.Waiting -> {
+                remembered[0] = watch.deadlineMillis
+                delay(watch.delayMillis)
+            }
+        }
+    }
 }
