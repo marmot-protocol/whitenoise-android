@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ForegroundUpdater
 import androidx.work.ListenableWorker
@@ -14,6 +15,9 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.google.common.util.concurrent.SettableFuture
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.ui.conversation.media.CameraOutputs
+import dev.ipf.whitenoise.android.ui.conversation.media.CaptureConversationMedia
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,7 +32,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -38,6 +44,7 @@ import java.util.UUID
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentDownloadWorkerTransferTest {
     private lateinit var appContext: Context
+    private lateinit var camera: ActivityController<ConversationCameraActivity>
     private val lines = mutableListOf<String>()
     private val liveCounts = mutableListOf<Int>()
     private val ledger = AttachmentTransferLedger(onLiveCountChanged = { liveCounts += it }, log = { lines += it })
@@ -49,6 +56,10 @@ class AttachmentDownloadWorkerTransferTest {
         appContext = application.applicationContext
         WorkManagerTestInitHelper.initializeTestWorkManager(application)
         AttachmentTransfers.installForTest(ledger)
+        val outputs = CameraOutputs(Uri.parse("file:///test-photo.jpg"), Uri.parse("file:///test-video.mp4"))
+        val launch = CaptureConversationMedia().createIntent(application, outputs)
+        camera = Robolectric.buildActivity(ConversationCameraActivity::class.java, launch).create().start()
+        assertTrue(application.hasStartedAppActivity)
         // The Keystore-sealed registry cannot save under Robolectric, and a narrowing needs its wait recorded.
         AutomaticAttachmentNetworkWaits.installForTest(
             AutomaticAttachmentNetworkWaits(VolatileAttachmentInstallerHandoffRecordStore()),
@@ -58,6 +69,7 @@ class AttachmentDownloadWorkerTransferTest {
     /** Restores the inert ledger so later tests never see this one. */
     @After
     fun tearDown() {
+        if (::camera.isInitialized && !camera.get().isDestroyed) camera.stop().destroy()
         AttachmentTransfers.installForTest(null)
         AutomaticAttachmentNetworkWaits.installForTest(null)
     }
@@ -226,7 +238,7 @@ class AttachmentDownloadWorkerTransferTest {
             assertTrue(intents.isInteractive(request))
         }
 
-    /** A run stopped while its foreground start is pending ends as stopped and never starts the download. */
+    /** A run stopped before promotion starts neither the download nor a ledger entry. */
     @Test
     fun aRunStoppedBeforeItsForegroundStartsNeverDownloads() =
         runTest {
@@ -252,7 +264,30 @@ class AttachmentDownloadWorkerTransferTest {
             runCurrent()
             assertTrue(run.isCancelled)
             assertFalse(downloaded)
-            assertEquals(listOf("stopped"), outcomes())
+            assertTrue(lines.isEmpty())
+        }
+
+    /** A backgrounded explicit transfer still downloads on Android 12+ without an attempted service start. */
+    @Test
+    fun hiddenInteractiveTransferContinuesWithoutForegroundPromotion() =
+        runTest {
+            camera.stop().destroy()
+            markInteractive()
+            var downloaded = false
+            val result =
+                worker(
+                    runAttemptCount = 0,
+                    target = request,
+                    id = null,
+                    foreground = { _, _, _ -> throw AssertionError("Unexpected background promotion") },
+                ) { _, _, _ ->
+                    downloaded = true
+                    true
+                }.doWork()
+
+            assertEquals(Result.success(), result)
+            assertTrue(downloaded)
+            assertTrue(lines.isEmpty())
         }
 
     /**

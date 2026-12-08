@@ -41,6 +41,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
@@ -431,14 +432,11 @@ internal fun WhiteNoiseApp(
             },
         )
     }
-    LaunchedEffect(
-        appState.appLock.screenVisible,
-        appState.appLock.promptRequestId,
-        appState.appLock.evaluationPending,
-    ) {
-        // While the unlock-timestamp evaluation is pending, the scrim secures
-        // the UI but the biometric sheet waits for the real decision.
-        if (appState.appLock.screenVisible && !appState.appLock.evaluationPending) onRequestAppUnlock()
+    val appLock = appState.appLock
+    LaunchedEffect(lifecycleOwner, appLock.screenVisible, appLock.promptRequestId, appLock.evaluationPending) {
+        lifecycleOwner.lifecycle.withResumed {
+            if (appLock.screenVisible && !appLock.evaluationPending) onRequestAppUnlock()
+        }
     }
     ConversationDictationMicrophoneEffects(appState, dictation, dictationState)
     LaunchedEffect(dictationPermissionRequestId) {

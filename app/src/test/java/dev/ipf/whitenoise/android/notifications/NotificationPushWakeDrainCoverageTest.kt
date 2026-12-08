@@ -138,7 +138,7 @@ class NotificationPushWakeDrainCoverageTest {
         )
         assertTrue(
             "rejected push-wake starts must schedule their persisted marker off-main on the application scope",
-            "applicationScope.launch" in recordAfterStop &&
+            "applicationScope.launch(Dispatchers.IO)" in recordAfterStop &&
                 "PushWakeRecoveryScheduler.schedule(applicationContext)" in recordAfterStop,
         )
     }

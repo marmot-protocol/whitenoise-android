@@ -21,8 +21,10 @@ import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
 import dev.ipf.whitenoise.android.ui.createRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.navigation.MainShellProcessState
+import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.updates.AppUpdateWorker
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -125,8 +127,26 @@ open class WhiteNoiseApplication :
         }
     internal val mainShellProcessState: MainShellProcessState by mainShellProcessStateDelegate
 
+    private val foregroundActivities =
+        AppForegroundActivities(
+            tracks = { it is MainActivity || it is ConversationCameraActivity },
+            hostsConversation = { it is MainActivity },
+            onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
+            onChanged = { activity, foreground ->
+                initializedAppState()?.takeUnless { foreground && it.appInForeground }?.let { state ->
+                    if (!foreground && !activity.isChangingConfigurations) state.recordAccountSetupBackground()
+                    state.setAppInForeground(foreground, dismissRetainedVisibleConversation = false)
+                }
+            },
+        )
+
+    /** Reports the app's own started interactive activities without constructing AppState. */
+    internal val hasStartedAppActivity: Boolean
+        get() = foregroundActivities.hasStartedActivity
+
     /** Reset task-owned UI state without discarding the process-warm chat list. */
     internal fun onTaskRemoved() {
+        foregroundActivities.clearRemovedTask()
         if (mainShellProcessStateDelegate.isInitialized()) {
             mainShellProcessState.onTaskRemoved()
         }
@@ -157,6 +177,7 @@ open class WhiteNoiseApplication :
     override fun onCreate() {
         super.onCreate()
         if (android.os.Process.isIsolated()) return
+        registerActivityLifecycleCallbacks(foregroundActivities)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .install(this)
         dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency

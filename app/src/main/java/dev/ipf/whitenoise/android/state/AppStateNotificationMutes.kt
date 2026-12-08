@@ -72,12 +72,13 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
     directConversation: Boolean = update.isDm,
     reserveRepeat: Boolean = false,
 ): Boolean {
+    val visibility = suppression
     val allowedByLocalPolicy =
         LocalNotificationPolicy.shouldPost(
             update = update,
-            appInForeground = appInForeground,
-            activeConversationGroupIdHex = activeConversationGroupIdHex,
-            activeConversationAccountRef = activeConversationAccountRef,
+            appInForeground = visibility.conversationHostInForeground,
+            activeConversationGroupIdHex = visibility.activeConversationGroupIdHex,
+            activeConversationAccountRef = visibility.activeConversationAccountRef,
             appLockScreenVisible = appLock.screenVisible,
             conversationNotifyMode = chatMutePreferences::mode,
             engineMuted = engineMuted,

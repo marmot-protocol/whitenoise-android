@@ -299,7 +299,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             assertEquals(intent, journal.find(ACCOUNT_REF, GROUP_ID))
         }
 
-    /** A confirmed live delete also defers client cleanup when the capture changes before it can run. */
+    /** A confirmed delete defers client cleanup for a replacement take while native readback is unavailable. */
     @Test
     fun localDeleteCommitPreservesAReplacementVoiceTake() =
         runBlocking {
@@ -318,6 +318,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                     isCurrent = { true },
                     readinessBudget = LocalGroupDeleteReadinessBudget(),
                     onNativeCommitted = {
+                        fixture.calls.onChatListRow = { throw MarmotKitException.TransportClosed() }
                         replacement = saveVoiceDraft(GROUP_ID)
                         appState.voiceNotes.bind(key) { true }
                         // Publish before the deferred retry starts; a retry that sees recovery pending retires it.
