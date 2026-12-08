@@ -161,8 +161,8 @@ class FocusedMessageLiftCoverageTest {
                 visible == original || visible == moved,
             )
         }
+        composeRule.runOnIdle { assertTrue("the aligned handoff completes before the timeout", dismissed) }
         composeRule.mainClock.autoAdvance = true
-        composeRule.runOnIdle { assertTrue("the reflowed row completes the dismissal", dismissed) }
         assertEquals(moved, pictureBounds())
     }
 

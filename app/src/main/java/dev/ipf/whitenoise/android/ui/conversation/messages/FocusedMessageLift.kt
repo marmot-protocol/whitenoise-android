@@ -74,7 +74,7 @@ internal class FocusedMessageLift(
         transcript.routeDrawingToOverlay(false)
     }
 
-    /** Wait a frame after the popup draw so the row cannot reveal against the previous window buffer. */
+    /** Wait a frame after the popup draws at the current bounds before offering the row back. */
     private suspend fun awaitAlignedTranscriptDraw(
         transcript: FocusedMessageSource,
         landing: FocusedMessageLanding,
@@ -93,7 +93,7 @@ internal class FocusedMessageLift(
         landingPictureCleared = true
     }
 
-    /** Keep ownership until the returning popup and transcript have aligned their drawings. */
+    /** Keep ownership through the aligned return, or until the bubble fades when the row is gone. */
     fun ownsSource(
         frame: FocusedLiftFrame,
         presence: Float,
