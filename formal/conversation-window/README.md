@@ -13,8 +13,8 @@ python3 formal/conversation-window/verify_newest_edge_walk.py --check   # what C
 python3 formal/conversation-window/verify_newest_edge_walk.py --write   # after changing the spec
 ```
 
-The runner downloads TLC v1.7.4 to `build/formal/` and checks its SHA-256, the
-same pin MDK uses. Set `TLA2TOOLS_JAR` to use a local copy instead. It needs
+The runner uses the shared `formal/tlc_support.py`: it downloads TLC v1.7.4 to
+`build/formal/` and checks its SHA-256, the same pin MDK uses. Set `TLA2TOOLS_JAR` to use a local copy instead. It needs
 Java 17 or newer and Python 3.10 or newer. The run takes about 20 seconds.
 `--write` regenerates
 `app/src/test/resources/formal/NewestEdgeWalk.graph.json.gz`, the state graph

@@ -11,8 +11,8 @@ wrote down. It is not worth it for logic with one thread of control or for rende
 code it describes should fit in one or two functions with suspension points you can name.
 [`formal/conversation-window`](../../../formal/conversation-window/README.md) is the reference; copy its layout.
 [`formal/account-session`](../../../formal/account-session/README.md) shows several coroutines sharing a FIFO `Mutex`.
-New runners use `formal/tlc_support.py` (TLC pin, config overrides, graph export and `--check`) and new replay tests
-use `ModelGraph` in `app/src/test/java/dev/ipf/whitenoise/android/formal/` (prefix, continuation, every-edge replay).
+Runners use `formal/tlc_support.py` (TLC pin, config overrides, graph export and `--check`) and replay tests use
+`ModelGraph` in `app/src/test/java/dev/ipf/whitenoise/android/formal/` (prefix, continuation, every-edge replay).
 
 ## Changing code a model replays
 

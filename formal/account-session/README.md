@@ -16,12 +16,10 @@ python3 formal/account-session/verify_account_session.py --check   # what CI run
 python3 formal/account-session/verify_account_session.py --write   # after changing the spec
 ```
 
-The runner uses the shared `formal/tlc_support.py`, and new runners should use
-it too. `verify_newest_edge_walk.py` still has its own TLC pin and download
-code, so a change to the shared pin does not reach it. The helper downloads
-TLC v1.7.4 to `build/formal/` and checks its SHA-256, or uses `TLA2TOOLS_JAR`.
-It needs Java 17 or newer and Python 3.10 or newer. The run takes about two
-minutes. `--write` regenerates
+Every runner under `formal/` uses the shared `formal/tlc_support.py`, and new
+runners should too. It downloads TLC v1.7.4 to `build/formal/` and checks its
+SHA-256, or uses `TLA2TOOLS_JAR`. It needs Java 17 or newer and Python 3.10 or
+newer. The run takes about two minutes. `--write` regenerates
 `app/src/test/resources/formal/AccountSession.graph.json.gz`, the state graph
 the Kotlin test replays. `--check` fails when the committed graph is stale.
 
