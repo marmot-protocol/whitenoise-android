@@ -40,11 +40,12 @@ internal fun GroupDetailsAddMembersRoute(
     val addReviewOpen = inputs.addMember.addReviewOpen
     val addSelection = inputs.addMember.addSelection
     val addAdminSelection = inputs.addMember.addAdminSelection
+    val inviteProjection = addMembersInviteProjection(inputs)
+
     // The controller outlives recreation, which resets this screen's own record of the running invitation. Read at
     // use, so a Back in the same frame as Confirm sees the invitation it started.
     fun inviting() = activeMutation?.action == GroupMutationAction.InviteMember || controller.invitationInFlight
     val adding = inviting()
-    val inviteProjection = addMembersInviteProjection(inputs)
 
     // Back returns to where the picker was opened from. An accepted invitation always returns to the chat (via the
     // details onBack) so the user can keep talking while it commits. Details then leave composition with the picker
