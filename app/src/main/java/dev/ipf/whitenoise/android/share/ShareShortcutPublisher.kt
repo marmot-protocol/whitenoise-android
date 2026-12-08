@@ -320,8 +320,8 @@ class ShareShortcutPublisher(
 
     /**
      * The in-memory inputs of the last publication that was verified against Android, and when. An identical input
-     * inside [unchangedInputWindowMillis] returns before any shortcut read, bitmap render or lock; the window bounds
-     * how long a change only Android can see, as an evicted shortcut, goes unnoticed.
+     * inside [unchangedInputWindowMillis] returns before any platform read, bitmap render or lock; the window bounds
+     * how long a change only Android can see, as a dismissed card or an evicted shortcut, goes unnoticed.
      */
     private val inputReceipt = ShortcutPublicationReceipt<ShareInputSignature>(ConversationShortcutWrites::shared)
 
@@ -378,10 +378,8 @@ class ShareShortcutPublisher(
                 val (changed, bitmap) = avatarOverride(accountRef, item)
                 if (changed) target.copy(avatarBitmap = bitmap, avatarUrl = null, localContactAvatar = true) else target
             }
-        // The revision is read first, so a change between the two reads makes this signature stale, never wrong.
         val inFlightRevision = InFlightConversationShortcuts.revision
-        val cards = cardShortcutIds() + InFlightConversationShortcuts.ids()
-        val signature = shareInputSignature(accountRef, previewToken, candidates, chatsByGroup, cards, inFlightRevision)
+        val signature = shareInputSignature(accountRef, previewToken, candidates, chatsByGroup, inFlightRevision)
         if (unchangedInputWindowMillis > 0 && inputReceipt.matches(signature) &&
             elapsedMillis() - inputVerifiedAt in 0 until unchangedInputWindowMillis
         ) {

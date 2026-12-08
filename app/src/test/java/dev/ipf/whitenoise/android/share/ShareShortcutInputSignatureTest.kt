@@ -105,6 +105,24 @@ class ShareShortcutInputSignatureTest {
         assertEquals("the foreign write invalidated the publication receipt too, so it is written again", 1, writes)
     }
 
+    /** A card holding or releasing the shortcut a publication retains for it invalidates the skip at once. */
+    @Test
+    fun cardHoldAndReleaseInvalidateTheSkip() {
+        publish(chats("g1"))
+        val reads =
+            listOf(
+                { InFlightConversationShortcuts.hold("conversation-card") },
+                { InFlightConversationShortcuts.release("conversation-card") },
+            ).map { change ->
+                change()
+                resetCounts()
+                publish(chats("g1"))
+                existingReads
+            }
+
+        assertEquals("each card change verifies against Android again", listOf(1, 1), reads)
+    }
+
     /** A sign-out or account switch forgets the input too, so the next publication verifies again. */
     @Test
     fun forgottenPublicationsVerifyAgain() {
