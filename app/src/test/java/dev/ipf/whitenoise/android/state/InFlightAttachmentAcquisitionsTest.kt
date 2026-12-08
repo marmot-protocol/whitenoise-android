@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority.Automatic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -73,31 +74,56 @@ class InFlightAttachmentAcquisitionsTest {
     @Test
     fun aCancelledOwnersPromotionDoesNotPassToItsReplacement() =
         runTest {
-            val gate = AttachmentDownloadGate(parallelism = 1)
-            val acquisitions = InFlightAttachmentAcquisitions(backgroundScope, gate)
-            val admitted = mutableListOf<String>()
-            val busy = CompletableDeferred<Unit>()
-            backgroundScope.launch { gate.withPermit("busy", "alice", Automatic) { busy.await() } }
-            backgroundScope.launch { gate.withPermit("earlier", "alice", Automatic) { admitted += "earlier" } }
-            val stopping = CompletableDeferred<Unit>()
-            acquisitions.acquire("file", Automatic) {
-                withContext(NonCancellable) { stopping.await() }
-                AttachmentAcquisitionOutcome.LegacyBytes(byteArrayOf(1))
-            }
-            runCurrent()
-
-            acquisitions.escalate("file") { true }
-            acquisitions.cancel("file", AttachmentTransferCancelledByUserException())
-            val replacement =
-                acquisitions.acquire("file", Automatic) {
-                    gate.withPermit("file", "alice", Automatic) { admitted += "file" }
-                    AttachmentAcquisitionOutcome.LegacyBytes(byteArrayOf(2))
-                }
-            runCurrent()
-            busy.complete(Unit)
-            replacement.await()
-            stopping.complete(Unit)
+            val admitted = orderAfterReplacing { acquisitions -> acquisitions.escalate("file") { true } }
 
             assertEquals("the replacement keeps its automatic place", listOf("earlier", "file"), admitted)
         }
+
+    /**
+     * A visible bubble's demand made of an owner that had not reached the download queue yet ends with that owner's
+     * Cancel too, so its replacement does not queue ahead of background work that queued before it (#4901).
+     */
+    @Test
+    fun aCancelledOwnersVisibleDemandDoesNotPassToItsReplacement() =
+        runTest {
+            val admitted =
+                orderAfterReplacing { acquisitions ->
+                    acquisitions.acquire("file", Automatic, foreground = true) { error("a join never runs") }
+                }
+
+            assertEquals("the replacement keeps its background place", listOf("earlier", "file"), admitted)
+        }
+
+    /**
+     * With the only slot busy and an earlier background download queued, asks [ask] of an automatic owner of `file`
+     * that has not reached the queue, cancels it while it keeps stopping, and queues a replacement before it has
+     * stopped. Returns the order the earlier download and the replacement were admitted in.
+     */
+    private suspend fun TestScope.orderAfterReplacing(ask: (InFlightAttachmentAcquisitions) -> Unit): List<String> {
+        val gate = AttachmentDownloadGate(parallelism = 1)
+        val acquisitions = InFlightAttachmentAcquisitions(backgroundScope, gate)
+        val admitted = mutableListOf<String>()
+        val busy = CompletableDeferred<Unit>()
+        backgroundScope.launch { gate.withPermit("busy", "alice", Automatic) { busy.await() } }
+        backgroundScope.launch { gate.withPermit("earlier", "alice", Automatic) { admitted += "earlier" } }
+        val stopping = CompletableDeferred<Unit>()
+        acquisitions.acquire("file", Automatic) {
+            withContext(NonCancellable) { stopping.await() }
+            AttachmentAcquisitionOutcome.LegacyBytes(byteArrayOf(1))
+        }
+        runCurrent()
+
+        ask(acquisitions)
+        acquisitions.cancel("file", AttachmentTransferCancelledByUserException())
+        val replacement =
+            acquisitions.acquire("file", Automatic) {
+                gate.withPermit("file", "alice", Automatic) { admitted += "file" }
+                AttachmentAcquisitionOutcome.LegacyBytes(byteArrayOf(2))
+            }
+        runCurrent()
+        busy.complete(Unit)
+        replacement.await()
+        stopping.complete(Unit)
+        return admitted
+    }
 }
