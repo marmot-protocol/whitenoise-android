@@ -40,7 +40,7 @@ internal class NotificationProfilePreferences(
 
     /** One presentation ticker for started collectors. Notification delivery evaluates the current rules directly. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val activeForDisplay =
+    val activeForDisplay by lazy {
         state
             .transformLatest { profileState ->
                 while (true) {
@@ -55,6 +55,7 @@ internal class NotificationProfilePreferences(
                 }
             }.distinctUntilChanged()
             .shareIn(displayScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+    }
 
     /** The profile in force now, if any. */
     fun active(

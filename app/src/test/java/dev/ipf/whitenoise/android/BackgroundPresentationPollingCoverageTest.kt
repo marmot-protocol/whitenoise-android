@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,16 +29,18 @@ class BackgroundPresentationPollingCoverageTest {
     fun openPollAndDiagnosticsTimersAreInsideTheirStartedScope() {
         val diagnostics = source("ui/settings/DiagnosticsState.kt").functionBody("rememberDiagnosticsPerformanceStatus")
         val poll = source("ui/conversation/PollVotesHost.kt").functionBody("PollVotesHost")
-        assertTrue("delay(PERFORMANCE_STATUS_REFRESH_MILLIS)" in diagnostics.startedBlock())
-        assertTrue("controller.awaitWatchedPollExpiry(" in poll.startedBlock())
+        diagnostics.assertStartedWork("delay(PERFORMANCE_STATUS_REFRESH_MILLIS)")
+        poll.assertStartedWork("controller.awaitWatchedPollExpiry(")
     }
 
-    /** Fails if the STARTED block is absent, even when the timer still appears elsewhere in the function. */
-    private fun String.startedBlock(): String {
+    /** Requires a single timer call inside the STARTED block and catches a second call outside it. */
+    private fun String.assertStartedWork(work: String) {
         val marker = "lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {"
         val start = indexOf(marker)
         require(start >= 0) { "Missing STARTED lifecycle block" }
-        return kotlinBlockFrom(start + marker.lastIndex, "STARTED lifecycle block")
+        val block = kotlinBlockFrom(start + marker.lastIndex, "STARTED lifecycle block")
+        assertTrue("$work must be owned by STARTED", work in block)
+        assertEquals("$work must occur only once", indexOf(work), lastIndexOf(work))
     }
 
     /** Looks up the actual Android production entry point. */
