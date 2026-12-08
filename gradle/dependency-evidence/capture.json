@@ -1,21 +1,21 @@
 {
   "files": {
-    "gradle/dependency-evidence/artifact-evidence.json.gz": "79487b6d806ab2ee08b082f1da6a26fc8fef294c93195be2e7644841960e5cb1",
+    "gradle/dependency-evidence/artifact-evidence.json.gz": "2c9fb3a0343308598a0bb3b1ba7b2b5c3868a84d31a30a6ed5bed4f2b8376035",
     "gradle/dependency-evidence/captured-inputs/app/buildscript-gradle.lockfile.gz": "3e429d2cdd54871dd6138cef8cc9f9b08a8d5a81b7242b78a3fc9dc4bb5844fa",
-    "gradle/dependency-evidence/captured-inputs/app/gradle.lockfile.gz": "be4f75a5a925d98e70e7382d079121ee37a192fe1bc094b36c63a1645709bd0c",
+    "gradle/dependency-evidence/captured-inputs/app/gradle.lockfile.gz": "8112be07db5d912f6b4335f30185a9354cdd891369a12b8462caca7d1306dbb7",
     "gradle/dependency-evidence/captured-inputs/benchmark/buildscript-gradle.lockfile.gz": "3e429d2cdd54871dd6138cef8cc9f9b08a8d5a81b7242b78a3fc9dc4bb5844fa",
     "gradle/dependency-evidence/captured-inputs/benchmark/gradle.lockfile.gz": "f0bc0ab621e0aa94129a2115475e1f2556101586c7549aea30929f00eabe34b8",
-    "gradle/dependency-evidence/captured-inputs/buildscript-gradle.lockfile.gz": "29affd7f07e710ea11bd32aed1ab858c2f9f3e3917453fff6fc91e5b3b45512c",
+    "gradle/dependency-evidence/captured-inputs/buildscript-gradle.lockfile.gz": "9abc3191be61cefbea48e9056318de75cae927a78d2d74515b5415f3312e61a7",
     "gradle/dependency-evidence/captured-inputs/cryptoBenchmark/buildscript-gradle.lockfile.gz": "3e429d2cdd54871dd6138cef8cc9f9b08a8d5a81b7242b78a3fc9dc4bb5844fa",
     "gradle/dependency-evidence/captured-inputs/cryptoBenchmark/gradle.lockfile.gz": "a6e631cb7ebb9d570bebb6b67c4f118c5c3eaed3d9eee8893dcb649705453bef",
     "gradle/dependency-evidence/captured-inputs/fuzz/buildscript-gradle.lockfile.gz": "3e429d2cdd54871dd6138cef8cc9f9b08a8d5a81b7242b78a3fc9dc4bb5844fa",
     "gradle/dependency-evidence/captured-inputs/fuzz/gradle.lockfile.gz": "3c00d1a5819f031449336e951b6abbc57d674ce1e5d2c4fd99c617d2ccae536d",
-    "gradle/dependency-evidence/captured-inputs/gradle/verification-metadata.xml.gz": "2226b35807445bc443e91ae1bf9a415d6f9c0e8123966c4017bd8aee6f1f9eaa",
+    "gradle/dependency-evidence/captured-inputs/gradle/verification-metadata.xml.gz": "7cab98e550e4fc57e4927170adfe274b1572ad1fca232eda479a7a4fe6a5bdbc",
     "gradle/dependency-evidence/captured-inputs/settings-gradle.lockfile.gz": "4f6d59578183f25935d46dbee213c5c8173c36172c44ab2e405aa28e0bf8872d",
-    "gradle/dependency-evidence/resolution.json.gz": "fe1d603e997aef68a7e736dc89196524d35b2cadfe11b097b32f4f2bfe7480be",
-    "gradle/dependency-evidence/source-inputs.json.gz": "a30178062145c4a140e03a8fb17372df64aa51229cafc4389e55658ec27de1ab"
+    "gradle/dependency-evidence/resolution.json.gz": "23ffef2c89c6105768c29d4219e90915d7618b60a50befc0783645d3272abd29",
+    "gradle/dependency-evidence/source-inputs.json.gz": "d7529f959abf091bdfdfcec70e9f663c574e3f9eff7d8dc0de3c3fa2bca6be9a"
   },
-  "original_evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/47950207044/artifacts/16118343389",
+  "original_evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/47975312505/artifacts/16128754898",
   "schema": 1,
-  "source_sha": "973369c8278626c18f13c370aacdba5ad1d93f06"
+  "source_sha": "c9dbd779abcbbbc3b70905f3ac129509f8f86e4f"
 }
