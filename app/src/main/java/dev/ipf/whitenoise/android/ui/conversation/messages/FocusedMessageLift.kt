@@ -68,11 +68,13 @@ internal class FocusedMessageLift(
         val landing = transcript.prepareLanding(liveBounds)
         withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
             awaitAlignedTranscriptDraw(transcript, landing)
+            // Once the row has drawn, let it follow any reflow while the popup clears its last picture.
+            transcript.routeDrawingToOverlay(false)
             clearLandingPicture = true
             snapshotFlow { landingPictureCleared }.first { it }
             withFrameNanos {}
         }
-        transcript.routeDrawingToOverlay(false)
+        if (!clearLandingPicture) transcript.routeDrawingToOverlay(false)
     }
 
     /** Wait a frame after the popup draws at the current bounds before offering the row back. */
@@ -111,7 +113,10 @@ internal class FocusedMessageLift(
         liveLanding: FocusedMessageSourceBounds? = null,
     ): FocusedLiftFrame {
         val returning = exit
-        if (returning != null) return returning.frame(progress, liveLanding)
+        if (returning != null) {
+            val currentLanding = liveLanding ?: returning.landing?.let { source?.bounds() }
+            return returning.frame(progress, currentLanding)
+        }
         val start = origin
         return if (start == null) {
             FocusedLiftFrame(destination, destination, showPreview = true, opacity = progress)

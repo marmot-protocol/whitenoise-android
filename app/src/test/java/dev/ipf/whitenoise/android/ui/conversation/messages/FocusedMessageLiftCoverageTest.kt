@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -88,8 +89,21 @@ class FocusedMessageLiftCoverageTest {
         val returning = pictureBounds()
         assertTrue("return drew at ${returning.left}", returning.left in 29..159)
         assertTrue("return drew at ${returning.top}", returning.top in 61..179)
+
+        composeRule.runOnIdle {
+            sourceTop = 128.dp
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val steered = pictureBounds()
+        composeRule.runOnIdle {
+            val remaining = surface.presence.value
+            val targetTop = 128f - 68f * remaining
+            assertTrue("the row moved during the return", remaining > 0f && remaining < 1f)
+            assertEquals("the flying picture aims at the current row", targetTop, steered.top.toFloat(), 2f)
+        }
         composeRule.mainClock.advanceTimeBy(500)
-        assertEquals(IntRect(28, 180, 88, 210), pictureBounds())
+        assertEquals(IntRect(28, 128, 88, 158), pictureBounds())
     }
 
     /** The production popup keeps its backdrop clear and commands inert while waiting for the preview. */
@@ -155,6 +169,8 @@ class FocusedMessageLiftCoverageTest {
         mountLift(onDismiss = { dismissed = true })
         val original = pictureBounds()
         val moved = IntRect(28, 168, 88, 198)
+        val movedDuringClear = IntRect(28, 144, 88, 174)
+        var movedAfterRelease = false
         openSettledPreview()
         assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
 
@@ -171,17 +187,26 @@ class FocusedMessageLiftCoverageTest {
         }
         repeat(10) {
             composeRule.mainClock.advanceTimeByFrame()
+            composeRule.runOnIdle {
+                if (lift.clearLandingPicture && !dismissed && !movedAfterRelease) {
+                    assertNull("a clearing popup must release the transcript's position guard", source.landing)
+                    movedAfterRelease = true
+                    sourceTop = 144.dp
+                    Snapshot.sendApplyNotifications()
+                }
+            }
             val visible = pictureBounds()
             assertTrue(
-                "the return draws one picture at either the old or current row",
-                visible == original || visible == moved,
+                "the return draws one picture at a sampled row position",
+                visible == original || visible == moved || visible == movedDuringClear,
             )
         }
         composeRule.runOnIdle {
+            assertTrue("the row moved after the clear request and before dismissal completed", movedAfterRelease)
             assertTrue("the aligned handoff completes before the timeout", dismissed && lift.clearLandingPicture)
         }
         composeRule.mainClock.autoAdvance = true
-        assertEquals(moved, pictureBounds())
+        assertEquals(movedDuringClear, pictureBounds())
     }
 
     /** Let the popup's first real draw hand off ownership before sampling a settled menu. */
