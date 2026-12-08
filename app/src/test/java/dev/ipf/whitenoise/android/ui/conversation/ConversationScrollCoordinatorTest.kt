@@ -220,6 +220,9 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             assertEquals(listOf(ScrollWrite.Snap(42, 0)), writer.writes)
         }
 
+    /**
+     * A search placement retries or yields to the user when the foreground restore finishes before the cancel returns.
+     */
     @Test
     fun searchRetriesOrYieldsWhenForegroundRestoreFinishesBeforeTheCancelledCommandReturns() {
         assertSearchAfterFastForegroundRestore(userTookOver = false)

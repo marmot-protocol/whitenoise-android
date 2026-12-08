@@ -60,6 +60,7 @@ class WhiteNoiseAppStatePreferencesTest {
         assertEquals(SwipeAction.PinUnpin, state.chatLeft)
     }
 
+    /** Turning off pull-to-unread persists across recreation and leaves the horizontal swipe bindings alone. */
     @Test fun pullUnreadOptOutSurvivesRecreationWithoutChangingHorizontalBindings() {
         val swipe = SwipePreferences(preferences)
         assertTrue(swipe.state.pullUnread)
@@ -72,6 +73,7 @@ class WhiteNoiseAppStatePreferencesTest {
         assertTrue(SwipePreferences(preferences).state.pullUnread)
     }
 
+    /** Flip-to-show-QR is off by default, persists across recreation and returns to off on reset. */
     @Test fun flipToShowQrOptInIsOffByDefaultSurvivesRecreationAndResets() {
         val swipe = SwipePreferences(preferences)
         assertFalse(swipe.state.flipToShowQr)

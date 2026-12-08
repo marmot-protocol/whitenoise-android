@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ProfileSheetContactEditorCoverageTest {
+    /** The contact row shows the nickname, else a notes label, else the add prompt. */
     @Test fun rowValuePrefersNicknameThenNotesLabelThenTheAddPrompt() {
         val addLabel = "Add nickname & notes"
         val notesLabel = "Notes"

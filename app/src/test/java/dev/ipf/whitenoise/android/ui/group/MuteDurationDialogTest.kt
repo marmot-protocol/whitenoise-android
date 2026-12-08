@@ -55,6 +55,7 @@ class MuteDurationDialogTest {
         assertEquals(1_793_511_000_000L, fallOverlap)
     }
 
+    /** The custom mute date picker allows today and later dates but not yesterday. */
     @Test fun customDateSelectionAllowsOnlyTodayAndLater() {
         val today = LocalDate.of(2026, 8, 10)
         val utcMillis = { date: LocalDate -> date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }

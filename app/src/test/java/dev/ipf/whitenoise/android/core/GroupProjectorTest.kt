@@ -825,6 +825,7 @@ class GroupProjectorTest {
         )
     }
 
+    /** The other member of a two-person group is the one that is neither the local seat nor the active account. */
     @Test
     fun otherMemberSkipsTheLocalOrActiveSeat() {
         val localAlice = listOf(member("alice", account = "Jeff", local = true), member("bob", account = null))
@@ -834,6 +835,7 @@ class GroupProjectorTest {
         assertEquals("bob", GroupProjector.otherMemberAccount(unflagged, activeAccountIdHex = "alice"))
     }
 
+    /** Only the active account counts as self, matched by seat id or resolved account and ignoring hex case. */
     @Test
     fun activeAccountMemberMatchesOnlyTheActiveAccountBySeatOrResolvedAccount() {
         listOf(
@@ -851,6 +853,7 @@ class GroupProjectorTest {
         }
     }
 
+    /** Roster helpers drop only the active account's own seat, so another local account stays in the roster. */
     @Test
     fun selfRosterHelpersDropOnlyTheActiveAccount() {
         val self = member(memberId = "alice", account = "alice", local = true)

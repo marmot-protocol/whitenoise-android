@@ -6,7 +6,10 @@ filters the PR precheck unit shards run. This script has four modes:
 
 * no arguments: static consistency check for the tooling job. Every registry filter
   must resolve to an existing capturing test, and every unit-test class that calls
-  captureRoboImage must be selected (or declared `diagnostic:`).
+  captureRoboImage must be selected (or declared `diagnostic:`). Every literal golden
+  path a capturing class names must have a committed PNG, and no capturing class may
+  derive a golden path from another (for example with `.replace(".png", ...)`), so
+  this check sees every path a test records before a shard runs it.
 * --gradle-test-args: print the filters as `--tests` arguments, one per line, for
   the PR precheck unit shards to pass to Gradle.
 * --touched-class-args FILE: FILE lists the paths a PR changed. Print `--tests`
@@ -36,6 +39,8 @@ CLASS_FILTER = re.compile(r'^\*\.([A-Z]\w*)$')
 METHOD_FILTER = re.compile(r'^\*\.([A-Z]\w*)\.(\w+)$')
 TEST_METHOD = re.compile(r'@Test\b(?:\s*(?://[^\n]*|@\w+(?:\([^)]*\))?))*\s*(?:\w+\s+)*fun\s+(\w+)\s*\(')
 COMPARED_TYPES = frozenset({'unchanged', 'changed'})
+LITERAL_GOLDEN = re.compile(r'"(?:app/)?src/test/snapshots/([^"$]+\.png)"')
+DERIVED_GOLDEN = re.compile(r'\.(?:replace|removeSuffix|substringBefore(?:Last)?)\(\s*"\.png"')
 
 
 def parse_registry(text):
@@ -120,11 +125,26 @@ def static_problems(root, registry_text):
         problems.append(f'diagnostic:{name} does not capture a Roborazzi image')
     for name in sorted(set(diagnostics) & selected):
         problems.append(f'{name} is both a golden owner and diagnostic-only')
+    problems.extend(golden_path_problems(root, sources, capturing))
     for name in sorted(capturing - selected - set(diagnostics)):
         problems.append(
             f'{name} calls captureRoboImage but is not selected; add its golden-producing tests to '
             f'{REGISTRY} (or mark it diagnostic: when it owns no committed golden)'
         )
+    return problems
+
+
+def golden_path_problems(root, sources, capturing):
+    """Report literal golden paths without a committed PNG and golden paths built from another path."""
+    problems = []
+    for name in sorted(capturing):
+        for path in sources[name]:
+            text = path.read_text()
+            if DERIVED_GOLDEN.search(text):
+                problems.append(f'{name} derives a golden path from another; pass each golden as a literal path')
+            for golden in sorted(set(LITERAL_GOLDEN.findall(text))):
+                if not (root / SNAPSHOTS / golden).is_file():
+                    problems.append(f'{name} records {golden}, which has no committed PNG under {SNAPSHOTS}')
     return problems
 
 

@@ -11,6 +11,7 @@ import org.robolectric.annotation.Config
 
 /** The Recents snapshot switch follows App Lock on API 33+ and is left alone where the platform has none. */
 class RecentsScreenshotSdkPolicyTest {
+    /** The Recents switch is driven only on API 33 and later, with the flag following App Lock. */
     @Test
     fun policyFollowsAppLockOnlyWhereThePlatformHasTheSwitch() {
         listOf(
@@ -32,9 +33,11 @@ class RecentsScreenshotSdkPolicyTest {
 /** With the default `sdkInt`, the policy and the Activity adapter follow the platform the app runs on. */
 @RunWith(RobolectricTestRunner::class)
 class RecentsScreenshotPolicyTest {
+    /** The default-SDK helper and the activity adapter both forward the policy to the platform switch. */
     @Test
     fun defaultSdkAndActivityAdapterPassThePolicyToThePlatformSwitch() = assertPolicyOnRunningSdk(listOf(false, true))
 
+    /** Below API 33 neither the default-SDK helper nor the activity adapter touches the platform switch. */
     @Test
     @Config(sdk = [30])
     fun defaultSdkAndActivityAdapterSkipThePlatformSwitchBelowApi33() = assertPolicyOnRunningSdk(emptyList())

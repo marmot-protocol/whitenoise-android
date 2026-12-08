@@ -87,6 +87,7 @@ class AppearanceScreenScreenshotTest : ShotsComposeTest() {
         captureDateTimeDialog("light")
     }
 
+    /** The date and time format dialog enables Reset once a non-default format is chosen. */
     @Test fun dateTimeFormatDialogExplicitEnablesReset() {
         render(mode = AppThemeMode.System, darkTheme = false) {
             it.updateTimeFormat(TimeFormatPreference.TwentyFourHour)

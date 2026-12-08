@@ -46,6 +46,7 @@ class NotificationSenderLabelTest {
         assertEquals("npub enthusiast", humanNotificationLabel("npub enthusiast"))
     }
 
+    /** A blank or missing nickname falls back to the profile name, and null when that is blank too. */
     @Test
     fun blankOrMissingNamesFallBackToTheProfileNameThenNull() {
         assertEquals("Alice", notificationSenderNameOverride(contactNickname = "   ", localProfileName = "Alice"))

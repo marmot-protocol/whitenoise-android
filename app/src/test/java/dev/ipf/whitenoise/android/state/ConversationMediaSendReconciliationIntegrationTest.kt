@@ -72,7 +72,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -787,11 +786,11 @@ class ConversationAttachmentRetryRecoveryTest {
                 check(controller.retryAttachmentTransfer(CONFIRMED_MESSAGE_ID, 0, onAccepted = {}, onFailure = {}))
                 release.countDown()
                 assertNull("the overtaken read is dropped", overtaken.await())
-                // Only the overtaken read answers PAUSED, so a kept answer would come back here instead of MDK's.
-                assertNotEquals(
-                    "the next read asks MDK again",
-                    AttachmentTransferStateFfi.PAUSED,
-                    controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0),
+                // Only the overtaken read answers PAUSED. MDK answers FAILED before the Retry reaches it, QUEUED after.
+                val next = controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0)
+                assertTrue(
+                    "the next read asks MDK again, got $next",
+                    next == AttachmentTransferStateFfi.FAILED || next == AttachmentTransferStateFfi.QUEUED,
                 )
             } finally {
                 release.countDown()

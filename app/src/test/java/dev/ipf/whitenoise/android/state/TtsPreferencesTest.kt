@@ -38,6 +38,7 @@ class TtsPreferencesTest {
         assertEquals("app.grapheneos.speechservices", TtsEnginePreferences(context).selectedEngine())
     }
 
+    /** Clearing the engine selection restores the system default engine. */
     @Test
     fun nullEngineSelectionRestoresSystemDefault() {
         val preferences = TtsEnginePreferences(context)
@@ -102,6 +103,7 @@ class TtsPreferencesTest {
         assertTrue(TtsMediaMixVolume.entries.all { it.frameworkVolume in 0f..1f })
     }
 
+    /** The media-mix enabled flag and its volume survive a reload together. */
     @Test
     fun mediaMixEnablementAndVolumePersistTogether() {
         val store = TtsMediaMixPreferences(context)
@@ -112,6 +114,7 @@ class TtsPreferencesTest {
         assertEquals(TtsMediaMixVolume.LOUD, reloaded.volume)
     }
 
+    /** Malformed restored media-mix values leave mixing off and fall back to the medium volume. */
     @Test
     fun malformedRestoredMediaMixValuesCannotEnableMixingOrEscapePresetBounds() {
         prefs(TtsMediaMixPreferences.PREFERENCES_NAME)
@@ -124,6 +127,7 @@ class TtsPreferencesTest {
         assertEquals(TtsMediaMixVolume.MEDIUM, restored.volume)
     }
 
+    /** Range verdicts are stored per engine and an engine never seen has none. */
     @Test
     fun timingVerdictsPersistPerEngineAcrossInstances() {
         TtsTimingPreferences(context).setRangeVerdict("com.a", true)
@@ -134,6 +138,7 @@ class TtsPreferencesTest {
         assertNull(reloaded.rangeVerdict("com.never.seen"))
     }
 
+    /** The measured speech pace is stored per engine and survives a reload. */
     @Test
     fun timingPaceIsPersistedPerEngine() {
         TtsTimingPreferences(context).setMsPerUnitAt1x("com.a", 21.25)
@@ -142,6 +147,7 @@ class TtsPreferencesTest {
         assertNull(reloaded.msPerUnitAt1x("com.b"))
     }
 
+    /** An empty engine key is ignored by both timing setters and reads back as nothing. */
     @Test
     fun emptyTimingEngineKeyIsNeverStoredOrRead() {
         val preferences = TtsTimingPreferences(context)
@@ -151,6 +157,7 @@ class TtsPreferencesTest {
         assertNull(preferences.msPerUnitAt1x(""))
     }
 
+    /** A zero or negative speech pace is not stored. */
     @Test
     fun nonPositiveTimingPaceIsRejected() {
         val preferences = TtsTimingPreferences(context)

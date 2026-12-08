@@ -54,6 +54,7 @@ class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
             fontScale = 1.6f,
             layoutDirection = LayoutDirection.Rtl,
             snapshotPath = "src/test/snapshots/forward_message_picker_rtl.png",
+            filteredSnapshotPath = "src/test/snapshots/forward_message_picker_rtl_filtered.png",
             folderFixture = FolderFixture.MANY,
         )
     }
@@ -64,6 +65,7 @@ class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
             fontScale = 1f,
             layoutDirection = LayoutDirection.Ltr,
             snapshotPath = "src/test/snapshots/forward_message_picker_folder_light.png",
+            filteredSnapshotPath = "src/test/snapshots/forward_message_picker_folder_light_filtered.png",
             darkTheme = false,
             folderFixture = FolderFixture.ONE,
         )
@@ -74,6 +76,7 @@ class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
             fontScale = 1f,
             layoutDirection = LayoutDirection.Ltr,
             snapshotPath = "src/test/snapshots/forward_message_picker_folders_amoled.png",
+            filteredSnapshotPath = "src/test/snapshots/forward_message_picker_folders_amoled_filtered.png",
             darkTheme = true,
             amoled = true,
             folderFixture = FolderFixture.MANY,
@@ -93,12 +96,16 @@ class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
         )
     }
 
-    /** Captures the production picker (when [snapshotPath] is set), then proves destinations remain reachable. */
+    /**
+     * Captures the production picker (when [snapshotPath] is set) and, after selecting the last folder, its filtered
+     * list (when [filteredSnapshotPath] is set), then proves destinations remain reachable.
+     */
     @Suppress("LongParameterList") // Theme, direction, scale, fixture and capture vary per case.
     private fun renderPicker(
         fontScale: Float,
         layoutDirection: LayoutDirection,
         snapshotPath: String?,
+        filteredSnapshotPath: String? = null,
         darkTheme: Boolean = true,
         amoled: Boolean = false,
         folderFixture: FolderFixture,
@@ -140,10 +147,8 @@ class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
             if (landscape) {
                 composeRule.onNodeWithTag("forward.destinations").performScrollToNode(hasText("Person 1"))
             }
-            if (snapshotPath != null) {
-                composeRule
-                    .onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
-                    .captureRoboImage(snapshotPath.replace(".png", "_filtered.png"))
+            if (filteredSnapshotPath != null) {
+                composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).captureRoboImage(filteredSnapshotPath)
             }
             composeRule.onNodeWithTag("destination.filter.all").performClick()
         }

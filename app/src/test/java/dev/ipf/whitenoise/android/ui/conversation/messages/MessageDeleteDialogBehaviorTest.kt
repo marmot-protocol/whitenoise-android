@@ -278,6 +278,7 @@ class MessageDeleteDialogBehaviorTest {
         composeRule.onNodeWithText(string(R.string.cancel)).assertIsEnabled()
     }
 
+    /** Repeated taps on batch delete for everyone start only one delete. */
     @Test
     fun batchRepeatedTapsLaunchExactlyOneDelete() {
         var everyoneTaps = 0

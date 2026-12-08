@@ -27,6 +27,7 @@ class NextTimelineOrderTest {
         assertEquals(7uL, nextTimelineOrder(sequenceOf(5uL), sequenceOf(6uL)))
     }
 
+    /** A retry keeps the timeline order the message was already given. */
     @Test
     fun retryReusesStoredOrderWhenSet() {
         assertEquals(42uL, retriedTimelineOrder(42uL) { error("should not be called") })
@@ -48,6 +49,7 @@ class NextTimelineOrderTest {
         assertEquals(100uL, overridden.receivedAt)
     }
 
+    /** Without a recorded-at override the record comes back as the same instance. */
     @Test
     fun nullRecordedAtOverrideReturnsTheRecordUnchanged() {
         val record = overrideRecord(recordedAt = 100uL)

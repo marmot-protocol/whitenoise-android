@@ -96,6 +96,7 @@ class SettingsSearchCatalogTest {
         }
     }
 
+    /** Every settings destination has a catalog entry and the entry ids are unique. */
     @Test fun everyDestinationHasAnEntryAndIdsAreUnique() {
         val ids = catalog.map { it.id }
         assertEquals(ids.size, ids.distinct().size)

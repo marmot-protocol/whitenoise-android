@@ -47,6 +47,7 @@ class ProjectedPreviewTextTest {
         assertNull(ChatListMessageDeliveryStateFfi.NOT_APPLICABLE.outgoingIndicator())
     }
 
+    /** The outgoing indicator shows sending for pending, sent for sent or received, and failed for failed. */
     @Test
     fun messageStatusIndicatorTracksPendingConfirmedAndFailedStates() {
         assertEquals(OutgoingMessageIndicator.Sending, MessageStatus.Pending.outgoingIndicator())

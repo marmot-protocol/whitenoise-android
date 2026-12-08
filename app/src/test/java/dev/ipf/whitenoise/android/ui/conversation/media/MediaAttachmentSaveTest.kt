@@ -113,6 +113,7 @@ class MediaAttachmentSaveTest {
         }
     }
 
+    /** A large image is streamed into the media store without being collected into one array. */
     @Test
     fun streamedImageIsCopiedWithoutAWholeArray() {
         val size = PATTERN_PERIOD * 1024L * 3 + 17

@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.CRC32
 
 class MediaPipelineTest {
+    /** Target dimensions shrink the long edge into the box, keep the aspect and report 0x0 for a failed decode. */
     @Test
     fun targetDimensions_scalesLongEdgeIntoTheBoxPreservingAspect() {
         listOf(
@@ -28,6 +29,7 @@ class MediaPipelineTest {
         }
     }
 
+    /** The sample size is the largest power of two that keeps the decode at least as large as the target. */
     @Test
     fun inSampleSize_isThePowerOfTwoThatKeepsTheDecodeAtLeastTheTarget() {
         listOf(
@@ -42,6 +44,7 @@ class MediaPipelineTest {
         }
     }
 
+    /** Converting to JPEG swaps only the final real extension and gives blank names a default. */
     @Test
     fun swapExtensionToJpg_replacesOnlyTheLastRealExtension() {
         mapOf(
@@ -57,6 +60,7 @@ class MediaPipelineTest {
         ).forEach { (input, expected) -> assertEquals(input, expected, MediaPipeline.swapExtensionToJpg(input)) }
     }
 
+    /** Remote filenames lose any path components and fall back to a default name when nothing usable remains. */
     @Test
     fun safeDisplayName_hardensRemoteSuppliedFilenames() {
         mapOf(

@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** Compact height follows the measured post-inset viewport, not orientation; the composer keeps a viable fallback. */
 class ConversationCompactHeightTest {
+    /** Compact height is decided from the viewport left after the status bar, IME and navigation insets. */
     @Test
     fun compactHeightFollowsTheMeasuredPostInsetViewport() {
         // Rows: container, status bar, IME, navigation inset, expected compact.

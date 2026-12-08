@@ -91,6 +91,7 @@ class NewMessageScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("private native details", substring = true).assertDoesNotExist()
     }
 
+    /** A recipient with no inbox route offers the copy-inbox-instructions action. */
     @Test fun missingInboxOffersInboxInstructions() {
         capture(null, error = inviteError(MarmotKitException.MissingMemberInboxRoute("ada")))
         val app = RuntimeEnvironment.getApplication()

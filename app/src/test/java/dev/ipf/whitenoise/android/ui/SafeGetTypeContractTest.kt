@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** A ghost content Uri restored after process death (#531) resolves to an unknown type instead of crashing. */
 class SafeGetTypeContractTest {
+    /** A resolver result or failure becomes a MIME type, or an empty string when none can be read. */
     @Test
     @Suppress("ThrowsCount") // Each throwing lambda is a resolver failure case, not control flow in the test.
     fun resolverOutcomesCoerceToAMimeOrEmpty() {

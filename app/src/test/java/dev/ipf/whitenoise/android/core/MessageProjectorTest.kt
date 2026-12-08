@@ -51,6 +51,7 @@ class MessageProjectorTest {
         )
     }
 
+    /** Reaction tallies drop retracted reactions and count each sender once, flagging the viewer's own. */
     @Test
     fun reactionTalliesApplyRetractionsAndSelfMatchingPerSender() {
         fun check(

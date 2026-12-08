@@ -26,8 +26,10 @@ class OpenSourceLicensesScreenshotTest : ShotsComposeTest() {
     /** Keep section headers and wrapped rows readable with large RTL text. */
     @Test fun listLargeRtl() = capture("list_large_rtl", largeRtl = true)
 
+    /** Selecting a notice shows its full license text. */
     @Test fun selectedShowsFullText() = capture(null, selected = true)
 
+    /** A load failure shows the failure state in place of the notice list. */
     @Test fun failureShowsFailureState() = capture(null, failed = true)
 
     /** Verify the intended reader state, then compare its existing rendering baseline when [suffix] is set. */

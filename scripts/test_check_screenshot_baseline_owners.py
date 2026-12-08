@@ -152,6 +152,26 @@ class ScreenshotBaselineOwnersTest(unittest.TestCase):
         self.assertIn("unsupported filter 'HistoryBoundaryTest'", err)
         self.assertIn("duplicate filter '*ScreenshotTest'", err)
 
+    def test_literal_golden_without_a_committed_png_fails(self):
+        """A capture whose literal golden path has no PNG fails before any shard records it."""
+        fixture = self.fixture(goldens=('light.png',))
+        status, _, err = fixture.run()
+        self.assertEqual(status, 1)
+        self.assertIn('ChatRowScreenshotTest records chat_row_light.png, which has no committed PNG', err)
+
+    def test_golden_path_derived_from_another_fails(self):
+        """A path built from another golden is invisible to the literal check, so it must be written out."""
+        derived = CAPTURING_SCREENSHOT.replace(
+            '    @Test\n    fun light()',
+            '    @Test\n    fun filtered() =\n'
+            '        composeRule.onRoot().captureRoboImage(path.replace(".png", "_filtered.png"))\n'
+            '\n    @Test\n    fun light()',
+        )
+        fixture = self.fixture(sources={'ChatRowScreenshotTest': derived, 'HistoryBoundaryTest': MIXED_OWNER})
+        status, _, err = fixture.run()
+        self.assertEqual(status, 1)
+        self.assertIn('ChatRowScreenshotTest derives a golden path from another', err)
+
     def test_gradle_arguments_preserve_registry_order(self):
         """The CI step receives one --tests pair per registered owner."""
         status, out, err = self.fixture().run('--gradle-test-args')

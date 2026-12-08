@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentOperationRowPolicyTest {
+    /** An operation that is deleted or invalidated falls back to the ordinary row instead of the dedicated one. */
     @Test
     fun onlyALiveOperationUsesTheDedicatedRow() {
         // projectedDeleted, optimisticallyDeleted, invalidated -> dedicated row

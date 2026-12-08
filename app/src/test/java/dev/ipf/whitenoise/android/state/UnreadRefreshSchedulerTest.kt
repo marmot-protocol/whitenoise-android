@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UnreadRefreshSchedulerTest {
+    /** A burst of schedule calls refreshes each non-blank account once, in first-seen order. */
     @Test
     fun aBurstRefreshesEachNonBlankAccountOnce() =
         runTest {

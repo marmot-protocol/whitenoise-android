@@ -59,6 +59,7 @@ class TtsTransportBarScreenshotTest : ShotsComposeTest() {
         capture("tts_transport_bar_multi_minute_narrow_large_font_rtl")
     }
 
+    /** A paused transport bar offers Play and hides Pause. */
     @Test fun ttsTransportBarPausedOffersPlay() {
         render(paused(), darkTheme = false)
         composeRule.onNodeWithContentDescription(string(R.string.tts_bar_play)).assertExists()
@@ -71,6 +72,7 @@ class TtsTransportBarScreenshotTest : ShotsComposeTest() {
         capture("tts_transport_bar_error_light")
     }
 
+    /** While history is loading the transport bar shows the loading status text. */
     @Test fun ttsTransportBarHistoryLoadingShowsStatus() {
         render(speaking(), darkTheme = false, historyEdge = loadingEdge())
         composeRule.onNodeWithText(string(R.string.tts_bar_history_loading)).assertExists()

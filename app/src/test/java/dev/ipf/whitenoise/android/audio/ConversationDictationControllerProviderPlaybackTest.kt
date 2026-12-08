@@ -445,6 +445,7 @@ class ConversationDictationControllerProviderPlaybackTest : ConversationDictatio
             assertTrue(fixture.controller.state is ConversationDictationState.Idle)
         }
 
+    /** A paste skips remote target validation while a send is refused once the target is definitely removed. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun nonReplyPasteBypassesRemoteValidationWhileSendStillFailsClosed() =

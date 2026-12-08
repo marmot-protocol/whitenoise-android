@@ -177,6 +177,7 @@ internal class DiskByteCacheTest : DiskByteCacheTestBase() {
         assertEquals(1, cache.size())
     }
 
+    /** A tampered or truncated entry reads as a miss and is evicted from disk so it cannot poison later reads. */
     @Test
     fun corruptPayloadIsRejectedAndPoisonedEntryIsEvicted() {
         listOf<Pair<String, (ByteArray) -> ByteArray>>(
@@ -587,6 +588,7 @@ internal class DiskByteCacheTest : DiskByteCacheTestBase() {
         assertTrue(constrained.contains("large"))
     }
 
+    /** A write scheduled before a cache wipe is dropped, while one scheduled after the wipe persists. */
     @Test
     fun putHonoursOnlyTheGenerationCurrentAtClear() {
         val cache = DiskByteCache(dir, keyProvider = keyProvider, maxBytes = 1024)

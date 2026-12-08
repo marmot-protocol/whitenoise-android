@@ -27,6 +27,7 @@ class MentionComposerTest {
         )
     private val candidates = listOf(alice, bob)
 
+    /** The mention picker opens only for an at-sign that starts a word right before the caret. */
     @Test
     fun activeMentionQueryOpensOnlyForAWordStartAtBeforeTheCaret() {
         assertEquals(MentionComposer.ActiveQuery(start = 4, query = ""), MentionComposer.activeMentionQuery("hey @", 5))
@@ -45,6 +46,7 @@ class MentionComposerTest {
         ).forEach { (label, input) -> assertNull(label, MentionComposer.activeMentionQuery(input.first, input.second)) }
     }
 
+    /** Mention filtering matches the name, the nip05 local part and the npub body, keeping input order. */
     @Test
     fun filterMatchesNameNip05LocalPartAndNpubBodyInInputOrder() {
         assertEquals(candidates, MentionComposer.filter("", candidates))
@@ -173,6 +175,7 @@ class MentionComposerTest {
         assertEquals("hey ".length, result.selection)
     }
 
+    /** A chip is removed whole only by a single Backspace at its edge, and any other edit passes through. */
     @Test
     fun wholeChipBackspaceIgnoresEditsThatAreNotASingleBackspaceAtAChipEdge() {
         val afterChip = "@$aliceNpub world"
@@ -294,6 +297,7 @@ class MentionComposerTest {
         assertEquals("hi ".length, result.selection)
     }
 
+    /** Chip repair leaves a clean deletion of the whole chip, plain text edits and insertions untouched. */
     @Test
     fun repairLeavesCleanDeletionsAndInsertionsAlone() {
         val chip = "@$aliceNpub"

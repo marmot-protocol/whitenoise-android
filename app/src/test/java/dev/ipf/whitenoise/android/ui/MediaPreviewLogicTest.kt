@@ -44,6 +44,7 @@ class MediaPreviewLogicTest {
         assertEquals(2, after.size)
     }
 
+    /** After a removal the preview cursor lands on a valid neighbour or resets when the list empties. */
     @Test fun removalKeepsThePreviewCursorOnAValidNeighbour() {
         // removed, current, remaining -> expected
         val cases =

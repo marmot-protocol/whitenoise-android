@@ -116,6 +116,19 @@ class AgentSetupPromptStringsTest {
         }
     }
 
+    /** The prompt's guide address is the raw text of the guide people read, on the same branch and path. */
+    @Test
+    fun rawGuideIsTheRawFormOfTheReadableGuide() {
+        val readable =
+            Regex("""https://github\.com/([^/]+/[^/]+)/blob/(.+)""").matchEntire(WhiteNoiseUrls.AGENT_SETUP_GUIDE)
+        checkNotNull(readable) { "unexpected guide URL ${WhiteNoiseUrls.AGENT_SETUP_GUIDE}" }
+        val (repo, branchAndPath) = readable.destructured
+        assertEquals(
+            "https://raw.githubusercontent.com/$repo/$branchAndPath",
+            WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW,
+        )
+    }
+
     private fun String.occurrences(needle: String): Int = windowed(needle.length).count { it == needle }
 
     private companion object {

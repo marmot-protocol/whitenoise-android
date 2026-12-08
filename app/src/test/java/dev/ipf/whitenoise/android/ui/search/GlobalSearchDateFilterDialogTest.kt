@@ -38,6 +38,7 @@ class GlobalSearchDateFilterDialogTest {
     val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
+    /** The date filter dialog lists every preset and marks the selected one for accessibility. */
     @Test fun dialogShowsEveryRequestedPresetChoiceAndExposesSelectedStateForAccessibility() {
         render(selection = GlobalSearchDateFilterSelection.Today)
         listOf(
