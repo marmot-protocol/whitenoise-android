@@ -227,7 +227,7 @@ class ConversationUpdateCostDeviceTest {
         inject(down, down, MotionEvent.ACTION_DOWN, x, fromY)
         val steps = SWIPE_MS / SWIPE_STEP_MS
         for (step in 1..steps) {
-            val y = fromY + (toY - fromY) * step / steps
+            val y = (fromY + (toY - fromY) * step / steps).toInt()
             val due = down + step * SWIPE_STEP_MS
             SystemClock.sleep((due - SystemClock.uptimeMillis()).coerceAtLeast(0))
             inject(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, x, y)
