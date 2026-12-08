@@ -217,6 +217,7 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnimatedAlertDialog.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListContinuityAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListAvatarFirstFrameDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderFadeFrameProbe.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderArrival.kt'
