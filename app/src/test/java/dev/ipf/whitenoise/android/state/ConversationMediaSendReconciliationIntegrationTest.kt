@@ -858,11 +858,11 @@ class ConversationAttachmentRetryRecoveryTest {
                     release.await(5, TimeUnit.SECONDS)
                 }
                 val overtaken = async { controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0) }
-                withContext(Dispatchers.IO) { answering.await(5, TimeUnit.SECONDS) }
-                controller.retryAttachmentTransfer(CONFIRMED_MESSAGE_ID, 0, onAccepted = {}, onFailure = {})
+                assertTrue(withContext(Dispatchers.IO) { answering.await(5, TimeUnit.SECONDS) })
+                check(controller.retryAttachmentTransfer(CONFIRMED_MESSAGE_ID, 0, onAccepted = {}, onFailure = {}))
                 release.countDown()
-
                 assertNull("the overtaken read is dropped", overtaken.await())
+                state.attachmentUserActions.pendingRetries.first { it.isEmpty() }
                 val beforeNext = reads.get()
                 controller.attachmentNativeState(CONFIRMED_MESSAGE_ID, 0)
                 assertEquals("the next read asks MDK again", beforeNext + 1, reads.get())
