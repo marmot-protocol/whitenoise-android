@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedDocumentRead
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
@@ -29,7 +30,12 @@ internal fun WhiteNoiseAppState.newRetainedConversationStates(
         isProtected = inFlight::hasUploads,
         activeConversationKey = activeConversationKey,
         closeStagedUploadSource = ::closeStagedUploadSourceOffMain,
-        uploadLimits = RetainedUploadLimits(isInFlight = inFlight::tracks, spiller = stagedFileUploadSpiller()),
+        uploadLimits =
+            RetainedUploadLimits(
+                isInFlight = inFlight::tracks,
+                spiller = stagedFileUploadSpiller(),
+                checksMainThread = BuildConfig.DEBUG,
+            ),
     )
 
 /**

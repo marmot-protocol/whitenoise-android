@@ -12,6 +12,12 @@ import java.util.WeakHashMap
  */
 internal const val RETAINED_UPLOADS_PROCESS_MAX_BYTES: Long = 2L * ConversationController.MEDIA_RETAINED_MAX_BYTES
 
+/**
+ * Ceiling on the private files spills keep on disk: four process caps. Repeated failures cannot stack snapshots
+ * without limit; past it, an overflowing send is evicted as the per-conversation cap did before.
+ */
+internal const val RETAINED_UPLOADS_SPILLED_MAX_BYTES: Long = 4L * RETAINED_UPLOADS_PROCESS_MAX_BYTES
+
 /** Moves a retained send's in-memory items into private staged files. */
 internal fun interface RetainedUploadSpiller {
     /**
@@ -26,13 +32,16 @@ internal fun interface RetainedUploadSpiller {
 
 /**
  * The caps on retained in-memory upload bytes and what may release them. [isInFlight] names upload slots a
- * queued or running job owns; without a [spiller], uploads over a cap are evicted as before.
+ * queued or running job owns; without a [spiller], uploads over a cap are evicted as before. [spilledMaxBytes]
+ * bounds the files spills keep, and [checksMainThread] trips when the budget runs off Main.
  */
 internal class RetainedUploadLimits(
     val processMaxBytes: Long = RETAINED_UPLOADS_PROCESS_MAX_BYTES,
     val conversationMaxBytes: Long = ConversationController.MEDIA_RETAINED_MAX_BYTES,
     val isInFlight: (conversationKey: String, uploadKey: String) -> Boolean = { _, _ -> false },
     val spiller: RetainedUploadSpiller? = null,
+    val spilledMaxBytes: Long = RETAINED_UPLOADS_SPILLED_MAX_BYTES,
+    val checksMainThread: Boolean = false,
 )
 
 /** One retained conversation's upload queue, as [RetainedUploadBudget] reads it. */
@@ -48,8 +57,9 @@ internal val RetainedMediaUpload.inMemoryByteCount: Long
 /**
  * Keeps retained in-memory upload bytes within the per-conversation cap and, across every retained conversation,
  * within the process cap. Over a cap, the least recently used sends, oldest conversation first, move into private
- * staged files so their Retry still has every byte. A send that cannot move, or whose move failed, is evicted, as
- * the per-conversation cap did before, which also ends any intake resources it holds. An upload a job owns and a
+ * staged files so their Retry still has every byte. A send that cannot move, whose move failed, or whose files
+ * would take spilled snapshots past their disk ceiling is evicted, as the per-conversation cap did before, which
+ * also ends any intake resources it holds. An upload a job owns and a
  * send MDK has accepted are never touched. [owners] lists conversations least recently used first. Main only.
  */
 internal class RetainedUploadBudget(
@@ -60,11 +70,18 @@ internal class RetainedUploadBudget(
     // Sends whose bytes are being written out count as released, so one overflow starts one spill per send.
     private val spilling = mutableSetOf<RetainedMediaUpload>()
     private val unspillable = Collections.newSetFromMap(WeakHashMap<RetainedMediaUpload, Boolean>())
+
+    // Snapshots this budget wrote; a send that leaves the queues closes its own, so only live ones are counted.
+    private val spilledSources = Collections.newSetFromMap(WeakHashMap<StagedUploadSource, Boolean>())
+
+    // Disk the files of further spills may still take in the current pass.
+    private var spillRoom = 0L
     private var enforcing = false
     private var rerun = false
 
     /** Brings every cap back within bounds; [added], a (conversation, upload) slot just queued, is left alone. */
     fun enforce(added: Pair<String, String>? = null) {
+        assertMainThread(limits.checksMainThread) { "RetainedUploadBudget.enforce" }
         if (enforcing) {
             rerun = true
             return
@@ -74,6 +91,7 @@ internal class RetainedUploadBudget(
             do {
                 rerun = false
                 val all = owners()
+                spillRoom = limits.spilledMaxBytes - spilledBytes(all)
                 all.forEach { owner -> reduce(listOf(owner), limits.conversationMaxBytes, added) }
                 reduce(all, limits.processMaxBytes, added)
             } while (rerun)
@@ -96,10 +114,26 @@ internal class RetainedUploadBudget(
         val (toSpill, toEvict) = releasable.partition { isSpillable(it.upload) }
         for (candidate in toSpill + toEvict) {
             if (excess <= 0L) break
-            excess -= candidate.upload.inMemoryByteCount
-            if (candidate in toSpill) startSpill(candidate) else candidate.owner.uploads.remove(candidate.key)
+            val bytes = candidate.upload.inMemoryByteCount
+            excess -= bytes
+            // A spill that would take the snapshots past their disk ceiling evicts the send instead.
+            if (candidate in toSpill && bytes <= spillRoom) {
+                spillRoom -= bytes
+                startSpill(candidate)
+            } else {
+                candidate.owner.uploads.remove(candidate.key)
+            }
         }
     }
+
+    /** Disk held by snapshots this budget wrote that a retained send still uses, plus spills still writing. */
+    private fun spilledBytes(owners: List<RetainedUploadOwner>): Long =
+        spilling.sumOf { it.inMemoryByteCount } +
+            owners.sumOf { owner ->
+                owner.uploads.entriesSnapshot().sumOf { (_, upload) ->
+                    upload.attachments.sumOf { it.sourceFile?.takeIf(spilledSources::contains)?.byteCount ?: 0L }
+                }
+            }
 
     /**
      * Whether nothing else uses this send's bytes right now: no upload job and no MDK acceptance. An intake hold
@@ -147,7 +181,12 @@ internal class RetainedUploadBudget(
                 held.owner.uploads.recount(held.key) { current ->
                     current === held.upload && current.adoptSpilledAttachments(from, spilled)
                 }
-        if (adopted) return
+        if (adopted) {
+            spilled.orEmpty().mapNotNull { it.sourceFile }.filterTo(spilledSources) { source ->
+                from.none { it.sourceFile === source }
+            }
+            return
+        }
         spilled.orEmpty().forEach { attachment ->
             val source = attachment.sourceFile
             if (source != null && from.none { it.sourceFile === source }) closeStaged(source)

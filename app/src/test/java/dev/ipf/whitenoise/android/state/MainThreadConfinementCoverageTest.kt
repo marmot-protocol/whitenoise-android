@@ -294,6 +294,22 @@ class MainThreadConfinementCoverageTest {
         assertTrue("the decode must run inside that switch", helper.indexOf("Thumbhash.decodeToBitmap") > offMain)
     }
 
+    /** The retained-upload budget walks every conversation's upload queue, so debug builds trip when it leaves Main. */
+    @Test
+    fun retainedUploadBudgetAssertsMainBeforeTouchingAnyQueue() {
+        val budget = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/RetainedUploadBudget.kt")
+        assertGuardPrecedesMutation(budget.functionSection("enforce"), "RetainedUploadBudget.enforce", "owners()")
+        assertTrue(
+            "the guard follows the limits' switch",
+            "assertMainThread(limits.checksMainThread)" in budget.functionSection("enforce"),
+        )
+        val factory =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/RetainedUploadSpill.kt")
+                .substringAfter("fun WhiteNoiseAppState.newRetainedConversationStates(")
+                .substringBefore("\n/**")
+        assertTrue("the app's budget checks in debug builds", "checksMainThread = BuildConfig.DEBUG" in factory)
+    }
+
     /** Reader functions in [source] that take a lock or read the preferences instead of the committed snapshot. */
     private fun readersTouchingWriterState(
         source: String,

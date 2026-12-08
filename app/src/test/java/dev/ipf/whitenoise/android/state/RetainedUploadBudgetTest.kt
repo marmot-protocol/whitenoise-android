@@ -200,6 +200,26 @@ class RetainedUploadBudgetTest {
     }
 
     @Test
+    fun repeatedFailuresInOneChatKeepTheirSpilledFilesWithinTheDiskCeiling() {
+        val states = states(immediate, spilledMaxBytes = 80)
+        val sends = (1..5).map { "send$it" }
+        sends.forEachIndexed { index, send -> states.put("a", send, upload(payload(40, index))) }
+
+        val retained = states.retainedMediaUploads(ACCOUNT, "a").entriesSnapshot().toMap()
+        assertEquals("the two oldest sends spill until the files reach the ceiling", 2, spillRequests)
+        assertEquals(2, directory().listFiles().orEmpty().size)
+        assertEquals(listOf(0L, 0L), listOf("send1", "send2").map { checkNotNull(retained[it]).inMemoryByteCount })
+        assertEquals("past the ceiling, overflow is evicted as before", setOf("send1", "send2", "send5"), retained.keys)
+        assertEquals(40L, checkNotNull(retained["send5"]).inMemoryByteCount)
+
+        states.retainedMediaUploads(ACCOUNT, "a").remove("send1")
+        states.put("a", "send6", upload(payload(40, 6)))
+
+        assertEquals("a released snapshot makes room for the next spill", 3, spillRequests)
+        assertEquals(2, directory().listFiles().orEmpty().size)
+    }
+
+    @Test
     fun aRefusedSpillLetsAnotherSendMakeUpTheBytes() {
         val states = states(held)
         states.put("a", "send", upload(payload(40, 1)))
@@ -393,23 +413,26 @@ class RetainedUploadBudgetTest {
         return spilled.mapNotNull { it.sourceFile }
     }
 
-    private fun states(spiller: RetainedUploadSpiller?) =
-        RetainedConversationStates(
-            maxRetained = maxRetained,
-            isProtected = { false },
-            activeConversationKey = { null },
-            closeStagedUploadSource = { source ->
-                closed += source
-                source.close()
-            },
-            uploadLimits =
-                RetainedUploadLimits(
-                    processMaxBytes = PROCESS_MAX,
-                    conversationMaxBytes = CONVERSATION_MAX,
-                    isInFlight = { conversation, upload -> (conversation to upload) in inFlight },
-                    spiller = spiller,
-                ),
-        )
+    private fun states(
+        spiller: RetainedUploadSpiller?,
+        spilledMaxBytes: Long = RETAINED_UPLOADS_SPILLED_MAX_BYTES,
+    ) = RetainedConversationStates(
+        maxRetained = maxRetained,
+        isProtected = { false },
+        activeConversationKey = { null },
+        closeStagedUploadSource = { source ->
+            closed += source
+            source.close()
+        },
+        uploadLimits =
+            RetainedUploadLimits(
+                processMaxBytes = PROCESS_MAX,
+                conversationMaxBytes = CONVERSATION_MAX,
+                isInFlight = { conversation, upload -> (conversation to upload) in inFlight },
+                spiller = spiller,
+                spilledMaxBytes = spilledMaxBytes,
+            ),
+    )
 
     private fun RetainedConversationStates.put(
         conversation: String,
