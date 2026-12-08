@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AgentSessionTitleMode
@@ -20,8 +22,8 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 
 /**
- * The rows of a chat with agents: the agents' activity, and whether the header shows the newest agent session title
- * in place of the chat name. Nothing is added to a chat without agent activity.
+ * The agent rows of chat details: the agents' activity, and whether the header shows the newest agent session title
+ * in place of the chat name. Both rows appear wherever chat details offer agent activity.
  */
 internal fun SettingsGroupScope.agentChatRows(
     appState: WhiteNoiseAppState,
@@ -53,6 +55,7 @@ internal fun SettingsGroupScope.agentChatRows(
                 selected = mode,
                 label = label,
                 onDismiss = { open = false },
+                modifier = Modifier.testTag(AGENT_SESSION_TITLE_DIALOG_TAG),
                 onSelect = {
                     open = false
                     preferences.updateMode(account, group, it)
@@ -77,3 +80,5 @@ private fun agentSessionTitleModeLabel(showByDefault: Boolean): (AgentSessionTit
         }
     }
 }
+
+internal const val AGENT_SESSION_TITLE_DIALOG_TAG = "chat_info.agent_session_title.dialog"

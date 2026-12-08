@@ -30,3 +30,18 @@ name: groups-details-return
 - back
 - runFlow: ../fixtures/assert-fixture-conversation.yaml
 - assertNotVisible: "No agent activity in this part of the chat"
+- tapOn: "Maestro group"
+- assertVisible:
+    id: "chat_info.list"
+- scrollUntilVisible:
+    element:
+      text: "Session title as chat name"
+    direction: DOWN
+- tapOn: "Session title as chat name"
+- assertVisible:
+    id: "chat_info.agent_session_title.dialog"
+- back
+- assertNotVisible:
+    id: "chat_info.agent_session_title.dialog"
+- back
+- runFlow: ../fixtures/assert-fixture-conversation.yaml
