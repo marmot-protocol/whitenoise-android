@@ -209,10 +209,14 @@ use a PR preview to test branch code. Its
 summary shows the APK's size by component (each native library and dex file,
 `resources.arsc`, `res/`, `assets/`, `META-INF/` and ZIP overhead), and the same
 report is kept as an `apk-size-staging-*` artifact. The production build workflow
-records an `apk-size-production-*` report the same way. Both steps are observational;
-run `.github/scripts/apk-size-report.py <apk> --flavor <name>` for a local APK. It
-uses the checksum-verified MarmotKit artifact pinned by the repository. The
-`android-staging-signing` environment holds the staging signer secrets:
+records an `apk-size-production-*` report the same way. These reports are observational;
+separate [APK size budgets](docs/apk-size-budgets.md) block oversized or invalid signed
+arm64 APKs before upload. Run
+`python3 .github/scripts/check-apk-size-budget.py <apk> --flavor <staging|production>`
+to check an existing APK, or `.github/scripts/apk-size-report.py <apk> --flavor <name>`
+to inspect its components. Builds use the checksum-verified MarmotKit artifact pinned
+by the repository. The `android-staging-signing` environment holds the staging signer
+secrets:
 
 - `WHITENOISE_STAGING_KEYSTORE_BASE64`
 - `WHITENOISE_STAGING_KEYSTORE_PASSWORD`

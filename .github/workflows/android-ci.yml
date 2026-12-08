@@ -391,6 +391,7 @@ jobs:
           ./scripts/release_test.sh
           .github/scripts/test-staging-apk-transport.sh
           python3 .github/scripts/test-apk-size-report.py
+          python3 .github/scripts/test-apk-size-budget.py
 
       - name: Test production release safety gates
         run: >-

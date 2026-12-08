@@ -20,6 +20,11 @@ check is insufficient. Retain the run link and source SHA alongside the release
 manifest. **Android GitHub Release (Tag Promotion)** enforces a passing
 reproduction run automatically before publishing a `v*` GitHub Release.
 
+Signed arm64 direct APKs must also pass the measured
+[APK size budgets](apk-size-budgets.md) before staging artifact upload or production
+bundle preparation. Component reports remain observational; the budget check is
+mandatory. Budget changes need a measured baseline and a documented allowance.
+
 ## Distribution boundaries
 
 | Workflow | Trigger & Effect | Approval boundary |
