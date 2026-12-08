@@ -21,12 +21,10 @@ import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
 import dev.ipf.whitenoise.android.notifications.resolvePinnedConversationPicture
 import dev.ipf.whitenoise.android.share.MAX_SHARE_SHORTCUTS
 import dev.ipf.whitenoise.android.share.ShareShortcutPublisher
-import dev.ipf.whitenoise.android.share.UNCHANGED_INPUT_WINDOW_MILLIS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -103,36 +101,29 @@ internal class AppLauncherShortcuts(
         shareShortcutPublishJob?.cancel()
         shareShortcutPublishJob =
             host.mutationsScope.launch {
-                // A pass inside the unchanged-input window skips what only Android changed, as a dismissed card or a
-                // launcher pin, so one more pass runs once it lapses unless a newer request replaces this one first.
-                repeat(2) { pass ->
-                    if (pass > 0) delay(UNCHANGED_INPUT_WINDOW_MILLIS + RECHECK_MARGIN_MILLIS)
-                    runCatchingCancellable {
-                        withContext(Dispatchers.IO) {
-                            shareShortcutPublisher.publishWithEmojiLabels(
-                                accountRef,
-                                chats,
-                                {
-                                    val ownsRuntime =
-                                        isActive &&
-                                            host.activeAccountRef == accountRef &&
-                                            host.runtimeGeneration == runtime
-                                    val ownsPublication =
-                                        PinnedConversationTokens.isPublicationCurrent(publicationGeneration)
-                                    ownsRuntime && ownsPublication
-                                },
-                            ) { item -> shareTitles[item.group.groupIdHex].orEmpty() }
-                        }
-                        refreshPinnedConversationPresentation(
+                runCatchingCancellable {
+                    withContext(Dispatchers.IO) {
+                        shareShortcutPublisher.publishWithEmojiLabels(
                             accountRef,
-                            runtime,
-                            publicationGeneration,
-                            presentationRevision,
                             chats,
-                            titleCopy,
-                        )
-                    }.onFailure { failure -> appStateDebug(failure) { "share shortcut publication failed" } }
-                }
+                            {
+                                val ownsRuntime =
+                                    isActive && host.activeAccountRef == accountRef && host.runtimeGeneration == runtime
+                                val ownsPublication =
+                                    PinnedConversationTokens.isPublicationCurrent(publicationGeneration)
+                                ownsRuntime && ownsPublication
+                            },
+                        ) { item -> shareTitles[item.group.groupIdHex].orEmpty() }
+                    }
+                    refreshPinnedConversationPresentation(
+                        accountRef,
+                        runtime,
+                        publicationGeneration,
+                        presentationRevision,
+                        chats,
+                        titleCopy,
+                    )
+                }.onFailure { failure -> appStateDebug(failure) { "share shortcut publication failed" } }
             }
     }
 
@@ -293,6 +284,3 @@ internal class AppLauncherShortcuts(
         }
     }
 }
-
-/** Past the unchanged-input window, so the recheck pass always reads Android again. */
-private const val RECHECK_MARGIN_MILLIS = 1_000L

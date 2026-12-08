@@ -40,7 +40,7 @@ import dev.ipf.whitenoise.android.state.readyStoredAvatarBitmap
 
 internal const val MAX_SHARE_SHORTCUTS = 8
 private const val SHARE_SHORTCUT_SHORT_LABEL_MAX = 24
-internal const val UNCHANGED_INPUT_WINDOW_MILLIS = 30_000L
+private const val UNCHANGED_INPUT_WINDOW_MILLIS = 30_000L
 
 data class ShareShortcutTarget(
     val accountRef: String,

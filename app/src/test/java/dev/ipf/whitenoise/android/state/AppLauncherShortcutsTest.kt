@@ -13,7 +13,6 @@ import dev.ipf.whitenoise.android.notifications.PinnedConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
-import dev.ipf.whitenoise.android.share.UNCHANGED_INPUT_WINDOW_MILLIS
 import dev.ipf.whitenoise.android.share.chat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runTest
@@ -29,11 +28,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowShortcutManager
-import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
-import java.time.Duration
 import java.util.Collections
-import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -117,29 +113,6 @@ class AppLauncherShortcutsTest {
 
             assertFalse(OLDER_GROUP in host.pictureRequests)
             assertTrue(GROUP in host.pictureRequests)
-            assertEquals(listOf(conversationShortcutId(ACCOUNT, GROUP)), dynamicShortcutIds())
-        }
-
-    /**
-     * A shortcut Android drops after a publication is restored by the recheck pass once the unchanged-input window
-     * lapses, even when no newer chat-list change ever asks for another publication.
-     */
-    @Test
-    fun recheckPassRestoresAShortcutAndroidDroppedWhileIdle() =
-        runTest {
-            host.mutationsScope = this
-            shortcuts.publishShareShortcuts(listOf(chat(GROUP, pending = false)))
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (dynamicShortcutIds().isEmpty() && System.nanoTime() < deadline) {
-                Thread.sleep(5)
-                testScheduler.runCurrent()
-            }
-            assertEquals("the first pass published", 1, dynamicShortcutIds().size)
-
-            ShortcutManagerCompat.removeAllDynamicShortcuts(context)
-            ShadowSystemClock.advanceBy(Duration.ofMillis(UNCHANGED_INPUT_WINDOW_MILLIS + 1_000))
-            shortcuts.shareShortcutPublishJob?.join()
-
             assertEquals(listOf(conversationShortcutId(ACCOUNT, GROUP)), dynamicShortcutIds())
         }
 

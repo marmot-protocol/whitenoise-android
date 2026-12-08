@@ -222,7 +222,7 @@ class MainThreadConfinementCoverageTest {
         assertTrue("refresh must hop to IO", hop.containsMatchIn(source))
         assertFalse("refresh must not run on Main", "Dispatchers.Main" in refresh)
         val draw = source.functionBody("draw")
-        val skip = draw.indexOf("shown[id] == content")
+        val skip = draw.indexOf("shown[id] == drawn")
         assertTrue("draw must skip identical content", skip in 0 until draw.indexOf("updateAppWidget"))
     }
 
