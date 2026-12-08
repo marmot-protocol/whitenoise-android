@@ -230,21 +230,6 @@ internal object ConversationWidgets {
         val rows: List<ConversationWidgetRow>,
     )
 
-    /**
-     * True when [choice]'s account is still listed and the app is unlocked. A choice whose account left is forgotten
-     * only while it is still the saved one, so a read that finished late never erases a newer choice.
-     */
-    private suspend fun canRefresh(
-        id: Int,
-        choice: ConversationWidgetChoice,
-        refresh: WidgetRefresh,
-    ): Boolean {
-        val available = choice.account in refresh.accounts
-        val unlocked = widgetUnlocked(refresh.state, refresh.keyguard)
-        if (unlocked && !available) refresh.store.forget(id, choice)
-        return available && unlocked
-    }
-
     /** Rereads the saved choice off Main, then checks on Main that nothing newer owns widget [id]. */
     private suspend fun refreshCurrent(
         id: Int,
@@ -265,21 +250,6 @@ internal object ConversationWidgets {
         return sameRuntime && sameAccounts
     }
 
-    private suspend fun readWidgetRows(
-        state: WhiteNoiseAppState,
-        choice: ConversationWidgetChoice,
-        accounts: Set<String>,
-    ): List<ConversationWidgetRow>? =
-        try {
-            withTimeout(WIDGET_READ_TIMEOUT_MS) { loadRows(state, choice, accounts) }
-        } catch (_: TimeoutCancellationException) {
-            null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
-
     @VisibleForTesting
     internal data class WidgetRefresh(
         val manager: AppWidgetManager,
@@ -290,24 +260,54 @@ internal object ConversationWidgets {
         val epoch: Long,
         val generation: Int,
     )
-
-    private suspend fun loadRows(
-        state: WhiteNoiseAppState,
-        choice: ConversationWidgetChoice,
-        accounts: Set<String>,
-    ): List<ConversationWidgetRow> =
-        widgetAccountRows(choice, accounts) { account ->
-            var handle: ChatListWindowSubscription? = null
-            try {
-                state.marmotIo {
-                    handle = openChatListWindow(account, ChatListViewFfi.CHATS, WIDGET_NATIVE_PAGE_SIZE)
-                    widgetWindowRows(account, choice.unreadOnly, FfiChatListWindowHandle(checkNotNull(handle)))
-                }
-            } finally {
-                withContext(NonCancellable + Dispatchers.IO) { handle?.close() }
-            }
-        }
 }
+
+/**
+ * True when [choice]'s account is still listed and the app is unlocked. A choice whose account left is forgotten
+ * only while it is still the saved one, so a read that finished late never erases a newer choice.
+ */
+private suspend fun canRefresh(
+    id: Int,
+    choice: ConversationWidgetChoice,
+    refresh: ConversationWidgets.WidgetRefresh,
+): Boolean {
+    val available = choice.account in refresh.accounts
+    val unlocked = widgetUnlocked(refresh.state, refresh.keyguard)
+    if (unlocked && !available) refresh.store.forget(id, choice)
+    return available && unlocked
+}
+
+private suspend fun readWidgetRows(
+    state: WhiteNoiseAppState,
+    choice: ConversationWidgetChoice,
+    accounts: Set<String>,
+): List<ConversationWidgetRow>? =
+    try {
+        withTimeout(WIDGET_READ_TIMEOUT_MS) { loadRows(state, choice, accounts) }
+    } catch (_: TimeoutCancellationException) {
+        null
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
+private suspend fun loadRows(
+    state: WhiteNoiseAppState,
+    choice: ConversationWidgetChoice,
+    accounts: Set<String>,
+): List<ConversationWidgetRow> =
+    widgetAccountRows(choice, accounts) { account ->
+        var handle: ChatListWindowSubscription? = null
+        try {
+            state.marmotIo {
+                handle = openChatListWindow(account, ChatListViewFfi.CHATS, WIDGET_NATIVE_PAGE_SIZE)
+                widgetWindowRows(account, choice.unreadOnly, FfiChatListWindowHandle(checkNotNull(handle)))
+            }
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { handle?.close() }
+        }
+    }
 
 /** The ids of every conversation widget on the launcher, a Binder call that any thread may make. */
 internal fun placedWidgetIds(context: Context): IntArray =

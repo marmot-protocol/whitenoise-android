@@ -41,6 +41,11 @@ internal object InFlightConversationShortcuts {
     private val published = HashMap<String, Publication>()
     private val identityLost = HashSet<String>()
 
+    /** Advances on every hold, release and kept-publication change, so a Direct Share refresh can tell one happened. */
+    @Volatile
+    var revision = 0L
+        private set
+
     /**
      * Adds one hold on [shortcutId] for a pending post, keeping [publishedShortcut] when the presenter has just
      * published it, or else the copy kept from its last publication. [retainedShortcut] is its share-ineligible twin
@@ -55,6 +60,7 @@ internal object InFlightConversationShortcuts {
     ) {
         synchronized(UserEventNotificationGroup.mutationLock) {
             holds[shortcutId] = Hold((holds[shortcutId]?.count ?: 0) + 1, nowMs)
+            revision++
             publishedShortcut?.let { published[shortcutId] = Publication(it, retainedShortcut ?: it) }
         }
     }
@@ -63,6 +69,7 @@ internal object InFlightConversationShortcuts {
     fun release(shortcutId: String) {
         synchronized(UserEventNotificationGroup.mutationLock) {
             val held = holds[shortcutId] ?: return
+            revision++
             if (held.count <= 1) {
                 holds.remove(shortcutId)
             } else {
@@ -101,12 +108,16 @@ internal object InFlightConversationShortcuts {
     ) {
         synchronized(UserEventNotificationGroup.mutationLock) {
             published[shortcutId] = Publication(shortcut, retained, pictured)
+            revision++
         }
     }
 
     /** Forgets the kept publication of [shortcutId], when the presenter forgets or replaces its snapshot. */
     fun forgetPublished(shortcutId: String) {
-        synchronized(UserEventNotificationGroup.mutationLock) { published.remove(shortcutId) }
+        synchronized(UserEventNotificationGroup.mutationLock) {
+            published.remove(shortcutId)
+            revision++
+        }
     }
 
     /**
@@ -116,6 +127,7 @@ internal object InFlightConversationShortcuts {
     fun forgetAllPublished() {
         synchronized(UserEventNotificationGroup.mutationLock) {
             published.clear()
+            revision++
             ConversationShortcutWrites.forgetPublications()
         }
     }

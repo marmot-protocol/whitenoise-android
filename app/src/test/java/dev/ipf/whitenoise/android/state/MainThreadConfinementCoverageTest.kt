@@ -217,7 +217,9 @@ class MainThreadConfinementCoverageTest {
     fun widgetRefreshBinderCallsStayOffMainAndSkipUnchangedContent() {
         val source = widgetSource("ConversationWidgets.kt")
         val refresh = source.functionBody("refresh")
-        assertTrue("refresh must hop to IO", "withContext(Dispatchers.IO)" in refresh)
+        // The hop is the expression body, so it sits between the parameter list and the extracted block.
+        val hop = Regex("""suspend fun refresh\([^{]*?\)\s*=\s*withContext\(Dispatchers\.IO\) \{""")
+        assertTrue("refresh must hop to IO", hop.containsMatchIn(source))
         assertFalse("refresh must not run on Main", "Dispatchers.Main" in refresh)
         val draw = source.functionBody("draw")
         val skip = draw.indexOf("shown[id] == content")

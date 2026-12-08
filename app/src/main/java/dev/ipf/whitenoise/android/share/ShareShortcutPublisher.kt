@@ -320,8 +320,8 @@ class ShareShortcutPublisher(
 
     /**
      * The in-memory inputs of the last publication that was verified against Android, and when. An identical input
-     * inside [unchangedInputWindowMillis] returns before any platform read, bitmap render or lock; the window bounds
-     * how long a change only Android can see, as a dismissed card or an evicted shortcut, goes unnoticed.
+     * inside [unchangedInputWindowMillis] returns before any shortcut read, bitmap render or lock; the window bounds
+     * how long a change only Android can see, as an evicted shortcut, goes unnoticed.
      */
     private val inputReceipt = ShortcutPublicationReceipt<ShareInputSignature>(ConversationShortcutWrites::shared)
 
@@ -368,8 +368,8 @@ class ShareShortcutPublisher(
         prepareLabels: (List<String>) -> Unit,
     ) {
         val publicationGeneration = PinnedConversationTokens.captureRequest()
-        if (accountRef.isBlank() || !isCurrent()) return
-        if (!PinnedConversationTokens.isPublicationCurrent(publicationGeneration)) return
+        val stale = accountRef.isBlank() || !isCurrent()
+        if (stale || !PinnedConversationTokens.isPublicationCurrent(publicationGeneration)) return
         val previewToken = NotificationPreviewPreferences.capture(context)
         val chatsByGroup = chats.associateBy { it.group.groupIdHex }
         val candidates =
@@ -378,7 +378,10 @@ class ShareShortcutPublisher(
                 val (changed, bitmap) = avatarOverride(accountRef, item)
                 if (changed) target.copy(avatarBitmap = bitmap, avatarUrl = null, localContactAvatar = true) else target
             }
-        val signature = shareInputSignature(accountRef, previewToken, candidates, chatsByGroup)
+        // The revision is read first, so a change between the two reads makes this signature stale, never wrong.
+        val inFlightRevision = InFlightConversationShortcuts.revision
+        val cards = cardShortcutIds() + InFlightConversationShortcuts.ids()
+        val signature = shareInputSignature(accountRef, previewToken, candidates, chatsByGroup, cards, inFlightRevision)
         if (unchangedInputWindowMillis > 0 && inputReceipt.matches(signature) &&
             elapsedMillis() - inputVerifiedAt in 0 until unchangedInputWindowMillis
         ) {
@@ -417,7 +420,8 @@ class ShareShortcutPublisher(
      * Replaces the dynamic set with [publication] unless this process last published exactly it, Android's dynamic
      * set still holds exactly those ids, and no other path has rewritten a shortcut since. Only a write Android
      * accepts is remembered, so a rate-limited one is retried. The caller holds the publication lock, which
-     * notification posts take to push their shortcuts, so no push can land between the check and the write. Returns whether Android now holds [publication].
+     * notification posts take to push their shortcuts, so no push can land between the check and the write. Returns
+     * whether Android now holds [publication].
      */
     private fun publishUnlessUnchanged(
         publication: List<PicturedShortcut>,

@@ -76,7 +76,9 @@ internal fun rememberChatHistoryImports(
     LaunchedEffect(imports, lifecycle) {
         appState.followEventsWhileStarted(
             lifecycle,
-            matches = { event -> event is MarmotEventFfi.ChatHistoryImportsChanged && event.accountLabel == accountRef },
+            matches = { event ->
+                event is MarmotEventFfi.ChatHistoryImportsChanged && event.accountLabel == accountRef
+            },
         ) { nextEvent ->
             if (nextEvent == null) imports.refresh() else imports.observe(nextEvent)
         }

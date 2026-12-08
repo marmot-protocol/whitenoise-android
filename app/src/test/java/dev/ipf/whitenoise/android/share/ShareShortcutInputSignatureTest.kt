@@ -102,7 +102,7 @@ class ShareShortcutInputSignatureTest {
         publish(chats("g1"))
 
         assertEquals("verified against Android again", 1, existingReads)
-        assertEquals("the platform still holds it, so no write", 0, writes)
+        assertEquals("the foreign write invalidated the publication receipt too, so it is written again", 1, writes)
     }
 
     /** A sign-out or account switch forgets the input too, so the next publication verifies again. */

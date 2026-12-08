@@ -111,8 +111,14 @@ class ConversationWidgetBinderCallsTest {
                     state.runtimeGeneration,
                 )
             fun updates() = calls.count { it.first == "updateAppWidget" }
+            // A redaction supersedes the refresh, so each draw carries the epoch a refresh started now would take.
             fun draw(shown: List<ConversationWidgetRow>) =
-                ConversationWidgets.draw(context, id, ConversationWidgets.ShownWidget(choice, shown), refresh)
+                ConversationWidgets.draw(
+                    context,
+                    id,
+                    ConversationWidgets.ShownWidget(choice, shown),
+                    refresh.copy(epoch = ConversationWidgets.currentEpoch()),
+                )
 
             draw(rows)
             draw(rows.map { it.copy() })
