@@ -1,11 +1,33 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticStatus
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.state.bootstrapRelayCount
+import kotlinx.coroutines.delay
 import java.util.UUID
+
+private const val PERFORMANCE_STATUS_REFRESH_MILLIS = 1_000L
+
+/** Owns the editable status shown by Diagnostics and updates it during a recording. */
+@Composable
+internal fun rememberDiagnosticsPerformanceStatus(): MutableState<PerformanceDiagnosticStatus> {
+    val status = remember { mutableStateOf(PerformanceDiagnostics.status()) }
+    LaunchedEffect(status.value.active) {
+        while (status.value.active) {
+            delay(PERFORMANCE_STATUS_REFRESH_MILLIS)
+            status.value = PerformanceDiagnostics.status()
+        }
+    }
+    return status
+}
 
 internal enum class DiagnosticsSection {
     Actions,
