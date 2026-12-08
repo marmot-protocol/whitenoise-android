@@ -36,26 +36,27 @@ internal class BackgroundAccountWorkerRuntime(
     suspend fun <T> visit(
         skipped: T,
         work: suspend () -> T,
-    ): T =
-        withContext(Dispatchers.IO) {
-            var borrowed: Offer? = null
-            try {
-                val eligible =
-                    MarmotClientRootGate.withLease {
-                        val live = existingRuntime()
-                        if (live != null) {
-                            hasSignedInAccount(live.listAccounts())
-                        } else {
-                            borrowed = offered ?: openIfEligible()?.also { offered = it }
-                            borrowed?.let { it.visits += 1 }
-                            borrowed != null
-                        }
+    ): T {
+        var borrowed: Offer? = null
+        try {
+            val eligible = withContext(Dispatchers.IO) {
+                MarmotClientRootGate.withLease {
+                    val live = existingRuntime()
+                    if (live != null) {
+                        hasSignedInAccount(live.listAccounts())
+                    } else {
+                        borrowed = offered ?: openIfEligible()?.also { offered = it }
+                        borrowed?.let { it.visits += 1 }
+                        borrowed != null
                     }
-                if (eligible) work() else skipped
-            } finally {
-                borrowed?.let { release(it) }
+                }
             }
+            return if (eligible) work() else skipped
+        } finally {
+            // Cancellation at the return from IO can suppress the eligibility result, but the borrowed offer is owned.
+            borrowed?.let { release(it) }
         }
+    }
 
     /** Closes an empty or unreadable client's lease before any other caller can open the root. */
     private suspend fun openIfEligible(): Offer? {
@@ -71,7 +72,7 @@ internal class BackgroundAccountWorkerRuntime(
 
     /** Releases only this visit's share of its offer. Bootstrap owns the client once it takes the offer. */
     private suspend fun release(offer: Offer) =
-        withContext(NonCancellable) {
+        withContext(Dispatchers.IO + NonCancellable) {
             MarmotClientRootGate.withLease {
                 offer.visits -= 1
                 if (offered === offer && offer.visits == 0) {
