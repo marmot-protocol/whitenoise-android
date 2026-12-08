@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.theme.Radii
 
 internal const val VIDEO_VIEWER_FAILURE_TAG = "conversation.media.viewer.video.failure"
 
@@ -37,7 +38,7 @@ internal fun VideoViewerPlaybackFailure(
     Column(
         modifier
             .padding(24.dp)
-            .background(Color.Black.copy(alpha = FAILURE_BACKDROP_ALPHA), RoundedCornerShape(16.dp))
+            .background(Color.Black.copy(alpha = FAILURE_BACKDROP_ALPHA), RoundedCornerShape(Radii.lg))
             .padding(horizontal = 24.dp, vertical = 16.dp)
             .testTag(VIDEO_VIEWER_FAILURE_TAG),
         horizontalAlignment = Alignment.CenterHorizontally,
