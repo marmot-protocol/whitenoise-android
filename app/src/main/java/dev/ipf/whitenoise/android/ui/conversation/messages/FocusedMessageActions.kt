@@ -438,7 +438,11 @@ private fun rememberFocusedMessageLift(source: FocusedMessageSource?): FocusedMe
 
 /** Waits for the real content bounds before starting a lift. */
 @Composable
-internal fun PrepareFocusedLift(lift: FocusedMessageLift, stackVisible: Boolean, hasPreview: Boolean) {
+internal fun PrepareFocusedLift(
+    lift: FocusedMessageLift,
+    stackVisible: Boolean,
+    hasPreview: Boolean,
+) {
     val canPresent = stackVisible && (!hasPreview || lift.target != null)
     LaunchedEffect(lift, canPresent) {
         if (canPresent) lift.present()

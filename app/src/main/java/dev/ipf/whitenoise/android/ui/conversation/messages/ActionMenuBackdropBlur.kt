@@ -71,7 +71,10 @@ internal fun FocusedMessageScaffold(
 
 /** The blur starts with the lifted drawing and ends at the landing frame. */
 @Composable
-internal fun FocusedMessageBackdropLease(lift: FocusedMessageLift, progress: State<Float>) {
+internal fun FocusedMessageBackdropLease(
+    lift: FocusedMessageLift,
+    progress: State<Float>,
+) {
     val backdrop = LocalFocusedMessageBackdrop.current ?: return
     val presence = remember(lift, progress) { derivedStateOf { if (lift.ready) progress.value else 0f } }
     DisposableEffect(backdrop, presence) {

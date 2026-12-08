@@ -68,7 +68,10 @@ internal class FocusedMessageLift(
     }
 
     /** On the last return frame, the host and popup share the landing position again. */
-    fun ownsSource(frame: FocusedLiftFrame, presence: Float): Boolean {
+    fun ownsSource(
+        frame: FocusedLiftFrame,
+        presence: Float,
+    ): Boolean {
         if (exit != null) return presence > 0f
         return frame.previewAlpha < 1f || presence >= 1f
     }

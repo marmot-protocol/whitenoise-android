@@ -72,10 +72,11 @@ internal class FocusedMessageSource(
     }
 
     /** Draw the same natural-sized picture in the host row and at the start of the flight. */
-    fun drawPicture(scope: DrawScope) = with(scope) {
-        val bitmap = mediaPicture
-        if (bitmap != null) drawImage(bitmap) else recording?.let { drawLayer(it) }
-    }
+    fun drawPicture(scope: DrawScope) =
+        with(scope) {
+            val bitmap = mediaPicture
+            if (bitmap != null) drawImage(bitmap) else recording?.let { drawLayer(it) }
+        }
 
     /** Use current, clipped coordinates so a detached or scrolled-out row cannot be a landing target. */
     fun bounds(): FocusedMessageSourceBounds? {
@@ -141,7 +142,9 @@ internal fun rememberFocusedMessageCapture(
     val mediaPass = if (compactMedia) rememberGraphicsLayer() else null
     val mediaLayer = if (hasMedia && source.mediaCaptureComplete) rememberGraphicsLayer() else null
     var mediaReady by remember(mediaLayer) { mutableStateOf(false) }
-    val windowWidth = LocalWindowInfo.current.containerSize.width.takeIf { it > 0 } ?: Int.MAX_VALUE
+    val windowWidth =
+        LocalWindowInfo.current.containerSize.width
+            .takeIf { it > 0 } ?: Int.MAX_VALUE
     val widthLimit =
         with(LocalDensity.current) {
             val columnWidth = minOf(windowWidth, FocusedStackMaximumWidth.roundToPx())
@@ -171,6 +174,9 @@ internal fun rememberFocusedMessageCapture(
 
 /** A source's first natural recording is the only bitmap capture for that menu opening. */
 @Composable
-private fun CaptureNaturalMedia(source: FocusedMessageSource, recording: GraphicsLayer) {
+private fun CaptureNaturalMedia(
+    source: FocusedMessageSource,
+    recording: GraphicsLayer,
+) {
     LaunchedEffect(source, recording) { source.captureMediaPicture() }
 }
