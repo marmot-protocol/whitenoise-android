@@ -123,10 +123,9 @@ internal class NotificationDeliveryController(
     // since turning it on starts an SDK token sync that no later off write cancels. Each sets it on commit.
     internal val uncommittedNativePushEnables = AtomicInteger()
 
-    // Open device-wide delivery-mode changes, a reconciliation's handed-off cutover included. Each opens under
-    // [fcmAutoInitAdmission] and ends under the [unresponsiveAccountWorkers] monitor, never waiting for the native
-    // sync lock. While any is open, a sync or per-account enable leaves Firebase auto-init alone, since the change
-    // may still disable native push, and the last one to end drains the retry.
+    // Open device-wide delivery-mode changes, a reconciliation's handed-off cutover included. Each opens and
+    // ends under the native sync lock. While any is open, a sync or per-account enable leaves Firebase auto-init
+    // alone, since the change may still disable native push, and the last one to end drains the retry.
     internal val activeDeliveryModeTransactions = AtomicInteger()
 
     // Accounts whose worker timed out during the open delivery-mode changes. Every later call to that worker in
