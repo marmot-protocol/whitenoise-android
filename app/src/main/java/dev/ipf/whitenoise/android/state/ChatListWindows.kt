@@ -359,7 +359,9 @@ internal class ChatListWindowSet private constructor(
                 val marker = releaseFailureMarker("CHAT_LIST_WINDOW_OPEN", refused)
                 Log.e("DMChats", "$marker fallback=presented_list")
                 val whole = linkedMapOf(ChatListWindowKey(ChatListViewFfi.CHATS) to fallback(account))
-                return openOrClose(whole) { ChatListWindowSet(whole, initialReplacements(whole)) }
+                return openOrClose(whole) {
+                    ChatListWindowSet(whole, initialReplacements(whole, ioDispatcher), ioDispatcher)
+                }
             } catch (throwable: Throwable) {
                 handles.values.forEach { handle -> runCatching { handle.close() } }
                 throw throwable
