@@ -38,7 +38,8 @@ class FreshSweepCoverageTest {
         // The remembered computation lives in its own file so the screen method stays within its DEX budget.
         assertTrue(
             "timeline changes must re-run the projector",
-            "val selectableMessages =\n        remember(renderedTimeline, selectableMessageProjector)" in selectableBlock,
+            "val selectableMessages =\n        remember(renderedTimeline, selectableMessageProjector)" in
+                selectableBlock,
         )
         assertTrue(
             "remembered projections must run the shared projector",

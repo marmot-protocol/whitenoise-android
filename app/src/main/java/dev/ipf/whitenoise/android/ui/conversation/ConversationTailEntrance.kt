@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
@@ -200,8 +201,16 @@ internal fun rememberConversationTailEntrance(
     }
     entrance.motionEnabled = motionEnabled
     entrance.enteringItemId = (candidate ?: hold.itemId).takeIf { motionEnabled }
+    LocalConversationTailEntranceObserver.current?.let { observer -> SideEffect { observer(entrance) } }
     return entrance
 }
+
+/**
+ * Test hook receiving the screen's entrance. The entrance shift is drawn, so laid-out and semantics bounds omit it;
+ * a host test adds [rowShiftPx] to them to see where a row is painted.
+ */
+internal val LocalConversationTailEntranceObserver =
+    staticCompositionLocalOf<((ConversationTailEntrance) -> Unit)?> { null }
 
 /**
  * Claims the entering row for its send flight during composition, from this small scope of its own, so a flight

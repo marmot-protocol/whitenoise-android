@@ -283,12 +283,18 @@ class ConversationAcceptedSendRouteScreenshotTest {
                     if (motion.presentation(item.presentationId).coversNative) {
                         checkNotNull(settledCopy).bounds
                     } else {
+                        // The entrance shift is drawn, so add it to the laid-out bounds to compare painted rows.
+                        val shift =
+                            checkNotNull(frames.tailEntrance).rowShiftPx(item.presentationId) {
+                                motion.activePresentationId
+                            }
                         composeRule
                             .onNodeWithTag(
                                 messageBubbleColumnTestTag(item.record.messageIdHex),
                                 useUnmergedTree = true,
                             ).fetchSemanticsNode()
                             .boundsInWindow
+                            .translate(0f, shift)
                     }
                 item to bounds
             }
@@ -434,6 +440,7 @@ class ConversationAcceptedSendRouteScreenshotTest {
                 liveTail = true,
                 keyboardClearanceDp = keyboardClearanceDp,
                 onPaintedGeometry = { frames.painted.add(it) },
+                onTailEntrance = { frames.tailEntrance = it },
                 onMotionOwner = { owner ->
                     frames.motionOwner = owner
                     owner.onLandingDiagnostic = { kind, diagnostic ->
@@ -656,6 +663,7 @@ private class LiveTailFrames {
     var firstCanonicalExposureIndex: Int? = null
     var firstCanonicalExposureTop: Float? = null
     var incomingMovedAfterExposure = false
+    var tailEntrance: ConversationTailEntrance? = null
     var earlyRetiredHeight: Float? = null
     var earlyRetiredInternalGeometry: Pair<Rect, List<Color>>? = null
 }
@@ -720,6 +728,7 @@ internal fun ComposeContentTestRule.mountSendRouteConversation(
     keyboardClearanceDp: Int = 0,
     onPaintedGeometry: ((ComposerSendFlightGeometry) -> Unit)? = null,
     onMotionOwner: ((ComposerSendMotion) -> Unit)? = null,
+    onTailEntrance: ((ConversationTailEntrance) -> Unit)? = null,
 ) {
     val historyId = (SEND_ROUTE_HISTORY_ANCHOR_INDEX + 1).toString(16).padStart(64, '0')
     setContent {
@@ -728,6 +737,7 @@ internal fun ComposeContentTestRule.mountSendRouteConversation(
             LocalConversationScrollEvidenceSink provides evidence,
             LocalComposerSendGeometryObserver provides onPaintedGeometry,
             LocalComposerSendOwnerObserver provides onMotionOwner,
+            LocalConversationTailEntranceObserver provides onTailEntrance,
         ) {
             WhiteNoiseTheme {
                 Box(Modifier.fillMaxSize().padding(bottom = keyboardClearanceDp.dp)) {

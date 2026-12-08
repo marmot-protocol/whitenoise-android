@@ -57,15 +57,6 @@ class ConversationUpdateCostDeviceTest {
     private val messageCount = arguments.getString("update_cost_messages")?.toInt() ?: DEFAULT_MESSAGES
     private val arrivals = arguments.getString("update_cost_arrivals")?.toInt() ?: DEFAULT_ARRIVALS
     private val swipes = arguments.getString("update_cost_swipes")?.toInt() ?: DEFAULT_SWIPES
-    private val profile = arguments.getString("update_cost_profile") == "true"
-
-    private fun <T> profiled(case: String, block: () -> T): T {
-        if (!profile) return block()
-        val sampler = MainThreadSampler()
-        val result = try { block() } finally { sampler.close() }
-        sampler.summary().forEachIndexed { index, line -> report("${case}_profile$index", line) }
-        return result
-    }
 
     /** Each arrival costs the main thread the CPU it adds over an idle window of the same length. */
     @Test
@@ -74,12 +65,13 @@ class ConversationUpdateCostDeviceTest {
             var published = emptyList<TimelineMessageRecordFfi>()
             val idle = mutableListOf<Long>()
             val busy = mutableListOf<Long>()
-            profiled("arrival") { repeat(arrivals) { arrival ->
+            repeat(arrivals) { arrival ->
                 SystemClock.sleep(SETTLE_MS)
                 idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
                 val index = fixture.records.size + arrival
                 val text = richText(index)
-                val record = instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), fixture.messageIdFor(index))
+                val id = fixture.messageIdFor(index)
+                val record = instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), id)
                 published = published + record
                 busy +=
                     mainCpuOver {
@@ -94,7 +86,7 @@ class ConversationUpdateCostDeviceTest {
                         awaitTimelineSize(fixture, fixture.records.size + published.size)
                         SystemClock.sleep((started + WINDOW_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
                     }
-            } }
+            }
             val idleMedian = idle.median()
             val added = busy.map { it - idleMedian }
             report(
@@ -118,14 +110,14 @@ class ConversationUpdateCostDeviceTest {
             val started = SystemClock.uptimeMillis()
             probe.use {
                 cpu =
-                    mainCpuOver { profiled("scroll") {
+                    mainCpuOver {
                         repeat(swipes) { swipe ->
                             // Down drags reveal older rows; the same number back up returns toward the tail.
                             val towardOlder = swipe < swipes / 2
                             swipeOnce(bounds, towardOlder)
                             SystemClock.sleep(SWIPE_SETTLE_MS)
                         }
-                    } }
+                    }
                 SystemClock.sleep(FRAME_FLUSH_MS)
                 frames = it.drain()
             }
@@ -217,7 +209,7 @@ class ConversationUpdateCostDeviceTest {
         return intArrayOf(size[0] / 2, (size[1] * SWIPE_TOP).toInt(), (size[1] * SWIPE_BOTTOM).toInt())
     }
 
-    /** One real-time finger drag across most of the transcript in window coordinates, released at speed so it flings. */
+    /** One real-time finger drag across most of the transcript in window coordinates, released fast enough to fling. */
     private fun swipeOnce(
         bounds: IntArray,
         towardOlder: Boolean,
@@ -325,7 +317,8 @@ private fun richText(index: Int): String =
         2 -> "> the earlier reply about the config\n\nAgreed, `config.toml` needs the new key before $index ships."
         3 -> "```\nfn main() {\n    let message = $index;\n    println!(\"{message}\");\n}\n```"
         4 ->
-            "A longer paragraph that wraps across several lines in the bubble, with [a link](https://example.org/$index)" +
+            "A longer paragraph that wraps across several lines in the bubble, " +
+                "with [a link](https://example.org/$index)" +
                 " and some *emphasis* and **strong** words, so inline styles and link spans are part of every layout."
         else -> "👍 nice one $index"
     }

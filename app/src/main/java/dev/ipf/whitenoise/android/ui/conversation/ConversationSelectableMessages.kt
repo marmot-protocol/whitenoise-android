@@ -25,7 +25,10 @@ internal fun projectSelectableMessages(
     renderedTimeline: List<TimelineMessage>,
     controller: ConversationController,
     eligibilityNowSeconds: ULong,
-): Map<String, BatchMessageSelection> = SelectableMessageProjector(eligibilityNowSeconds).project(renderedTimeline, controller)
+): Map<String, BatchMessageSelection> {
+    val projector = SelectableMessageProjector(eligibilityNowSeconds)
+    return projector.project(renderedTimeline, controller)
+}
 
 /**
  * Projects the rendered timeline like [projectSelectableMessages], reusing the previous pass's entry for a row

@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.SameInstanceKey
 
 /** The visible filtered head the return scroll compares against, or null for archived and advanced views. */
 internal fun chatListVisibleReturnHead(
@@ -21,19 +22,6 @@ internal fun chatListVisibleReturnHead(
 ): ChatListReturnHead? {
     val ordinaryView = !showArchived && !advancedFolder
     return if (ordinaryView) chatListReturnHead(visibleItems) else null
-}
-
-/**
- * A remember key equal only to a key for the same instance. The visible rows are a [List], which the Compose
- * compiler treats as unstable, so a lambda capturing them is renewed whenever a new list instance arrives, even an
- * equal one; keying a holder on this keeps that renewal.
- */
-private class SameInstanceKey(
-    private val value: Any,
-) {
-    override fun equals(other: Any?): Boolean = other is SameInstanceKey && other.value === value
-
-    override fun hashCode(): Int = System.identityHashCode(value)
 }
 
 /**

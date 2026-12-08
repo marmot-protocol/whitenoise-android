@@ -62,6 +62,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.SameInstanceKey
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
@@ -127,15 +128,14 @@ internal fun rememberSharedMediaTilesState(
     return key(
         controller,
         myAccountId,
-        timeline,
+        SameInstanceKey(timeline),
         deletedMessageIds,
         pendingTimelineRemovedMessageIds,
         nowSeconds,
     ) {
-        // The build sweep is O(N) over the timeline; run it off the composition
-        // thread. Re-keying on every visibility input also clears a stale result
-        // synchronously, so deleted or expired media cannot remain swipeable while
-        // the replacement projection is still being built.
+        // The build sweep is O(N) over the timeline; run it off the composition thread. Re-keying on every
+        // visibility input also clears a stale result synchronously, so deleted or expired media cannot remain
+        // swipeable while the replacement projection is still being built.
         produceState(
             initialValue = emptySharedMediaTiles().copy(isLoading = true),
             timeline,

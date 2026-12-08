@@ -141,29 +141,53 @@ internal data class EmojiSourceRow(
 /** Per-row definitions already read, keyed by the inputs they were derived from. */
 internal typealias EmojiSourceDefinitions = MutableMap<EmojiSourceRow, Map<Int, List<String>>>
 
-/** Loaded rows whose text names a non-built-in code and whose own images could define it; built-ins always win. */
-internal fun ConversationController.emojiSourceRows(): List<EmojiSourceRow> =
-    timeline.mapNotNull { item ->
-        val record = item.record
-        val candidate =
-            record.messageIdHex !in deletedMessageIds &&
-                item.projected?.deleted != true &&
-                !isRetainedRowGone(record.messageIdHex) &&
-                Nip30Emoji.shortcodesIn(record.plaintext).any { it !in EmojiShortcodes.builtins }
-        if (!candidate) return@mapNotNull null
-        val images =
-            messageAttachmentSet(record.tags, record.sourceEpoch, item.projected?.media)
-                .accepted
-                .filter { MediaReferenceSupport.isImageMedia(it.value) }
-        if (images.isEmpty()) null else EmojiSourceRow(record.messageIdHex, record.plaintext, record.tags, images)
+/**
+ * Remembers whether a message text names a non-built-in code, keeping only the texts the last pass saw, so a new
+ * timeline window scans only the texts it did not already hold.
+ */
+internal class ReceivedCodeTexts {
+    private var previous = HashMap<String, Boolean>()
+    private var current = HashMap<String, Boolean>()
+
+    fun named(text: String): Boolean =
+        current.getOrPut(text) {
+            previous[text] ?: Nip30Emoji.shortcodesIn(text).any { it !in EmojiShortcodes.builtins }
+        }
+
+    fun endPass() {
+        previous = current
+        current = HashMap()
     }
+}
+
+/** Loaded rows whose text names a non-built-in code and whose own images could define it; built-ins always win. */
+internal fun ConversationController.emojiSourceRows(texts: ReceivedCodeTexts): List<EmojiSourceRow> {
+    val rows =
+        timeline.mapNotNull { item ->
+            val record = item.record
+            val candidate =
+                record.messageIdHex !in deletedMessageIds &&
+                    item.projected?.deleted != true &&
+                    texts.named(record.plaintext) &&
+                    // An id lookup, so only the few rows whose text names a received code pay for it.
+                    !isRetainedRowGone(record.messageIdHex)
+            if (!candidate) return@mapNotNull null
+            val images =
+                messageAttachmentSet(record.tags, record.sourceEpoch, item.projected?.media)
+                    .accepted
+                    .filter { MediaReferenceSupport.isImageMedia(it.value) }
+            if (images.isEmpty()) null else EmojiSourceRow(record.messageIdHex, record.plaintext, record.tags, images)
+        }
+    texts.endPass()
+    return rows
+}
 
 /**
  * Derives non-built-in shortcode sources from each row's own tags and original attachment indices. A row's
  * native tag read is reused from [definitions] while its inputs are unchanged.
  */
 internal suspend fun ConversationController.conversationEmojiSources(
-    rows: List<EmojiSourceRow> = emojiSourceRows(),
+    rows: List<EmojiSourceRow> = emojiSourceRows(ReceivedCodeTexts()),
     definitions: EmojiSourceDefinitions = HashMap(),
 ): Map<String, ConversationEmojiSource> {
     definitions.keys.retainAll(rows.toSet())

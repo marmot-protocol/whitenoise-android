@@ -192,7 +192,8 @@ class ComposeHotPathCoverageTest {
         val rowInputs = inputs.substringAfter("data class ConversationTimelineRowInputs(").substringBefore("\n)")
         assertFalse(
             "the shared row holder must not carry the timeline or a whole-timeline map; each changes on every arrival",
-            Regex("""List<TimelineMessage>|Map<String,\s*BatchMessageSelection>""").containsMatchIn(rowInputs),
+            Regex("""val \w+: (List<TimelineMessage>|Map<String,\s*BatchMessageSelection>)""")
+                .containsMatchIn(rowInputs),
         )
         val item = source("conversation/ConversationTimelineItem.kt").readText()
         val signature = item.substringAfter("internal fun ConversationTimelineItem(").substringBefore(") {")

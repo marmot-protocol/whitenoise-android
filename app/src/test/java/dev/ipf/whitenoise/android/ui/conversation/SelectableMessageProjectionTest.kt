@@ -225,7 +225,11 @@ class SelectableMessageProjectionTest {
             val first = projector.project(controller.timeline, controller)
             val changed =
                 controller.timeline.map { item ->
-                    if (item.record.messageIdHex == UNEDITED) item.copy(record = item.record.copy(plaintext = EDITED)) else item
+                    if (item.record.messageIdHex == UNEDITED) {
+                        item.copy(record = item.record.copy(plaintext = EDITED))
+                    } else {
+                        item
+                    }
                 }
             val second = projector.project(changed, controller)
 
