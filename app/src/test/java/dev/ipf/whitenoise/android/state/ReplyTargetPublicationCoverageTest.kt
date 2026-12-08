@@ -12,9 +12,8 @@ import org.junit.Test
  * Invariant gate: a reply never names a client token. MDK writes any non-empty reply target into the `e` and `q`
  * tags, while the user's own message keeps its send's client token until MDK accepts it. Every hop from the composer
  * to an MDK call that carries a reply target is pinned here. The text, retry, poll and sticker entries are owned by
- * `ReplyTargetForSendTest`, `ReplyTaggedSendsTest` and `ConversationSendRetryIntegrationTest`, and a captured media
- * reply's restage on Retry by `MediaReplyDraftTest`; the media retry copy and the detached dictation send have no
- * behavior test yet, so they stay pinned here.
+ * `ReplyTargetForSendTest`, `ReplyTaggedSendsTest` and `ConversationSendRetryIntegrationTest`; the media retry copy
+ * and the detached dictation send have no behavior test yet, so they stay pinned here.
  */
 class ReplyTargetPublicationCoverageTest {
     /** Each hop toward an MDK call that carries a reply target is called only from its pinned function. */
@@ -110,7 +109,6 @@ class ReplyTargetPublicationCoverageTest {
                 "sendComposerTextWithToken <- state/DraftSend.kt#sendDetachedDictationText",
                 "sendComposerTextWithToken <- state/DurableLocalSends.kt#publishDurableComposerText",
                 "sendTextWithCustomEmoji <- state/ConversationControllerSend.kt#publishComposerTextOnce",
-                "stageMediaReply <- state/MediaReplyDraft.kt#admitCapturedMediaReply",
                 "stageMediaReply <- state/MediaReplyDraft.kt#prepareQueuedMediaReply",
                 "submitTaggedSticker <- state/StickerConversationActions.kt#sendSticker",
             )
