@@ -5893,6 +5893,12 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
+      "symbol": "SettingsGroupScope.agentChatRows",
+      "bindings": [],
+      "remaining": "The per-chat session title choice appears only in a chat with agent activity, which the generated Maestro fixtures do not create. CON-099 covers the choice, its dialog and the header."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
       "symbol": "GroupDetailsLocalDeleteControl",
       "bindings": [

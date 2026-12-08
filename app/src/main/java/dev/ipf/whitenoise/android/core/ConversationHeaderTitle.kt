@@ -22,8 +22,8 @@ internal fun conversationHeaderTitle(
     dmPeerAccountIdHex: String?,
     contactNickname: (String) -> String?,
     preparedTitle: String?,
-    projectedTitle: () -> String,
     agentSessionTitle: String? = null,
+    projectedTitle: () -> String,
 ): String {
     agentSessionTitle?.let(ProfileSanitizer::displayName)?.let { return it }
     val nickname =
