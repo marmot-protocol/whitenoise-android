@@ -148,8 +148,10 @@ private fun PopupSurfaceMotion.closeIfAccepting(
 private fun PopupSurfaceMotion.closingTarget(
     onDismiss: () -> Unit,
     onTarget: ((AgentSelectorEntry) -> Unit)?,
-): ((AgentSelectorEntry) -> Unit)? =
-    onTarget?.let { target -> { entry -> closeIfAccepting(onDismiss) { target(entry) } } }
+): ((AgentSelectorEntry) -> Unit)? {
+    val target = onTarget ?: return null
+    return { entry -> closeIfAccepting(onDismiss) { target(entry) } }
+}
 
 /**
  * Every agent's group, with who it is, how it is doing, whether the viewer's messages go to it and its session

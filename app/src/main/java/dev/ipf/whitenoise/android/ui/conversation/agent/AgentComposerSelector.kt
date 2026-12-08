@@ -123,9 +123,9 @@ private fun AgentComposerSelector(
                     )
                 }
             }
-        }.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) }
+        }
     AgentComposerSelector(
-        entries = entries,
+        entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
         onSet = { entry, setting, value ->
             senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
         },
